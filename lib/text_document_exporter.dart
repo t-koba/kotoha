@@ -30,6 +30,8 @@ typedef _ChmodNative = Int32 Function(Pointer<Utf8>, Uint32);
 typedef _ChmodDart = int Function(Pointer<Utf8>, int);
 typedef _ChownNative = Int32 Function(Pointer<Utf8>, Uint32, Uint32);
 typedef _ChownDart = int Function(Pointer<Utf8>, int, int);
+typedef _LinkNative = Int32 Function(Pointer<Utf8>, Pointer<Utf8>);
+typedef _LinkDart = int Function(Pointer<Utf8>, Pointer<Utf8>);
 typedef _StatxNative = Int32 Function(
   Int32,
   Pointer<Utf8>,
@@ -108,6 +110,16 @@ typedef _ReplaceFileDart = int Function(
   Pointer<Utf16>,
   int,
   Pointer<Void>,
+  Pointer<Void>,
+);
+typedef _CreateHardLinkNative = Int32 Function(
+  Pointer<Utf16>,
+  Pointer<Utf16>,
+  Pointer<Void>,
+);
+typedef _CreateHardLinkDart = int Function(
+  Pointer<Utf16>,
+  Pointer<Utf16>,
   Pointer<Void>,
 );
 typedef _LastErrorNative = Uint32 Function();
@@ -201,8 +213,15 @@ Future<void> exportTextDocumentWithStagedWriter(
   String text,
   bool replaceExisting,
   Future<void> Function(File file, RandomAccessFile sink, List<int> bytes)
+  writeStagedFile, {
+  Future<void> Function()? afterCommitExistenceProbe,
+}) => _exportTextDocument(
+  path,
+  text,
+  replaceExisting,
   writeStagedFile,
-) => _exportTextDocument(path, text, replaceExisting, writeStagedFile);
+  afterCommitExistenceProbe: afterCommitExistenceProbe,
+);
 
 Directory _createStagingDirectory(Directory parent) {
   // Called only on POSIX. All native lookups in this file are lazy and occur
@@ -582,22 +601,87 @@ void _replaceWindowsFile(File destination, File stagedFile) {
   });
 }
 
-Future<void> _commit(
+void _createOnlyCommit(File destination, File stagedFile) {
+  // A hard link creates the destination only if it does not already exist,
+  // closing the window between the existence probe and the commit. Staging
+  // lives beside the destination, so both names share a filesystem.
+  if (Platform.isWindows) {
+    final kernel32 = DynamicLibrary.open('kernel32.dll');
+    final createHardLink = kernel32
+        .lookupFunction<_CreateHardLinkNative, _CreateHardLinkDart>(
+          'CreateHardLinkW',
+        );
+    final lastError = kernel32.lookupFunction<_LastErrorNative, _LastErrorDart>(
+      'GetLastError',
+    );
+    using((arena) {
+      if (createHardLink(
+            destination.path.toNativeUtf16(allocator: arena),
+            stagedFile.path.toNativeUtf16(allocator: arena),
+            nullptr,
+          ) ==
+          0) {
+        throw FileSystemException(
+          'Could not create export without replacing an existing file',
+          destination.path,
+          OSError('CreateHardLinkW failed', lastError()),
+        );
+      }
+    });
+    return;
+  }
+  if (!Platform.isLinux && !Platform.isMacOS) {
+    throw FileSystemException(
+      'Creating a new export is unsupported on this platform',
+      destination.path,
+    );
+  }
+  final libc = DynamicLibrary.process();
+  final link = libc.lookupFunction<_LinkNative, _LinkDart>('link');
+  final errno = libc.lookupFunction<_ErrnoNative, _ErrnoDart>(
+    Platform.isMacOS ? '__error' : '__errno_location',
+  );
+  using((arena) {
+    if (link(
+          stagedFile.path.toNativeUtf8(allocator: arena),
+          destination.path.toNativeUtf8(allocator: arena),
+        ) !=
+        0) {
+      throw FileSystemException(
+        'Could not create export without replacing an existing file',
+        destination.path,
+        OSError('link failed', errno().value),
+      );
+    }
+  });
+}
+
+// Returns true when the commit consumed the staged path. A create-only hard
+// link leaves it in place for the caller's normal staging cleanup.
+Future<bool> _commit(
   File destination,
   File stagedFile,
-  bool replaceExisting,
-) async {
+  bool replaceExisting, {
+  Future<void> Function()? afterCommitExistenceProbe,
+}) async {
   final type = await FileSystemEntity.type(destination.path);
+  if (afterCommitExistenceProbe != null) {
+    await afterCommitExistenceProbe();
+  }
   if (type != FileSystemEntityType.notFound && !replaceExisting) {
     throw FileSystemException(
       'Export destination already exists',
       destination.path,
     );
   }
+  if (!replaceExisting) {
+    _createOnlyCommit(destination, stagedFile);
+    return false;
+  }
   if (type == FileSystemEntityType.file) {
     if (Platform.isWindows) {
       _replaceWindowsFile(destination, stagedFile);
-      return;
+      return true;
     } else if (Platform.isLinux) {
       _preserveLinuxAccess(destination, stagedFile);
     } else if (!Platform.isMacOS) {
@@ -613,6 +697,7 @@ Future<void> _commit(
     );
   }
   await stagedFile.rename(destination.path);
+  return true;
 }
 
 Future<void> _exportTextDocument(
@@ -620,8 +705,9 @@ Future<void> _exportTextDocument(
   String text,
   bool replaceExisting,
   Future<void> Function(File file, RandomAccessFile sink, List<int> bytes)
-  writeStagedFile,
-) async {
+  writeStagedFile, {
+  Future<void> Function()? afterCommitExistenceProbe,
+}) async {
   final bytes = utf8.encode(text);
   final selectedPath = File(path);
   final selectedType = await FileSystemEntity.type(
@@ -667,8 +753,14 @@ Future<void> _exportTextDocument(
     } finally {
       await sink.close();
     }
-    await _commit(destination, stagedFile, replaceExisting);
-    stagedFileCreated = false;
+    if (await _commit(
+      destination,
+      stagedFile,
+      replaceExisting,
+      afterCommitExistenceProbe: afterCommitExistenceProbe,
+    )) {
+      stagedFileCreated = false;
+    }
   } finally {
     if (stagedFileCreated && await stagedFile.exists()) {
       await stagedFile.delete();

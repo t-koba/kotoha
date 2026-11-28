@@ -759,6 +759,40 @@ $aclPath = if ($env:KOTOHA_EXPORT_STAGE_PATH) { $env:KOTOHA_EXPORT_STAGE_PATH } 
     expect(directory.listSync().map((entity) => entity.path).toSet(), {path});
   });
 
+  test(
+    'a destination created after the commit probe is not replaced',
+    () async {
+      final directory = Directory.systemTemp.createTempSync('kotoha-export');
+      addTearDown(() => directory.deleteSync(recursive: true));
+      final path = '${directory.path}${Platform.pathSeparator}translation.txt';
+      final inserted = utf8.encode('inserted after the commit probe');
+      expect(File(path).existsSync(), isFalse);
+      File? stagedFile;
+
+      await expectLater(
+        exportTextDocumentWithStagedWriter(
+          path,
+          'Hello, 🌏',
+          false,
+          (staged, sink, bytes) async {
+            stagedFile = staged;
+            await sink.writeFrom(bytes);
+          },
+          afterCommitExistenceProbe: () async {
+            // The commit's probe has already seen no destination here.
+            File(path).writeAsBytesSync(inserted);
+          },
+        ),
+        throwsA(isA<FileSystemException>()),
+      );
+
+      expect(File(path).readAsBytesSync(), inserted);
+      expect(stagedFile, isNotNull);
+      expect(stagedFile!.existsSync(), isFalse);
+      expect(directory.listSync().map((entity) => entity.path).toSet(), {path});
+    },
+  );
+
   testWidgets('cancelling export leaves all drafts unchanged', (tester) async {
     await withPlatform(TargetPlatform.windows, () async {
       final writer = _Writer();
