@@ -138,8 +138,9 @@ jobs:
           java-version: '17'
       # The first run of this job had no Gradle cache and a dependency host
       # answered 429; a later run saved the implicit cache only after success.
-      # Restore explicitly, including the previously saved setup-java entries,
-      # and save even after a failed attempt so a partial resolution is reusable.
+      # Restore explicitly, including the previously saved setup-java entries.
+      # Success saves the exact primary key; failure saves a run/attempt-scoped
+      # partial key, so a rejected resolution cannot occupy that primary key.
       - name: Restore Gradle dependency cache
         id: gradle-deps-cache
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
@@ -181,17 +182,29 @@ jobs:
           done
           exit "$status"
       - name: Save Gradle dependency cache
-        if: always() && steps.gradle-deps-cache.outputs.cache-matched-key != steps.gradle-deps-cache.outputs.cache-primary-key
+        if: success() && steps.gradle-deps-cache.outputs.cache-matched-key != steps.gradle-deps-cache.outputs.cache-primary-key
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: ~/.gradle/caches
           key: ${{ steps.gradle-deps-cache.outputs.cache-primary-key }}
+      - name: Save partial Gradle dependency cache
+        if: failure() && steps.gradle-deps-cache.outputs.cache-matched-key != steps.gradle-deps-cache.outputs.cache-primary-key
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ~/.gradle/caches
+          key: ${{ steps.gradle-deps-cache.outputs.cache-primary-key }}-partial-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Save Gradle wrapper cache
-        if: always() && steps.gradle-wrapper-cache.outputs.cache-matched-key != steps.gradle-wrapper-cache.outputs.cache-primary-key
+        if: success() && steps.gradle-wrapper-cache.outputs.cache-matched-key != steps.gradle-wrapper-cache.outputs.cache-primary-key
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: ~/.gradle/wrapper
           key: ${{ steps.gradle-wrapper-cache.outputs.cache-primary-key }}
+      - name: Save partial Gradle wrapper cache
+        if: failure() && steps.gradle-wrapper-cache.outputs.cache-matched-key != steps.gradle-wrapper-cache.outputs.cache-primary-key
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ~/.gradle/wrapper
+          key: ${{ steps.gradle-wrapper-cache.outputs.cache-primary-key }}-partial-${{ github.run_id }}-${{ github.run_attempt }}
       # Privacy callbacks and bounded model-terms import coverage; native
       # accessibility/input is checked by Flutter widget tests on the hosted
       # runners. Shell-injected key delivery varies between identical hosted
