@@ -727,6 +727,38 @@ void main() {
     );
   });
 
+  test('non-finite number parameter is rejected', () {
+    final registry = _registry();
+    (registry['translation.text']
+        as Map<String, dynamic>)['parameters_schema'] = <String, dynamic>{
+      'type': 'object',
+      'properties': <String, dynamic>{
+        'ratio': <String, dynamic>{'type': 'number'},
+      },
+      'required': <dynamic>[],
+      'additionalProperties': false,
+    };
+    for (final value in <double>[
+      double.nan,
+      double.infinity,
+      double.negativeInfinity,
+    ]) {
+      final recipe = _recipe();
+      (_node(recipe, 1)['parameters'] as Map<String, dynamic>)['ratio'] = value;
+      final result = _check(recipe, registry: registry);
+      expect(result.valid, isFalse, reason: '$value was accepted');
+      expect(
+        _kinds(result),
+        contains(ModeRecipeViolation.parameterTypeMismatch),
+      );
+    }
+
+    final finite = _recipe();
+    (_node(finite, 1)['parameters'] as Map<String, dynamic>)['ratio'] = 0.5;
+    final accepted = _check(finite, registry: registry);
+    expect(accepted.valid, isTrue, reason: accepted.issues.toString());
+  });
+
   test('missing required parameter is rejected', () {
     final registry = _registry();
     (registry['translation.text']

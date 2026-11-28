@@ -550,7 +550,9 @@ bool _matchesType(Object? value, String type) {
       return value is int ||
           (value is double && value.isFinite && value == value.roundToDouble());
     case 'number':
-      return value is num;
+      // JSON numbers are finite; already-decoded callers can still pass NaN
+      // or infinity, which must fail closed like the integer case above.
+      return value is int || (value is double && value.isFinite);
     case 'boolean':
       return value is bool;
     case 'object':
