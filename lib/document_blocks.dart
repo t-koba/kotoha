@@ -47,14 +47,13 @@ bool startsUnconfirmedFence(String line) => _openFence(line)?.unit == 0x60;
 bool hasClosingFence(String source, DocumentBlock block) {
   if (block.kind != DocumentBlockKind.codeBlock) return false;
   final openingEnd = source.indexOf('\n', block.start);
+  // A closer must start on a line after the opener. Without an opener line
+  // terminator inside the block, the last line cannot be a distinct closer.
   if (openingEnd < 0 || openingEnd >= block.end) return false;
   final openingLine = source.substring(block.start, openingEnd);
   final fence = _openFence(openingLine);
   if (fence == null) return false;
   final closingStart = source.lastIndexOf('\n', block.end - 1) + 1;
-  // The opener itself is not a closer: an unclosed block ending at the
-  // window edge must not be reported as an exactly known range.
-  if (closingStart <= openingEnd) return false;
   return _isClosingFence(source.substring(closingStart, block.end), fence);
 }
 
