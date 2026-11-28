@@ -40,24 +40,6 @@ DateTime _requireGrantedAt(DateTime? value) {
   return value;
 }
 
-// ConsentScope is an open class and covers() is virtual. Rebuild it from the
-// declared scalars so a receipt's coverage cannot change after it is granted.
-ConsentScope _freezeScope(ConsentScope scope) =>
-    ConsentScope(modelId: scope.modelId, capabilityIds: scope.capabilityIds);
-
-// ConsentReceipt is open and every getter is virtual. The store owns its
-// records, so read each declared value once and keep a plain receipt instead
-// of a caller object that could change after the record was granted.
-ConsentReceipt _freezeReceipt(ConsentReceipt receipt) => ConsentReceipt(
-  id: receipt.id,
-  manifestDigest: receipt.manifestDigest,
-  termsDigest: receipt.termsDigest,
-  purpose: receipt.purpose,
-  scope: receipt.scope,
-  grantedAt: receipt.grantedAt,
-  revoked: receipt.revoked,
-);
-
 Set<String> _requireCapabilities(Set<String> value) {
   if (value.isEmpty) {
     throw ArgumentError('capabilityIds must not be empty');
@@ -69,7 +51,7 @@ Set<String> _requireCapabilities(Set<String> value) {
 }
 
 /// Immutable range of capabilities a receipt covers for one model.
-class ConsentScope {
+final class ConsentScope {
   ConsentScope({required String modelId, required Set<String> capabilityIds})
     : modelId = _requireId(modelId, 'modelId'),
       capabilityIds = _requireCapabilities(capabilityIds);
@@ -97,19 +79,18 @@ class ConsentScope {
 
 /// An explicit consent record. Equality covers every field, including
 /// [revoked]; [revoke] returns a copy and never mutates an existing record.
-class ConsentReceipt {
+final class ConsentReceipt {
   ConsentReceipt({
     required String id,
     required String manifestDigest,
     required String termsDigest,
     required this.purpose,
-    required ConsentScope scope,
+    required this.scope,
     DateTime? grantedAt,
     this.revoked = false,
   }) : id = _requireId(id, 'id'),
        manifestDigest = _requireDigest(manifestDigest, 'manifestDigest'),
        termsDigest = _requireDigest(termsDigest, 'termsDigest'),
-       scope = _freezeScope(scope),
        grantedAt = _requireGrantedAt(grantedAt);
 
   final String id;
@@ -117,8 +98,8 @@ class ConsentReceipt {
   final String termsDigest;
   final ConsentPurpose purpose;
 
-  /// Plain scope snapshot read once at construction. A caller-owned subclass
-  /// cannot later widen or move the coverage of a granted receipt.
+  /// Immutable scope snapshot: a caller-owned capability set cannot later
+  /// widen or move the coverage of a granted receipt.
   final ConsentScope scope;
   final DateTime grantedAt;
   final bool revoked;
@@ -203,7 +184,9 @@ class ConsentChangeReport {
 /// nothing about route support or licensing. Malformed declarations and a
 /// revoked [priorReceipt] throw [ArgumentError], which callers must treat as
 /// requiring fresh consent: no report that could be read as "no change" is
-/// produced. Receipts, stores and engine state are not touched.
+/// produced. [priorReceipt] is final and snapshots its scope at construction,
+/// so caller-owned collections and subclasses cannot change the compared
+/// bindings. Receipts, stores and engine state are not touched.
 ConsentChangeReport classifyConsentChange({
   required ConsentReceipt priorReceipt,
   required String manifestDigest,
@@ -251,14 +234,13 @@ ConsentChangeReport classifyConsentChange({
 class ConsentStore {
   final Map<String, ConsentReceipt> _records = <String, ConsentReceipt>{};
 
-  /// Stores or replaces by [receipt.id]. The receipt is copied into a plain
-  /// record, so later caller changes cannot alter a granted binding. Another
+  /// Stores or replaces by [receipt.id]. Receipts are final and snapshot their
+  /// scope, so later caller changes cannot alter a granted binding. Another
   /// active receipt with the same purpose, scope and digests is superseded
   /// (marked revoked), so at most one active record exists for that binding.
   /// A revoked [receipt] is rejected: use [revoke] to withdraw consent.
   void grant(ConsentReceipt receipt) {
-    final stored = _freezeReceipt(receipt);
-    if (stored.revoked) {
+    if (receipt.revoked) {
       throw ArgumentError.value(
         receipt,
         'receipt',
@@ -268,16 +250,16 @@ class ConsentStore {
     final superseded = _records.entries
         .where(
           (entry) =>
-              entry.key != stored.id &&
+              entry.key != receipt.id &&
               !entry.value.revoked &&
-              _sameBinding(entry.value, stored),
+              _sameBinding(entry.value, receipt),
         )
         .map((entry) => entry.key)
         .toList();
     for (final id in superseded) {
       _records[id] = _records[id]!.revoke();
     }
-    _records[stored.id] = stored;
+    _records[receipt.id] = receipt;
   }
 
   /// Marks a stored active receipt revoked; false if unknown or already
@@ -302,10 +284,11 @@ class ConsentStore {
     required ConsentChangeReport report,
   }) {
     if (!report.requiresNewConsent) return false;
-    final prior = _freezeReceipt(priorReceipt);
-    if (prior.revoked) return false;
-    final stored = _records[prior.id];
-    if (stored == null || stored.revoked || stored != prior) return false;
+    if (priorReceipt.revoked) return false;
+    final stored = _records[priorReceipt.id];
+    if (stored == null || stored.revoked || stored != priorReceipt) {
+      return false;
+    }
     _records[stored.id] = stored.revoke();
     return true;
   }

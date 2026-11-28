@@ -16,49 +16,6 @@ ConsentScope _scope([Set<String>? capabilityIds]) => ConsentScope(
   capabilityIds: capabilityIds ?? {'translation.text'},
 );
 
-class _FlipScope extends ConsentScope {
-  _FlipScope()
-    : super(
-        modelId: 'synthetic-translation',
-        capabilityIds: const {'translation.text'},
-      );
-
-  bool widened = false;
-
-  @override
-  bool covers(String capabilityId) => widened || super.covers(capabilityId);
-}
-
-class _FlipReceipt extends ConsentReceipt {
-  _FlipReceipt()
-    : super(
-        id: 'receipt-1',
-        manifestDigest: _manifestDigest,
-        termsDigest: _termsDigest,
-        purpose: ConsentPurpose.translation,
-        scope: _scope(),
-        grantedAt: _grantedAt,
-      );
-
-  bool flipped = false;
-
-  @override
-  String get manifestDigest => flipped ? _otherDigest : super.manifestDigest;
-
-  @override
-  String get termsDigest => flipped ? _otherDigest : super.termsDigest;
-
-  @override
-  ConsentPurpose get purpose => flipped ? ConsentPurpose.ocr : super.purpose;
-
-  @override
-  ConsentScope get scope => flipped ? _scope({'ocr.text'}) : super.scope;
-
-  @override
-  DateTime get grantedAt =>
-      flipped ? DateTime.utc(2030, 1, 1) : super.grantedAt;
-}
-
 ConsentReceipt _receipt({
   String id = 'receipt-1',
   String manifestDigest = _manifestDigest,
@@ -663,8 +620,12 @@ void main() {
     );
   });
 
-  test('a receipt freezes its scope against later caller mutation', () {
-    final scope = _FlipScope();
+  test('a receipt snapshots a caller-owned capability set', () {
+    final ids = <String>{'translation.text'};
+    final scope = ConsentScope(
+      modelId: 'synthetic-translation',
+      capabilityIds: ids,
+    );
     final receipt = ConsentReceipt(
       id: 'receipt-1',
       manifestDigest: _manifestDigest,
@@ -675,62 +636,18 @@ void main() {
     );
     final store = ConsentStore()..grant(receipt);
 
-    expect(
-      store.activeFor(
-        _manifestDigest,
-        _termsDigest,
-        ConsentPurpose.translation,
-        'ocr.text',
-      ),
-      isNull,
-    );
-
-    scope.widened = true;
-    expect(
-      store.activeFor(
-        _manifestDigest,
-        _termsDigest,
-        ConsentPurpose.translation,
-        'ocr.text',
-      ),
-      isNull,
-    );
+    ids.add('ocr.text');
+    expect(scope.capabilityIds, <String>{'translation.text'});
     expect(receipt.scope, isA<ConsentScope>());
-    expect(receipt.scope.runtimeType, ConsentScope);
     expect(
       store.activeFor(
         _manifestDigest,
         _termsDigest,
         ConsentPurpose.translation,
-        'translation.text',
+        'ocr.text',
       ),
-      receipt,
+      isNull,
     );
-    expect(receipt.revoke().scope, receipt.scope);
-  });
-
-  test('grant snapshots the receipt against later caller mutation', () {
-    final receipt = _FlipReceipt();
-    final store = ConsentStore()..grant(receipt);
-
-    bool active(String manifest, ConsentPurpose purpose, String capability) =>
-        store.activeFor(manifest, _termsDigest, purpose, capability) != null;
-
-    expect(
-      active(_manifestDigest, ConsentPurpose.translation, 'translation.text'),
-      isTrue,
-    );
-    expect(active(_otherDigest, ConsentPurpose.ocr, 'ocr.text'), isFalse);
-
-    receipt.flipped = true;
-    expect(store.receipts.single.termsDigest, _termsDigest);
-    expect(store.receipts.single.grantedAt, _grantedAt);
-    expect(store.receipts.single.runtimeType, ConsentReceipt);
-    expect(
-      active(_manifestDigest, ConsentPurpose.translation, 'translation.text'),
-      isTrue,
-    );
-    expect(active(_otherDigest, ConsentPurpose.ocr, 'ocr.text'), isFalse);
     expect(
       store.activeFor(
         _manifestDigest,
@@ -740,6 +657,7 @@ void main() {
       ),
       isNotNull,
     );
+    expect(receipt.revoke().scope, receipt.scope);
   });
 
   test(
@@ -875,4 +793,40 @@ void main() {
       );
     },
   );
+
+  test('classification ignores later caller collection mutation', () {
+    final ids = <String>{'translation.text'};
+    final receipt = ConsentReceipt(
+      id: 'receipt-1',
+      manifestDigest: _manifestDigest,
+      termsDigest: _termsDigest,
+      purpose: ConsentPurpose.translation,
+      scope: ConsentScope(modelId: 'synthetic-translation', capabilityIds: ids),
+      grantedAt: _grantedAt,
+    );
+    final store = ConsentStore()..grant(receipt);
+
+    ids.add('ocr.text');
+    final report = classifyConsentChange(
+      priorReceipt: receipt,
+      manifestDigest: _otherDigest,
+      termsDigest: _otherDigest,
+      purpose: ConsentPurpose.ocr,
+      modelId: 'synthetic-translation',
+      capabilityId: 'ocr.text',
+    );
+
+    expect(report.requiresNewConsent, isTrue);
+    expect(report.changedBindings, <ConsentBindingChange>{
+      ConsentBindingChange.manifest,
+      ConsentBindingChange.terms,
+      ConsentBindingChange.purpose,
+      ConsentBindingChange.capability,
+    });
+    expect(
+      store.revokeForChangedConditions(priorReceipt: receipt, report: report),
+      isTrue,
+    );
+    expect(store.receipts.single.revoked, isTrue);
+  });
 }
