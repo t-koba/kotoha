@@ -17,9 +17,10 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
   // Test policy default, overridable in the Runner scheme/build setting.
   private var timeout: TimeInterval = 10
 
-  // The hosted simulator has shown two Cancel shapes: CI 46138618554 reported
-  // cancelButtons=0/cancelElements=1, and CI 46149853340 reported
-  // cancelButtons=1/cancelElements=2 with the first candidate non-hittable.
+  // The hosted simulator has shown different Cancel shapes: CI 46138618554
+  // reported cancelButtons=0/cancelElements=1, CI 46149853340 reported
+  // cancelButtons=1/cancelElements=2 with the first candidate non-hittable, and
+  // CI 46156414997 found two candidates with neither hittable when asserted.
   // Match the exact label across element types, enumerate the bounded matches
   // and return the first hittable one; if none is hittable, return the first
   // candidate so the existing hittability assertion still fails with diagnostics.
@@ -33,6 +34,23 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
       if candidate.isHittable { return candidate }
     }
     return candidates.firstMatch
+  }
+
+  // Re-resolve the bounded Cancel candidates until one is hittable. The hosted
+  // run above observed an existing but non-hittable Cancel immediately after
+  // the existence wait; this bounded pause does not alter any assertion.
+  private func waitForHittableCancel(timeout: TimeInterval) -> XCUIElement {
+    guard timeout > 0, timeout.isFinite else { return pickerCancel }
+    var hittable: XCUIElement?
+    let predicate = NSPredicate { [self] _, _ in
+      let candidate = pickerCancel
+      guard candidate.exists && candidate.isHittable else { return false }
+      hittable = candidate
+      return true
+    }
+    let expectation = XCTNSPredicateExpectation(predicate: predicate, object: nil)
+    _ = XCTWaiter.wait(for: [expectation], timeout: timeout)
+    return hittable ?? pickerCancel
   }
 
   override func setUpWithError() throws {
@@ -141,6 +159,7 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
     let pickerTimeout = max(timeout, 30)
     var presented = false
     var lastAttempt = 0
+    var cancel = pickerCancel
     var request = "pending"
     var presentation = "pending"
     var cancelLookup = "pending"
@@ -156,8 +175,14 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
       let tapped = requestEnabled && requestHittable
       if tapped { importButton.tap() }
       // Always allow the full wait: a presentation may already be opening.
-      let cancel = pickerCancel
+      cancel = pickerCancel
       let didPresent = cancel.waitForExistence(timeout: pickerTimeout)
+      if didPresent {
+        // CI 46156414997 found Cancel but neither candidate was hittable when
+        // asserted. Re-resolve fresh candidates for a bounded interval; the
+        // hittability assertion below remains unchanged.
+        cancel = waitForHittableCancel(timeout: min(timeout, 10))
+      }
       // Bounded state read before deciding on a re-tap: a disabled importer
       // means a re-tap would auto-fail and hide why no Cancel was observed.
       let cancelExists = cancel.exists
@@ -184,7 +209,6 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
                             signals: signals))
       return
     }
-    let cancel = pickerCancel
     XCTAssertTrue(cancel.isHittable,
                   "System document picker Cancel control must be hittable; "
                     + importDiagnostics(transaction: transaction, attempt: lastAttempt, request: request,
