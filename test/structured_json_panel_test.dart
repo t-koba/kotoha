@@ -448,6 +448,32 @@ void main() {
     expect(find.byKey(applyKey), findsNothing);
   });
 
+  testWidgets('deeply nested oversized JSON shows the limit without rows', (
+    tester,
+  ) async {
+    final buffer = StringBuffer('{"root":');
+    for (var index = 0; index < 250; index++) {
+      buffer.write('{"k$index":"v$index","next":');
+    }
+    buffer.write('{"leaf":"done"}');
+    for (var index = 0; index < 250; index++) {
+      buffer.write('}');
+    }
+    buffer.write('}');
+    final controller = TextEditingController(text: buffer.toString());
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(panelFor(controller));
+    await expand(tester);
+
+    expect(find.text(tooManyMessage), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('structured-json-field-0')),
+      findsNothing,
+    );
+    expect(find.byKey(applyKey), findsNothing);
+    expect(controller.text, buffer.toString());
+  });
+
   testWidgets('apply clamps the source selection to the rewritten length', (
     tester,
   ) async {

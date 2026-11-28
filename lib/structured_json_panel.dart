@@ -137,7 +137,7 @@ class _StructuredJsonPanelState extends State<StructuredJsonPanel> {
     }
     late final JsonStringSegments parsed;
     try {
-      parsed = parseJsonStringSegments(source);
+      parsed = parseJsonStringSegments(source, maxValues: rowLimit);
     } on FormatException {
       _clearFields();
       _panelState = _PanelState.invalid;

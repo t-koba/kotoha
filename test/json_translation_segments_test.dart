@@ -256,6 +256,63 @@ void main() {
     expect(rendered, contains('<rejected>'));
     expect(rendered, isNot(contains('42')));
   });
+
+  test(
+    'value budget stops deep path work after one observable extra value',
+    () {
+      final buffer = StringBuffer('{"root":');
+      for (var index = 0; index < 250; index++) {
+        buffer.write('{"k$index":"v$index","next":');
+      }
+      buffer.write('{"leaf":"done"}');
+      for (var index = 0; index < 250; index++) {
+        buffer.write('}');
+      }
+      buffer.write('}');
+      final source = buffer.toString();
+
+      final full = parseJsonStringSegments(source);
+      expect(full.values, hasLength(251));
+
+      final bounded = parseJsonStringSegments(source, maxValues: 200);
+      expect(bounded.values, hasLength(201));
+      expect(
+        bounded.values.map((s) => s.id).toList(),
+        List<int>.generate(201, (i) => i),
+      );
+      for (final segment in bounded.values) {
+        expect(source.substring(segment.start, segment.end), segment.value);
+        expect(source.codeUnitAt(segment.start - 1), 0x22);
+        expect(source.codeUnitAt(segment.end), 0x22);
+        expect(full.values[segment.id].path, segment.path);
+      }
+      expect(bounded.apply({0: 'first'}).contains('"first"'), isTrue);
+    },
+  );
+
+  test('value budget keeps syntax validation before the count check', () {
+    String? rendered;
+    try {
+      parseJsonStringSegments('{"note":"private-draft-secret",}', maxValues: 0);
+    } on FormatException catch (error) {
+      rendered = error.toString();
+    }
+
+    expect(rendered, contains('Invalid JSON source.'));
+    expect(rendered, isNot(contains('private-draft-secret')));
+  });
+
+  test('negative value budget is rejected without echoing the value', () {
+    String? rendered;
+    try {
+      parseJsonStringSegments('{"a":"x"}', maxValues: -1);
+    } on ArgumentError catch (error) {
+      rendered = error.toString();
+    }
+
+    expect(rendered, contains('<rejected>'));
+    expect(rendered, contains('value budget must be non-negative'));
+  });
 }
 
 class _MutableSegment extends JsonStringSegment {

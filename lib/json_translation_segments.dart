@@ -101,14 +101,29 @@ class JsonStringSegments {
 
 /// Validates [source] as JSON, then locates its string values without
 /// re-serializing any part of the document.
-JsonStringSegments parseJsonStringSegments(String source) {
+///
+/// When [maxValues] is supplied, scanning stops after emitting one more value
+/// than the budget so a caller with a row limit can classify an oversized
+/// document without building paths for the rest. Syntax validation always
+/// applies to the complete source first.
+JsonStringSegments parseJsonStringSegments(String source, {int? maxValues}) {
+  if (maxValues != null && maxValues < 0) {
+    throw ArgumentError.value(
+      _rejectedValue,
+      'maxValues',
+      'value budget must be non-negative',
+    );
+  }
   try {
     jsonDecode(source);
   } on FormatException {
     // dart:convert's exception carries the rejected document; never expose it.
     throw const FormatException('Invalid JSON source.');
   }
-  return JsonStringSegments(source, _JsonScanner(source).scan());
+  return JsonStringSegments(
+    source,
+    _JsonScanner(source, maxValues: maxValues).scan(),
+  );
 }
 
 final RegExp _simpleKey = RegExp(r'^[A-Za-z_$][A-Za-z0-9_$]*$');
@@ -132,15 +147,23 @@ class _Frame {
 /// cannot exhaust the Dart call stack. Each path is assembled only when a
 /// string value is emitted.
 class _JsonScanner {
-  _JsonScanner(this.source);
+  _JsonScanner(this.source, {this.maxValues});
 
   final String source;
+
+  /// Optional advisory budget. The scan stops as soon as it has emitted one
+  /// more value than this, so a caller with a display row limit can classify
+  /// an oversized document without building paths for every remaining value.
+  /// The extra value is deliberate: it makes the limit observable without a
+  /// second parser. Syntax validation still happens before scanning.
+  final int? maxValues;
   final List<JsonStringSegment> _segments = <JsonStringSegment>[];
   final List<_Frame> _stack = <_Frame>[];
   final List<String> _path = <String>[];
   int _at = 0;
 
   List<JsonStringSegment> scan() {
+    final budget = maxValues;
     var expectingValue = true;
     while (true) {
       if (expectingValue) {
@@ -150,6 +173,9 @@ class _JsonScanner {
         if (unit == 0x22) {
           _emitString();
           expectingValue = false;
+          if (budget != null && _segments.length > budget) {
+            return _segments;
+          }
         } else if (unit == 0x7B) {
           _at++;
           _space();
