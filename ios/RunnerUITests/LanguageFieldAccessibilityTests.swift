@@ -20,20 +20,28 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
   // The hosted simulator has shown different Cancel shapes: CI 46138618554
   // reported cancelButtons=0/cancelElements=1, CI 46149853340 reported
   // cancelButtons=1/cancelElements=2 with the first candidate non-hittable, and
-  // CI 46156414997 found two candidates with neither hittable when asserted.
-  // Match the exact label across element types, enumerate the bounded matches
-  // and return the first hittable one; if none is hittable, return the first
-  // candidate so the existing hittability assertion still fails with diagnostics.
+  // CI 46156414997 found two candidates with neither hittable when asserted,
+  // and CI 46159520760 still selected a non-hittable "Cancel" Other while an
+  // identifier-matched Cancel button existed. Check that direct button first,
+  // then exact-label matches across element types. If none is hittable, return
+  // the first direct button (else label candidate) so the existing hittability
+  // assertion still fails with diagnostics.
   // Candidate resolution never weakens the presentation, Cancel or draft
   // assertions, and makes no device or provider claim.
   private var pickerCancel: XCUIElement {
+    let buttons = app.buttons.matching(identifier: "Cancel")
+    for index in 0..<buttons.count {
+      let button = buttons.element(boundBy: index)
+      if button.isHittable { return button }
+    }
     let candidates = app.descendants(matching: .any).matching(
       NSPredicate(format: "label == %@", "Cancel"))
     for index in 0..<candidates.count {
       let candidate = candidates.element(boundBy: index)
       if candidate.isHittable { return candidate }
     }
-    return candidates.firstMatch
+    let direct = buttons.firstMatch
+    return direct.exists ? direct : candidates.firstMatch
   }
 
   // Re-resolve the bounded Cancel candidates until one is hittable. The hosted
@@ -194,8 +202,11 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
       request = "exists=\(requestExists), enabled=\(requestEnabled), "
         + "hittable=\(requestHittable), tapped=\(tapped)"
       presentation = "wait=\(didPresent), exists=\(cancelExists), hittable=\(cancelHittable)"
+      let cancelButton = app.buttons.matching(identifier: "Cancel").firstMatch
       cancelLookup = "cancelButtons=\(app.buttons.matching(identifier: "Cancel").count), "
+        + "cancelButtonHittable=\(cancelButton.exists && cancelButton.isHittable), "
         + "cancelElements=\(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Cancel'")).count), "
+        + "cancelType=\(String(describing: cancel.elementType)), cancelIdentifier=\(cancel.identifier), "
         + "cancelHittable=\(cancelHittable)"
       signals = "alerts=\(alertCount), errorNotice=\(errorNotice)"
       if didPresent { presented = true; break }
