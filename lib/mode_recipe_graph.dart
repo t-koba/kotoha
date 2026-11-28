@@ -926,8 +926,9 @@ void _fields(
   for (final key in fields) {
     if (!map.containsKey(key)) _bad(issues, '$path.$key');
   }
+  // Unknown keys are caller-supplied; name only the containing schema object.
   for (final key in map.keys) {
-    if (!fields.contains(key)) _bad(issues, '$path.$key');
+    if (!fields.contains(key)) _bad(issues, path);
   }
 }
 

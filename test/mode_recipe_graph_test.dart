@@ -358,10 +358,9 @@ void main() {
       contains('recipe.id'),
     );
     final extra = _recipe()..['queue_policy'] = 'fifo';
-    expect(
-      _check(extra).issues.map((issue) => issue.path),
-      contains('recipe.queue_policy'),
-    );
+    final extraResult = _check(extra);
+    expect(extraResult.valid, isFalse);
+    expect(extraResult.issues.map((issue) => issue.path), contains('recipe'));
     final shortNodes = _recipe()..['nodes'] = <dynamic>[_node(_recipe(), 0)];
     expect(_check(shortNodes).issues, isNotEmpty);
     final noEdges = _recipe()..['edges'] = <dynamic>[];
@@ -393,6 +392,56 @@ void main() {
       issues.any((issue) => issue.path.contains('Private User Data Value')),
       isFalse,
     );
+  });
+  test('unknown field names are never echoed in issue paths', () {
+    const keyMarker = 'x-private-field-7f3a';
+    const valueMarker = 'x-private-value-9c2d';
+
+    final withNodeField = _recipe();
+    _node(withNodeField, 0)[keyMarker] = valueMarker;
+    final withEdgeField = _recipe();
+    _edge(withEdgeField, 0)[keyMarker] = valueMarker;
+    final registry = _registry();
+    (registry['translation.text'] as Map<String, dynamic>)[keyMarker] =
+        valueMarker;
+
+    final cases =
+        <({String name, String expectedPath, ModeRecipeValidation result})>[
+          (
+            name: 'recipe field',
+            expectedPath: 'recipe',
+            result: _check(_recipe()..[keyMarker] = valueMarker),
+          ),
+          (
+            name: 'node field',
+            expectedPath: 'nodes[0]',
+            result: _check(withNodeField),
+          ),
+          (
+            name: 'edge field',
+            expectedPath: 'edges[0]',
+            result: _check(withEdgeField),
+          ),
+          (
+            name: 'registry declaration field',
+            expectedPath: 'registry[1]',
+            result: _check(_recipe(), registry: registry),
+          ),
+        ];
+    for (final entry in cases) {
+      expect(entry.result.valid, isFalse, reason: entry.name);
+      expect(
+        _kinds(entry.result),
+        contains(ModeRecipeViolation.invalidShape),
+        reason: entry.name,
+      );
+      final paths = entry.result.issues.map((issue) => issue.path).toList();
+      expect(paths, contains(entry.expectedPath), reason: entry.name);
+      for (final path in paths) {
+        expect(path, isNot(contains(keyMarker)), reason: entry.name);
+        expect(path, isNot(contains(valueMarker)), reason: entry.name);
+      }
+    }
   });
   test('dotted node and port names are keyed without collision', () {
     final registry = <String, dynamic>{
