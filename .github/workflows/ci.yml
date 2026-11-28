@@ -82,6 +82,8 @@ jobs:
           PY
       - name: Validate design contracts
         run: python3 design/specs/validate_specs.py
+      - name: Test Android cache-key regression
+        run: python3 -m unittest tools/test_android_cache_keys.py
 
   flutter-tests:
     name: Flutter format, analysis, and tests
