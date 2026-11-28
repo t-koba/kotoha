@@ -880,6 +880,13 @@ void main() {
     expect(blocks.single.end, maxOutlineSourceLength);
   });
 
+  test('a lone fence opener ending at the cutoff is not offered', () {
+    final source = '${'~' * maxOutlineSourceLength}\n';
+    expect(source.length, maxOutlineSourceLength + 1);
+
+    expect(parseOutlineBlocks(source), isEmpty);
+  });
+
   test('a partial backtick fence-looking line is not a known separator', () {
     const head = 'Intro\n';
     const opening = '```inline';
