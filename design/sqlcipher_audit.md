@@ -117,15 +117,19 @@ the [GitHub commit API](https://api.github.com/repos/simolus3/sqlite3.dart/commi
 reports that package commit unsigned. Hash agreement alone establishes neither
 source authenticity nor the release response.
 
-The GitHub attestations API response for the target digest (SHA-256
-`8c7ee7b34454186a02468b0bc115d85f23eeced6acc334c54281dc31ec25c023`, 140,873 bytes)
-was parsed in an isolated experiment; signatures and the trust chain were not
-verified. The response contains one release statement, three SLSA provenance
-statements and three CycloneDX 1.7 BOM statements. Every decoded, unverified
-subject set includes the exact Android ARM64 hash. The three decoded BOMs have
-the same component/version inventory: 17 SQLCipher binary assets and version-only
-SQLCipher 4.20.0 / OpenSSL 4.1.0 entries. Their declared SQLCipher/OpenSSL
-license expressions use a singular `license` property. The official CycloneDX
+The GitHub attestations API response for the target digest was fetched at
+`2026-11-29T08:07:51Z` (receipt `9cef6af24c5371589862453763205a280ed8`, SHA-256
+`49305cbfd181e56115a90e3e64c92f223600828d777ae6c0258fddc088cca582`, 195,525
+bytes) and parsed in an isolated experiment; signatures and the trust chain
+were not verified. Every bundle URL in that response carries a signed expiry,
+and several releases share the same asset digest, so the whole-body digest and
+statement counts are observation-specific. The observed response contained two
+release statements, four SLSA provenance statements and four CycloneDX 1.7 BOM
+statements. Every decoded, unverified subject set includes the exact Android
+ARM64 hash. The decoded BOMs have the same component/version inventory: 17
+SQLCipher binary assets and version-only SQLCipher 4.20.0 / OpenSSL 4.1.0
+entries. Their declared SQLCipher/OpenSSL license expressions use a singular
+`license` property. The official CycloneDX
 1.7 schema requires component `type` and `name`, allows `licenses` (plural), and
 rejects unknown properties, so these two BOM component entries do not satisfy
 the schema. Do not use the fetched BOM as a valid license inventory.
