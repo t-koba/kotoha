@@ -160,6 +160,12 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
   bool _allowImePersonalizedLearning = false;
   bool _appResumed = true;
   bool _importing = false;
+  // Restore feedback has one owner: the messenger controller from the notice
+  // this screen last showed. The generation invalidates outcomes arriving
+  // after a newer attempt has taken over, including picker cancellations.
+  ScaffoldFeatureController<SnackBar, SnackBarClosedReason>?
+  _restoreNoticeController;
+  int _restoreNoticeGeneration = 0;
   // Monotonic record of user edits while a restore is in flight. A field
   // can be typed into and reverted, so the draft alone cannot tell an
   // editor raced the picker/read from one that never changed.
@@ -695,9 +701,26 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
     _showModelIntegrityResult(true);
   }
 
-  void _importNotice(String message) =>
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(message)));
+  // Only the notice this screen owns is retired here: the messenger queue
+  // and any notice another caller showed stay untouched.
+  void _retireRestoreNotice() {
+    final controller = _restoreNoticeController;
+    _restoreNoticeController = null;
+    controller?.close();
+  }
+
+  void _restoreNotice(String message, int generation) {
+    if (!mounted || generation != _restoreNoticeGeneration) return;
+    final controller = ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+    _restoreNoticeController = controller;
+    controller.closed.then((_) {
+      if (generation == _restoreNoticeGeneration &&
+          identical(_restoreNoticeController, controller)) {
+        _restoreNoticeController = null;
+      }
+    });
+  }
 
   void _clearSourceImportNotice() {
     _sourceImportNoticeTimer?.cancel();
@@ -796,6 +819,8 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
 
   Future<void> _restoreWorkspace() async {
     if (_importing || _reviewingModel || _verifyingModel) return;
+    final generation = ++_restoreNoticeGeneration;
+    _retireRestoreNotice();
     final strings = AppLocalizations.of(context)!;
     setState(() => _importing = true);
     final before = _workspaceDraft();
@@ -835,7 +860,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
           !_sameWorkspaceDraft(_workspaceDraft(), before);
 
       if (changed()) {
-        _importNotice(strings.restoreWorkspaceChangedNotice);
+        _restoreNotice(strings.restoreWorkspaceChangedNotice, generation);
         return;
       }
       if (editable != null) {
@@ -860,7 +885,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
         );
         if (!mounted || accepted != true) return;
         if (changed()) {
-          _importNotice(strings.restoreWorkspaceChangedNotice);
+          _restoreNotice(strings.restoreWorkspaceChangedNotice, generation);
           return;
         }
       }
@@ -886,7 +911,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
         );
         if (!mounted || replace != true) return;
         if (changed()) {
-          _importNotice(strings.restoreWorkspaceChangedNotice);
+          _restoreNotice(strings.restoreWorkspaceChangedNotice, generation);
           return;
         }
       }
@@ -910,22 +935,34 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
         _translations = fields;
       });
       if (!mounted) return;
-      _importNotice(strings.restoredWorkspaceNotice);
+      _restoreNotice(strings.restoredWorkspaceNotice, generation);
     } on UnsupportedTextDocument {
-      if (mounted) _importNotice(strings.restoreWorkspaceUnsupportedTypeNotice);
+      if (mounted) {
+        _restoreNotice(
+          strings.restoreWorkspaceUnsupportedTypeNotice,
+          generation,
+        );
+      }
     } on TextDocumentTooLarge {
-      if (mounted) _importNotice(strings.restoreWorkspaceTooLargeNotice);
+      if (mounted) {
+        _restoreNotice(strings.restoreWorkspaceTooLargeNotice, generation);
+      }
     } on FormatException {
-      if (mounted) _importNotice(strings.restoreWorkspaceUnsupportedNotice);
+      if (mounted) {
+        _restoreNotice(strings.restoreWorkspaceUnsupportedNotice, generation);
+      }
     } on PlatformException catch (e) {
       if (!mounted) return;
-      _importNotice(switch (e.code) {
+      final message = switch (e.code) {
         'too_large' => strings.restoreWorkspaceTooLargeNotice,
         'unsupported_type' => strings.restoreWorkspaceUnsupportedTypeNotice,
         _ => strings.restoreWorkspaceFailureNotice,
-      });
+      };
+      _restoreNotice(message, generation);
     } on Exception {
-      if (mounted) _importNotice(strings.restoreWorkspaceFailureNotice);
+      if (mounted) {
+        _restoreNotice(strings.restoreWorkspaceFailureNotice, generation);
+      }
     } finally {
       for (final watcher in watchers) {
         watcher.controller.removeListener(watcher.listener);

@@ -627,6 +627,83 @@ void main() {
     }
   });
 
+  testWidgets('a cancelled picker clears an earlier restore error', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    try {
+      picker.pick = () async =>
+          _File(formatWorkspaceExport(restoredDraft()), name: 'workspace.pdf');
+      await open(tester);
+      await restore(tester);
+
+      expect(
+        find.text('Choose a .txt, .md, or .markdown file to restore.'),
+        findsOneWidget,
+      );
+
+      picker.pick = () async => null;
+      await restore(tester);
+
+      expect(
+        find.text('Choose a .txt, .md, or .markdown file to restore.'),
+        findsNothing,
+      );
+      expect(find.byType(SnackBar), findsNothing);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets('a successful restore replaces an earlier restore error', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    try {
+      picker.pick = () async =>
+          _File(formatWorkspaceExport(restoredDraft()), name: 'workspace.pdf');
+      await open(tester);
+      await restore(tester);
+
+      expect(
+        find.text('Choose a .txt, .md, or .markdown file to restore.'),
+        findsOneWidget,
+      );
+
+      picker.pick = () async => _File(formatWorkspaceExport(restoredDraft()));
+      await restore(tester);
+
+      expect(
+        find.text('Choose a .txt, .md, or .markdown file to restore.'),
+        findsNothing,
+      );
+      expect(find.text('Workspace restored.'), findsOneWidget);
+      expect(find.byType(SnackBar), findsOneWidget);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets('a cancelled restore leaves an unrelated notice visible', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    try {
+      await open(tester);
+      ScaffoldMessenger.of(tester.element(find.byType(Scaffold).first))
+          .showSnackBar(const SnackBar(content: Text('Unrelated notice')));
+      await tester.pumpAndSettle();
+      picker.pick = () async => null;
+
+      await restore(tester);
+
+      expect(find.text('Unrelated notice'), findsOneWidget);
+      expect(find.byType(SnackBar), findsOneWidget);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
   testWidgets('an oversized document is rejected with its own notice', (
     tester,
   ) async {
