@@ -613,6 +613,23 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
     );
   }
 
+  /// Invalidates a stale verified binding and reports a failed check. The
+  /// registry still refuses to drop a binding referenced by a job; in that
+  /// case the binding failure is reported instead of any success.
+  void _failModelVerification({bool bindingFailure = false}) {
+    if (!_forgetModelBinding()) {
+      _showModelBindingFailure();
+      return;
+    }
+    // The keyed indicator reads the registry's active binding.
+    if (mounted) setState(() {});
+    if (bindingFailure) {
+      _showModelBindingFailure();
+    } else {
+      _showModelIntegrityResult(false);
+    }
+  }
+
   Future<void> _verifyModelFiles() async {
     final authorization = _sessionModelAuthorization;
     if (authorization == null ||
@@ -623,51 +640,59 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
     }
     if (!await _confirmModelFileIntegrity() || !mounted) return;
     setState(() => _verifyingModel = true);
+
+    var selected = false;
+    var matched = false;
+    var checkFailed = false;
+    var releaseFailed = false;
     try {
-      // The grant from terms review was released; ask for a fresh temporary,
-      // non-persistable selection for this one streaming check.
-      if (!await AndroidPackageReader.select()) {
-        if (mounted) _showModelIntegrityResult(false);
-        return;
-      }
-      final matched = await const ModelFileIntegrity().verify(
-        authorization.declaredFiles,
-      );
-      if (!mounted) return;
-      if (!matched) {
-        _showModelIntegrityResult(false);
-        return;
-      }
       try {
-        final id = authorization.manifestDigest;
-        final installed = _modelRegistry.lookup(id);
-        if (installed == null) {
-          _modelRegistry.install(authorization);
-        } else if (installed.termsDigest != authorization.termsDigest) {
-          // A different accepted binding must not be activated under the same
-          // content identity.
-          _showModelBindingFailure();
-          return;
+        // The grant from terms review was released; ask for a fresh temporary,
+        // non-persistable selection for this one streaming check.
+        selected = await AndroidPackageReader.select();
+        if (selected) {
+          matched = await const ModelFileIntegrity().verify(
+            authorization.declaredFiles,
+          );
         }
-        _modelRegistry.activate(id);
-      } on ModelRegistryException {
-        _showModelBindingFailure();
+      } on Exception {
+        checkFailed = true;
+      } finally {
+        // Cleanup belongs to the check: a binding is committed only after
+        // selection, hashing and release have all succeeded.
+        try {
+          await AndroidPackageReader.release();
+        } on Exception {
+          releaseFailed = true;
+        }
+      }
+    } finally {
+      if (mounted) setState(() => _verifyingModel = false);
+    }
+    if (!mounted) return;
+
+    if (checkFailed || releaseFailed || !selected || !matched) {
+      _failModelVerification();
+      return;
+    }
+    try {
+      final id = authorization.manifestDigest;
+      final installed = _modelRegistry.lookup(id);
+      if (installed == null) {
+        _modelRegistry.install(authorization);
+      } else if (installed.termsDigest != authorization.termsDigest) {
+        // A different accepted binding must not be activated under the same
+        // content identity.
+        _failModelVerification(bindingFailure: true);
         return;
       }
-      // The keyed indicator reads the registry's active binding.
-      setState(() {});
-      _showModelIntegrityResult(true);
-    } on Exception {
-      if (mounted) _showModelIntegrityResult(false);
-    } finally {
-      try {
-        await AndroidPackageReader.release();
-      } on Exception {
-        // Nothing is stored or changed by an integrity check.
-      } finally {
-        if (mounted) setState(() => _verifyingModel = false);
-      }
+      _modelRegistry.activate(id);
+    } on ModelRegistryException {
+      _failModelVerification(bindingFailure: true);
+      return;
     }
+    setState(() {});
+    _showModelIntegrityResult(true);
   }
 
   void _importNotice(String message) =>

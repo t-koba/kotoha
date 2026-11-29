@@ -22,6 +22,7 @@ void main() {
   late List<String> methods;
   late bool verifyReplies;
   late bool selectReplies;
+  late bool releaseThrows;
   late List<Map<String, Object?>> verifyRequests;
   Completer<Object?>? verifyGate;
 
@@ -99,6 +100,7 @@ void main() {
   }) {
     verifyReplies = verify;
     selectReplies = select;
+    releaseThrows = releaseFails;
     verifyRequests = [];
     final manifest = fixtureManifest(terms, displayName: displayName);
     package = {
@@ -125,7 +127,7 @@ void main() {
           requests.add(path);
           return package[path];
         case 'release':
-          if (releaseFails) {
+          if (releaseThrows) {
             throw PlatformException(
               code: 'release-failed',
               message: 'synthetic failure',
@@ -146,6 +148,15 @@ void main() {
     binding.platformDispatcher.clearLocalesTestValue();
     debugDefaultTargetPlatformOverride = null;
   });
+
+  Future<void> verifyModelFiles(WidgetTester tester) async {
+    final button = find.byKey(const ValueKey('verify-model-files'));
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('confirm-model-integrity')));
+    await tester.pumpAndSettle();
+  }
 
   Future<void> openAndroid(WidgetTester tester) async {
     await tester.pumpWidget(const KotohaApp());
@@ -396,6 +407,100 @@ void main() {
       await tester.pumpAndSettle();
       expect(binding, findsNothing);
       expect(find.text(strings.modelConsentCleared), findsOneWidget);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets('a failed recheck invalidates an earlier verified binding', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    tester.view.physicalSize = const Size(800, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    try {
+      const terms = 'Synthetic license body';
+      installFixture(terms);
+      await openAndroid(tester);
+      await acceptTerms(tester);
+
+      final binding = find.byKey(const ValueKey('model-binding-active'));
+      await verifyModelFiles(tester);
+      expect(binding, findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('model-integrity-success')),
+        findsOneWidget,
+      );
+
+      // The same session consent is rechecked, but the files no longer match.
+      verifyReplies = false;
+      await verifyModelFiles(tester);
+
+      expect(
+        find.byKey(const ValueKey('model-integrity-failure')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('model-integrity-success')),
+        findsNothing,
+      );
+      expect(binding, findsNothing);
+      expect(
+        find.byKey(const ValueKey('model-session-active')),
+        findsOneWidget,
+      );
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets('a release failure after a hash match never binds', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    tester.view.physicalSize = const Size(800, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    try {
+      const terms = 'Synthetic license body';
+      installFixture(terms);
+      await openAndroid(tester);
+      await acceptTerms(tester);
+
+      final binding = find.byKey(const ValueKey('model-binding-active'));
+      await verifyModelFiles(tester);
+      expect(binding, findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('model-integrity-success')),
+        findsOneWidget,
+      );
+
+      // A matching hash is not enough: the temporary grant must also be
+      // released before the earlier binding can be replaced.
+      releaseThrows = true;
+      await verifyModelFiles(tester);
+
+      expect(verifyRequests.length, 2);
+      expect(
+        find.byKey(const ValueKey('model-integrity-failure')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('model-integrity-success')),
+        findsNothing,
+      );
+      expect(
+        find.text(AppLocalizationsEn().modelIntegritySuccess),
+        findsNothing,
+      );
+      expect(binding, findsNothing);
+      expect(
+        find.byKey(const ValueKey('model-session-active')),
+        findsOneWidget,
+      );
     } finally {
       debugDefaultTargetPlatformOverride = null;
     }

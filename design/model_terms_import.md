@@ -69,8 +69,12 @@ binding for this app session. A successful
 volatile in-memory `ModelRegistry`; no bytes are copied or persisted and no
 engine or runtime is enabled. A new review, consent withdrawal while the binding
 is unreferenced, or disposal forgets the in-memory binding; a referenced binding
-keeps its session consent and reports why. Neither binding is runtime
-authorization.
+keeps its session consent and reports why. Any failed integrity recheck — a
+cancelled or unconfirmed selection, an exception, a hash mismatch, or a failed
+`release()` after a match — forgets an unreferenced binding, reports the integrity
+failure, and keeps session terms acceptance; a referenced binding stays active
+with its session consent and reports `modelBindingFailed` (the in-memory digest
+binding could not be recorded). Neither binding is runtime authorization.
 
 The review UI presents every verified document with its full text, usage
 requirements, and required attributions, plus the unique verified terms-file
