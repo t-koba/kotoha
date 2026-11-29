@@ -58,9 +58,11 @@ this check adds no runtime, platform-support, quality, or adoption claim.
 Consent is session-only: acceptance returns an in-memory
 `EphemeralModelAuthorization` held in volatile widget state, cleared on a new,
 declined, or failed review and on disposal, and never persisted. It carries the
-SHA-256 manifest and terms digests, the read-only manifest-declared non-terms
-file metadata in manifest order, and a read-only snapshot of the manifest-DECLARED
-capabilities. That capability snapshot is declaration-only: never verified
+reviewed manifest id, the SHA-256 manifest and terms digests, the read-only
+manifest-declared non-terms file metadata in manifest order, and a read-only
+snapshot of the manifest-DECLARED capabilities. The reviewed id, not a separate
+caller-supplied id, is the identity every consent query must match. That
+capability snapshot is declaration-only: never verified
 support, availability, licensing or runtime authorization; it exists so
 declaration-level eligibility queries can be made without re-reading the package.
 The temporary directory grant is released after review; that does not clear the
