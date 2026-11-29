@@ -72,15 +72,20 @@ Persistence remains disabled until native dependency provenance and licenses are
 verified and the complete flow is tested on every supported platform. Do not enter
 sensitive text in this temporary build.
 
-Mobile task-switcher previews receive a best-effort privacy mask: Android temporarily
-sets the secure-window flag while the activity is paused; iOS displays an opaque
-window cover while its scene is inactive. CI checks the native pause/resume callback
-state on a pinned Android API 35 emulator and iPhone 17/iOS 26.2 simulator, while a
-Flutter lifecycle test checks in-memory draft and focus continuity. These tests do
-not inspect the OS task-switcher thumbnail or establish behavior on physical devices,
-OEM launchers, every OS version, external cameras, keyboards, or screen sharing.
-Kotoha removes its mask on resume and does not intentionally block ordinary foreground
-screenshots; Android may suppress capture while paused.
+Mobile privacy handling uses three distinct mechanisms, and OS-generated
+task-switcher thumbnails have not been observed. On Android 13 (API 33) and newer the
+app makes a declarative request that the system not use its screenshot as the Recents
+representation; the API has no public getter and no CI path captures the resulting
+thumbnail. On all Android versions the app sets the secure-window flag while paused
+and clears it on resume; on API 24-32 this is the only mechanism and its effect on
+Recents thumbnails is unverified. On iOS an opaque cover is added synchronously while
+the scene is inactive. CI checks native pause/resume callback state on a pinned
+Android API 35 emulator and iPhone 17/iOS 26.2 simulator, and a Flutter lifecycle test
+checks in-memory draft and focus continuity; the Android screenshot probe draws a
+marker in the app window, not an OS-generated thumbnail. Physical-device, OEM-launcher,
+every-OS-version, external-camera, keyboard and screen-sharing behavior is not
+established. Kotoha removes its masks on resume and does not intentionally block
+ordinary foreground screenshots; Android may suppress capture while paused.
 
 On Android, the editor asks the input method not to update personalized typing data
 by default; users can opt in for the current session. A change applies when a text
