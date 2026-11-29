@@ -93,10 +93,12 @@ ConsentReceipt _receipt({
 EphemeralModelAuthorization _authorization({
   String manifestDigest = _manifestDigest,
   String termsDigest = _termsDigest,
+  String modelId = _modelId,
   DeclaredModelCapabilities? capabilities,
 }) => EphemeralModelAuthorization(
   manifestDigest,
   termsDigest,
+  modelId,
   const <DeclaredModelFile>[],
   capabilities ?? _capabilities(),
 );
@@ -120,7 +122,6 @@ ModelUseGateDecision _evaluate({
   ModelRegistry? registry,
   EphemeralModelAuthorization? authorization,
   ConsentPurpose purpose = ConsentPurpose.translation,
-  String modelId = _modelId,
   String capabilityId = _capabilityId,
   PlanRequest? request,
 }) {
@@ -130,7 +131,6 @@ ModelUseGateDecision _evaluate({
     registry: registry ?? _registryWith(effectiveAuthorization),
     authorization: effectiveAuthorization,
     purpose: purpose,
-    modelId: modelId,
     capabilityId: capabilityId,
     request: request ?? _request(),
   );
@@ -182,7 +182,11 @@ void main() {
   test('ambiguous active consent is never coverage', () {
     final consents = _consentsWith([
       _receipt(id: 'receipt-1'),
-      _receipt(id: 'receipt-2', modelId: _otherModelId),
+      // A different scope, not a different model: both cover the same binding.
+      _receipt(
+        id: 'receipt-2',
+        capabilityIds: const {_capabilityId, 'translation.extra'},
+      ),
     ]);
     expect(
       consents.activeFor(
@@ -190,6 +194,7 @@ void main() {
         _termsDigest,
         ConsentPurpose.translation,
         _capabilityId,
+        _modelId,
       ),
       isNull,
     );
@@ -198,11 +203,28 @@ void main() {
     expect(decision.failures, {ModelUseGateFailure.consentMissing});
   });
 
-  test('consent for another model reports a scope mismatch', () {
+  test('a receipt for another model is never coverage for the reviewed id', () {
+    // Every other binding is identical: only the receipt's model id differs.
     final consents = _consentsWith([_receipt(modelId: _otherModelId)]);
 
     final decision = _evaluate(consents: consents);
-    expect(decision.failures, {ModelUseGateFailure.consentScopeMismatch});
+    expect(decision.failures, {ModelUseGateFailure.consentMissing});
+  });
+
+  test('the exact reviewed model id is used by the gate', () {
+    const reviewedId = 'reviewed.translation-1';
+    final authorization = _authorization(modelId: reviewedId);
+    final consents = _consentsWith([
+      _receipt(id: 'reviewed-receipt', modelId: reviewedId),
+    ]);
+
+    final decision = _evaluate(
+      consents: consents,
+      registry: _registryWith(authorization),
+      authorization: authorization,
+    );
+    expect(decision.eligible, isTrue);
+    expect(decision.failures, isEmpty);
   });
 
   test('wrong consent purpose, terms digest or capability is not coverage', () {

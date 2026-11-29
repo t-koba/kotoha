@@ -76,13 +76,19 @@ class TermsDocument {
 /// hold only this digest binding in volatile state, clear it on a new,
 /// declined, or failed review, and never persist it.
 class EphemeralModelAuthorization {
-  const EphemeralModelAuthorization(
+  EphemeralModelAuthorization(
     this.manifestDigest,
-    this.termsDigest, [
+    this.termsDigest,
+    String modelId, [
     this.declaredFiles = const <DeclaredModelFile>[],
     this.capabilities = DeclaredModelCapabilities.empty,
-  ]);
+  ]) : modelId = requireLowercaseId(modelId, 'modelId');
+
   final String manifestDigest, termsDigest;
+
+  /// Exact id of the reviewed manifest. Consent is bound to this id, so a
+  /// receipt scoped to another model can never cover this authorization.
+  final String modelId;
 
   /// Declared non-terms files, in manifest order. An integrity check is a
   /// separate explicit action; acceptance alone never opens these files.
@@ -227,6 +233,7 @@ class ModelTermsImport {
     return EphemeralModelAuthorization(
       review.manifestDigest,
       review.termsDigest,
+      review.modelId,
       review.declaredFiles,
       review.capabilities,
     );
@@ -365,7 +372,21 @@ DeclaredModelCapabilities _buildDeclaredCapabilities(
   }
 }
 
-final RegExp _idPattern = RegExp(r'^[a-z][a-z0-9._-]*$');
+/// The single lowercase-id rule shared by reviewed authorizations and
+/// consent scopes (lib/consent_store.dart). A rejected value is never echoed
+/// in the error.
+final RegExp _lowercaseIdPattern = RegExp(r'^[a-z][a-z0-9._-]*$');
+const String _rejectedIdValue = '<rejected>';
+
+/// Validates a lowercase identifier with the rule used by consent scopes in
+/// lib/consent_store.dart; malformed values fail closed.
+String requireLowercaseId(String value, String name) {
+  if (!_lowercaseIdPattern.hasMatch(value)) {
+    throw ArgumentError.value(_rejectedIdValue, name, 'invalid lowercase id');
+  }
+  return value;
+}
+
 final RegExp _shaPattern = RegExp(r'^[a-f0-9]{64}$');
 const Set<String> _fileRoles = {
   'weights',
@@ -405,7 +426,7 @@ void _requireKeys(
 }
 
 void _requireIdString(Object? value, String context) {
-  if (value is! String || !_idPattern.hasMatch(value)) {
+  if (value is! String || !_lowercaseIdPattern.hasMatch(value)) {
     _invalid('Invalid $context');
   }
 }

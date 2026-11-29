@@ -8,19 +8,22 @@ const String _termsDigest =
     'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
 const String _otherDigest =
     'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc';
+const String _modelId = 'synthetic-translation';
 
 final DateTime _grantedAt = DateTime.utc(2026, 1, 1);
 
-ConsentScope _scope([Set<String>? capabilityIds]) => ConsentScope(
-  modelId: 'synthetic-translation',
-  capabilityIds: capabilityIds ?? {'translation.text'},
-);
+ConsentScope _scope([Set<String>? capabilityIds, String modelId = _modelId]) =>
+    ConsentScope(
+      modelId: modelId,
+      capabilityIds: capabilityIds ?? {'translation.text'},
+    );
 
 ConsentReceipt _receipt({
   String id = 'receipt-1',
   String manifestDigest = _manifestDigest,
   String termsDigest = _termsDigest,
   ConsentPurpose purpose = ConsentPurpose.translation,
+  String modelId = _modelId,
   Set<String>? capabilityIds,
   DateTime? grantedAt,
   bool revoked = false,
@@ -29,7 +32,7 @@ ConsentReceipt _receipt({
   manifestDigest: manifestDigest,
   termsDigest: termsDigest,
   purpose: purpose,
-  scope: _scope(capabilityIds),
+  scope: _scope(capabilityIds, modelId),
   grantedAt: grantedAt ?? _grantedAt,
   revoked: revoked,
 );
@@ -73,12 +76,13 @@ void main() {
           _termsDigest,
           ConsentPurpose.translation,
           'translation.text',
+          _modelId,
         ),
         receipt,
       );
       expect(
         store.isAuthorized(
-          const EphemeralModelAuthorization(_manifestDigest, _termsDigest),
+          EphemeralModelAuthorization(_manifestDigest, _termsDigest, _modelId),
           ConsentPurpose.translation,
           'translation.text',
         ),
@@ -107,6 +111,7 @@ void main() {
         _termsDigest,
         ConsentPurpose.translation,
         'translation.text',
+        _modelId,
       ),
       isNull,
     );
@@ -130,6 +135,7 @@ void main() {
         _termsDigest,
         ConsentPurpose.translation,
         'translation.text',
+        _modelId,
       ),
       isNull,
     );
@@ -139,6 +145,7 @@ void main() {
         _otherDigest,
         ConsentPurpose.translation,
         'translation.text',
+        _modelId,
       ),
       isNull,
     );
@@ -148,6 +155,7 @@ void main() {
         _termsDigest,
         ConsentPurpose.asr,
         'translation.text',
+        _modelId,
       ),
       isNull,
     );
@@ -157,6 +165,7 @@ void main() {
         _termsDigest,
         ConsentPurpose.translation,
         'ocr.text',
+        _modelId,
       ),
       isNull,
     );
@@ -166,12 +175,13 @@ void main() {
         _termsDigest,
         ConsentPurpose.translation,
         'TRANSLATION.TEXT',
+        _modelId,
       ),
       isNull,
     );
     expect(
       store.isAuthorized(
-        const EphemeralModelAuthorization(_otherDigest, _termsDigest),
+        EphemeralModelAuthorization(_otherDigest, _termsDigest, _modelId),
         ConsentPurpose.translation,
         'translation.text',
       ),
@@ -179,7 +189,7 @@ void main() {
     );
     expect(
       store.isAuthorized(
-        const EphemeralModelAuthorization(_manifestDigest, _otherDigest),
+        EphemeralModelAuthorization(_manifestDigest, _otherDigest, _modelId),
         ConsentPurpose.translation,
         'translation.text',
       ),
@@ -187,7 +197,7 @@ void main() {
     );
     expect(
       store.isAuthorized(
-        const EphemeralModelAuthorization(_manifestDigest, _termsDigest),
+        EphemeralModelAuthorization(_manifestDigest, _termsDigest, _modelId),
         ConsentPurpose.ocr,
         'translation.text',
       ),
@@ -201,16 +211,71 @@ void main() {
         _termsDigest,
         ConsentPurpose.translation,
         'translation.text',
+        _modelId,
       ),
       isNull,
     );
     expect(
       store.isAuthorized(
-        const EphemeralModelAuthorization(_manifestDigest, _termsDigest),
+        EphemeralModelAuthorization(_manifestDigest, _termsDigest, _modelId),
         ConsentPurpose.translation,
         'translation.text',
       ),
       isFalse,
+    );
+  });
+
+  test('a receipt for another model is rejected even when all else matches', () {
+    final store = ConsentStore()
+      ..grant(_receipt(id: 'other-model-receipt', modelId: 'other-model'));
+    final authorization = EphemeralModelAuthorization(
+      _manifestDigest,
+      _termsDigest,
+      _modelId,
+    );
+
+    // Digests, purpose and capability are identical: only the model id differs.
+    expect(
+      store.activeFor(
+        _manifestDigest,
+        _termsDigest,
+        ConsentPurpose.translation,
+        'translation.text',
+        _modelId,
+      ),
+      isNull,
+    );
+    expect(
+      store.isAuthorized(
+        authorization,
+        ConsentPurpose.translation,
+        'translation.text',
+      ),
+      isFalse,
+    );
+
+    // The same receipt is active for the id it was actually granted for.
+    expect(
+      store
+          .activeFor(
+            _manifestDigest,
+            _termsDigest,
+            ConsentPurpose.translation,
+            'translation.text',
+            'other-model',
+          )
+          ?.id,
+      'other-model-receipt',
+    );
+    expect(
+      () => store.activeFor(
+        _manifestDigest,
+        _termsDigest,
+        ConsentPurpose.translation,
+        'translation.text',
+        'Other.Model',
+      ),
+      throwsArgumentError,
     );
   });
 
@@ -256,6 +321,7 @@ void main() {
               _termsDigest,
               ConsentPurpose.translation,
               'translation.text',
+              _modelId,
             )
             ?.id,
         'receipt-2',
@@ -283,6 +349,7 @@ void main() {
               _termsDigest,
               ConsentPurpose.translation,
               'translation.text',
+              _modelId,
             )
             ?.grantedAt,
         DateTime.utc(2026, 2, 1),
@@ -309,6 +376,7 @@ void main() {
               _termsDigest,
               ConsentPurpose.translation,
               'translation.text',
+              _modelId,
             )
             ?.id,
         'receipt-1',
@@ -331,6 +399,7 @@ void main() {
         _termsDigest,
         ConsentPurpose.translation,
         'translation.text',
+        _modelId,
       ),
       isNull,
     );
@@ -341,6 +410,7 @@ void main() {
             _termsDigest,
             ConsentPurpose.translation,
             'ocr.text',
+            _modelId,
           )
           ?.id,
       'wide',
@@ -360,6 +430,7 @@ void main() {
         _termsDigest,
         ConsentPurpose.translation,
         'translation.text',
+        _modelId,
       ),
       isNull,
     );
@@ -387,21 +458,16 @@ void main() {
       throwsA(isA<ArgumentError>()),
     );
     expect(
-      () => ConsentScope(modelId: 'synthetic-translation', capabilityIds: {}),
+      () => ConsentScope(modelId: _modelId, capabilityIds: {}),
       throwsA(isA<ArgumentError>()),
     );
     expect(
-      () => ConsentScope(
-        modelId: 'synthetic-translation',
-        capabilityIds: {'Translation.text'},
-      ),
+      () =>
+          ConsentScope(modelId: _modelId, capabilityIds: {'Translation.text'}),
       throwsA(isA<ArgumentError>()),
     );
     expect(
-      () => ConsentScope(
-        modelId: 'synthetic-translation',
-        capabilityIds: {'1translation'},
-      ),
+      () => ConsentScope(modelId: _modelId, capabilityIds: {'1translation'}),
       throwsA(isA<ArgumentError>()),
     );
     expect(() => build(id: 'Receipt-1'), throwsA(isA<ArgumentError>()));
@@ -600,6 +666,7 @@ void main() {
         _termsDigest,
         ConsentPurpose.translation,
         'translation.text',
+        _modelId,
       ),
       receipt,
     );
@@ -609,6 +676,7 @@ void main() {
         _termsDigest,
         ConsentPurpose.translation,
         'translation.text',
+        _modelId,
       ),
       isNull,
     );
@@ -622,10 +690,7 @@ void main() {
 
   test('a receipt snapshots a caller-owned capability set', () {
     final ids = <String>{'translation.text'};
-    final scope = ConsentScope(
-      modelId: 'synthetic-translation',
-      capabilityIds: ids,
-    );
+    final scope = ConsentScope(modelId: _modelId, capabilityIds: ids);
     final receipt = ConsentReceipt(
       id: 'receipt-1',
       manifestDigest: _manifestDigest,
@@ -645,6 +710,7 @@ void main() {
         _termsDigest,
         ConsentPurpose.translation,
         'ocr.text',
+        _modelId,
       ),
       isNull,
     );
@@ -654,6 +720,7 @@ void main() {
         _termsDigest,
         ConsentPurpose.translation,
         'translation.text',
+        _modelId,
       ),
       isNotNull,
     );
@@ -680,12 +747,13 @@ void main() {
           _termsDigest,
           ConsentPurpose.translation,
           'translation.text',
+          _modelId,
         ),
         isNull,
       );
       expect(
         store.isAuthorized(
-          const EphemeralModelAuthorization(_manifestDigest, _termsDigest),
+          EphemeralModelAuthorization(_manifestDigest, _termsDigest, _modelId),
           ConsentPurpose.translation,
           'translation.text',
         ),
@@ -742,6 +810,7 @@ void main() {
               _termsDigest,
               ConsentPurpose.translation,
               'translation.text',
+              _modelId,
             )
             ?.id,
         'receipt-1',
@@ -787,6 +856,7 @@ void main() {
               _termsDigest,
               ConsentPurpose.ocr,
               'ocr.text',
+              _modelId,
             )
             ?.id,
         'ocr-receipt',
@@ -801,7 +871,7 @@ void main() {
       manifestDigest: _manifestDigest,
       termsDigest: _termsDigest,
       purpose: ConsentPurpose.translation,
-      scope: ConsentScope(modelId: 'synthetic-translation', capabilityIds: ids),
+      scope: ConsentScope(modelId: _modelId, capabilityIds: ids),
       grantedAt: _grantedAt,
     );
     final store = ConsentStore()..grant(receipt);
@@ -812,7 +882,7 @@ void main() {
       manifestDigest: _otherDigest,
       termsDigest: _otherDigest,
       purpose: ConsentPurpose.ocr,
-      modelId: 'synthetic-translation',
+      modelId: _modelId,
       capabilityId: 'ocr.text',
     );
 

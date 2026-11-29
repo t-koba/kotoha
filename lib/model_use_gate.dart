@@ -61,15 +61,16 @@ class ModelUseGateDecision {
 /// decision; a failure in one area does not skip the other checks.
 ///
 /// [authorization] is the digest binding from an accepted review; its
-/// capabilities are manifest declarations, not verified runtime support.
-/// Ambiguous consent fails closed: consent is used only when [consents] returns
-/// one unique active receipt, and that receipt must name [modelId].
+/// capabilities are manifest declarations, not verified runtime support. Its
+/// reviewed model id is the only id used for the consent query: no separate
+/// caller-supplied id can disagree with it. Ambiguous consent fails closed:
+/// consent is used only when [consents] returns one unique active receipt for
+/// that exact model id.
 ModelUseGateDecision evaluateModelUse({
   required ConsentStore consents,
   required ModelRegistry registry,
   required EphemeralModelAuthorization authorization,
   required ConsentPurpose purpose,
-  required String modelId,
   required String capabilityId,
   required PlanRequest request,
 }) {
@@ -81,11 +82,10 @@ ModelUseGateDecision evaluateModelUse({
     authorization.termsDigest,
     purpose,
     capabilityId,
+    authorization.modelId,
   );
   if (receipt == null) {
     failures.add(ModelUseGateFailure.consentMissing);
-  } else if (receipt.scope.modelId != modelId) {
-    failures.add(ModelUseGateFailure.consentScopeMismatch);
   }
 
   final installed = registry.lookup(authorization.manifestDigest);

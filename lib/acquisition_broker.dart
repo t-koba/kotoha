@@ -194,11 +194,15 @@ class AcquisitionBroker {
         'authorize',
       );
     }
+    // Consent is checked against the reviewed model id, never a separate
+    // caller-supplied id, so a receipt for another model cannot authorize a
+    // transfer even when digests, purpose and capability match.
     final consent = consents.activeFor(
       request.manifestDigest,
       request.termsDigest,
       request.purpose,
       request.capabilityId,
+      authorization.modelId,
     );
     if (consent == null) {
       throw const AcquisitionException(

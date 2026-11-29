@@ -5,9 +5,11 @@ import 'package:kotoha/model_terms_import.dart';
 
 String digest(String digit) => digit * 64;
 
+const String _modelId = 'synthetic-model';
+
 ModelRegistry registryWith(String id) {
   final registry = ModelRegistry();
-  registry.install(EphemeralModelAuthorization(id, digest('1')));
+  registry.install(EphemeralModelAuthorization(id, digest('1'), _modelId));
   return registry;
 }
 
@@ -212,7 +214,9 @@ void main() {
   test('a later registry switch does not change what a job pinned', () {
     final registry = registryWith(digest('a'));
     final job = JobLifecycle(registry, digest('a'));
-    registry.install(EphemeralModelAuthorization(digest('b'), digest('1')));
+    registry.install(
+      EphemeralModelAuthorization(digest('b'), digest('1'), _modelId),
+    );
     registry.activate(digest('b'));
     expect(registry.activeId, digest('b'));
     expect(job.pinnedDigest, digest('a'));

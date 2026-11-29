@@ -260,6 +260,8 @@ void main() {
         sha256.convert(r.files['model_manifest.json']!).toString(),
       );
       expect(a.termsDigest, isNotEmpty);
+      expect(a.modelId, seen!.modelId);
+      expect(a.modelId, 'test-model');
     },
   );
   test('authorization exposes only declared non-terms metadata', () async {
@@ -1036,6 +1038,32 @@ void main() {
       expect(r.requests, ['model_manifest.json']);
     },
   );
+  test(
+    'reviewed manifest id is carried and validated on the authorization',
+    () async {
+      const terms = 'Synthetic license';
+      const reviewedId = 'reviewed-model.1';
+      final manifest = fullManifest(
+        terms,
+        mutate: (m) => <String, Object?>{...m, 'id': reviewedId},
+      );
+      final authorization = await const ModelTermsImport().run(
+        reader(manifest, {'license/terms.txt': terms}),
+        (_) async => true,
+      );
+
+      expect(authorization!.modelId, reviewedId);
+      expect(
+        () => EphemeralModelAuthorization('a' * 64, 'b' * 64, 'Invalid.Model'),
+        throwsArgumentError,
+      );
+      expect(
+        () => EphemeralModelAuthorization('a' * 64, 'b' * 64, 'valid-model'),
+        returnsNormally,
+      );
+    },
+  );
+
   test('decline gives no approval and never reads weights', () async {
     const terms = 'terms';
     final r = reader(fullManifest(terms), {'license/terms.txt': terms});

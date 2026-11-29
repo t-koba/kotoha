@@ -4,6 +4,8 @@ import 'package:kotoha/model_terms_import.dart';
 
 String digest(String digit) => digit * 64;
 
+const String _modelId = 'synthetic-model';
+
 class _MutableDeclaredModelFile extends DeclaredModelFile {
   _MutableDeclaredModelFile(
     String path,
@@ -78,20 +80,21 @@ void main() {
     ]) {
       expectFailure(
         ModelRegistryFailure.invalidBinding,
-        () => registry.install(EphemeralModelAuthorization(bad, terms)),
+        () =>
+            registry.install(EphemeralModelAuthorization(bad, terms, _modelId)),
       );
     }
     expectFailure(
       ModelRegistryFailure.invalidBinding,
       () => registry.install(
-        EphemeralModelAuthorization(digest('a'), 'not-a-digest'),
+        EphemeralModelAuthorization(digest('a'), 'not-a-digest', _modelId),
       ),
     );
-    registry.install(EphemeralModelAuthorization(digest('a'), terms));
+    registry.install(EphemeralModelAuthorization(digest('a'), terms, _modelId));
     expectFailure(
       ModelRegistryFailure.duplicate,
       () => registry.install(
-        EphemeralModelAuthorization(digest('a'), digest('2')),
+        EphemeralModelAuthorization(digest('a'), digest('2'), _modelId),
       ),
     );
     // The first binding survives the refused overwrite.
@@ -113,7 +116,7 @@ void main() {
       ),
     ];
     registry.install(
-      EphemeralModelAuthorization(digest('a'), digest('1'), files),
+      EphemeralModelAuthorization(digest('a'), digest('1'), _modelId, files),
     );
     files.add(
       const DeclaredModelFile(
@@ -140,7 +143,7 @@ void main() {
       digest('1'),
     );
     registry.install(
-      EphemeralModelAuthorization(digest('a'), digest('2'), [source]),
+      EphemeralModelAuthorization(digest('a'), digest('2'), _modelId, [source]),
     );
     final stored = registry.lookup(digest('a'))!.declaredFiles.single;
     expect(stored.runtimeType, DeclaredModelFile);
@@ -171,9 +174,15 @@ void main() {
     'installedIds is sorted and unmodifiable; lookup misses return null',
     () {
       final registry = ModelRegistry()
-        ..install(EphemeralModelAuthorization(digest('c'), digest('1')))
-        ..install(EphemeralModelAuthorization(digest('a'), digest('2')))
-        ..install(EphemeralModelAuthorization(digest('b'), digest('3')));
+        ..install(
+          EphemeralModelAuthorization(digest('c'), digest('1'), _modelId),
+        )
+        ..install(
+          EphemeralModelAuthorization(digest('a'), digest('2'), _modelId),
+        )
+        ..install(
+          EphemeralModelAuthorization(digest('b'), digest('3'), _modelId),
+        );
       expect(registry.installedIds, [digest('a'), digest('b'), digest('c')]);
       expect(
         () => (registry.installedIds as List<String>).add('x'),
@@ -191,8 +200,8 @@ void main() {
       () => registry.activate(a),
     );
     registry
-      ..install(EphemeralModelAuthorization(a, digest('1')))
-      ..install(EphemeralModelAuthorization(b, digest('2')));
+      ..install(EphemeralModelAuthorization(a, digest('1'), _modelId))
+      ..install(EphemeralModelAuthorization(b, digest('2'), _modelId));
     registry.activate(a);
     expect(registry.activeId, a);
     registry.activate(a);
@@ -210,8 +219,8 @@ void main() {
     final a = digest('a'), b = digest('b');
     expectFailure(ModelRegistryFailure.notInstalled, () => registry.pin(a));
     registry
-      ..install(EphemeralModelAuthorization(a, digest('1')))
-      ..install(EphemeralModelAuthorization(b, digest('2')));
+      ..install(EphemeralModelAuthorization(a, digest('1'), _modelId))
+      ..install(EphemeralModelAuthorization(b, digest('2'), _modelId));
     registry.activate(a);
     final first = registry.pin(a);
     final second = registry.pin(a);
@@ -232,7 +241,7 @@ void main() {
     final registry = ModelRegistry();
     final other = ModelRegistry();
     final a = digest('a');
-    final authorization = EphemeralModelAuthorization(a, digest('1'));
+    final authorization = EphemeralModelAuthorization(a, digest('1'), _modelId);
     registry.install(authorization);
     other.install(authorization);
     final lease = registry.pin(a);
@@ -257,8 +266,8 @@ void main() {
     final a = digest('a'), b = digest('b');
     expectFailure(ModelRegistryFailure.notInstalled, () => registry.remove(a));
     registry
-      ..install(EphemeralModelAuthorization(a, digest('1')))
-      ..install(EphemeralModelAuthorization(b, digest('2')));
+      ..install(EphemeralModelAuthorization(a, digest('1'), _modelId))
+      ..install(EphemeralModelAuthorization(b, digest('2'), _modelId));
     registry.activate(a);
     expectFailure(ModelRegistryFailure.inUse, () => registry.remove(a));
     registry.activate(b);
@@ -269,7 +278,7 @@ void main() {
     expect(registry.lookup(a), isNull);
     expect(registry.activeId, b);
     expect(registry.installedIds, [b]);
-    registry.install(EphemeralModelAuthorization(a, digest('1')));
+    registry.install(EphemeralModelAuthorization(a, digest('1'), _modelId));
     expect(registry.lookup(a), isNotNull);
   });
 
@@ -277,7 +286,7 @@ void main() {
     final registry = ModelRegistry();
     final a = digest('a');
     registry
-      ..install(EphemeralModelAuthorization(a, digest('1')))
+      ..install(EphemeralModelAuthorization(a, digest('1'), _modelId))
       ..activate(a);
     expect(registry.activeId, a);
 

@@ -94,9 +94,10 @@ void main() {
   test(
     'authorization without capabilities fails closed as empty declarations',
     () {
-      const authorization = EphemeralModelAuthorization(
+      final authorization = EphemeralModelAuthorization(
         'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
         'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+        'synthetic-translation',
       );
       expect(authorization.capabilities.tasks, isEmpty);
       final result = evaluateDeclaredEligibility(

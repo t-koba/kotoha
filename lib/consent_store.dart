@@ -1,5 +1,6 @@
-/// In-memory consent records scoped to a purpose, a capability range and the
-/// digests of reviewed terms, plus classification and retirement of receipts
+/// In-memory consent records scoped to a reviewed model id, a purpose, a
+/// capability range and the digests of reviewed terms, plus classification
+/// and retirement of receipts
 /// when declared conditions change.
 ///
 /// These records are not engine authorization and do not verify origin,
@@ -17,16 +18,12 @@ import 'package:kotoha/model_terms_import.dart';
 /// explicit receipt.
 enum ConsentPurpose { translation, ocr, asr, tts }
 
-final RegExp _idPattern = RegExp(r'^[a-z][a-z0-9._-]*$');
 final RegExp _digestPattern = RegExp(r'^[a-f0-9]{64}$');
 const String _rejectedValue = '<rejected>';
 
-String _requireId(String value, String name) {
-  if (!_idPattern.hasMatch(value)) {
-    throw ArgumentError.value(_rejectedValue, name, 'invalid lowercase id');
-  }
-  return value;
-}
+/// Delegates to the rule shared with reviewed model authorizations, so every
+/// scope model id is also a valid authorization model id.
+String _requireId(String value, String name) => requireLowercaseId(value, name);
 
 String _requireDigest(String value, String name) {
   if (!_digestPattern.hasMatch(value)) {
@@ -293,20 +290,25 @@ class ConsentStore {
     return true;
   }
 
-  /// The unique active receipt for an exact digest and purpose match whose
-  /// scope covers [capabilityId], else null. Ambiguity fails closed.
+  /// The unique active receipt for an exact digest, purpose and model id
+  /// match whose scope covers [capabilityId], else null. A receipt scoped to
+  /// another [modelId] is never coverage, even when digests, purpose and
+  /// capability all match. Malformed declarations and ambiguity fail closed.
   ConsentReceipt? activeFor(
     String manifestDigest,
     String termsDigest,
     ConsentPurpose purpose,
     String capabilityId,
+    String modelId,
   ) {
+    final expectedModelId = _requireId(modelId, 'modelId');
     ConsentReceipt? match;
     for (final receipt in _records.values) {
       if (receipt.revoked ||
           receipt.manifestDigest != manifestDigest ||
           receipt.termsDigest != termsDigest ||
           receipt.purpose != purpose ||
+          receipt.scope.modelId != expectedModelId ||
           !receipt.scope.covers(capabilityId)) {
         continue;
       }
@@ -328,6 +330,7 @@ class ConsentStore {
         authorization.termsDigest,
         purpose,
         capabilityId,
+        authorization.modelId,
       ) !=
       null;
 

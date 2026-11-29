@@ -11,6 +11,8 @@ const String _otherDigest =
     'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc';
 const String _redactedDigest =
     'deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef';
+const String _modelId = 'synthetic-model';
+const String _otherModelId = 'other-model';
 const String _capabilityId = 'translation.text';
 const String _destinationId = 'cloud.example';
 const String _filePath = 'model/weights.bin';
@@ -29,10 +31,12 @@ DeclaredModelFile _declaredFile([String path = _filePath]) => DeclaredModelFile(
 EphemeralModelAuthorization _authorization({
   String manifestDigest = _manifestDigest,
   String termsDigest = _termsDigest,
+  String modelId = _modelId,
   List<DeclaredModelFile>? declaredFiles,
 }) => EphemeralModelAuthorization(
   manifestDigest,
   termsDigest,
+  modelId,
   declaredFiles ?? <DeclaredModelFile>[_declaredFile()],
 );
 
@@ -56,16 +60,18 @@ AcquisitionRequest _request({
   expiresAt: expiresAt ?? _expiresAt,
 );
 
-ConsentScope _scope([Set<String>? capabilityIds]) => ConsentScope(
-  modelId: 'synthetic-model',
-  capabilityIds: capabilityIds ?? <String>{_capabilityId},
-);
+ConsentScope _scope([Set<String>? capabilityIds, String modelId = _modelId]) =>
+    ConsentScope(
+      modelId: modelId,
+      capabilityIds: capabilityIds ?? <String>{_capabilityId},
+    );
 
 ConsentReceipt _receipt({
   String id = 'receipt-1',
   String manifestDigest = _manifestDigest,
   String termsDigest = _termsDigest,
   ConsentPurpose purpose = ConsentPurpose.translation,
+  String modelId = _modelId,
   Set<String>? capabilityIds,
   DateTime? grantedAt,
   bool revoked = false,
@@ -74,7 +80,7 @@ ConsentReceipt _receipt({
   manifestDigest: manifestDigest,
   termsDigest: termsDigest,
   purpose: purpose,
-  scope: _scope(capabilityIds),
+  scope: _scope(capabilityIds, modelId),
   grantedAt: grantedAt ?? _requestedAt,
   revoked: revoked,
 );
@@ -341,6 +347,34 @@ void main() {
     );
   });
 
+  test(
+    'a receipt for another model is refused even with matching bindings',
+    () {
+      expectRefusal(
+        AcquisitionFailure.noActiveConsent,
+        request: _request(),
+        authorization: _authorization(),
+        consents: ConsentStore()
+          ..grant(_receipt(id: 'other-model-receipt', modelId: _otherModelId)),
+        now: _now,
+      );
+    },
+  );
+
+  test('the exact reviewed model id authorizes the broker', () {
+    const reviewedId = 'reviewed.acquisition-1';
+    final permission = _broker().authorize(
+      request: _request(),
+      authorization: _authorization(modelId: reviewedId),
+      consents: ConsentStore()
+        ..grant(_receipt(id: 'reviewed-receipt', modelId: reviewedId)),
+      now: _now,
+    );
+
+    expect(permission.manifestDigest, _manifestDigest);
+    expect(permission.isActiveAt(_now), isTrue);
+  });
+
   test('a granted then revoked receipt no longer authorizes', () {
     final consents = ConsentStore()..grant(_receipt());
     expect(consents.revoke('receipt-1'), isTrue);
@@ -369,6 +403,7 @@ void main() {
         _termsDigest,
         ConsentPurpose.translation,
         _capabilityId,
+        _modelId,
       ),
       isNull,
     );
