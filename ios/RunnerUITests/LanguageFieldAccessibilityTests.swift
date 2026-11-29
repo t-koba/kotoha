@@ -184,13 +184,16 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
       if tapped { importButton.tap() }
       // Always allow the full wait: a presentation may already be opening.
       cancel = pickerCancel
-      let didPresent = cancel.waitForExistence(timeout: pickerTimeout)
-      if didPresent {
-        // CI 46156414997 found Cancel but neither candidate was hittable when
-        // asserted. Re-resolve fresh candidates for a bounded interval; the
-        // hittability assertion below remains unchanged.
+      let didWait = cancel.waitForExistence(timeout: pickerTimeout)
+      // CI 46233174639 recorded wait=false but an existing, non-hittable Cancel
+      // immediately afterward. Treat an observed Cancel as a presentation
+      // attempt and re-resolve a hittable candidate before deciding it failed.
+      // The presentation and hittability assertions below remain unchanged.
+      let cancelObserved = didWait || cancel.exists
+      if cancelObserved {
         cancel = waitForHittableCancel(timeout: min(timeout, 10))
       }
+      let didPresent = cancel.exists && cancel.isHittable
       // Bounded state read before deciding on a re-tap: a disabled importer
       // means a re-tap would auto-fail and hide why no Cancel was observed.
       let cancelExists = cancel.exists
@@ -201,7 +204,7 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
         "Could not import this document. Choose a UTF-8 .txt, .md, or .markdown file.")).firstMatch.exists
       request = "exists=\(requestExists), enabled=\(requestEnabled), "
         + "hittable=\(requestHittable), tapped=\(tapped)"
-      presentation = "wait=\(didPresent), exists=\(cancelExists), hittable=\(cancelHittable)"
+      presentation = "wait=\(didWait), exists=\(cancelExists), hittable=\(cancelHittable)"
       let cancelButton = app.buttons.matching(identifier: "Cancel").firstMatch
       cancelLookup = "cancelButtons=\(app.buttons.matching(identifier: "Cancel").count), "
         + "cancelButtonHittable=\(cancelButton.exists && cancelButton.isHittable), "
