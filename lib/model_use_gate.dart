@@ -21,9 +21,6 @@ enum ModelUseGateFailure {
   /// No unique active consent receipt covers the declared bindings.
   consentMissing,
 
-  /// The active receipt was granted for another model.
-  consentScopeMismatch,
-
   /// The declared manifest digest is not installed in the registry.
   notInstalled,
 
