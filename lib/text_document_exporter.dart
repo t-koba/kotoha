@@ -189,6 +189,14 @@ typedef _LocalFreeDart = Pointer<Void> Function(Pointer<Void>);
 
 const _createOnlyFailureMessage =
     'Could not create export without replacing an existing file';
+
+/// Result of a native no-replace move of the staged export.
+///
+/// Only [unsupported] permits the hard-link fallback: a successful move
+/// consumed the staged path and any other failure fails the export.
+@visibleForTesting
+enum CreateOnlyNativeOutcome { moved, unsupported, failed }
+
 const _einval = 22; // EINVAL: primitive/flag unsupported.
 const _enosys = 38; // ENOSYS on Linux.
 const _enotsup = 45; // ENOTSUP on macOS.
@@ -237,9 +245,10 @@ final class _LinuxStatx extends Struct {
   external Array<Uint8> remaining;
 }
 
-/// [createOnlyCommit] stands in for the native no-replace commit in tests. It
-/// returns true when it consumed the staged path (a move) and false when a
-/// hard link left that path for the caller's cleanup.
+/// Injects the two native operations at their boundaries in tests.
+/// [nativeCreateOnlyMove] reports whether a no-replace move consumed the
+/// staged file; [createOnlyHardLink] creates a second name for it only after
+/// that move reports [CreateOnlyNativeOutcome.unsupported].
 @visibleForTesting
 Future<void> exportTextDocumentWithStagedWriter(
   String path,
@@ -248,14 +257,17 @@ Future<void> exportTextDocumentWithStagedWriter(
   Future<void> Function(File file, RandomAccessFile sink, List<int> bytes)
   writeStagedFile, {
   Future<void> Function()? afterCommitExistenceProbe,
-  bool Function(File destination, File stagedFile)? createOnlyCommit,
+  CreateOnlyNativeOutcome Function(File stagedFile, File destination)?
+  nativeCreateOnlyMove,
+  bool Function(File stagedFile, File destination)? createOnlyHardLink,
 }) => _exportTextDocument(
   path,
   text,
   replaceExisting,
   writeStagedFile,
   afterCommitExistenceProbe: afterCommitExistenceProbe,
-  createOnlyCommit: createOnlyCommit,
+  nativeCreateOnlyMove: nativeCreateOnlyMove,
+  createOnlyHardLink: createOnlyHardLink,
 );
 
 Directory _createStagingDirectory(Directory parent) {
@@ -636,8 +648,6 @@ void _replaceWindowsFile(File destination, File stagedFile) {
   });
 }
 
-enum _NativeCreateOnly { moved, unsupported, failed }
-
 // A platform-native move is the primary create-only commit. Its no-replace
 // flag closes the window between the app-level probe and the commit:
 // - Windows MoveFileExW(staged, destination, 0) leaves both
@@ -651,7 +661,10 @@ enum _NativeCreateOnly { moved, unsupported, failed }
 // - macOS renamex_np(staged, destination, RENAME_EXCL=0x4) fails EEXIST if
 //   the destination exists.
 //   https://github.com/apple/darwin-xnu/blob/master/bsd/sys/stdio.h
-_NativeCreateOnly _nativeCreateOnlyMove(File stagedFile, File destination) {
+CreateOnlyNativeOutcome _nativeCreateOnlyMove(
+  File stagedFile,
+  File destination,
+) {
   if (Platform.isWindows) {
     try {
       final kernel32 = DynamicLibrary.open('kernel32.dll');
@@ -671,14 +684,14 @@ _NativeCreateOnly _nativeCreateOnlyMove(File stagedFile, File destination) {
             0;
         if (!moved) error = lastError();
       });
-      if (moved) return _NativeCreateOnly.moved;
+      if (moved) return CreateOnlyNativeOutcome.moved;
       if (error == _windowsNotSameDevice ||
           error == _windowsCallNotImplemented) {
-        return _NativeCreateOnly.unsupported;
+        return CreateOnlyNativeOutcome.unsupported;
       }
-      return _NativeCreateOnly.failed;
+      return CreateOnlyNativeOutcome.failed;
     } on ArgumentError {
-      return _NativeCreateOnly.unsupported;
+      return CreateOnlyNativeOutcome.unsupported;
     }
   }
   if (Platform.isLinux) {
@@ -704,13 +717,13 @@ _NativeCreateOnly _nativeCreateOnlyMove(File stagedFile, File destination) {
             0;
         if (!moved) error = errno().value;
       });
-      if (moved) return _NativeCreateOnly.moved;
+      if (moved) return CreateOnlyNativeOutcome.moved;
       if (error == _enosys || error == _einval) {
-        return _NativeCreateOnly.unsupported;
+        return CreateOnlyNativeOutcome.unsupported;
       }
-      return _NativeCreateOnly.failed;
+      return CreateOnlyNativeOutcome.failed;
     } on ArgumentError {
-      return _NativeCreateOnly.unsupported;
+      return CreateOnlyNativeOutcome.unsupported;
     }
   }
   if (Platform.isMacOS) {
@@ -732,16 +745,16 @@ _NativeCreateOnly _nativeCreateOnlyMove(File stagedFile, File destination) {
             0;
         if (!moved) error = errno().value;
       });
-      if (moved) return _NativeCreateOnly.moved;
+      if (moved) return CreateOnlyNativeOutcome.moved;
       if (error == _enotsup || error == _einval) {
-        return _NativeCreateOnly.unsupported;
+        return CreateOnlyNativeOutcome.unsupported;
       }
-      return _NativeCreateOnly.failed;
+      return CreateOnlyNativeOutcome.failed;
     } on ArgumentError {
-      return _NativeCreateOnly.unsupported;
+      return CreateOnlyNativeOutcome.unsupported;
     }
   }
-  return _NativeCreateOnly.unsupported;
+  return CreateOnlyNativeOutcome.unsupported;
 }
 
 // The fallback creates another name for the staged inode only if the
@@ -792,11 +805,17 @@ bool _createOnlyHardLink(File stagedFile, File destination) {
 // Returns true when the commit consumed the staged path. A hard link leaves
 // it in place for the caller's normal staging cleanup. Failures use one fixed
 // message so no path, digest or content is echoed.
-bool _createOnlyCommit(File destination, File stagedFile) {
-  final native = _nativeCreateOnlyMove(stagedFile, destination);
-  if (native == _NativeCreateOnly.moved) return true;
-  if (native == _NativeCreateOnly.failed ||
-      !_createOnlyHardLink(stagedFile, destination)) {
+bool _createOnlyCommit(
+  File destination,
+  File stagedFile, {
+  required CreateOnlyNativeOutcome Function(File stagedFile, File destination)
+  nativeCreateOnlyMove,
+  required bool Function(File stagedFile, File destination) createOnlyHardLink,
+}) {
+  final native = nativeCreateOnlyMove(stagedFile, destination);
+  if (native == CreateOnlyNativeOutcome.moved) return true;
+  if (native == CreateOnlyNativeOutcome.failed ||
+      !createOnlyHardLink(stagedFile, destination)) {
     throw const FileSystemException(_createOnlyFailureMessage);
   }
   return false;
@@ -809,7 +828,9 @@ Future<bool> _commit(
   File stagedFile,
   bool replaceExisting, {
   Future<void> Function()? afterCommitExistenceProbe,
-  bool Function(File destination, File stagedFile)? createOnlyCommit,
+  CreateOnlyNativeOutcome Function(File stagedFile, File destination)?
+  nativeCreateOnlyMove,
+  bool Function(File stagedFile, File destination)? createOnlyHardLink,
 }) async {
   final type = await FileSystemEntity.type(destination.path);
   if (afterCommitExistenceProbe != null) {
@@ -822,7 +843,12 @@ Future<bool> _commit(
     );
   }
   if (!replaceExisting) {
-    return (createOnlyCommit ?? _createOnlyCommit)(destination, stagedFile);
+    return _createOnlyCommit(
+      destination,
+      stagedFile,
+      nativeCreateOnlyMove: nativeCreateOnlyMove ?? _nativeCreateOnlyMove,
+      createOnlyHardLink: createOnlyHardLink ?? _createOnlyHardLink,
+    );
   }
   if (type == FileSystemEntityType.file) {
     if (Platform.isWindows) {
@@ -853,7 +879,9 @@ Future<void> _exportTextDocument(
   Future<void> Function(File file, RandomAccessFile sink, List<int> bytes)
   writeStagedFile, {
   Future<void> Function()? afterCommitExistenceProbe,
-  bool Function(File destination, File stagedFile)? createOnlyCommit,
+  CreateOnlyNativeOutcome Function(File stagedFile, File destination)?
+  nativeCreateOnlyMove,
+  bool Function(File stagedFile, File destination)? createOnlyHardLink,
 }) async {
   final bytes = utf8.encode(text);
   final selectedPath = File(path);
@@ -905,7 +933,8 @@ Future<void> _exportTextDocument(
       stagedFile,
       replaceExisting,
       afterCommitExistenceProbe: afterCommitExistenceProbe,
-      createOnlyCommit: createOnlyCommit,
+      nativeCreateOnlyMove: nativeCreateOnlyMove,
+      createOnlyHardLink: createOnlyHardLink,
     )) {
       stagedFileCreated = false;
     }
