@@ -447,11 +447,27 @@ def validate_html_acceptance_mirror_drift() -> None:
     shortened = visible.replace(
         row, "<tr><td>F99</td><td>試験機能</td><td>条件</td></tr>",
     )
+    entity_encoded = visible.replace(row, row.replace("証拠", "&#35388;&#25312;"))
+    prose_only = visible.replace(
+        row, "<p>F99</p><p>試験機能</p><p>条件</p><p>証拠</p>",
+    )
+    missing_section = visible.replace(
+        "<details><summary>受入マトリクス</summary>",
+        "<details><summary>other</summary>",
+    )
     expected, rendered = acceptance_matrix_rows(markdown, visible)
     require(rendered == expected, "acceptance mirror baseline does not match")
-    for html in (hidden, shortened):
+    encoded_expected, encoded_rendered = acceptance_matrix_rows(markdown, entity_encoded)
+    require(encoded_rendered == encoded_expected,
+            "entity-encoded matching cells were not decoded")
+    for html in (hidden, shortened, prose_only):
         expected, rendered = acceptance_matrix_rows(markdown, html)
         require(rendered != expected, "acceptance mirror drift was not detected")
+    try:
+        acceptance_matrix_rows(markdown, missing_section)
+    except IndexError:
+        return
+    raise RuntimeError("acceptance mirror missing section was not rejected")
 
 
 LANGUAGE_TAG_DESCRIPTION = "BCP 47 §2.1の構造と重複 variant/singleton を検査した言語タグ。レジストリによる登録情報・正規形の照合は行わない。"

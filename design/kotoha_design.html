@@ -2999,11 +2999,27 @@ def validate_html_acceptance_mirror_drift() -&gt; None:
     shortened = visible.replace(
         row, "&lt;tr&gt;&lt;td&gt;F99&lt;/td&gt;&lt;td&gt;試験機能&lt;/td&gt;&lt;td&gt;条件&lt;/td&gt;&lt;/tr&gt;",
     )
+    entity_encoded = visible.replace(row, row.replace("証拠", "&amp;#35388;&amp;#25312;"))
+    prose_only = visible.replace(
+        row, "&lt;p&gt;F99&lt;/p&gt;&lt;p&gt;試験機能&lt;/p&gt;&lt;p&gt;条件&lt;/p&gt;&lt;p&gt;証拠&lt;/p&gt;",
+    )
+    missing_section = visible.replace(
+        "&lt;details&gt;&lt;summary&gt;受入マトリクス&lt;/summary&gt;",
+        "&lt;details&gt;&lt;summary&gt;other&lt;/summary&gt;",
+    )
     expected, rendered = acceptance_matrix_rows(markdown, visible)
     require(rendered == expected, "acceptance mirror baseline does not match")
-    for html in (hidden, shortened):
+    encoded_expected, encoded_rendered = acceptance_matrix_rows(markdown, entity_encoded)
+    require(encoded_rendered == encoded_expected,
+            "entity-encoded matching cells were not decoded")
+    for html in (hidden, shortened, prose_only):
         expected, rendered = acceptance_matrix_rows(markdown, html)
         require(rendered != expected, "acceptance mirror drift was not detected")
+    try:
+        acceptance_matrix_rows(markdown, missing_section)
+    except IndexError:
+        return
+    raise RuntimeError("acceptance mirror missing section was not rejected")
 
 
 LANGUAGE_TAG_DESCRIPTION = "BCP 47 §2.1の構造と重複 variant/singleton を検査した言語タグ。レジストリによる登録情報・正規形の照合は行わない。"
