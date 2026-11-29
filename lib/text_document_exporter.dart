@@ -32,6 +32,22 @@ typedef _ChownNative = Int32 Function(Pointer<Utf8>, Uint32, Uint32);
 typedef _ChownDart = int Function(Pointer<Utf8>, int, int);
 typedef _LinkNative = Int32 Function(Pointer<Utf8>, Pointer<Utf8>);
 typedef _LinkDart = int Function(Pointer<Utf8>, Pointer<Utf8>);
+typedef _RenameAt2Native = Int32 Function(
+  Int32,
+  Pointer<Utf8>,
+  Int32,
+  Pointer<Utf8>,
+  Uint32,
+);
+typedef _RenameAt2Dart = int Function(
+  int,
+  Pointer<Utf8>,
+  int,
+  Pointer<Utf8>,
+  int,
+);
+typedef _RenamexNpNative = Int32 Function(Pointer<Utf8>, Pointer<Utf8>, Uint32);
+typedef _RenamexNpDart = int Function(Pointer<Utf8>, Pointer<Utf8>, int);
 typedef _StatxNative = Int32 Function(
   Int32,
   Pointer<Utf8>,
@@ -122,6 +138,12 @@ typedef _CreateHardLinkDart = int Function(
   Pointer<Utf16>,
   Pointer<Void>,
 );
+typedef _MoveFileExNative = Int32 Function(
+  Pointer<Utf16>,
+  Pointer<Utf16>,
+  Uint32,
+);
+typedef _MoveFileExDart = int Function(Pointer<Utf16>, Pointer<Utf16>, int);
 typedef _LastErrorNative = Uint32 Function();
 typedef _LastErrorDart = int Function();
 typedef _GetNamedSecurityNative = Uint32 Function(
@@ -165,6 +187,14 @@ typedef _SetNamedSecurityDart = int Function(
 typedef _LocalFreeNative = Pointer<Void> Function(Pointer<Void>);
 typedef _LocalFreeDart = Pointer<Void> Function(Pointer<Void>);
 
+const _createOnlyFailureMessage =
+    'Could not create export without replacing an existing file';
+const _einval = 22; // EINVAL: primitive/flag unsupported.
+const _enosys = 38; // ENOSYS on Linux.
+const _enotsup = 45; // ENOTSUP on macOS.
+const _windowsNotSameDevice = 17; // ERROR_NOT_SAME_DEVICE.
+const _windowsCallNotImplemented = 120; // ERROR_CALL_NOT_IMPLEMENTED.
+
 // Darwin's 64-bit-inode struct stat prefix is shared by macOS arm64 and
 // x86_64's stat$INODE64 symbol. Only mode, uid, and gid are read.
 final class _DarwinStat extends Struct {
@@ -207,6 +237,9 @@ final class _LinuxStatx extends Struct {
   external Array<Uint8> remaining;
 }
 
+/// [createOnlyCommit] stands in for the native no-replace commit in tests. It
+/// returns true when it consumed the staged path (a move) and false when a
+/// hard link left that path for the caller's cleanup.
 @visibleForTesting
 Future<void> exportTextDocumentWithStagedWriter(
   String path,
@@ -215,12 +248,14 @@ Future<void> exportTextDocumentWithStagedWriter(
   Future<void> Function(File file, RandomAccessFile sink, List<int> bytes)
   writeStagedFile, {
   Future<void> Function()? afterCommitExistenceProbe,
+  bool Function(File destination, File stagedFile)? createOnlyCommit,
 }) => _exportTextDocument(
   path,
   text,
   replaceExisting,
   writeStagedFile,
   afterCommitExistenceProbe: afterCommitExistenceProbe,
+  createOnlyCommit: createOnlyCommit,
 );
 
 Directory _createStagingDirectory(Directory parent) {
@@ -601,59 +636,170 @@ void _replaceWindowsFile(File destination, File stagedFile) {
   });
 }
 
-void _createOnlyCommit(File destination, File stagedFile) {
-  // A hard link creates the destination only if it does not already exist,
-  // closing the window between the existence probe and the commit. Staging
-  // lives beside the destination, so both names share a filesystem.
+enum _NativeCreateOnly { moved, unsupported, failed }
+
+// A platform-native move is the primary create-only commit. Its no-replace
+// flag closes the window between the app-level probe and the commit:
+// - Windows MoveFileExW(staged, destination, 0) leaves both
+//   MOVEFILE_REPLACE_EXISTING (0x1) and MOVEFILE_COPY_ALLOWED (0x2) clear, so
+//   an existing destination fails.
+//   https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-movefileexw
+// - Linux renameat2(AT_FDCWD=-100, staged, AT_FDCWD=-100, destination,
+//   RENAME_NOREPLACE=1<<0) fails EEXIST if the destination exists.
+//   https://github.com/torvalds/linux/blob/master/include/uapi/linux/fs.h
+//   https://man7.org/linux/man-pages/man2/rename.2.html
+// - macOS renamex_np(staged, destination, RENAME_EXCL=0x4) fails EEXIST if
+//   the destination exists.
+//   https://github.com/apple/darwin-xnu/blob/master/bsd/sys/stdio.h
+_NativeCreateOnly _nativeCreateOnlyMove(File stagedFile, File destination) {
   if (Platform.isWindows) {
-    final kernel32 = DynamicLibrary.open('kernel32.dll');
-    final createHardLink = kernel32
-        .lookupFunction<_CreateHardLinkNative, _CreateHardLinkDart>(
-          'CreateHardLinkW',
-        );
-    final lastError = kernel32.lookupFunction<_LastErrorNative, _LastErrorDart>(
-      'GetLastError',
-    );
-    using((arena) {
-      if (createHardLink(
-            destination.path.toNativeUtf16(allocator: arena),
-            stagedFile.path.toNativeUtf16(allocator: arena),
-            nullptr,
-          ) ==
-          0) {
-        throw FileSystemException(
-          'Could not create export without replacing an existing file',
-          destination.path,
-          OSError('CreateHardLinkW failed', lastError()),
-        );
+    try {
+      final kernel32 = DynamicLibrary.open('kernel32.dll');
+      final moveFileEx = kernel32
+          .lookupFunction<_MoveFileExNative, _MoveFileExDart>('MoveFileExW');
+      final lastError = kernel32
+          .lookupFunction<_LastErrorNative, _LastErrorDart>('GetLastError');
+      var moved = false;
+      var error = 0;
+      using((arena) {
+        moved =
+            moveFileEx(
+              stagedFile.path.toNativeUtf16(allocator: arena),
+              destination.path.toNativeUtf16(allocator: arena),
+              0,
+            ) !=
+            0;
+        if (!moved) error = lastError();
+      });
+      if (moved) return _NativeCreateOnly.moved;
+      if (error == _windowsNotSameDevice ||
+          error == _windowsCallNotImplemented) {
+        return _NativeCreateOnly.unsupported;
       }
-    });
-    return;
-  }
-  if (!Platform.isLinux && !Platform.isMacOS) {
-    throw FileSystemException(
-      'Creating a new export is unsupported on this platform',
-      destination.path,
-    );
-  }
-  final libc = DynamicLibrary.process();
-  final link = libc.lookupFunction<_LinkNative, _LinkDart>('link');
-  final errno = libc.lookupFunction<_ErrnoNative, _ErrnoDart>(
-    Platform.isMacOS ? '__error' : '__errno_location',
-  );
-  using((arena) {
-    if (link(
-          stagedFile.path.toNativeUtf8(allocator: arena),
-          destination.path.toNativeUtf8(allocator: arena),
-        ) !=
-        0) {
-      throw FileSystemException(
-        'Could not create export without replacing an existing file',
-        destination.path,
-        OSError('link failed', errno().value),
-      );
+      return _NativeCreateOnly.failed;
+    } on ArgumentError {
+      return _NativeCreateOnly.unsupported;
     }
-  });
+  }
+  if (Platform.isLinux) {
+    try {
+      final libc = DynamicLibrary.process();
+      final renameat2 = libc.lookupFunction<_RenameAt2Native, _RenameAt2Dart>(
+        'renameat2',
+      );
+      final errno = libc.lookupFunction<_ErrnoNative, _ErrnoDart>(
+        '__errno_location',
+      );
+      var moved = false;
+      var error = 0;
+      using((arena) {
+        moved =
+            renameat2(
+              -100,
+              stagedFile.path.toNativeUtf8(allocator: arena),
+              -100,
+              destination.path.toNativeUtf8(allocator: arena),
+              1,
+            ) ==
+            0;
+        if (!moved) error = errno().value;
+      });
+      if (moved) return _NativeCreateOnly.moved;
+      if (error == _enosys || error == _einval) {
+        return _NativeCreateOnly.unsupported;
+      }
+      return _NativeCreateOnly.failed;
+    } on ArgumentError {
+      return _NativeCreateOnly.unsupported;
+    }
+  }
+  if (Platform.isMacOS) {
+    try {
+      final libc = DynamicLibrary.process();
+      final renamexNp = libc.lookupFunction<_RenamexNpNative, _RenamexNpDart>(
+        'renamex_np',
+      );
+      final errno = libc.lookupFunction<_ErrnoNative, _ErrnoDart>('__error');
+      var moved = false;
+      var error = 0;
+      using((arena) {
+        moved =
+            renamexNp(
+              stagedFile.path.toNativeUtf8(allocator: arena),
+              destination.path.toNativeUtf8(allocator: arena),
+              0x4,
+            ) ==
+            0;
+        if (!moved) error = errno().value;
+      });
+      if (moved) return _NativeCreateOnly.moved;
+      if (error == _enotsup || error == _einval) {
+        return _NativeCreateOnly.unsupported;
+      }
+      return _NativeCreateOnly.failed;
+    } on ArgumentError {
+      return _NativeCreateOnly.unsupported;
+    }
+  }
+  return _NativeCreateOnly.unsupported;
+}
+
+// The fallback creates another name for the staged inode only if the
+// destination is absent. It never replaces a file and never renames a check
+// into a commit.
+bool _createOnlyHardLink(File stagedFile, File destination) {
+  if (Platform.isWindows) {
+    try {
+      final kernel32 = DynamicLibrary.open('kernel32.dll');
+      final createHardLink = kernel32
+          .lookupFunction<_CreateHardLinkNative, _CreateHardLinkDart>(
+            'CreateHardLinkW',
+          );
+      var linked = false;
+      using((arena) {
+        linked =
+            createHardLink(
+              destination.path.toNativeUtf16(allocator: arena),
+              stagedFile.path.toNativeUtf16(allocator: arena),
+              nullptr,
+            ) !=
+            0;
+      });
+      return linked;
+    } on ArgumentError {
+      return false;
+    }
+  }
+  if (!Platform.isLinux && !Platform.isMacOS) return false;
+  try {
+    final libc = DynamicLibrary.process();
+    final link = libc.lookupFunction<_LinkNative, _LinkDart>('link');
+    var linked = false;
+    using((arena) {
+      linked =
+          link(
+            stagedFile.path.toNativeUtf8(allocator: arena),
+            destination.path.toNativeUtf8(allocator: arena),
+          ) ==
+          0;
+    });
+    return linked;
+  } on ArgumentError {
+    return false;
+  }
+}
+
+// Returns true when the commit consumed the staged path. A hard link leaves
+// it in place for the caller's normal staging cleanup. Failures use one fixed
+// message so no path, digest or content is echoed.
+bool _createOnlyCommit(File destination, File stagedFile) {
+  final native = _nativeCreateOnlyMove(stagedFile, destination);
+  if (native == _NativeCreateOnly.moved) return true;
+  if (native == _NativeCreateOnly.failed ||
+      !_createOnlyHardLink(stagedFile, destination)) {
+    throw const FileSystemException(_createOnlyFailureMessage);
+  }
+  return false;
 }
 
 // Returns true when the commit consumed the staged path. A create-only hard
@@ -663,6 +809,7 @@ Future<bool> _commit(
   File stagedFile,
   bool replaceExisting, {
   Future<void> Function()? afterCommitExistenceProbe,
+  bool Function(File destination, File stagedFile)? createOnlyCommit,
 }) async {
   final type = await FileSystemEntity.type(destination.path);
   if (afterCommitExistenceProbe != null) {
@@ -675,8 +822,7 @@ Future<bool> _commit(
     );
   }
   if (!replaceExisting) {
-    _createOnlyCommit(destination, stagedFile);
-    return false;
+    return (createOnlyCommit ?? _createOnlyCommit)(destination, stagedFile);
   }
   if (type == FileSystemEntityType.file) {
     if (Platform.isWindows) {
@@ -707,6 +853,7 @@ Future<void> _exportTextDocument(
   Future<void> Function(File file, RandomAccessFile sink, List<int> bytes)
   writeStagedFile, {
   Future<void> Function()? afterCommitExistenceProbe,
+  bool Function(File destination, File stagedFile)? createOnlyCommit,
 }) async {
   final bytes = utf8.encode(text);
   final selectedPath = File(path);
@@ -758,6 +905,7 @@ Future<void> _exportTextDocument(
       stagedFile,
       replaceExisting,
       afterCommitExistenceProbe: afterCommitExistenceProbe,
+      createOnlyCommit: createOnlyCommit,
     )) {
       stagedFileCreated = false;
     }

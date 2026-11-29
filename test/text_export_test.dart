@@ -783,7 +783,15 @@ $aclPath = if ($env:KOTOHA_EXPORT_STAGE_PATH) { $env:KOTOHA_EXPORT_STAGE_PATH } 
             File(path).writeAsBytesSync(inserted);
           },
         ),
-        throwsA(isA<FileSystemException>()),
+        throwsA(
+          isA<FileSystemException>()
+              .having(
+                (error) => error.message,
+                'message',
+                'Could not create export without replacing an existing file',
+              )
+              .having((error) => error.path, 'path', isEmpty),
+        ),
       );
 
       expect(File(path).readAsBytesSync(), inserted);
@@ -792,6 +800,108 @@ $aclPath = if ($env:KOTOHA_EXPORT_STAGE_PATH) { $env:KOTOHA_EXPORT_STAGE_PATH } 
       expect(directory.listSync().map((entity) => entity.path).toSet(), {path});
     },
   );
+
+  test('a native move succeeds without a hard-link fallback', () async {
+    final directory = Directory.systemTemp.createTempSync('kotoha-export');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final path = '${directory.path}${Platform.pathSeparator}translation.txt';
+    File? stagedFile;
+    var commits = 0;
+
+    await exportTextDocumentWithStagedWriter(
+      path,
+      'Hello, 🌏',
+      false,
+      (staged, sink, bytes) async {
+        stagedFile = staged;
+        await sink.writeFrom(bytes);
+      },
+      createOnlyCommit: (destination, staged) {
+        commits++;
+        expect(destination.path, path);
+        expect(staged.path, stagedFile!.path);
+        expect(staged.existsSync(), isTrue);
+        expect(destination.existsSync(), isFalse);
+        // Stand-in for MoveFileExW/renameat2/renamex_np: one move consumes
+        // the staged path. No hard-link fallback is attempted.
+        staged.renameSync(destination.path);
+        return true;
+      },
+    );
+
+    expect(commits, 1);
+    expect(File(path).readAsBytesSync(), utf8.encode('Hello, 🌏'));
+    expect(stagedFile!.existsSync(), isFalse);
+    expect(directory.listSync().map((entity) => entity.path).toSet(), {path});
+  });
+
+  test('an intervening destination fails the create-only commit', () async {
+    final directory = Directory.systemTemp.createTempSync('kotoha-export');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final path = '${directory.path}${Platform.pathSeparator}translation.txt';
+    final inserted = utf8.encode('inserted after the existence check');
+    var commits = 0;
+
+    await expectLater(
+      exportTextDocumentWithStagedWriter(
+        path,
+        'Hello, 🌏',
+        false,
+        (staged, sink, bytes) async {
+          await sink.writeFrom(bytes);
+        },
+        afterCommitExistenceProbe: () async {
+          File(path).writeAsBytesSync(inserted);
+        },
+        createOnlyCommit: (destination, staged) {
+          commits++;
+          expect(destination.readAsBytesSync(), inserted);
+          // A native no-replace move fails with EEXIST/ERROR_ALREADY_EXISTS.
+          // There is no fallback and the intervening file is untouched.
+          throw const FileSystemException(
+            'Could not create export without replacing an existing file',
+          );
+        },
+      ),
+      throwsA(isA<FileSystemException>()),
+    );
+
+    expect(commits, 1);
+    expect(File(path).readAsBytesSync(), inserted);
+    expect(directory.listSync().map((entity) => entity.path).toSet(), {path});
+  });
+
+  test('a hard-link-style commit leaves the staged path for cleanup', () async {
+    final directory = Directory.systemTemp.createTempSync('kotoha-export');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final path = '${directory.path}${Platform.pathSeparator}translation.txt';
+    File? stagedFile;
+    var commits = 0;
+
+    await exportTextDocumentWithStagedWriter(
+      path,
+      'Hello, 🌏',
+      false,
+      (staged, sink, bytes) async {
+        stagedFile = staged;
+        await sink.writeFrom(bytes);
+      },
+      createOnlyCommit: (destination, staged) {
+        commits++;
+        expect(staged.existsSync(), isTrue);
+        expect(destination.existsSync(), isFalse);
+        // Stand-in for the hard-link fallback after the native move reports
+        // unsupported: a second name holds the bytes, the staged name stays.
+        staged.copySync(destination.path);
+        return false;
+      },
+    );
+
+    expect(commits, 1);
+    expect(File(path).readAsBytesSync(), utf8.encode('Hello, 🌏'));
+    expect(stagedFile!.existsSync(), isFalse);
+    expect(directory.listSync().map((entity) => entity.path).toSet(), {path});
+  });
 
   testWidgets('cancelling export leaves all drafts unchanged', (tester) async {
     await withPlatform(TargetPlatform.windows, () async {
