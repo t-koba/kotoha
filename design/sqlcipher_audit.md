@@ -98,10 +98,17 @@ A package pin is an integrity reference, not independent authentication of the
 publisher or a source-to-binary reproducibility proof. The package's `doc/hook.md`
 advertises SLSA level 3 attestations and CycloneDX SBOMs through GitHub
 attestations. The [GitHub release API response](https://api.github.com/repos/simolus3/sqlite3.dart/releases/tags/sqlite3-3.9.0)
-has SHA-256
-`059f48b2cad716889157567106ca3a89df6b45d05cf2b5e0ffb29f734ddb8423`, reports
-`immutable: true`, 53 assets including 17 SQLCipher candidates, and the exact
-Android ARM64 asset digest `e615e2750c5fa455d5a7e70fe4df86c3a2f5696367ceb021d46a9262120df046`.
+was fetched at `2026-11-29T07:38:50Z` with SHA-256
+`3c9725c5e7ebdb6bcd57e68f5eda6d0f09f72e97f09133a3d84f7f76dc9b0c85`
+(receipt `8c5eb3b206c0cf56fd0c98b1e7be135f8feac9dca65e6052a8b9c1019b5715d1`);
+an earlier fetch had SHA-256
+`059f48b2cad716889157567106ca3a89df6b45d05cf2b5e0ffb29f734ddb8423`. Both
+observations report `immutable: true`, 53 assets including 17 SQLCipher
+candidates, and the exact Android ARM64 asset digest
+`e615e2750c5fa455d5a7e70fe4df86c3a2f5696367ceb021d46a9262120df046`.
+Because the response includes mutable `download_count` values, its whole-body
+digest is observation-specific; the immutable flag, asset inventory and asset
+digests are the stable claims here.
 The upstream `asset_hashes.dart` at [package commit
 `28bd9b4cd33f02cff3ded6836459ba609a6016cc`](https://github.com/simolus3/sqlite3.dart/commit/28bd9b4cd33f02cff3ded6836459ba609a6016cc)
 hashes to `f95b40332e3087c1a0f5c1a75729b511305903ee0e07e5ebfb70b6d4b22b37fc`,
