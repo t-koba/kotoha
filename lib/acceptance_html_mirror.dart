@@ -7,6 +7,7 @@
 library;
 
 const String _crossCuttingMarker = '## 横断する受入項目';
+final RegExp _separatorCell = RegExp(r'^:?-+:?$');
 
 // Python's `str.isspace()` / regex `\s` membership, matching the canonical
 // validator's `str.strip()`. Dart's ECMAScript `\s` differs in both directions.
@@ -178,7 +179,8 @@ bool htmlAcceptanceMirrorComplete(String acceptance, String html) {
         .toList();
     if (cells.isEmpty) continue;
     if (!_isAcceptanceId(cells[0]) && !crossLines.contains(line)) continue;
-    if (cells[0] == '項目') continue;
+    if (cells[0] == 'ID' || cells[0] == '項目') continue;
+    if (cells.every(_separatorCell.hasMatch)) continue;
     for (final cell in cells) {
       if (!html.contains(cell)) return false;
     }

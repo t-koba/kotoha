@@ -51,6 +51,22 @@ void main() {
       );
     });
 
+    test('skips a separator row inside the cross-cutting section', () {
+      const acceptance = '| F01 | 翻訳 |\n$_marker\n| --- | ---: |\n';
+      expect(
+        htmlAcceptanceMirrorComplete(acceptance, '<p>F01</p><p>翻訳</p>'),
+        isTrue,
+      );
+    });
+
+    test('skips an ID header inside the cross-cutting section', () {
+      const acceptance = '| F01 | 翻訳 |\n$_marker\n| ID | 判定 |\n';
+      expect(
+        htmlAcceptanceMirrorComplete(acceptance, '<p>F01</p><p>翻訳</p>'),
+        isTrue,
+      );
+    });
+
     test('fails closed when the cross-cutting marker is absent', () {
       expect(
         htmlAcceptanceMirrorComplete(
