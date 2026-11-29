@@ -160,11 +160,11 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
   bool _allowImePersonalizedLearning = false;
   bool _appResumed = true;
   bool _importing = false;
-  // Restore feedback has one owner: the messenger controller from the notice
-  // this screen last showed. The generation invalidates outcomes arriving
-  // after a newer attempt has taken over, including picker cancellations.
-  ScaffoldFeatureController<SnackBar, SnackBarClosedReason>?
-  _restoreNoticeController;
+  // Restore feedback lives in the workspace panel, with one owner and a
+  // generation so an outcome from an earlier attempt cannot replace or clear
+  // feedback belonging to a newer one.
+  String? _restoreNotice;
+  Timer? _restoreNoticeTimer;
   int _restoreNoticeGeneration = 0;
   // Monotonic record of user edits while a restore is in flight. A field
   // can be typed into and reverted, so the draft alone cannot tell an
@@ -236,6 +236,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
     _forgetModelBinding();
     _sessionModelAuthorization = null;
     _sourceImportNoticeTimer?.cancel();
+    _restoreNoticeTimer?.cancel();
     _sourceLanguage.dispose();
     _sourceText.dispose();
     _findQuery.removeListener(_onFindQueryChanged);
@@ -701,24 +702,26 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
     _showModelIntegrityResult(true);
   }
 
-  // Only the notice this screen owns is retired here: the messenger queue
-  // and any notice another caller showed stay untouched.
-  void _retireRestoreNotice() {
-    final controller = _restoreNoticeController;
-    _restoreNoticeController = null;
-    controller?.close();
+  // Only the notice this screen owns is retired here: no SnackBar queue and
+  // no notice another caller showed is touched.
+  void _clearRestoreNotice(int generation) {
+    if (!mounted || generation != _restoreNoticeGeneration) return;
+    _restoreNoticeTimer?.cancel();
+    _restoreNoticeTimer = null;
+    if (_restoreNotice != null) {
+      setState(() => _restoreNotice = null);
+    }
   }
 
-  void _restoreNotice(String message, int generation) {
+  void _showRestoreNotice(String message, int generation) {
     if (!mounted || generation != _restoreNoticeGeneration) return;
-    final controller = ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
-    _restoreNoticeController = controller;
-    controller.closed.then((_) {
-      if (generation == _restoreNoticeGeneration &&
-          identical(_restoreNoticeController, controller)) {
-        _restoreNoticeController = null;
-      }
+    _clearRestoreNotice(generation);
+    if (!mounted) return;
+    setState(() => _restoreNotice = message);
+    _restoreNoticeTimer = Timer(const Duration(seconds: 4), () {
+      _restoreNoticeTimer = null;
+      if (!mounted || generation != _restoreNoticeGeneration) return;
+      setState(() => _restoreNotice = null);
     });
   }
 
@@ -820,7 +823,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
   Future<void> _restoreWorkspace() async {
     if (_importing || _reviewingModel || _verifyingModel) return;
     final generation = ++_restoreNoticeGeneration;
-    _retireRestoreNotice();
+    _clearRestoreNotice(generation);
     final strings = AppLocalizations.of(context)!;
     setState(() => _importing = true);
     final before = _workspaceDraft();
@@ -860,7 +863,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
           !_sameWorkspaceDraft(_workspaceDraft(), before);
 
       if (changed()) {
-        _restoreNotice(strings.restoreWorkspaceChangedNotice, generation);
+        _showRestoreNotice(strings.restoreWorkspaceChangedNotice, generation);
         return;
       }
       if (editable != null) {
@@ -885,7 +888,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
         );
         if (!mounted || accepted != true) return;
         if (changed()) {
-          _restoreNotice(strings.restoreWorkspaceChangedNotice, generation);
+          _showRestoreNotice(strings.restoreWorkspaceChangedNotice, generation);
           return;
         }
       }
@@ -911,7 +914,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
         );
         if (!mounted || replace != true) return;
         if (changed()) {
-          _restoreNotice(strings.restoreWorkspaceChangedNotice, generation);
+          _showRestoreNotice(strings.restoreWorkspaceChangedNotice, generation);
           return;
         }
       }
@@ -935,21 +938,24 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
         _translations = fields;
       });
       if (!mounted) return;
-      _restoreNotice(strings.restoredWorkspaceNotice, generation);
+      _showRestoreNotice(strings.restoredWorkspaceNotice, generation);
     } on UnsupportedTextDocument {
       if (mounted) {
-        _restoreNotice(
+        _showRestoreNotice(
           strings.restoreWorkspaceUnsupportedTypeNotice,
           generation,
         );
       }
     } on TextDocumentTooLarge {
       if (mounted) {
-        _restoreNotice(strings.restoreWorkspaceTooLargeNotice, generation);
+        _showRestoreNotice(strings.restoreWorkspaceTooLargeNotice, generation);
       }
     } on FormatException {
       if (mounted) {
-        _restoreNotice(strings.restoreWorkspaceUnsupportedNotice, generation);
+        _showRestoreNotice(
+          strings.restoreWorkspaceUnsupportedNotice,
+          generation,
+        );
       }
     } on PlatformException catch (e) {
       if (!mounted) return;
@@ -958,10 +964,10 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
         'unsupported_type' => strings.restoreWorkspaceUnsupportedTypeNotice,
         _ => strings.restoreWorkspaceFailureNotice,
       };
-      _restoreNotice(message, generation);
+      _showRestoreNotice(message, generation);
     } on Exception {
       if (mounted) {
-        _restoreNotice(strings.restoreWorkspaceFailureNotice, generation);
+        _showRestoreNotice(strings.restoreWorkspaceFailureNotice, generation);
       }
     } finally {
       for (final watcher in watchers) {
@@ -1506,6 +1512,20 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
                           label: Text(strings.restoreWorkspace),
                         ),
                       ),
+                      if (_restoreNotice != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Semantics(
+                            container: true,
+                            liveRegion: true,
+                            label: _restoreNotice!,
+                            excludeSemantics: true,
+                            child: Text(
+                              _restoreNotice!,
+                              key: const ValueKey('restore-notice'),
+                            ),
+                          ),
+                        ),
                       if (!kIsWeb &&
                           (defaultTargetPlatform == TargetPlatform.macOS ||
                               defaultTargetPlatform ==

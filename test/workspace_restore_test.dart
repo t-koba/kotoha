@@ -641,6 +641,7 @@ void main() {
         find.text('Choose a .txt, .md, or .markdown file to restore.'),
         findsOneWidget,
       );
+      expect(find.byKey(const ValueKey('restore-notice')), findsOneWidget);
 
       picker.pick = () async => null;
       await restore(tester);
@@ -649,6 +650,7 @@ void main() {
         find.text('Choose a .txt, .md, or .markdown file to restore.'),
         findsNothing,
       );
+      expect(find.byKey(const ValueKey('restore-notice')), findsNothing);
       expect(find.byType(SnackBar), findsNothing);
     } finally {
       debugDefaultTargetPlatformOverride = null;
@@ -669,6 +671,7 @@ void main() {
         find.text('Choose a .txt, .md, or .markdown file to restore.'),
         findsOneWidget,
       );
+      expect(find.byKey(const ValueKey('restore-notice')), findsOneWidget);
 
       picker.pick = () async => _File(formatWorkspaceExport(restoredDraft()));
       await restore(tester);
@@ -678,7 +681,10 @@ void main() {
         findsNothing,
       );
       expect(find.text('Workspace restored.'), findsOneWidget);
-      expect(find.byType(SnackBar), findsOneWidget);
+      final notice = find.byKey(const ValueKey('restore-notice'));
+      expect(notice, findsOneWidget);
+      expect(tester.widget<Text>(notice).data, 'Workspace restored.');
+      expect(find.byType(SnackBar), findsNothing);
     } finally {
       debugDefaultTargetPlatformOverride = null;
     }
@@ -697,6 +703,50 @@ void main() {
 
       await restore(tester);
 
+      expect(find.byKey(const ValueKey('restore-notice')), findsNothing);
+      expect(find.text('Unrelated notice'), findsOneWidget);
+      expect(find.byType(SnackBar), findsOneWidget);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets('a queued restore outcome leaves an unrelated notice untouched', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    try {
+      await open(tester);
+      ScaffoldMessenger.of(tester.element(find.byType(Scaffold).first))
+          .showSnackBar(
+            const SnackBar(
+              content: Text('Unrelated notice'),
+              duration: Duration(seconds: 30),
+            ),
+          );
+      await tester.pump();
+      picker.pick = () async => _File(formatWorkspaceExport(restoredDraft()));
+
+      await restore(tester);
+
+      final notice = find.byKey(const ValueKey('restore-notice'));
+      expect(notice, findsOneWidget);
+      expect(tester.widget<Text>(notice).data, 'Workspace restored.');
+      expect(
+        find.descendant(
+          of: find.byType(SnackBar),
+          matching: find.text('Workspace restored.'),
+        ),
+        findsNothing,
+      );
+      expect(find.text('Unrelated notice'), findsOneWidget);
+      expect(find.byType(SnackBar), findsOneWidget);
+
+      picker.pick = () async => null;
+      await restore(tester);
+
+      expect(notice, findsNothing);
+      expect(find.text('Workspace restored.'), findsNothing);
       expect(find.text('Unrelated notice'), findsOneWidget);
       expect(find.byType(SnackBar), findsOneWidget);
     } finally {
