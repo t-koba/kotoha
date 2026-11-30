@@ -29,6 +29,29 @@ Map<String, String> _attributes(Match tag) {
   return attributes;
 }
 
+/// Matches only elements whose immediate parent is [parent]. Nested rules are
+/// not equivalent to a direct rule in either Android XML section.
+List<Match> _directChildren(String body, String parent, String name) {
+  final found = <Match>[];
+  final stack = <String>[parent];
+  for (final token in RegExp(
+    r'<(/?)([A-Za-z][\w:.-]*)([^>]*)>',
+  ).allMatches(body)) {
+    final closing = token.group(1) == '/';
+    final tag = token.group(2)!;
+    final selfClosing = token.group(3)!.trimRight().endsWith('/');
+    if (closing) {
+      if (stack.isEmpty || stack.removeLast() != tag) return const <Match>[];
+      continue;
+    }
+    if (stack.isNotEmpty && stack.last == parent && tag == name) {
+      found.add(token);
+    }
+    if (!selfClosing) stack.add(tag);
+  }
+  return stack.length == 1 ? found : const <Match>[];
+}
+
 bool _declaresRequiredExclusions(String source) {
   final rules = _liveXml(source);
   if (RegExp(r'<include\b').hasMatch(rules)) return false;
@@ -39,7 +62,7 @@ bool _declaresRequiredExclusions(String source) {
     final body = match.group(1)!;
     if (RegExp(r'<include\b').hasMatch(body)) return false;
     final found = <String>{};
-    for (final tag in RegExp(r'<exclude\b[^>]*?/>').allMatches(body)) {
+    for (final tag in _directChildren(body, section, 'exclude')) {
       final attributes = _attributes(tag);
       if (attributes['path'] != '.') return false;
       final domain = attributes['domain'];
@@ -84,6 +107,14 @@ void main() {
         '<!-- <exclude domain="file" path="." /> -->',
       );
       expect(_declaresRequiredExclusions(commented), isFalse);
+
+      // A rule nested under an unrelated element is not a direct child of the
+      // section and cannot stand in for its documented exclusion.
+      final nested = rulesSource.replaceFirst(
+        '<exclude domain="file" path="." />',
+        '<wrapper><exclude domain="file" path="." /></wrapper>',
+      );
+      expect(_declaresRequiredExclusions(nested), isFalse);
 
       expect(
         File('android/app/src/main/res/xml/backup_rules.xml').existsSync(),
