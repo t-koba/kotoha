@@ -236,7 +236,11 @@ void main() {
     expect(
       () => _event(sequence: -1),
       throwsA(
-        isA<ArgumentError>().having((e) => e.invalidValue, 'invalidValue', -1),
+        isA<ArgumentError>().having(
+          (e) => e.invalidValue,
+          'invalidValue',
+          isA<String>(),
+        ),
       ),
     );
     expect(() => _event(sequence: 0), returnsNormally);

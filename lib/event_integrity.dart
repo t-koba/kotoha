@@ -33,7 +33,7 @@ String _requireDigest(String value, String name) {
 int _requireSequence(int value) {
   if (value < 0) {
     throw ArgumentError.value(
-      value,
+      _rejectedValue,
       'sequence',
       'sequence must be non-negative',
     );
