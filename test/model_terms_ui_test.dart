@@ -91,6 +91,23 @@ void main() {
     };
   }
 
+  Future<void> tapVisible(WidgetTester tester, Finder finder) async {
+    await tester.ensureVisible(finder);
+    await tester.pumpAndSettle();
+    final pageList = find.byType(ListView).first;
+    final target = tester.getRect(finder);
+    final viewport = tester.getRect(pageList);
+    if (target.top < viewport.top || target.bottom > viewport.bottom) {
+      final adjustment = target.top < viewport.top
+          ? viewport.top - target.top + 4
+          : viewport.bottom - target.bottom - 4;
+      await tester.drag(pageList, Offset(0, adjustment));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(finder);
+    await tester.pumpAndSettle();
+  }
+
   void installFixture(
     String terms, {
     String displayName = 'Test model',
@@ -402,9 +419,7 @@ void main() {
       expect(text, isNot(contains('fixture')));
 
       final clearButton = find.byKey(const ValueKey('clear-model-consent'));
-      await tester.ensureVisible(clearButton);
-      await tester.tap(clearButton);
-      await tester.pumpAndSettle();
+      await tapVisible(tester, clearButton);
       expect(binding, findsNothing);
       expect(find.text(strings.modelConsentCleared), findsOneWidget);
     } finally {
@@ -914,9 +929,7 @@ void main() {
       await tester.pumpAndSettle();
 
       final clearButton = find.byKey(const ValueKey('clear-model-consent'));
-      await tester.ensureVisible(clearButton);
-      await tester.tap(clearButton);
-      await tester.pumpAndSettle();
+      await tapVisible(tester, clearButton);
 
       expect(find.text(strings.modelConsentCleared), findsOneWidget);
       expect(success, findsNothing);

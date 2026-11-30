@@ -42,6 +42,29 @@ class _WorkspaceFile extends XFile {
 Future<void> _tapVisible(WidgetTester tester, Finder finder) async {
   await tester.ensureVisible(finder);
   await tester.pumpAndSettle();
+
+  // ensureVisible aligns against the scrollable's full viewport, which can
+  // include the app bar or leave a cached lazy child just beyond its edge.
+  final inDialog = find.byType(AlertDialog).evaluate().isNotEmpty;
+  final inAppBar = find
+      .ancestor(of: finder, matching: find.byType(AppBar))
+      .evaluate()
+      .isNotEmpty;
+  final pageList = find.byType(ListView).first;
+  if (!inDialog && !inAppBar && pageList.evaluate().isNotEmpty) {
+    final viewport = tester.getRect(pageList);
+    final target = tester.getRect(finder);
+    final adjustment = target.top < viewport.top
+        ? viewport.top - target.top + 4
+        : target.bottom > viewport.bottom
+        ? viewport.bottom - target.bottom - 4
+        : 0.0;
+    if (adjustment != 0) {
+      await tester.drag(pageList, Offset(0, adjustment));
+      await tester.pumpAndSettle();
+    }
+  }
+
   await tester.tap(finder);
   await tester.pumpAndSettle();
 }
