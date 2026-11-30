@@ -178,6 +178,7 @@ void main() {
   ) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     final baselineEditors = debugMaterializedTranslationFieldCount;
+    final baselineCardBuilds = debugTranslationCardBuildCount;
     const translationCount = 1000;
     final writer = _Writer();
     picker.saveLocation = FileSaveLocation(
@@ -206,14 +207,25 @@ void main() {
 
       await tester.binding.setSurfaceSize(const Size(1000, 800));
       await tester.pumpAndSettle();
+      expect(
+        debugTranslationCardBuildCount - baselineCardBuilds,
+        lessThan(80),
+        reason: 'restoring 1,000 rows should build only the viewport cache',
+      );
       final beforeFind =
           debugMaterializedTranslationFieldCount - baselineEditors;
       expect(beforeFind, lessThan(80));
 
       final findToggle = find.byKey(const ValueKey('find-replace-toggle'));
       await _scrollPageTo(tester, findToggle);
+      final rowBuildsBeforeFind = debugTranslationCardBuildCount;
       await tester.tap(findToggle);
       await tester.pumpAndSettle();
+      expect(
+        debugTranslationCardBuildCount - rowBuildsBeforeFind,
+        lessThan(80),
+        reason: 'opening Find must not construct every translation card again',
+      );
       expect(find.byKey(const ValueKey('find-replace-panel')), findsOneWidget);
       expect(
         debugMaterializedTranslationFieldCount - baselineEditors,
