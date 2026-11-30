@@ -40,8 +40,9 @@ Choose **Import text or Markdown** to pick a UTF-8 `.txt`, `.md`, or
   confirmation. Translations do not change.
 - The file is decoded into the in-memory draft. Kotoha keeps no saved copy, but
   the **OS or provider may download or stage the file** outside the app.
-- Too-large files, the wrong type, a cancelled picker, or a read failure leave
-  the current draft intact and show a notice.
+- Oversized files, unsupported types, or read failures leave the current draft
+  intact and show a notice. Cancelling the system picker leaves the draft
+  unchanged and shows no cancellation notice.
 - Data flow and hosted-runner boundaries:
   [Text-import audit](design/text_import_audit.md).
 
@@ -109,8 +110,9 @@ source field and every translation field.
   **Unpaired characters in export** disclosure: editable fields will show
   U+FFFD, the selected file stays unchanged, and cancelling keeps the current
   workspace.
-- Cancelling, picking the wrong type, an oversized or malformed file, a read
-  failure, or editing during the pick leaves drafts intact with a notice.
+- Cancelling the system picker leaves the current workspace unchanged and
+  shows no cancellation notice. A wrong type, oversized or malformed file,
+  read failure, or edits during the pick leave drafts intact with a notice.
   Restore changes only the in-memory session. The older v1 format is neither
   produced nor restorable.
 - Format and overwrite evidence:
