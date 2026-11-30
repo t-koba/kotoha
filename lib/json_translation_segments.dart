@@ -32,6 +32,59 @@ class JsonStringSegment {
 class JsonStringSegments {
   JsonStringSegments(this.source, List<JsonStringSegment> values)
     : values = List<JsonStringSegment>.unmodifiable(
+        _validated(source, values).map(
+          (segment) => JsonStringSegment(
+            id: segment.id,
+            path: segment.path,
+            value: segment.value,
+            start: segment.start,
+            end: segment.end,
+          ),
+        ),
+      );
+
+  /// Enforces the scanner's identity and raw-range contract on every accepted
+  /// segment set, including sets supplied directly to the public constructor.
+  static List<JsonStringSegment> _validated(
+    String source,
+    List<JsonStringSegment> values,
+  ) {
+    // Only the parser may assign value ranges. Recomputing them here rejects a
+    // forged range that happens to point at a key or another string.
+    late final List<JsonStringSegment> expected;
+    try {
+      jsonDecode(source);
+      expected = _JsonScanner(source).scan();
+    } on FormatException {
+      throw ArgumentError.value(_rejectedValue, 'source', 'must be valid JSON');
+    }
+    if (values.length != expected.length) {
+      throw ArgumentError.value(
+        _rejectedValue,
+        'segments',
+        'segment set does not match source',
+      );
+    }
+    for (var index = 0; index < values.length; index++) {
+      final supplied = values[index];
+      final actual = expected[index];
+      if (supplied.id != actual.id ||
+          supplied.path != actual.path ||
+          supplied.value != actual.value ||
+          supplied.start != actual.start ||
+          supplied.end != actual.end) {
+        throw ArgumentError.value(
+          _rejectedValue,
+          'segments',
+          'segment does not match its source value',
+        );
+      }
+    }
+    return values;
+  }
+
+  JsonStringSegments._trusted(this.source, List<JsonStringSegment> values)
+    : values = List<JsonStringSegment>.unmodifiable(
         values.map(
           (segment) => JsonStringSegment(
             id: segment.id,
@@ -120,7 +173,7 @@ JsonStringSegments parseJsonStringSegments(String source, {int? maxValues}) {
     // dart:convert's exception carries the rejected document; never expose it.
     throw const FormatException('Invalid JSON source.');
   }
-  return JsonStringSegments(
+  return JsonStringSegments._trusted(
     source,
     _JsonScanner(source, maxValues: maxValues).scan(),
   );

@@ -212,6 +212,43 @@ void main() {
     expectFrozenSnapshot();
   });
 
+  test('public constructor rejects forged segment ranges and identities', () {
+    const source = '{"a":"x","b":"y"}';
+    final parsed = parseJsonStringSegments(source);
+    final first = parsed.values.first;
+
+    expect(
+      () => JsonStringSegments(source, <JsonStringSegment>[
+        JsonStringSegment(id: 0, path: r'$.a', value: 'a', start: 2, end: 3),
+      ]),
+      throwsA(isA<ArgumentError>()),
+      reason: 'key ranges are not translatable value ranges',
+    );
+    expect(
+      () => JsonStringSegments(source, <JsonStringSegment>[
+        JsonStringSegment(
+          id: 1,
+          path: first.path,
+          value: first.value,
+          start: first.start,
+          end: first.end,
+        ),
+      ]),
+      throwsA(isA<ArgumentError>()),
+      reason: 'segment IDs must be contiguous and source ordered',
+    );
+    expect(
+      () => JsonStringSegments(source, <JsonStringSegment>[first]),
+      throwsA(isA<ArgumentError>()),
+      reason: 'a supplied set cannot omit a value segment',
+    );
+    expect(
+      () => JsonStringSegments('{"a":}', const <JsonStringSegment>[]),
+      throwsA(isA<ArgumentError>()),
+      reason: 'direct construction must not bypass JSON syntax validation',
+    );
+  });
+
   test(
     'deeply nested JSON within panel limits does not overflow the scanner',
     () {
