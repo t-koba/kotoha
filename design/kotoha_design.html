@@ -486,7 +486,7 @@ OSアダプター：表示・入力・音声・カメラ・ファイル・鍵・
 </code></pre>
 <p>許諾本文とマニフェストをファイルで取り込めるようにする。同意記録は、対象、本文の内容識別、用途、当事者、日時、必要な追加手続の根拠を持つ。</p>
 <h3>7.3 マニフェスト</h3>
-<p><code>model_manifest.schema.json</code>は、モデルID、表示名、提供元、ファイル一覧、内容ハッシュ、サイズ、用途、エンジン能力、アダプター、言語経路、資源条件、許諾情報を定義する。カタログの信頼性、モデル形式の適合性、推論品質の評価はそれぞれ記録する。</p>
+<p><code>model_manifest.schema.json</code>は、モデルID、表示名、提供元、ファイル一覧、内容ハッシュ、サイズ、用途、エンジン能力、アダプター、言語経路、資源条件、許諾情報を定義する。カタログの信頼性、モデル形式の適合性、推論品質の評価はそれぞれ記録する。JSONの復号後に同じ名前の要素が重複する定義は受け付けず、病害なバイト列は取り込み前に拒否する。</p>
 <p>検査では署名対象の原バイト列を固定し、署名、長さ、ファイルハッシュ、パス、形式、メタデータ、演算を順に確認する。内容ハッシュは同一性の証拠として扱い、実行の安全性はパーサーの検査と資源制御で支える。</p>
 <p>マニフェストはデータとして解釈する。実行可能な処理はアプリが提供する登録済みの実装へ解決する。</p>
 <h3>7.4 利用者と提供者の責務</h3>
@@ -1293,7 +1293,7 @@ kotoha capabilities --json
 </tr>
 <tr>
 <td>モデル資産・許諾・言語経路</td>
-<td style="text-align:right">31</td>
+<td style="text-align:right">32</td>
 <td>通過</td>
 </tr>
 <tr>
@@ -1333,7 +1333,7 @@ kotoha capabilities --json
 </tr>
 <tr>
 <td>合計</td>
-<td style="text-align:right">119</td>
+<td style="text-align:right">120</td>
 <td>通過</td>
 </tr>
 </tbody>
@@ -2582,8 +2582,22 @@ BYTE_COUNT_COMMENT = "JSON整数構文のみ。JSON Schemaのintegerは0.0も受
 BYTE_COUNT_SENTENCE = "バイト数はJSON整数構文の符号付き64ビット整数（0から9223372036854775807）のみを受け付け、0.0・1.5・指数表記・範囲外は付属検査とDart取り込みの両方で拒否する。"
 
 
+def _unique_members(pairs: list[tuple[str, Any]]) -&gt; dict[str, Any]:
+    result: dict[str, Any] = {}
+    for name, value in pairs:
+        if name in result:
+            raise ValueError(f"duplicate JSON member: {name!r}")
+        result[name] = value
+    return result
+
+
+def parse_json_text(text: str) -&gt; Any:
+    """Decode raw JSON without letting duplicate members silently collapse."""
+    return json.loads(text, object_pairs_hook=_unique_members)
+
+
 def load(path: str) -&gt; Any:
-    return json.loads((ROOT / path).read_text(encoding="utf-8"))
+    return parse_json_text((ROOT / path).read_text(encoding="utf-8"))
 
 
 def require(condition: bool, detail: str) -&gt; None:
@@ -3390,6 +3404,17 @@ def main() -&gt; int:
     registry = load("examples/operation_registry.json")
     events = load("examples/engine_events.json")
     check("Model fixture", lambda: validate_model(model))
+    raw_model = (ROOT / "examples/model_manifest.json").read_text(encoding="utf-8")
+    duplicate_raw = raw_model.replace(
+        '"id": "synthetic-translation",',
+        '"id": "synthetic-translation", "\\u0069d": "synthetic-translation",',
+        1,
+    )
+    check(
+        "Model duplicate decoded member name",
+        lambda: parse_json_text(duplicate_raw),
+        rejected=True,
+    )
     for title, fn in [
         ("Model extra executable field", lambda d: d.update(execute="command")),
         ("Model duplicate file", lambda d: d["files"].append(copy.deepcopy(d["files"][0]))),
@@ -3744,8 +3769,8 @@ if __name__ == "__main__":
   }
 }
 </code></pre></div></details><details><summary>検査結果のデータ</summary><div class="detail-body"><p class="filepath">appendices/validation_results.json</p><pre><code>{
-  "checks": 119,
-  "passed": 119,
+  "checks": 120,
+  "passed": 120,
   "results": [
     {
       "name": "Schema: model_manifest",
@@ -3766,6 +3791,11 @@ if __name__ == "__main__":
       "name": "Model fixture",
       "status": "pass",
       "case": "compatible"
+    },
+    {
+      "name": "Model duplicate decoded member name",
+      "status": "pass",
+      "case": "incompatible"
     },
     {
       "name": "Model extra executable field",

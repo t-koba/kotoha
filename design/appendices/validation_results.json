@@ -1,6 +1,6 @@
 {
-  "checks": 119,
-  "passed": 119,
+  "checks": 120,
+  "passed": 120,
   "results": [
     {
       "name": "Schema: model_manifest",
@@ -21,6 +21,11 @@
       "name": "Model fixture",
       "status": "pass",
       "case": "compatible"
+    },
+    {
+      "name": "Model duplicate decoded member name",
+      "status": "pass",
+      "case": "incompatible"
     },
     {
       "name": "Model extra executable field",

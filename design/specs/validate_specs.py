@@ -30,8 +30,22 @@ BYTE_COUNT_COMMENT = "JSON整数構文のみ。JSON Schemaのintegerは0.0も受
 BYTE_COUNT_SENTENCE = "バイト数はJSON整数構文の符号付き64ビット整数（0から9223372036854775807）のみを受け付け、0.0・1.5・指数表記・範囲外は付属検査とDart取り込みの両方で拒否する。"
 
 
+def _unique_members(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for name, value in pairs:
+        if name in result:
+            raise ValueError(f"duplicate JSON member: {name!r}")
+        result[name] = value
+    return result
+
+
+def parse_json_text(text: str) -> Any:
+    """Decode raw JSON without letting duplicate members silently collapse."""
+    return json.loads(text, object_pairs_hook=_unique_members)
+
+
 def load(path: str) -> Any:
-    return json.loads((ROOT / path).read_text(encoding="utf-8"))
+    return parse_json_text((ROOT / path).read_text(encoding="utf-8"))
 
 
 def require(condition: bool, detail: str) -> None:
@@ -838,6 +852,17 @@ def main() -> int:
     registry = load("examples/operation_registry.json")
     events = load("examples/engine_events.json")
     check("Model fixture", lambda: validate_model(model))
+    raw_model = (ROOT / "examples/model_manifest.json").read_text(encoding="utf-8")
+    duplicate_raw = raw_model.replace(
+        '"id": "synthetic-translation",',
+        '"id": "synthetic-translation", "\\u0069d": "synthetic-translation",',
+        1,
+    )
+    check(
+        "Model duplicate decoded member name",
+        lambda: parse_json_text(duplicate_raw),
+        rejected=True,
+    )
     for title, fn in [
         ("Model extra executable field", lambda d: d.update(execute="command")),
         ("Model duplicate file", lambda d: d["files"].append(copy.deepcopy(d["files"][0]))),
