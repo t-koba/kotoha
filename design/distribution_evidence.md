@@ -14,6 +14,9 @@ a developer identity and must not be described as one. The tag artifact path
 disables signing and checks the produced bundles, failing closed if signatures
 remain. Exact signature and notarisation state must be recorded; build success
 alone proves neither installability, platform support nor release readiness.
+The Android artifact check validates the ZIP and rejects JAR signature entries
+or any recognized APK Signing Block; malformed recognized blocks or unreadable
+ZIP/signature structures fail rather than being treated as evidence of absence.
 Android release APKs require user-supplied signing before installation; debug
 builds are validation artifacts only.
 
