@@ -18,6 +18,7 @@ import 'content_locale.dart';
 import 'document_format_support.dart';
 import 'document_outline.dart';
 import 'editor_config.dart';
+import 'lifecycle_resource_bridge.dart';
 import 'first_strong_direction.dart';
 import 'structured_json_panel.dart';
 import 'text_find_replace.dart';
@@ -30,6 +31,7 @@ import 'model_terms_import.dart';
 import 'model_file_integrity.dart';
 import 'model_package_android.dart';
 import 'model_registry.dart';
+import 'resource_controller.dart';
 
 const ValueKey<String> _modelConsentStatusKey = ValueKey(
   'model-consent-status',
@@ -166,6 +168,19 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
   );
   bool _allowImePersonalizedLearning = false;
   bool _appResumed = true;
+  // One controller per workspace screen, built from deployment policy only.
+  // This records lifecycle decisions; the app loads no engine or model.
+  final ResourceController _resourceController = ResourceController(
+    ResourceConfig(
+      hostMemoryBudgetBytes: resourceHostMemoryBudgetBytes,
+      acceleratorMemoryBudgetBytes: resourceAcceleratorMemoryBudgetBytes,
+      maxQueuedJobs: resourceMaxQueuedJobs,
+      idleDuration: Duration(seconds: resourceIdleSeconds),
+      qualityPolicy: resourceQualityPolicy,
+    ),
+  );
+  late final LifecycleResourceBridge _lifecycleResourceBridge =
+      LifecycleResourceBridge(_resourceController);
   bool _importing = false;
   // Restore feedback lives in the workspace panel, with one owner and a
   // generation so an outcome from an earlier attempt cannot replace or clear
@@ -223,6 +238,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
     final resumed = state == AppLifecycleState.resumed;
     if (_appResumed != resumed) setState(() => _appResumed = resumed);
     _logAccessibilityState('lifecycle-${state.name}');
+    _lifecycleResourceBridge.onLifecycleChange(state);
   }
 
   @override
