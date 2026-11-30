@@ -824,6 +824,60 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('Escape repeats do not close the panel from a field', (
+    tester,
+  ) async {
+    tester.binding.platformDispatcher.localesTestValue = [const Locale('en')];
+    addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
+    await tester.pumpWidget(const KotohaApp());
+
+    final panel = find.byKey(const ValueKey('find-replace-panel'));
+    final query = find.byKey(const ValueKey('find-query'));
+    await _tapVisible(
+      tester,
+      find.byKey(const ValueKey('find-replace-toggle')),
+    );
+    await _tapVisible(tester, query);
+    expect(panel, findsOneWidget);
+
+    await simulateKeyRepeatEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(panel, findsOneWidget);
+    expect(_hasPrimaryFocus(tester, query), isTrue);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(panel, findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Escape repeats do not close the panel from an editor', (
+    tester,
+  ) async {
+    tester.binding.platformDispatcher.localesTestValue = [const Locale('en')];
+    addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
+    await tester.pumpWidget(const KotohaApp());
+
+    final panel = find.byKey(const ValueKey('find-replace-panel'));
+    final source = find.byKey(const ValueKey('source-text'));
+    await _tapVisible(
+      tester,
+      find.byKey(const ValueKey('find-replace-toggle')),
+    );
+    await _tapVisible(tester, source);
+    expect(panel, findsOneWidget);
+
+    await simulateKeyRepeatEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(panel, findsOneWidget);
+    expect(_hasPrimaryFocus(tester, source), isTrue);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(panel, findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Ctrl+F focuses the query field and selects its text', (
     tester,
   ) async {

@@ -1947,7 +1947,8 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
     );
     return CallbackShortcuts(
       bindings: {
-        const SingleActivator(LogicalKeyboardKey.escape): _closeFindReplace,
+        const SingleActivator(LogicalKeyboardKey.escape, includeRepeats: false):
+            _closeFindReplace,
       },
       child: panel,
     );
