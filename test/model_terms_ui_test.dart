@@ -920,13 +920,14 @@ void main() {
 
       expect(find.text(strings.modelConsentCleared), findsOneWidget);
       expect(success, findsNothing);
-      expect(find.text(strings.emptyWorkspaceCopyNotice), findsNothing);
+      // Withdrawal retires only its own status; the queued copy notice stays.
+      expect(find.text(strings.emptyWorkspaceCopyNotice), findsOneWidget);
     } finally {
       debugDefaultTargetPlatformOverride = null;
     }
   });
 
-  testWidgets('a new review flushes a stale status and any queued notice', (
+  testWidgets('a new review retires a stale status but keeps other notices', (
     tester,
   ) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
@@ -944,14 +945,15 @@ void main() {
       final consentStatus = find.text(strings.modelConsentSessionOnly);
       expect(consentStatus, findsOneWidget);
 
-      // Queue a real unrelated notice behind the visible consent status.
+      // An ordinary notice stays in the shared queue; model status is owned
+      // by the screen and never displaces it.
       final copyButton = find.byKey(const ValueKey('copy-workspace'));
       final position = Scrollable.of(tester.element(copyButton)).position;
       position.jumpTo(position.maxScrollExtent);
       await tester.pumpAndSettle();
       await tester.tap(copyButton);
       await tester.pumpAndSettle();
-      expect(find.text(strings.emptyWorkspaceCopyNotice), findsNothing);
+      expect(find.text(strings.emptyWorkspaceCopyNotice), findsOneWidget);
 
       // Cancel the new selection: no review notice replaces the old status.
       selectReplies = false;
@@ -963,7 +965,8 @@ void main() {
 
       expect(find.byKey(const ValueKey('model-session-active')), findsNothing);
       expect(consentStatus, findsNothing);
-      expect(find.text(strings.emptyWorkspaceCopyNotice), findsNothing);
+      // Cancelling the review does not clear unrelated workspace notices.
+      expect(find.text(strings.emptyWorkspaceCopyNotice), findsOneWidget);
     } finally {
       debugDefaultTargetPlatformOverride = null;
     }

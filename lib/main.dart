@@ -39,13 +39,15 @@ const ValueKey<String> _modelBindingFailureKey = ValueKey(
   'model-binding-failure',
 );
 const ValueKey<String> _modelBindingInUseKey = ValueKey('model-binding-in-use');
-final Set<ValueKey<String>> _modelStatusKeys = {
-  _modelConsentStatusKey,
-  _modelIntegritySuccessKey,
-  _modelIntegrityFailureKey,
-  _modelBindingFailureKey,
-  _modelBindingInUseKey,
-};
+
+// Model feedback is a typed screen-owned status: its key keeps the identity
+// of the reported outcome without putting it in the shared notice queue.
+class _ModelStatus {
+  const _ModelStatus(this.key, this.message);
+
+  final ValueKey<String> key;
+  final String message;
+}
 
 void main() {
   LicenseRegistry.addLicense(() async* {
@@ -185,11 +187,12 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
   // Volatile digest bindings from accepted, integrity-checked reviews. No
   // file is read here, no engine is started and nothing is persisted.
   final ModelRegistry _modelRegistry = ModelRegistry();
-  // Tracks the model status notice at the front of the messenger. Model
-  // statuses clear the queue before being shown, so the tracked notice is
-  // never queued. Identity matters: an earlier notice's exit must not clear
-  // the tracking of a notice that replaced it.
-  SnackBar? _visibleModelStatus;
+  // Model feedback lives on this screen, not in the messenger queue, so
+  // retiring a stale status never drops an unrelated workspace notice. The
+  // generation stops an earlier status's timer from clearing a newer one.
+  _ModelStatus? _modelStatus;
+  Timer? _modelStatusTimer;
+  int _modelStatusGeneration = 0;
   late List<_TranslationFields> _translations = [
     _TranslationFields(() => _appResumed),
   ];
@@ -237,6 +240,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
     _sessionModelAuthorization = null;
     _sourceImportNoticeTimer?.cancel();
     _restoreNoticeTimer?.cancel();
+    _modelStatusTimer?.cancel();
     _sourceLanguage.dispose();
     _sourceText.dispose();
     _findQuery.removeListener(_onFindQueryChanged);
@@ -423,13 +427,9 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
   }
 
   void _removeCurrentModelStatus() {
-    // Invalidating a model binding flushes the shared snack-bar queue: Flutter
-    // drops every notice, so neither a stale status nor a queued notice can
-    // surface once the binding is gone.
-    if (_visibleModelStatus != null) {
-      ScaffoldMessenger.of(context).clearSnackBars();
-      _visibleModelStatus = null;
-    }
+    // A new review invalidates the feedback for the old binding. Only this
+    // screen's status is retired; unrelated notices are left alone.
+    _clearModelStatus(++_modelStatusGeneration);
   }
 
   /// Forgets the active in-memory binding when nothing references it.
@@ -449,32 +449,30 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
 
   void _showModelBindingFailure() {
     final strings = AppLocalizations.of(context)!;
-    _showModelConsentStatus(
-      SnackBar(
-        key: _modelBindingFailureKey,
-        content: Text(strings.modelBindingFailed),
-      ),
-    );
+    _showModelStatus(_modelBindingFailureKey, strings.modelBindingFailed);
   }
 
-  void _showModelConsentStatus(SnackBar status) {
-    final key = status.key;
-    if (key is ValueKey<String> && _modelStatusKeys.contains(key)) {
-      // Model statuses own the messenger: clearing first keeps a newer status
-      // (or withdrawal confirmation) from queued behind another notice.
-      ScaffoldMessenger.of(context).clearSnackBars();
-      _visibleModelStatus = status;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(status)
-          .closed
-          .whenComplete(() {
-            if (identical(_visibleModelStatus, status)) {
-              _visibleModelStatus = null;
-            }
-          });
-      return;
+  // Only the status this screen owns is retired here: no SnackBar queue and
+  // no notice another caller showed is touched.
+  void _clearModelStatus(int generation) {
+    if (!mounted || generation != _modelStatusGeneration) return;
+    _modelStatusTimer?.cancel();
+    _modelStatusTimer = null;
+    if (_modelStatus != null) {
+      setState(() => _modelStatus = null);
     }
-    ScaffoldMessenger.of(context).showSnackBar(status);
+  }
+
+  void _showModelStatus(ValueKey<String> key, String message) {
+    if (!mounted) return;
+    final generation = ++_modelStatusGeneration;
+    _clearModelStatus(generation);
+    if (!mounted) return;
+    setState(() => _modelStatus = _ModelStatus(key, message));
+    _modelStatusTimer = Timer(const Duration(seconds: 4), () {
+      _modelStatusTimer = null;
+      _clearModelStatus(generation);
+    });
   }
 
   Future<void> _importModelTerms() async {
@@ -483,11 +481,9 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
     }
     if (!_forgetModelBinding()) {
       // A referenced binding must not be orphaned from its session consent.
-      _showModelConsentStatus(
-        SnackBar(
-          key: _modelBindingInUseKey,
-          content: Text(AppLocalizations.of(context)!.modelBindingInUse),
-        ),
+      _showModelStatus(
+        _modelBindingInUseKey,
+        AppLocalizations.of(context)!.modelBindingInUse,
       );
       return;
     }
@@ -519,11 +515,9 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
       if (mounted) {
         _forgetModelBinding();
         setState(() => _sessionModelAuthorization = null);
-        _showModelConsentStatus(
-          SnackBar(
-            key: _modelConsentStatusKey,
-            content: Text(AppLocalizations.of(context)!.modelPackageFailure),
-          ),
+        _showModelStatus(
+          _modelConsentStatusKey,
+          AppLocalizations.of(context)!.modelPackageFailure,
         );
       }
     } finally {
@@ -548,9 +542,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
               : accepted
               ? strings.modelConsentSessionOnly
               : strings.modelTermsDeclined;
-          _showModelConsentStatus(
-            SnackBar(key: _modelConsentStatusKey, content: Text(message)),
-          );
+          _showModelStatus(_modelConsentStatusKey, message);
         }
       }
     }
@@ -564,20 +556,16 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
     if (!_forgetModelBinding()) {
       // The registry kept its binding, so the session authorization must stay
       // too. Only fixed text reports the refusal; no exception detail leaks.
-      _showModelConsentStatus(
-        SnackBar(
-          key: _modelBindingInUseKey,
-          content: Text(AppLocalizations.of(context)!.modelBindingInUse),
-        ),
+      _showModelStatus(
+        _modelBindingInUseKey,
+        AppLocalizations.of(context)!.modelBindingInUse,
       );
       return;
     }
     setState(() => _sessionModelAuthorization = null);
-    _showModelConsentStatus(
-      SnackBar(
-        key: _modelConsentStatusKey,
-        content: Text(AppLocalizations.of(context)!.modelConsentCleared),
-      ),
+    _showModelStatus(
+      _modelConsentStatusKey,
+      AppLocalizations.of(context)!.modelConsentCleared,
     );
   }
 
@@ -608,15 +596,9 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
 
   void _showModelIntegrityResult(bool matched) {
     final strings = AppLocalizations.of(context)!;
-    _showModelConsentStatus(
-      SnackBar(
-        key: matched ? _modelIntegritySuccessKey : _modelIntegrityFailureKey,
-        content: Text(
-          matched
-              ? strings.modelIntegritySuccess
-              : strings.modelIntegrityFailure,
-        ),
-      ),
+    _showModelStatus(
+      matched ? _modelIntegritySuccessKey : _modelIntegrityFailureKey,
+      matched ? strings.modelIntegritySuccess : strings.modelIntegrityFailure,
     );
   }
 
@@ -1437,6 +1419,20 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
                                     : _verifyModelFiles,
                                 icon: const Icon(Icons.fingerprint_outlined),
                                 label: Text(strings.verifyModelFiles),
+                              ),
+                            ),
+                          ),
+                        if (_modelStatus != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Semantics(
+                              container: true,
+                              liveRegion: true,
+                              label: _modelStatus!.message,
+                              excludeSemantics: true,
+                              child: Text(
+                                _modelStatus!.message,
+                                key: _modelStatus!.key,
                               ),
                             ),
                           ),
