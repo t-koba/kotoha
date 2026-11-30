@@ -57,7 +57,9 @@ public final class MainActivityPrivacyTest extends ActivityInstrumentationTestCa
         ViewGroupOverlay overlay = ((ViewGroup) decor).getOverlay();
         ColorDrawable marker = new ColorDrawable(Color.MAGENTA);
         int size = Math.round(48 * activity.getResources().getDisplayMetrics().density);
-        int[] center = {-1, -1};
+        int[] localCenter = {-1, -1};
+        int[] screenCenter = {-1, -1};
+        int[] decorGeometry = {-1, -1, -1, -1};
         boolean[] paused = {false};
         boolean[] markerAdded = {false};
         try {
@@ -67,16 +69,25 @@ public final class MainActivityPrivacyTest extends ActivityInstrumentationTestCa
                         decor.getWidth() > 0 && decor.getHeight() > 0);
                 int left = (decor.getWidth() - size) / 2;
                 int top = (decor.getHeight() - size) / 2;
+                int[] decorLocation = new int[2];
+                decor.getLocationOnScreen(decorLocation);
                 marker.setBounds(left, top, left + size, top + size);
                 // Draw in the window's topmost view overlay, above Flutter's rendering surface.
                 overlay.add(marker);
                 markerAdded[0] = true;
                 decor.invalidate();
-                center[0] = left + size / 2;
-                center[1] = top + size / 2;
+                localCenter[0] = left + size / 2;
+                localCenter[1] = top + size / 2;
+                screenCenter[0] = decorLocation[0] + localCenter[0];
+                screenCenter[1] = decorLocation[1] + localCenter[1];
+                decorGeometry[0] = decor.getWidth();
+                decorGeometry[1] = decor.getHeight();
+                decorGeometry[2] = decorLocation[0];
+                decorGeometry[3] = decorLocation[1];
             });
             awaitFrameCommit(decor);
-            assertMarkerScreenshot(automation, activity, center, true);
+            assertMarkerScreenshot(automation, activity, localCenter, screenCenter,
+                    decorGeometry, true);
 
             runTestOnUiThread(() -> {
                 paused[0] = true;
@@ -85,7 +96,8 @@ public final class MainActivityPrivacyTest extends ActivityInstrumentationTestCa
             });
             awaitFrameCommit(decor);
             // Direct callback invocation leaves the app on screen; this is not recents UI.
-            assertMarkerScreenshot(automation, activity, center, false);
+            assertMarkerScreenshot(automation, activity, localCenter, screenCenter,
+                    decorGeometry, false);
 
             runTestOnUiThread(() -> {
                 getInstrumentation().callActivityOnResume(activity);
@@ -93,7 +105,8 @@ public final class MainActivityPrivacyTest extends ActivityInstrumentationTestCa
                 assertFalse("Resume must restore foreground capture", isSecure(activity));
             });
             awaitFrameCommit(decor);
-            assertMarkerScreenshot(automation, activity, center, true);
+            assertMarkerScreenshot(automation, activity, localCenter, screenCenter,
+                    decorGeometry, true);
         } finally {
             runTestOnUiThread(() -> {
                 try {
@@ -119,21 +132,35 @@ public final class MainActivityPrivacyTest extends ActivityInstrumentationTestCa
     }
 
     private void assertMarkerScreenshot(UiAutomation automation, MainActivity activity,
-            int[] center, boolean expectVisible) {
+            int[] localCenter, int[] screenCenter, int[] decorGeometry,
+            boolean expectVisible) {
         // Android 15 synchronously flushes SurfaceFlinger before capturing this window surface.
         Bitmap screenshot = automation.takeScreenshot(activity.getWindow());
         assertNotNull("Screenshot capture must succeed", screenshot);
         try {
-            assertTrue("Marker center must be inside the screenshot",
-                    center[0] >= 0 && center[1] >= 0
-                            && center[0] < screenshot.getWidth()
-                            && center[1] < screenshot.getHeight());
-            int pixel = screenshot.getPixel(center[0], center[1]);
+            boolean screenCenterInBounds = screenCenter[0] >= 0 && screenCenter[1] >= 0
+                    && screenCenter[0] < screenshot.getWidth()
+                    && screenCenter[1] < screenshot.getHeight();
+            String screenCenterPixel = screenCenterInBounds
+                    ? Integer.toHexString(screenshot.getPixel(screenCenter[0], screenCenter[1]))
+                    : "outside";
+            // Report synthetic geometry only; never persist or log the screenshot.
+            String geometry = " (windowBitmap=" + screenshot.getWidth() + "x"
+                    + screenshot.getHeight() + ", decor=" + decorGeometry[0] + "x"
+                    + decorGeometry[1] + " at screen=" + decorGeometry[2] + ","
+                    + decorGeometry[3] + ", localCenter=" + localCenter[0] + ","
+                    + localCenter[1] + ", screenCenter=" + screenCenter[0] + ","
+                    + screenCenter[1] + " pixel=" + screenCenterPixel + ")";
+            assertTrue("Marker center must be inside the screenshot" + geometry,
+                    localCenter[0] >= 0 && localCenter[1] >= 0
+                            && localCenter[0] < screenshot.getWidth()
+                            && localCenter[1] < screenshot.getHeight());
+            int pixel = screenshot.getPixel(localCenter[0], localCenter[1]);
             if (expectVisible) {
-                assertEquals("Unsecured screenshot must show the synthetic marker",
+                assertEquals("Unsecured screenshot must show the synthetic marker" + geometry,
                         Color.MAGENTA, pixel);
             } else {
-                assertFalse("Secure screenshot must suppress the synthetic marker",
+                assertFalse("Secure screenshot must suppress the synthetic marker" + geometry,
                         Color.MAGENTA == pixel);
             }
         } finally {
