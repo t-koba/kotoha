@@ -36,9 +36,9 @@ android {
 
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // No signing identity exists for Kotoha. Release builds are
+            // intentionally unsigned; do not fall back to the public debug key,
+            // which would misrepresent an installable build as signed.
         }
     }
 }
