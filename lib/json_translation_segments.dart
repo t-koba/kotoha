@@ -31,8 +31,18 @@ class JsonStringSegment {
 /// plain [JsonStringSegment] once at construction.
 class JsonStringSegments {
   JsonStringSegments(this.source, List<JsonStringSegment> values)
-    : values = List<JsonStringSegment>.unmodifiable(
-        _validated(source, values).map(
+    : values = _validated(source, values);
+
+  /// Enforces the scanner's identity and raw-range contract on every accepted
+  /// segment set, including sets supplied directly to the public constructor.
+  static List<JsonStringSegment> _validated(
+    String source,
+    List<JsonStringSegment> supplied,
+  ) {
+    // Snapshot each public getter once before validating, so a mutable subclass
+    // cannot change the raw range between validation and retention.
+    final values = supplied
+        .map(
           (segment) => JsonStringSegment(
             id: segment.id,
             path: segment.path,
@@ -40,15 +50,8 @@ class JsonStringSegments {
             start: segment.start,
             end: segment.end,
           ),
-        ),
-      );
-
-  /// Enforces the scanner's identity and raw-range contract on every accepted
-  /// segment set, including sets supplied directly to the public constructor.
-  static List<JsonStringSegment> _validated(
-    String source,
-    List<JsonStringSegment> values,
-  ) {
+        )
+        .toList(growable: false);
     // Only the parser may assign value ranges. Recomputing them here rejects a
     // forged range that happens to point at a key or another string.
     late final List<JsonStringSegment> expected;
@@ -80,7 +83,7 @@ class JsonStringSegments {
         );
       }
     }
-    return values;
+    return List<JsonStringSegment>.unmodifiable(values);
   }
 
   JsonStringSegments._trusted(this.source, List<JsonStringSegment> values)

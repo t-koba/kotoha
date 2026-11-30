@@ -212,6 +212,18 @@ void main() {
     expectFrozenSnapshot();
   });
 
+  test('constructor retains the exact segment values that it validated', () {
+    const source = '{"a":"b"}';
+    final supplied = _AlternatingSegment();
+    final parts = JsonStringSegments(source, <JsonStringSegment>[supplied]);
+
+    expect(supplied.startReads, 1);
+    expect(supplied.endReads, 1);
+    expect(parts.values.single.start, 6);
+    expect(parts.values.single.end, 7);
+    expect(parts.apply(const <int, String>{0: 'X'}), '{"a":"X"}');
+  });
+
   test('public constructor rejects forged segment ranges and identities', () {
     const source = '{"a":"x","b":"y"}';
     final parsed = parseJsonStringSegments(source);
@@ -350,6 +362,20 @@ void main() {
     expect(rendered, contains('<rejected>'));
     expect(rendered, contains('value budget must be non-negative'));
   });
+}
+
+class _AlternatingSegment extends JsonStringSegment {
+  _AlternatingSegment()
+    : super(id: 0, path: r'$.a', value: 'b', start: 6, end: 7);
+
+  int startReads = 0;
+  int endReads = 0;
+
+  @override
+  int get start => startReads++ == 0 ? 6 : 2;
+
+  @override
+  int get end => endReads++ == 0 ? 7 : 3;
 }
 
 class _MutableSegment extends JsonStringSegment {
