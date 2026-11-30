@@ -183,16 +183,21 @@ class ResourceController {
         observation.acceleratorMemoryBytes != null &&
         observation.acceleratorMemoryBytes! >
             config.acceleratorMemoryBudgetBytes;
-    final callerReportedPressure =
-        observation.thermal == AdvisoryThermal.critical ||
-        observation.power == AdvisoryPower.lowPower ||
-        observation.load == AdvisoryLoad.saturated ||
-        observation.priority == AdvisoryPriority.background;
-    if (hostOverBudget || acceleratorOverBudget || callerReportedPressure) {
+    if (hostOverBudget ||
+        acceleratorOverBudget ||
+        _hasCallerReportedPressure(observation)) {
       return ResourceDecision.retreat;
     }
     return ResourceDecision.admit;
   }
+
+  /// Whether the caller supplied a known pressure signal. Unknown signals are
+  /// never inferred from another field or from controller state.
+  bool _hasCallerReportedPressure(ResourceObservation observation) =>
+      observation.thermal == AdvisoryThermal.critical ||
+      observation.power == AdvisoryPower.lowPower ||
+      observation.load == AdvisoryLoad.saturated ||
+      observation.priority == AdvisoryPriority.background;
 
   /// Record a caller-reported transition to the background. A held model
   /// reference is released and a reload is marked needed. No bytes are freed
@@ -221,7 +226,9 @@ class ResourceController {
 
   /// Request admission for one job. [requiresModel] selects whether the job
   /// needs the model reference. A full queue or a caller-observed memory
-  /// reading above a shared budget is refused without changing state.
+  /// reading above a shared budget is refused without changing state. Known
+  /// caller-reported pressure returns [ResourceDecision.retreat] without
+  /// admitting; unknown signals do not affect admission.
   ResourceDecision requestJob({
     required bool requiresModel,
     ResourceObservation observation = const ResourceObservation(),
@@ -244,6 +251,9 @@ class ResourceController {
       );
     }
     if (_state == ResourceState.background) return ResourceDecision.hold;
+    if (_hasCallerReportedPressure(observation)) {
+      return ResourceDecision.retreat;
+    }
     if (requiresModel && _reloadNeeded) return ResourceDecision.reloadNeeded;
     _queuedJobs += 1;
     if (requiresModel) _holdsModelReference = true;

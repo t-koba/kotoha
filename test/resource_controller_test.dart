@@ -98,6 +98,39 @@ void main() {
     expect(controller.queuedJobs, 1);
   });
 
+  test('known advisory pressure refuses admission without changing state', () {
+    final controller = ResourceController(config());
+    const observation = ResourceObservation(
+      thermal: AdvisoryThermal.critical,
+      power: AdvisoryPower.lowPower,
+      load: AdvisoryLoad.saturated,
+      priority: AdvisoryPriority.background,
+    );
+    expect(
+      controller.requestJob(requiresModel: true, observation: observation),
+      ResourceDecision.retreat,
+    );
+    expect(controller.queuedJobs, 0);
+    expect(controller.holdsModelReference, isFalse);
+    expect(controller.reloadNeeded, isFalse);
+    expect(controller.state, ResourceState.active);
+
+    // Unknown signals still admit, as do known-but-non-pressure signals.
+    expect(
+      controller.requestJob(
+        requiresModel: false,
+        observation: const ResourceObservation(
+          thermal: AdvisoryThermal.warm,
+          power: AdvisoryPower.external,
+          load: AdvisoryLoad.moderate,
+          priority: AdvisoryPriority.normal,
+        ),
+      ),
+      ResourceDecision.admit,
+    );
+    expect(controller.queuedJobs, 1);
+  });
+
   test('queue depth refuses further jobs and frees a slot on completion', () {
     final controller = ResourceController(config(maxQueuedJobs: 1));
     expect(controller.requestJob(requiresModel: true), ResourceDecision.admit);
