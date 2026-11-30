@@ -58,6 +58,7 @@ void main() {
     tester,
   ) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    final baselineEditors = debugMaterializedTranslationFieldCount;
     try {
       await tester.binding.setSurfaceSize(const Size(1200, 2200));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -81,6 +82,15 @@ void main() {
 
       await tester.binding.setSurfaceSize(const Size(1000, 800));
       await tester.pumpAndSettle();
+      expect(
+        debugMaterializedTranslationFieldCount - baselineEditors,
+        lessThan(80),
+        reason: 'restore must not materialize all 200 editors',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('translation-text-0')),
+        'edited off-screen row',
+      );
       expect(find.byKey(const ValueKey('target-language-0')), findsOneWidget);
       expect(find.byKey(const ValueKey('target-language-199')), findsNothing);
 
@@ -95,6 +105,16 @@ void main() {
             .controller!
             .text,
         'row 199',
+      );
+
+      await tester.drag(find.byType(ListView).first, const Offset(0, 100000));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const ValueKey('translation-text-0')))
+            .controller!
+            .text,
+        'edited off-screen row',
       );
     } finally {
       debugDefaultTargetPlatformOverride = null;

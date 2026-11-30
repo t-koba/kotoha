@@ -2223,44 +2223,57 @@ class _TranslationFields {
   _DraftController? _text;
   FocusNode? _textFocusNode;
 
-  bool get hasMaterializedEditors =>
-      _language != null || _text != null || _textFocusNode != null;
+  static int _materializedInstances = 0;
+
+  bool _countedAsMaterialized = false;
+
+  void _recordMaterialization() {
+    if (_countedAsMaterialized) return;
+    _countedAsMaterialized = true;
+    _materializedInstances++;
+  }
 
   Iterable<_DraftController> get materializedControllers sync* {
     if (_language != null) yield language;
     if (_text != null) yield text;
   }
 
-  _DraftController get language =>
-      _language ??= _DraftController(inputEnabled, text: languageText)
-        ..addListener(() {
-          languageText = _language!.text;
-        });
-
-  _DraftController get text =>
-      _text ??= _DraftController(inputEnabled, text: bodyText)
-        ..addListener(() {
-          bodyText = _text!.text;
-        });
-
-  FocusNode get textFocusNode => _textFocusNode ??= FocusNode();
-
-  void setLanguage(String value) {
-    languageText = value;
-    _language?.replaceText(value);
+  _DraftController get language {
+    _recordMaterialization();
+    return _language ??= _DraftController(inputEnabled, text: languageText)
+      ..addListener(() {
+        languageText = _language!.text;
+      });
   }
 
-  void setBody(String value) {
-    bodyText = value;
-    _text?.replaceText(value);
+  _DraftController get text {
+    _recordMaterialization();
+    return _text ??= _DraftController(inputEnabled, text: bodyText)
+      ..addListener(() {
+        bodyText = _text!.text;
+      });
+  }
+
+  FocusNode get textFocusNode {
+    _recordMaterialization();
+    return _textFocusNode ??= FocusNode();
   }
 
   void dispose() {
     _language?.dispose();
     _text?.dispose();
     _textFocusNode?.dispose();
+    if (_countedAsMaterialized) _materializedInstances--;
   }
 }
+
+/// Number of translation rows whose controllers or focus nodes exist.
+///
+/// Exposed only so a bounded widget regression can prove restore does not
+/// eagerly materialize every off-screen editor.
+@visibleForTesting
+int get debugMaterializedTranslationFieldCount =>
+    _TranslationFields._materializedInstances;
 
 class _DraftController extends TextEditingController {
   _DraftController(this.inputEnabled, {super.text});
