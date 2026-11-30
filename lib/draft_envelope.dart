@@ -68,6 +68,9 @@ class DraftEnvelopeCodec {
       associatedData: header,
       plaintext: plaintext,
     );
+    if (ciphertextWithTag.length < aead.tagLength) {
+      throw const DraftEnvelopeException('truncated tag');
+    }
     return Uint8List(header.length + ciphertextWithTag.length)
       ..setAll(0, header)
       ..setAll(header.length, ciphertextWithTag);

@@ -50,6 +50,16 @@ class _TagAead implements DraftEnvelopeAead {
   ).convert([...header, ...ciphertext]).bytes.take(tagLength).toList();
 }
 
+class _ShortResultAead extends _TagAead {
+  @override
+  Uint8List seal({
+    required Uint8List key,
+    required Uint8List nonce,
+    required Uint8List associatedData,
+    required Uint8List plaintext,
+  }) => Uint8List(1);
+}
+
 class _CounterNonce implements DraftNonceGenerator {
   int _counter = 0;
 
@@ -193,4 +203,23 @@ void main() {
       ]);
     },
   );
+  test('a short provider tag cannot overwrite the committed draft', () async {
+    final store = build();
+    await store.save(sample());
+    final committed = backend.peek(name);
+
+    final faulty = DraftStore(
+      fileStore: DraftFileStore(backend: backend, name: name),
+      envelope: DraftEnvelopeCodec(
+        aead: _ShortResultAead(),
+        nonce: _CounterNonce(),
+      ),
+      key: key,
+    );
+    await expectLater(
+      faulty.save(sample()),
+      throwsA(isA<DraftEnvelopeException>()),
+    );
+    expect(backend.peek(name), committed);
+  });
 }
