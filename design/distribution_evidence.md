@@ -47,6 +47,13 @@ artifacts.
   artifact can be retained. The remaining gate is an exact artifact hash and
   source revision paired with a plain user-facing unsigned-build disclosure;
   absence of a signature is not itself a defect once disclosed.
+- **Android target API:** `android/app/build.gradle.kts` uses
+  `flutter.targetSdkVersion` without a local override. First-party sources in
+  insights `d330e8945fa9e7871cf54a615389023a` bind the Google Play API 36 floor
+  (receipt `6b5170bb`), Flutter's API 36 target default (receipt `2e565d71`) and
+  the Flutter 3.47 announcement (receipt `e55a40fd`), so no project override is
+  indicated. No release artifact was built or inspected here, so the packaged
+  manifest's `targetSdk` remains an artifact-bound check rather than a claim.
 - **Dependency and notice closure:** `design/specs/dependency_policy.json`
   defines acceptable and excluded code licences, but the exact linked-source
   list, complete notice set and distribution bundle for a selected engine are
