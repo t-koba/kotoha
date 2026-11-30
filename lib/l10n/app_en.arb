@@ -20,7 +20,11 @@
   "targetLanguageNumber": "Target language {number}",
   "@targetLanguageNumber": {
     "description": "Accessible label for the numbered target language field.",
-    "placeholders": { "number": { "type": "int" } }
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
   },
   "copyTranslationNumber": "Copy translation {number}",
   "@copyTranslationNumber": {
@@ -69,7 +73,11 @@
   "manualTranslationNumber": "Manual translation {number}",
   "@manualTranslationNumber": {
     "description": "Accessible label for the numbered manual translation field.",
-    "placeholders": { "number": { "type": "int" } }
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
   },
   "emptyTranslationNotice": "Enter a translation to copy.",
   "clipboardFailureNotice": "Could not copy to the clipboard.",
@@ -89,7 +97,7 @@
   "@copyWorkspace": {
     "description": "Label for copying the whole text workspace to the OS clipboard."
   },
-  "copyWorkspaceNotice": "Copy writes the source and all translations to the OS clipboard; the workspace stays temporary.",
+  "copyWorkspaceNotice": "Copy writes the source and all translations to the OS clipboard, where the OS or clipboard features may access, retain, or share them; the workspace in the app stays temporary.",
   "@copyWorkspaceNotice": {
     "description": "Notice explaining that whole-workspace copy uses the OS clipboard and does not save the workspace."
   },
@@ -236,8 +244,12 @@
   "@modelDeclaredRoute": {
     "description": "A manifest-declared language route shown before consent; a declaration, not verified support.",
     "placeholders": {
-      "source": { "type": "String" },
-      "target": { "type": "String" }
+      "source": {
+        "type": "String"
+      },
+      "target": {
+        "type": "String"
+      }
     }
   },
   "modelDeclaredCapabilitiesNote": "Declared capabilities are manifest claims only. They are not verified support, availability, quality or runtime authorization.",
@@ -258,13 +270,17 @@
   "@modelPackageId": {
     "description": "Unverified identifier declared in the selected model package.",
     "placeholders": {
-      "id": { "type": "String" }
+      "id": {
+        "type": "String"
+      }
     }
   },
   "@modelDeclaredPublisher": {
     "description": "Unverified publisher label declared in the selected package.",
     "placeholders": {
-      "publisher": { "type": "String" }
+      "publisher": {
+        "type": "String"
+      }
     }
   },
   "@modelAllTermsVerified": {

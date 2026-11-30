@@ -20,7 +20,11 @@
   "targetLanguageNumber": "{number}件目の訳先の言語",
   "@targetLanguageNumber": {
     "description": "Accessible label for the numbered target language field.",
-    "placeholders": { "number": { "type": "int" } }
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
   },
   "copyTranslationNumber": "{number}件目の訳文をコピー",
   "@copyTranslationNumber": {
@@ -69,7 +73,11 @@
   "manualTranslationNumber": "{number}件目の手入力した訳文",
   "@manualTranslationNumber": {
     "description": "Accessible label for the numbered manual translation field.",
-    "placeholders": { "number": { "type": "int" } }
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
   },
   "emptyTranslationNotice": "コピーする訳文を入力してください",
   "clipboardFailureNotice": "クリップボードにコピーできませんでした",
@@ -89,7 +97,7 @@
   "@copyWorkspace": {
     "description": "テキスト作業全体をOSのクリップボードにコピーする操作のラベル。"
   },
-  "copyWorkspaceNotice": "コピーすると原文とすべての訳文がOSのクリップボードに渡されます。作業内容は一時的なままです。",
+  "copyWorkspaceNotice": "コピーすると原文とすべての訳文がOSのクリップボードに渡され、OSやクリップボード機能によって参照・保持・共有される場合があります。アプリ内の作業内容は一時的なままです。",
   "@copyWorkspaceNotice": {
     "description": "作業内容全体のコピーでOSのクリップボードを使い、作業内容自体は保存しない旨の案内。"
   },
@@ -228,8 +236,12 @@
   "@modelDeclaredRoute": {
     "description": "同意前に表示するマニフェスト申告の言語経路。検証済みの対応ではない。",
     "placeholders": {
-      "source": { "type": "String" },
-      "target": { "type": "String" }
+      "source": {
+        "type": "String"
+      },
+      "target": {
+        "type": "String"
+      }
     }
   },
   "modelDeclaredCapabilitiesNote": "宣言された機能はマニフェストの申告のみです。検証済みの対応、利用可能性、品質、実行認可を意味しません。",
@@ -258,13 +270,17 @@
   "@modelPackageId": {
     "description": "選択したモデルパッケージに記載された未検証の識別子。",
     "placeholders": {
-      "id": { "type": "String" }
+      "id": {
+        "type": "String"
+      }
     }
   },
   "@modelDeclaredPublisher": {
     "description": "選択したパッケージに記載された未検証の発行者名。",
     "placeholders": {
-      "publisher": { "type": "String" }
+      "publisher": {
+        "type": "String"
+      }
     }
   },
   "@modelAllTermsVerified": {

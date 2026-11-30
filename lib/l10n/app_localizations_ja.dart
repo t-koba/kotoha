@@ -134,7 +134,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get copyWorkspaceNotice =>
-      'コピーすると原文とすべての訳文がOSのクリップボードに渡されます。作業内容は一時的なままです。';
+      'コピーすると原文とすべての訳文がOSのクリップボードに渡され、OSやクリップボード機能によって参照・保持・共有される場合があります。アプリ内の作業内容は一時的なままです。';
 
   @override
   String get emptyWorkspaceCopyNotice => 'コピーする原文または訳文を入力してください。';

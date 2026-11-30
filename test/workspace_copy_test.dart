@@ -115,8 +115,9 @@ void main() {
 
         expect(
           find.text(
-            'Copy writes the source and all translations to the OS clipboard; '
-            'the workspace stays temporary.',
+            'Copy writes the source and all translations to the OS clipboard, '
+            'where the OS or clipboard features may access, retain, or share '
+            'them; the workspace in the app stays temporary.',
           ),
           findsOneWidget,
         );
