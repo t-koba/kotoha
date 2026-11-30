@@ -770,6 +770,57 @@ void main() {
   );
 
   test(
+    'a changed-condition report cannot retire a different stored receipt',
+    () {
+      final translation = _receipt(id: 'translation-receipt');
+      final unrelated = _receipt(
+        id: 'unrelated-receipt',
+        manifestDigest: _otherDigest,
+        termsDigest: _otherDigest,
+        purpose: ConsentPurpose.ocr,
+        modelId: 'other-model',
+        capabilityIds: {'ocr.text'},
+      );
+      final store = ConsentStore()
+        ..grant(translation)
+        ..grant(unrelated);
+      final changed = _classify(
+        priorReceipt: translation,
+        termsDigest: _otherDigest,
+      );
+
+      expect(
+        store.revokeForChangedConditions(
+          priorReceipt: unrelated,
+          report: changed,
+        ),
+        isFalse,
+      );
+      expect(store.receipts.map((receipt) => receipt.revoked), [false, false]);
+      expect(
+        store
+            .activeFor(
+              _manifestDigest,
+              _termsDigest,
+              ConsentPurpose.translation,
+              'translation.text',
+              _modelId,
+            )
+            ?.id,
+        'translation-receipt',
+      );
+      expect(
+        store.revokeForChangedConditions(
+          priorReceipt: translation,
+          report: changed,
+        ),
+        isTrue,
+      );
+      expect(store.receipts.map((receipt) => receipt.revoked), [true, false]);
+    },
+  );
+
+  test(
     'unchanged conditions and mismatched prior records preserve consent',
     () {
       final store = ConsentStore()..grant(_receipt());

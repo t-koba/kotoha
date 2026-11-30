@@ -147,8 +147,13 @@ enum ConsentBindingChange { manifest, terms, purpose, model, capability }
 /// binding matched; it is not a claim that the model is safe, available or
 /// licensed.
 class ConsentChangeReport {
-  ConsentChangeReport._(Set<ConsentBindingChange> changed)
+  ConsentChangeReport._(Set<ConsentBindingChange> changed, this._priorReceipt)
     : changedBindings = Set<ConsentBindingChange>.unmodifiable(changed);
+
+  /// The immutable receipt this decision was computed against. Callers cannot
+  /// construct a report, so a decision cannot be transferred to another
+  /// stored receipt at the mutation boundary.
+  final ConsentReceipt _priorReceipt;
 
   /// Each changed binding, reported separately; empty when none changed.
   final Set<ConsentBindingChange> changedBindings;
@@ -223,7 +228,7 @@ ConsentChangeReport classifyConsentChange({
   if (!priorReceipt.scope.covers(currentCapabilityId)) {
     changed.add(ConsentBindingChange.capability);
   }
-  return ConsentChangeReport._(changed);
+  return ConsentChangeReport._(changed, priorReceipt);
 }
 
 /// Purely in-memory consent records with explicit revocation. No I/O, no
@@ -272,9 +277,10 @@ class ConsentStore {
   ///
   /// The report is decision data from [classifyConsentChange], not a fresh
   /// inspection of current declarations. Revocation happens only when the
-  /// report requires new consent and [priorReceipt] exactly matches the stored
-  /// active record; an unknown, revoked or mismatched receipt, or an unchanged
-  /// report, leaves existing consent intact. This is record maintenance only:
+  /// report requires new consent and [priorReceipt] exactly matches both the
+  /// stored active record and the receipt the report classified; an unknown,
+  /// revoked or mismatched receipt, or an unchanged or transferred report,
+  /// leaves existing consent intact. This is record maintenance only:
   /// no consent is granted, and no engine, file or network operation occurs.
   bool revokeForChangedConditions({
     required ConsentReceipt priorReceipt,
@@ -282,6 +288,7 @@ class ConsentStore {
   }) {
     if (!report.requiresNewConsent) return false;
     if (priorReceipt.revoked) return false;
+    if (report._priorReceipt != priorReceipt) return false;
     final stored = _records[priorReceipt.id];
     if (stored == null || stored.revoked || stored != priorReceipt) {
       return false;
