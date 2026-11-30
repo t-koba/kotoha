@@ -10,8 +10,10 @@ No Kotoha build is described as a verified platform package or shipped
 translation product until all of the following are retained together. Kotoha
 will not produce signed or notarised artifacts: the operator holds no Android
 release keystore, Apple signing/notarisation identity or Windows code-signing
-certificate, so builds must be described as unsigned wherever users install
-them, and no signing claim may be made.
+certificate, so every build must be described as unsigned, no signing claim may
+be made, and an unsigned release artifact must not be assumed installable on
+every platform. Android release APKs require user-supplied signing before
+installation; debug builds are validation artifacts only.
 
 1. the exact unsigned artifact, its hash, source revision and a user-facing
    disclosure that it is unsigned and not notarised; no signing identity or
