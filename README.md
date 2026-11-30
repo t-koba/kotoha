@@ -130,18 +130,20 @@ source field and every translation field.
 
 ## Privacy and platform limits
 
-- Drafts stay in memory and are hidden while Kotoha is inactive; editing is
-  rejected until resume. Kotoha removes its masks on resume and does not block
-  ordinary foreground screenshots.
+- Drafts stay in memory and the UI masks them while Kotoha is inactive;
+  editing is rejected until resume. Kotoha removes the in-app mask on resume.
+  Whether ordinary foreground screenshots show the content is not established.
 - Task-switcher handling is platform-limited and partly unverified: on
   Android 13+ the app requests that the system not use its screenshot for the
-  Recents representation (no public getter or CI capture exists); on all
-  Android versions it sets the secure-window flag while paused (on Android
-  API 24–32 this is the only mechanism and its Recents effect is unverified); on
-  iOS an opaque cover is added while the scene is inactive. OS-generated
-  thumbnails have not been observed. Behaviour on physical devices,
-  OEM launchers, every OS version, external cameras/keyboards, and
-  screen-sharing is not established.
+  Recents representation; this setting has no public getter. On all Android
+  versions it sets the secure-window flag while paused (on Android API 24–32
+  this is the only mechanism and its Recents effect is unverified); on iOS an
+  opaque cover is added while the scene is inactive. The latest Android API 35
+  window-screenshot probe failed its unsecured synthetic-marker assertion, so
+  neither foreground screenshot availability nor secure suppression is
+  verified. OS-generated Recents thumbnails have not been observed. Behaviour
+  on physical devices, OEM launchers, every OS version, external
+  cameras/keyboards, and screen-sharing is not established.
 - On Android, **Allow Android keyboard learning** is off by default each
   session and applies on next focus; when on, the input method may update
   personal typing data. Other platforms offer no equivalent control, and input
