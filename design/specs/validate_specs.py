@@ -34,18 +34,15 @@ def _unique_members(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     result: dict[str, Any] = {}
     for name, value in pairs:
         if name in result:
-            raise ValueError(f"duplicate JSON member: {name!r}")
+            raise ValueError("duplicate JSON member name")
         result[name] = value
     return result
 
 
-def parse_json_text(text: str) -> Any:
-    """Decode raw JSON without letting duplicate members silently collapse."""
+def load(path: str | Path) -> Any:
+    """Decode UTF-8 JSON and reject duplicate decoded names in each object."""
+    text = (ROOT / path).read_text(encoding="utf-8")
     return json.loads(text, object_pairs_hook=_unique_members)
-
-
-def load(path: str) -> Any:
-    return parse_json_text((ROOT / path).read_text(encoding="utf-8"))
 
 
 def require(condition: bool, detail: str) -> None:
@@ -844,6 +841,15 @@ def locale_parity_drift(case: str) -> None:
     locale_parity(english, japanese, generated)
 
 
+def check_model_duplicate_member() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        manifest = Path(tmp) / "model_manifest.json"
+        manifest.write_text(r'{"id": "first", "\u0069d": "second"}', encoding="utf-8")
+        raw = manifest.read_text(encoding="utf-8")
+        require(json.loads(raw) == {"id": "second"}, "permissive JSON collapses duplicate id")
+        check("Model duplicate decoded member name", lambda: load(manifest), rejected=True)
+
+
 def main() -> int:
     for name, schema in SCHEMAS.items():
         check(f"Schema: {name}", lambda schema=schema: Draft202012Validator.check_schema(schema))
@@ -852,17 +858,7 @@ def main() -> int:
     registry = load("examples/operation_registry.json")
     events = load("examples/engine_events.json")
     check("Model fixture", lambda: validate_model(model))
-    raw_model = (ROOT / "examples/model_manifest.json").read_text(encoding="utf-8")
-    duplicate_raw = raw_model.replace(
-        '"id": "synthetic-translation",',
-        '"id": "synthetic-translation", "\\u0069d": "synthetic-translation",',
-        1,
-    )
-    check(
-        "Model duplicate decoded member name",
-        lambda: parse_json_text(duplicate_raw),
-        rejected=True,
-    )
+    check_model_duplicate_member()
     for title, fn in [
         ("Model extra executable field", lambda d: d.update(execute="command")),
         ("Model duplicate file", lambda d: d["files"].append(copy.deepcopy(d["files"][0]))),

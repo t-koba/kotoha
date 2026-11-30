@@ -24,6 +24,10 @@ manifest and bound to `files` rows with role `terms`. The directory pick uses
 the shared 16-bit `SharedActivityRequestCodes` pool with text import, so picks
 never collide; detached selections leave late-result tombstones.
 
+`ModelTermsImport` rejects duplicate decoded JSON member names in any
+manifest object, including alternate escaped spellings of the same name
+(for example, `"id"` and `"\u0069d"`).
+
 `ModelTermsImport` strictly validates the full `model_manifest.schema.json`
 structure used here: required top-level keys with no extras, `id`/`engine_id`/
 `adapter_id`/capability/`terms.id` patterns, executor/tasks/resources shapes
