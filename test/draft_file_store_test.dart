@@ -92,6 +92,26 @@ void main() {
     store = DraftFileStore(backend: backend, name: name);
   });
 
+  test('a committed draft cannot occupy the staging namespace', () async {
+    await store.save(bytesA);
+
+    expect(
+      () => DraftFileStore(backend: backend, name: staging),
+      throwsArgumentError,
+    );
+    expect(
+      () => DraftFileStore(backend: backend, name: 'DRAFT.PENDING'),
+      throwsArgumentError,
+    );
+    expect(
+      () => DraftFileStore(backend: backend, name: ''),
+      throwsArgumentError,
+    );
+
+    await store.discardPending();
+    expect(await backend.read(name), orderedEquals(bytesA));
+  });
+
   test('saves and reopens exact bytes, and replaces on a later save', () async {
     expect(await store.load(), isNull);
     await store.save(bytesA);

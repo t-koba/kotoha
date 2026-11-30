@@ -54,9 +54,21 @@ class DraftFileStore {
   /// encryption, platform key-store behavior, or cross-process locking.
   static final Expando<Map<String, Object>> _activeStaging = Expando();
 
+  /// Committed names ending in [stagingSuffix] are reserved: staging uses that
+  /// suffix, so allowing such a name would let one store's discard address
+  /// another store's committed bytes on a backend with exact name equality.
+  static const stagingSuffix = '.pending';
+
   DraftFileStore({required this._backend, required String name})
-    : _name = name,
-      _stagingName = '$name.pending';
+    : _name = _validatedName(name),
+      _stagingName = '${_validatedName(name)}$stagingSuffix';
+
+  static String _validatedName(String name) {
+    if (name.isEmpty || name.toLowerCase().endsWith(stagingSuffix)) {
+      throw ArgumentError.value(name, 'name', 'reserved staging namespace');
+    }
+    return name;
+  }
 
   final DraftFileBackend _backend;
   final String _name;
