@@ -93,7 +93,9 @@ void main() {
 
     for (final query in [loneHigh, loneLow]) {
       final controller = TextEditingController(text: text);
-      controller.selection = const TextSelection.collapsed(offset: 4);
+      // Select the matching half so the replaceSelection guard is exercised,
+      // not merely the collapsed-selection clause.
+      controller.selection = TextSelection(baseOffset: 1, extentOffset: 2);
       final before = controller.value;
 
       expect(findNext(controller, query), isFalse);
@@ -112,6 +114,10 @@ void main() {
 
     for (final replacement in [loneHigh, loneLow]) {
       final controller = TextEditingController(text: text);
+      controller.selection = const TextSelection(
+        baseOffset: 1,
+        extentOffset: 3,
+      );
       final before = controller.value;
       expect(replaceSelection(controller, '\u{1F600}', replacement), isFalse);
       expect(

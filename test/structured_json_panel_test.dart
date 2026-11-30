@@ -707,4 +707,26 @@ void main() {
     expect(controller.selection.isCollapsed, isTrue);
     expect(controller.selection.baseOffset, 26);
   });
+  testWidgets('lone escaped surrogates render safely without changing source', (
+    tester,
+  ) async {
+    const source = r'{"lone":"\uD800","ok":"\uD83D\uDE00"}';
+    final controller = TextEditingController(text: source);
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(panelFor(controller));
+    await expand(tester);
+
+    expect(find.text('\uFFFD'), findsOneWidget);
+    expect(find.text('\u{1F600}'), findsOneWidget);
+    expect(controller.text, source);
+
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('structured-json-field-1')),
+      'done',
+    );
+    await tester.tap(find.byKey(applyKey));
+    await tester.pumpAndSettle();
+
+    expect(controller.text, r'{"lone":"\uD800","ok":"done"}');
+  });
 }
