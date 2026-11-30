@@ -132,8 +132,11 @@ class ResourceConfig {
 }
 
 /// Pure in-memory resource-control contract: a first step for F34, not F34
-/// closure. It records a logical model reference, a queue depth, a caller-
-/// reported lifecycle state and a reload-needed flag, and reports decisions.
+/// closure. It records a logical model reference, ordered admissions, a
+/// caller-reported lifecycle state and a reload-needed flag, and reports
+/// decisions. A release requested while a model-requiring job is admitted is
+/// deferred until that job completes, so no caller is told to unload bytes
+/// under a live job.
 ///
 /// This is a contract only. It does not measure memory before or after a
 /// release, load or unload a model, cancel jobs, read/advertise platform
@@ -153,21 +156,29 @@ class ResourceController {
   ResourceState _state = ResourceState.active;
   bool _holdsModelReference = false;
   bool _reloadNeeded = false;
-  int _queuedJobs = 0;
+  bool _releasePending = false;
+
+  /// One entry per admitted job in admission order. [completeJob] matches the
+  /// oldest admission and removes its entry; model entries identify jobs that
+  /// a pending release must wait for.
+  final List<bool> _admissions = <bool>[];
 
   ResourceState get state => _state;
 
   /// Whether this controller currently records a held model reference. It is
   /// set when a model-requiring job is admitted or a reload is acknowledged,
-  /// and cleared only by [enterBackground] or [observeIdle].
+  /// and cleared only by a release: an immediate [enterBackground] or
+  /// [observeIdle], or [completeJob] finishing the last model-requiring job
+  /// after a deferred release request.
   bool get holdsModelReference => _holdsModelReference;
 
   /// Whether the model must be reloaded by the caller before another
   /// model-requiring job is admitted.
   bool get reloadNeeded => _reloadNeeded;
 
-  /// Number of admitted, not yet completed jobs.
-  int get queuedJobs => _queuedJobs;
+  /// Number of admitted, not yet completed jobs, equal to the number of
+  /// outstanding admission records.
+  int get queuedJobs => _admissions.length;
 
   /// The caller-selected quality policy label, reported verbatim.
   String get qualityPolicy => config.qualityPolicy;
@@ -199,18 +210,25 @@ class ResourceController {
       observation.load == AdvisoryLoad.saturated ||
       observation.priority == AdvisoryPriority.background;
 
-  /// Record a caller-reported transition to the background. A held model
-  /// reference is released and a reload is marked needed. No bytes are freed
-  /// here and no job is cancelled.
+  /// Record a caller-reported transition to the background. While a
+  /// model-requiring job is admitted the release is deferred and [hold] is
+  /// reported; otherwise a held reference is released and a reload is marked
+  /// needed. No bytes are freed here and no job is cancelled.
   ResourceDecision enterBackground() {
     _state = ResourceState.background;
     return _releaseOrReport();
   }
 
-  /// Record a caller-reported return to the foreground. This reports a pending
-  /// reload; it does not acknowledge one or load anything.
+  /// Record a caller-reported return to the foreground. This reports a
+  /// pending reload or a still-deferred release; it acknowledges nothing and
+  /// loads nothing.
   ResourceDecision returnToForeground() {
     _state = ResourceState.active;
+    if (_releasePending) {
+      if (_hasAdmittedModelJob) return ResourceDecision.hold;
+      _releaseReference();
+      return ResourceDecision.reloadNeeded;
+    }
     return _reloadNeeded
         ? ResourceDecision.reloadNeeded
         : ResourceDecision.admit;
@@ -218,7 +236,8 @@ class ResourceController {
 
   /// Record an elapsed idle interval supplied by the caller; no timer is
   /// started or read here. At or beyond the configured duration a held model
-  /// reference is released and a reload is marked needed.
+  /// reference is released and a reload is marked needed, unless a
+  /// model-requiring job is admitted, in which case the release is deferred.
   ResourceDecision observeIdle(Duration elapsed) {
     if (elapsed < config.idleDuration) return ResourceDecision.hold;
     return _releaseOrReport();
@@ -228,12 +247,15 @@ class ResourceController {
   /// needs the model reference. A full queue or a caller-observed memory
   /// reading above a shared budget is refused without changing state. Known
   /// caller-reported pressure returns [ResourceDecision.retreat] without
-  /// admitting; unknown signals do not affect admission.
+  /// admitting; unknown signals do not affect admission. While a release is
+  /// pending a model-requiring job is refused with [hold], and once the
+  /// reference is actually released with [reloadNeeded], so a refused job
+  /// cannot extend the reference.
   ResourceDecision requestJob({
     required bool requiresModel,
     ResourceObservation observation = const ResourceObservation(),
   }) {
-    if (_queuedJobs >= config.maxQueuedJobs) {
+    if (queuedJobs >= config.maxQueuedJobs) {
       throw ResourceException(ResourceFailure.queueFull, 'requestJob', _state);
     }
     final hostOverBudget =
@@ -254,23 +276,32 @@ class ResourceController {
     if (_hasCallerReportedPressure(observation)) {
       return ResourceDecision.retreat;
     }
-    if (requiresModel && _reloadNeeded) return ResourceDecision.reloadNeeded;
-    _queuedJobs += 1;
+    if (requiresModel) {
+      if (_reloadNeeded) return ResourceDecision.reloadNeeded;
+      if (_releasePending) return ResourceDecision.hold;
+    }
+    _admissions.add(requiresModel);
     if (requiresModel) _holdsModelReference = true;
     return ResourceDecision.admit;
   }
 
-  /// Record completion of one admitted job. Only the queue depth changes;
-  /// model release remains an explicit background or idle decision.
+  /// Record completion of one admitted job, matched to the oldest admission.
+  /// Normally only the queue depth changes. If a deferred release is pending
+  /// and this completion is the last model-requiring admission, the reference
+  /// is released, a reload is marked needed and [ResourceDecision.release] is
+  /// returned so the caller can act on it.
   ResourceDecision completeJob() {
-    if (_queuedJobs == 0) {
+    if (_admissions.isEmpty) {
       throw ResourceException(
         ResourceFailure.invalidTransition,
         'completeJob',
         _state,
       );
     }
-    _queuedJobs -= 1;
+    final requiresModel = _admissions.removeAt(0);
+    if (_releasePending && requiresModel && !_hasAdmittedModelJob) {
+      return _releaseReference();
+    }
     return ResourceDecision.admit;
   }
 
@@ -289,14 +320,26 @@ class ResourceController {
     return ResourceDecision.admit;
   }
 
+  bool get _hasAdmittedModelJob => _admissions.contains(true);
+
   ResourceDecision _releaseOrReport() {
-    if (_holdsModelReference) {
-      _holdsModelReference = false;
-      _reloadNeeded = true;
-      return ResourceDecision.release;
+    if (_releasePending) return ResourceDecision.hold;
+    if (!_holdsModelReference) {
+      return _reloadNeeded
+          ? ResourceDecision.reloadNeeded
+          : ResourceDecision.hold;
     }
-    return _reloadNeeded
-        ? ResourceDecision.reloadNeeded
-        : ResourceDecision.hold;
+    if (_hasAdmittedModelJob) {
+      _releasePending = true;
+      return ResourceDecision.hold;
+    }
+    return _releaseReference();
+  }
+
+  ResourceDecision _releaseReference() {
+    _holdsModelReference = false;
+    _reloadNeeded = true;
+    _releasePending = false;
+    return ResourceDecision.release;
   }
 }

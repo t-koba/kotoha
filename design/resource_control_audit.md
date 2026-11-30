@@ -9,9 +9,12 @@ a caller-selected quality-policy label come from `ResourceConfig`; no threshold
 is hidden in the controller. Advisory thermal, power, load and priority values
 come from the caller as `ResourceObservation`, and unknown values are never
 inferred. Known pressure makes `observe` advise `retreat` and makes `requestJob`
-return `retreat` without admitting; a model release is only reported after an
-explicit background transition or a caller-supplied idle interval at or beyond
-the configured duration. A reload needs explicit acknowledgement.
+return `retreat` without admitting. A release is requested by an explicit
+background transition or a caller-supplied idle interval at or beyond the
+configured duration, but is deferred while a model-requiring job is admitted:
+the last such job reports the release on completion, and new model-requiring
+jobs are refused until the reference is released. A reload needs explicit
+acknowledgement.
 
 `lib/lifecycle_resource_bridge.dart` maps `resumed` to a foreground report and
 `paused`, `hidden` and `detached` to a background report. `inactive` and unknown
@@ -53,6 +56,7 @@ power or support claim.
   tests, `dart analyze` and the 119 design-contract checks passed.
 - `e738ddc` made known advisory pressure refuse admission; 11 targeted tests,
   `dart analyze` and the 119 design-contract checks passed.
+- `41587ea` deferred a requested release until admitted model jobs complete, so a caller is not told to unload under a live job; 15 targeted controller tests, six bridge tests, `dart analyze` and the 119 design-contract checks passed.
 
 Exact-SHA CI on the earlier evidence snapshots validates those snapshots only.
 It does not supply any of the measured, platform or artefact evidence listed

@@ -112,6 +112,9 @@ void main() {
         controller.requestJob(requiresModel: true),
         ResourceDecision.admit,
       );
+      // A model reference remains held after its job completes; only then can
+      // a background transition release it without stranding a live job.
+      expect(controller.completeJob(), ResourceDecision.admit);
 
       expect(
         bridge.onLifecycleChange(AppLifecycleState.paused),
