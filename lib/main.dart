@@ -217,7 +217,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
     debugLabel: 'model-status-visibility',
   );
   late List<_TranslationFields> _translations = [
-    _TranslationFields(() => _appResumed),
+    _TranslationFields(inputEnabled: () => _appResumed),
   ];
 
   @override
@@ -285,7 +285,11 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
 
   void _addTranslation() {
     _workspaceMutationCount++;
-    setState(() => _translations.add(_TranslationFields(() => _appResumed)));
+    setState(
+      () => _translations.add(
+        _TranslationFields(inputEnabled: () => _appResumed),
+      ),
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _addTranslationFocusNode.requestFocus();
     });
@@ -774,7 +778,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
     // The rendered button keeps its card; a callback made stale by a removal
     // must no-op before reading a controller at an index that no longer exists.
     if (!_translations.contains(fields)) return;
-    final text = fields.text.text;
+    final text = fields.bodyText;
     if (text.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -792,7 +796,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
   Future<void> _exportTranslation(_TranslationFields fields) async {
     if (!_translations.contains(fields)) return;
     final strings = AppLocalizations.of(context)!;
-    final text = fields.text.text;
+    final text = fields.bodyText;
     if (text.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(strings.emptyTranslationExportNotice)),
@@ -802,7 +806,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
 
     await _exportToFile(
       contentBuilder: () =>
-          _translations.contains(fields) ? fields.text.text : text,
+          _translations.contains(fields) ? fields.bodyText : text,
       suggestedName: 'translation.txt',
       successNoticeFor: (_) => strings.exportedTranslationNotice,
       emptyNotice: strings.emptyTranslationExportNotice,
@@ -818,8 +822,8 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
     translations: [
       for (final fields in _translations)
         ManualTranslationDraft(
-          targetLanguage: fields.language.text,
-          text: fields.text.text,
+          targetLanguage: fields.languageText,
+          text: fields.bodyText,
         ),
     ],
   );
@@ -844,7 +848,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
       _sourceText.text.isNotEmpty ||
       _translations.any(
         (fields) =>
-            fields.language.text.isNotEmpty || fields.text.text.isNotEmpty,
+            fields.languageText.isNotEmpty || fields.bodyText.isNotEmpty,
       );
 
   Future<void> _restoreWorkspace() async {
@@ -860,7 +864,8 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
     final watched = <_DraftController>[
       _sourceLanguage,
       _sourceText,
-      for (final fields in _translations) ...[fields.language, fields.text],
+      for (final fields in _translations)
+        for (final controller in fields.materializedControllers) controller,
     ];
     final watchers = <({_DraftController controller, VoidCallback listener})>[];
     for (final controller in watched) {
@@ -949,9 +954,11 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
       final target = editable ?? restored;
       final fields = [
         for (final translation in target.translations)
-          _TranslationFields(() => _appResumed)
-            ..language.replaceText(translation.targetLanguage)
-            ..text.replaceText(translation.text),
+          _TranslationFields(
+            inputEnabled: () => _appResumed,
+            languageText: translation.targetLanguage,
+            bodyText: translation.text,
+          ),
       ];
       setState(() {
         _sourceLanguage.replaceText(target.sourceLanguage);
@@ -1204,7 +1211,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
     // callback (invoked twice before a rebuild) must be a no-op before any
     // controller is read, not an index into a list that has since shrunk.
     if (_translations.length == 1 || !_translations.contains(fields)) return;
-    if (fields.language.text.isNotEmpty || fields.text.text.isNotEmpty) {
+    if (fields.languageText.isNotEmpty || fields.bodyText.isNotEmpty) {
       final strings = AppLocalizations.of(context)!;
       final remove = await showDialog<bool>(
         context: context,
@@ -2034,62 +2041,66 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
   );
 
   Widget _translationCard(int index) {
-    final strings = AppLocalizations.of(context)!;
-    final fields = _translations[index];
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
+    return Builder(
+      builder: (context) {
+        final strings = AppLocalizations.of(context)!;
+        final fields = _translations[index];
+        return Card(
+          margin: const EdgeInsets.only(bottom: 12),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(
-                  child: _languageField(
-                    fields.language,
-                    strings.targetLanguageNumber(index + 1),
-                    strings.targetLanguageHint,
-                    key: ValueKey('target-language-$index'),
-                  ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _languageField(
+                        fields.language,
+                        strings.targetLanguageNumber(index + 1),
+                        strings.targetLanguageHint,
+                        key: ValueKey('target-language-$index'),
+                      ),
+                    ),
+                    IconButton(
+                      key: ValueKey('copy-translation-$index'),
+                      tooltip: strings.copyTranslationNumber(index + 1),
+                      onPressed: () => _copyTranslation(fields),
+                      icon: const Icon(Icons.content_copy),
+                    ),
+                    if (!kIsWeb &&
+                        (defaultTargetPlatform == TargetPlatform.macOS ||
+                            defaultTargetPlatform == TargetPlatform.windows))
+                      IconButton(
+                        key: ValueKey('export-translation-$index'),
+                        tooltip: strings.exportTranslationNumber(index + 1),
+                        onPressed: () => _exportTranslation(fields),
+                        icon: const Icon(Icons.file_download_outlined),
+                      ),
+                    if (_translations.length > 1)
+                      IconButton(
+                        key: ValueKey('remove-translation-$index'),
+                        tooltip: strings.removeTranslationNumber(index + 1),
+                        onPressed: () => _removeTranslation(fields),
+                        icon: const Icon(Icons.delete_outline),
+                      ),
+                  ],
                 ),
-                IconButton(
-                  key: ValueKey('copy-translation-$index'),
-                  tooltip: strings.copyTranslationNumber(index + 1),
-                  onPressed: () => _copyTranslation(fields),
-                  icon: const Icon(Icons.content_copy),
+                const SizedBox(height: 12),
+                _manualTextField(
+                  key: ValueKey('translation-text-$index'),
+                  controller: fields.text,
+                  contentLanguage: fields.language,
+                  focusNode: fields.textFocusNode,
+                  label: strings.manualTranslationNumber(index + 1),
+                  minLines: 4,
+                  maxLines: 10,
                 ),
-                if (!kIsWeb &&
-                    (defaultTargetPlatform == TargetPlatform.macOS ||
-                        defaultTargetPlatform == TargetPlatform.windows))
-                  IconButton(
-                    key: ValueKey('export-translation-$index'),
-                    tooltip: strings.exportTranslationNumber(index + 1),
-                    onPressed: () => _exportTranslation(fields),
-                    icon: const Icon(Icons.file_download_outlined),
-                  ),
-                if (_translations.length > 1)
-                  IconButton(
-                    key: ValueKey('remove-translation-$index'),
-                    tooltip: strings.removeTranslationNumber(index + 1),
-                    onPressed: () => _removeTranslation(fields),
-                    icon: const Icon(Icons.delete_outline),
-                  ),
               ],
             ),
-            const SizedBox(height: 12),
-            _manualTextField(
-              key: ValueKey('translation-text-$index'),
-              controller: fields.text,
-              contentLanguage: fields.language,
-              focusNode: fields.textFocusNode,
-              label: strings.manualTranslationNumber(index + 1),
-              minLines: 4,
-              maxLines: 10,
-            ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 
@@ -2199,24 +2210,60 @@ class _TemporaryDraftNotice extends StatelessWidget {
 }
 
 class _TranslationFields {
-  _TranslationFields(this.inputEnabled);
+  _TranslationFields({
+    required this.inputEnabled,
+    this.languageText = '',
+    this.bodyText = '',
+  });
 
   final bool Function() inputEnabled;
-  late final language = _DraftController(inputEnabled);
-  late final text = _DraftController(inputEnabled);
-  final textFocusNode = FocusNode();
+  String languageText;
+  String bodyText;
+  _DraftController? _language;
+  _DraftController? _text;
+  FocusNode? _textFocusNode;
+
+  bool get hasMaterializedEditors =>
+      _language != null || _text != null || _textFocusNode != null;
+
+  Iterable<_DraftController> get materializedControllers sync* {
+    if (_language != null) yield language;
+    if (_text != null) yield text;
+  }
+
+  _DraftController get language =>
+      _language ??= _DraftController(inputEnabled, text: languageText)
+        ..addListener(() {
+          languageText = _language!.text;
+        });
+
+  _DraftController get text =>
+      _text ??= _DraftController(inputEnabled, text: bodyText)
+        ..addListener(() {
+          bodyText = _text!.text;
+        });
+
+  FocusNode get textFocusNode => _textFocusNode ??= FocusNode();
+
+  void setLanguage(String value) {
+    languageText = value;
+    _language?.replaceText(value);
+  }
+
+  void setBody(String value) {
+    bodyText = value;
+    _text?.replaceText(value);
+  }
 
   void dispose() {
-    language.dispose();
-    text.dispose();
-    textFocusNode.dispose();
+    _language?.dispose();
+    _text?.dispose();
+    _textFocusNode?.dispose();
   }
 }
 
-// A stale input-channel update can reach the controller before a readOnly
-// rebuild, so guard the entire editing value synchronously.
 class _DraftController extends TextEditingController {
-  _DraftController(this.inputEnabled);
+  _DraftController(this.inputEnabled, {super.text});
 
   final bool Function() inputEnabled;
 

@@ -1,0 +1,103 @@
+import 'dart:convert';
+
+import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kotoha/main.dart';
+import 'package:kotoha/workspace.dart';
+import 'package:kotoha/workspace_export.dart';
+
+class _Picker extends FileSelectorPlatform {
+  Future<XFile?> Function() pick = () async => null;
+
+  @override
+  Future<XFile?> openFile({
+    List<XTypeGroup>? acceptedTypeGroups,
+    String? initialDirectory,
+    String? confirmButtonText,
+  }) => pick();
+}
+
+class _File extends XFile {
+  _File(this.text)
+    : _bytes = utf8.encode(text),
+      super('/not-stored/workspace.txt');
+
+  final String text;
+  final Uint8List _bytes;
+
+  @override
+  Future<int> length() async => _bytes.length;
+
+  @override
+  Stream<Uint8List> openRead([int? start, int? end]) async* {
+    yield _bytes;
+  }
+}
+
+void main() {
+  final binding = TestWidgetsFlutterBinding.ensureInitialized();
+  late FileSelectorPlatform original;
+  late _Picker picker;
+
+  setUp(() {
+    original = FileSelectorPlatform.instance;
+    picker = _Picker();
+    FileSelectorPlatform.instance = picker;
+    binding.platformDispatcher.localesTestValue = const [Locale('en')];
+  });
+
+  tearDown(() {
+    FileSelectorPlatform.instance = original;
+    debugDefaultTargetPlatformOverride = null;
+    binding.platformDispatcher.clearLocalesTestValue();
+  });
+
+  testWidgets('a large restore constructs only visible editors', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    try {
+      await tester.binding.setSurfaceSize(const Size(1200, 2200));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final draft = TextWorkspaceDraft(
+        sourceLanguage: 'ja',
+        sourceText: 'source',
+        translations: [
+          for (var i = 0; i < 200; i++)
+            ManualTranslationDraft(
+              targetLanguage: i == 199 ? 'de' : 'en',
+              text: 'row $i',
+            ),
+        ],
+      );
+      picker.pick = () async => _File(formatWorkspaceExport(draft));
+      await tester.pumpWidget(const KotohaApp());
+      final restoreButton = find.byKey(const ValueKey('restore-workspace'));
+      await tester.ensureVisible(restoreButton);
+      await tester.tap(restoreButton);
+      await tester.pumpAndSettle();
+
+      await tester.binding.setSurfaceSize(const Size(1000, 800));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('target-language-0')), findsOneWidget);
+      expect(find.byKey(const ValueKey('target-language-199')), findsNothing);
+
+      await tester.drag(find.byType(ListView).first, const Offset(0, -100000));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('target-language-199')), findsOneWidget);
+      expect(
+        tester
+            .widget<TextField>(
+              find.byKey(const ValueKey('translation-text-199')),
+            )
+            .controller!
+            .text,
+        'row 199',
+      );
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+}
