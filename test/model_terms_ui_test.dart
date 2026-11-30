@@ -927,6 +927,41 @@ void main() {
     }
   });
 
+  testWidgets('model status is visible on a short viewport', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    tester.view.physicalSize = const Size(800, 250);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    try {
+      installFixture('Synthetic license body');
+      await openAndroid(tester);
+      final strings = AppLocalizationsEn();
+
+      // Invoke the callbacks directly: at this viewport the controls are
+      // outside the rendered area, but the status must still be brought into
+      // view once the accepted review reports its result.
+      tester.widget<OutlinedButton>(reviewButton()).onPressed!();
+      await tester.pumpAndSettle();
+      tester
+          .widget<FilledButton>(
+            find.byKey(const ValueKey('accept-model-terms')),
+          )
+          .onPressed!();
+      await tester.pumpAndSettle();
+
+      final status = find.text(strings.modelConsentSessionOnly);
+      expect(status, findsOneWidget);
+      final rect = tester.getRect(status);
+      final viewport = tester.view.physicalSize / tester.view.devicePixelRatio;
+      expect(rect.top, lessThan(viewport.height));
+      expect(rect.bottom, greaterThan(0.0));
+      expect(tester.takeException(), isNull);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
   testWidgets('a new review retires a stale status but keeps other notices', (
     tester,
   ) async {

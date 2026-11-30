@@ -5,7 +5,12 @@ import 'dart:io';
 import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart'
-    show AttributedString, LocaleStringAttribute, ScrollCacheExtent, TextRange;
+    show
+        AttributedString,
+        LocaleStringAttribute,
+        RenderAbstractViewport,
+        ScrollCacheExtent,
+        TextRange;
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
 
@@ -193,6 +198,9 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
   _ModelStatus? _modelStatus;
   Timer? _modelStatusTimer;
   int _modelStatusGeneration = 0;
+  final GlobalKey _modelStatusVisibilityKey = GlobalKey(
+    debugLabel: 'model-status-visibility',
+  );
   late List<_TranslationFields> _translations = [
     _TranslationFields(() => _appResumed),
   ];
@@ -468,7 +476,28 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
     final generation = ++_modelStatusGeneration;
     _clearModelStatus(generation);
     if (!mounted) return;
-    setState(() => _modelStatus = _ModelStatus(key, message));
+    final status = _ModelStatus(key, message);
+    setState(() => _modelStatus = status);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || generation != _modelStatusGeneration) return;
+      final statusContext = _modelStatusVisibilityKey.currentContext;
+      if (statusContext == null || !statusContext.mounted) return;
+      final statusBox = statusContext.findRenderObject() as RenderBox?;
+      final viewport = statusBox == null
+          ? null
+          : RenderAbstractViewport.of(statusBox) as RenderBox?;
+      if (statusBox == null || viewport == null) return;
+      final statusRect = statusBox.localToGlobal(Offset.zero) & statusBox.size;
+      final viewportRect = viewport.localToGlobal(Offset.zero) & viewport.size;
+      final fullyVisible =
+          statusRect.top >= viewportRect.top &&
+          statusRect.bottom <= viewportRect.bottom &&
+          statusRect.left >= viewportRect.left &&
+          statusRect.right <= viewportRect.right;
+      if (!fullyVisible) {
+        Scrollable.ensureVisible(statusContext, duration: Duration.zero);
+      }
+    });
     _modelStatusTimer = Timer(const Duration(seconds: 4), () {
       _modelStatusTimer = null;
       _clearModelStatus(generation);
@@ -1424,6 +1453,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
                           ),
                         if (_modelStatus != null)
                           Padding(
+                            key: _modelStatusVisibilityKey,
                             padding: const EdgeInsets.only(top: 8),
                             child: Semantics(
                               container: true,
