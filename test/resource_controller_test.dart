@@ -1,0 +1,278 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kotoha/resource_controller.dart';
+
+ResourceConfig config({
+  int hostBytes = 1024,
+  int acceleratorBytes = 512,
+  int maxQueuedJobs = 2,
+  Duration idleDuration = const Duration(seconds: 30),
+  String qualityPolicy = 'balanced-v1',
+}) => ResourceConfig(
+  hostMemoryBudgetBytes: hostBytes,
+  acceleratorMemoryBudgetBytes: acceleratorBytes,
+  maxQueuedJobs: maxQueuedJobs,
+  idleDuration: idleDuration,
+  qualityPolicy: qualityPolicy,
+);
+
+/// Admit one model-requiring job so later decisions have a reference to act on.
+ResourceController holdingController() =>
+    ResourceController(config())..requestJob(requiresModel: true);
+
+void expectInvalid(String attempted, void Function() action) {
+  expect(
+    action,
+    throwsA(
+      isA<ResourceException>()
+          .having((e) => e.failure, 'failure', isNot(null))
+          .having((e) => e.attempted, 'attempted', attempted),
+    ),
+  );
+}
+
+// This module has no imports and no I/O, timers, channels, widgets or engine
+// calls; that is enforced structurally. These tests only check the reported
+// contract. No claim about measured memory release, platform support, thermal
+// or power observation, engine/model adoption or quality is made here.
+void main() {
+  test('configuration is required and validated without hidden defaults', () {
+    expectInvalid(
+      'ResourceConfig.hostMemoryBudgetBytes',
+      () => config(hostBytes: 0),
+    );
+    expectInvalid(
+      'ResourceConfig.acceleratorMemoryBudgetBytes',
+      () => config(acceleratorBytes: -1),
+    );
+    expectInvalid(
+      'ResourceConfig.maxQueuedJobs',
+      () => config(maxQueuedJobs: 0),
+    );
+    expectInvalid(
+      'ResourceConfig.idleDuration',
+      () => config(idleDuration: Duration.zero),
+    );
+    expectInvalid(
+      'ResourceConfig.qualityPolicy',
+      () => config(qualityPolicy: '  '),
+    );
+
+    final controller = ResourceController(
+      config(
+        hostBytes: 4096,
+        maxQueuedJobs: 3,
+        idleDuration: const Duration(seconds: 7),
+      ),
+    );
+    expect(controller.config.hostMemoryBudgetBytes, 4096);
+    expect(controller.config.maxQueuedJobs, 3);
+    expect(controller.config.idleDuration, const Duration(seconds: 7));
+    expect(controller.state, ResourceState.active);
+    expect(controller.holdsModelReference, isFalse);
+    expect(controller.reloadNeeded, isFalse);
+    expect(controller.queuedJobs, 0);
+  });
+
+  test('unknown advisory signals never fabricate a release', () {
+    final controller = holdingController();
+    final decision = controller.observe(const ResourceObservation());
+    expect(decision, ResourceDecision.admit);
+    expect(controller.holdsModelReference, isTrue);
+    expect(controller.reloadNeeded, isFalse);
+    expect(controller.queuedJobs, 1);
+    expect(controller.state, ResourceState.active);
+
+    // Even caller-reported pressure is advisory: it may advise retreat but
+    // never releases a reference, cancels a job or marks a reload here.
+    final pressured = controller.observe(
+      const ResourceObservation(
+        thermal: AdvisoryThermal.critical,
+        power: AdvisoryPower.lowPower,
+        load: AdvisoryLoad.saturated,
+        priority: AdvisoryPriority.background,
+      ),
+    );
+    expect(pressured, ResourceDecision.retreat);
+    expect(controller.holdsModelReference, isTrue);
+    expect(controller.reloadNeeded, isFalse);
+    expect(controller.queuedJobs, 1);
+  });
+
+  test('queue depth refuses further jobs and frees a slot on completion', () {
+    final controller = ResourceController(config(maxQueuedJobs: 1));
+    expect(controller.requestJob(requiresModel: true), ResourceDecision.admit);
+    expect(
+      () => controller.requestJob(requiresModel: false),
+      throwsA(
+        isA<ResourceException>().having(
+          (e) => e.failure,
+          'failure',
+          ResourceFailure.queueFull,
+        ),
+      ),
+    );
+    expect(controller.queuedJobs, 1);
+    expect(controller.holdsModelReference, isTrue);
+
+    expect(controller.completeJob(), ResourceDecision.admit);
+    expect(controller.queuedJobs, 0);
+    expect(controller.requestJob(requiresModel: false), ResourceDecision.admit);
+    expect(controller.queuedJobs, 1);
+    expect(controller.completeJob(), ResourceDecision.admit);
+    expect(
+      controller.completeJob,
+      throwsA(
+        isA<ResourceException>().having(
+          (e) => e.failure,
+          'failure',
+          ResourceFailure.invalidTransition,
+        ),
+      ),
+    );
+  });
+
+  test('shared host and accelerator budgets refuse admission fail-closed', () {
+    final controller = ResourceController(
+      config(hostBytes: 1000, acceleratorBytes: 200),
+    );
+    for (final observation in <ResourceObservation>[
+      const ResourceObservation(hostMemoryBytes: 1001),
+      const ResourceObservation(acceleratorMemoryBytes: 201),
+    ]) {
+      expect(
+        () => controller.requestJob(
+          requiresModel: true,
+          observation: observation,
+        ),
+        throwsA(
+          isA<ResourceException>().having(
+            (e) => e.failure,
+            'failure',
+            ResourceFailure.budgetExceeded,
+          ),
+        ),
+      );
+      expect(controller.queuedJobs, 0);
+      expect(controller.holdsModelReference, isFalse);
+    }
+    expect(
+      controller.observe(const ResourceObservation(hostMemoryBytes: 1001)),
+      ResourceDecision.retreat,
+    );
+    expect(
+      controller.requestJob(
+        requiresModel: true,
+        observation: const ResourceObservation(hostMemoryBytes: 1000),
+      ),
+      ResourceDecision.admit,
+    );
+    expect(controller.queuedJobs, 1);
+  });
+
+  test('background releases the reference and marks reload needed', () {
+    final controller = holdingController();
+    expect(controller.enterBackground(), ResourceDecision.release);
+    expect(controller.state, ResourceState.background);
+    expect(controller.holdsModelReference, isFalse);
+    expect(controller.reloadNeeded, isTrue);
+    // Jobs are not admitted in the background and the queue is unchanged.
+    expect(controller.requestJob(requiresModel: false), ResourceDecision.hold);
+    expect(controller.queuedJobs, 1);
+    expect(controller.enterBackground(), ResourceDecision.reloadNeeded);
+  });
+
+  test('idle release uses the caller-configured duration only', () {
+    final controller = holdingController();
+    expect(
+      controller.observeIdle(const Duration(seconds: 29)),
+      ResourceDecision.hold,
+    );
+    expect(controller.holdsModelReference, isTrue);
+    expect(
+      controller.observeIdle(const Duration(seconds: 30)),
+      ResourceDecision.release,
+    );
+    expect(controller.holdsModelReference, isFalse);
+    expect(controller.reloadNeeded, isTrue);
+
+    final shortIdle = ResourceController(
+      config(idleDuration: const Duration(seconds: 5)),
+    )..requestJob(requiresModel: true);
+    expect(
+      shortIdle.observeIdle(const Duration(seconds: 5)),
+      ResourceDecision.release,
+    );
+    expect(shortIdle.reloadNeeded, isTrue);
+  });
+
+  test('foreground and next model job report reload until acknowledgement', () {
+    final controller = holdingController()..enterBackground();
+    expect(controller.returnToForeground(), ResourceDecision.reloadNeeded);
+    expect(controller.state, ResourceState.active);
+    expect(controller.reloadNeeded, isTrue);
+
+    expect(
+      controller.requestJob(requiresModel: true),
+      ResourceDecision.reloadNeeded,
+    );
+    expect(controller.queuedJobs, 1);
+    // A job that does not need the model can still be admitted.
+    expect(controller.requestJob(requiresModel: false), ResourceDecision.admit);
+    expect(controller.queuedJobs, 2);
+
+    expect(controller.acknowledgeReload(), ResourceDecision.admit);
+    expect(controller.reloadNeeded, isFalse);
+    expect(controller.holdsModelReference, isTrue);
+    // Acknowledgement records the reload but does not clear queued jobs, so
+    // the queue remains full at its configured maximum.
+    expect(
+      () => controller.requestJob(requiresModel: true),
+      throwsA(
+        isA<ResourceException>().having(
+          (e) => e.failure,
+          'failure',
+          ResourceFailure.queueFull,
+        ),
+      ),
+    );
+    expect(controller.queuedJobs, 2);
+    controller.completeJob();
+    expect(controller.requestJob(requiresModel: true), ResourceDecision.admit);
+  });
+
+  test(
+    'reload acknowledgement fails closed in background or when not needed',
+    () {
+      final controller = holdingController();
+      expect(controller.acknowledgeReload, throwsA(isA<ResourceException>()));
+      controller.enterBackground();
+      expect(controller.acknowledgeReload, throwsA(isA<ResourceException>()));
+      expect(controller.reloadNeeded, isTrue);
+    },
+  );
+
+  test('quality-policy label is reported unchanged', () {
+    const label = '  Balanced / ja-v2  ';
+    final controller = ResourceController(config(qualityPolicy: label));
+    expect(controller.qualityPolicy, label);
+    expect(controller.config.qualityPolicy, label);
+    expect(controller.qualityPolicy, same(label));
+  });
+
+  test('exception labels only the failure, operation and state', () {
+    final controller = ResourceController(config(maxQueuedJobs: 1))
+      ..requestJob(requiresModel: true);
+    try {
+      controller.requestJob(requiresModel: false);
+      fail('expected a refusal');
+    } on ResourceException catch (e) {
+      expect(e.failure, ResourceFailure.queueFull);
+      expect(e.attempted, 'requestJob');
+      expect(e.from, ResourceState.active);
+      expect(
+        e.toString(),
+        'ResourceException(queueFull: requestJob from active)',
+      );
+    }
+  });
+}
