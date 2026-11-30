@@ -166,6 +166,38 @@ void main() {
   );
 
   testWidgets(
+    'app follows system theme and editors inherit readable defaults',
+    (tester) async {
+      await tester.pumpWidget(const KotohaApp());
+      await tester.pumpAndSettle();
+
+      final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
+      expect(app.themeMode, ThemeMode.system);
+      expect(app.theme!.useMaterial3, isTrue);
+      expect(app.darkTheme!.useMaterial3, isTrue);
+
+      final source = tester.widget<TextField>(
+        find.byKey(const ValueKey('source-text')),
+      );
+      final translation = tester.widget<TextField>(
+        find.byKey(const ValueKey('translation-text-0')),
+      );
+      expect(source.style, isNull);
+      expect(translation.style, isNull);
+      expect(source.minLines, 5);
+      expect(source.maxLines, 12);
+      expect(translation.minLines, 4);
+      expect(translation.maxLines, 10);
+      expect(
+        Theme.of(tester.element(find.byKey(const ValueKey('source-text'))))
+            .textTheme
+            .bodyLarge,
+        isNotNull,
+      );
+    },
+  );
+
+  testWidgets(
     'Android IME personalized learning is opt-in for source and translation',
     (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
