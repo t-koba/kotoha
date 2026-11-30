@@ -5,6 +5,8 @@ on:
     branches:
       - dev
       - mizu/dev
+    tags:
+      - 'v*'
   pull_request:
   workflow_dispatch:
     # Exact-publication dispatches carry no inputs, so defaults select the bounded profile.
@@ -84,6 +86,8 @@ jobs:
         run: python3 design/specs/validate_specs.py
       - name: Test Android cache-key regression
         run: python3 -m unittest tools/test_android_cache_keys.py
+      - name: Test release artifact evidence
+        run: python3 -m unittest tools/test_release_artifacts.py
 
   flutter-tests:
     name: Flutter format, analysis, and tests
@@ -451,7 +455,7 @@ jobs:
           --rss-mib "$PROFILE_RSS_MIB" --poll-seconds "$PROFILE_POLL_SECONDS" --
           flutter test --no-pub tools/profile_text_import_test.dart
           --dart-define=PROFILE_BYTES="$PROFILE_BYTES" --dart-define=PROFILE_STAGE=editor
-      - name: Build unsigned macOS app
+      - name: Build macOS debug validation app
         run: flutter build macos --debug --no-pub
 
   windows:
@@ -725,3 +729,248 @@ jobs:
               echo "Linux portal probe failed (details suppressed)" >&2
             exit "$status"
           fi
+
+  release-tag:
+    name: Validate release tag
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    needs:
+      - design-contracts
+      - flutter-tests
+      - android
+      - ios
+      - ios-xcui-runtime
+      - macos-export-permissions
+      - macos
+      - windows
+      - linux-portal-runtime-probe
+    timeout-minutes: 5
+    steps:
+      - name: Check out complete history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate tag version and main ancestry
+        run: python3 tools/release_artifacts.py validate-tag
+
+  release-artifacts:
+    name: Unsigned ${{ matrix.platform }} CI artifact
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs:
+      - design-contracts
+      - flutter-tests
+      - android
+      - ios
+      - ios-xcui-runtime
+      - macos-export-permissions
+      - macos
+      - windows
+      - linux-portal-runtime-probe
+      - release-tag
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: android
+            runner: ubuntu-latest
+          - platform: ios
+            runner: macos-latest
+          - platform: macos
+            runner: macos-latest
+          - platform: windows
+            runner: windows-latest
+    timeout-minutes: 60
+    env:
+      VALIDATION_RESULTS: ${{ toJSON(needs) }}
+      ARTIFACT_RETENTION_DAYS: '90'
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Flutter
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: 3.47.9
+          cache: true
+          pub-cache: true
+      - name: Set up Java for Android
+        if: matrix.platform == 'android'
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Restore Gradle dependency cache for Android release
+        if: matrix.platform == 'android'
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ~/.gradle/caches
+          key: kotoha-gradle-deps-${{ runner.os }}-3.47.9-${{ hashFiles('android/**/*.gradle', 'android/**/*.gradle.kts', 'android/gradle.properties', 'pubspec.lock') }}
+          restore-keys: |
+            kotoha-gradle-deps-${{ runner.os }}-3.47.9-
+            setup-java-${{ runner.os }}-x64-gradle-
+      - name: Restore Gradle wrapper cache for Android release
+        if: matrix.platform == 'android'
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ~/.gradle/wrapper
+          key: kotoha-gradle-wrapper-${{ runner.os }}-3.47.9-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.jar', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            kotoha-gradle-wrapper-${{ runner.os }}-3.47.9-
+            setup-java-${{ runner.os }}-x64-gradle-wrapper-
+      - name: Enable macOS target
+        if: matrix.platform == 'macos'
+        run: flutter config --enable-macos-desktop
+      - name: Enable Windows target
+        if: matrix.platform == 'windows'
+        run: flutter config --enable-windows-desktop
+      - name: Resolve locked dependencies
+        run: flutter pub get --enforce-lockfile
+      - name: Build unsigned Android APK
+        if: matrix.platform == 'android'
+        run: flutter build apk --release --no-pub
+      - name: Build unsigned iOS app
+        if: matrix.platform == 'ios'
+        run: flutter build ios --release --no-codesign --no-pub
+      - name: Build unsigned macOS app
+        if: matrix.platform == 'macos'
+        run: flutter build macos --release --no-pub
+      - name: Build unsigned Windows app
+        if: matrix.platform == 'windows'
+        run: flutter build windows --release --no-pub
+      - name: Package Android APK and record provenance
+        if: matrix.platform == 'android'
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk=build/app/outputs/flutter-apk/app-release.apk
+          test -s "$apk"
+          unzip -t "$apk" >/dev/null
+          apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -x "$apksigner"
+          if "$apksigner" verify "$apk" >/dev/null 2>&1; then
+            echo "Release APK has a signature; refusing to label it unsigned" >&2
+            exit 1
+          fi
+          architectures="$(python3 - "$apk" <<'PYTHON'
+          from zipfile import ZipFile
+          import sys
+
+          with ZipFile(sys.argv[1]) as apk:
+              abis = sorted({
+                  name.split('/')[1]
+                  for name in apk.namelist()
+                  if name.startswith('lib/') and len(name.split('/')) > 2
+              })
+          if not abis:
+              raise SystemExit('APK has no native ABI entries to identify')
+          print(','.join(abis))
+          PYTHON
+          )"
+          output="$RUNNER_TEMP/kotoha-release/android"
+          mkdir -p "$output"
+          package="$output/kotoha-android-${GITHUB_REF_NAME}-unsigned.apk"
+          cp "$apk" "$package"
+          python3 tools/release_artifacts.py manifest \
+            --artifact "$package" --platform android --architecture "$architectures" \
+            --output-dir "$output" --retention-days "$ARTIFACT_RETENTION_DAYS"
+      - name: Package unsigned iOS app and record provenance
+        if: matrix.platform == 'ios'
+        shell: bash
+        run: |
+          set -euo pipefail
+          app="$(python3 - <<'PYTHON'
+          from pathlib import Path
+
+          apps = sorted(Path('build/ios/iphoneos').glob('*.app'))
+          if len(apps) != 1:
+              raise SystemExit(f'expected one iOS app bundle, found {len(apps)}')
+          print(apps[0])
+          PYTHON
+          )"
+          python3 tools/check_unsigned_apple_bundle.py "$app"
+          executable="$(python3 - "$app/Info.plist" <<'PYTHON'
+          import plistlib
+          import sys
+          from pathlib import Path
+
+          with Path(sys.argv[1]).open('rb') as source:
+              value = plistlib.load(source).get('CFBundleExecutable')
+          if not value or not (Path(sys.argv[1]).parent / value).is_file():
+              raise SystemExit('iOS app executable is missing')
+          print(value)
+          PYTHON
+          )"
+          architectures="$(lipo -archs "$app/$executable")"
+          output="$RUNNER_TEMP/kotoha-release/ios"
+          mkdir -p "$output"
+          package="$output/kotoha-ios-${GITHUB_REF_NAME}-unsigned.zip"
+          ditto -c -k --sequesterRsrc --keepParent "$app" "$package"
+          python3 tools/release_artifacts.py manifest \
+            --artifact "$package" --platform ios --architecture "$architectures" \
+            --output-dir "$output" --retention-days "$ARTIFACT_RETENTION_DAYS"
+      - name: Package unsigned macOS app and record provenance
+        if: matrix.platform == 'macos'
+        shell: bash
+        run: |
+          set -euo pipefail
+          app="$(python3 - <<'PYTHON'
+          from pathlib import Path
+
+          apps = sorted(Path('build/macos/Build/Products/Release').glob('*.app'))
+          if len(apps) != 1:
+              raise SystemExit(f'expected one macOS app bundle, found {len(apps)}')
+          print(apps[0])
+          PYTHON
+          )"
+          python3 tools/check_unsigned_apple_bundle.py "$app"
+          executable="$(python3 - "$app/Contents/Info.plist" <<'PYTHON'
+          import plistlib
+          import sys
+          from pathlib import Path
+
+          with Path(sys.argv[1]).open('rb') as source:
+              value = plistlib.load(source).get('CFBundleExecutable')
+          if not value or not (Path(sys.argv[1]).parent / 'MacOS' / value).is_file():
+              raise SystemExit('macOS app executable is missing')
+          print(value)
+          PYTHON
+          )"
+          architectures="$(lipo -archs "$app/Contents/MacOS/$executable")"
+          output="$RUNNER_TEMP/kotoha-release/macos"
+          mkdir -p "$output"
+          package="$output/kotoha-macos-${GITHUB_REF_NAME}-unsigned.zip"
+          ditto -c -k --sequesterRsrc --keepParent "$app" "$package"
+          python3 tools/release_artifacts.py manifest \
+            --artifact "$package" --platform macos --architecture "$architectures" \
+            --output-dir "$output" --retention-days "$ARTIFACT_RETENTION_DAYS"
+      - name: Package unsigned Windows app and record provenance
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $release = 'build/windows/x64/runner/Release'
+          $exe = Join-Path $release 'kotoha.exe'
+          if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw 'Windows app executable is missing' }
+          $codeFiles = Get-ChildItem -LiteralPath $release -Recurse -File | Where-Object { $_.Extension -in @('.exe', '.dll') }
+          if (-not $codeFiles) { throw 'Windows bundle has no executable code to inspect' }
+          foreach ($codeFile in $codeFiles) {
+            $signature = Get-AuthenticodeSignature -FilePath $codeFile.FullName
+            if ($signature.Status -ne 'NotSigned') { throw "Windows code has a signature: $($codeFile.Name)" }
+          }
+          $output = Join-Path $env:RUNNER_TEMP 'kotoha-release\windows'
+          New-Item -ItemType Directory -Force -Path $output | Out-Null
+          $package = Join-Path $output "kotoha-windows-$env:GITHUB_REF_NAME-unsigned.zip"
+          Compress-Archive -Path 'build/windows/x64/runner/Release' -DestinationPath $package -Force
+          python tools/release_artifacts.py manifest --artifact $package --platform windows --architecture x86_64 --output-dir $output --retention-days $env:ARTIFACT_RETENTION_DAYS
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Retain unsigned CI evidence artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: kotoha-${{ matrix.platform }}-unsigned-${{ github.ref_name }}-${{ github.sha }}
+          path: ${{ runner.temp }}/kotoha-release/${{ matrix.platform }}/*
+          if-no-files-found: error
+          retention-days: ${{ fromJSON(env.ARTIFACT_RETENTION_DAYS) }}

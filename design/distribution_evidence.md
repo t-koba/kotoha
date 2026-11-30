@@ -7,17 +7,20 @@ announcement, signing manifest, bill of materials or acceptance result.
 ## Rule
 
 No Kotoha build is described as a verified platform package or shipped
-translation product until all of the following are retained together. Kotoha
-will not produce signed or notarised artifacts: the operator holds no Android
-release keystore, Apple signing/notarisation identity or Windows code-signing
-certificate, so every build must be described as unsigned, no signing claim may
-be made, and an unsigned release artifact must not be assumed installable on
-every platform. Android release APKs require user-supplied signing before
-installation; debug builds are validation artifacts only.
+translation product until all of the following are retained together. No
+platform signing or notarisation identity is available. The macOS Xcode project
+currently requests ad-hoc code signing (`CODE_SIGN_IDENTITY = "-"`); that is not
+a developer identity and must not be described as one. The tag artifact path
+disables signing and checks the produced bundles, failing closed if signatures
+remain. Exact signature and notarisation state must be recorded; build success
+alone proves neither installability, platform support nor release readiness.
+Android release APKs require user-supplied signing before installation; debug
+builds are validation artifacts only.
 
-1. the exact unsigned artifact, its hash, source revision and a user-facing
-   disclosure that it is unsigned and not notarised; no signing identity or
-   credentials exist for any target platform, and none will be obtained;
+1. the exact unsigned artifact, its hash and source revision, with a plain
+   disclosure of the verified signature state and applicable notarisation
+   state; no signing or notarisation identity or credentials exist for any
+   target platform, and none will be obtained;
 2. the selected dependency graph at the built revision, with source, licence and
    notice evidence for every component actually linked or bundled;
 3. an acceptance record matching the documented capability table, using the
@@ -38,15 +41,23 @@ evidence-only in `design/translation_route_audit.md`. Persistence is disabled,
 and the v2 text workspace format is an in-memory export/restore path rather than
 encrypted saved storage. `README.md` records the validated native CI profiles
 and the unobserved physical-device, OEM-launcher, accessibility and
-task-switcher behaviour. CI builds validation apps, not signed release
-artifacts.
+task-switcher behaviour. Development-branch CI builds validation apps. A
+source-configured tag path is intended to build unsigned evidence artifacts
+only after full validation, but no exact release-tag run has produced retained
+artifacts yet.
+The repository has no Linux application runner; the Linux portal probe is an
+isolated contract test, not a Linux Kotoha app build, so no Linux artifact or
+support claim follows from it.
 
 ## Open gates
 
-- **Unsigned artifacts:** no signing identity exists, so no signed or notarised
-  artifact can be retained. The remaining gate is an exact artifact hash and
-  source revision paired with a plain user-facing unsigned-build disclosure;
-  absence of a signature is not itself a defect once disclosed.
+- **Unsigned artifacts:** the tag-gated artifact path is in source, but no
+  exact tag run has built or retained a package. Verify the hosted Android,
+  iOS, macOS and Windows outputs are unsigned, then retain each exact package
+  hash, tag, source revision, CI run, retention period and platform disclosure.
+  macOS's `CODE_SIGNING_ALLOWED = NO` setting and nested-signature check have
+  not yet been exercised on the hosted builder. This build-provenance record
+  does not close installability or product acceptance.
 - **Android target API:** `android/app/build.gradle.kts` uses
   `flutter.targetSdkVersion` without a local override. First-party sources in
   insights `d330e8945fa9e7871cf54a615389023a` bind the Google Play API 36 floor

@@ -1,2 +1,4 @@
 #include "../../Flutter/Flutter-Release.xcconfig"
 #include "Warnings.xcconfig"
+# Release builds intentionally remain unsigned; no distribution identity is available.
+CODE_SIGNING_ALLOWED = NO
