@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kotoha/execution_failure.dart';
 
@@ -231,6 +233,7 @@ void main() {
       report.developerDiagnostic,
       'engine at /tmp/engine.log returned status 7',
     );
+    expect(jsonEncode(report.toJson()), isNot(contains('/tmp/engine.log')));
   });
 
   test('overlong text fields are rejected', () {
@@ -282,7 +285,6 @@ void main() {
       'affectedArtifacts': <String>['output.audio', 'output.text'],
       'requiredAction': 'Retry the operation.',
       'userExplanation': 'The operation could not be completed.',
-      'developerDiagnostic': 'engine call returned status 7',
     });
   });
 }

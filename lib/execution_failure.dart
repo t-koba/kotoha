@@ -72,14 +72,16 @@ class ExecutionFailure implements Exception {
   /// Technical detail for developers; never shown as user-facing text.
   final String developerDiagnostic;
 
-  /// Classification and report fields only; no I/O or serialization.
+  /// Classification and user-facing report fields only.
+  ///
+  /// [developerDiagnostic] stays behind this deliberate boundary: it is never
+  /// included in a routine serialized report.
   Map<String, Object?> toJson() => <String, Object?>{
     'cause': cause.name,
     'retryable': retryable,
     'affectedArtifacts': affectedArtifacts.toList(),
     'requiredAction': requiredAction,
     'userExplanation': userExplanation,
-    'developerDiagnostic': developerDiagnostic,
   };
 
   static Set<String> _validatedArtifacts(Set<String> labels) {
