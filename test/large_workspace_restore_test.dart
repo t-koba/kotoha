@@ -10,6 +10,15 @@ import 'package:kotoha/workspace_export.dart';
 
 class _Picker extends FileSelectorPlatform {
   Future<XFile?> Function() pick = () async => null;
+  FileSaveLocation? saveLocation;
+
+  @override
+  Future<FileSaveLocation?> getSaveLocation({
+    List<XTypeGroup>? acceptedTypeGroups,
+    String? initialDirectory,
+    String? suggestedName,
+    SaveDialogOptions options = const SaveDialogOptions(),
+  }) async => saveLocation;
 
   @override
   Future<XFile?> openFile({
@@ -17,6 +26,14 @@ class _Picker extends FileSelectorPlatform {
     String? initialDirectory,
     String? confirmButtonText,
   }) => pick();
+}
+
+class _Writer {
+  final writes = <(String, String, bool)>[];
+
+  Future<void> write(String path, String text, bool replaceExisting) async {
+    writes.add((path, text, replaceExisting));
+  }
 }
 
 class _File extends XFile {
@@ -59,6 +76,8 @@ void main() {
   ) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     final baselineEditors = debugMaterializedTranslationFieldCount;
+    final writer = _Writer();
+    picker.saveLocation = FileSaveLocation('/not-stored/large-workspace.txt');
     try {
       await tester.binding.setSurfaceSize(const Size(1200, 2200));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -74,7 +93,7 @@ void main() {
         ],
       );
       picker.pick = () async => _File(formatWorkspaceExport(draft));
-      await tester.pumpWidget(const KotohaApp());
+      await tester.pumpWidget(KotohaApp(exportText: writer.write));
       final restoreButton = find.byKey(const ValueKey('restore-workspace'));
       await tester.ensureVisible(restoreButton);
       await tester.tap(restoreButton);
@@ -116,6 +135,30 @@ void main() {
             .text,
         'edited off-screen row',
       );
+      await tester.binding.setSurfaceSize(const Size(1000, 2200));
+      await tester.pumpAndSettle();
+      final exportButton = find.byKey(const ValueKey('export-workspace'));
+      await tester.ensureVisible(exportButton);
+      await tester.tap(exportButton);
+      await tester.pump();
+      final expected = TextWorkspaceDraft(
+        sourceLanguage: 'ja',
+        sourceText: 'source',
+        translations: [
+          for (var i = 0; i < 200; i++)
+            ManualTranslationDraft(
+              targetLanguage: i == 199 ? 'de' : 'en',
+              text: i == 0 ? 'edited off-screen row' : 'row $i',
+            ),
+        ],
+      );
+      expect(writer.writes, [
+        (
+          '/not-stored/large-workspace.txt',
+          formatWorkspaceExport(expected),
+          false,
+        ),
+      ]);
     } finally {
       debugDefaultTargetPlatformOverride = null;
     }
