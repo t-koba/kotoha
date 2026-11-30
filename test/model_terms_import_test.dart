@@ -20,6 +20,36 @@ class MemoryReader implements PackageReader {
 
 Uint8List bytes(String s) => Uint8List.fromList(utf8.encode(s));
 
+/// Lends a mutable manifest buffer and reuses it during the later terms read.
+class ReusingManifestReader implements PackageReader {
+  ReusingManifestReader(this.manifest, this.terms);
+
+  final Uint8List manifest;
+  final Uint8List terms;
+  final requests = <String>[];
+
+  @override
+  Future<Uint8List?> readDirectoryFile(String path, int maxBytes) async {
+    requests.add(path);
+    if (path == 'model_manifest.json') return manifest;
+    final needle = utf8.encode('test-model');
+    for (var i = 0; i + needle.length <= manifest.length; i++) {
+      var matches = true;
+      for (var j = 0; j < needle.length; j++) {
+        if (manifest[i + j] != needle[j]) {
+          matches = false;
+          break;
+        }
+      }
+      if (matches) {
+        manifest[i] = 0x54; // 't' -> 'T', same length, different bytes.
+        break;
+      }
+    }
+    return terms;
+  }
+}
+
 Map<String, Object?> fullManifest(
   String terms, {
   String path = 'license/terms.txt',
@@ -1072,4 +1102,32 @@ void main() {
     expect(r.requests, ['model_manifest.json', 'license/terms.txt']);
     expect(r.requests.contains('weights.bin'), isFalse);
   });
+
+  test(
+    'review and authorization bind owned manifest bytes before later reads',
+    () async {
+      const terms = 'terms';
+      final manifestBytes = bytes(jsonEncode(fullManifest(terms)));
+      final expectedDigest = sha256
+          .convert(Uint8List.fromList(manifestBytes))
+          .toString();
+      final r = ReusingManifestReader(manifestBytes, bytes(terms));
+      VerifiedTerms? seen;
+      final authorization = await const ModelTermsImport().run(r, (
+        review,
+      ) async {
+        seen = review;
+        return true;
+      });
+
+      expect(r.requests, ['model_manifest.json', 'license/terms.txt']);
+      expect(
+        sha256.convert(manifestBytes).toString(),
+        isNot(expectedDigest),
+        reason: 'reader must actually mutate the lent buffer',
+      );
+      expect(seen!.manifestDigest, expectedDigest);
+      expect(authorization!.manifestDigest, expectedDigest);
+    },
+  );
 }

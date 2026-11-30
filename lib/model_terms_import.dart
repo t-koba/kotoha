@@ -136,7 +136,10 @@ class ModelTermsImport {
     if (manifestBytes.length > maxManifestBytes) {
       throw const FormatException('Manifest too large');
     }
-    final manifestText = utf8.decode(manifestBytes, allowMalformed: false);
+    // PackageReader may lend a mutable buffer. Own the reviewed bytes before
+    // the first later await so a reused buffer cannot change the binding.
+    final ownedManifestBytes = Uint8List.fromList(manifestBytes);
+    final manifestText = utf8.decode(ownedManifestBytes, allowMalformed: false);
     final Object? decoded = jsonDecode(manifestText);
     _assertNoDuplicateJsonMembers(manifestText);
     if (decoded is! Map<String, dynamic>) {
@@ -222,7 +225,7 @@ class ModelTermsImport {
       publisher: decoded['publisher'] as String,
       documents: List.unmodifiable(docs),
       verifiedTermsFileCount: verifiedText.length,
-      manifestDigest: sha256.convert(manifestBytes).toString(),
+      manifestDigest: sha256.convert(ownedManifestBytes).toString(),
       termsDigest: sha256
           .convert(utf8.encode(digestEntries.join('\n')))
           .toString(),
