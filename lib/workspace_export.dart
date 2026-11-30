@@ -97,6 +97,34 @@ String _unescape(String value) {
   return buffer.toString();
 }
 
+/// Replaces unpaired UTF-16 code units with U+FFFD for editor display.
+///
+/// Valid surrogate pairs are kept. Returns [value] unchanged when no repair is
+/// needed, so callers do not allocate for ordinary text.
+String replaceUnpairedSurrogates(String value) {
+  StringBuffer? repaired;
+  for (var index = 0; index < value.length; index++) {
+    final unit = value.codeUnitAt(index);
+    if (unit >= 0xD800 && unit <= 0xDFFF) {
+      final next = index + 1 < value.length ? value.codeUnitAt(index + 1) : 0;
+      if (unit <= 0xDBFF && next >= 0xDC00 && next <= 0xDFFF) {
+        if (repaired != null) {
+          repaired
+            ..writeCharCode(unit)
+            ..writeCharCode(next);
+        }
+        index++;
+        continue;
+      }
+      repaired ??= StringBuffer(value.substring(0, index));
+      repaired.writeCharCode(0xFFFD);
+      continue;
+    }
+    repaired?.writeCharCode(unit);
+  }
+  return repaired?.toString() ?? value;
+}
+
 /// Prepares a parsed draft for editable text fields.
 ///
 /// The codec itself is lossless; Flutter's text layout rejects unpaired
@@ -105,29 +133,7 @@ String _unescape(String value) {
 TextWorkspaceDraft? normalizeWorkspaceDraftForEditing(
   TextWorkspaceDraft draft,
 ) {
-  String normalize(String value) {
-    StringBuffer? repaired;
-    for (var index = 0; index < value.length; index++) {
-      final unit = value.codeUnitAt(index);
-      if (unit >= 0xD800 && unit <= 0xDFFF) {
-        final next = index + 1 < value.length ? value.codeUnitAt(index + 1) : 0;
-        if (unit <= 0xDBFF && next >= 0xDC00 && next <= 0xDFFF) {
-          if (repaired != null) {
-            repaired
-              ..writeCharCode(unit)
-              ..writeCharCode(next);
-          }
-          index++;
-          continue;
-        }
-        repaired ??= StringBuffer(value.substring(0, index));
-        repaired.writeCharCode(0xFFFD);
-        continue;
-      }
-      repaired?.writeCharCode(unit);
-    }
-    return repaired?.toString() ?? value;
-  }
+  String normalize(String value) => replaceUnpairedSurrogates(value);
 
   final sourceLanguage = normalize(draft.sourceLanguage);
   final sourceText = normalize(draft.sourceText);

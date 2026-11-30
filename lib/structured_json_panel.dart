@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'json_translation_segments.dart';
 import 'l10n/app_localizations.dart';
+import 'workspace_export.dart';
 
 /// A collapsed-by-default panel for editing string values in JSON source text.
 ///
@@ -30,35 +31,6 @@ class StructuredJsonPanel extends StatefulWidget {
 }
 
 enum _PanelState { valid, invalid, tooLarge, tooMany }
-
-/// Replaces unpaired UTF-16 code units with U+FFFD for display only.
-///
-/// Parsed JSON may contain `\uD800`-style escapes that decode to a lone
-/// surrogate. Rendering those code units directly makes Flutter's text layout
-/// throw; the raw source and segment ranges used for apply stay untouched.
-String _displayText(String value) {
-  final buffer = StringBuffer();
-  for (var index = 0; index < value.length; index++) {
-    final unit = value.codeUnitAt(index);
-    if (unit >= 0xD800 && unit <= 0xDBFF) {
-      if (index + 1 < value.length) {
-        final next = value.codeUnitAt(index + 1);
-        if (next >= 0xDC00 && next <= 0xDFFF) {
-          buffer.writeCharCode(unit);
-          buffer.writeCharCode(next);
-          index++;
-          continue;
-        }
-      }
-      buffer.writeCharCode(0xFFFD);
-    } else if (unit >= 0xDC00 && unit <= 0xDFFF) {
-      buffer.writeCharCode(0xFFFD);
-    } else {
-      buffer.writeCharCode(unit);
-    }
-  }
-  return buffer.toString();
-}
 
 /// Maps an old UTF-16 selection offset through source-ordered [edits].
 ///
@@ -300,11 +272,11 @@ class _StructuredJsonPanelState extends State<StructuredJsonPanel> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              _displayText(segment.path),
+              replaceUnpairedSurrogates(segment.path),
               style: Theme.of(context).textTheme.labelMedium,
             ),
             Text(
-              _displayText(segment.value),
+              replaceUnpairedSurrogates(segment.value),
               style: Theme.of(context).textTheme.bodySmall,
             ),
             const SizedBox(height: 4),
