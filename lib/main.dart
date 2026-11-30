@@ -148,7 +148,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
   late final _findQuery = _DraftController(() => _appResumed);
   late final _findReplacement = _DraftController(() => _appResumed);
   bool _findReplaceOpen = false;
-  TextEditingController? _selectedFindTarget;
+  Object? _selectedFindTarget;
   int _findCount = 0;
   _FindStatus _findStatus = _FindStatus.none;
   String _findStatusQuery = '';
@@ -224,7 +224,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
   void initState() {
     super.initState();
     _findQuery.addListener(_onFindQueryChanged);
-    _selectedFindTarget ??= _sourceText;
+    _selectedFindTarget ??= _FindTargetSource.source;
     WidgetsBinding.instance.addObserver(this);
     final lifecycle = WidgetsBinding.instance.lifecycleState;
     if (lifecycle != null) {
@@ -964,7 +964,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
         _sourceLanguage.replaceText(target.sourceLanguage);
         _replaceDocumentText(_sourceText, target.sourceText);
         for (final old in _translations) {
-          if (identical(_selectedFindTarget, old.text)) {
+          if (identical(_selectedFindTarget, old)) {
             _selectedFindTarget = null;
           }
           old.dispose();
@@ -1246,7 +1246,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
     final removed = _translations[currentIndex];
     _workspaceMutationCount++;
     setState(() {
-      if (identical(_selectedFindTarget, removed.text)) {
+      if (identical(_selectedFindTarget, removed)) {
         if (_findReplaceOpen &&
             _findStatus == _FindStatus.found &&
             _findStatusQuery == _findQuery.text) {
@@ -1733,7 +1733,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
         _findQueryFocusNode.hasPrimaryFocus &&
         (hasCurrentFind || hasRemovedFind);
     final foundEditor = handOffFocus
-        ? _findTargetEditorFocusNode(_findTargetController())
+        ? _findTargetEditorFocusNode(_selectedFindTarget)
         : null;
     _removedFoundQuery = null;
     _findQueryFocusNode.unfocus(
@@ -1752,25 +1752,24 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
     });
   }
 
-  TextEditingController? _currentFindTarget(TextEditingController? candidate) {
-    if (candidate == null) return null;
-    if (identical(candidate, _sourceText)) return _sourceText;
-    for (final fields in _translations) {
-      if (identical(fields.text, candidate)) return fields.text;
+  Object? _currentFindTarget(Object? candidate) {
+    if (candidate == _FindTargetSource.source) return candidate;
+    if (candidate is _TranslationFields && !candidate.isDisposed) {
+      return candidate;
     }
     return null;
   }
 
-  TextEditingController? _findTargetController() =>
-      _currentFindTarget(_selectedFindTarget);
+  TextEditingController? _findTargetController() {
+    final target = _currentFindTarget(_selectedFindTarget);
+    if (target == _FindTargetSource.source) return _sourceText;
+    return target is _TranslationFields ? target.text : null;
+  }
 
-  FocusNode? _findTargetEditorFocusNode(TextEditingController? controller) {
-    if (controller == null) return null;
-    if (identical(controller, _sourceText)) return _sourceTextFocusNode;
-    for (final fields in _translations) {
-      if (identical(fields.text, controller)) return fields.textFocusNode;
-    }
-    return null;
+  FocusNode? _findTargetEditorFocusNode(Object? candidate) {
+    final target = _currentFindTarget(candidate);
+    if (target == _FindTargetSource.source) return _sourceTextFocusNode;
+    return target is _TranslationFields ? target.textFocusNode : null;
   }
 
   void _findOnEnter(bool composing) {
@@ -1837,9 +1836,9 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
   }
 
   Widget _findReplacePanel(AppLocalizations strings) {
-    // The selector and every action resolve the chosen field by identity, so
-    // removing an earlier card cannot redirect edits to a different draft.
-    final target = _findTargetController();
+    // Keep selection as row identity; resolve its controller only when an
+    // action edits the chosen document.
+    final target = _currentFindTarget(_selectedFindTarget);
     final hasTarget = target != null;
     final panel = Column(
       key: const ValueKey('find-replace-panel'),
@@ -1855,7 +1854,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
               Expanded(
                 child: KeyedSubtree(
                   key: const ValueKey('find-target'),
-                  child: DropdownButtonFormField<TextEditingController>(
+                  child: DropdownButtonFormField<Object>(
                     key: ValueKey(target ?? 'find-target-none'),
                     focusNode: _findTargetFocusNode,
                     initialValue: target,
@@ -1866,15 +1865,15 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
                       border: const OutlineInputBorder(),
                     ),
                     items: [
-                      DropdownMenuItem<TextEditingController>(
+                      DropdownMenuItem<Object>(
                         key: const ValueKey('find-target-source'),
-                        value: _sourceText,
+                        value: _FindTargetSource.source,
                         child: Text(strings.findSourceTarget),
                       ),
                       for (var index = 0; index < _translations.length; index++)
-                        DropdownMenuItem<TextEditingController>(
+                        DropdownMenuItem<Object>(
                           key: ValueKey('find-target-translation-${index + 1}'),
-                          value: _translations[index].text,
+                          value: _translations[index],
                           child: Text(strings.findTranslationTarget(index + 1)),
                         ),
                     ],
@@ -2189,6 +2188,8 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
 
 enum _FindStatus { none, found, noMatch, mismatch, replaced, limitExceeded }
 
+enum _FindTargetSource { source }
+
 class _TemporaryDraftNotice extends StatelessWidget {
   const _TemporaryDraftNotice();
 
@@ -2226,6 +2227,9 @@ class _TranslationFields {
   static int _materializedInstances = 0;
 
   bool _countedAsMaterialized = false;
+  bool _isDisposed = false;
+
+  bool get isDisposed => _isDisposed;
 
   void _recordMaterialization() {
     if (_countedAsMaterialized) return;
@@ -2260,6 +2264,8 @@ class _TranslationFields {
   }
 
   void dispose() {
+    if (_isDisposed) return;
+    _isDisposed = true;
     _language?.dispose();
     _text?.dispose();
     _textFocusNode?.dispose();

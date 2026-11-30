@@ -53,6 +53,15 @@ class _File extends XFile {
   }
 }
 
+Future<void> _scrollPageTo(WidgetTester tester, Finder target) async {
+  await tester.dragUntilVisible(
+    target,
+    find.byType(Scrollable).first,
+    const Offset(0, -240),
+  );
+  await tester.pumpAndSettle();
+}
+
 void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
   late FileSelectorPlatform original;
@@ -155,6 +164,119 @@ void main() {
       expect(writer.writes, [
         (
           '/not-stored/large-workspace.txt',
+          formatWorkspaceExport(expected),
+          false,
+        ),
+      ]);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets('Find stays lazy and edits a far target after large restore', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    final baselineEditors = debugMaterializedTranslationFieldCount;
+    const translationCount = 1000;
+    final writer = _Writer();
+    picker.saveLocation = FileSaveLocation(
+      '/not-stored/find-large-workspace.txt',
+    );
+    try {
+      await tester.binding.setSurfaceSize(const Size(1200, 2200));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final draft = TextWorkspaceDraft(
+        sourceLanguage: 'ja',
+        sourceText: 'source',
+        translations: [
+          for (var i = 0; i < translationCount; i++)
+            ManualTranslationDraft(
+              targetLanguage: i == translationCount - 1 ? 'de' : 'en',
+              text: i == translationCount - 1 ? 'far needle' : 'row $i',
+            ),
+        ],
+      );
+      picker.pick = () async => _File(formatWorkspaceExport(draft));
+      await tester.pumpWidget(KotohaApp(exportText: writer.write));
+      final restoreButton = find.byKey(const ValueKey('restore-workspace'));
+      await tester.ensureVisible(restoreButton);
+      await tester.tap(restoreButton);
+      await tester.pumpAndSettle();
+
+      await tester.binding.setSurfaceSize(const Size(1000, 800));
+      await tester.pumpAndSettle();
+      final beforeFind =
+          debugMaterializedTranslationFieldCount - baselineEditors;
+      expect(beforeFind, lessThan(80));
+
+      final findToggle = find.byKey(const ValueKey('find-replace-toggle'));
+      await _scrollPageTo(tester, findToggle);
+      await tester.tap(findToggle);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('find-replace-panel')), findsOneWidget);
+      expect(
+        debugMaterializedTranslationFieldCount - baselineEditors,
+        beforeFind,
+        reason:
+            'opening Find must not create controllers for every restored row',
+      );
+
+      final targetSelector = find.byKey(const ValueKey('find-target'));
+      await _scrollPageTo(tester, targetSelector);
+      await tester.tap(targetSelector);
+      await tester.pumpAndSettle();
+      final farTarget = find.byKey(
+        const ValueKey('find-target-translation-1000'),
+      );
+      await tester.scrollUntilVisible(
+        farTarget,
+        3000,
+        scrollable: find.byType(Scrollable).last,
+        maxScrolls: 20,
+      );
+      await tester.tap(find.text('Translation 1000'));
+      await tester.pumpAndSettle();
+      expect(find.text('Translation 1000'), findsOneWidget);
+      expect(
+        debugMaterializedTranslationFieldCount - baselineEditors,
+        lessThanOrEqualTo(beforeFind + 1),
+        reason: 'only the chosen off-screen editor may be materialized by Find',
+      );
+
+      final query = find.byKey(const ValueKey('find-query'));
+      await _scrollPageTo(tester, query);
+      await tester.enterText(query, 'needle');
+      final replacement = find.byKey(const ValueKey('find-replacement'));
+      await _scrollPageTo(tester, replacement);
+      await tester.enterText(replacement, 'edited');
+      final replaceAll = find.byKey(const ValueKey('replace-all'));
+      await _scrollPageTo(tester, replaceAll);
+      await tester.tap(replaceAll);
+      await tester.pumpAndSettle();
+
+      await tester.binding.setSurfaceSize(const Size(1000, 2200));
+      await tester.pumpAndSettle();
+      final exportButton = find.byKey(const ValueKey('export-workspace'));
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, 100000));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(exportButton);
+      await tester.tap(exportButton);
+      await tester.pump();
+      final expected = TextWorkspaceDraft(
+        sourceLanguage: 'ja',
+        sourceText: 'source',
+        translations: [
+          for (var i = 0; i < translationCount; i++)
+            ManualTranslationDraft(
+              targetLanguage: i == translationCount - 1 ? 'de' : 'en',
+              text: i == translationCount - 1 ? 'far edited' : 'row $i',
+            ),
+        ],
+      );
+      expect(writer.writes, [
+        (
+          '/not-stored/find-large-workspace.txt',
           formatWorkspaceExport(expected),
           false,
         ),
