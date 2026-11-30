@@ -99,6 +99,17 @@ void main() {
       }
     });
 
+    test('rejects non-ASCII subtags before Unicode case folding', () {
+      for (final bad in <String>[
+        'i-\u212Alingon', // Kelvin sign folds to ASCII k
+        'en-\u212A', // Kelvin sign folds to a singleton
+        'en-\u0131', // dotless i folds to ASCII i
+        '\u212Alingon', // Kelvin sign folds to a primary language
+      ]) {
+        expect(LanguageTag.parse(bad), isNull, reason: bad);
+      }
+    });
+
     test('rejects bare singletons and duplicate variants or singletons', () {
       for (final bad in <String>[
         'en-u', // singleton with no following subtag

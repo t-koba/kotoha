@@ -108,6 +108,11 @@ class LanguageTag {
   /// canonical casing is applied per subtag as described on [LanguageTag].
   static LanguageTag? parse(String entry) {
     final trimmed = entry.trim();
+    // BCP 47 subtags are ASCII only. Unicode case folding can map non-ASCII
+    // characters onto ASCII singletons, so reject before any lowercase lookup.
+    for (final unit in trimmed.codeUnits) {
+      if (unit > 0x7f) return null;
+    }
     final fixed = _fixedGrandfathered[trimmed.toLowerCase()];
     if (fixed != null) {
       return LanguageTag._(
