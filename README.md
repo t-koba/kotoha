@@ -99,6 +99,15 @@ On Android, the workspace also offers an explicit “Review model package terms�
 The interface follows the operating system's light/dark appearance; Kotoha does not
 persist a theme preference.
 
+## Builds and installation
+
+Kotoha has no Android release keystore, Apple signing/notarisation identity, or
+Windows code-signing certificate. No signed or notarised build will exist. When
+an installable build is provided, it is unsigned: verify the source revision and
+artifact hash from the project itself, expect the operating system to warn that
+the publisher is unverified, and do not treat any build as signed, notarised or
+publisher-verified. This project makes no signing claim.
+
 ## Development
 
 ```sh
@@ -148,7 +157,9 @@ None of these checks validates TalkBack/VoiceOver speech or gestures,
 physical-device or physical-keyboard behavior. Native execution requires the CI
 profiles; no local widget-test result substitutes for it. Wait budgets are
 configured in the workflow and passed to the native tests.
-These are validation builds, not signed release artifacts. Linux remains
+These are validation builds, not signed release artifacts. No signing identity
+exists for any target platform, so installable builds are unsigned and are
+described that way; see “Builds and installation” above. Linux remains
 intentionally unscaffolded: Kotoha has not adopted or verified a GTK-free host
 against its pinned Flutter version, dependencies, accessibility needs, and CI.
 Flutter's generic Engine API is not a complete host, and Flutter's

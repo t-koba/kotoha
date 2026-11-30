@@ -6,11 +6,16 @@ announcement, signing manifest, bill of materials or acceptance result.
 
 ## Rule
 
-No Kotoha build is described as a release, signed artifact, verified platform
-package or shipped translation product until all of the following are retained
-together:
+No Kotoha build is described as a verified platform package or shipped
+translation product until all of the following are retained together. Kotoha
+will not produce signed or notarised artifacts: the operator holds no Android
+release keystore, Apple signing/notarisation identity or Windows code-signing
+certificate, so builds must be described as unsigned wherever users install
+them, and no signing claim may be made.
 
-1. the exact artifact and its signature/signing identity for the target platform;
+1. the exact unsigned artifact, its hash, source revision and a user-facing
+   disclosure that it is unsigned and not notarised; no signing identity or
+   credentials exist for any target platform, and none will be obtained;
 2. the selected dependency graph at the built revision, with source, licence and
    notice evidence for every component actually linked or bundled;
 3. an acceptance record matching the documented capability table, using the
@@ -36,8 +41,10 @@ artifacts.
 
 ## Open gates
 
-- **Signing and artifacts:** no retained signed release artifact or signing
-  identity is available for any platform.
+- **Unsigned artifacts:** no signing identity exists, so no signed or notarised
+  artifact can be retained. The remaining gate is an exact artifact hash and
+  source revision paired with a plain user-facing unsigned-build disclosure;
+  absence of a signature is not itself a defect once disclosed.
 - **Dependency and notice closure:** `design/specs/dependency_policy.json`
   defines acceptable and excluded code licences, but the exact linked-source
   list, complete notice set and distribution bundle for a selected engine are
