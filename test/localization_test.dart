@@ -1003,6 +1003,20 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(clipboardNotice, findsOneWidget);
+    final workspaceClipboardNotice = find.textContaining(
+      'Copy writes the source and all translations',
+    );
+    await tester.dragUntilVisible(
+      workspaceClipboardNotice,
+      find.byType(Scrollable).first,
+      const Offset(0, -300),
+    );
+    await tester.pumpAndSettle();
+    expect(workspaceClipboardNotice, findsOneWidget);
+    expect(
+      tester.widget<Text>(workspaceClipboardNotice).data,
+      allOf(contains('OS clipboard'), contains('stays temporary')),
+    );
     final copy = find.byTooltip('Copy translation 1');
     await tester.dragUntilVisible(
       copy,

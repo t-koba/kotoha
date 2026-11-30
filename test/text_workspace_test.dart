@@ -826,6 +826,18 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(clipboardNotice, findsOneWidget);
+    final workspaceClipboardNotice = find.textContaining('コピーすると原文とすべての訳文');
+    await tester.dragUntilVisible(
+      workspaceClipboardNotice,
+      find.byType(Scrollable).first,
+      const Offset(0, -400),
+    );
+    await tester.pumpAndSettle();
+    expect(workspaceClipboardNotice, findsOneWidget);
+    expect(
+      tester.widget<Text>(workspaceClipboardNotice).data,
+      allOf(contains('OSのクリップボード'), contains('アプリ内の作業内容は一時的なままです。')),
+    );
 
     final copyButton = find.byKey(const ValueKey('copy-translation-0'));
     await tester.dragUntilVisible(
