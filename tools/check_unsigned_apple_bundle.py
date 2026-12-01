@@ -34,9 +34,24 @@ def check_unsigned(bundle: Path) -> None:
             check=False,
         )
         relative = code.relative_to(bundle.parent)
+        output = result.stdout or ""
         if result.returncode == 0:
-            raise ValueError(f"unexpected code signature found: {relative}")
-        if "code object is not signed at all" not in result.stdout.lower():
+            detail_prefixes = (
+                "Identifier=",
+                "Format=",
+                "Signature=",
+                "Signature size=",
+                "Authority=",
+                "TeamIdentifier=",
+            )
+            details = "\n".join(
+                line for line in output.splitlines() if line.startswith(detail_prefixes)
+            )
+            message = f"unexpected code signature found: {relative}"
+            if details:
+                message += f"\n{details}"
+            raise ValueError(message)
+        if "code object is not signed at all" not in output.lower():
             raise ValueError(f"could not establish signature state: {relative}")
 
 
