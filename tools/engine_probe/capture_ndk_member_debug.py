@@ -33,6 +33,9 @@ PATH_RE = re.compile(
 QUOTED_VALUE_RE = re.compile(
     r'''(?:(?<!\w)'(?=(?:\\.|(?!').)*[\\/])(?:\\.|(?!').)*(?:'|$)|"(?=(?:\\.|(?!").)*[\\/])(?:\\.|(?!").)*(?:"|$))''',
     re.DOTALL)
+AMBIGUOUS_DOUBLE_QUOTE_RE = re.compile(
+    r'(?<=\w)"(?=\s)(?:\\.|(?!").)*[\\/](?:\\.|(?!").)*(?:"|$)',
+    re.DOTALL)
 
 
 def sha256_file(path):
@@ -137,7 +140,12 @@ def _safe_tool_diagnostic(data, max_bytes, truncated=False):
             return quote + '[path]' + (quote if quoted.endswith(quote) else '')
         return quoted
 
-    text = QUOTED_VALUE_RE.sub(redact_quoted_path, text)
+    if AMBIGUOUS_DOUBLE_QUOTE_RE.search(text):
+        # A quote after a word can be a closing marker. If path-like text occurs
+        # before the next quote, pairing it as an opener can expose a path suffix.
+        text = '[diagnostic omitted: ambiguous quoted path]'
+    else:
+        text = QUOTED_VALUE_RE.sub(redact_quoted_path, text)
     text = PATH_RE.sub('[path]', text)
     text = ''.join(
         ' ' if ord(char) < 32 or 0x7f <= ord(char) <= 0x9f else char
