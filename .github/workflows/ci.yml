@@ -892,8 +892,10 @@ jobs:
       - name: Build unsigned macOS app
         if: matrix.platform == 'macos'
         env:
-          # Flutter forwards FLUTTER_XCODE_* variables as xcodebuild settings.
+          # Flutter forwards these as xcodebuild settings. The embed script also
+          # checks CODE_SIGNING_REQUIRED before signing macOS frameworks.
           FLUTTER_XCODE_CODE_SIGNING_ALLOWED: 'NO'
+          FLUTTER_XCODE_CODE_SIGNING_REQUIRED: 'NO'
         run: flutter build macos --release --no-pub
       - name: Build unsigned Windows app
         if: matrix.platform == 'windows'
