@@ -293,7 +293,7 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
       && frame.width > 0 && frame.height > 0
   }
 
-  private func reveal(_ id: String) -> XCUIElement {
+  private func reveal(_ id: String, after predecessorID: String? = nil) -> XCUIElement {
     // A collapsed native node needs two bounded direction swipes; the shared
     // element timeout can expire after only one on a slow hosted simulator.
     // Keep discovery bounded while giving that sequence its existing slow-runner
@@ -338,23 +338,24 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
       }
 
       let midpoint = (top + bottom) / 2
-      // A usable frame tells us the nearest direction. A collapsed node cannot
-      // distinguish above from below. The source-language field is the stable
-      // first workspace input; every other editable field follows it in the
-      // list. If a later target is collapsed while the anchor remains in the
-      // lazy tree, keep moving toward later fields even after the anchor scrolls
-      // above the viewport. Reversing to make the anchor hittable oscillates at
-      // that boundary. If it is absent, return toward the list top until it is
-      // available; for the anchor itself, use its position when possible.
+      // A usable target frame tells us the nearest direction. A collapsed node
+      // cannot distinguish above from below. If this reveal follows a field
+      // whose value was just verified, workspace order establishes the target
+      // as its later successor; keep moving toward later rows even after that
+      // predecessor leaves the lazy tree. Otherwise use the stable first input
+      // as the anchor, and return toward the top only when no forward relation
+      // is known and that anchor is absent.
       let swipeUp: Bool
-      if (hasUsableFrame(targetFrame)) {
+      if hasUsableFrame(targetFrame) {
         swipeUp = targetFrame.midY >= midpoint;
+      } else if predecessorID != nil {
+        swipeUp = true;
       } else {
         let anchor = field("source-language")
         let anchorFrame: CGRect = anchor.exists ? anchor.frame : .null
         if (id != "source-language" && hasUsableFrame(anchorFrame)) {
           swipeUp = true;
-        } else if (hasUsableFrame(anchorFrame)) {
+        } else if hasUsableFrame(anchorFrame) {
           swipeUp = anchorFrame.midY >= midpoint;
         } else {
           swipeUp = false;
@@ -476,11 +477,11 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
   // `reveal` and `tap`, leaving the first synthesized tap on a stale frame.
   // Resolve again immediately before each tap and retry once only: bounded taps
   // keep the per-test budget, and the full-budget focus assertion is unchanged.
-  private func focusField(_ id: String) -> XCUIElement {
-    _ = reveal(id)
+  private func focusField(_ id: String, after predecessorID: String? = nil) -> XCUIElement {
+    _ = reveal(id, after: predecessorID)
     field(id).tap()
     if focusWaitResult(id, timeout: min(3, timeout)) != .completed {
-      _ = reveal(id)
+      _ = reveal(id, after: predecessorID)
       field(id).tap()
     }
     assertKeyboardFocus(id)
@@ -508,7 +509,7 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
     assertField(id, label: label, value: "Latin")
     // Tap the next native field and verify it receives keyboard input. Flutter widget
     // tests separately cover keyboard traversal order; iPhone XCUI has no Tab key API.
-    let destination = focusField(nextID)
+    _ = focusField(nextID, after: id)
     app.typeText("z")
     assertField(nextID, label: nextLabel, value: "z")
     assertField(id, label: label, value: "Latin")
