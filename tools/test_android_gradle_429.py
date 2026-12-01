@@ -1,0 +1,88 @@
+import unittest
+
+from tools.android_gradle_429 import is_dependency_resolution_429
+
+
+PURE_429 = """> Task :app:connectedDebugAndroidTest FAILED
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':app:connectedDebugAndroidTest'.
+> Could not resolve all files for configuration ':app:_internal-unified-test-platform-android-test-plugin-host-additional-test-output'.
+   > Could not resolve com.google.protobuf:protobuf-java:4.28.3.
+     Required by:
+         project ':app' > com.android.tools.utp:android-test-plugin-host-additional-test-output:32.1.0
+       > Could not resolve com.google.protobuf:protobuf-java:4.28.3.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/com/google/protobuf/protobuf-java/4.28.3/protobuf-java-4.28.3.pom'.
+            > Could not GET 'https://repo.maven.apache.org/maven2/com/google/protobuf/protobuf-java/4.28.3/protobuf-java-4.28.3.pom'. Received status code 429 from server: Too Many Requests
+> There are 8 more failures with identical causes.
+BUILD FAILED in 37s
+"""
+
+
+class AndroidGradle429Tests(unittest.TestCase):
+    def test_pure_dependency_resolution_429_is_retryable(self):
+        self.assertTrue(is_dependency_resolution_429(PURE_429))
+
+    def test_pure_apk_build_dependency_429_is_retryable(self):
+        build_failure = PURE_429.replace("connectedDebugAndroidTest", "assembleDebug")
+        self.assertTrue(is_dependency_resolution_429(build_failure))
+
+    def test_mixed_instrumentation_failure_is_not_retryable(self):
+        mixed = PURE_429.replace(
+            "BUILD FAILED in 37s",
+            "MainActivityPrivacyTest > secureFlag FAILED\nBUILD FAILED in 37s",
+        )
+        self.assertFalse(is_dependency_resolution_429(mixed))
+
+    def test_non_rate_limit_task_failure_is_not_retryable(self):
+        mixed = PURE_429.replace(
+            "BUILD FAILED in 37s",
+            "e: MainActivity.kt:10: unresolved reference\n"
+            "> Task :app:compileDebugKotlin FAILED\nBUILD FAILED in 37s",
+        )
+        self.assertFalse(is_dependency_resolution_429(mixed))
+
+    def test_other_http_status_is_not_retryable(self):
+        mixed = PURE_429.replace(
+            "Received status code 429 from server: Too Many Requests",
+            "Received status code 404 from server: Not Found",
+        )
+        self.assertFalse(is_dependency_resolution_429(mixed))
+
+    def test_ordinary_gradle_failure_is_not_retryable(self):
+        ordinary = """\
+> Task :app:connectedDebugAndroidTest FAILED
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':app:connectedDebugAndroidTest'.
+> Instrumentation test failed.
+BUILD FAILED in 1s
+"""
+        self.assertFalse(is_dependency_resolution_429(ordinary))
+
+    def test_assertion_error_marker_is_not_retryable(self):
+        mixed = PURE_429 + "\njava.lang.AssertionError: secure flag was not asserted\n"
+        self.assertFalse(is_dependency_resolution_429(mixed))
+
+    def test_unclassified_gradle_cause_is_not_retryable(self):
+        mixed = PURE_429.replace(
+            "> There are 8 more failures with identical causes.",
+            "> Could not find unrelated-module:1.0.\n"
+            "> There are 8 more failures with identical causes.",
+        )
+        self.assertFalse(is_dependency_resolution_429(mixed))
+
+    def test_duplicate_failure_summary_is_not_retryable(self):
+        self.assertFalse(is_dependency_resolution_429(PURE_429 + "* What went wrong:\n"))
+
+    def test_timestamped_gradle_output_is_retryable(self):
+        timestamped = "\n".join(
+            f"2026-12-01T05:19:15.7566758Z {line}" for line in PURE_429.splitlines()
+        )
+        self.assertTrue(is_dependency_resolution_429(timestamped))
+
+
+if __name__ == "__main__":
+    unittest.main()

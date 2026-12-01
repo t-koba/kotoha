@@ -1,0 +1,102 @@
+"""Classify the one safe Gradle retry: dependency resolution failed only on HTTP 429."""
+
+from __future__ import annotations
+
+import re
+import sys
+from pathlib import Path
+
+
+_ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
+_TIMESTAMP = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z\s*")
+_HTTP_STATUS = re.compile(r"Received status code (\d{3}) from server:")
+_TASK_FAILURE = re.compile(r"^> Task (\S+) FAILED$")
+_EXECUTION_FAILURE = re.compile(r"^Execution failed for task '([^']+)'\.$")
+_FAILURE_INDICATOR = re.compile(r"\b(?:failed|failure|error|exception|assertionerror|assertion)\b", re.IGNORECASE)
+_RATE_LIMIT_CAUSE = re.compile(
+    r"^> Could not GET '.+'\. Received status code 429 from server: Too Many Requests$"
+)
+_ALLOWED_FAILURE_CAUSES = (
+    re.compile(r"^> Could not resolve all files for configuration .+\.$"),
+    re.compile(r"^> Could not resolve .+\.$"),
+    re.compile(r"^> Could not get resource '.+'\.$"),
+    _RATE_LIMIT_CAUSE,
+    re.compile(r"^> There are \d+ more failures with identical causes\.$"),
+)
+
+
+def is_dependency_resolution_429(log: str) -> bool:
+    """Return true only for a single, fully classified Gradle HTTP-429 failure."""
+    text = _ANSI.sub("", log)
+    lines = [_TIMESTAMP.sub("", line).strip() for line in text.splitlines()]
+
+    sections = [index for index, line in enumerate(lines) if line == "* What went wrong:"]
+    if len(sections) != 1:
+        return False
+    start = sections[0] + 1
+    end = next(
+        (index for index in range(start, len(lines)) if lines[index].startswith("BUILD ")),
+        len(lines),
+    )
+    failure = [line for line in lines[start:end] if line]
+    if len(failure) < 3:
+        return False
+
+    execution = _EXECUTION_FAILURE.fullmatch(failure[0])
+    if execution is None or not failure[1].startswith(
+        "> Could not resolve all files for configuration "
+    ):
+        return False
+
+    status_codes = _HTTP_STATUS.findall("\n".join(lines))
+    if not status_codes or any(code != "429" for code in status_codes):
+        return False
+
+    retryable_leaf = False
+    for line in failure[1:]:
+        if line.startswith(">"):
+            if not any(pattern.fullmatch(line) for pattern in _ALLOWED_FAILURE_CAUSES):
+                return False
+            retryable_leaf |= bool(_RATE_LIMIT_CAUSE.fullmatch(line))
+        elif line == "Required by:" or line.startswith("project "):
+            continue
+        else:
+            return False
+    if not retryable_leaf:
+        return False
+
+    task_failures = [
+        match.group(1)
+        for line in lines
+        if (match := _TASK_FAILURE.fullmatch(line)) is not None
+    ]
+    if task_failures != [execution.group(1)]:
+        return False
+
+    # A test-result failure can coexist with a dependency 429 in the same log.
+    # Never let the later retry turn that independent failure into a pass.
+    for line in lines:
+        if _FAILURE_INDICATOR.search(line) and not (
+            _TASK_FAILURE.fullmatch(line)
+            or _EXECUTION_FAILURE.fullmatch(line)
+            or line == "FAILURE: Build failed with an exception."
+            or re.fullmatch(r"BUILD FAILED in .+", line)
+        ):
+            return False
+    return True
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) != 2:
+        print(f"usage: {Path(argv[0]).name} GRADLE_LOG", file=sys.stderr)
+        return 2
+    try:
+        log = Path(argv[1]).read_text(encoding="utf-8", errors="replace")
+    except OSError as error:
+        print(f"cannot read Gradle log: {error}", file=sys.stderr)
+        return 2
+    return 0 if is_dependency_resolution_429(log) else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv))

@@ -86,6 +86,8 @@ jobs:
         run: python3 design/specs/validate_specs.py
       - name: Test Android cache-key regression
         run: python3 -m unittest tools/test_android_cache_keys.py
+      - name: Test Android Gradle 429 classification
+        run: python3 -m unittest tools/test_android_gradle_429.py
       - name: Test release artifact evidence
         run: python3 -m unittest tools/test_release_artifacts.py
       - name: Test unsigned Android APK inspection
@@ -184,11 +186,12 @@ jobs:
             if [ "$status" -eq 0 ]; then
               exit 0
             fi
-            if ! grep -q 'Received status code 429 from server: Too Many Requests' "$log"; then
+            if ! python3 tools/android_gradle_429.py "$log"; then
+              echo "Android Gradle failure is not dependency-resolution-only HTTP 429; not retrying" >&2
               exit "$status"
             fi
             if [ "$attempt" -lt 3 ]; then
-              echo "Dependency repository rate-limited; retrying after backoff"
+              echo "Pure dependency-resolution HTTP 429; retrying after backoff"
               sleep $((attempt * 30))
             fi
           done
@@ -294,11 +297,12 @@ jobs:
             if [ "$status" -eq 0 ]; then
               exit 0
             fi
-            if ! grep -q 'Received status code 429 from server: Too Many Requests' "$log"; then
+            if ! python3 ../tools/android_gradle_429.py "$log"; then
+              echo "Android Gradle failure is not dependency-resolution-only HTTP 429; not retrying" >&2
               exit "$status"
             fi
             if [ "$attempt" -lt 3 ]; then
-              echo "Dependency repository rate-limited; retrying after backoff"
+              echo "Pure dependency-resolution HTTP 429; retrying after backoff"
               sleep $((attempt * 30))
             fi
           done
