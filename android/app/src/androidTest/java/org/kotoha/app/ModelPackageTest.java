@@ -403,6 +403,41 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
         }
     }
 
+    public void testReleaseAbandonsPendingSelectionAndIgnoresLateTree() throws Throwable {
+        // Synthetic callback only; this does not exercise live DocumentsUI/provider behavior.
+        ModelPackagePlugin plugin = new ModelPackagePlugin();
+        CapturingActivity activity = new CapturingActivity();
+        runTestOnUiThread(() -> plugin.onAttachedToActivity(binding(activity)));
+        Reply selection = new Reply();
+        call(plugin, "selectDirectory", null, selection);
+        int code = activity.requestCode;
+
+        Reply release = new Reply();
+        call(plugin, "release", null, release);
+        await(release);
+        assertNull(release.error);
+        await(selection);
+        assertEquals("released", selection.error);
+
+        Intent lateTree = new Intent()
+                .setData(DocumentsContract.buildTreeDocumentUri(AUTHORITY, "root"))
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        AtomicReference<Boolean> consumed = new AtomicReference<>();
+        runTestOnUiThread(() ->
+                consumed.set(plugin.onActivityResult(code, Activity.RESULT_OK, lateTree)));
+        assertEquals("Late picker result consumed as abandoned", Boolean.TRUE, consumed.get());
+        assertEquals(1, selection.completions.get());
+
+        Reply read = new Reply();
+        Map<String, Object> args = new HashMap<>();
+        args.put("path", "license/terms.txt");
+        args.put("maxBytes", 1024 * 1024);
+        call(plugin, "readFile", args, read);
+        await(read);
+        assertEquals("invalid", read.error);
+        runTestOnUiThread(plugin::onDetachedFromActivity);
+    }
+
     public void testReselectionAndDetachDropTreeReferenceWithoutGlobalRevoke() throws Throwable {
         ModelPackagePlugin plugin = new ModelPackagePlugin();
         CapturingActivity activity = new CapturingActivity();

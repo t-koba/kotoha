@@ -20,7 +20,7 @@ import java.security.MessageDigest
 /**
  * Temporary SAF directory grant: bounded metadata reads plus an explicit,
  * fail-closed streaming SHA-256 check of declared non-terms files. Picks share
- * the activity-result pool with text import, and detached picks leave
+ * the activity-result pool with text import, and released or detached picks leave
  * late-result tombstones. This plugin never requests or takes persistable
  * grants, copies file bytes into Dart, persists URIs, or starts an engine.
  */
@@ -110,6 +110,9 @@ class ModelPackagePlugin :
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             "release" -> {
+                pendingSelection?.let {
+                    finishSelection(it, error = "released", preserveLateResult = true)
+                }
                 cancelOperation("released")
                 root = null
                 result.success(null)
