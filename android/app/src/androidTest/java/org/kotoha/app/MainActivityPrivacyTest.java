@@ -6,6 +6,7 @@ import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.os.Build;
 import android.test.ActivityInstrumentationTestCase2;
+import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewGroupOverlay;
@@ -145,22 +146,28 @@ public final class MainActivityPrivacyTest extends ActivityInstrumentationTestCa
                     ? Integer.toHexString(screenshot.getPixel(screenCenter[0], screenCenter[1]))
                     : "outside";
             // Report synthetic geometry only; never persist or log the screenshot.
-            String geometry = " (windowBitmap=" + screenshot.getWidth() + "x"
+            String geometry = "windowBitmap=" + screenshot.getWidth() + "x"
                     + screenshot.getHeight() + ", decor=" + decorGeometry[0] + "x"
                     + decorGeometry[1] + " at screen=" + decorGeometry[2] + ","
                     + decorGeometry[3] + ", localCenter=" + localCenter[0] + ","
                     + localCenter[1] + ", screenCenter=" + screenCenter[0] + ","
-                    + screenCenter[1] + " pixel=" + screenCenterPixel + ")";
-            assertTrue("Marker center must be inside the screenshot" + geometry,
+                    + screenCenter[1];
+            String pixelDetails = " pixel=" + screenCenterPixel;
+            Log.i("KotohaPrivacyTest", "expectedVisible=" + expectVisible
+                    + ", windowSecure=" + isSecure(activity) + ", " + geometry);
+            assertTrue("Marker center must be inside the screenshot (" + geometry
+                    + pixelDetails + ")",
                     localCenter[0] >= 0 && localCenter[1] >= 0
                             && localCenter[0] < screenshot.getWidth()
                             && localCenter[1] < screenshot.getHeight());
             int pixel = screenshot.getPixel(localCenter[0], localCenter[1]);
             if (expectVisible) {
-                assertEquals("Unsecured screenshot must show the synthetic marker" + geometry,
+                assertEquals("Unsecured screenshot must show the synthetic marker (" + geometry
+                        + ", localPixel=0x" + Integer.toHexString(pixel) + pixelDetails + ")",
                         Color.MAGENTA, pixel);
             } else {
-                assertFalse("Secure screenshot must suppress the synthetic marker" + geometry,
+                assertFalse("Secure screenshot must suppress the synthetic marker (" + geometry
+                        + ", localPixel=0x" + Integer.toHexString(pixel) + pixelDetails + ")",
                         Color.MAGENTA == pixel);
             }
         } finally {
