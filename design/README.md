@@ -10,6 +10,7 @@ kotoha／ことはの製品要求、システム構造、データ・処理契�
 | [メモリー限定テキスト取込みの監査](text_import_audit.md) | デスクトップのピッカー採用根拠、依存許諾、データフロー、未対応プラットフォームの前提 |
 | [テキスト出力とワークスペース復元の監査](text_export_audit.md) | アプリ側の上書き確認、可逆v2形式、全プラットフォームの復元と残る実機確認 |
 | [Translation-route audit](translation_route_audit.md) | Current manual text workspace, Apple Translation and model-license candidates, pinned Hy-MT2 provenance, and unmet adoption gates |
+| [ASR route audit](asr_route_audit.md) | sherpa-onnx evidence-only candidate and unmet build, model, lifecycle, resource, accessibility, and quality gates |
 | [Distribution evidence gates](distribution_evidence.md) | F38 / §22 release-evidence requirements and current fail-closed boundary |
 | [Resource-control audit](resource_control_audit.md) | F34 contract state and the measured, platform and artefact evidence still required for closure |
 | `specs/` | モデル、モード、イベント、依存方針、C ABI、保存構造、検査ツール |
