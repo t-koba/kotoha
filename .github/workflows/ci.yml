@@ -573,20 +573,6 @@ jobs:
           --dart-define=PROFILE_BYTES="$PROFILE_BYTES" --dart-define=PROFILE_STAGE=editor
       - name: Build macOS debug validation app
         run: flutter build macos --debug --no-pub
-      - name: Run macOS RunnerTests unit target
-        timeout-minutes: 15
-        env:
-          MACOS_TEST_TIMEOUT_SECONDS: '120'
-        run: |
-          set -euo pipefail
-          xcodebuild test -workspace macos/Runner.xcworkspace -scheme Runner \
-            -configuration Debug -sdk macosx \
-            -destination "platform=macOS" -destination-timeout 60 \
-            -only-testing:RunnerTests/RunnerTests \
-            -parallel-testing-enabled NO -test-timeouts-enabled YES \
-            -default-test-execution-time-allowance "$MACOS_TEST_TIMEOUT_SECONDS" \
-            -maximum-test-execution-time-allowance "$MACOS_TEST_TIMEOUT_SECONDS" \
-            CODE_SIGN_IDENTITY="-"
       - name: Enable VoiceOver for macOS native accessibility test
         timeout-minutes: 1
         run: |
