@@ -82,21 +82,26 @@ support claim follows from it.
   manifest, checksum and disclosure agree on the hash, while only the manifest
   and disclosure identify the source revision. The APK and ZIP bytes themselves
   were not inspected; the manifest leaves installability, support and product
-  acceptance unverified. The macOS artifact job `142590370047` failed
-  at nested `FlutterMacOS.framework`; signature diagnostics reported
+  acceptance unverified. The latest exact requested branch CI run `46657709602` on publication
+  `9f167d5500e0db2fc4b0877ac588530d831c8b6ab6e9078451cf03dd69a8ba0f` and SHA
+  `b6c142b65ab02e7f065981e0cdb4dac761d3953a` passed the macOS debug build but
+  its unsigned macOS artifact job `142689358741` failed at nested
+  `FlutterMacOS.framework`. Diagnostics again reported
   `signature_field=unreported`, `signature_size=reported`,
-  `team_identity=present` and `authority_metadata=present`, so the strict
-  checker emitted no Mac package and did not strip or relabel the signature.
-  This exact run had both `FLUTTER_XCODE_CODE_SIGNING_ALLOWED=NO` and
-  `FLUTTER_XCODE_CODE_SIGNING_REQUIRED=NO`, and the macOS debug build passed.
-  Flutter 3.47.9 source shows its macOS assemble target copies the prebuilt
-  `FlutterMacOS` engine framework and its embed script skips framework signing
-  when `CODE_SIGNING_REQUIRED=NO`; the tested stock path therefore retains an
-  identified signature. No safe setting in that path has been identified, so
-  leave the Mac artifact unavailable rather than stripping it. This does not
-  establish that a custom unsigned engine build is impossible. Release-tag
-  validation was skipped; no tag is authorized. These branch artifacts are CI
-  evidence, not consumer releases or acceptance results.
+  `team_identity=present` and `authority_metadata=present`; the strict cleaner
+  emitted no Mac package and performed no signature removal or relabeling. The
+  packaging step sets both `FLUTTER_XCODE_CODE_SIGNING_ALLOWED=NO` and
+  `FLUTTER_XCODE_CODE_SIGNING_REQUIRED=NO`. Flutter 3.47.9's tagged
+  [macOS build target](https://github.com/flutter/flutter/blob/3.47.9/packages/flutter_tools/lib/src/build_system/targets/macos.dart)
+  copies the prebuilt engine framework, while its tagged
+  [Xcode backend](https://github.com/flutter/flutter/blob/3.47.9/packages/flutter_tools/bin/xcode_backend.dart)
+  signs embedded macOS frameworks only when an expanded identity is present
+  and `CODE_SIGNING_REQUIRED != NO`; disabling embed signing does not prove the
+  copied framework is unsigned. No safe configuration for the stock prebuilt
+  framework has been established, so keep the Mac artifact unavailable. This
+  does not establish that a custom unsigned engine build is impossible.
+  Release-tag validation was skipped; no tag is authorized. Branch artifacts
+  remain CI evidence, not consumer releases or acceptance results.
 - **Android target API:** `android/app/build.gradle.kts` uses
   `flutter.targetSdkVersion` without a local override. First-party sources in
   insights `d330e8945fa9e7871cf54a615389023a` bind the Google Play API 36 floor
