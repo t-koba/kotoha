@@ -341,21 +341,23 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
       // A usable frame tells us the nearest direction. A collapsed node cannot
       // distinguish above from below. The source-language field is the stable
       // first workspace input; every other editable field follows it in the
-      // list. When the anchor is hittable, move toward later fields. Otherwise
-      // use its frame to bring it into view, or return to the top if it is not
-      // currently in the lazy accessibility tree.
+      // list. If a later target is collapsed while the anchor remains in the
+      // lazy tree, keep moving toward later fields even after the anchor scrolls
+      // above the viewport. Reversing to make the anchor hittable oscillates at
+      // that boundary. If it is absent, return toward the list top until it is
+      // available; for the anchor itself, use its position when possible.
       let swipeUp: Bool
       if (hasUsableFrame(targetFrame)) {
         swipeUp = targetFrame.midY >= midpoint;
       } else {
         let anchor = field("source-language")
         let anchorFrame: CGRect = anchor.exists ? anchor.frame : .null
-        if (!hasUsableFrame(anchorFrame)) {
-          swipeUp = false;
-        } else if (id != "source-language" && anchor.isHittable) {
+        if (id != "source-language" && hasUsableFrame(anchorFrame)) {
           swipeUp = true;
-        } else {
+        } else if (hasUsableFrame(anchorFrame)) {
           swipeUp = anchorFrame.midY >= midpoint;
+        } else {
+          swipeUp = false;
         }
       }
       let distance = min(240, height * 0.6)
