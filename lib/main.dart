@@ -62,11 +62,6 @@ void main() {
       'Unicode Bidi Data',
     ], await rootBundle.loadString('assets/licenses/Unicode-3.0.txt'));
   });
-  LicenseRegistry.addLicense(() async* {
-    yield LicenseEntryWithLineBreaks([
-      'crypto',
-    ], await rootBundle.loadString('assets/licenses/crypto-3.0.8.txt'));
-  });
   runApp(const KotohaApp());
 }
 

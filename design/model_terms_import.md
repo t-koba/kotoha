@@ -105,9 +105,14 @@ SHA-256 uses Dart `crypto` 3.0.8 (direct dependency). Pub archive
 from `pubspec.lock`; upstream `LICENSE` at
 `dart-lang/core/crypto-v3.0.8/pkgs/crypto/LICENSE` has
 `SHA-256:ad6a71997da90924b2cfb1fb47ec46537f70faf469efe016168794ae45ed6888`
-with BSD-3-Clause terms (permissive). The full notice is bundled at
-`assets/licenses/crypto-3.0.8.txt` and user-accessible through
-`LicenseRegistry`/`showLicensePage` alongside the Unicode notice.
+with BSD-3-Clause terms (permissive). Flutter 3.47.9's [license registry](https://github.com/flutter/flutter/blob/3.47.9/packages/flutter/lib/src/foundation/licenses.dart)
+collects root package `LICENSE` files into `NOTICES.Z`, and
+[ServicesBinding](https://github.com/flutter/flutter/blob/3.47.9/packages/flutter/lib/src/services/binding.dart)
+registers a collector that exposes the generated file through
+`LicenseRegistry`/`showLicensePage`. Kotoha keeps the separate custom Unicode
+Bidi Data notice; it does not duplicate `crypto` in a manual asset. The local
+generated unit-test bundle contains the crypto package notice, but the exact
+retained distribution artifact's generated notice list remains uninspected.
 
 Instrumentation uses synthetic package providers only; it does not exercise
 live DocumentsUI/provider grant behavior. The only path that opens a declared

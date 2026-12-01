@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -5,9 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kotoha/main.dart' as app;
 
 void main() {
-  testWidgets('bundled notices are accessible from the license page', (
-    tester,
-  ) async {
+  testWidgets('custom and generated notices remain accessible', (tester) async {
     addTearDown(LicenseRegistry.reset);
     app.main();
     await tester.pumpAndSettle();
@@ -28,11 +29,31 @@ void main() {
       );
     }
 
+    Future<void> expectGeneratedNotice(String package, String text) async {
+      final data = await rootBundle.load('NOTICES.Z');
+      final bytes = data.buffer.asUint8List(
+        data.offsetInBytes,
+        data.lengthInBytes,
+      );
+      final generated = utf8.decode(gzip.decode(bytes));
+      final separator = '\n${List.filled(80, '-').join()}\n';
+      final entry = generated.split(separator).firstWhere((candidate) {
+        final headerEnd = candidate.indexOf('\n\n');
+        return headerEnd >= 0 &&
+            candidate.substring(0, headerEnd).split('\n').contains(package);
+      }, orElse: () => '');
+      expect(entry, isNotEmpty);
+      expect(entry, contains(text));
+    }
+
     await expectBundledNotice(
       'Unicode Bidi Data',
       'assets/licenses/Unicode-3.0.txt',
     );
-    await expectBundledNotice('crypto', 'assets/licenses/crypto-3.0.8.txt');
+    await expectGeneratedNotice(
+      'crypto',
+      'Copyright 2015, the Dart project authors.',
+    );
 
     await tester.tap(find.byKey(const ValueKey('show-licenses')));
     await tester.pumpAndSettle();
@@ -41,15 +62,5 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('UNICODE LICENSE V3'), findsOneWidget);
     expect(find.text('Copyright © 1991-2026 Unicode, Inc.'), findsOneWidget);
-    // Back to the package list, then open the crypto notice.
-    await tester.tap(find.byTooltip('Back'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('crypto'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Dart project authors'), findsOneWidget);
-    expect(
-      find.textContaining('Redistribution and use in source and binary forms'),
-      findsOneWidget,
-    );
   });
 }
