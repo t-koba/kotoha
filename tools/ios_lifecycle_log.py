@@ -87,6 +87,11 @@ def stop(process):
         process.wait()
 
 
+class LogStreamEndedEarly(Exception):
+    def __init__(self, status):
+        self.status = status
+
+
 def log_chunks(stream, running):
     drain_until = None
     while True:
@@ -96,11 +101,20 @@ def log_chunks(stream, running):
             drain_until = time.monotonic() + 1
         if drain_until is not None and time.monotonic() >= drain_until:
             return
+        eof = False
         if select.select([stream.stdout], [], [], 0.25)[0]:
             chunk = os.read(stream.stdout.fileno(), 8192)
-            if not chunk:
-                return
-            yield chunk
+            if chunk:
+                yield chunk
+                continue
+            eof = True
+        if drain_until is None and running():
+            # The process can exit even if another writer still holds stdout open.
+            status = stream.poll()
+            if eof or status is not None:
+                raise LogStreamEndedEarly(status)
+        if eof:
+            return
 
 
 def capture(test, running, os_version, name):
@@ -151,6 +165,9 @@ def main(os_version, name, command):
     try:
         try:
             capture(test, running, os_version, name)
+        except LogStreamEndedEarly as error:
+            detail = f" (status {error.status:d})" if error.status is not None else ""
+            print(f"Native iOS text import diagnostics unavailable: log stream ended early{detail}.", flush=True)
         except (OSError, ValueError, RecursionError, subprocess.SubprocessError):
             print("Native iOS text import diagnostics unavailable: live capture failed.", flush=True)
         while running():

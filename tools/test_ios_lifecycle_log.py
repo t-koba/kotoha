@@ -3,7 +3,7 @@ import signal
 import unittest
 from contextlib import redirect_stdout
 from io import StringIO
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from tools import ios_lifecycle_log as capture
 
@@ -57,6 +57,68 @@ class LifecycleLogTest(unittest.TestCase):
         inventory[runtime].append(device("iPhone 17", "Booted", "ambiguous"))
         run.return_value.stdout = json.dumps({"devices": inventory}).encode()
         self.assertIsNone(capture.booted_target("26.2", "iPhone 17"))
+
+
+class LifecycleLogStreamTest(unittest.TestCase):
+    def run_stream(self, chunks, stream_status=None, finish_on_timeout=False):
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            self.addCleanup(signal.signal, sig, signal.getsignal(sig))
+        test, stream = MagicMock(), MagicMock()
+        test.poll.return_value = None
+        stream.poll.return_value = stream_status
+        chunks = iter(chunks)
+
+        def finish_test(**_):
+            test.poll.return_value = 42
+            return 42
+
+        def select_next(*_):
+            chunk = next(chunks)
+            if chunk is None:
+                if finish_on_timeout:
+                    finish_test()
+                return [], [], []
+            read.return_value = chunk
+            return [stream.stdout], [], []
+
+        def finish_stream(**_):
+            if stream_status is None:
+                stream.poll.return_value = -signal.SIGINT
+            return stream.poll.return_value
+
+        test.wait.side_effect = finish_test
+        stream.wait.side_effect = finish_stream
+        with (
+            patch.object(capture, "booted_target", return_value="simulator-id"),
+            patch.object(capture.subprocess, "Popen", side_effect=[test, stream]),
+            patch.object(capture.select, "select", side_effect=select_next),
+            patch.object(capture.os, "read") as read,
+            patch.object(capture.time, "monotonic", return_value=0),
+            patch.object(capture, "signal_group"),
+            redirect_stdout(StringIO()) as output,
+        ):
+            self.assertEqual(capture.main("26.2", "iPhone 17", ["xcodebuild", "test"]), 42)
+        stream.wait.assert_called_once_with(timeout=1)
+        stream.stdout.__exit__.assert_called_once()
+        return output.getvalue().splitlines()
+
+    def test_premature_stream_end_reports_only_fixed_category_and_available_status(self):
+        category = "Native iOS text import diagnostics unavailable: log stream ended early"
+        self.assertEqual(
+            self.run_stream([record("private log record", device="simulator-id"), b""], 3),
+            [category + " (status 3)."],
+        )
+        self.assertEqual(self.run_stream([b""]), [category + "."])
+        self.assertEqual(self.run_stream([None], 3), [category + " (status 3)."])
+
+    def test_intentional_teardown_is_a_healthy_empty_capture(self):
+        self.assertEqual(
+            self.run_stream([None, b""], 3, finish_on_timeout=True),
+            ["No native iOS text import lifecycle signals captured."],
+        )
+
+    def test_signal_cap_is_not_a_stream_failure(self):
+        self.assertEqual(self.run_stream([record(ACCEPTED) * 50], 3), [ACCEPTED] * 50)
 
 
 @patch.object(capture, "stop")
