@@ -609,18 +609,21 @@ filter must not be the only acceptance check.
 
 | Platform | Implemented read path | Resource lifetime and exclusions |
 | --- | --- | --- |
-| Android | `ACTION_OPEN_DOCUMENT` with `CATEGORY_OPENABLE`, single selection. The adapter queries `OpenableColumns.DISPLAY_NAME`, then reads the granted URI with `ContentResolver.openInputStream` with a byte bound. | The query cursor and input stream close on success and failure. The adapter does not call `takePersistableUriPermission`, request broad storage access, derive a real path, or create an app cache file. The URI is held only for the active request. |
-| iOS | `UIDocumentPickerViewController(forOpeningContentTypes:asCopy: false)`, single selection. The adapter acquires security-scoped access and coordinates a read using `NSFileCoordinator`, then checks the file size and reads with a bounded `FileHandle` inside its accessor. | Successful `startAccessingSecurityScopedResource` calls are balanced by `stopAccessingSecurityScopedResource` after the read, including on failure. An unsuccessful start is not by itself proof that a local URL is unreadable; the coordinated read must report its actual result. The adapter does not create a bookmark, copy the URL to the sandbox, or retain the selected URL after completion. |
+| Android | `ACTION_OPEN_DOCUMENT` with `CATEGORY_OPENABLE`, single selection. The adapter queries `OpenableColumns.DISPLAY_NAME`, then reads the granted URI with `ContentResolver.openInputStream` with a byte bound. | The query cursor and input stream close on success and failure. The adapter does not call `takePersistableUriPermission`, request broad storage access, derive a real path, or create an app cache file. Once reading starts, the worker retains the URI and resolver until that read returns. Detaching finishes the channel request and discards a late worker result but does not cancel the provider read. The request-code tombstone applies only when detach occurs while awaiting the picker result. |
+| iOS | `UIDocumentPickerViewController(forOpeningContentTypes:asCopy: false)`, single selection. The adapter acquires security-scoped access and coordinates a read using `NSFileCoordinator`, then checks the file size and reads with a bounded `FileHandle` inside its accessor. | A background worker retains the selected URL until its read returns. If `startAccessingSecurityScopedResource` succeeded, its matching `stopAccessingSecurityScopedResource` runs after the read, including on failure. Engine detach finishes the channel request and discards the later worker result, but does not cancel a read already underway. An unsuccessful scope start is not by itself proof that a local URL is unreadable; the coordinated read must report its actual result. The adapter does not create a bookmark, copy the URL to the sandbox, or retain it after the worker returns. |
 
-The adapters read provider bytes away from the UI thread and deliver a single terminal result
-on the platform thread. Each engine allows one pending picker/read and rejects
-a concurrent request rather than overwriting its completion. Pending callbacks
-and picker delegates are released on completion, cancellation, read failure and
-engine/activity detach. A late result after detach must not reach a new request;
-only its in-memory request-code tombstone remains until that result is consumed.
-Activity/process recreation does not restore a draft or import: the interrupted
-request fails or is discarded. No callback, URI, bytes or text is persisted
-for recovery.
+The adapters read provider bytes away from the UI thread and deliver at most one
+result for a request on the platform thread. Each engine allows one pending
+picker/read and rejects a concurrent request rather than overwriting its
+completion. Cancellation before reading completes the request and releases its
+picker callback. Once a read starts, engine/activity detach completes the
+channel request as detached and clears its stored Flutter callback, but the
+native worker retains the URI/resolver or URL until the synchronous read returns;
+its later result cannot satisfy another request. Android's in-memory
+request-code tombstone applies only to a late OS picker result while awaiting
+selection, not to an in-flight reader. Activity/process recreation does not
+restore a draft or import. No callback, URI, bytes or text is persisted for
+recovery.
 No retry loop, timer, history, background import service or persistence layer is
 needed for this one-shot operation.
 
@@ -708,9 +711,10 @@ and Xcode/Apple SDK, so this audit did not compile or execute them locally:
   injection is needed to revive the Android check as a gate.
 
 Source review finds no import-path writes, cache staging, URI grant persistence,
-bookmarks, selected-location history or network client. Worker reads release their
-local URL/URI and bytes on completion; detach clears the callback immediately and
-late worker results cannot satisfy another request. This is not a cancellation
+bookmarks, selected-location history or network client. Once a native read starts,
+detach completes and clears the Flutter callback but does not stop the worker from
+holding its URL/URI (and a successfully acquired iOS security scope) until the read
+returns; late results cannot satisfy another request. This is not a cancellation
 guarantee for a provider's already-running blocking I/O. Unchanged cache-directory
 contents alone would not exclude a transient OS/provider copy.
 
