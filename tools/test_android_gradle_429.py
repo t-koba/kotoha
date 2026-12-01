@@ -20,9 +20,38 @@ BUILD FAILED in 37s
 """
 
 
+GRADLE_TRY_FOOTER = """* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+> Get more help at https://help.gradle.org.
+"""
+
+
 class AndroidGradle429Tests(unittest.TestCase):
     def test_pure_dependency_resolution_429_is_retryable(self):
         self.assertTrue(is_dependency_resolution_429(PURE_429))
+
+    def test_standard_gradle_try_footer_is_not_mistaken_for_a_failure(self):
+        log = PURE_429.replace(
+            "BUILD FAILED in 37s", GRADLE_TRY_FOOTER + "BUILD FAILED in 37s"
+        )
+        self.assertTrue(is_dependency_resolution_429(log))
+
+    def test_varying_gradle_suggestion_is_accepted(self):
+        footer = """* Try:
+> Run with --full-stacktrace option to get the complete stack trace.
+"""
+        log = PURE_429.replace("BUILD FAILED in 37s", footer + "BUILD FAILED in 37s")
+        self.assertTrue(is_dependency_resolution_429(log))
+
+    def test_unrecognized_try_footer_fails_closed(self):
+        footer = """* Try:
+> Run with --stacktrace option to get the stack trace.
+> See unsupported diagnostic output.
+"""
+        log = PURE_429.replace("BUILD FAILED in 37s", footer + "BUILD FAILED in 37s")
+        self.assertFalse(is_dependency_resolution_429(log))
 
     def test_pure_apk_build_dependency_429_is_retryable(self):
         build_failure = PURE_429.replace("connectedDebugAndroidTest", "assembleDebug")
@@ -32,6 +61,15 @@ class AndroidGradle429Tests(unittest.TestCase):
         mixed = PURE_429.replace(
             "BUILD FAILED in 37s",
             "MainActivityPrivacyTest > secureFlag FAILED\nBUILD FAILED in 37s",
+        )
+        self.assertFalse(is_dependency_resolution_429(mixed))
+
+    def test_mixed_instrumentation_failure_before_try_footer_is_not_retryable(self):
+        mixed = PURE_429.replace(
+            "BUILD FAILED in 37s",
+            "MainActivityPrivacyTest > secureFlag FAILED\n"
+            + GRADLE_TRY_FOOTER
+            + "BUILD FAILED in 37s",
         )
         self.assertFalse(is_dependency_resolution_429(mixed))
 

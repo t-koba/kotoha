@@ -12,6 +12,8 @@ _TIMESTAMP = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z\s*")
 _HTTP_STATUS = re.compile(r"Received status code (\d{3}) from server:")
 _TASK_FAILURE = re.compile(r"^> Task (\S+) FAILED$")
 _EXECUTION_FAILURE = re.compile(r"^Execution failed for task '([^']+)'\.$")
+_GRADLE_RUN_SUGGESTION = re.compile(r"^> Run with \S.*$")
+_GRADLE_HELP_SUGGESTION = re.compile(r"^> Get more help at https?://\S+\.?$")
 _FAILURE_INDICATOR = re.compile(r"\b(?:failed|failure|error|exception|assertionerror|assertion)\b", re.IGNORECASE)
 _RATE_LIMIT_CAUSE = re.compile(
     r"^> Could not GET '.+'\. Received status code 429 from server: Too Many Requests$"
@@ -38,7 +40,27 @@ def is_dependency_resolution_429(log: str) -> bool:
         (index for index in range(start, len(lines)) if lines[index].startswith("BUILD ")),
         len(lines),
     )
-    failure = [line for line in lines[start:end] if line]
+    # Gradle suggestions vary by invocation; skip only a recognized help footer.
+    try_headers = [index for index in range(start, end) if lines[index] == "* Try:"]
+    if len(try_headers) > 1:
+        return False
+    failure_end = end
+    if try_headers:
+        footer = [line for line in lines[try_headers[0] + 1 : end] if line]
+        if not footer or not any(
+            _GRADLE_RUN_SUGGESTION.fullmatch(line) for line in footer
+        ):
+            return False
+        if any(
+            not (
+                _GRADLE_RUN_SUGGESTION.fullmatch(line)
+                or _GRADLE_HELP_SUGGESTION.fullmatch(line)
+            )
+            for line in footer
+        ):
+            return False
+        failure_end = try_headers[0]
+    failure = [line for line in lines[start:failure_end] if line]
     if len(failure) < 3:
         return False
 
