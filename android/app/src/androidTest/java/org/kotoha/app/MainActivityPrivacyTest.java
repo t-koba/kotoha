@@ -142,25 +142,31 @@ public final class MainActivityPrivacyTest extends ActivityInstrumentationTestCa
             boolean screenCenterInBounds = screenCenter[0] >= 0 && screenCenter[1] >= 0
                     && screenCenter[0] < screenshot.getWidth()
                     && screenCenter[1] < screenshot.getHeight();
-            String screenCenterPixel = screenCenterInBounds
-                    ? Integer.toHexString(screenshot.getPixel(screenCenter[0], screenCenter[1]))
-                    : "outside";
-            // Report synthetic geometry only; never persist or log the screenshot.
+            int screenCenterPixel = screenCenterInBounds
+                    ? screenshot.getPixel(screenCenter[0], screenCenter[1]) : 0;
+            boolean screenCenterMarkerVisible = screenCenterInBounds
+                    && screenCenterPixel == Color.MAGENTA;
+            String screenCenterPixelHex = screenCenterInBounds
+                    ? Integer.toHexString(screenCenterPixel) : "outside";
+            // Report only synthetic geometry and marker-match diagnostics; never log the screenshot.
             String geometry = "windowBitmap=" + screenshot.getWidth() + "x"
                     + screenshot.getHeight() + ", decor=" + decorGeometry[0] + "x"
                     + decorGeometry[1] + " at screen=" + decorGeometry[2] + ","
                     + decorGeometry[3] + ", localCenter=" + localCenter[0] + ","
                     + localCenter[1] + ", screenCenter=" + screenCenter[0] + ","
                     + screenCenter[1];
-            String pixelDetails = " pixel=" + screenCenterPixel;
-            Log.i("KotohaPrivacyTest", "expectedVisible=" + expectVisible
-                    + ", windowSecure=" + isSecure(activity) + ", " + geometry);
+            String pixelDetails = " pixel=" + screenCenterPixelHex;
             assertTrue("Marker center must be inside the screenshot (" + geometry
                     + pixelDetails + ")",
                     localCenter[0] >= 0 && localCenter[1] >= 0
                             && localCenter[0] < screenshot.getWidth()
                             && localCenter[1] < screenshot.getHeight());
             int pixel = screenshot.getPixel(localCenter[0], localCenter[1]);
+            boolean localMarkerVisible = pixel == Color.MAGENTA;
+            Log.i("KotohaPrivacyTest", "expectedVisible=" + expectVisible
+                    + ", windowSecure=" + isSecure(activity) + ", " + geometry
+                    + ", localMarkerVisible=" + localMarkerVisible
+                    + ", screenCenterMarkerVisible=" + screenCenterMarkerVisible);
             if (expectVisible) {
                 assertEquals("Unsecured screenshot must show the synthetic marker (" + geometry
                         + ", localPixel=0x" + Integer.toHexString(pixel) + pixelDetails + ")",
