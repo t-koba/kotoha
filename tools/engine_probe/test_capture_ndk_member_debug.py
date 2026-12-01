@@ -535,13 +535,18 @@ class CaptureMemberDebugTest(unittest.TestCase):
             b'error: size 5", in src/tool at "/fixture/Fake Folder"',
             b'error: size 5"; in src/tool at "/fixture/Fake Folder"',
             b'error: size 5"/src/tool at "/fixture/Fake Folder"',
+            b'error: size 5)" in src/tool at '
+            b'"/fixture/Private FolderMarker SyntheticFolderMarker"',
+            b'error: size "5)" in src/tool at '
+            b'"/fixture/Private FolderMarker SyntheticFolderMarker"',
         )
         for raw in cases:
             with self.subTest(diagnostic=raw):
                 diagnostic = capture._safe_tool_diagnostic(raw, 256)
                 self.assertEqual(diagnostic, '[diagnostic omitted: ambiguous quoted path]')
                 self.assertNotIn(raw.decode(), diagnostic)
-                for leaked in ('src/tool', '/fixture', 'Fake', 'Folder'):
+                for leaked in ('src/tool', '/fixture', 'Fake', 'Folder',
+                               'FolderMarker', 'SyntheticFolderMarker'):
                     self.assertNotIn(leaked, diagnostic)
 
         bounded = capture._safe_tool_diagnostic(cases[0], 24)

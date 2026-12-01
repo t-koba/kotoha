@@ -34,7 +34,7 @@ QUOTED_VALUE_RE = re.compile(
     r'''(?:(?<!\w)'(?=(?:\\.|(?!').)*[\\/])(?:\\.|(?!').)*(?:'|$)|"(?=(?:\\.|(?!").)*[\\/])(?:\\.|(?!").)*(?:"|$))''',
     re.DOTALL)
 AMBIGUOUS_DOUBLE_QUOTE_RE = re.compile(
-    r'(?<=\w)"(?:\\.|(?!").)*[\\/](?:\\.|(?!").)*(?:"|$)',
+    r'(?<![\s\\])"(?:\\.|(?!").)*[\\/](?:\\.|(?!").)*(?:"|$)',
     re.DOTALL)
 
 
@@ -159,8 +159,9 @@ def _safe_tool_diagnostic(data, max_bytes, truncated=False):
         return quoted
 
     if _has_ambiguous_double_quote_pairing(text):
-        # A quote after a word can be a closing marker. If path-like text occurs
-        # before the next quote, pairing it as an opener can expose a path suffix.
+        # An unescaped quote after a non-whitespace value character, including
+        # punctuation, may be a closing delimiter. Pairing it as an opener when
+        # path-like text precedes the next quote can expose a path suffix.
         text = '[diagnostic omitted: ambiguous quoted path]'
     else:
         text = QUOTED_VALUE_RE.sub(redact_quoted_path, text)
