@@ -1,0 +1,171 @@
+"""Run the XCUI command with best-effort, allowlisted live Simulator diagnostics."""
+import json
+import os
+import select
+import signal
+import subprocess
+import sys
+import time
+
+
+# Fixed debug-only messages from ios/Runner/TextImportPlugin.swift.
+SIGNALS = tuple(f"[KotohaTextImport] {signal}" for signal in """
+    nativeRequest=rejected_invalidLimit
+    nativeRequest=rejected_detached
+    nativeRequest=rejected_busy
+    nativeRequest=rejected_noActiveScene
+    nativeRequest=accepted
+    nativePresentation=attempted
+    nativePresentation=failed
+    nativePresentation=shown
+    nativePresentation=abandoned
+    nativeDismissal=adaptive
+    nativeDismissal=pickerCancelled
+""".split())
+MAX_RECORD_BYTES = 64 * 1024  # Bound partial NDJSON records kept in memory.
+MAX_SIGNALS = 50
+
+
+def allowed_messages(chunks):
+    pending = b""
+    emitted = 0
+    for chunk in chunks:
+        *lines, tail = chunk.split(b"\n")
+        for line in lines:
+            record = pending + line if pending is not None else b""
+            pending = b""
+            if not 0 < len(record) <= MAX_RECORD_BYTES:
+                continue
+            try:
+                value = json.loads(record)
+            except (ValueError, RecursionError):
+                continue
+            message = value.get("eventMessage") if isinstance(value, dict) else None
+            if message in SIGNALS:
+                yield message
+                emitted += 1
+                if emitted == MAX_SIGNALS:
+                    return
+        if pending is not None:
+            pending = pending + tail if len(pending) + len(tail) <= MAX_RECORD_BYTES else None
+
+
+def booted_target(os_version, name):
+    result = subprocess.run(
+        ["xcrun", "simctl", "list", "devices", "booted", "--json"],
+        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True, timeout=5,
+    )
+    runtime = "com.apple.CoreSimulator.SimRuntime.iOS-" + os_version.replace(".", "-")
+    inventory = json.loads(result.stdout)
+    groups = inventory.get("devices") if isinstance(inventory, dict) else None
+    devices = groups.get(runtime) if isinstance(groups, dict) else None
+    if not isinstance(devices, list):
+        return None
+    matches = [
+        device.get("udid") for device in devices
+        if isinstance(device, dict) and device.get("name") == name
+        and device.get("state") == "Booted"
+    ]
+    if len(matches) == 1 and isinstance(matches[0], str) and matches[0]:
+        return matches[0]
+    return None
+
+
+def signal_group(process, sig):
+    try:
+        os.killpg(process.pid, sig)
+    except ProcessLookupError:
+        pass
+
+
+def stop(process):
+    signal_group(process, signal.SIGINT)
+    try:
+        process.wait(timeout=1)
+    except subprocess.TimeoutExpired:
+        signal_group(process, signal.SIGKILL)
+        process.wait()
+
+
+def log_chunks(stream, running):
+    drain_until = None
+    while True:
+        if drain_until is None and not running():
+            # Ask log stream to exit and drain any final buffered events.
+            signal_group(stream, signal.SIGINT)
+            drain_until = time.monotonic() + 1
+        if drain_until is not None and time.monotonic() >= drain_until:
+            return
+        if select.select([stream.stdout], [], [], 0.25)[0]:
+            chunk = os.read(stream.stdout.fileno(), 8192)
+            if not chunk:
+                return
+            yield chunk
+
+
+def capture(test, running, os_version, name):
+    while running():
+        udid = booted_target(os_version, name)
+        if udid and running():
+            break
+        try:
+            test.wait(timeout=1)
+        except subprocess.TimeoutExpired:
+            pass
+    else:
+        print("Native iOS text import diagnostics unavailable: no matching booted simulator during tests.", flush=True)
+        return
+
+    predicate = " OR ".join(f"eventMessage == {json.dumps(message)}" for message in SIGNALS)
+    stream = subprocess.Popen(
+        ["xcrun", "simctl", "spawn", udid, "log", "stream", "--style", "ndjson",
+         "--level", "debug", "--predicate", f'process == "Runner" AND ({predicate})'],
+        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True,
+    )
+    emitted = False
+    try:
+        for message in allowed_messages(log_chunks(stream, running)):
+            print(message, flush=True)
+            emitted = True
+    finally:
+        with stream.stdout:
+            stop(stream)
+    if not emitted:
+        print("No native iOS text import lifecycle signals captured.", flush=True)
+
+
+def main(os_version, name, command):
+    cancelled = None
+
+    def cancel(signum, _frame):
+        nonlocal cancelled
+        cancelled = signum
+
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(sig, cancel)
+    test = subprocess.Popen(command, start_new_session=True)
+
+    def running():
+        return cancelled is None and test.poll() is None
+
+    try:
+        try:
+            capture(test, running, os_version, name)
+        except (OSError, ValueError, RecursionError, subprocess.SubprocessError):
+            print("Native iOS text import diagnostics unavailable: live capture failed.", flush=True)
+        while running():
+            try:
+                test.wait(timeout=1)
+            except subprocess.TimeoutExpired:
+                pass
+        status = test.poll()
+        if status is None:
+            return 128 + cancelled
+        return status if status >= 0 else 128 - status
+    finally:
+        if test.poll() is None:
+            stop(test)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1], sys.argv[2], sys.argv[3:]))

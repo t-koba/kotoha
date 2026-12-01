@@ -94,6 +94,8 @@ jobs:
         run: python3 -m unittest tools/test_unsigned_android_apk.py
       - name: Test unsigned Apple app bundle inspection
         run: python3 -m unittest tools/test_unsigned_apple_bundle.py
+      - name: Test bounded iOS Simulator lifecycle logging
+        run: python3 -m unittest tools/test_ios_lifecycle_log.py
       - name: Test ad-hoc Apple signature cleanup
         run: python3 -m unittest tools/test_strip_adhoc_apple_signatures.py
 
@@ -394,104 +396,18 @@ jobs:
         run: |
           set -euo pipefail
           export KOTOHA_AX_TIMEOUT_SECONDS="$IOS_AX_TIMEOUT_SECONDS"
-          xcodebuild test -workspace ios/Runner.xcworkspace -scheme Runner \
-            -configuration Debug -sdk iphonesimulator \
-            -destination "platform=iOS Simulator,OS=$IOS_SIMULATOR_OS,name=$IOS_SIMULATOR_DEVICE" \
-            -destination-timeout "$IOS_DESTINATION_TIMEOUT_SECONDS" \
-            -only-testing:RunnerUITests/LanguageFieldAccessibilityTests \
-            -parallel-testing-enabled NO -test-timeouts-enabled YES \
-            -default-test-execution-time-allowance "$IOS_TEST_TIMEOUT_SECONDS" \
-            -maximum-test-execution-time-allowance "$IOS_TEST_MAX_TIMEOUT_SECONDS" \
-            KOTOHA_AX_TIMEOUT_SECONDS="$IOS_AX_TIMEOUT_SECONDS" CODE_SIGNING_ALLOWED=NO
-
-      - name: Report native iOS text import lifecycle signals
-        if: always()
-        continue-on-error: true
-        timeout-minutes: 1
-        run: |
-          python3 - <<'PY'
-          import json
-          import subprocess
-
-          # Only the fixed debug messages in TextImportPlugin.swift may leave
-          # the simulator log; report fixed failure categories, never raw records
-          # or command error text.
-          signals = [f"[KotohaTextImport] {signal}" for signal in """
-              nativeRequest=rejected_invalidLimit
-              nativeRequest=rejected_detached
-              nativeRequest=rejected_busy
-              nativeRequest=rejected_noActiveScene
-              nativeRequest=accepted
-              nativePresentation=attempted
-              nativePresentation=failed
-              nativePresentation=shown
-              nativePresentation=abandoned
-              nativeDismissal=adaptive
-              nativeDismissal=pickerCancelled
-          """.split()]
-          messages = " OR ".join(f"eventMessage == {json.dumps(signal)}" for signal in signals)
-
-          def simulator_booted():
-              try:
-                  result = subprocess.run(
-                      ["xcrun", "simctl", "list", "devices", "booted", "--json"],
-                      stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                      encoding="utf-8", errors="replace", check=True, timeout=5,
-                  )
-                  inventory = json.loads(result.stdout)
-                  if not isinstance(inventory, dict):
-                      return None
-                  devices = inventory.get("devices")
-                  if not isinstance(devices, dict):
-                      return None
-                  return any(
-                      isinstance(device, dict) and device.get("state") == "Booted"
-                      for group in devices.values() if isinstance(group, list)
-                      for device in group
-                  )
-              except (OSError, ValueError, subprocess.SubprocessError):
-                  return None
-
-          booted = simulator_booted()
-          if booted is False:
-              print("Native iOS text import diagnostics unavailable: no booted simulator at capture time.")
-          else:
-              try:
-                  result = subprocess.run(
-                      ["xcrun", "simctl", "spawn", "booted", "log", "show",
-                       "--last", "35m", "--style", "ndjson", "--info", "--debug",
-                       "--predicate", f'process == "Runner" AND ({messages})'],
-                      stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                      encoding="utf-8", errors="replace", check=True, timeout=15,
-                  )
-              except subprocess.TimeoutExpired:
-                  print("Native iOS text import diagnostics unavailable: capture timed out.")
-              except subprocess.CalledProcessError as error:
-                  state = "yes" if booted else "unknown"
-                  print("Native iOS text import diagnostics unavailable: "
-                        f"log command exited {error.returncode}; simulatorBooted={state}.")
-              except OSError:
-                  print("Native iOS text import diagnostics unavailable: log command could not start.")
-              except subprocess.SubprocessError:
-                  print("Native iOS text import diagnostics unavailable: subprocess failed.")
-              else:
-                  emitted = 0
-                  for line in result.stdout.splitlines():
-                      try:
-                          record = json.loads(line)
-                      except ValueError:
-                          continue
-                      message = record.get("eventMessage") if isinstance(record, dict) else None
-                      if message not in signals:
-                          continue
-                      if emitted == 50:
-                          print("Native iOS text import diagnostics capped at 50 signals.")
-                          break
-                      print(message)
-                      emitted += 1
-                  if not emitted:
-                      print("No native iOS text import lifecycle signals found.")
-          PY
+          # Keep xcodebuild in charge of booting the original destination.
+          exec python3 tools/ios_lifecycle_log.py \
+            "$IOS_SIMULATOR_OS" "$IOS_SIMULATOR_DEVICE" \
+            xcodebuild test -workspace ios/Runner.xcworkspace -scheme Runner \
+              -configuration Debug -sdk iphonesimulator \
+              -destination "platform=iOS Simulator,OS=$IOS_SIMULATOR_OS,name=$IOS_SIMULATOR_DEVICE" \
+              -destination-timeout "$IOS_DESTINATION_TIMEOUT_SECONDS" \
+              -only-testing:RunnerUITests/LanguageFieldAccessibilityTests \
+              -parallel-testing-enabled NO -test-timeouts-enabled YES \
+              -default-test-execution-time-allowance "$IOS_TEST_TIMEOUT_SECONDS" \
+              -maximum-test-execution-time-allowance "$IOS_TEST_MAX_TIMEOUT_SECONDS" \
+              KOTOHA_AX_TIMEOUT_SECONDS="$IOS_AX_TIMEOUT_SECONDS" CODE_SIGNING_ALLOWED=NO
 
   macos-export-permissions:
     name: macOS text export permissions (${{ matrix.arch }})
