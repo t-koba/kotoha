@@ -1,5 +1,6 @@
 /// Developer-facing mirror of the synthetic license-expression fixture check
-/// in design/specs/validate_specs.py.
+/// in design/specs/validate_specs.py: it preserves the grammar, precedence and
+/// left-first branch selection while returning richer diagnostic outcomes.
 ///
 /// Pure in-memory string logic: identifiers, classifications and policy
 /// categories are supplied by the caller. This library performs no file I/O,
@@ -7,28 +8,41 @@
 /// here is not evidence about any real dependency's terms.
 library;
 
-/// Token kinds used by the bounded recursive-descent parser.
+/// Outcome of parsing and evaluating a synthetic license expression.
+enum LicenseExpressionOutcome { selected, malformed, unknown, incompatible }
+
+/// Result of [evaluateLicenseExpression]. Only [selected] has selected terms.
+class LicenseExpressionResult {
+  const LicenseExpressionResult._(this.outcome, this.selectedTerms);
+
+  final LicenseExpressionOutcome outcome;
+  final Set<String> selectedTerms;
+}
+
 enum _NodeKind { license, conjunction, disjunction }
 
-/// A parsed expression node.
-class _Node {
-  const _Node.term(this.term)
-    : kind = _NodeKind.license,
-      left = null,
-      right = null;
+/// One instruction in the parser's reverse-Polish output.
+class _Instruction {
+  const _Instruction.term(this.term) : kind = _NodeKind.license;
 
-  const _Node.binary(this.kind, this.left, this.right) : term = null;
+  const _Instruction.operation(this.kind) : term = null;
 
   final _NodeKind kind;
   final String? term;
-  final _Node? left;
-  final _Node? right;
 }
 
-// Exact Unicode whitespace set accepted by Python's `re.sub(r'\s+', '', ...)`
+/// A branch result used by the iterative evaluator.
+class _BranchResult {
+  const _BranchResult(this.outcome, [this.terms = const <String>{}]);
+
+  final LicenseExpressionOutcome outcome;
+  final Set<String> terms;
+}
+
+// Exact Unicode whitespace set accepted by Python's `re.sub(r'\\s+', '', ...)`
 // in validate_specs.py: U+0009..U+000D, U+001C..U+0020, U+0085, U+00A0,
 // U+1680, U+2000..U+200A, U+2028..U+2029, U+202F, U+205F and U+3000.
-// Dart's ECMAScript `\s` differs in both directions (it adds U+FEFF and omits
+// Dart's ECMAScript `\\s` differs in both directions (it adds U+FEFF and omits
 // U+001C..U+001F and U+0085), so this explicit set is used for both token
 // separation and the compacted-expression check.
 bool _isWhitespace(int unit) =>
@@ -51,7 +65,7 @@ bool _isIdentifierCharacter(int unit) =>
     unit == 0x2B ||
     unit == 0x2D;
 
-/// Tokenizes the bounded syntax `(`, `)`, identifiers and whitespace.
+/// Tokenizes the syntax `(`, `)`, identifiers and whitespace.
 /// Returns `null` when any non-whitespace character is outside that syntax.
 List<String>? _tokenize(String expression) {
   final tokens = <String>[];
@@ -96,107 +110,183 @@ class _Parser {
   _Parser(this._tokens);
 
   final List<String> _tokens;
-  int _position = 0;
-
   static const Set<String> _reserved = <String>{'AND', 'OR', 'WITH', ')'};
 
-  _Node? atom() {
-    if (_position >= _tokens.length) return null;
-    final token = _tokens[_position++];
-    if (token == '(') {
-      final value = disjunction();
-      if (value == null ||
-          _position >= _tokens.length ||
-          _tokens[_position] != ')') {
-        return null;
+  static int _precedence(String operator) => operator == 'AND' ? 2 : 1;
+
+  static _NodeKind _operatorKind(String operator) =>
+      operator == 'AND' ? _NodeKind.conjunction : _NodeKind.disjunction;
+
+  /// Converts the expression to reverse-Polish instructions without recursion.
+  List<_Instruction>? parse() {
+    final output = <_Instruction>[];
+    final operators = <String>[];
+    var expectingOperand = true;
+
+    for (var position = 0; position < _tokens.length; position++) {
+      final token = _tokens[position];
+      if (token == '(') {
+        if (!expectingOperand) return null;
+        operators.add(token);
+        continue;
       }
-      _position++;
-      return value;
-    }
-    if (_reserved.contains(token)) return null;
-    if (_position < _tokens.length && _tokens[_position] == 'WITH') {
-      _position++;
-      if (_position >= _tokens.length ||
-          _reserved.contains(_tokens[_position]) ||
-          _tokens[_position] == '(') {
-        return null;
+      if (token == ')') {
+        if (expectingOperand) return null;
+        var matchedGroup = false;
+        while (operators.isNotEmpty) {
+          final operator = operators.removeLast();
+          if (operator == '(') {
+            matchedGroup = true;
+            break;
+          }
+          output.add(_Instruction.operation(_operatorKind(operator)));
+        }
+        if (!matchedGroup) return null;
+        continue;
       }
-      final combined = '$token WITH ${_tokens[_position]}';
-      _position++;
-      return _Node.term(combined);
-    }
-    return _Node.term(token);
-  }
+      if (token == 'AND' || token == 'OR') {
+        if (expectingOperand) return null;
+        final precedence = _precedence(token);
+        while (operators.isNotEmpty &&
+            operators.last != '(' &&
+            _precedence(operators.last) >= precedence) {
+          output.add(
+            _Instruction.operation(_operatorKind(operators.removeLast())),
+          );
+        }
+        operators.add(token);
+        expectingOperand = true;
+        continue;
+      }
+      if (_reserved.contains(token) || !expectingOperand) return null;
 
-  _Node? conjunction() {
-    var value = atom();
-    if (value == null) return null;
-    while (_position < _tokens.length && _tokens[_position] == 'AND') {
-      _position++;
-      final right = atom();
-      if (right == null) return null;
-      value = _Node.binary(_NodeKind.conjunction, value, right);
+      var term = token;
+      if (position + 1 < _tokens.length && _tokens[position + 1] == 'WITH') {
+        if (position + 2 >= _tokens.length) return null;
+        final exception = _tokens[position + 2];
+        if (_reserved.contains(exception) || exception == '(') return null;
+        term = '$token WITH $exception';
+        position += 2;
+      }
+      output.add(_Instruction.term(term));
+      expectingOperand = false;
     }
-    return value;
-  }
 
-  _Node? disjunction() {
-    var value = conjunction();
-    if (value == null) return null;
-    while (_position < _tokens.length && _tokens[_position] == 'OR') {
-      _position++;
-      final right = conjunction();
-      if (right == null) return null;
-      value = _Node.binary(_NodeKind.disjunction, value, right);
+    if (expectingOperand) return null;
+    while (operators.isNotEmpty) {
+      final operator = operators.removeLast();
+      if (operator == '(') return null;
+      output.add(_Instruction.operation(_operatorKind(operator)));
     }
-    return value;
-  }
-
-  _Node? parse() {
-    final value = disjunction();
-    if (value == null || _position != _tokens.length) return null;
-    return value;
+    return output;
   }
 }
 
-Set<String>? _evaluate(
-  _Node? node,
+_BranchResult _and(_BranchResult left, _BranchResult right) {
+  if (left.outcome == LicenseExpressionOutcome.selected &&
+      right.outcome == LicenseExpressionOutcome.selected) {
+    // Each RPN value is consumed exactly once, so the left set can be extended
+    // in place rather than copied for every node in a long conjunction.
+    left.terms.addAll(right.terms);
+    return left;
+  }
+  if (left.outcome == LicenseExpressionOutcome.incompatible ||
+      right.outcome == LicenseExpressionOutcome.incompatible) {
+    return const _BranchResult(LicenseExpressionOutcome.incompatible);
+  }
+  return const _BranchResult(LicenseExpressionOutcome.unknown);
+}
+
+_BranchResult _or(_BranchResult left, _BranchResult right) {
+  if (left.outcome == LicenseExpressionOutcome.selected) return left;
+  if (right.outcome == LicenseExpressionOutcome.selected) return right;
+  if (left.outcome == LicenseExpressionOutcome.unknown ||
+      right.outcome == LicenseExpressionOutcome.unknown) {
+    return const _BranchResult(LicenseExpressionOutcome.unknown);
+  }
+  return const _BranchResult(LicenseExpressionOutcome.incompatible);
+}
+
+LicenseExpressionResult _evaluate(
+  List<_Instruction> instructions,
   Map<String, String> classifications,
   Set<String> acceptable,
   Set<String> excluded,
 ) {
-  if (node == null) return null;
-  if (node.kind == _NodeKind.license) {
-    final term = node.term!;
-    final category = classifications[term];
-    if (category == null ||
-        !acceptable.contains(category) ||
-        excluded.contains(category)) {
-      return null;
+  final values = <_BranchResult>[];
+  for (final instruction in instructions) {
+    if (instruction.kind == _NodeKind.license) {
+      final term = instruction.term!;
+      final category = classifications[term];
+      if (category == null ||
+          (!acceptable.contains(category) && !excluded.contains(category))) {
+        values.add(const _BranchResult(LicenseExpressionOutcome.unknown));
+      } else if (excluded.contains(category) ||
+          !acceptable.contains(category)) {
+        values.add(const _BranchResult(LicenseExpressionOutcome.incompatible));
+      } else {
+        values.add(
+          _BranchResult(LicenseExpressionOutcome.selected, <String>{term}),
+        );
+      }
+      continue;
     }
-    return <String>{term};
+
+    if (values.length < 2) {
+      return const LicenseExpressionResult._(
+        LicenseExpressionOutcome.malformed,
+        <String>{},
+      );
+    }
+    final right = values.removeLast();
+    final left = values.removeLast();
+    values.add(
+      instruction.kind == _NodeKind.conjunction
+          ? _and(left, right)
+          : _or(left, right),
+    );
   }
-  final left = _evaluate(node.left, classifications, acceptable, excluded);
-  final right = _evaluate(node.right, classifications, acceptable, excluded);
-  if (node.kind == _NodeKind.conjunction) {
-    if (left == null || right == null) return null;
-    return <String>{...left, ...right};
+
+  if (values.length != 1) {
+    return const LicenseExpressionResult._(
+      LicenseExpressionOutcome.malformed,
+      <String>{},
+    );
   }
-  return left ?? right;
+  final result = values.single;
+  return LicenseExpressionResult._(result.outcome, result.terms);
 }
 
-/// Selects one complete acceptable OR branch, or returns `null` when the
-/// expression is malformed or no complete branch satisfies caller policy.
-Set<String>? selectedLicenseTerms(
+/// Selects the first acceptable complete OR branch, preferring the left branch.
+///
+/// A malformed expression has outcome [LicenseExpressionOutcome.malformed]. A
+/// valid expression with no selected branch is [LicenseExpressionOutcome.unknown]
+/// when an OR alternative remains unresolved due to an unclassified term, and
+/// [LicenseExpressionOutcome.incompatible] when all alternatives are known to
+/// contain disallowed terms. The parser and evaluator use explicit stacks, so
+/// valid nesting and flat chains do not consume call-stack depth.
+LicenseExpressionResult evaluateLicenseExpression(
   String expression,
   Map<String, String> classifications, {
   required Set<String> acceptableCategories,
   required Set<String> excludedCategories,
 }) {
   final tokens = _tokenize(expression);
-  if (tokens == null) return null;
+  if (tokens == null) {
+    return const LicenseExpressionResult._(
+      LicenseExpressionOutcome.malformed,
+      <String>{},
+    );
+  }
+  final instructions = _Parser(tokens).parse();
+  if (instructions == null) {
+    return const LicenseExpressionResult._(
+      LicenseExpressionOutcome.malformed,
+      <String>{},
+    );
+  }
   return _evaluate(
-    _Parser(tokens).parse(),
+    instructions,
     classifications,
     acceptableCategories,
     excludedCategories,
