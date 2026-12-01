@@ -259,10 +259,10 @@ jobs:
             wait "$emulator_pid" 2>/dev/null || true
             tail -n 80 "$RUNNER_TEMP/kotoha-emulator.log"
           }
-          capture_profile() {
+          capture_android_diagnostics() {
             if ! timeout --kill-after=1s "${ANDROID_LOGCAT_CAPTURE_TIMEOUT_SECONDS}s" \
-                adb logcat -d -s KotohaImportProfile:I; then
-              echo "Android profile logcat capture unavailable or timed out" >&2
+                adb logcat -d -s KotohaImportProfile:I KotohaPrivacyTest:I; then
+              echo "Android diagnostic logcat capture unavailable or timed out" >&2
             fi
           }
           trap cleanup EXIT
@@ -275,10 +275,10 @@ jobs:
           '
           adb shell input keyevent KEYCODE_WAKEUP
           adb shell wm dismiss-keyguard
-          # Attempt bounded native profile capture even when tests fail.
+          # Capture synthetic privacy geometry and model profile logs, never screenshots.
           if [[ -n "$PROFILE_BYTES" ]]; then
             adb logcat -c
-            trap 'capture_profile; cleanup' EXIT
+            trap 'capture_android_diagnostics; cleanup' EXIT
           fi
           cd android
           set +e
