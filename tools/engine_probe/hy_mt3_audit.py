@@ -21,7 +21,8 @@ CHUNK_SIZE = 1024 * 1024
 
 USER_MARKER = "<｜hy_User｜>"
 ASSISTANT_MARKER = "<｜hy_Assistant｜>"
-END_MARKER = "<｜hy_end▁of▁sentence｜>"
+EOS_TOKEN = "<｜hy_place▁holder▁no▁2｜>"
+END_MARKER = EOS_TOKEN
 TRUSTED = "Synthetic system instruction: translate the source into Japanese."
 CONTROL = "Synthetic control source."
 
@@ -50,9 +51,14 @@ def verify_stream(stream, expected_size, expected_sha256):
 def verified_template(metadata):
     if not isinstance(metadata, dict) or metadata.get("sha") != REVISION:
         raise AuditError("Model API revision does not match the pin")
+    for _key in ("id", "modelId"):
+        if _key in metadata and metadata[_key] != REPO:
+            raise AuditError("Model API repository does not match the pin")
     gguf = metadata.get("gguf")
     if not isinstance(gguf, dict) or gguf.get("architecture") != ARCHITECTURE:
         raise AuditError("Model API GGUF architecture does not match the pin")
+    if gguf.get("eos_token") != EOS_TOKEN:
+        raise AuditError("Model API gguf.eos_token does not match the pin")
     template = gguf.get("chat_template")
     if (not isinstance(template, str)
             or hashlib.sha256(template.encode("utf-8")).hexdigest() != TEMPLATE_SHA256):
@@ -132,7 +138,8 @@ def audit():
     return {
         "repo": REPO, "revision": REVISION, "file": FILENAME,
         "stream_verified_bytes": size, "stream_verified_sha256": sha256,
-        "api_gguf_architecture": ARCHITECTURE, "api_gguf_chat_template_sha256": TEMPLATE_SHA256,
+        "api_gguf_architecture": ARCHITECTURE, "api_gguf_eos_token": EOS_TOKEN,
+        "api_gguf_chat_template_sha256": TEMPLATE_SHA256,
         "template_source": "Pinned revision API gguf.chat_template, not extracted from the GGUF stream",
         **result,
     }

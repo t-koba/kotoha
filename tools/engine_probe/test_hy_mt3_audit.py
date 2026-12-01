@@ -22,17 +22,33 @@ class HyMt3AuditTests(unittest.TestCase):
                         audit.verify_stream(stream, len(data), sha256)
                     self.assertLessEqual(stream.tell(), len(data) + 1)
 
-    def test_metadata_requires_exact_revision_architecture_and_template_bytes(self):
+    def test_eos_marker_matches_pinned_first_party_eos(self):
+        self.assertEqual(audit.EOS_TOKEN, "<｜hy_place▁holder▁no▁2｜>")
+        self.assertEqual(audit.END_MARKER, audit.EOS_TOKEN)
+
+    def test_metadata_requires_exact_revision_repository_architecture_eos_and_template_bytes(self):
         template = "synthetic ｜ template\n"
-        gguf = {"architecture": audit.ARCHITECTURE, "chat_template": template}
-        metadata = {"sha": audit.REVISION, "gguf": gguf}
+        gguf = {"architecture": audit.ARCHITECTURE, "chat_template": template,
+                "eos_token": audit.EOS_TOKEN}
+        metadata = {"sha": audit.REVISION, "id": audit.REPO, "modelId": audit.REPO,
+                    "gguf": gguf}
         with patch.object(audit, "TEMPLATE_SHA256", hashlib.sha256(template.encode()).hexdigest()):
             self.assertEqual(audit.verified_template(metadata), template)
+            # Repository fields are validated when present but not required for the pin.
+            self.assertEqual(audit.verified_template({"sha": audit.REVISION, "gguf": gguf}),
+                             template)
             for altered, error in (
                 ({**metadata, "sha": "different"}, "revision"),
+                ({**metadata, "id": "different", "modelId": "different"}, "repository"),
+                ({**metadata, "id": "different"}, "repository"),
+                ({**metadata, "modelId": "different"}, "repository"),
                 ({**metadata, "gguf": {**gguf, "architecture": "different"}}, "architecture"),
+                ({**metadata, "gguf": {**gguf, "eos_token": "different"}}, "eos_token"),
+                ({**metadata, "gguf": {k: v for k, v in gguf.items() if k != "eos_token"}},
+                 "eos_token"),
                 ({**metadata, "gguf": {**gguf, "chat_template": template.strip()}}, "SHA-256"),
-                ({**metadata, "gguf": {"architecture": audit.ARCHITECTURE}}, "SHA-256"),
+                ({**metadata, "gguf": {"architecture": audit.ARCHITECTURE,
+                                        "eos_token": audit.EOS_TOKEN}}, "SHA-256"),
             ):
                 with self.subTest(error=error), self.assertRaisesRegex(audit.AuditError, error):
                     audit.verified_template(altered)
