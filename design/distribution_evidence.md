@@ -97,9 +97,33 @@ support claim follows from it.
   [Xcode backend](https://github.com/flutter/flutter/blob/3.47.9/packages/flutter_tools/bin/xcode_backend.dart)
   signs embedded macOS frameworks only when an expanded identity is present
   and `CODE_SIGNING_REQUIRED != NO`; disabling embed signing does not prove the
-  copied framework is unsigned. No safe configuration for the stock prebuilt
-  framework has been established, so keep the Mac artifact unavailable. This
-  does not establish that a custom unsigned engine build is impossible.
+  copied framework is unsigned. Flutter 3.47.9 exposes the documented
+  `--local-engine`/`--local-engine-host` developer hook (tooling README receipt
+  `f49014e8ab8a37a95e9ccb08e7760ed9900831ed3d01ad8e3ba19df816f6e4df`, SHA-256
+  `14d524109b1b29d3321d6bfc53cbc178aa67194bc0a06fe67400e7522a2a5171`); its
+  pinned artifact manager routes `FlutterMacOS.framework` to the local engine's
+  output directory (receipt `13cd560b8b39d54f3a64fdf36cb69dd97357c62d546d2ff099ba5266a9fcde44`,
+  SHA-256 `82dbfed8548965ebfc3c2d96947b83d244aa74cb2dbb048cab6f173e59dad399`),
+  while the macOS build target copies that artifact (receipt
+  `e36cf350a9f3d607d28d2997787ac29ca990595ba1874913e5e9462ea195dfff`, SHA-256
+  `6df1b8f58d2625028b31ef549bc57b7ca279c7a48959006c1f8abac73a719746`). This
+  is an official customization hook, not a no-codesign switch for the signed
+  stock framework. Flutter 3.47.9's `engine.version` pins revision
+  `89c39edfdfae2949f6806e4a315c0c08522238b7` (receipt
+  `b2ee93ae671c54a50cf6f94eadf53e55b41ca3bb6d7a5aaaf284a839d1acb188`, SHA-256
+  `baa7fb8bf22221a96dd53bda2615b95049b2fbe59bdbe4e0c6b6c6af98c3a8d9`). The
+  reviewed current upstream engine instructions (main, not that pinned revision;
+  receipt `552c5a6112cf8dc03d87993796bf869732ec0ec014115fd5e4ecbf3bb75ac38f`,
+  SHA-256 `dc66adb824759666bcbdf1ca5a30d0819a3202d48c5c23be2770e65b9c5c9afb`)
+  describe a source checkout, `gclient sync`, GN and Ninja builds; its code-signing
+  document (receipt `005447e8f2ddb780e38664e7a0fb89558680cc140e2c258d2303f0e78faf03b9`,
+  SHA-256 `c3da3d6b81ece67a7bfc7ebe8990ba74c9502409000cd115e5f66512f2aa810e`)
+  places release signing in a separate recipe after engine artifacts are built.
+  This makes a custom-engine build a plausible but high-cost route, not proof
+  that the pinned build emits a genuinely unsigned framework: no custom engine
+  was built, and its signature state and end-to-end app output remain unverified.
+  No low-complexity safe path is established; keep the Mac artifact unavailable
+  and do not strip or relabel identified or ambiguous signatures.
   Release-tag validation was skipped; no tag is authorized. Branch artifacts
   remain CI evidence, not consumer releases or acceptance results.
 - **Android target API:** `android/app/build.gradle.kts` uses
