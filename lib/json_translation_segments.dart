@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 /// Validation errors carry a fixed placeholder instead of the rejected caller
 /// value: translated drafts and JSON documents may contain private text.
 const String _rejectedValue = '<rejected>';
@@ -37,6 +39,10 @@ class JsonStringSegment {
   final int end;
 
   String get path => _providedPath ?? _path!.label;
+
+  /// Opaque identity of the shared prefix retained by parsed sibling paths.
+  @visibleForTesting
+  Object? get sharedPathPrefixIdentity => _path?.parent;
 }
 
 /// Source-ordered string values of a JSON document and a raw-range rewriter.

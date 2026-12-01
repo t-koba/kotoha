@@ -41,6 +41,11 @@ void main() {
     final parts = parseJsonStringSegments('{"$key":[$values]}');
 
     expect(parts.values, hasLength(200));
+    final sharedPrefix = parts.values.first.sharedPathPrefixIdentity;
+    expect(sharedPrefix, isNotNull);
+    for (final segment in parts.values.skip(1)) {
+      expect(identical(segment.sharedPathPrefixIdentity, sharedPrefix), isTrue);
+    }
     expect(parts.values.first.path, '\$.$key[0]');
     expect(parts.values.last.path, '\$.$key[199]');
   });
