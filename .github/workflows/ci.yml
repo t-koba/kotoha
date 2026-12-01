@@ -577,7 +577,9 @@ jobs:
         timeout-minutes: 1
         run: |
           set -euo pipefail
+          echo "VoiceOver activation request: starting."
           osascript -e 'tell application "VoiceOver" to activate'
+          echo "VoiceOver activation request: returned."
           cat > "$RUNNER_TEMP/check-voiceover.swift" <<'SWIFT'
           import AppKit
           import Darwin
@@ -593,7 +595,9 @@ jobs:
           }
           print("VoiceOver is active for the native export panel test.")
           SWIFT
+          echo "VoiceOver state verification: starting."
           swift "$RUNNER_TEMP/check-voiceover.swift"
+          echo "VoiceOver state verification: passed."
       - name: Probe macOS native export panel through XCUI
         timeout-minutes: 5
         env:
