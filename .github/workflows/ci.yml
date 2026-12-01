@@ -414,7 +414,8 @@ jobs:
           import subprocess
 
           # Only the fixed debug messages in TextImportPlugin.swift may leave
-          # the simulator log; never print raw records or command errors.
+          # the simulator log; report fixed failure categories, never raw records
+          # or command error text.
           signals = [f"[KotohaTextImport] {signal}" for signal in """
               nativeRequest=rejected_invalidLimit
               nativeRequest=rejected_detached
@@ -437,8 +438,14 @@ jobs:
                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                   encoding="utf-8", errors="replace", check=True, timeout=15,
               )
-          except (OSError, subprocess.SubprocessError):
-              print("Native iOS text import diagnostics unavailable.")
+          except subprocess.TimeoutExpired:
+              print("Native iOS text import diagnostics unavailable: capture timed out.")
+          except subprocess.CalledProcessError as error:
+              print(f"Native iOS text import diagnostics unavailable: log command exited {error.returncode}.")
+          except OSError:
+              print("Native iOS text import diagnostics unavailable: log command could not start.")
+          except subprocess.SubprocessError:
+              print("Native iOS text import diagnostics unavailable: subprocess failed.")
           else:
               emitted = 0
               for line in result.stdout.splitlines():
