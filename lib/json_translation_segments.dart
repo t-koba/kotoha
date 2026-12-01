@@ -12,26 +12,39 @@ const String _rejectedValue = '<rejected>';
 class JsonStringSegment {
   const JsonStringSegment({
     required this.id,
-    required this.path,
+    required String path,
     required this.value,
     required this.start,
     required this.end,
-  });
+  }) : _path = null,
+       // Retain the public parameter name while storing a separate lazy label.
+       // ignore: prefer_initializing_formals
+       _providedPath = path;
+
+  JsonStringSegment._parsed(
+    this._path, {
+    required this.id,
+    required this.value,
+    required this.start,
+    required this.end,
+  }) : _providedPath = null;
 
   final int id;
-  final String path;
+  final _Path? _path;
+  final String? _providedPath;
   final String value;
   final int start;
   final int end;
+
+  String get path => _providedPath ?? _path!.label;
 }
 
 /// Source-ordered string values of a JSON document and a raw-range rewriter.
 ///
-/// [values] is a frozen snapshot: every supplied segment is copied into a
-/// plain [JsonStringSegment] once at construction.
+/// [values] is a frozen snapshot of the scanner's segments.
 class JsonStringSegments {
-  JsonStringSegments(this.source, List<JsonStringSegment> values)
-    : values = _validated(source, values);
+  JsonStringSegments(String source, List<JsonStringSegment> values)
+    : this._trusted(source, _validated(source, values));
 
   /// Enforces the scanner's identity and raw-range contract on every accepted
   /// segment set, including sets supplied directly to the public constructor.
@@ -39,19 +52,6 @@ class JsonStringSegments {
     String source,
     List<JsonStringSegment> supplied,
   ) {
-    // Snapshot each public getter once before validating, so a mutable subclass
-    // cannot change the raw range between validation and retention.
-    final values = supplied
-        .map(
-          (segment) => JsonStringSegment(
-            id: segment.id,
-            path: segment.path,
-            value: segment.value,
-            start: segment.start,
-            end: segment.end,
-          ),
-        )
-        .toList(growable: false);
     // Only the parser may assign value ranges. Recomputing them here rejects a
     // forged range that happens to point at a key or another string.
     late final List<JsonStringSegment> expected;
@@ -61,21 +61,21 @@ class JsonStringSegments {
     } on FormatException {
       throw ArgumentError.value(_rejectedValue, 'source', 'must be valid JSON');
     }
-    if (values.length != expected.length) {
+    if (supplied.length != expected.length) {
       throw ArgumentError.value(
         _rejectedValue,
         'segments',
         'segment set does not match source',
       );
     }
-    for (var index = 0; index < values.length; index++) {
-      final supplied = values[index];
+    for (var index = 0; index < expected.length; index++) {
+      final segment = supplied[index];
       final actual = expected[index];
-      if (supplied.id != actual.id ||
-          supplied.path != actual.path ||
-          supplied.value != actual.value ||
-          supplied.start != actual.start ||
-          supplied.end != actual.end) {
+      if (segment.id != actual.id ||
+          segment.path != actual.path ||
+          segment.value != actual.value ||
+          segment.start != actual.start ||
+          segment.end != actual.end) {
         throw ArgumentError.value(
           _rejectedValue,
           'segments',
@@ -83,26 +83,43 @@ class JsonStringSegments {
         );
       }
     }
-    return List<JsonStringSegment>.unmodifiable(values);
+    // Retain the scanner's immutable values, not the caller's mutable objects
+    // or their rendered labels.
+    return expected;
   }
 
   JsonStringSegments._trusted(this.source, List<JsonStringSegment> values)
-    : values = List<JsonStringSegment>.unmodifiable(
-        values.map(
-          (segment) => JsonStringSegment(
-            id: segment.id,
-            path: segment.path,
-            value: segment.value,
-            start: segment.start,
-            end: segment.end,
-          ),
-        ),
-      );
+    : values = List<JsonStringSegment>.unmodifiable(values);
 
   final String source;
 
-  /// Frozen, source-ordered copy of the segments supplied at construction.
+  /// Frozen, source-ordered string values and their raw ranges.
   final List<JsonStringSegment> values;
+
+  /// Whether both documents have the same ordered paths and decoded values,
+  /// regardless of raw ranges or spelling. Does not render path labels.
+  bool hasSameIdentities(JsonStringSegments other) {
+    if (values.length != other.values.length) return false;
+    final compared = <(_Path, _Path)>{};
+    for (var index = 0; index < values.length; index++) {
+      final left = values[index];
+      final right = other.values[index];
+      if (left.value != right.value) return false;
+
+      // Both lists contain only scanner-owned segments. Stop at a prefix
+      // already compared for a sibling instead of walking it again.
+      _Path? a = left._path!;
+      _Path? b = right._path!;
+      while (!identical(a, b)) {
+        if (a == null || b == null) return false;
+        if (!compared.add((a, b))) break;
+        if (a.component != b.component) return false;
+        a = a.parent;
+        b = b.parent;
+      }
+    }
+    return true;
+  }
 
   /// Replaces the raw inner content of each segment named by [translations].
   ///
@@ -187,6 +204,27 @@ final RegExp _simpleKey = RegExp(r'^[A-Za-z_$][A-Za-z0-9_$]*$');
 String _pathComponent(String key) =>
     _simpleKey.hasMatch(key) ? '.$key' : '[${jsonEncode(key)}]';
 
+/// One component in a shared JSON path ancestry. Parsed segments retain these
+/// nodes instead of a flattened label; sibling values therefore share the
+/// unchanged prefix, and a full label is rendered only when requested.
+class _Path {
+  const _Path(this.parent, this.component);
+
+  static const root = _Path(null, r'$');
+
+  final _Path? parent;
+  final String component;
+
+  // Render iteratively for deep documents, without retaining the label.
+  String get label {
+    final components = <String>[];
+    for (_Path? node = this; node != null; node = node.parent) {
+      components.add(node.component);
+    }
+    return components.reversed.join();
+  }
+}
+
 enum _FrameKind { object, array }
 
 class _Frame {
@@ -200,8 +238,8 @@ class _Frame {
 /// Iterative traversal over already-validated JSON, tracking raw offsets.
 ///
 /// Containers live on an explicit stack so deeply nested but bounded documents
-/// cannot exhaust the Dart call stack. Each path is assembled only when a
-/// string value is emitted.
+/// cannot exhaust the Dart call stack. A string value keeps only its path leaf;
+/// siblings reference the same ancestry.
 class _JsonScanner {
   _JsonScanner(this.source, {this.maxValues});
 
@@ -215,7 +253,7 @@ class _JsonScanner {
   final int? maxValues;
   final List<JsonStringSegment> _segments = <JsonStringSegment>[];
   final List<_Frame> _stack = <_Frame>[];
-  final List<String> _path = <String>[];
+  _Path _path = _Path.root;
   int _at = 0;
 
   List<JsonStringSegment> scan() {
@@ -238,9 +276,8 @@ class _JsonScanner {
           if (_take(0x7D)) {
             expectingValue = false;
           } else {
-            final frame = _Frame.object();
-            _stack.add(frame);
-            _readObjectKey(frame);
+            _stack.add(_Frame.object());
+            _readObjectKey();
           }
         } else if (unit == 0x5B) {
           _at++;
@@ -249,7 +286,7 @@ class _JsonScanner {
             expectingValue = false;
           } else {
             _stack.add(_Frame.array());
-            _path.add('[0]');
+            _path = _Path(_path, '[0]');
           }
         } else if (_literal('true') || _literal('false') || _literal('null')) {
           expectingValue = false;
@@ -264,12 +301,12 @@ class _JsonScanner {
       final frame = _stack.last;
       _space();
       if (_take(0x2C)) {
-        _path.removeLast();
+        _path = _path.parent!;
         if (frame.kind == _FrameKind.object) {
-          _readObjectKey(frame);
+          _readObjectKey();
         } else {
           frame.index++;
-          _path.add('[${frame.index}]');
+          _path = _Path(_path, '[${frame.index}]');
         }
         expectingValue = true;
         continue;
@@ -277,7 +314,7 @@ class _JsonScanner {
       final closing = frame.kind == _FrameKind.object ? 0x7D : 0x5D;
       if (_take(closing)) {
         _stack.removeLast();
-        _path.removeLast();
+        _path = _path.parent!;
         continue;
       }
       throw _bad(
@@ -357,21 +394,21 @@ class _JsonScanner {
   String _decoded(int start, int end) =>
       jsonDecode(source.substring(start - 1, end + 1)) as String;
 
-  void _readObjectKey(_Frame frame) {
+  void _readObjectKey() {
     _space();
     final (keyStart, keyEnd) = _quoted();
     final key = _decoded(keyStart, keyEnd);
     _space();
     if (!_take(0x3A)) throw _bad('expected colon');
-    _path.add(_pathComponent(key));
+    _path = _Path(_path, _pathComponent(key));
   }
 
   void _emitString() {
     final (start, end) = _quoted();
     _segments.add(
-      JsonStringSegment(
+      JsonStringSegment._parsed(
+        _path,
         id: _segments.length,
-        path: '\$${_path.join()}',
         value: _decoded(start, end),
         start: start,
         end: end,

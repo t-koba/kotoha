@@ -230,24 +230,34 @@ void main() {
   });
 
   testWidgets(
-    'whitespace-only source change keeps pending edits and applies them',
+    'formatting edits while collapsed keep drafts and use the new raw ranges',
     (tester) async {
       const field = ValueKey<String>('structured-json-field-0');
-      final controller = TextEditingController(text: '{"a":"one"}');
+      final controller = TextEditingController(
+        text: '{"parent":{"a":"one","keep":"a/b"}}',
+      );
       addTearDown(controller.dispose);
       await tester.pumpWidget(panelFor(controller, sourceRevision: 3));
       await expand(tester);
 
       await tester.enterText(find.byKey(field), 'un');
-      expect(
-        tester.widget<TextField>(find.byKey(field)).controller!.text,
-        'un',
-      );
-
-      controller.text = '{\n  "a": "one"\n}';
-      await tester.pumpWidget(panelFor(controller, sourceRevision: 3));
+      await tester.tap(find.text(title));
       await tester.pumpAndSettle();
+      expect(find.byKey(field), findsNothing);
 
+      const reformatted =
+          '{\r\n  "p\\u0061rent": { "a": "\\u006Fne", "keep": "a\\/b" }\r\n}\r\n';
+      controller.text = reformatted;
+      await tester.pumpAndSettle();
+      // A collapsed tile retains a body builder, not an eager tree of labels.
+      expect(
+        tester.widget<ExpansionTile>(find.byKey(panelKey)).children.single,
+        isA<Builder>(),
+      );
+      expect(find.text(r'$.parent.a', skipOffstage: false), findsNothing);
+      await expand(tester);
+
+      expect(find.text(r'$.parent.a'), findsOneWidget);
       expect(
         tester.widget<TextField>(find.byKey(field)).controller!.text,
         'un',
@@ -255,8 +265,7 @@ void main() {
       await tester.tap(find.byKey(applyKey));
       await tester.pumpAndSettle();
 
-      expect(controller.text, '{\n  "a": "un"\n}');
-      expect(jsonDecode(controller.text), <String, dynamic>{'a': 'un'});
+      expect(controller.text, reformatted.replaceFirst(r'\u006Fne', 'un'));
       expect(find.text(appliedMessage), findsOneWidget);
     },
   );
@@ -287,9 +296,11 @@ void main() {
     },
   );
 
-  testWidgets('reordered entries do not reuse pending edits', (tester) async {
-    const source = '{"a":"one","b":"two"}';
-    const reordered = '{"b":"two","a":"one"}';
+  testWidgets('reordered paths with the same values clear pending edits', (
+    tester,
+  ) async {
+    const source = '{"a":{"leaf":"same"},"b":{"leaf":"same"}}';
+    const reordered = '{"b":{"leaf":"same"},"a":{"leaf":"same"}}';
     final controller = TextEditingController(text: source);
     addTearDown(controller.dispose);
     await tester.pumpWidget(panelFor(controller));

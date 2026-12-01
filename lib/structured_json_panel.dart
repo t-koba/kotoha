@@ -69,7 +69,6 @@ class _StructuredJsonPanelState extends State<StructuredJsonPanel> {
   JsonStringSegments? _segments;
   _PanelState _panelState = _PanelState.invalid;
   final List<TextEditingController> _fields = <TextEditingController>[];
-  List<({String path, String value})>? _identities;
   bool _applied = false;
   bool _writing = false;
 
@@ -113,7 +112,7 @@ class _StructuredJsonPanelState extends State<StructuredJsonPanel> {
       field.dispose();
     }
     _fields.clear();
-    _identities = null;
+    _segments = null;
   }
 
   void _onSourceChanged() {
@@ -128,7 +127,6 @@ class _StructuredJsonPanelState extends State<StructuredJsonPanel> {
   void _recompute({bool clearStatus = true}) {
     final source = widget.controller.text;
     _source = source;
-    _segments = null;
     if (clearStatus) _applied = false;
 
     if (source.length > sourceLimit) {
@@ -150,32 +148,14 @@ class _StructuredJsonPanelState extends State<StructuredJsonPanel> {
       return;
     }
 
-    final identities = [
-      for (final segment in parsed.values)
-        (path: segment.path, value: segment.value),
-    ];
-    final previous = _identities;
-    final reuse = previous != null && _sameIdentities(previous, identities);
-    if (!reuse) {
+    if (_segments?.hasSameIdentities(parsed) != true) {
       _clearFields();
-      for (var index = 0; index < identities.length; index++) {
+      for (var index = 0; index < parsed.values.length; index++) {
         _fields.add(TextEditingController());
       }
     }
-    _identities = identities;
     _segments = parsed;
     _panelState = _PanelState.valid;
-  }
-
-  bool _sameIdentities(
-    List<({String path, String value})> previous,
-    List<({String path, String value})> current,
-  ) {
-    if (previous.length != current.length) return false;
-    for (var index = 0; index < previous.length; index++) {
-      if (previous[index] != current[index]) return false;
-    }
-    return true;
   }
 
   void _apply() {
@@ -222,10 +202,8 @@ class _StructuredJsonPanelState extends State<StructuredJsonPanel> {
   @override
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context)!;
-    final style = Theme.of(context).textTheme.bodySmall;
     // The collapsed header stays in normal keyboard traversal so it can be
-    // reached and activated without a pointer. ExpansionTile only builds its
-    // body while open, so no additional focus exclusion is needed.
+    // reached and activated without a pointer.
     return ExpansionTile(
       key: const ValueKey('structured-json-panel'),
       initiallyExpanded: false,
@@ -239,26 +217,31 @@ class _StructuredJsonPanelState extends State<StructuredJsonPanel> {
         strings.structuredJsonTitle,
         style: Theme.of(context).textTheme.labelSmall,
       ),
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: switch (_panelState) {
-              _PanelState.tooLarge => [
-                Text(strings.structuredJsonTooLarge, style: style),
-              ],
-              _PanelState.tooMany => [
-                Text(strings.structuredJsonTooMany, style: style),
-              ],
-              _PanelState.invalid => [
-                Text(strings.structuredJsonInvalid, style: style),
-              ],
-              _PanelState.valid => _validChildren(strings),
-            },
-          ),
-        ),
-      ],
+      // Defer rendering path labels until the tile mounts its body.
+      children: [Builder(builder: _buildBody)],
+    );
+  }
+
+  Widget _buildBody(BuildContext context) {
+    final strings = AppLocalizations.of(context)!;
+    final style = Theme.of(context).textTheme.bodySmall;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: switch (_panelState) {
+          _PanelState.tooLarge => [
+            Text(strings.structuredJsonTooLarge, style: style),
+          ],
+          _PanelState.tooMany => [
+            Text(strings.structuredJsonTooMany, style: style),
+          ],
+          _PanelState.invalid => [
+            Text(strings.structuredJsonInvalid, style: style),
+          ],
+          _PanelState.valid => _validChildren(strings),
+        },
+      ),
     );
   }
 

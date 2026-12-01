@@ -32,6 +32,19 @@ void main() {
     }
   });
 
+  test('sibling paths remain exact under a long common prefix', () {
+    final key = 'prefix${'x' * 16384}';
+    final values = List<String>.generate(
+      200,
+      (index) => '"value$index"',
+    ).join(',');
+    final parts = parseJsonStringSegments('{"$key":[$values]}');
+
+    expect(parts.values, hasLength(200));
+    expect(parts.values.first.path, '\$.$key[0]');
+    expect(parts.values.last.path, '\$.$key[199]');
+  });
+
   test('keys, numbers, booleans and null are not segments', () {
     final source = '{ "count": 12, "ok": true, "none": null, "text": "yes" }';
     final parts = parseJsonStringSegments(source);
