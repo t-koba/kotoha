@@ -12,6 +12,7 @@ enum ResourceDecision { admit, hold, retreat, release, reloadNeeded }
 /// are caller-supplied; no universal threshold is hidden in this module.
 enum ResourceFailure {
   invalidConfiguration,
+  invalidObservation,
   queueFull,
   budgetExceeded,
   invalidTransition,
@@ -48,7 +49,8 @@ enum AdvisoryPriority { unknown, background, normal, interactive }
 
 /// Immutable advisory snapshot supplied by the caller. Nullable byte counts
 /// and [unknown] classifications mean "not observed"; nothing is fabricated
-/// for a missing signal. All fields are advisory only.
+/// for a missing signal. Observed byte counts must be nonnegative. All fields
+/// are advisory only.
 class ResourceObservation {
   const ResourceObservation({
     this.hostMemoryBytes,
@@ -185,8 +187,11 @@ class ResourceController {
 
   /// Report advisory inputs without acting on them. Known pressure returns
   /// [ResourceDecision.retreat]; unknown signals never contribute to a
-  /// retreat or a release. This never changes state, the reference or a job.
+  /// retreat or a release. Negative memory counts throw
+  /// [ResourceFailure.invalidObservation]. This never changes state, the
+  /// reference or a job.
   ResourceDecision observe(ResourceObservation observation) {
+    _validateObservation(observation, 'observe');
     final hostOverBudget =
         observation.hostMemoryBytes != null &&
         observation.hostMemoryBytes! > config.hostMemoryBudgetBytes;
@@ -200,6 +205,19 @@ class ResourceController {
       return ResourceDecision.retreat;
     }
     return ResourceDecision.admit;
+  }
+
+  void _validateObservation(ResourceObservation observation, String attempted) {
+    if ((observation.hostMemoryBytes != null &&
+            observation.hostMemoryBytes! < 0) ||
+        (observation.acceleratorMemoryBytes != null &&
+            observation.acceleratorMemoryBytes! < 0)) {
+      throw ResourceException(
+        ResourceFailure.invalidObservation,
+        attempted,
+        _state,
+      );
+    }
   }
 
   /// Whether the caller supplied a known pressure signal. Unknown signals are
@@ -258,6 +276,7 @@ class ResourceController {
     if (queuedJobs >= config.maxQueuedJobs) {
       throw ResourceException(ResourceFailure.queueFull, 'requestJob', _state);
     }
+    _validateObservation(observation, 'requestJob');
     final hostOverBudget =
         observation.hostMemoryBytes != null &&
         observation.hostMemoryBytes! > config.hostMemoryBudgetBytes;

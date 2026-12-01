@@ -8,7 +8,9 @@ depth and a reload-needed flag. Budgets, maximum queue depth, idle duration and
 a caller-selected quality-policy label come from `ResourceConfig`; no threshold
 is hidden in the controller. Advisory thermal, power, load and priority values
 come from the caller as `ResourceObservation`, and unknown values are never
-inferred. Known pressure makes `observe` advise `retreat` and makes `requestJob`
+inferred. Null is the only absence marker for memory readings; negative byte
+counts are rejected rather than treated as under budget. Known pressure makes
+`observe` advise `retreat` and makes `requestJob`
 return `retreat` without admitting. A release is requested by an explicit
 background transition or a caller-supplied idle interval at or beyond the
 configured duration, but is deferred while a model-requiring job is admitted:

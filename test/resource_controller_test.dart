@@ -202,6 +202,45 @@ void main() {
     expect(controller.queuedJobs, 1);
   });
 
+  test('negative memory observations are rejected without admission', () {
+    final controller = ResourceController(config());
+    for (final observation in <ResourceObservation>[
+      const ResourceObservation(hostMemoryBytes: -1),
+      const ResourceObservation(acceleratorMemoryBytes: -1),
+    ]) {
+      expect(
+        () => controller.observe(observation),
+        throwsA(
+          isA<ResourceException>()
+              .having(
+                (e) => e.failure,
+                'failure',
+                ResourceFailure.invalidObservation,
+              )
+              .having((e) => e.attempted, 'attempted', 'observe'),
+        ),
+      );
+      expect(
+        () => controller.requestJob(
+          requiresModel: true,
+          observation: observation,
+        ),
+        throwsA(
+          isA<ResourceException>()
+              .having(
+                (e) => e.failure,
+                'failure',
+                ResourceFailure.invalidObservation,
+              )
+              .having((e) => e.attempted, 'attempted', 'requestJob'),
+        ),
+      );
+      expect(controller.queuedJobs, 0);
+      expect(controller.holdsModelReference, isFalse);
+      expect(controller.reloadNeeded, isFalse);
+    }
+  });
+
   test('background releases the reference and marks reload needed', () {
     final controller = holdingController();
     expect(controller.completeJob(), ResourceDecision.admit);
