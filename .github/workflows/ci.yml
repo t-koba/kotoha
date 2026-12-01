@@ -430,39 +430,67 @@ jobs:
               nativeDismissal=pickerCancelled
           """.split()]
           messages = " OR ".join(f"eventMessage == {json.dumps(signal)}" for signal in signals)
-          try:
-              result = subprocess.run(
-                  ["xcrun", "simctl", "spawn", "booted", "log", "show",
-                   "--last", "35m", "--style", "ndjson", "--info", "--debug",
-                   "--predicate", f'process == "Runner" AND ({messages})'],
-                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                  encoding="utf-8", errors="replace", check=True, timeout=15,
-              )
-          except subprocess.TimeoutExpired:
-              print("Native iOS text import diagnostics unavailable: capture timed out.")
-          except subprocess.CalledProcessError as error:
-              print(f"Native iOS text import diagnostics unavailable: log command exited {error.returncode}.")
-          except OSError:
-              print("Native iOS text import diagnostics unavailable: log command could not start.")
-          except subprocess.SubprocessError:
-              print("Native iOS text import diagnostics unavailable: subprocess failed.")
+
+          def simulator_booted():
+              try:
+                  result = subprocess.run(
+                      ["xcrun", "simctl", "list", "devices", "booted", "--json"],
+                      stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                      encoding="utf-8", errors="replace", check=True, timeout=5,
+                  )
+                  inventory = json.loads(result.stdout)
+                  if not isinstance(inventory, dict):
+                      return None
+                  devices = inventory.get("devices")
+                  if not isinstance(devices, dict):
+                      return None
+                  return any(
+                      isinstance(device, dict) and device.get("state") == "Booted"
+                      for group in devices.values() if isinstance(group, list)
+                      for device in group
+                  )
+              except (OSError, ValueError, subprocess.SubprocessError):
+                  return None
+
+          booted = simulator_booted()
+          if booted is False:
+              print("Native iOS text import diagnostics unavailable: no booted simulator at capture time.")
           else:
-              emitted = 0
-              for line in result.stdout.splitlines():
-                  try:
-                      record = json.loads(line)
-                  except ValueError:
-                      continue
-                  message = record.get("eventMessage") if isinstance(record, dict) else None
-                  if message not in signals:
-                      continue
-                  if emitted == 50:
-                      print("Native iOS text import diagnostics capped at 50 signals.")
-                      break
-                  print(message)
-                  emitted += 1
-              if not emitted:
-                  print("No native iOS text import lifecycle signals found.")
+              try:
+                  result = subprocess.run(
+                      ["xcrun", "simctl", "spawn", "booted", "log", "show",
+                       "--last", "35m", "--style", "ndjson", "--info", "--debug",
+                       "--predicate", f'process == "Runner" AND ({messages})'],
+                      stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                      encoding="utf-8", errors="replace", check=True, timeout=15,
+                  )
+              except subprocess.TimeoutExpired:
+                  print("Native iOS text import diagnostics unavailable: capture timed out.")
+              except subprocess.CalledProcessError as error:
+                  state = "yes" if booted else "unknown"
+                  print("Native iOS text import diagnostics unavailable: "
+                        f"log command exited {error.returncode}; simulatorBooted={state}.")
+              except OSError:
+                  print("Native iOS text import diagnostics unavailable: log command could not start.")
+              except subprocess.SubprocessError:
+                  print("Native iOS text import diagnostics unavailable: subprocess failed.")
+              else:
+                  emitted = 0
+                  for line in result.stdout.splitlines():
+                      try:
+                          record = json.loads(line)
+                      except ValueError:
+                          continue
+                      message = record.get("eventMessage") if isinstance(record, dict) else None
+                      if message not in signals:
+                          continue
+                      if emitted == 50:
+                          print("Native iOS text import diagnostics capped at 50 signals.")
+                          break
+                      print(message)
+                      emitted += 1
+                  if not emitted:
+                      print("No native iOS text import lifecycle signals found.")
           PY
 
   macos-export-permissions:
