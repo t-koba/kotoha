@@ -38,6 +38,22 @@ class AndroidGradle429Tests(unittest.TestCase):
         )
         self.assertTrue(is_dependency_resolution_429(log))
 
+    def test_gradle_welcome_error_highlight_is_informational(self):
+        banner = """Welcome to Gradle 9.3.1!
+Here are the highlights of this release:
+ - Test reporting improvements
+ - Error and warning improvements
+ - Build authoring improvements
+"""
+        self.assertTrue(is_dependency_resolution_429(banner + PURE_429))
+
+    def test_independent_error_marker_still_blocks_retry(self):
+        mixed = PURE_429.replace(
+            "BUILD FAILED in 37s", "ERROR: unrelated diagnostic\n"
+            "BUILD FAILED in 37s",
+        )
+        self.assertFalse(is_dependency_resolution_429(mixed))
+
     def test_varying_gradle_suggestion_is_accepted(self):
         footer = """* Try:
 > Run with --full-stacktrace option to get the complete stack trace.

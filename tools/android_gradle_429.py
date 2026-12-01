@@ -15,6 +15,8 @@ _EXECUTION_FAILURE = re.compile(r"^Execution failed for task '([^']+)'\.$")
 _GRADLE_RUN_SUGGESTION = re.compile(r"^> Run with \S.*$")
 _GRADLE_HELP_SUGGESTION = re.compile(r"^> Get more help at https?://\S+\.?$")
 _FAILURE_INDICATOR = re.compile(r"\b(?:failed|failure|error|exception|assertionerror|assertion)\b", re.IGNORECASE)
+# Gradle's welcome banner labels an informational release-note bullet as an error improvement.
+_NON_FAILURE_INDICATORS = {"- Error and warning improvements"}
 _RATE_LIMIT_CAUSE = re.compile(
     r"^> Could not GET '.+'\. Received status code 429 from server: Too Many Requests$"
 )
@@ -98,11 +100,15 @@ def is_dependency_resolution_429(log: str) -> bool:
     # A test-result failure can coexist with a dependency 429 in the same log.
     # Never let the later retry turn that independent failure into a pass.
     for line in lines:
-        if _FAILURE_INDICATOR.search(line) and not (
-            _TASK_FAILURE.fullmatch(line)
-            or _EXECUTION_FAILURE.fullmatch(line)
-            or line == "FAILURE: Build failed with an exception."
-            or re.fullmatch(r"BUILD FAILED in .+", line)
+        if (
+            _FAILURE_INDICATOR.search(line)
+            and line not in _NON_FAILURE_INDICATORS
+            and not (
+                _TASK_FAILURE.fullmatch(line)
+                or _EXECUTION_FAILURE.fullmatch(line)
+                or line == "FAILURE: Build failed with an exception."
+                or re.fullmatch(r"BUILD FAILED in .+", line)
+            )
         ):
             return False
     return True
