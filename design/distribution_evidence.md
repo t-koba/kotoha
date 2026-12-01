@@ -33,8 +33,11 @@ builds are validation artifacts only.
 5. user-facing operating instructions that describe only capabilities present
    in that artifact.
 
-A design validator, a debug build, an isolated candidate probe, a manually
-requested CI run or an evidence-only audit does not satisfy any of these gates.
+A design validator, debug build, candidate probe, or successful workflow status
+without inspected retained artifacts does not satisfy package evidence gates. A
+requested CI run may produce artifacts and provenance for inspection, but alone
+does not establish installability, platform support, product acceptance or the
+other F38 gates.
 
 ## Current boundary
 
@@ -44,23 +47,27 @@ evidence-only in `design/translation_route_audit.md`. Persistence is disabled,
 and the v2 text workspace format is an in-memory export/restore path rather than
 encrypted saved storage. `README.md` records the validated native CI profiles
 and the unobserved physical-device, OEM-launcher, accessibility and
-task-switcher behaviour. Development-branch CI builds validation apps. A
-source-configured tag path is intended to build unsigned evidence artifacts
-only after full validation, but no exact release-tag run has produced retained
-artifacts yet.
+task-switcher behaviour. Development-branch CI builds validation apps. A requested `workflow_dispatch`
+on a branch now follows the standard validation jobs with the same unsigned
+artifact build and provenance path as a `v*` tag push after tag validation. Both
+paths retain CI evidence artifacts, never publish a consumer release; source
+changes alone do not prove a hosted run or package. The operator has stated that
+no release tag will be published to produce evidence.
 The repository has no Linux application runner; the Linux portal probe is an
 isolated contract test, not a Linux Kotoha app build, so no Linux artifact or
 support claim follows from it.
 
 ## Open gates
 
-- **Unsigned artifacts:** the tag-gated artifact path is in source, but no
-  exact tag run has built or retained a package. Verify the hosted Android,
-  iOS, macOS and Windows outputs are unsigned, then retain each exact package
-  hash, tag, source revision, CI run, retention period and platform disclosure.
-  macOS's `CODE_SIGNING_ALLOWED = NO` setting and nested-signature check have
-  not yet been exercised on the hosted builder. This build-provenance record
-  does not close installability or product acceptance.
+- **Unsigned artifacts:** source now permits a requested branch CI run to build
+  and retain unsigned evidence artifacts after the standard validation jobs; the
+  `v*` tag path still requires version and `main`-ancestry validation. No run of
+  the untagged artifact route has yet retained packages. Request it at a reviewed
+  and published commit, then inspect the Android, iOS, macOS and Windows outputs
+  for unsigned state, exact hash, source ref/revision, CI run, retention and
+  disclosure. macOS's `CODE_SIGNING_ALLOWED = NO` and nested-signature check
+  also need hosted artifact inspection. A branch artifact is CI evidence, not a
+  consumer release or acceptance result; no tag is authorized.
 - **Android target API:** `android/app/build.gradle.kts` uses
   `flutter.targetSdkVersion` without a local override. First-party sources in
   insights `d330e8945fa9e7871cf54a615389023a` bind the Google Play API 36 floor
