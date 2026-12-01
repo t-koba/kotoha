@@ -123,9 +123,9 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
     presentCancelAndAssertDraftPreserved("unsaved source", transaction: 2)
   }
 
-  // Bounded, categorized XCUI observations of native-side state: what XCTest can
-  // see on the app side, not the importer adapter's internals. No picker
-  // contents, accessibility trees, draft text or user data are recorded.
+  // Bounded XCUI observations of app-side state only. TextImportPlugin emits
+  // separate fixed native lifecycle markers in debug builds. Neither path logs
+  // picker contents, accessibility trees, draft text or user data.
   private func importDiagnostics(
     transaction: Int,
     attempt: Int? = nil,
@@ -136,8 +136,8 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
     signals: String = "pending"
   ) -> String {
     let attemptText = attempt.map { ", attempt=\($0)" } ?? ""
-    return "transaction=\(transaction)\(attemptText), nativeRequest[\(request)], "
-      + "nativePresentation[\(presentation)], nativeDismissal[\(dismissal)], "
+    return "transaction=\(transaction)\(attemptText), xcuiRequest[\(request)], "
+      + "xcuiPresentation[\(presentation)], xcuiPostCancel[\(dismissal)], "
       + "xcuiCancel[\(cancelLookup)], xcuiSignals[\(signals)]"
   }
 

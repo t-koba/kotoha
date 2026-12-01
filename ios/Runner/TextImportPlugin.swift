@@ -73,6 +73,20 @@ struct TextDocumentReader {
 }
 
 final class TextImportPlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate, UIAdaptivePresentationControllerDelegate {
+  private enum DiagnosticSignal: String {
+    case requestRejectedInvalidLimit = "nativeRequest=rejected_invalidLimit"
+    case requestRejectedDetached = "nativeRequest=rejected_detached"
+    case requestRejectedBusy = "nativeRequest=rejected_busy"
+    case requestRejectedNoActiveScene = "nativeRequest=rejected_noActiveScene"
+    case requestAccepted = "nativeRequest=accepted"
+    case presentationAttempted = "nativePresentation=attempted"
+    case presentationFailed = "nativePresentation=failed"
+    case presentationShown = "nativePresentation=shown"
+    case presentationAbandoned = "nativePresentation=abandoned"
+    case adaptiveDismissal = "nativeDismissal=adaptive"
+    case pickerCancellation = "nativeDismissal=pickerCancelled"
+  }
+
   private final class Request {
     let maxBytes: Int
     var result: FlutterResult?
@@ -97,6 +111,14 @@ final class TextImportPlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate,
   }
   var pickerIsPresented: (UIDocumentPickerViewController) -> Bool = { $0.presentingViewController != nil }
   var dismissPicker: (UIDocumentPickerViewController) -> Void = { $0.dismiss(animated: false) }
+
+  // Fixed, debug-only lifecycle categories let hosted XCUI failures distinguish
+  // channel rejection, UIKit presentation, and dismissal without document data.
+  private func logDiagnostic(_ signal: DiagnosticSignal) {
+    #if DEBUG
+    NSLog("[KotohaTextImport] %@", signal.rawValue)
+    #endif
+  }
 
   static func register(with registrar: FlutterPluginRegistrar) {
     let plugin = TextImportPlugin()
@@ -137,32 +159,43 @@ final class TextImportPlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate,
       CFGetTypeID(number) != CFBooleanGetTypeID(),
       !["f", "d"].contains(String(cString: number.objCType)),
       let maxBytes = number as? Int, (1...TextDocumentReader.maxReadBytes).contains(maxBytes) else {
+      logDiagnostic(.requestRejectedInvalidLimit)
       result(Self.failure("invalid_limit")); return
     }
-    guard attached else { result(Self.failure("detached")); return }
+    guard attached else {
+      logDiagnostic(.requestRejectedDetached)
+      result(Self.failure("detached")); return
+    }
     guard pending == nil else {
+      logDiagnostic(.requestRejectedBusy)
       result(FlutterError(code: "busy", message: "Import already active.", details: nil)); return
     }
     guard let presenter = Self.activePresenter() else {
+      logDiagnostic(.requestRejectedNoActiveScene)
       result(FlutterError(code: "unavailable", message: "No active scene.", details: nil)); return
     }
     let request = Request(result, maxBytes: maxBytes)
     pending = request
+    logDiagnostic(.requestAccepted)
     let picker = Self.makePicker(presenter: presenter)
     self.picker = picker
     picker.delegate = self
+    logDiagnostic(.presentationAttempted)
     presentPicker(presenter, picker) { [weak self, weak picker] presentationController in
       // Detach or a failed presentation must not leave a pending channel call.
       guard let picker = picker else { return }
       guard let self = self else { picker.dismiss(animated: false); return }
       guard self.pending === request else {
+        self.logDiagnostic(.presentationAbandoned)
         self.dismissPicker(picker)
         return
       }
       guard self.pickerIsPresented(picker) else {
+        self.logDiagnostic(.presentationFailed)
         self.finish(request, value: Self.failure("presentation_failed"))
         return
       }
+      self.logDiagnostic(.presentationShown)
       // UIKit creates this controller during presentation; install dismissal
       // handling only after that creation is complete. Retain it weakly so the
       // same delegate assignment is cleared when this request finishes.
@@ -174,11 +207,13 @@ final class TextImportPlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate,
   func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
     guard presentationController.presentedViewController === picker,
       let request = pending, !request.reading else { return }
+    logDiagnostic(.adaptiveDismissal)
     finish(request, value: nil)
   }
 
   func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
     guard controller === picker, let request = pending, !request.reading else { return }
+    logDiagnostic(.pickerCancellation)
     finish(request, value: nil)
   }
 
