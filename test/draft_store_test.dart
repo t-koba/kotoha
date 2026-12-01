@@ -72,35 +72,46 @@ class _CounterNonce implements DraftNonceGenerator {
 }
 
 class _MemoryBackend implements DraftFileBackend {
-  final _files = <String, Uint8List>{};
+  final _committed = <String, Uint8List>{};
+  final _staging = <String, Uint8List>{};
 
   @override
-  Future<Uint8List?> read(String name) async {
-    final bytes = _files[name];
+  String canonicalKey(String name) => name;
+
+  @override
+  Future<Uint8List?> readCommitted(String key) async {
+    final bytes = _committed[key];
     return bytes == null ? null : Uint8List.fromList(bytes);
   }
 
   @override
-  Future<void> writeStaging(String name, Uint8List bytes) async {
-    if (_files.containsKey(name)) throw StateError('staging exists');
-    seed(name, bytes);
+  Future<Uint8List?> readStaging(String key) async {
+    final bytes = _staging[key];
+    return bytes == null ? null : Uint8List.fromList(bytes);
   }
 
   @override
-  Future<void> commitReplace(String stagingName, String name) async {
-    seed(name, _files[stagingName]!);
-    _files.remove(stagingName);
+  Future<void> writeStaging(String key, Uint8List bytes) async {
+    if (_staging.containsKey(key)) {
+      throw const DraftFileStoreException(DraftFileFailure.savePending);
+    }
+    _staging[key] = Uint8List.fromList(bytes);
   }
 
   @override
-  Future<void> removeStaging(String name) async {
-    _files.remove(name);
+  Future<void> commitReplace(String key) async {
+    _committed[key] = _staging.remove(key)!;
   }
 
-  void seed(String name, Uint8List bytes) =>
-      _files[name] = Uint8List.fromList(bytes);
+  @override
+  Future<void> removeStaging(String key) async {
+    _staging.remove(key);
+  }
 
-  Uint8List? peek(String name) => _files[name];
+  void seed(String key, Uint8List bytes) =>
+      _committed[key] = Uint8List.fromList(bytes);
+
+  Uint8List? peek(String key) => _committed[key];
 }
 
 void main() {
@@ -186,7 +197,7 @@ void main() {
   test(
     'discardPending recovers a pending-only store for a fresh round-trip',
     () async {
-      backend.seed('$name.pending', Uint8List.fromList([1, 2, 3]));
+      await backend.writeStaging(name, Uint8List.fromList([1, 2, 3]));
       final store = build();
       await expectLater(store.load(), throwsA(isA<DraftFileStoreException>()));
 
