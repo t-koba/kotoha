@@ -258,7 +258,19 @@ void main() {
 
       final query = find.byKey(const ValueKey('find-query'));
       await _scrollPageTo(tester, query);
+      final targetOptionsBeforeQuery = tester.widget<KeyedSubtree>(
+        targetSelector,
+      );
       await tester.enterText(query, 'needle');
+      await tester.pumpAndSettle();
+      expect(
+        identical(
+          tester.widget<KeyedSubtree>(targetSelector),
+          targetOptionsBeforeQuery,
+        ),
+        isTrue,
+        reason: 'query edits must not rebuild the 1,000-option target selector',
+      );
       final replacement = find.byKey(const ValueKey('find-replacement'));
       await _scrollPageTo(tester, replacement);
       await tester.enterText(replacement, 'edited');

@@ -1690,7 +1690,9 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
         _findCount == 0) {
       return;
     }
-    setState(_clearFindFeedback);
+    // The status listens to _findQuery directly; clearing its data here avoids
+    // rebuilding the whole workspace for a query-only edit.
+    _clearFindFeedback();
   }
 
   void _toggleFindReplace() {
@@ -1856,50 +1858,52 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SizedBox(height: 8),
-        // The status shares the target row so a match stays in view while the
-        // query is focused near the bottom of a short workspace.
-        ValueListenableBuilder<TextEditingValue>(
-          valueListenable: _findQuery,
-          builder: (context, query, _) => Row(
-            children: [
-              Expanded(
-                child: KeyedSubtree(
-                  key: const ValueKey('find-target'),
-                  child: DropdownButtonFormField<Object>(
-                    key: ValueKey(target ?? 'find-target-none'),
-                    focusNode: _findTargetFocusNode,
-                    initialValue: target,
-                    hint: Text(strings.findTarget),
-                    isExpanded: true,
-                    decoration: InputDecoration(
-                      labelText: strings.findTarget,
-                      border: const OutlineInputBorder(),
-                    ),
-                    items: [
-                      DropdownMenuItem<Object>(
-                        key: const ValueKey('find-target-source'),
-                        value: _FindTargetSource.source,
-                        child: Text(strings.findSourceTarget),
-                      ),
-                      for (var index = 0; index < _translations.length; index++)
-                        DropdownMenuItem<Object>(
-                          key: ValueKey('find-target-translation-${index + 1}'),
-                          value: _translations[index],
-                          child: Text(strings.findTranslationTarget(index + 1)),
-                        ),
-                    ],
-                    onChanged: !_appResumed
-                        ? null
-                        : (value) => setState(() {
-                            _selectedFindTarget = _currentFindTarget(value);
-                            _removedFoundQuery = null;
-                            _clearFindFeedback();
-                          }),
+        // Keep query-driven status updates separate from this menu: typing or
+        // moving the query must not rebuild every translation target option.
+        Row(
+          children: [
+            Expanded(
+              child: KeyedSubtree(
+                key: const ValueKey('find-target'),
+                child: DropdownButtonFormField<Object>(
+                  key: ValueKey(target ?? 'find-target-none'),
+                  focusNode: _findTargetFocusNode,
+                  initialValue: target,
+                  hint: Text(strings.findTarget),
+                  isExpanded: true,
+                  decoration: InputDecoration(
+                    labelText: strings.findTarget,
+                    border: const OutlineInputBorder(),
                   ),
+                  items: [
+                    DropdownMenuItem<Object>(
+                      key: const ValueKey('find-target-source'),
+                      value: _FindTargetSource.source,
+                      child: Text(strings.findSourceTarget),
+                    ),
+                    for (var index = 0; index < _translations.length; index++)
+                      DropdownMenuItem<Object>(
+                        key: ValueKey('find-target-translation-${index + 1}'),
+                        value: _translations[index],
+                        child: Text(strings.findTranslationTarget(index + 1)),
+                      ),
+                  ],
+                  onChanged: !_appResumed
+                      ? null
+                      : (value) => setState(() {
+                          _selectedFindTarget = _currentFindTarget(value);
+                          _removedFoundQuery = null;
+                          _clearFindFeedback();
+                        }),
                 ),
               ),
-              if (_statusForQuery(query, strings) case final String status)
-                Flexible(
+            ),
+            ValueListenableBuilder<TextEditingValue>(
+              valueListenable: _findQuery,
+              builder: (context, query, _) {
+                final status = _statusForQuery(query, strings);
+                if (status == null) return const SizedBox.shrink();
+                return Flexible(
                   child: Semantics(
                     container: true,
                     liveRegion: true,
@@ -1910,9 +1914,10 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
                       child: Text(status, key: const ValueKey('find-status')),
                     ),
                   ),
-                ),
-            ],
-          ),
+                );
+              },
+            ),
+          ],
         ),
         const SizedBox(height: 8),
         ValueListenableBuilder<TextEditingValue>(
