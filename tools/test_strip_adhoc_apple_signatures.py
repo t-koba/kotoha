@@ -76,9 +76,33 @@ class StripAdHocAppleSignaturesTest(unittest.TestCase):
                 patch("tools.strip_adhoc_apple_signatures.subprocess.run") as remove,
             ):
                 with self.assertRaisesRegex(
-                    ValueError, "refusing to remove non-ad-hoc or identified"
+                    ValueError, "team identity is not explicitly absent"
                 ):
                     strip_adhoc_signatures(bundle)
+            remove.assert_not_called()
+
+    def test_refuses_signature_not_explicitly_adhoc_without_identity_leak(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            bundle, _ = self._make_bundle(Path(temporary))
+            identified = {
+                "Signature": ("cms",),
+                "TeamIdentifier": ("PRIVATE-TEAM-ID",),
+                "Authority": ("Developer ID Application: Example",),
+            }
+            with (
+                patch("tools.strip_adhoc_apple_signatures.code_objects", return_value=[bundle]),
+                patch(
+                    "tools.strip_adhoc_apple_signatures.inspect_signature",
+                    return_value=identified,
+                ),
+                patch("tools.strip_adhoc_apple_signatures.subprocess.run") as remove,
+            ):
+                with self.assertRaisesRegex(
+                    ValueError, "signature is not explicitly ad hoc"
+                ) as error:
+                    strip_adhoc_signatures(bundle)
+            self.assertNotIn("PRIVATE-TEAM-ID", str(error.exception))
+            self.assertNotIn("Developer ID Application", str(error.exception))
             remove.assert_not_called()
 
     def test_refuses_unknown_codesign_state(self):
@@ -105,7 +129,7 @@ class StripAdHocAppleSignaturesTest(unittest.TestCase):
                 patch("tools.strip_adhoc_apple_signatures.subprocess.run") as remove,
             ):
                 with self.assertRaisesRegex(
-                    ValueError, "refusing to remove non-ad-hoc or identified"
+                    ValueError, "authority metadata is present"
                 ):
                     strip_adhoc_signatures(bundle)
             remove.assert_not_called()
@@ -123,7 +147,7 @@ class StripAdHocAppleSignaturesTest(unittest.TestCase):
                 patch("tools.strip_adhoc_apple_signatures.subprocess.run") as remove,
             ):
                 with self.assertRaisesRegex(
-                    ValueError, "refusing to remove non-ad-hoc or identified"
+                    ValueError, "team identity is not explicitly absent"
                 ):
                     strip_adhoc_signatures(bundle)
             remove.assert_not_called()

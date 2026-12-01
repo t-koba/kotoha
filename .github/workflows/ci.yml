@@ -891,6 +891,9 @@ jobs:
         run: flutter build ios --release --no-codesign --no-pub
       - name: Build unsigned macOS app
         if: matrix.platform == 'macos'
+        env:
+          # Flutter forwards FLUTTER_XCODE_* variables as xcodebuild settings.
+          FLUTTER_XCODE_CODE_SIGNING_ALLOWED: 'NO'
         run: flutter build macos --release --no-pub
       - name: Build unsigned Windows app
         if: matrix.platform == 'windows'

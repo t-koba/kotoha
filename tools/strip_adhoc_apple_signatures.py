@@ -24,15 +24,17 @@ def strip_adhoc_signatures(bundle: Path) -> int:
         details = inspect_signature(code)
         if details is None:
             continue
-        if (
-            details.get("Signature") != ("adhoc",)
-            or details.get("TeamIdentifier") != ("not set",)
-            or details.get("Authority")
-        ):
+        if details.get("Signature") != ("adhoc",):
+            rejection = "signature is not explicitly ad hoc"
+        elif details.get("TeamIdentifier") != ("not set",):
+            rejection = "team identity is not explicitly absent"
+        elif details.get("Authority"):
+            rejection = "authority metadata is present"
+        else:
+            rejection = None
+        if rejection is not None:
             relative = code.relative_to(bundle.parent)
-            raise ValueError(
-                f"refusing to remove non-ad-hoc or identified signature: {relative}"
-            )
+            raise ValueError(f"refusing to remove signature ({rejection}): {relative}")
         result = subprocess.run(
             ["/usr/bin/codesign", "--remove-signature", str(code)],
             stdout=subprocess.PIPE,
