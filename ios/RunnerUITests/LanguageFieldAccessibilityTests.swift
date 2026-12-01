@@ -338,13 +338,26 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
       }
 
       let midpoint = (top + bottom) / 2
-      // A usable frame tells us which way to scroll. A collapsed node reports
-      // (0, 0, 0, 0) both above and below the viewport, so its origin cannot
-      // choose a direction: alternate two-swipe blocks instead of repeatedly
-      // pushing farther past the field in one direction.
-      let swipeUp = hasUsableFrame(targetFrame)
-        ? targetFrame.midY >= midpoint
-        : (swipes / 2).isMultiple(of: 2)
+      // A usable frame tells us the nearest direction. A collapsed node cannot
+      // distinguish above from below. The source-language field is the stable
+      // first workspace input; every other editable field follows it in the
+      // list. When the anchor is hittable, move toward later fields. Otherwise
+      // use its frame to bring it into view, or return to the top if it is not
+      // currently in the lazy accessibility tree.
+      final bool swipeUp;
+      if (hasUsableFrame(targetFrame)) {
+        swipeUp = targetFrame.midY >= midpoint;
+      } else {
+        final anchor = field("source-language");
+        final anchorFrame = anchor.exists ? anchor.frame : .null;
+        if (!hasUsableFrame(anchorFrame)) {
+          swipeUp = false;
+        } else if (id != "source-language" && anchor.isHittable) {
+          swipeUp = true;
+        } else {
+          swipeUp = anchorFrame.midY >= midpoint;
+        }
+      }
       let distance = min(240, height * 0.6)
       // Start inside the available region, away from the status bar/window edges.
       let startY = top + height * (swipeUp ? 0.8 : 0.2)
