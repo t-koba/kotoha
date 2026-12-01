@@ -573,6 +573,27 @@ jobs:
           --dart-define=PROFILE_BYTES="$PROFILE_BYTES" --dart-define=PROFILE_STAGE=editor
       - name: Build macOS debug validation app
         run: flutter build macos --debug --no-pub
+      - name: Enable VoiceOver for macOS native accessibility test
+        timeout-minutes: 1
+        run: |
+          set -euo pipefail
+          osascript -e 'tell application "VoiceOver" to activate'
+          cat > "$RUNNER_TEMP/check-voiceover.swift" <<'SWIFT'
+          import AppKit
+          import Darwin
+          import Foundation
+
+          let deadline = Date().addingTimeInterval(5)
+          while !NSWorkspace.shared.isVoiceOverEnabled && Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.1)
+          }
+          guard NSWorkspace.shared.isVoiceOverEnabled else {
+            fputs("VoiceOver did not enable on the macOS CI runner.\n", stderr)
+            exit(1)
+          }
+          print("VoiceOver is active for the native export panel test.")
+          SWIFT
+          swift "$RUNNER_TEMP/check-voiceover.swift"
       - name: Probe macOS native export panel through XCUI
         timeout-minutes: 5
         env:
