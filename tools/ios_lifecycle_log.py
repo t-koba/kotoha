@@ -26,6 +26,11 @@ MAX_RECORD_BYTES = 64 * 1024  # Bound partial NDJSON records kept in memory.
 MAX_SIGNALS = 50
 
 
+class CaptureFailure(Exception):
+    def __init__(self, category):
+        self.category = category
+
+
 def allowed_messages(chunks):
     pending = b""
     emitted = 0
@@ -51,12 +56,15 @@ def allowed_messages(chunks):
 
 
 def booted_target(os_version, name):
-    result = subprocess.run(
-        ["xcrun", "simctl", "list", "devices", "booted", "--json"],
-        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True, timeout=5,
-    )
-    runtime = "com.apple.CoreSimulator.SimRuntime.iOS-" + os_version.replace(".", "-")
-    inventory = json.loads(result.stdout)
+    try:
+        result = subprocess.run(
+            ["xcrun", "simctl", "list", "devices", "booted", "--json"],
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True, timeout=5,
+        )
+        runtime = "com.apple.CoreSimulator.SimRuntime.iOS-" + os_version.replace(".", "-")
+        inventory = json.loads(result.stdout)
+    except (OSError, ValueError, RecursionError, subprocess.SubprocessError):
+        raise CaptureFailure("simulator discovery failed") from None
     groups = inventory.get("devices") if isinstance(inventory, dict) else None
     devices = groups.get(runtime) if isinstance(groups, dict) else None
     if not isinstance(devices, list):
@@ -131,11 +139,14 @@ def capture(test, running, os_version, name):
         return
 
     predicate = " OR ".join(f"eventMessage == {json.dumps(message)}" for message in SIGNALS)
-    stream = subprocess.Popen(
-        ["xcrun", "simctl", "spawn", udid, "log", "stream", "--style", "ndjson",
-         "--level", "debug", "--predicate", f'process == "Runner" AND ({predicate})'],
-        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True,
-    )
+    try:
+        stream = subprocess.Popen(
+            ["xcrun", "simctl", "spawn", udid, "log", "stream", "--style", "ndjson",
+             "--level", "debug", "--predicate", f'process == "Runner" AND ({predicate})'],
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True,
+        )
+    except (OSError, ValueError, subprocess.SubprocessError):
+        raise CaptureFailure("log stream start failed") from None
     emitted = False
     try:
         for message in allowed_messages(log_chunks(stream, running)):
@@ -168,6 +179,8 @@ def main(os_version, name, command):
         except LogStreamEndedEarly as error:
             detail = f" (status {error.status:d})" if error.status is not None else ""
             print(f"Native iOS text import diagnostics unavailable: log stream ended early{detail}.", flush=True)
+        except CaptureFailure as error:
+            print(f"Native iOS text import diagnostics unavailable: {error.category}.", flush=True)
         except (OSError, ValueError, RecursionError, subprocess.SubprocessError):
             print("Native iOS text import diagnostics unavailable: live capture failed.", flush=True)
         while running():

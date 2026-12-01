@@ -1,7 +1,7 @@
 import json
 import signal
 import unittest
-from contextlib import redirect_stdout
+from contextlib import nullcontext, redirect_stdout
 from io import StringIO
 from unittest.mock import MagicMock, patch
 
@@ -119,6 +119,52 @@ class LifecycleLogStreamTest(unittest.TestCase):
 
     def test_signal_cap_is_not_a_stream_failure(self):
         self.assertEqual(self.run_stream([record(ACCEPTED) * 50], 3), [ACCEPTED] * 50)
+
+
+class LifecycleLogFailureCategoryTest(unittest.TestCase):
+    def setUp(self):
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            self.addCleanup(signal.signal, sig, signal.getsignal(sig))
+
+    def run_main(self, popen, run=None, booted_target=None):
+        child = MagicMock()
+        child.poll.return_value = None
+
+        def finish(**_):
+            child.poll.return_value = 42
+            return 42
+
+        child.wait.side_effect = finish
+        target = (
+            patch.object(capture, "booted_target", side_effect=booted_target)
+            if booted_target is not None else nullcontext())
+        run_command = (
+            patch.object(capture.subprocess, "run", side_effect=run)
+            if run is not None else nullcontext())
+        with (patch.object(capture.subprocess, "Popen", side_effect=popen(child)),
+              run_command, target, redirect_stdout(StringIO()) as output):
+            status = capture.main("26.2", "iPhone 17", ["xcodebuild", "test"])
+        self.assertEqual(status, 42)
+        return output.getvalue().splitlines()
+
+    def test_simulator_discovery_failure_has_fixed_category_and_keeps_test_status(self):
+        error = capture.subprocess.CalledProcessError(1, "xcrun")
+        output = self.run_main(
+            lambda child: [child], run=error,
+        )
+        self.assertEqual(output, [
+            "Native iOS text import diagnostics unavailable: simulator discovery failed."
+        ])
+
+    def test_log_stream_start_failure_has_fixed_category_and_keeps_test_status(self):
+        output = self.run_main(
+            lambda child: [child, OSError("raw detail")],
+            booted_target=lambda *_: "sim",
+        )
+        self.assertEqual(output, [
+            "Native iOS text import diagnostics unavailable: log stream start failed."
+        ])
+        self.assertNotIn("raw detail", " ".join(output))
 
 
 @patch.object(capture, "stop")
