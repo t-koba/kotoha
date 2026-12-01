@@ -516,6 +516,12 @@ class CaptureMemberDebugTest(unittest.TestCase):
         for leaked in ('/home/alice', 'Private', 'Project'):
             self.assertNotIn(leaked, diagnostic)
 
+    def test_tool_diagnostic_redacts_word_prefixed_relative_path(self):
+        diagnostic = capture._safe_tool_diagnostic(b'error: L"src/Private Project"', 256)
+        self.assertEqual(diagnostic, 'error: L"[path]"')
+        for leaked in ('src', 'Private', 'Project'):
+            self.assertNotIn(leaked, diagnostic)
+
     def test_tool_diagnostic_does_not_pair_word_adjacent_closing_quote(self):
         raw = b'error: size 5" at "/home/alice/Private Project"'
         diagnostic = capture._safe_tool_diagnostic(raw, 256)
@@ -524,14 +530,21 @@ class CaptureMemberDebugTest(unittest.TestCase):
             self.assertNotIn(leaked, diagnostic)
 
     def test_tool_diagnostic_omits_ambiguous_quote_pairing(self):
-        raw = b'error: size 5" in src/tool at "/fixture/Fake Folder"'
-        diagnostic = capture._safe_tool_diagnostic(raw, 256)
-        self.assertEqual(diagnostic, '[diagnostic omitted: ambiguous quoted path]')
-        self.assertNotIn(raw.decode(), diagnostic)
-        for leaked in ('src/tool', '/fixture', 'Fake', 'Folder'):
-            self.assertNotIn(leaked, diagnostic)
+        cases = (
+            b'error: size 5" in src/tool at "/fixture/Fake Folder"',
+            b'error: size 5", in src/tool at "/fixture/Fake Folder"',
+            b'error: size 5"; in src/tool at "/fixture/Fake Folder"',
+            b'error: size 5"/src/tool at "/fixture/Fake Folder"',
+        )
+        for raw in cases:
+            with self.subTest(diagnostic=raw):
+                diagnostic = capture._safe_tool_diagnostic(raw, 256)
+                self.assertEqual(diagnostic, '[diagnostic omitted: ambiguous quoted path]')
+                self.assertNotIn(raw.decode(), diagnostic)
+                for leaked in ('src/tool', '/fixture', 'Fake', 'Folder'):
+                    self.assertNotIn(leaked, diagnostic)
 
-        bounded = capture._safe_tool_diagnostic(raw, 24)
+        bounded = capture._safe_tool_diagnostic(cases[0], 24)
         self.assertLessEqual(len(bounded.encode('utf-8')), 24)
         for leaked in ('src/tool', '/fixture', 'Fake', 'Folder'):
             self.assertNotIn(leaked, bounded)

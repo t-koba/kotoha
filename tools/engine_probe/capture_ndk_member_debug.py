@@ -34,7 +34,7 @@ QUOTED_VALUE_RE = re.compile(
     r'''(?:(?<!\w)'(?=(?:\\.|(?!').)*[\\/])(?:\\.|(?!').)*(?:'|$)|"(?=(?:\\.|(?!").)*[\\/])(?:\\.|(?!").)*(?:"|$))''',
     re.DOTALL)
 AMBIGUOUS_DOUBLE_QUOTE_RE = re.compile(
-    r'(?<=\w)"(?=\s)(?:\\.|(?!").)*[\\/](?:\\.|(?!").)*(?:"|$)',
+    r'(?<=\w)"(?:\\.|(?!").)*[\\/](?:\\.|(?!").)*(?:"|$)',
     re.DOTALL)
 
 
@@ -129,6 +129,19 @@ def _safe_archive_manifest(path, linker_map, ndk_root, max_members,
     return raw, map_record, archive, relative, archive_path, sorted(members)
 
 
+def _has_ambiguous_double_quote_pairing(text):
+    for match in AMBIGUOUS_DOUBLE_QUOTE_RE.finditer(text):
+        opening = match.start()
+        if PATH_RE.match(text, opening + 1) is None:
+            return True
+        if not match.group(0).endswith('"'):
+            return True
+        closing = match.end() - 1
+        if PATH_RE.match(text, closing + 1) is not None:
+            return True
+    return False
+
+
 def _safe_tool_diagnostic(data, max_bytes, truncated=False):
     text = data.decode('utf-8', errors='replace')
     text = ANSI_ESCAPE_RE.sub('', text)
@@ -140,7 +153,7 @@ def _safe_tool_diagnostic(data, max_bytes, truncated=False):
             return quote + '[path]' + (quote if quoted.endswith(quote) else '')
         return quoted
 
-    if AMBIGUOUS_DOUBLE_QUOTE_RE.search(text):
+    if _has_ambiguous_double_quote_pairing(text):
         # A quote after a word can be a closing marker. If path-like text occurs
         # before the next quote, pairing it as an opener can expose a path suffix.
         text = '[diagnostic omitted: ambiguous quoted path]'
