@@ -139,6 +139,33 @@ void main() {
       expect(result.selectedTerms.last, 'License19999');
     });
 
+    test('evaluates a 20,000-term right-nested conjunction in order', () {
+      const count = 20000;
+      final terms = List<String>.generate(count, (index) => 'License$index');
+      final expression = StringBuffer();
+      for (var index = 0; index < count - 1; index++) {
+        expression.write('${terms[index]} AND (');
+      }
+      expression.write(terms.last);
+      for (var index = 0; index < count - 1; index++) {
+        expression.write(')');
+      }
+      final classifications = <String, String>{
+        for (final term in terms) term: 'permissive',
+      };
+
+      final result = evaluateLicenseExpression(
+        expression.toString(),
+        classifications,
+        acceptableCategories: const <String>{'permissive'},
+        excludedCategories: const <String>{'gpl-family'},
+      );
+      expect(result.outcome, LicenseExpressionOutcome.selected);
+      expect(result.selectedTerms.length, count);
+      expect(result.selectedTerms.first, 'License0');
+      expect(result.selectedTerms.last, 'License19999');
+    });
+
     test('parses 20,000 nested groups without recursive calls', () {
       const depth = 20000;
       final expression =

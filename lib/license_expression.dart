@@ -31,12 +31,23 @@ class _Instruction {
   final String? term;
 }
 
+/// Selected terms are concatenated lazily and materialized once in source order.
+class _TermSequence {
+  const _TermSequence.term(this.term) : left = null, right = null;
+
+  const _TermSequence.concat(this.left, this.right) : term = null;
+
+  final String? term;
+  final _TermSequence? left;
+  final _TermSequence? right;
+}
+
 /// A branch result used by the iterative evaluator.
 class _BranchResult {
-  const _BranchResult(this.outcome, [this.terms = const <String>{}]);
+  const _BranchResult(this.outcome, [this.terms]);
 
   final LicenseExpressionOutcome outcome;
-  final Set<String> terms;
+  final _TermSequence? terms;
 }
 
 // Exact Unicode whitespace set accepted by Python's `re.sub(r'\\s+', '', ...)`
@@ -185,10 +196,12 @@ class _Parser {
 _BranchResult _and(_BranchResult left, _BranchResult right) {
   if (left.outcome == LicenseExpressionOutcome.selected &&
       right.outcome == LicenseExpressionOutcome.selected) {
-    // Each RPN value is consumed exactly once, so the left set can be extended
-    // in place rather than copied for every node in a long conjunction.
-    left.terms.addAll(right.terms);
-    return left;
+    // Defer set construction so right-nested conjunctions do not repeatedly
+    // copy the growing right-hand result. The final traversal preserves order.
+    return _BranchResult(
+      LicenseExpressionOutcome.selected,
+      _TermSequence.concat(left.terms!, right.terms!),
+    );
   }
   if (left.outcome == LicenseExpressionOutcome.incompatible ||
       right.outcome == LicenseExpressionOutcome.incompatible) {
@@ -205,6 +218,22 @@ _BranchResult _or(_BranchResult left, _BranchResult right) {
     return const _BranchResult(LicenseExpressionOutcome.unknown);
   }
   return const _BranchResult(LicenseExpressionOutcome.incompatible);
+}
+
+Set<String> _collectTerms(_TermSequence sequence) {
+  final terms = <String>{};
+  final pending = <_TermSequence>[sequence];
+  while (pending.isNotEmpty) {
+    final current = pending.removeLast();
+    final term = current.term;
+    if (term != null) {
+      terms.add(term);
+    } else {
+      pending.add(current.right!);
+      pending.add(current.left!);
+    }
+  }
+  return terms;
 }
 
 LicenseExpressionResult _evaluate(
@@ -226,7 +255,10 @@ LicenseExpressionResult _evaluate(
         values.add(const _BranchResult(LicenseExpressionOutcome.incompatible));
       } else {
         values.add(
-          _BranchResult(LicenseExpressionOutcome.selected, <String>{term}),
+          _BranchResult(
+            LicenseExpressionOutcome.selected,
+            _TermSequence.term(term),
+          ),
         );
       }
       continue;
@@ -254,7 +286,13 @@ LicenseExpressionResult _evaluate(
     );
   }
   final result = values.single;
-  return LicenseExpressionResult._(result.outcome, result.terms);
+  if (result.outcome != LicenseExpressionOutcome.selected) {
+    return LicenseExpressionResult._(result.outcome, const <String>{});
+  }
+  return LicenseExpressionResult._(
+    result.outcome,
+    _collectTerms(result.terms!),
+  );
 }
 
 /// Selects the first acceptable complete OR branch, preferring the left branch.
