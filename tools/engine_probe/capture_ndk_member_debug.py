@@ -139,6 +139,11 @@ def _has_ambiguous_double_quote_pairing(text):
         closing = match.end() - 1
         if PATH_RE.match(text, closing + 1) is not None:
             return True
+        # A candidate closing quote can also open another quoted path. This
+        # includes paths with leading whitespace, which the unquoted-path pass
+        # would otherwise leave partially exposed after overlapping matches.
+        if QUOTED_VALUE_RE.match(text, closing) is not None:
+            return True
     return False
 
 

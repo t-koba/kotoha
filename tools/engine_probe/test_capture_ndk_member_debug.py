@@ -549,6 +549,14 @@ class CaptureMemberDebugTest(unittest.TestCase):
         for leaked in ('src/tool', '/fixture', 'Fake', 'Folder'):
             self.assertNotIn(leaked, bounded)
 
+    def test_tool_diagnostic_omits_overlapping_quote_with_leading_whitespace_path(self):
+        raw = b'error: size 5"/src/tool at " /home/alice/Private Project"'
+        diagnostic = capture._safe_tool_diagnostic(raw, 256)
+        self.assertEqual(diagnostic, '[diagnostic omitted: ambiguous quoted path]')
+        self.assertNotIn(raw.decode(), diagnostic)
+        for leaked in ('/src/tool', '/home/alice', 'Private', 'Project'):
+            self.assertNotIn(leaked, diagnostic)
+
     def test_tool_diagnostic_redacts_unterminated_quoted_path_with_spaces(self):
         raw = b'DW_AT_comp_dir: "/home/alice/Private Project/secret.cpp'
         diagnostic = capture._safe_tool_diagnostic(raw, 32)
