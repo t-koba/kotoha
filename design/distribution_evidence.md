@@ -7,20 +7,16 @@ announcement, signing manifest, bill of materials or acceptance result.
 ## Rule
 
 No Kotoha build is described as a verified platform package or shipped
-translation product until all of the following are retained together. No
-platform signing or notarisation identity is available. The macOS Xcode project
-currently requests ad-hoc code signing (`CODE_SIGN_IDENTITY = "-"`); that is not
-a developer identity and must not be described as one. The CI artifact route
-disables Xcode signing where possible and retains the strict nested-signature
-check; only signatures explicitly proven ad hoc and identity-free may be
-removed, while identified or ambiguous states fail closed. The exact Mac
-artifact run on published SHA `e3bc5518993a8c47de439a8921e3756f2e30bc92` still
-failed at `FlutterMacOS.framework`. Review-pending commit `23566d5` also sets
-`CODE_SIGNING_REQUIRED=NO` so Flutter's embed script skips its manual signing
-path; it cannot remove signatures already embedded in an SDK framework, and its
-hosted effect is unverified. Exact signature and notarisation state must be
-recorded; build success alone proves neither installability, platform support
-nor release readiness.
+translation product until all of the following are retained together. Kotoha
+has no developer signing or notarisation identity for this evidence path. The
+macOS Xcode project requests ad-hoc code signing (`CODE_SIGN_IDENTITY = "-"`);
+that is not a developer identity. The CI artifact route disables Xcode signing
+where possible and retains the strict nested-signature check; only signatures
+explicitly proven ad hoc and identity-free may be removed, while identified or
+ambiguous states fail closed. A signature on an upstream framework does not
+mean Kotoha signed the enclosing package. Exact signature and notarisation
+state must be recorded; build success alone proves neither installability,
+platform support nor release readiness.
 The Android artifact check validates the ZIP and rejects JAR signature entries
 or any recognized APK Signing Block; malformed recognized blocks or unreadable
 ZIP/signature structures fail rather than being treated as evidence of absence.
@@ -29,8 +25,8 @@ builds are validation artifacts only.
 
 1. the exact unsigned artifact, its hash and source revision, with a plain
    disclosure of the verified signature state and applicable notarisation
-   state; no signing or notarisation identity or credentials exist for any
-   target platform, and none will be obtained;
+   state; Kotoha has no developer signing or notarisation identity or
+   credentials for any target platform, and none will be obtained;
 2. the selected dependency graph at the built revision, with source, licence and
    notice evidence for every component actually linked or bundled;
 3. an acceptance record matching the documented capability table, using the
@@ -66,27 +62,34 @@ support claim follows from it.
 
 ## Open gates
 
-- **Unsigned artifacts:** requested branch-dispatch CI run `46616763989` on
-  publication `4901f0e688f78dc5b56bc414af6696e00a6e1eba87ced62d0174783cc7981dc7`
-  and SHA `e3bc5518993a8c47de439a8921e3756f2e30bc92` retained Android, iOS and
-  Windows packages with manifests, `SHA256SUMS` and disclosures. The Android APK
-  SHA-256 is `fb20c3a408b1623f52d4855ac437fa22ab211b31452f11e39b26f9a46ef67375`
+- **Unsigned artifacts:** Exact requested branch run `46630025853` on
+  publication `3d0248539e455833a9009832b8d0a800d3de55e8e9f1f1ddf75ff743ae8aaf81`
+  and SHA `4493ced6a0b9d1da012aacd38e7d502e38f516b8` retained Android, iOS and
+  Windows packages with manifests, `SHA256SUMS` and disclosures. The Android
+  APK SHA-256 is
+  `fb20c3a408b1623f52d4855ac437fa22ab211b31452f11e39b26f9a46ef67375`
   (52,790,767 bytes), the iOS ZIP is
-  `7be3e557b60dd586fdd3fe4d5bfce3746fa70cb356e983de66f41e0e42f0666d`
+  `ec88fc1fe80f586ee40a7fe50ed3ad76cd1ccf8822efc375252ed6de8cc7b6ac`
   (7,132,298 bytes), and the Windows ZIP is
-  `23166b9d30890d6665e23eef6c2c650a9e50d6ab5d72077b111508e4e3f05cc8`
-  (12,262,095 bytes); each manifest records 90-day CI retention and an
-  `unsigned_ci_evidence_only` artifact. The three metadata files agree on hash,
-  source revision and disclosure, but the manifests explicitly leave
-  installability, platform support and product acceptance unverified. The Mac
-  artifact check failed closed at nested `FlutterMacOS.framework`; no Mac package
-  was emitted. Its exact log records `CODE_SIGNING_ALLOWED=NO` but not the new
-  `CODE_SIGNING_REQUIRED=NO` setting. Commit `23566d5` adds that setting in the
-  review-pending snapshot; request a new exact-head run after review/publication
-  to inspect the result. Preserve the strict nested checker and do not strip or
-  relabel the identified signature. Branch artifacts are CI evidence, not a
-  consumer release or acceptance result; `v*` validation remains tag-only and
-  no tag is authorized.
+  `0ceced20f3a700fb87e61a9a3af2a23a539655b0a8701267d560eb88c226d28a`
+  (12,262,096 bytes). Each manifest, checksum and disclosure agrees on the
+  artifact hash and source revision, records 90-day CI retention and
+  `unsigned_ci_evidence_only`, and leaves installability, platform support and
+  product acceptance unverified. The macOS artifact job `142590370047` failed
+  at nested `FlutterMacOS.framework`; signature diagnostics reported
+  `signature_field=unreported`, `signature_size=reported`,
+  `team_identity=present` and `authority_metadata=present`, so the strict
+  checker emitted no Mac package and did not strip or relabel the signature.
+  This exact run had both `FLUTTER_XCODE_CODE_SIGNING_ALLOWED=NO` and
+  `FLUTTER_XCODE_CODE_SIGNING_REQUIRED=NO`, and the macOS debug build passed.
+  Flutter 3.47.9 source shows its macOS assemble target copies the prebuilt
+  `FlutterMacOS` engine framework and its embed script skips framework signing
+  when `CODE_SIGNING_REQUIRED=NO`; the tested stock path therefore retains an
+  identified signature. No safe setting in that path has been identified, so
+  leave the Mac artifact unavailable rather than stripping it. This does not
+  establish that a custom unsigned engine build is impossible. Release-tag
+  validation was skipped; no tag is authorized. These branch artifacts are CI
+  evidence, not consumer releases or acceptance results.
 - **Android target API:** `android/app/build.gradle.kts` uses
   `flutter.targetSdkVersion` without a local override. First-party sources in
   insights `d330e8945fa9e7871cf54a615389023a` bind the Google Play API 36 floor
@@ -101,13 +104,15 @@ support claim follows from it.
   not proof of source files actually linked or bundled on each target. A prior
   partial scan found recognized license files for all 61 package roots and 27
   distinct license-file hashes; it does not classify full upstream terms and
-  exceptions or establish the complete notice set. `lib/main.dart` explicitly
-  registers the bundled Unicode Bidi Data and crypto notices, and
-  `test/licenses_test.dart` covers those two entries and LicensePage navigation;
-  the full generated Flutter/package notice output is not yet inspected. The
-  exact native/plugin and platform-runtime source closure, complete terms,
-  notice delivery and selected-engine distribution bundle remain unproven under
-  `design/specs/dependency_policy.json`. Candidate probes in
+  exceptions or establish the complete notice set. `lib/main.dart` retains the
+  custom Unicode Bidi notice but no longer manually registers or bundles
+  `crypto`; `test/licenses_test.dart` checks the generated `crypto` notice in
+  `NOTICES.Z` and keeps the separate Unicode LicensePage assertions. Flutter
+  source and a local generated test bundle confirm this path includes the
+  package notice, but exact retained distribution-artifact notice bytes remain
+  uninspected. The exact native/plugin and platform-runtime source closure,
+  complete terms, notice delivery and selected-engine distribution bundle
+  remain unproven under `design/specs/dependency_policy.json`. Candidate probes in
   `design/archive/engine_probe.md` and
   `design/translation_route_audit.md` are not selected builds.
 - **Capability/acceptance correspondence:** the matrix in
