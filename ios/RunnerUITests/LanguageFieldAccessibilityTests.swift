@@ -301,6 +301,10 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
     let revealTimeout = max(timeout, 30)
     let deadline = Date().addingTimeInterval(revealTimeout)
     var swipes = 0
+    // The default describes the only non-guard exit: the deadline. Every
+    // geometry break records its reason before leaving the loop; later XCUI
+    // snapshots are reported separately and cannot rewrite this observation.
+    var loopExitReason = "deadline"
     while Date() < deadline {
       // Re-resolve the field after every scroll; direction changes can replace its
       // native semantics node. Do not retain a recycled ScrollView or target.
@@ -309,12 +313,18 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
       if hasUsableFrame(targetFrame) && element.isHittable { return element }
 
       let appFrame = app.frame
-      guard hasUsableFrame(appFrame) else { break }
+      guard hasUsableFrame(appFrame) else {
+        loopExitReason = "invalid-app-frame"
+        break
+      }
       let keyboard = app.keyboards.firstMatch
       let keyboardExists = keyboard.exists
       let keyboardFrame = keyboardExists ? keyboard.frame : .null
       // Never fall back to a full-window gesture over a keyboard with unknown bounds.
-      guard !keyboardExists || hasUsableFrame(keyboardFrame) else { break }
+      guard !keyboardExists || hasUsableFrame(keyboardFrame) else {
+        loopExitReason = "unusable-keyboard-frame"
+        break
+      }
       let top = appFrame.minY + 8
       // The app-level coordinates are clipped above the software keyboard. The
       // editor ListView dismisses the keyboard on drag, then scrolls its content.
@@ -322,7 +332,10 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
         appFrame.maxY - 8,
         keyboardFrame.isNull ? appFrame.maxY - 8 : keyboardFrame.minY - 8)
       let height = bottom - top
-      guard height > 48 else { break }
+      guard height > 48 else {
+        loopExitReason = "insufficient-scroll-area"
+        break
+      }
 
       let midpoint = (top + bottom) / 2
       // A usable frame tells us which way to scroll. A collapsed node reports
@@ -352,10 +365,11 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
     let targetExists = current.exists
     XCTFail(
       "Native editable field unavailable after targeted scrolling: \(id); "
-        + "swipes=\(swipes), app=\(String(describing: app.frame)), "
-        + "keyboard=\(keyboard.exists ? String(describing: keyboard.frame) : "<absent>"), "
+        + "loopExit=\(loopExitReason), swipes=\(swipes), "
+        + "postLoopApp=\(String(describing: app.frame)), "
+        + "postLoopKeyboard=\(keyboard.exists ? String(describing: keyboard.frame) : "<absent>"), "
         + "targetExists=\(targetExists), "
-        + "target=\(targetExists ? String(describing: current.frame) : "<absent>"), "
+        + "postLoopTarget=\(targetExists ? String(describing: current.frame) : "<absent>"), "
         + "hittable=\(targetExists && current.isHittable)")
     return current
   }
