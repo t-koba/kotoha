@@ -10,10 +10,17 @@ No Kotoha build is described as a verified platform package or shipped
 translation product until all of the following are retained together. No
 platform signing or notarisation identity is available. The macOS Xcode project
 currently requests ad-hoc code signing (`CODE_SIGN_IDENTITY = "-"`); that is not
-a developer identity and must not be described as one. The tag artifact path
-disables signing and checks the produced bundles, failing closed if signatures
-remain. Exact signature and notarisation state must be recorded; build success
-alone proves neither installability, platform support nor release readiness.
+a developer identity and must not be described as one. The CI artifact route
+disables Xcode signing where possible and retains the strict nested-signature
+check; only signatures explicitly proven ad hoc and identity-free may be
+removed, while identified or ambiguous states fail closed. The exact Mac
+artifact run on published SHA `e3bc5518993a8c47de439a8921e3756f2e30bc92` still
+failed at `FlutterMacOS.framework`. Review-pending commit `23566d5` also sets
+`CODE_SIGNING_REQUIRED=NO` so Flutter's embed script skips its manual signing
+path; it cannot remove signatures already embedded in an SDK framework, and its
+hosted effect is unverified. Exact signature and notarisation state must be
+recorded; build success alone proves neither installability, platform support
+nor release readiness.
 The Android artifact check validates the ZIP and rejects JAR signature entries
 or any recognized APK Signing Block; malformed recognized blocks or unreadable
 ZIP/signature structures fail rather than being treated as evidence of absence.
@@ -59,15 +66,27 @@ support claim follows from it.
 
 ## Open gates
 
-- **Unsigned artifacts:** source now permits a requested branch CI run to build
-  and retain unsigned evidence artifacts after the standard validation jobs; the
-  `v*` tag path still requires version and `main`-ancestry validation. No run of
-  the untagged artifact route has yet retained packages. Request it at a reviewed
-  and published commit, then inspect the Android, iOS, macOS and Windows outputs
-  for unsigned state, exact hash, source ref/revision, CI run, retention and
-  disclosure. macOS's `CODE_SIGNING_ALLOWED = NO` and nested-signature check
-  also need hosted artifact inspection. A branch artifact is CI evidence, not a
-  consumer release or acceptance result; no tag is authorized.
+- **Unsigned artifacts:** requested branch-dispatch CI run `46616763989` on
+  publication `4901f0e688f78dc5b56bc414af6696e00a6e1eba87ced62d0174783cc7981dc7`
+  and SHA `e3bc5518993a8c47de439a8921e3756f2e30bc92` retained Android, iOS and
+  Windows packages with manifests, `SHA256SUMS` and disclosures. The Android APK
+  SHA-256 is `fb20c3a408b1623f52d4855ac437fa22ab211b31452f11e39b26f9a46ef67375`
+  (52,790,767 bytes), the iOS ZIP is
+  `7be3e557b60dd586fdd3fe4d5bfce3746fa70cb356e983de66f41e0e42f0666d`
+  (7,132,298 bytes), and the Windows ZIP is
+  `23166b9d30890d6665e23eef6c2c650a9e50d6ab5d72077b111508e4e3f05cc8`
+  (12,262,095 bytes); each manifest records 90-day CI retention and an
+  `unsigned_ci_evidence_only` artifact. The three metadata files agree on hash,
+  source revision and disclosure, but the manifests explicitly leave
+  installability, platform support and product acceptance unverified. The Mac
+  artifact check failed closed at nested `FlutterMacOS.framework`; no Mac package
+  was emitted. Its exact log records `CODE_SIGNING_ALLOWED=NO` but not the new
+  `CODE_SIGNING_REQUIRED=NO` setting. Commit `23566d5` adds that setting in the
+  review-pending snapshot; request a new exact-head run after review/publication
+  to inspect the result. Preserve the strict nested checker and do not strip or
+  relabel the identified signature. Branch artifacts are CI evidence, not a
+  consumer release or acceptance result; `v*` validation remains tag-only and
+  no tag is authorized.
 - **Android target API:** `android/app/build.gradle.kts` uses
   `flutter.targetSdkVersion` without a local override. First-party sources in
   insights `d330e8945fa9e7871cf54a615389023a` bind the Google Play API 36 floor
@@ -75,10 +94,20 @@ support claim follows from it.
   the Flutter 3.47 announcement (receipt `e55a40fd`), so no project override is
   indicated. No release artifact was built or inspected here, so the packaged
   manifest's `targetSdk` remains an artifact-bound check rather than a claim.
-- **Dependency and notice closure:** `design/specs/dependency_policy.json`
-  defines acceptable and excluded code licences, but the exact linked-source
-  list, complete notice set and distribution bundle for a selected engine are
-  not proven. Candidate probes in
+- **Dependency and notice closure:** `dart pub deps --json` with Dart 3.13.7
+  reports 61 locked package entries outside the Kotoha root: 48 are reachable
+  from the 10 main dependency roots (45 hosted packages and 3 SDK packages), and
+  13 are reachable only from the 2 dev roots. This is the Dart package graph,
+  not proof of source files actually linked or bundled on each target. A prior
+  partial scan found recognized license files for all 61 package roots and 27
+  distinct license-file hashes; it does not classify full upstream terms and
+  exceptions or establish the complete notice set. `lib/main.dart` explicitly
+  registers the bundled Unicode Bidi Data and crypto notices, and
+  `test/licenses_test.dart` covers those two entries and LicensePage navigation;
+  the full generated Flutter/package notice output is not yet inspected. The
+  exact native/plugin and platform-runtime source closure, complete terms,
+  notice delivery and selected-engine distribution bundle remain unproven under
+  `design/specs/dependency_policy.json`. Candidate probes in
   `design/archive/engine_probe.md` and
   `design/translation_route_audit.md` are not selected builds.
 - **Capability/acceptance correspondence:** the matrix in
