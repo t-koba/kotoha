@@ -3,8 +3,10 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kotoha/json_translation_segments.dart';
 import 'package:kotoha/l10n/app_localizations.dart';
 import 'package:kotoha/structured_json_panel.dart';
+import 'package:kotoha/workspace_export.dart' show replaceUnpairedSurrogates;
 
 void main() {
   const panelKey = ValueKey<String>('structured-json-panel');
@@ -739,5 +741,28 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(controller.text, r'{"lone":"\uD800","ok":"done"}');
+  });
+
+  testWidgets('lone escaped surrogate in a key path renders safely', (
+    tester,
+  ) async {
+    const source = r'{"\uD800":"value"}';
+    final controller = TextEditingController(text: source);
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(panelFor(controller));
+    await expand(tester);
+
+    final path = parseJsonStringSegments(source).values.single.path;
+    expect(find.text(replaceUnpairedSurrogates(path)), findsOneWidget);
+    expect(controller.text, source);
+
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('structured-json-field-0')),
+      'translated',
+    );
+    await tester.tap(find.byKey(applyKey));
+    await tester.pumpAndSettle();
+
+    expect(controller.text, r'{"\uD800":"translated"}');
   });
 }
