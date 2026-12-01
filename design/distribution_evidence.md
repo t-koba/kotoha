@@ -72,10 +72,17 @@ support claim follows from it.
   `ec88fc1fe80f586ee40a7fe50ed3ad76cd1ccf8822efc375252ed6de8cc7b6ac`
   (7,132,298 bytes), and the Windows ZIP is
   `0ceced20f3a700fb87e61a9a3af2a23a539655b0a8701267d560eb88c226d28a`
-  (12,262,096 bytes). Each manifest, checksum and disclosure agrees on the
-  artifact hash and source revision, records 90-day CI retention and
-  `unsigned_ci_evidence_only`, and leaves installability, platform support and
-  product acceptance unverified. The macOS artifact job `142590370047` failed
+  (12,262,096 bytes). For each platform, the manifest records the artifact
+  hash and source revision, 90-day retention, `unsigned_ci_evidence_only` and
+  structured installability, support and acceptance statuses. `SHA256SUMS`
+  contains only `<hash>  <filename>`; the disclosure repeats the source
+  ref/revision and artifact hash, an unsigned/no-release/no-acceptance statement
+  and platform-specific limitations, but not retention or `artifact_kind`. I
+  inspected the three retained text sidecars for each platform on this SHA: the
+  manifest, checksum and disclosure agree on the hash, while only the manifest
+  and disclosure identify the source revision. The APK and ZIP bytes themselves
+  were not inspected; the manifest leaves installability, support and product
+  acceptance unverified. The macOS artifact job `142590370047` failed
   at nested `FlutterMacOS.framework`; signature diagnostics reported
   `signature_field=unreported`, `signature_size=reported`,
   `team_identity=present` and `authority_metadata=present`, so the strict
