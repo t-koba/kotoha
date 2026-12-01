@@ -154,16 +154,19 @@ void main() {
         for (final term in terms) term: 'permissive',
       };
 
-      final result = evaluateLicenseExpression(
+      final trace = evaluateLicenseExpressionWithTraceForTesting(
         expression.toString(),
         classifications,
         acceptableCategories: const <String>{'permissive'},
         excludedCategories: const <String>{'gpl-family'},
       );
+      final result = trace.result;
       expect(result.outcome, LicenseExpressionOutcome.selected);
       expect(result.selectedTerms.length, count);
       expect(result.selectedTerms.first, 'License0');
       expect(result.selectedTerms.last, 'License19999');
+      // Eagerly copying each right-hand subtree would revisit these leaves.
+      expect(trace.termSequenceTermVisits, count);
     });
 
     test('parses 20,000 nested groups without recursive calls', () {

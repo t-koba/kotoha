@@ -19,6 +19,17 @@ class LicenseExpressionResult {
   final Set<String> selectedTerms;
 }
 
+/// Result plus deterministic traversal work for a focused regression test.
+class LicenseExpressionEvaluationTrace {
+  const LicenseExpressionEvaluationTrace(
+    this.result,
+    this.termSequenceTermVisits,
+  );
+
+  final LicenseExpressionResult result;
+  final int termSequenceTermVisits;
+}
+
 enum _NodeKind { license, conjunction, disjunction }
 
 /// One instruction in the parser's reverse-Polish output.
@@ -31,15 +42,43 @@ class _Instruction {
   final String? term;
 }
 
-/// Selected terms are concatenated lazily and materialized once in source order.
-class _TermSequence {
-  const _TermSequence.term(this.term) : left = null, right = null;
+/// Optional counter used only by the deterministic evaluator regression test.
+class _TermSequenceMetrics {
+  int termVisits = 0;
+}
 
-  const _TermSequence.concat(this.left, this.right) : term = null;
+/// Selected terms are concatenated lazily and materialized once in source order.
+class _TermSequence extends Iterable<String> {
+  _TermSequence.term(this.term, this._metrics) : left = null, right = null;
+
+  _TermSequence.concat(_TermSequence left, this.right)
+    : term = null,
+      left = left,
+      _metrics = left._metrics;
 
   final String? term;
   final _TermSequence? left;
   final _TermSequence? right;
+  final _TermSequenceMetrics? _metrics;
+
+  @override
+  Iterator<String> get iterator => _terms().iterator;
+
+  Iterable<String> _terms() sync* {
+    final pending = <_TermSequence>[this];
+    while (pending.isNotEmpty) {
+      final current = pending.removeLast();
+      final term = current.term;
+      if (term != null) {
+        final metrics = _metrics;
+        if (metrics != null) metrics.termVisits++;
+        yield term;
+      } else {
+        pending.add(current.right!);
+        pending.add(current.left!);
+      }
+    }
+  }
 }
 
 /// A branch result used by the iterative evaluator.
@@ -220,27 +259,14 @@ _BranchResult _or(_BranchResult left, _BranchResult right) {
   return const _BranchResult(LicenseExpressionOutcome.incompatible);
 }
 
-Set<String> _collectTerms(_TermSequence sequence) {
-  final terms = <String>{};
-  final pending = <_TermSequence>[sequence];
-  while (pending.isNotEmpty) {
-    final current = pending.removeLast();
-    final term = current.term;
-    if (term != null) {
-      terms.add(term);
-    } else {
-      pending.add(current.right!);
-      pending.add(current.left!);
-    }
-  }
-  return terms;
-}
+Set<String> _collectTerms(_TermSequence sequence) => <String>{...sequence};
 
 LicenseExpressionResult _evaluate(
   List<_Instruction> instructions,
   Map<String, String> classifications,
   Set<String> acceptable,
   Set<String> excluded,
+  _TermSequenceMetrics? metrics,
 ) {
   final values = <_BranchResult>[];
   for (final instruction in instructions) {
@@ -257,7 +283,7 @@ LicenseExpressionResult _evaluate(
         values.add(
           _BranchResult(
             LicenseExpressionOutcome.selected,
-            _TermSequence.term(term),
+            _TermSequence.term(term, metrics),
           ),
         );
       }
@@ -308,6 +334,41 @@ LicenseExpressionResult evaluateLicenseExpression(
   Map<String, String> classifications, {
   required Set<String> acceptableCategories,
   required Set<String> excludedCategories,
+}) => _evaluateLicenseExpression(
+  expression,
+  classifications,
+  acceptableCategories: acceptableCategories,
+  excludedCategories: excludedCategories,
+  metrics: null,
+);
+
+/// Evaluates the same expression while counting selected-term sequence visits.
+///
+/// This diagnostic is for deterministic algorithm regression tests; callers
+/// should use [evaluateLicenseExpression] for normal evaluation.
+LicenseExpressionEvaluationTrace evaluateLicenseExpressionWithTraceForTesting(
+  String expression,
+  Map<String, String> classifications, {
+  required Set<String> acceptableCategories,
+  required Set<String> excludedCategories,
+}) {
+  final metrics = _TermSequenceMetrics();
+  final result = _evaluateLicenseExpression(
+    expression,
+    classifications,
+    acceptableCategories: acceptableCategories,
+    excludedCategories: excludedCategories,
+    metrics: metrics,
+  );
+  return LicenseExpressionEvaluationTrace(result, metrics.termVisits);
+}
+
+LicenseExpressionResult _evaluateLicenseExpression(
+  String expression,
+  Map<String, String> classifications, {
+  required Set<String> acceptableCategories,
+  required Set<String> excludedCategories,
+  required _TermSequenceMetrics? metrics,
 }) {
   final tokens = _tokenize(expression);
   if (tokens == null) {
@@ -328,5 +389,6 @@ LicenseExpressionResult evaluateLicenseExpression(
     classifications,
     acceptableCategories,
     excludedCategories,
+    metrics,
   );
 }
