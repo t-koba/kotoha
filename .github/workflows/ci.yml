@@ -281,11 +281,28 @@ jobs:
             trap 'capture_profile; cleanup' EXIT
           fi
           cd android
-          timeout "$ANDROID_TEST_TIMEOUT" ./gradlew --no-daemon :app:connectedDebugAndroidTest \
-            -Pandroid.testInstrumentationRunnerArguments.class=org.kotoha.app.MainActivityPrivacyTest,org.kotoha.app.TextImportTest,org.kotoha.app.ModelPackageTest \
-            -Pandroid.testInstrumentationRunnerArguments.axTimeoutMillis="$ANDROID_AX_TIMEOUT_MILLIS" \
-            -Pandroid.testInstrumentationRunnerArguments.axPollMillis="$ANDROID_AX_POLL_MILLIS" \
-            -Pandroid.testInstrumentationRunnerArguments.profileBytes="$PROFILE_BYTES"
+          set +e
+          status=1
+          for attempt in 1 2 3; do
+            log="$RUNNER_TEMP/android-test-attempt-$attempt.log"
+            timeout "$ANDROID_TEST_TIMEOUT" ./gradlew --no-daemon :app:connectedDebugAndroidTest \
+              -Pandroid.testInstrumentationRunnerArguments.class=org.kotoha.app.MainActivityPrivacyTest,org.kotoha.app.TextImportTest,org.kotoha.app.ModelPackageTest \
+              -Pandroid.testInstrumentationRunnerArguments.axTimeoutMillis="$ANDROID_AX_TIMEOUT_MILLIS" \
+              -Pandroid.testInstrumentationRunnerArguments.axPollMillis="$ANDROID_AX_POLL_MILLIS" \
+              -Pandroid.testInstrumentationRunnerArguments.profileBytes="$PROFILE_BYTES" 2>&1 | tee "$log"
+            status=${PIPESTATUS[0]}
+            if [ "$status" -eq 0 ]; then
+              exit 0
+            fi
+            if ! grep -q 'Received status code 429 from server: Too Many Requests' "$log"; then
+              exit "$status"
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Dependency repository rate-limited; retrying after backoff"
+              sleep $((attempt * 30))
+            fi
+          done
+          exit "$status"
 
   # Isolate platform test failures so iOS simulator UI issues do not suppress
   # the separate macOS accessibility probe (or vice versa).
