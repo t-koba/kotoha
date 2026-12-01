@@ -580,6 +580,9 @@ jobs:
         run: flutter pub get --enforce-lockfile
       - name: Test Windows DPAPI key preservation
         run: flutter test --no-pub test/windows_dpapi_test.dart
+      - name: Test Windows CNG draft AEAD
+        timeout-minutes: 5
+        run: flutter test --no-pub test/windows_draft_aead_test.dart --reporter expanded
       - name: Test Windows text export permissions
         timeout-minutes: 5
         run: flutter test --no-pub test/text_export_test.dart --reporter expanded

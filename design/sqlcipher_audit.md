@@ -47,9 +47,38 @@ Selection is for implementation only. Production user writes remain disabled unt
 the completion gate passes: exact round-trip and edit integrity, a fresh nonce per
 save, authenticated format metadata, tamper/truncation and missing-key failure
 behavior, key lifecycle and recovery, encrypted backup/restore, and supported-platform
-behavior. The first increment is a host-testable versioned envelope codec plus a
-Windows headless save-edit-reopen test using synthetic text only; native results are
-claimed only from an exact-revision CI run, never from the host probe alone.
+behavior.
+
+`lib/windows_draft_aead.dart` implements the envelope codec's AEAD and nonce
+interfaces using the OS `bcrypt.dll`: AES-256-GCM with a 32-byte key, a 12-byte
+nonce from the system-preferred CNG RNG, and a 16-byte tag. Only CNG's exact
+authentication-tag-mismatch status means authentication failed; other errors stop
+the operation. The provider does not mutate caller buffers. It clears its own
+native byte copies on a best-effort basis, not the Dart heap or CNG internals.
+The Windows CI job has a bounded synthetic in-memory envelope test; only a
+passing result on the exact tested revision is native-behavior evidence. This
+does not implement real encrypted file storage, production draft save/reopen,
+key lifecycle or recovery, encrypted backup/restore, or non-Windows providers.
+Production drafts remain in memory. The FFI contract is referenced to Microsoft
+Learn's [BCryptGenerateSymmetricKey](https://learn.microsoft.com/en-us/windows/win32/api/bcrypt/nf-bcrypt-bcryptgeneratesymmetrickey)
+(receipt `2dfac394f055dc65eaf96fd9d6982134a3aae1cc178d59de3aff5b6c4027ea60`,
+SHA-256 `53bae3b5a9c6653586e1bbe6c1c78b0850f8ae04c6b6995cf36951d27f4655a6`),
+[BCryptOpenAlgorithmProvider](https://learn.microsoft.com/en-us/windows/win32/api/bcrypt/nf-bcrypt-bcryptopenalgorithmprovider)
+(receipt `c891f5a37fdbd53feecbd76f40c4dd90a4a47a3421938a417c0cc6809976ea07`,
+SHA-256 `5685ce78fd2c2ea2a3cc566b4c7fddcfe63473540b7125b7be9638b8a712c122`),
+[BCryptEncrypt](https://learn.microsoft.com/en-us/windows/win32/api/bcrypt/nf-bcrypt-bcryptencrypt)
+(receipt `fc81cb831dd8c19402e180e854c40fd131a3a982c07685d3e15129275920d827`,
+SHA-256 `d7293c2409a4227e3fb8efd929e2d09c8c0fd8f79fd01697eb86c28665add873`),
+[BCryptDecrypt](https://learn.microsoft.com/en-us/windows/win32/api/bcrypt/nf-bcrypt-bcryptdecrypt)
+(receipt `e7e671e86e14e9ba9da7b510bf376d20bbf0e39afe7dd648118e8fb0f280e5fa`,
+SHA-256 `dc418e35933e28b3c84ff4e696fd3a55bf441fba15164c991af8bd9684b5ade2`),
+[BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO](https://learn.microsoft.com/en-us/windows/win32/api/bcrypt/ns-bcrypt-bcrypt_authenticated_cipher_mode_info)
+(receipt `86f96a19dafeeb0ace9ce5603babbfea440a47d330cd218088234bf2e4ec05da`,
+SHA-256 `7545eb2a35f9da383cde873ef4a646d980fbe50b78e0be2db0345124e95eb79d`),
+and [BCryptGenRandom](https://learn.microsoft.com/en-us/windows/win32/api/bcrypt/nf-bcrypt-bcryptgenrandom)
+(receipt `7f40f98727b689ce18f245970e9a46269a81bc92cb5c28f4ea668568041653db`,
+SHA-256 `463e775dbf5107abd7453a9e620af323eb2a04a5511b39d5f8bfe3880c9ec4ff`).
+These API references do not establish runtime or distribution support.
 
 **SQLCipher status: blocked; not approved for distribution or draft persistence.**
 This is a static review of 17 vendor-prebuilt SQLCipher candidates pinned by
@@ -389,6 +418,7 @@ workflow for the exact supported ABIs. That workflow must:
 A schema-valid upstream SBOM or cryptographically verified provenance can be
 corroborating evidence, but does not replace Kotoha's pinned inputs and exact
 source-to-binary record. The current `pubspec.yaml` selects no `sqlite3`
-dependency. The selected OS-provided direction is implemented behind this same gate;
-production draft-writing stays disabled until key recovery, encrypted backup/restore,
-platform behavior and data retention tests pass.
+dependency. For the selected OS-provided direction, the envelope codec and Windows CNG
+provider are in place, but production draft-writing stays disabled until the
+remaining storage and platform work above is implemented and the completion tests
+pass, including data retention and the end-to-end save, edit and reopen path.
