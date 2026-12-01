@@ -3,8 +3,9 @@
 > **For the current development build only.** This is not release documentation.
 > Do not treat it as release documentation until it has been checked against an
 > exact retained artifact (see [Distribution evidence gates](design/distribution_evidence.md)).
-> Every build described here is unsigned and not notarised; none is a release
-> (see [Builds](#builds-unsigned-development-status) below).
+> Development builds may carry toolchain debug or ad-hoc signatures; none is
+> publisher-signed or notarised, and none is a consumer release. See
+> [Builds](#builds-development-signing-status) below.
 
 ## Read this first
 
@@ -171,15 +172,20 @@ and no translation route or runtime is enabled.** Other platforms do not offer
 these actions. Details:
 [Model-terms import](design/model_terms_import.md).
 
-## Builds (unsigned development status)
+## Builds (development signing status)
 
-- Kotoha holds no Android release keystore, Apple signing/notarisation
-  identity, or Windows code-signing certificate, so **no signed or notarised
-  build will exist**. A release build from this repository is unsigned.
-- Android release APKs require user-supplied signing before installation.
-  Debug builds are validation artifacts only; no release APK is supplied here.
-- No exact artifact/hash/source-revision record is included here. Never
-  describe any build as signed, notarised, publisher-verified, or a release.
+- No Android release keystore, Apple publisher-signing or notarisation
+  identity, or Windows code-signing certificate is available. This does not
+  mean every validation build is literally unsigned: the Android CI debug APK
+  uses the standard debug-signing path, while the macOS project requests
+  ad-hoc signing. Neither establishes a publisher identity or notarisation.
+- Android release APKs are configured unsigned and require user-supplied
+  signing before installation. Debug builds are validation artifacts only; no
+  release APK is supplied here.
+- No exact artifact/hash/source-revision record is included here. Do not claim
+  publisher signing, notarisation, publisher verification, or release status
+  without exact evidence; debug/ad-hoc signatures do not establish those
+  properties.
 - Gate record: [Distribution evidence gates](design/distribution_evidence.md).
 
 ## Evidence and contributors
