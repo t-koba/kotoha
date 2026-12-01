@@ -96,7 +96,7 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
     // Launch arguments already select English. Re-opening the locale menu to
     // choose the active language was the flaky step; checkField asserts the label.
     checkField("target-language-0", label: "Target language 1", nextID: "translation-text-0",
-               nextLabel: "Manual translation 1")
+               nextLabel: "Manual translation 1", predecessorID: "source-text")
   }
 
   func testJapaneseSourceLanguageField() {
@@ -107,7 +107,7 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
   func testJapaneseTargetLanguageField() {
     selectLocale("日本語")
     checkField("target-language-0", label: "1件目の訳先の言語", nextID: "translation-text-0",
-               nextLabel: "1件目の手入力した訳文")
+               nextLabel: "1件目の手入力した訳文", predecessorID: "source-text")
   }
 
   func testImportChannelPresentsSystemPickerAndCancellationKeepsDraft() {
@@ -525,8 +525,14 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
     return field(id)
   }
 
-  private func checkField(_ id: String, label: String, nextID: String, nextLabel: String) {
-    let element = focusField(id)
+  private func checkField(
+    _ id: String,
+    label: String,
+    nextID: String,
+    nextLabel: String,
+    predecessorID: String? = nil
+  ) {
+    let element = focusField(id, after: predecessorID)
     // Use the public Paste UI for Arabic: typeText cannot synthesize every Unicode
     // character on an English software keyboard. Only synthetic text; no app test hook.
     UIPasteboard.general.string = "العربية"
