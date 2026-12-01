@@ -404,6 +404,60 @@ jobs:
             -maximum-test-execution-time-allowance "$IOS_TEST_MAX_TIMEOUT_SECONDS" \
             KOTOHA_AX_TIMEOUT_SECONDS="$IOS_AX_TIMEOUT_SECONDS" CODE_SIGNING_ALLOWED=NO
 
+      - name: Report native iOS text import lifecycle signals
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        run: |
+          python3 - <<'PY'
+          import json
+          import subprocess
+
+          # Only the fixed debug messages in TextImportPlugin.swift may leave
+          # the simulator log; never print raw records or command errors.
+          signals = [f"[KotohaTextImport] {signal}" for signal in """
+              nativeRequest=rejected_invalidLimit
+              nativeRequest=rejected_detached
+              nativeRequest=rejected_busy
+              nativeRequest=rejected_noActiveScene
+              nativeRequest=accepted
+              nativePresentation=attempted
+              nativePresentation=failed
+              nativePresentation=shown
+              nativePresentation=abandoned
+              nativeDismissal=adaptive
+              nativeDismissal=pickerCancelled
+          """.split()]
+          messages = " OR ".join(f"eventMessage == {json.dumps(signal)}" for signal in signals)
+          try:
+              result = subprocess.run(
+                  ["xcrun", "simctl", "spawn", "booted", "log", "show",
+                   "--last", "35m", "--style", "ndjson", "--info", "--debug",
+                   "--predicate", f'process == "Runner" AND ({messages})'],
+                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                  encoding="utf-8", errors="replace", check=True, timeout=15,
+              )
+          except (OSError, subprocess.SubprocessError):
+              print("Native iOS text import diagnostics unavailable.")
+          else:
+              emitted = 0
+              for line in result.stdout.splitlines():
+                  try:
+                      record = json.loads(line)
+                  except ValueError:
+                      continue
+                  message = record.get("eventMessage") if isinstance(record, dict) else None
+                  if message not in signals:
+                      continue
+                  if emitted == 50:
+                      print("Native iOS text import diagnostics capped at 50 signals.")
+                      break
+                  print(message)
+                  emitted += 1
+              if not emitted:
+                  print("No native iOS text import lifecycle signals found.")
+          PY
+
   macos-export-permissions:
     name: macOS text export permissions (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
