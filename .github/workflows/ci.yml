@@ -92,6 +92,8 @@ jobs:
         run: python3 -m unittest tools/test_unsigned_android_apk.py
       - name: Test unsigned Apple app bundle inspection
         run: python3 -m unittest tools/test_unsigned_apple_bundle.py
+      - name: Test ad-hoc Apple signature cleanup
+        run: python3 -m unittest tools/test_strip_adhoc_apple_signatures.py
 
   flutter-tests:
     name: Flutter format, analysis, and tests
@@ -916,6 +918,9 @@ jobs:
           print(apps[0])
           PYTHON
           )"
+          # Flutter/Xcode may embed ad-hoc signatures without a publisher identity.
+          # Remove only codesign-confirmed ad-hoc signatures, then retain the strict gate.
+          python3 -m tools.strip_adhoc_apple_signatures "$app"
           python3 tools/check_unsigned_apple_bundle.py "$app"
           executable="$(python3 - "$app/Info.plist" <<'PYTHON'
           import plistlib
@@ -951,6 +956,8 @@ jobs:
           print(apps[0])
           PYTHON
           )"
+          # Remove only unidentifiable ad-hoc signatures; all other signature states fail closed.
+          python3 -m tools.strip_adhoc_apple_signatures "$app"
           python3 tools/check_unsigned_apple_bundle.py "$app"
           executable="$(python3 - "$app/Contents/Info.plist" <<'PYTHON'
           import plistlib

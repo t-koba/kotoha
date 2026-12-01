@@ -10,6 +10,14 @@ import subprocess
 import sys
 
 CODE_SUFFIXES = {".app", ".framework", ".bundle", ".xpc", ".appex", ".dylib"}
+DETAIL_KEYS = (
+    "Identifier",
+    "Format",
+    "Signature",
+    "Signature size",
+    "Authority",
+    "TeamIdentifier",
+)
 
 
 def code_objects(bundle: Path) -> list[Path]:
@@ -22,37 +30,52 @@ def code_objects(bundle: Path) -> list[Path]:
     return sorted(objects, key=lambda path: str(path))
 
 
-def check_unsigned(bundle: Path) -> None:
+def validate_bundle(bundle: Path) -> None:
     if not bundle.is_dir() or bundle.suffix != ".app":
         raise ValueError("expected an Apple .app bundle")
+
+
+def inspect_signature(code: Path) -> dict[str, tuple[str, ...]] | None:
+    """Return safe codesign metadata, None for known unsigned code, or fail closed."""
+    result = subprocess.run(
+        ["/usr/bin/codesign", "--display", "--verbose=2", str(code)],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        check=False,
+    )
+    output = result.stdout or ""
+    if result.returncode != 0:
+        if "code object is not signed at all" in output.lower():
+            return None
+        raise ValueError(f"could not establish signature state: {code.name}")
+    values: dict[str, list[str]] = {}
+    for line in output.splitlines():
+        key, separator, value = line.partition("=")
+        if separator and key in DETAIL_KEYS:
+            values.setdefault(key, []).append(value)
+    return {key: tuple(items) for key, items in values.items()}
+
+
+def format_signature_details(details: dict[str, tuple[str, ...]]) -> str:
+    return "\n".join(
+        f"{key}={value}"
+        for key in DETAIL_KEYS
+        for value in details.get(key, ())
+    )
+
+
+def check_unsigned(bundle: Path) -> None:
+    validate_bundle(bundle)
     for code in code_objects(bundle):
-        result = subprocess.run(
-            ["/usr/bin/codesign", "--display", "--verbose=2", str(code)],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            check=False,
-        )
-        relative = code.relative_to(bundle.parent)
-        output = result.stdout or ""
-        if result.returncode == 0:
-            detail_prefixes = (
-                "Identifier=",
-                "Format=",
-                "Signature=",
-                "Signature size=",
-                "Authority=",
-                "TeamIdentifier=",
-            )
-            details = "\n".join(
-                line for line in output.splitlines() if line.startswith(detail_prefixes)
-            )
+        details = inspect_signature(code)
+        if details is not None:
+            relative = code.relative_to(bundle.parent)
             message = f"unexpected code signature found: {relative}"
-            if details:
-                message += f"\n{details}"
+            formatted = format_signature_details(details)
+            if formatted:
+                message += f"\n{formatted}"
             raise ValueError(message)
-        if "code object is not signed at all" not in output.lower():
-            raise ValueError(f"could not establish signature state: {relative}")
 
 
 def main() -> int:
