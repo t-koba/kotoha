@@ -294,7 +294,12 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
   }
 
   private func reveal(_ id: String) -> XCUIElement {
-    let deadline = Date().addingTimeInterval(timeout)
+    // A collapsed native node needs two bounded direction swipes; the shared
+    // element timeout can expire after only one on a slow hosted simulator.
+    // Keep discovery bounded while giving that sequence its existing slow-runner
+    // floor; visibility and hittability remain required below.
+    let revealTimeout = max(timeout, 30)
+    let deadline = Date().addingTimeInterval(revealTimeout)
     var swipes = 0
     while Date() < deadline {
       // Re-resolve the field after every scroll; direction changes can replace its
