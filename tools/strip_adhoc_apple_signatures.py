@@ -16,6 +16,32 @@ from tools.check_unsigned_apple_bundle import (
 )
 
 
+def _safe_signature_summary(details: dict[str, tuple[str, ...]]) -> str:
+    """Report field states only; never expose publisher or team identity values."""
+    signature = details.get("Signature")
+    if signature == ("adhoc",):
+        signature_state = "adhoc"
+    elif signature:
+        signature_state = "other"
+    else:
+        signature_state = "unreported"
+
+    team_identifier = details.get("TeamIdentifier")
+    if team_identifier == ("not set",):
+        team_state = "explicitly_absent"
+    elif team_identifier:
+        team_state = "present"
+    else:
+        team_state = "unreported"
+
+    signature_size = "reported" if details.get("Signature size") else "unreported"
+    authority = "present" if details.get("Authority") else "unreported"
+    return (
+        f"signature_field={signature_state}, signature_size={signature_size}, "
+        f"team_identity={team_state}, authority_metadata={authority}"
+    )
+
+
 def strip_adhoc_signatures(bundle: Path) -> int:
     """Remove signatures only when codesign proves they are ad hoc and identity-free."""
     validate_bundle(bundle)
@@ -34,7 +60,10 @@ def strip_adhoc_signatures(bundle: Path) -> int:
             rejection = None
         if rejection is not None:
             relative = code.relative_to(bundle.parent)
-            raise ValueError(f"refusing to remove signature ({rejection}): {relative}")
+            state = _safe_signature_summary(details)
+            raise ValueError(
+                f"refusing to remove signature ({rejection}; {state}): {relative}"
+            )
         result = subprocess.run(
             ["/usr/bin/codesign", "--remove-signature", str(code)],
             stdout=subprocess.PIPE,

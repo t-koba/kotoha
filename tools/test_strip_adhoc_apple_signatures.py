@@ -86,6 +86,7 @@ class StripAdHocAppleSignaturesTest(unittest.TestCase):
             bundle, _ = self._make_bundle(Path(temporary))
             identified = {
                 "Signature": ("cms",),
+                "Signature size": ("123",),
                 "TeamIdentifier": ("PRIVATE-TEAM-ID",),
                 "Authority": ("Developer ID Application: Example",),
             }
@@ -101,8 +102,39 @@ class StripAdHocAppleSignaturesTest(unittest.TestCase):
                     ValueError, "signature is not explicitly ad hoc"
                 ) as error:
                     strip_adhoc_signatures(bundle)
-            self.assertNotIn("PRIVATE-TEAM-ID", str(error.exception))
-            self.assertNotIn("Developer ID Application", str(error.exception))
+            message = str(error.exception)
+            self.assertNotIn("PRIVATE-TEAM-ID", message)
+            self.assertNotIn("Developer ID Application", message)
+            self.assertIn("signature_field=other", message)
+            self.assertIn("signature_size=reported", message)
+            self.assertIn("team_identity=present", message)
+            self.assertIn("authority_metadata=present", message)
+            remove.assert_not_called()
+
+    def test_reports_unreported_signature_fields_without_values(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            bundle, _ = self._make_bundle(Path(temporary))
+            ambiguous = {
+                "Signature size": ("123",),
+                "TeamIdentifier": ("not set",),
+            }
+            with (
+                patch("tools.strip_adhoc_apple_signatures.code_objects", return_value=[bundle]),
+                patch(
+                    "tools.strip_adhoc_apple_signatures.inspect_signature",
+                    return_value=ambiguous,
+                ),
+                patch("tools.strip_adhoc_apple_signatures.subprocess.run") as remove,
+            ):
+                with self.assertRaisesRegex(
+                    ValueError, "signature is not explicitly ad hoc"
+                ) as error:
+                    strip_adhoc_signatures(bundle)
+            message = str(error.exception)
+            self.assertIn("signature_field=unreported", message)
+            self.assertIn("signature_size=reported", message)
+            self.assertIn("team_identity=explicitly_absent", message)
+            self.assertIn("authority_metadata=unreported", message)
             remove.assert_not_called()
 
     def test_refuses_unknown_codesign_state(self):
