@@ -305,11 +305,33 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
     // geometry break records its reason before leaving the loop; later XCUI
     // snapshots are reported separately and cannot rewrite this observation.
     var loopExitReason = "deadline"
+    // Scalar counts reuse geometry already queried by the reveal loop; they add no
+    // screenshots, text, accessibility-tree dumps, retries, or extra waits.
+    var targetFrameSamples = 0
+    var usableTargetFrameSamples = 0
+    var firstTargetMidY: CGFloat?
+    var lastTargetMidY: CGFloat?
+    var anchorFrameSamples = 0
+    var firstAnchorMidY: CGFloat?
+    var lastAnchorMidY: CGFloat?
+    var upwardSwipes = 0
+    var downwardSwipes = 0
+    var directionChanges = 0
+    var previousSwipeUp: Bool?
     while Date() < deadline {
       // Re-resolve the field after every scroll; direction changes can replace its
       // native semantics node. Do not retain a recycled ScrollView or target.
       let element = field(id)
-      let targetFrame = element.exists ? element.frame : .null
+      let targetExists = element.exists
+      let targetFrame = targetExists ? element.frame : .null
+      if targetExists {
+        targetFrameSamples += 1
+        if hasUsableFrame(targetFrame) {
+          usableTargetFrameSamples += 1
+          if firstTargetMidY == nil { firstTargetMidY = targetFrame.midY }
+          lastTargetMidY = targetFrame.midY
+        }
+      }
       if hasUsableFrame(targetFrame) && element.isHittable { return element }
 
       let appFrame = app.frame
@@ -352,7 +374,13 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
         swipeUp = true;
       } else {
         let anchor = field("source-language")
-        let anchorFrame: CGRect = anchor.exists ? anchor.frame : .null
+        let anchorExists = anchor.exists
+        let anchorFrame: CGRect = anchorExists ? anchor.frame : .null
+        if anchorExists && hasUsableFrame(anchorFrame) {
+          anchorFrameSamples += 1
+          if firstAnchorMidY == nil { firstAnchorMidY = anchorFrame.midY }
+          lastAnchorMidY = anchorFrame.midY
+        }
         if (id != "source-language" && hasUsableFrame(anchorFrame)) {
           swipeUp = true;
         } else if hasUsableFrame(anchorFrame) {
@@ -365,6 +393,9 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
       // Start inside the available region, away from the status bar/window edges.
       let startY = top + height * (swipeUp ? 0.8 : 0.2)
       let endY = swipeUp ? max(top, startY - distance) : min(bottom, startY + distance)
+      if let previousSwipeUp, previousSwipeUp != swipeUp { directionChanges += 1 }
+      previousSwipeUp = swipeUp
+      if swipeUp { upwardSwipes += 1 } else { downwardSwipes += 1 }
       let start = app.coordinate(withNormalizedOffset: CGVector(
         dx: 0.5, dy: (startY - appFrame.minY) / appFrame.height))
       let end = app.coordinate(withNormalizedOffset: CGVector(
@@ -386,7 +417,13 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
         + "postLoopKeyboard=\(keyboard.exists ? String(describing: keyboard.frame) : "<absent>"), "
         + "targetExists=\(targetExists), "
         + "postLoopTarget=\(targetExists ? String(describing: current.frame) : "<absent>"), "
-        + "hittable=\(targetExists && current.isHittable)")
+        + "hittable=\(targetExists && current.isHittable), "
+        + "frameSamples=\(targetFrameSamples)/\(usableTargetFrameSamples), "
+        + "targetMidYFirstLast=\(String(describing: firstTargetMidY))/\(String(describing: lastTargetMidY)), "
+        + "anchorFrameSamples=\(anchorFrameSamples), "
+        + "anchorMidYFirstLast=\(String(describing: firstAnchorMidY))/\(String(describing: lastAnchorMidY)), "
+        + "swipeUp=\(upwardSwipes), swipeDown=\(downwardSwipes), "
+        + "directionChanges=\(directionChanges)")
     return current
   }
 
