@@ -344,12 +344,12 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
       // list. When the anchor is hittable, move toward later fields. Otherwise
       // use its frame to bring it into view, or return to the top if it is not
       // currently in the lazy accessibility tree.
-      final bool swipeUp;
+      let swipeUp: Bool
       if (hasUsableFrame(targetFrame)) {
         swipeUp = targetFrame.midY >= midpoint;
       } else {
-        final anchor = field("source-language");
-        final anchorFrame = anchor.exists ? anchor.frame : .null;
+        let anchor = field("source-language")
+        let anchorFrame: CGRect = anchor.exists ? anchor.frame : .null
         if (!hasUsableFrame(anchorFrame)) {
           swipeUp = false;
         } else if (id != "source-language" && anchor.isHittable) {
