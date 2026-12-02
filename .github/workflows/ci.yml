@@ -501,6 +501,15 @@ jobs:
           --dart-define=PROFILE_BYTES="$PROFILE_BYTES" --dart-define=PROFILE_STAGE=editor
       - name: Build macOS debug validation app
         run: flutter build macos --debug --no-pub
+      - name: Compile macOS native export panel XCTest
+        run: |
+          set -euo pipefail
+          xcodebuild build-for-testing -workspace macos/Runner.xcworkspace -scheme Runner \
+            -configuration Debug -sdk macosx \
+            -destination "platform=macOS" -destination-timeout 60 \
+            -only-testing:RunnerUITests/NativeExportPanelUITests/testNativeSavePanelIsAccessibleAndCancelPreservesDraft \
+            -parallel-testing-enabled NO \
+            CODE_SIGN_IDENTITY="-"
       - name: Check hosted macOS VoiceOver state
         id: voiceover
         timeout-minutes: 1
