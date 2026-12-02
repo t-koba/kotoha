@@ -584,6 +584,16 @@ class CaptureMemberDebugTest(unittest.TestCase):
         for leaked in ('src/tool', '/fixture', 'Fake', 'Folder'):
             self.assertNotIn(leaked, bounded)
 
+    def test_tool_diagnostic_omits_word_prefix_split_path(self):
+        for raw in (
+                b"source'prefix /fixture/Synthetic FolderMarker'",
+                b"source'prefix /fixture/Synthetic FolderMarker '"):
+            diagnostic = capture._safe_tool_diagnostic(raw, 256)
+            self.assertEqual(diagnostic,
+                             '[diagnostic omitted: ambiguous quoted path]')
+            for leaked in ('Synthetic', 'FolderMarker'):
+                self.assertNotIn(leaked, diagnostic)
+
     def test_path_free_quote_pairs_are_owned_before_path_detection(self):
         cases = (
             (b'error: value "5) " src/tool "/home/alice/Private Folder SyntheticFolderMarker"',

@@ -127,7 +127,12 @@ def _safe_archive_manifest(path, linker_map, ndk_root, max_members,
 
 
 def _quoted_spans(text):
-    """Pair unescaped value quotes, keeping word-internal apostrophes literal."""
+    """Pair unescaped value quotes, keeping word-internal apostrophes literal.
+
+    A trailing unpaired quote is preserved as an unterminated span so that
+    ambiguous ownership of path-bearing text can fail closed; a genuinely
+    unclosed quoted path remains redactable via its has_path flag.
+    """
     spans = []
     quote = None
     start = None
@@ -148,8 +153,12 @@ def _quoted_spans(text):
         elif quote is not None and char in ('/', '\\'):
             has_path = True
         backslashes = backslashes + 1 if char == '\\' else 0
-    if quote is not None and has_path:
-        spans.append((start, len(text), quote, False, True))
+    if quote is not None:
+        # Preserve an unpaired trailing quote as evidence: it owns no path
+        # itself when has_path is False, but its presence can leave the
+        # ownership of path-bearing text ambiguous. A genuinely unclosed
+        # quoted path stays redactable through its has_path flag.
+        spans.append((start, len(text), quote, False, has_path))
     return spans
 
 
@@ -182,6 +191,16 @@ def _has_ambiguous_quote_pairing(text, spans):
         previous = text[start - 1] if start else ''
         word_adjacent = previous and not previous.isspace() and previous != '\\'
         path_starts_at_open = PATH_RE.match(text, start + 1) is not None
+        if not closed and not has_path:
+            # Preserve unpaired quote evidence: a trailing quote with no path
+            # of its own leaves ownership ambiguous whenever the diagnostic
+            # contains a path (for example source'prefix /fixture/Synthetic
+            # FolderMarker'). Path-free text keeps the stray for context, and
+            # a genuinely unclosed quoted path stays redactable through its
+            # own has_path span.
+            if path_bearing:
+                return True
+            continue
         if has_path and word_adjacent and not path_starts_at_open:
             return True
         if closed:
