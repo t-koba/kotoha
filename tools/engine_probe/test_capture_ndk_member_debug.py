@@ -529,6 +529,11 @@ class CaptureMemberDebugTest(unittest.TestCase):
         for leaked in ('/home/alice', 'Private', 'Project'):
             self.assertNotIn(leaked, diagnostic)
 
+    def test_tool_diagnostic_preserves_path_free_quoted_contraction(self):
+        raw = b"error: \"can't find symbol\""
+        diagnostic = capture._safe_tool_diagnostic(raw, 512)
+        self.assertEqual(diagnostic, "error: \"can't find symbol\"")
+
     def test_tool_diagnostic_omits_ambiguous_nested_quote_pairing(self):
         raw = b"error: 'argument \"can't find /home/synthetic/Private Folder SyntheticFolderMarker\"' "
         diagnostic = capture._safe_tool_diagnostic(raw, 512)
