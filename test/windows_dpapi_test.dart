@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -48,7 +49,7 @@ void main() {
     expect(await file.readAsBytes(), corrupt);
   }, skip: !Platform.isWindows);
 
-  test('real concurrent creators publish exactly one whole key; stale staging blocks reset', () async {
+  test('real key-store and initializer races; pending staging blocks reset', () async {
     final directory = await Directory.systemTemp.createTemp(
       'kotoha-dpapi-race-',
     );
@@ -85,20 +86,57 @@ void main() {
       '${interruptedDirectory.path}${Platform.pathSeparator}db-key.dpapi.pending',
     );
     await interruptedPending.writeAsBytes([1, 2, 3]);
-    await expectLater(
-      interrupted.load(),
-      throwsA(
-        isA<ProtectedKeyStoreException>().having(
-          (e) => e.failure,
-          'failure',
-          KeyStoreFailure.creationPending,
-        ),
+    final pendingFailure = throwsA(
+      isA<ProtectedKeyStoreException>().having(
+        (e) => e.failure,
+        'failure',
+        KeyStoreFailure.creationPending,
       ),
     );
+    await expectLater(interrupted.load(), pendingFailure);
+    await expectLater(interrupted.create(keys[0]), pendingFailure);
     await expectLater(
-      interrupted.create(keys[0]),
-      throwsA(isA<ProtectedKeyStoreException>()),
+      initializeWindowsDraftKey(directory: interruptedDirectory),
+      pendingFailure,
     );
     expect(await interruptedPending.readAsBytes(), [1, 2, 3]);
+    expect(
+      await File(
+        '${interruptedDirectory.path}${Platform.pathSeparator}db-key.dpapi',
+      ).exists(),
+      isFalse,
+    );
+
+    final initializationDirectory = await directory.createTemp('init-race-');
+    final start = Completer<void>();
+    final attempts = List.generate(2, (_) async {
+      await start.future;
+      try {
+        return await initializeWindowsDraftKey(
+          directory: initializationDirectory,
+        );
+      } on ProtectedKeyStoreException catch (error) {
+        expect(error.failure, KeyStoreFailure.creationPending);
+        return null;
+      }
+    });
+    start.complete();
+    final initialized = await Future.wait(attempts);
+    final successful = initialized.whereType<Uint8List>().toList();
+    expect(successful, isNotEmpty);
+    for (final key in successful) {
+      expect(key, successful.first);
+    }
+    expect(successful.first, hasLength(32));
+    final initializedStore = await openWindowsProtectedKeyStore(
+      directory: initializationDirectory,
+    );
+    expect(await initializedStore.load(), successful.first);
+    expect(
+      await File(
+        '${initializationDirectory.path}${Platform.pathSeparator}db-key.dpapi.pending',
+      ).exists(),
+      isFalse,
+    );
   }, skip: !Platform.isWindows);
 }
