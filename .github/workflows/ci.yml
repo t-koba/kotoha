@@ -184,9 +184,15 @@ jobs:
           for attempt in 1 2 3; do
             log="$RUNNER_TEMP/android-build-attempt-$attempt.log"
             flutter build apk --debug --no-pub 2>&1 | tee "$log"
-            status=${PIPESTATUS[0]}
+            pipeline_status=("${PIPESTATUS[@]}")
+            status=${pipeline_status[0]}
+            capture_status=${pipeline_status[1]}
             if [ "$status" -eq 0 ]; then
               exit 0
+            fi
+            if [ "$capture_status" -ne 0 ]; then
+              echo "Android Gradle log capture failed; not retrying" >&2
+              exit "$status"
             fi
             if ! python3 tools/android_gradle_429.py "$log"; then
               echo "Android Gradle failure is not dependency-resolution-only HTTP 429; not retrying" >&2
@@ -295,9 +301,15 @@ jobs:
               -Pandroid.testInstrumentationRunnerArguments.axTimeoutMillis="$ANDROID_AX_TIMEOUT_MILLIS" \
               -Pandroid.testInstrumentationRunnerArguments.axPollMillis="$ANDROID_AX_POLL_MILLIS" \
               -Pandroid.testInstrumentationRunnerArguments.profileBytes="$PROFILE_BYTES" 2>&1 | tee "$log"
-            status=${PIPESTATUS[0]}
+            pipeline_status=("${PIPESTATUS[@]}")
+            status=${pipeline_status[0]}
+            capture_status=${pipeline_status[1]}
             if [ "$status" -eq 0 ]; then
               exit 0
+            fi
+            if [ "$capture_status" -ne 0 ]; then
+              echo "Android Gradle log capture failed; not retrying" >&2
+              exit "$status"
             fi
             if ! python3 ../tools/android_gradle_429.py "$log"; then
               echo "Android Gradle failure is not dependency-resolution-only HTTP 429; not retrying" >&2

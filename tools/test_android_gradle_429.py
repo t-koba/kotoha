@@ -32,6 +32,18 @@ class AndroidGradle429Tests(unittest.TestCase):
     def test_pure_dependency_resolution_429_is_retryable(self):
         self.assertTrue(is_dependency_resolution_429(PURE_429))
 
+    def test_truncated_429_leaf_without_build_failure_summary_is_not_retryable(self):
+        leaf = "Received status code 429 from server: Too Many Requests"
+        truncated = PURE_429[: PURE_429.index(leaf) + len(leaf)]
+        self.assertTrue(truncated.endswith(leaf))
+        self.assertFalse(is_dependency_resolution_429(truncated))
+
+    def test_incomplete_build_failure_summary_is_not_retryable(self):
+        for summary in ("BUILD FAILED", "BUILD FAILED in 37", "BUILD SUCCESSFUL in 37s"):
+            with self.subTest(summary=summary):
+                log = PURE_429.replace("BUILD FAILED in 37s", summary)
+                self.assertFalse(is_dependency_resolution_429(log))
+
     def test_standard_gradle_try_footer_is_not_mistaken_for_a_failure(self):
         log = PURE_429.replace(
             "BUILD FAILED in 37s", GRADLE_TRY_FOOTER + "BUILD FAILED in 37s"

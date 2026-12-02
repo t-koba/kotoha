@@ -11,6 +11,7 @@ _ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 _TIMESTAMP = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z\s*")
 _HTTP_STATUS = re.compile(r"Received status code (\d{3}) from server:")
 _TASK_FAILURE = re.compile(r"^> Task (\S+) FAILED$")
+_BUILD_FAILURE = re.compile(r"^BUILD FAILED in \d+(?:m \d+)?s$")
 _EXECUTION_FAILURE = re.compile(r"^Execution failed for task '([^']+)'\.$")
 _GRADLE_RUN_SUGGESTION = re.compile(r"^> Run with \S.*$")
 _GRADLE_HELP_SUGGESTION = re.compile(r"^> Get more help at https?://\S+\.?$")
@@ -35,13 +36,15 @@ def is_dependency_resolution_429(log: str) -> bool:
     lines = [_TIMESTAMP.sub("", line).strip() for line in text.splitlines()]
 
     sections = [index for index, line in enumerate(lines) if line == "* What went wrong:"]
-    if len(sections) != 1:
+    build_failures = [
+        index for index, line in enumerate(lines) if _BUILD_FAILURE.fullmatch(line)
+    ]
+    if len(sections) != 1 or len(build_failures) != 1:
         return False
     start = sections[0] + 1
-    end = next(
-        (index for index in range(start, len(lines)) if lines[index].startswith("BUILD ")),
-        len(lines),
-    )
+    end = build_failures[0]
+    if end <= start:
+        return False
     # Gradle suggestions vary by invocation; skip only a recognized help footer.
     try_headers = [index for index in range(start, end) if lines[index] == "* Try:"]
     if len(try_headers) > 1:
@@ -107,7 +110,7 @@ def is_dependency_resolution_429(log: str) -> bool:
                 _TASK_FAILURE.fullmatch(line)
                 or _EXECUTION_FAILURE.fullmatch(line)
                 or line == "FAILURE: Build failed with an exception."
-                or re.fullmatch(r"BUILD FAILED in .+", line)
+                or _BUILD_FAILURE.fullmatch(line)
             )
         ):
             return False
