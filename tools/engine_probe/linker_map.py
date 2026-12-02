@@ -88,6 +88,28 @@ def _map_integer(value, base, description, line_number):
     return result
 
 
+def _input_section_diagnostic(tail):
+    candidate = re.match(r'\s*:\s*\(([^)\r\n]*)\)', tail)
+    if candidate is not None:
+        name = candidate.group(1)
+        safe_name = ''.join(
+            char if char.isascii() and (char.isalnum() or char in '._$+-') else '?'
+            for char in name[:64])
+        trailing = tail[candidate.end():]
+        return (f'candidate={safe_name!r}, name_length={len(name)}, '
+                f'trailing_nonspace={bool(trailing.strip())}, trailing_length={len(trailing)}')
+    shape = ''.join(
+        ':' if char == ':' else
+        '(' if char == '(' else
+        ')' if char == ')' else
+        ' ' if char.isspace() else
+        char if char in '._$+-' else
+        'A' if char.isascii() and char.isalpha() else
+        '0' if char.isascii() and char.isdigit() else '?'
+        for char in tail[:32])
+    return f'shape={shape!r}, suffix_length={len(tail)}'
+
+
 def _parse_contributions(stream, build_root, ndk_root, max_bytes):
     digest = hashlib.sha256()
     observed = 0
@@ -182,7 +204,9 @@ def _parse_contributions(stream, build_root, ndk_root, max_bytes):
             raise RuntimeError(f'missing archive input section on map line {line_number}')
         section_match = _INPUT_SECTION.fullmatch(tail)
         if section_match is None or not _SECTION_NAME.fullmatch(section_match.group(1)):
-            raise RuntimeError(f'malformed archive input section on map line {line_number}')
+            detail = _input_section_diagnostic(tail)
+            raise RuntimeError(
+                f'malformed archive input section on map line {line_number} ({detail})')
         input_section = section_match.group(1)
         section = current_output_section
         if section is None:

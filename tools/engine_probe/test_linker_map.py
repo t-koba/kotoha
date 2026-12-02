@@ -200,6 +200,30 @@ class LinkerMapTests(unittest.TestCase):
                     self.capture()
                 self.assertFalse(self.output_dir.exists())
 
+    def test_malformed_input_section_diagnostic_is_bounded_and_path_safe(self):
+        name = '.bad/name' + ('x' * 80)
+        self.write_map(
+            '  100 100 20 4 .text\n'
+            f'  104 104 4 4 {self.build_archive_rel}(member.o):({name})\n'
+        )
+        with self.assertRaisesRegex(RuntimeError, 'malformed archive input section') as raised:
+            self.capture()
+        message = str(raised.exception)
+        self.assertIn("candidate='.bad?name" + ('x' * 55) + "'", message)
+        self.assertIn('name_length=89', message)
+        self.assertNotIn('/bad/name', message)
+        self.assertNotIn(str(self.root), message)
+        self.assertLess(len(message), 256)
+        self.assertFalse(self.output_dir.exists())
+
+        self.write_map(
+            '  100 100 20 4 .text\n'
+            f'  104 104 4 4 {self.build_archive_rel}(member.o): .text\n'
+        )
+        with self.assertRaisesRegex(RuntimeError, "shape=': .AAAA'"):
+            self.capture()
+        self.assertFalse(self.output_dir.exists())
+
     def test_rejects_malformed_header_instead_of_reusing_previous_section(self):
         for header in ('100 100 20 4 .bad/name', 'nope 100 20 4 .data', '100 100 20 .data'):
             with self.subTest(header=header):
