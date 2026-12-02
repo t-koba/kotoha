@@ -85,28 +85,24 @@ class _MemoryBackend implements DraftFileBackend {
   }
 
   @override
-  Future<Uint8List?> readStaging(String key) async {
-    final bytes = _staging[key];
-    return bytes == null ? null : Uint8List.fromList(bytes);
-  }
+  Future<bool> stagingExists(String key) async => _staging.containsKey(key);
 
   @override
-  Future<void> writeStaging(String key, Uint8List bytes) async {
+  Future<void> writeAndCommit(String key, Uint8List bytes) async {
     if (_staging.containsKey(key)) {
       throw const DraftFileStoreException(DraftFileFailure.savePending);
     }
     _staging[key] = Uint8List.fromList(bytes);
-  }
-
-  @override
-  Future<void> commitReplace(String key) async {
     _committed[key] = _staging.remove(key)!;
   }
 
   @override
-  Future<void> removeStaging(String key) async {
+  Future<void> discardStaging(String key) async {
     _staging.remove(key);
   }
+
+  void seedStaging(String key, Uint8List bytes) =>
+      _staging[key] = Uint8List.fromList(bytes);
 
   void seed(String key, Uint8List bytes) =>
       _committed[key] = Uint8List.fromList(bytes);
@@ -197,7 +193,7 @@ void main() {
   test(
     'discardPending recovers a pending-only store for a fresh round-trip',
     () async {
-      await backend.writeStaging(name, Uint8List.fromList([1, 2, 3]));
+      backend.seedStaging(name, Uint8List.fromList([1, 2, 3]));
       final store = build();
       await expectLater(store.load(), throwsA(isA<DraftFileStoreException>()));
 
