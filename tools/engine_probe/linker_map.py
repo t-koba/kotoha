@@ -16,6 +16,7 @@ _INPUT_SECTION = re.compile(r'\s*:\s*\(([^)\r\n]+)\)')
 _MAP_HEX = re.compile(r'(?:0[xX])?[0-9a-fA-F]+\Z')
 _MAP_ALIGN = re.compile(r'[0-9]+\Z')
 _SECTION_NAME = re.compile(r'\.[A-Za-z0-9_.$+-]+\Z')
+_INPUT_SECTION_NAME = re.compile(r'[A-Za-z0-9_.$+-]+\Z')
 _MEMBER_NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.+-]*\.o\Z')
 _CHUNK_BYTES = 1024 * 1024
 
@@ -203,7 +204,7 @@ def _parse_contributions(stream, build_root, ndk_root, max_bytes):
         if not tail:
             raise RuntimeError(f'missing archive input section on map line {line_number}')
         section_match = _INPUT_SECTION.fullmatch(tail)
-        if section_match is None or not _SECTION_NAME.fullmatch(section_match.group(1)):
+        if section_match is None or not _INPUT_SECTION_NAME.fullmatch(section_match.group(1)):
             detail = _input_section_diagnostic(tail)
             raise RuntimeError(
                 f'malformed archive input section on map line {line_number} ({detail})')

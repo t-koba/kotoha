@@ -143,6 +143,20 @@ class LinkerMapTests(unittest.TestCase):
         self.assertEqual((mapped['root'], mapped['path']), ('ndk', 'toolchains/libunwind.a'))
         self.assertEqual([row['member'] for row in mapped['contributions']], ['unwind.o'])
 
+    def test_captures_elf_identifier_input_section_name(self):
+        self.write_map(
+            '  100 100 20 4 .text\n'
+            f'  100 100 4 4 {self.build_archive_rel}(member.o):(__lcxx_override)\n'
+        )
+        self.capture()
+
+        contributions = json.loads(
+            (self.output_dir / 'llama-simple.map.contributions.json').read_text())
+        [mapped] = contributions['archives']
+        [row] = mapped['contributions']
+        self.assertEqual(row['input_section'], '__lcxx_override')
+        self.assertEqual(row['output_section'], '.text')
+
     def test_rejects_missing_or_out_of_root_archive_without_publishing(self):
         outside = self.root / 'outside.a'
         outside.write_bytes(b'not in build or NDK')
@@ -181,7 +195,7 @@ class LinkerMapTests(unittest.TestCase):
              f'  62d20 62d20 4 4 .rodata {build}(llama.cpp.o):(.text)\n',
              'explicit output section disagrees with enclosing section'),
             ('  62d20 62d20 10 4 .text\n'
-             f'  62d20 62d20 4 4 {build}(llama.cpp.o):(bad)\n',
+             f'  62d20 62d20 4 4 {build}(llama.cpp.o):(bad/name)\n',
              'malformed archive input section'),
             ('  62d20 62d20 10 4 .text\n'
              f'  62d20 62d20 4 4 {build}(llama.cpp.o):(.text) junk\n',
