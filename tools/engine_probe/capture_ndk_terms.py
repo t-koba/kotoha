@@ -98,6 +98,11 @@ def capture(ndk: Path, output: Path, expected_version: str,
                      if node.tag.rsplit("}", 1)[-1] == "localPackage"]
     if f"ndk;{expected_version}" not in package_paths:
         raise RuntimeError("installed NDK package metadata does not match the reviewed revision")
+    package_has_license_terms = any(
+        node.text and node.text.strip()
+        for node in package.iter()
+        if node.tag.rsplit("}", 1)[-1] == "license"
+    )
 
     # These records bind the package's own version and the exact compiler/LLVM
     # revision selected by the NDK release. Both are required, not best-effort.
@@ -121,14 +126,21 @@ def capture(ndk: Path, output: Path, expected_version: str,
         destination = output / "records" / relative
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_bytes(data)
+        if relative == Path("package.xml") and package_has_license_terms:
+            role = "package-metadata-with-license-terms"
+        elif relative in _REQUIRED_METADATA:
+            role = "package-metadata"
+        elif relative == _SOURCE_INFO:
+            role = "toolchain-source-info"
+        elif relative == _LLVM_NOTICE:
+            role = "toolchain-notice"
+        else:
+            role = "candidate-license-or-notice"
         records.append({
             "path": relative.as_posix(),
             "bytes": len(data),
             "sha256": hashlib.sha256(data).hexdigest(),
-            "role": "package-metadata" if relative in _REQUIRED_METADATA else
-                    "toolchain-source-info" if relative == _SOURCE_INFO else
-                    "toolchain-notice" if relative == _LLVM_NOTICE else
-                    "candidate-license-or-notice",
+            "role": role,
         })
 
     manifest = {
