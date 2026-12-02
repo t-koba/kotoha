@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+const protectedKeyChannelName = 'org.kotoha/protected_key';
+
 /// Failures never authorize generating a replacement key or resetting storage.
 enum KeyStoreFailure {
   unsupportedPlatform,
@@ -28,8 +30,8 @@ class ProtectedKeyStoreException implements Exception {
 
 /// Platform boundary; implementations must never mutate input buffers.
 abstract interface class KeyProtector {
-  Uint8List protect(Uint8List key);
-  Uint8List unprotect(Uint8List ciphertext);
+  FutureOr<Uint8List> protect(Uint8List key);
+  FutureOr<Uint8List> unprotect(Uint8List ciphertext);
 }
 
 /// Storage boundary: null means confirmed absence, not an unreadable file.
@@ -48,20 +50,21 @@ class ProtectedKeyStore {
   final ProtectedKeyFile file;
   final KeyProtector protector;
 
-  // File-format constant: ASCII KKEY followed by format version 1.
-  static const _header = [0x4b, 0x4b, 0x45, 0x59, 1];
+  /// File-format constant: ASCII KKEY followed by format version 1.
+  static const fileHeader = [0x4b, 0x4b, 0x45, 0x59, 1];
 
   Future<Uint8List?> load() async {
     final bytes = await _checked(KeyStoreFailure.read, file.read);
     if (bytes == null) return null;
-    if (bytes.length <= _header.length ||
-        !Iterable<int>.generate(_header.length)
-            .every((i) => bytes[i] == _header[i])) {
+    if (bytes.length <= fileHeader.length ||
+        !Iterable<int>.generate(fileHeader.length)
+            .every((i) => bytes[i] == fileHeader[i])) {
       throw const ProtectedKeyStoreException(KeyStoreFailure.format);
     }
     final key = await _checked(
       KeyStoreFailure.unprotect,
-      () => protector.unprotect(Uint8List.sublistView(bytes, _header.length)),
+      () =>
+          protector.unprotect(Uint8List.sublistView(bytes, fileHeader.length)),
     );
     if (key.isEmpty) {
       throw const ProtectedKeyStoreException(KeyStoreFailure.format);
@@ -84,7 +87,7 @@ class ProtectedKeyStore {
     }
     await _checked(
       KeyStoreFailure.create,
-      () => file.create(Uint8List.fromList([..._header, ...encrypted])),
+      () => file.create(Uint8List.fromList([...fileHeader, ...encrypted])),
     );
   }
 

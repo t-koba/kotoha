@@ -26,6 +26,9 @@ class MainActivity : FlutterActivity() {
         if (!flutterEngine.plugins.has(ModelPackagePlugin::class.java)) {
             flutterEngine.plugins.add(ModelPackagePlugin())
         }
+        if (!flutterEngine.plugins.has(ProtectedKeyPlugin::class.java)) {
+            flutterEngine.plugins.add(ProtectedKeyPlugin())
+        }
     }
 
     private var secureFlagCaptured = false

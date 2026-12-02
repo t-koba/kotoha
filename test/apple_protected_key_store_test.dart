@@ -111,7 +111,7 @@ void main() {
   });
 
   test('channel name is the shared Apple Keychain channel', () {
-    expect(appleProtectedKeyChannelName, channelName);
+    expect(protectedKeyChannelName, channelName);
   });
 
   test('absent Keychain returns null without generating', () async {
@@ -163,18 +163,13 @@ void main() {
   });
 
   test('unexpected reply shapes fail closed', () async {
-    TestDefaultBinaryMessengerBinding
-        .instance
-        .defaultBinaryMessenger
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
           if (call.method == 'read') return 'not-bytes';
           throw PlatformException(code: 'create_failed');
         });
     await expectLater(store.load(), fails(KeyStoreFailure.read));
-    await expectLater(
-      store.create(key),
-      fails(KeyStoreFailure.create),
-    );
+    await expectLater(store.create(key), fails(KeyStoreFailure.create));
   });
 
   test('create failures propagate without replacing', () async {
@@ -185,13 +180,15 @@ void main() {
       message: 'Could not store the key.',
     );
     await expectLater(
-      AppleKeychainKeyFile(channel: channel).create(Uint8List.fromList([1, 2, 3])),
+      AppleKeychainKeyFile(channel: channel)
+          .create(Uint8List.fromList([1, 2, 3])),
       fails(KeyStoreFailure.create),
     );
     expect(keychain.stored, original);
     keychain.createError = const FileSystemException('injected');
     await expectLater(
-      AppleKeychainKeyFile(channel: channel).create(Uint8List.fromList([1, 2, 3])),
+      AppleKeychainKeyFile(channel: channel)
+          .create(Uint8List.fromList([1, 2, 3])),
       fails(KeyStoreFailure.create),
     );
     expect(keychain.stored, original);
@@ -212,35 +209,46 @@ void main() {
     expect(input[0], 1);
     final unprotected = protector.unprotect(Uint8List.fromList([4, 5]));
     expect(unprotected, [4, 5]);
-    expect(() => protector.protect(Uint8List(0)), fails(KeyStoreFailure.protect));
+    expect(
+      () => protector.protect(Uint8List(0)),
+      fails(KeyStoreFailure.protect),
+    );
     expect(
       () => protector.unprotect(Uint8List(0)),
       fails(KeyStoreFailure.unprotect),
     );
   });
 
-  test('explicit initializer reuses a committed key without generating', () async {
-    expect(await store.load(), isNull);
-    final first = await initializeDraftKey(
-      store,
-      generate: (length) {
-        expect(length, 32);
-        return Uint8List(length)..fillRange(0, length, 7);
-      },
-    );
-    expect(first, List.filled(32, 7));
-    final reopened = await initializeDraftKey(
-      store,
-      generate: (_) => fail('must not generate for a committed key'),
-    );
-    expect(reopened, first);
-    expect(keychain.creates, 1);
-  });
+  test(
+    'explicit initializer reuses a committed key without generating',
+    () async {
+      expect(await store.load(), isNull);
+      final first = await initializeDraftKey(
+        store,
+        generate: (length) {
+          expect(length, 32);
+          return Uint8List(length)..fillRange(0, length, 7);
+        },
+      );
+      expect(first, List.filled(32, 7));
+      final reopened = await initializeDraftKey(
+        store,
+        generate: (_) => fail('must not generate for a committed key'),
+      );
+      expect(reopened, first);
+      expect(keychain.creates, 1);
+    },
+  );
 
   test('initializer reloads the winner after a concurrent create', () async {
     final winner = Uint8List.fromList(List.filled(32, 11));
     keychain.racingCreateValue = Uint8List.fromList([
-      0x4b, 0x4b, 0x45, 0x59, 1, ...winner,
+      0x4b,
+      0x4b,
+      0x45,
+      0x59,
+      1,
+      ...winner,
     ]);
     var generated = 0;
     final committed = await initializeDraftKey(

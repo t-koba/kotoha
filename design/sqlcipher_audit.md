@@ -25,9 +25,9 @@ in each `Info.plist`; the only alternate allowlisted value is
 policy, and accessibility changes apply only to new items. macOS explicitly selects
 the Data Protection Keychain. The Apple adapter is not connected to `DraftStore`,
 app startup or the workspace UI. Xcode builds and native Keychain behavior remain
-unverified. Android still has no
-protected-key provider. See [Selected storage direction](#selected-storage-direction)
-and the [Completion gate](#completion-gate).
+unverified. Android also has a gated, unwired protected-key provider. See
+[Selected storage direction](#selected-storage-direction) and the
+[Completion gate](#completion-gate).
 
 ## Selected storage direction
 
@@ -49,12 +49,35 @@ that evidence come from the project's own tooling, tests and CI:
   The primitive is platform-provided, so its license/provenance evidence is a scoped
   `platform_runtime_review` entry, not a bundled-dependency closure. CI can observe
   the provider actually used after the crypto calls, verify the OS library is not
-  redistributed, and hold the adapter to reviewed terms. The Apple Security
-  Keychain adapter is only a key-store building block: native target builds and
-  Keychain behavior are unverified, and it supplies no draft AEAD/file integration,
-  recovery, or backup/restore evidence. Android Keystore/JCA still needs a safe
-  non-replacing key provider and per-target review before Android or Apple can
-  persist drafts.
+  redistributed, and hold the adapters to reviewed terms. The Apple Keychain and
+  Android Keystore providers protect only the draft data key; neither implements
+  draft-content AEAD or workspace persistence, recovery, or backup/restore.
+
+**Android protected-key provider.** `openAndroidProtectedKeyStore` makes no
+channel calls, generates no key, and writes no files. The Android handler for
+`org.kotoha/protected_key` wraps only explicitly supplied bytes with a private
+AES-256 key in `AndroidKeyStore`. It checks and reads the stable alias before
+any generation, under a process-wide lock shared by all engines in the default
+app process. A reported lookup failure or incompatible entry is not absence;
+unwrap never generates, and the provider never replaces or deletes an alias.
+The lock matters because the AOSP AES generator at revision
+`aa8b0d74f4f4e14c3591582bad7baead0d30e655` can replace an existing entry.
+
+The existing `KKEY` v1 envelope contains an Android v1 frame: a version byte
+and one-byte plaintext length (1–255), authenticated as associated data, then
+a provider-generated 12-byte nonce, ciphertext and a 128-bit GCM tag. The
+plugin stores it in the private app data directory. It exclusively creates a
+pending marker and the destination, flushes file and directory, and publishes
+by removing the marker. Readers reject a pending write even when the file looks
+complete; missing storage, invalid frames and I/O failures are not absence.
+An interrupted write can leave the marker and file in place; there is no reset
+or recovery path. This is not a power-loss durability or hardware-backing claim.
+
+Dart tests exercise the channel contract with synthetic bytes. The native
+synthetic-byte suite is configured for API-35 emulator CI; native build,
+Keystore and filesystem behavior remain unverified here. This provider is not
+connected to app startup, `DraftStore`, or the workspace UI. It changes neither
+backup policy nor user-facing persistence or platform support.
 
 Selection is for implementation only. Production user writes remain disabled until
 the completion gate passes: exact round-trip and edit integrity, a fresh nonce per
@@ -475,6 +498,6 @@ reopen and no-replace publication), the components are integrated with the draft
 model and key lifecycle, and completion tests pass. Those tests must cover
 missing-key and interrupted-save behavior, data retention and recovery, encrypted
 backup/restore, and the end-to-end save, edit and reopen path. The Apple Keychain
-adapter is only source-level code until both Apple targets are built and native
-behavior is verified; Android still lacks a protected-key provider. Neither is
-platform-ready, and no writes are enabled on any target.
+adapter still needs builds and native evidence on both Apple targets. The Android
+provider still needs native build and runtime evidence, per-target review, and
+integration validation. No production draft writes are enabled on any target.

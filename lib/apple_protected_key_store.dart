@@ -9,7 +9,6 @@ import 'protected_key_store.dart';
 /// The native side fixes the generic-password service/account, accessibility
 /// and synchronizability; Dart never supplies them, so there is no arbitrary
 /// native message to inject.
-const appleProtectedKeyChannelName = 'org.kotoha/protected_key';
 
 /// Opens the shared Apple Keychain draft-key store.
 ///
@@ -24,9 +23,7 @@ const appleProtectedKeyChannelName = 'org.kotoha/protected_key';
 /// backup behavior.
 ProtectedKeyStore openAppleProtectedKeyStore({MethodChannel? channel}) {
   if (!Platform.isIOS && !Platform.isMacOS) {
-    throw const ProtectedKeyStoreException(
-      KeyStoreFailure.unsupportedPlatform,
-    );
+    throw const ProtectedKeyStoreException(KeyStoreFailure.unsupportedPlatform);
   }
   return ProtectedKeyStore(
     file: AppleKeychainKeyFile(channel: channel),
@@ -72,7 +69,7 @@ final class AppleKeychainProtector implements KeyProtector {
 /// load rather than assume nothing was stored.
 final class AppleKeychainKeyFile implements ProtectedKeyFile {
   AppleKeychainKeyFile({MethodChannel? channel})
-    : _channel = channel ?? const MethodChannel(appleProtectedKeyChannelName);
+    : _channel = channel ?? const MethodChannel(protectedKeyChannelName);
 
   final MethodChannel _channel;
 
