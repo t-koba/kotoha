@@ -529,6 +529,13 @@ class CaptureMemberDebugTest(unittest.TestCase):
         for leaked in ('/home/alice', 'Private', 'Project'):
             self.assertNotIn(leaked, diagnostic)
 
+    def test_tool_diagnostic_omits_ambiguous_nested_quote_pairing(self):
+        raw = b"error: 'argument \"can't find /home/synthetic/Private Folder SyntheticFolderMarker\"' "
+        diagnostic = capture._safe_tool_diagnostic(raw, 512)
+        self.assertEqual(diagnostic, '[diagnostic omitted: ambiguous quoted path]')
+        for leaked in ('/home/synthetic', 'Private', 'Folder', 'SyntheticFolderMarker'):
+            self.assertNotIn(leaked, diagnostic)
+
     def test_tool_diagnostic_omits_ambiguous_quote_pairing(self):
         cases = (
             b'error: size 5" in src/tool at "/fixture/Fake Folder"',

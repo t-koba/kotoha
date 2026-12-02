@@ -170,6 +170,14 @@ def _overlapping_quoted_path(text, closing, quote):
 
 def _has_ambiguous_quote_pairing(text, spans):
     for start, end, quote, closed, has_path in spans:
+        # Opposite-quote nesting has no reliable owner once an apostrophe in a
+        # contraction can close the outer span; omit rather than leak a suffix.
+        content_end = end - 1 if closed else end
+        backslashes = 0
+        for char in text[start + 1:content_end]:
+            if char in ("'", '"') and char != quote and backslashes % 2 == 0:
+                return True
+            backslashes = backslashes + 1 if char == '\\' else 0
         previous = text[start - 1] if start else ''
         word_adjacent = previous and not previous.isspace() and previous != '\\'
         path_starts_at_open = PATH_RE.match(text, start + 1) is not None
@@ -205,8 +213,8 @@ def _safe_tool_diagnostic(data, max_bytes, truncated=False):
     text = ANSI_ESCAPE_RE.sub('', text)
     spans = _quoted_spans(text)
     if _has_ambiguous_quote_pairing(text, spans):
-        # Do not guess at ownership when a path-bearing quote could overlap a
-        # second path; path-free pairs are consumed before path detection.
+        # Omit ambiguous nested or overlapping ownership; path-free pairs are
+        # still assigned before path detection.
         text = '[diagnostic omitted: ambiguous quoted path]'
     else:
         text = _redact_quoted_paths(text, spans)
