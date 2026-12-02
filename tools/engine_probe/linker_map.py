@@ -149,17 +149,23 @@ def _parse_contributions(stream, build_root, ndk_root, max_bytes):
         fields = line.split(None, 4) if row else []
         has_archive = '.a(' in line
 
-        # LLD emits output-section names without indentation, including ELF
-        # identifiers like `__lcxx_override`; input and symbol rows are indented.
-        # Treat malformed-looking header rows as errors rather than letting later
-        # archive contributions inherit stale section context.
+        # LLD emits unindented output-section names, including non-dot ELF
+        # identifiers; input and symbol rows are indented. Its textual column
+        # heading also resembles a row, so non-dot headers must be one token or
+        # have valid numeric columns. Ignore CRLF when measuring indentation.
         header_rest = fields[-1].strip() if row and fields else ''
         header_parts = header_rest.split()
-        unindented_tail = row is not None and len(row.group('separator')) == 1
+        tail_indent = len(row.group('separator').rstrip('\r\n')) if row else None
+        numeric_columns = (
+            len(fields) == 5 and
+            all(_MAP_HEX.fullmatch(value) for value in fields[:3]) and
+            _MAP_ALIGN.fullmatch(fields[3]) is not None
+        )
         section_like_header = (
-            not has_archive and unindented_tail and header_parts and
-            ':(' not in header_rest and
-            ('=' not in header_rest or header_parts[0].startswith('.'))
+            not has_archive and tail_indent is not None and tail_indent <= 1 and
+            header_parts and ':(' not in header_rest and
+            (header_parts[0].startswith('.') or len(header_parts) == 1 or
+             (numeric_columns and '=' not in header_rest))
         )
         header_candidate = section_like_header
         if header_candidate:

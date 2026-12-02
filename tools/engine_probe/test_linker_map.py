@@ -192,6 +192,31 @@ class LinkerMapTests(unittest.TestCase):
         self.assertNotIn(str(self.root), message)
         self.assertFalse(self.output_dir.exists())
 
+    def test_ignores_lld_map_column_heading_before_contributions(self):
+        self.write_map(
+            'VMA LMA Size Align Out In Symbol\n'
+            '  100 100 20 4 .text\n'
+            f'  104 104 4 4 {self.build_archive_rel}(member.o):(.text)\n'
+        )
+        self.capture()
+
+        contributions = json.loads(
+            (self.output_dir / 'llama-simple.map.contributions.json').read_text())
+        [mapped] = contributions['archives']
+        [row] = mapped['contributions']
+        self.assertEqual(row['output_section'], '.text')
+
+    def test_rejects_malformed_header_with_crlf(self):
+        content = (
+            '  100 100 20 4 .text\r\n'
+            '  100 100 20 .data\r\n'
+            f'  104 104 4 4 {self.build_archive_rel}(member.o):(.text)\r\n'
+        )
+        self.map_path.write_bytes(content.encode('utf-8'))
+        with self.assertRaisesRegex(RuntimeError, 'output section header'):
+            self.capture()
+        self.assertFalse(self.output_dir.exists())
+
     def test_rejects_missing_or_out_of_root_archive_without_publishing(self):
         outside = self.root / 'outside.a'
         outside.write_bytes(b'not in build or NDK')
