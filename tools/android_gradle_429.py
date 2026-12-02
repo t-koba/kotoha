@@ -15,6 +15,13 @@ _BUILD_FAILURE = re.compile(r"^BUILD FAILED in \d+(?:m \d+)?s$")
 _EXECUTION_FAILURE = re.compile(r"^Execution failed for task '([^']+)'\.$")
 _GRADLE_RUN_SUGGESTION = re.compile(r"^> Run with \S.*$")
 _GRADLE_HELP_SUGGESTION = re.compile(r"^> Get more help at https?://\S+\.?$")
+_GRADLE_9_3_1_DEPRECATION_NOTICE = (
+    "Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.",
+    "You can use '--warning-mode all' to show the individual deprecation warnings "
+    "and determine if they come from your own scripts or plugins.",
+    "For more on this, please refer to https://docs.gradle.org/9.3.1/userguide/"
+    "command_line_interface.html#sec:command_line_warnings in the Gradle documentation.",
+)
 _FAILURE_INDICATOR = re.compile(r"\b(?:failed|failure|error|exception|assertionerror|assertion)\b", re.IGNORECASE)
 # Gradle's welcome banner labels an informational release-note bullet as an error improvement.
 _NON_FAILURE_INDICATORS = {"- Error and warning improvements"}
@@ -52,7 +59,11 @@ def classify_dependency_resolution_429(log: str) -> tuple[bool, str]:
     failure_end = end
     if try_headers:
         footer = [line for line in lines[try_headers[0] + 1 : end] if line]
-        if not footer or not any(
+        # Ignore blank separators, but only allow the complete notice at the end.
+        notice_start = -len(_GRADLE_9_3_1_DEPRECATION_NOTICE)
+        if tuple(footer[notice_start:]) == _GRADLE_9_3_1_DEPRECATION_NOTICE:
+            footer = footer[:notice_start]
+        if not any(
             _GRADLE_RUN_SUGGESTION.fullmatch(line) for line in footer
         ):
             return False, "invalid_gradle_footer"

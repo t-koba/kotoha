@@ -87,6 +87,40 @@ class AndroidGradle429Tests(unittest.TestCase):
         )
         self.assertTrue(is_dependency_resolution_429(log))
 
+    def test_gradle_9_3_1_deprecation_notice_requires_an_exact_trailing_footer(self):
+        notice = (
+            "Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.",
+            "You can use '--warning-mode all' to show the individual deprecation warnings "
+            "and determine if they come from your own scripts or plugins.",
+            "For more on this, please refer to https://docs.gradle.org/9.3.1/userguide/"
+            "command_line_interface.html#sec:command_line_warnings in the Gradle documentation.",
+        )
+        summary = "BUILD FAILED in 37s"
+        suggestions = GRADLE_TRY_FOOTER.splitlines()
+        try_header, run, *_, help_suggestion = suggestions
+
+        def log(lines, build_failure=summary):
+            return PURE_429.replace(summary, "\n".join([*lines, build_failure]))
+
+        footer = [*suggestions, "", "\n\n".join(notice), ""]
+        self.assertTrue(is_dependency_resolution_429(log(footer)))
+        for name, lines in (
+            ("partial", [*suggestions, *notice[:-1]]),
+            ("altered", [*suggestions, *notice[:-1], notice[-1].replace("9.3.1", "9.3.2")]),
+            ("reordered", [*suggestions, *reversed(notice)]),
+            ("duplicated", [*suggestions, *notice, *notice]),
+            ("interleaved suggestion", [*suggestions, notice[0], run, *notice[1:]]),
+            ("suggestion after notice", [*footer, run]),
+            ("unknown line before notice", [*suggestions, "Unrecognized notice.", *notice]),
+            ("unknown line after notice", [*footer, "Unrecognized notice."]),
+            ("no Try section", notice),
+            ("notice before Try section", [*notice, *suggestions]),
+            ("no Run suggestion", [try_header, help_suggestion, *notice]),
+        ):
+            with self.subTest(name=name):
+                self.assertFalse(is_dependency_resolution_429(log(lines)))
+        self.assertFalse(is_dependency_resolution_429(log(footer, "BUILD FAILED")))
+
     def test_gradle_welcome_error_highlight_is_informational(self):
         banner = """Welcome to Gradle 9.3.1!
 Here are the highlights of this release:
