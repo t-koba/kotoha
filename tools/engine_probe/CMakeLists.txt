@@ -39,6 +39,21 @@ include(FetchContent)
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/fixtures.json" fixture_manifest)
 string(JSON source_url GET "${fixture_manifest}" files 0 url)
 string(JSON source_sha256 GET "${fixture_manifest}" files 0 sha256)
+string(JSON source_revision_type ERROR_VARIABLE source_revision_error TYPE "${fixture_manifest}" files 0 revision)
+if(NOT source_revision_error STREQUAL "NOTFOUND")
+    message(FATAL_ERROR "fixtures.json: llama.cpp revision is required")
+endif()
+string(JSON source_revision GET "${fixture_manifest}" files 0 revision)
+string(LENGTH "${source_revision}" source_revision_length)
+if(NOT source_revision_type STREQUAL "STRING" OR NOT source_revision_length EQUAL 40 OR
+   NOT source_revision MATCHES "^[0-9a-f]+$")
+    message(FATAL_ERROR "fixtures.json: llama.cpp revision must be 40 lowercase hexadecimal characters")
+endif()
+if(NOT source_url STREQUAL "https://github.com/ggml-org/llama.cpp/archive/${source_revision}.tar.gz")
+    message(FATAL_ERROR "fixtures.json: llama.cpp revision does not match the archive URL")
+endif()
+# Upstream's Git lookup can find Kotoha's checkout when the archive has no .git.
+set(LLAMA_BUILD_COMMIT "${source_revision}")
 FetchContent_Declare(llama_cpp
     URL "${source_url}"
     URL_HASH "SHA256=${source_sha256}"
