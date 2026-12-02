@@ -42,6 +42,37 @@ class SafeCommandTest(unittest.TestCase):
             self.assertNotIn(secret.encode(), report_bytes)
             self.assertNotIn(b'CMake Error', report_bytes)
 
+    def test_clang_location_error_is_classified_across_chunks_without_text(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            diagnostic = b'/private/agent/source.c:31:4: error: secret diagnostic'
+            marker_offset = diagnostic.index(b':31:4: error:')
+            prefix_length = 16384 - 4 - marker_offset
+            output_bytes = b"x" * prefix_length + diagnostic
+            code = f'import sys; sys.stdout.buffer.write({output_bytes!r}); sys.exit(1)'
+            result, output = self.run_probe(root, code)
+
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(result.stdout, b"")
+            self.assertEqual(result.stderr, b"")
+            report_bytes = output.read_bytes()
+            report = json.loads(report_bytes)
+            self.assertEqual(report['categories'], ['compiler_error'])
+            self.assertFalse(report['scan_truncated'])
+            self.assertFalse(report['raw_output_retained'])
+            self.assertNotIn(b'/private/agent', report_bytes)
+            self.assertNotIn(b'secret diagnostic', report_bytes)
+
+    def test_generic_tool_error_without_source_coordinates_is_not_compiler_error(self):
+        with tempfile.TemporaryDirectory() as directory:
+            result, output = self.run_probe(
+                Path(directory), "import sys; print('build tool error: invalid option'); sys.exit(1)")
+
+            self.assertEqual(result.returncode, 1)
+            report = json.loads(output.read_text(encoding='utf-8'))
+            self.assertNotIn('compiler_error', report['categories'])
+            self.assertEqual(report['categories'], ['unclassified_output'])
+
     def test_scan_budget_is_bounded_and_timeout_is_typed(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -48,6 +48,9 @@ class Scanner:
         self.scan_tail = b''
         self.tail_chunks = deque()
         self.tail_size = 0
+        self.compiler_state = 0
+        self.compiler_suffix = b''
+        self.compiler_suffix_index = 0
 
     def _scan(self, sample):
         if not sample:
@@ -56,8 +59,64 @@ class Scanner:
         for category, markers in _MARKERS.items():
             if any(marker in searchable for marker in markers):
                 self.categories.add(category)
+        self._scan_compiler_location(sample)
         self.scan_tail = searchable[-(_MAX_MARKER - 1):]
         self.bytes_scanned += len(sample)
+
+    def _scan_compiler_location(self, sample):
+        """Recognize Clang's line/column error form with constant state."""
+        # The states consume :<line>:<column>: error: without buffering paths
+        # or imposing a limit on the decimal positions.
+        colon, space, zero, nine = ord(':'), ord(' '), ord('0'), ord('9')
+        for byte in sample.lower():
+            state = self.compiler_state
+            digit = zero <= byte <= nine
+            if state == 0:
+                if byte == colon:
+                    self.compiler_state = 1
+            elif state == 1:
+                if digit:
+                    self.compiler_state = 2
+                elif byte != colon:
+                    self.compiler_state = 0
+            elif state == 2:
+                if not digit:
+                    self.compiler_state = 3 if byte == colon else 0
+            elif state == 3:
+                if digit:
+                    self.compiler_state = 4
+                else:
+                    self.compiler_state = 1 if byte == colon else 0
+            elif state == 4:
+                if not digit:
+                    self.compiler_state = 5 if byte == colon else 0
+            elif state == 5:
+                if byte == space:
+                    self.compiler_state = 6
+                else:
+                    self.compiler_state = 1 if byte == colon else 0
+            elif state == 6:
+                if byte == ord('e'):
+                    self.compiler_suffix = b'rror:'
+                    self.compiler_suffix_index = 0
+                    self.compiler_state = 7
+                elif byte == ord('f'):
+                    self.compiler_suffix = b'atal error:'
+                    self.compiler_suffix_index = 0
+                    self.compiler_state = 7
+                else:
+                    self.compiler_state = 1 if byte == colon else 0
+            elif byte == self.compiler_suffix[self.compiler_suffix_index]:
+                self.compiler_suffix_index += 1
+                if self.compiler_suffix_index == len(self.compiler_suffix):
+                    self.categories.add('compiler_error')
+                    self.compiler_state = 0
+                    self.compiler_suffix = b''
+                    self.compiler_suffix_index = 0
+            else:
+                self.compiler_state = 1 if byte == colon else 0
+                self.compiler_suffix = b''
+                self.compiler_suffix_index = 0
 
     def _retain_tail(self, chunk):
         if not self.tail_budget:
@@ -86,6 +145,9 @@ class Scanner:
     def result(self, exit_code):
         if self.bytes_seen > self.max_bytes:
             self.scan_tail = b''
+            self.compiler_state = 0
+            self.compiler_suffix = b''
+            self.compiler_suffix_index = 0
         for chunk in self.tail_chunks:
             self._scan(chunk)
         self.tail_chunks.clear()
@@ -111,6 +173,9 @@ class Scanner:
         self.tail_chunks.clear()
         self.tail_size = 0
         self.scan_tail = b''
+        self.compiler_state = 0
+        self.compiler_suffix = b''
+        self.compiler_suffix_index = 0
         self.categories.clear()
 
 
