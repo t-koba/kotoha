@@ -595,6 +595,9 @@ jobs:
       - name: Test Windows CNG draft AEAD
         timeout-minutes: 5
         run: flutter test --no-pub test/windows_draft_aead_test.dart --reporter expanded
+      - name: Test Windows encrypted-draft file backend
+        timeout-minutes: 5
+        run: flutter test --no-pub test/windows_draft_file_backend_test.dart --reporter expanded
       - name: Test Windows text export permissions
         timeout-minutes: 5
         run: flutter test --no-pub test/text_export_test.dart --reporter expanded

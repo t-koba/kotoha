@@ -1,77 +1,63 @@
 import 'dart:typed_data';
 
-enum DraftFileFailure { read, stage, savePending, commit, discard }
+enum DraftFileFailure {
+  unsupportedPlatform,
+  location,
+  read,
+  stage,
+  savePending,
+  commit,
+  discard,
+}
 
 /// Deliberately excludes paths, native messages, and key or content bytes.
 class DraftFileStoreException implements Exception {
-  const DraftFileStoreException(this.failure, {this.osError})
-    : _stagingCreated = false;
-
-  /// Backend signal: this write exclusively created staging, then failed.
-  const DraftFileStoreException.stagingCreated({this.osError})
-    : failure = DraftFileFailure.stage,
-      _stagingCreated = true;
+  const DraftFileStoreException(this.failure, {this.osError});
 
   final DraftFileFailure failure;
   final int? osError;
-  final bool _stagingCreated;
 
   @override
   String toString() => 'DraftFileStoreException(${failure.name}, $osError)';
 }
 
-/// Platform boundary for all file operations. Committed and staging entries
-/// live in disjoint namespaces: neither can alias an entry in the other.
+/// Platform boundary for opaque bytes. Committed and staging entries cannot
+/// alias across namespaces. Every file operation takes a canonical key, not
+/// the logical name.
 abstract interface class DraftFileBackend {
-  /// Returns a stable, non-I/O key for a nonempty logical [name]. Keys are equal
-  /// if and only if this backend aliases the logical names. Every file operation
-  /// takes this key, not the original logical name.
+  /// Stable, non-I/O key for a nonempty logical [name]. Keys are equal if and
+  /// only if this backend aliases the names.
   String canonicalKey(String name);
 
   /// Returns null only for confirmed absence; throws for other I/O failures.
   Future<Uint8List?> readCommitted(String key);
 
-  /// Returns null only for confirmed absence; throws for other I/O failures.
-  Future<Uint8List?> readStaging(String key);
+  /// Returns false only for confirmed absence; never reads uncommitted bytes.
+  Future<bool> stagingExists(String key);
 
-  /// Exclusively creates staging and flushes the complete bytes before return.
-  /// If staging already exists, leave it untouched and throw a
-  /// [DraftFileStoreException] with [DraftFileFailure.savePending]. If the
-  /// write fails after creating staging, throw
-  /// [DraftFileStoreException.stagingCreated] to let the caller remove it.
-  Future<void> writeStaging(String key, Uint8List bytes);
+  /// Exclusively creates staging, writes and flushes it, and atomically moves
+  /// that very entry over the committed entry on the same volume. Ownership
+  /// spans all steps, including any best-effort cleanup on a stage failure.
+  /// Reports [DraftFileFailure.savePending] for existing staging, and
+  /// [DraftFileFailure.stage] or [DraftFileFailure.commit] for the respective
+  /// failures. In either case the previous committed entry is unchanged; a
+  /// failed commit leaves the staging entry pending.
+  Future<void> writeAndCommit(String key, Uint8List bytes);
 
-  /// Atomically moves staging over the committed entry for this key on the
-  /// same volume.
-  /// On failure, the previously committed bytes (or absence) are unchanged.
-  Future<void> commitReplace(String key);
-
-  /// Removes staging; absence is not an error.
-  Future<void> removeStaging(String key);
+  /// Removes abandoned staging only; absence is not an error. Refuses with
+  /// [DraftFileFailure.savePending] while a live writer owns the entry, even
+  /// across backend instances, isolates and processes.
+  Future<void> discardStaging(String key);
 }
 
-/// File-commit framing only: stores opaque bytes without parsing them or
-/// generating keys. This adapter performs no cryptography or real file I/O.
+/// File-commit framing only: does not parse, encrypt or generate keys.
 class DraftFileStore {
-  /// Isolate-local owner tokens for active staging operations, keyed by
-  /// backend instance identity (through [Expando]) and canonical key. Every
-  /// store in this isolate that shares both shares this guard.
-  ///
-  /// The guarantee stops at this isolate. A real backend must enforce the
-  /// same exclusivity across isolates and processes: exclusive staging
-  /// creation, and commit or removal bound to the owning writer. This
-  /// adapter is file-commit framing only; it enables no persistence,
-  /// encryption, platform key-store behavior, or cross-process locking.
-  static final Expando<Map<String, Object>> _activeStaging = Expando();
-
   DraftFileStore({required DraftFileBackend backend, required String name})
     : _backend = backend,
       _key = backend.canonicalKey(_nonEmptyName(name));
 
   static String _nonEmptyName(String name) {
-    if (name.isEmpty) {
-      throw ArgumentError.value(name, 'name', 'must not be empty');
-    }
+    if (name.isEmpty) throw ArgumentError('Draft name must not be empty');
     return name;
   }
 
@@ -80,105 +66,64 @@ class DraftFileStore {
 
   /// Prefer the committed bytes. Staging alone is not a new or empty store.
   Future<Uint8List?> load() async {
+    final bool pending;
     try {
       final bytes = await _backend.readCommitted(_key);
       if (bytes != null) return Uint8List.fromList(bytes);
-      final staging = await _backend.readStaging(_key);
+      pending = await _backend.stagingExists(_key);
       // A save can move staging to committed between the two observations.
-      // Recheck the destination before deciding between absence and pending.
       final committed = await _backend.readCommitted(_key);
       if (committed != null) return Uint8List.fromList(committed);
-      if (staging == null) return null;
-    } catch (_) {
-      throw const DraftFileStoreException(DraftFileFailure.read);
+    } catch (error) {
+      throw _failure(DraftFileFailure.read, error);
     }
-    throw const DraftFileStoreException(DraftFileFailure.savePending);
-  }
-
-  /// Synchronous so callers in one isolate cannot both claim the same
-  /// staging: the claim happens before either method reaches its first await.
-  Object? _claimStaging() {
-    var owners = _activeStaging[_backend];
-    if (owners == null) {
-      owners = <String, Object>{};
-      _activeStaging[_backend] = owners;
-    }
-    if (owners.containsKey(_key)) return null;
-    final owner = Object();
-    owners[_key] = owner;
-    return owner;
-  }
-
-  bool _ownsStaging(Object owner) =>
-      identical(_activeStaging[_backend]?[_key], owner);
-
-  void _releaseStaging(Object owner) {
-    final owners = _activeStaging[_backend];
-    if (owners != null && identical(owners[_key], owner)) {
-      owners.remove(_key);
-      if (owners.isEmpty) _activeStaging[_backend] = null;
-    }
-  }
-
-  /// Explicitly removes a pending staging file so a store wedged by an
-  /// interrupted save can be reopened or saved again. Never touches committed
-  /// bytes. Refuses with [DraftFileFailure.savePending] while a save or
-  /// discard in this isolate owns the staging. The caller must decide the
-  /// pending bytes are not worth recovering; [load] never discards them on
-  /// its own.
-  Future<void> discardPending() async {
-    final owner = _claimStaging();
-    if (owner == null) {
+    if (pending) {
       throw const DraftFileStoreException(DraftFileFailure.savePending);
     }
+    return null;
+  }
+
+  /// Explicitly discards abandoned staging, leaving committed bytes alone.
+  /// The caller decides whether to discard; [load] never does so on its own.
+  Future<void> discardPending() async {
     try {
-      await _backend.removeStaging(_key);
-    } catch (_) {
-      throw const DraftFileStoreException(DraftFileFailure.discard);
-    } finally {
-      _releaseStaging(owner);
+      await _backend.discardStaging(_key);
+    } catch (error) {
+      throw _failure(DraftFileFailure.discard, error, allowPending: true);
     }
   }
 
-  /// Claims this store's staging before writing it. A concurrent save or
-  /// discard on any store sharing this backend and canonical key is refused with
-  /// [DraftFileFailure.savePending] until commit or cleanup finishes.
   Future<void> save(Uint8List envelope) async {
     if (envelope.isEmpty) {
       throw const DraftFileStoreException(DraftFileFailure.stage);
     }
-    final owner = _claimStaging();
-    if (owner == null) {
-      throw const DraftFileStoreException(DraftFileFailure.savePending);
-    }
     try {
-      try {
-        await _backend.writeStaging(_key, Uint8List.fromList(envelope));
-      } catch (error) {
-        if (error is DraftFileStoreException) {
-          if (error.failure == DraftFileFailure.savePending) {
-            throw const DraftFileStoreException(DraftFileFailure.savePending);
-          }
-          // Only the failing save that still owns this staging may clean it
-          // up; ownership cannot be assumed from the canonical key alone.
-          if (error._stagingCreated && _ownsStaging(owner)) {
-            try {
-              await _backend.removeStaging(_key);
-            } catch (_) {
-              // Best effort: preserve the original stage failure.
-            }
-          }
-        }
-        throw const DraftFileStoreException(DraftFileFailure.stage);
-      }
-      try {
-        await _backend.commitReplace(_key);
-      } catch (_) {
-        // Leave staging alone after a commit failure; do not infer its state.
-        throw const DraftFileStoreException(DraftFileFailure.commit);
-      }
-    } finally {
-      _releaseStaging(owner);
+      await _backend.writeAndCommit(_key, Uint8List.fromList(envelope));
+    } catch (error) {
+      throw _failure(
+        error is DraftFileStoreException &&
+                error.failure == DraftFileFailure.commit
+            ? DraftFileFailure.commit
+            : DraftFileFailure.stage,
+        error,
+        allowPending: true,
+      );
     }
+  }
+
+  static DraftFileStoreException _failure(
+    DraftFileFailure failure,
+    Object error, {
+    bool allowPending = false,
+  }) {
+    if (error is! DraftFileStoreException) {
+      return DraftFileStoreException(failure);
+    }
+    return DraftFileStoreException(
+      allowPending && error.failure == DraftFileFailure.savePending
+          ? DraftFileFailure.savePending
+          : failure,
+      osError: error.osError,
+    );
   }
 }

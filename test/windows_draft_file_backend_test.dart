@@ -1,0 +1,196 @@
+import 'dart:io';
+import 'dart:isolate';
+import 'dart:typed_data';
+
+import 'package:ffi/ffi.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kotoha/draft_file_store.dart';
+import 'package:kotoha/windows_draft_file_backend.dart';
+import 'package:win32/win32.dart';
+
+Matcher _fails(DraftFileFailure failure, {bool native = true}) => throwsA(
+  isA<DraftFileStoreException>()
+      .having((error) => error.failure, 'phase', failure)
+      .having((error) => error.osError, 'OS code', native ? isPositive : isNull)
+      .having(
+        (error) => error.toString(),
+        'path-free description',
+        matches(r'^DraftFileStoreException\(\w+, (?:\d+|null)\)$'),
+      ),
+);
+
+HANDLE _openExclusive(String path, {bool create = false}) => using((arena) {
+  final result = CreateFile(
+    PCWSTR(path.toNativeUtf16(allocator: arena)),
+    create ? GENERIC_WRITE | DELETE : GENERIC_READ,
+    FILE_SHARE_NONE,
+    null,
+    create ? CREATE_NEW : OPEN_EXISTING,
+    FILE_ATTRIBUTE_NORMAL,
+    null,
+  );
+  if (result.value == INVALID_HANDLE_VALUE) {
+    throw StateError('Synthetic lock setup failed (${result.error.code})');
+  }
+  return result.value;
+});
+
+void main() {
+  test('construction refuses other platforms without touching disk', () async {
+    await expectLater(
+      WindowsDraftFileBackend.open(),
+      _fails(DraftFileFailure.unsupportedPlatform, native: false),
+    );
+  }, skip: Platform.isWindows);
+
+  group('Windows filesystem', skip: !Platform.isWindows, () {
+    const name = '../\\COM1:日本語. \u0000';
+    final first = Uint8List.fromList([0, 9, 255, 7]);
+    // Exercise multiple native writes as well as the small envelope case.
+    final second = Uint8List.fromList(List.generate(65539, (i) => i & 255));
+    late Directory root;
+    late WindowsDraftFileBackend backend;
+    late DraftFileStore store;
+    late File pending;
+    late File committed;
+
+    setUp(() async {
+      root = await Directory.systemTemp.createTemp('kd-');
+      addTearDown(() => root.delete(recursive: true));
+      backend = await WindowsDraftFileBackend.open(directory: root);
+      final key = backend.canonicalKey(name);
+      pending = File('${root.path}\\$key.pending');
+      committed = File('${root.path}\\$key.draft');
+      store = DraftFileStore(backend: backend, name: name);
+    });
+
+    test(
+      'uses bounded opaque filenames and reopens and replaces exact bytes',
+      () async {
+        final key = backend.canonicalKey(name);
+        expect(key, matches(r'^[a-f0-9]{64}$'));
+        expect(backend.canonicalKey(name.toLowerCase()), isNot(key));
+        expect(backend.canonicalKey('a' * 4096), hasLength(64));
+        await expectLater(
+          backend.writeAndCommit('..\\escape', first),
+          _fails(DraftFileFailure.stage, native: false),
+        );
+        expect(await store.load(), isNull);
+        await store.discardPending();
+        await store.save(first);
+        final reopenedBackend = await WindowsDraftFileBackend.open(
+          directory: root,
+        );
+        expect(reopenedBackend.canonicalKey(name), key);
+        final reopened = DraftFileStore(backend: reopenedBackend, name: name);
+        expect(await reopened.load(), first);
+        await reopened.save(second);
+        expect(await store.load(), second);
+        expect(await root.list().map((entry) => entry.path).toList(), [
+          committed.path,
+        ]);
+      },
+    );
+
+    test('a blocked replacement leaves prior committed bytes and staged bytes intact', () async {
+      await store.save(first);
+      final lock = _openExclusive(committed.path);
+      try {
+        await expectLater(store.load(), _fails(DraftFileFailure.read));
+        await expectLater(store.save(second), _fails(DraftFileFailure.commit));
+      } finally {
+        CloseHandle(lock);
+      }
+      expect(await store.load(), first);
+      expect(await pending.readAsBytes(), second);
+      await expectLater(
+        store.save(first),
+        _fails(DraftFileFailure.savePending),
+      );
+      expect(await pending.readAsBytes(), second);
+      await store.discardPending();
+      expect(await pending.exists(), isFalse);
+      expect(await store.load(), first);
+    });
+
+    test(
+      'save and discard cannot take staging held in another isolate',
+      () async {
+        // Hold the same native exclusive CREATE_NEW handle a live writer holds.
+        // Synchronize explicitly, not by relying on save/flush timing.
+        final ready = ReceivePort();
+        final path = pending.path;
+        final report = ready.sendPort;
+        final finished = Isolate.run(() async {
+          final control = ReceivePort();
+          HANDLE? handle;
+          try {
+            handle = _openExclusive(path, create: true);
+            report.send(control.sendPort);
+            await control.first.timeout(const Duration(seconds: 15));
+          } catch (error) {
+            report.send(error.toString());
+            rethrow;
+          } finally {
+            control.close();
+            if (handle != null) CloseHandle(handle);
+          }
+        });
+        final Object? control = await ready.first.timeout(
+          const Duration(seconds: 15),
+        );
+        ready.close();
+        try {
+          expect(control, isA<SendPort>());
+          await expectLater(
+            store.load(),
+            _fails(DraftFileFailure.savePending, native: false),
+          );
+          await expectLater(
+            store.save(first),
+            _fails(DraftFileFailure.savePending),
+          );
+          await expectLater(
+            store.discardPending(),
+            _fails(DraftFileFailure.savePending),
+          );
+        } finally {
+          if (control is SendPort) control.send(null);
+          await finished;
+        }
+        expect(await pending.readAsBytes(), isEmpty);
+        expect(await committed.exists(), isFalse);
+        await store.discardPending();
+        expect(await store.load(), isNull);
+        await store.save(first);
+        expect(await store.load(), first);
+      },
+    );
+
+    test(
+      'wrong entry type and missing support directory are not absence',
+      () async {
+        final notAFile = await Directory(pending.path).create();
+        await expectLater(
+          store.load(),
+          _fails(DraftFileFailure.read, native: false),
+        );
+        await expectLater(
+          store.discardPending(),
+          _fails(DraftFileFailure.discard),
+        );
+        await notAFile.delete();
+        final subdir = await root.createTemp('gone-');
+        final opened = await WindowsDraftFileBackend.open(directory: subdir);
+        await subdir.delete();
+        final gone = DraftFileStore(backend: opened, name: name);
+        await expectLater(gone.load(), _fails(DraftFileFailure.read));
+        await expectLater(gone.save(first), _fails(DraftFileFailure.stage));
+        await expectLater(
+          gone.discardPending(),
+          _fails(DraftFileFailure.discard),
+        );
+      },
+    );
+  });
+}

@@ -13,7 +13,7 @@ and key lifecycle, not the cipher primitive. The vendor-prebuilt SQLCipher binar
 audited below remain **unselected**: their source-to-binary provenance and notice
 closure cannot be established from the published artifacts. `TextWorkspaceDraft` has
 JSON model methods, but production code has no draft-serialization call site yet;
-drafts remain in memory until the selected adapter is implemented and gated.
+drafts remain in memory until the storage components are integrated and gated.
 Explicit selected-text export is separate. `ProtectedKeyStore` intentionally has no
 implicit key generation, reset, update or recovery policy, and no Android, iOS or
 macOS key-store provider is present yet. See [Selected storage direction](#selected-storage-direction)
@@ -56,10 +56,7 @@ authentication-tag-mismatch status means authentication failed; other errors sto
 the operation. The provider does not mutate caller buffers. It clears its own
 native byte copies on a best-effort basis, not the Dart heap or CNG internals.
 The Windows CI job has a bounded synthetic in-memory envelope test; only a
-passing result on the exact tested revision is native-behavior evidence. This
-does not implement real encrypted file storage, production draft save/reopen,
-key lifecycle or recovery, encrypted backup/restore, or non-Windows providers.
-Production drafts remain in memory. The FFI contract is referenced to Microsoft
+passing result on the exact tested revision is native-behavior evidence. The provider does not perform file I/O. The FFI contract is referenced to Microsoft
 Learn's [BCryptGenerateSymmetricKey](https://learn.microsoft.com/en-us/windows/win32/api/bcrypt/nf-bcrypt-bcryptgeneratesymmetrickey)
 (receipt `2dfac394f055dc65eaf96fd9d6982134a3aae1cc178d59de3aff5b6c4027ea60`,
 SHA-256 `53bae3b5a9c6653586e1bbe6c1c78b0850f8ae04c6b6995cf36951d27f4655a6`),
@@ -79,6 +76,30 @@ and [BCryptGenRandom](https://learn.microsoft.com/en-us/windows/win32/api/bcrypt
 (receipt `7f40f98727b689ce18f245970e9a46269a81bc92cb5c28f4ea668568041653db`,
 SHA-256 `463e775dbf5107abd7453a9e620af323eb2a04a5511b39d5f8bfe3880c9ec4ff`).
 These API references do not establish runtime or distribution support.
+
+`lib/windows_draft_file_backend.dart` supplies the Windows-only opaque-byte
+backend for `DraftFileStore`. It uses a `drafts` subdirectory of application
+support (an injected temporary directory in tests). SHA-256 of the exact logical
+name's UTF-16LE code units gives a fixed lowercase filename stem with separate
+`.draft` and `.pending` suffixes. The digest avoids exposing raw names in paths;
+it is not encryption and does not conceal guessable names. Only a missing leaf
+means absence; access, sharing and missing storage-directory errors are failures.
+Errors expose an operation and, when available, a numeric OS code, not a path.
+
+The backend owns the full write/commit lifetime. A Win32 `CREATE_NEW` handle
+with no sharing owns staging through `FlushFileBuffers` and the same-directory
+`SetFileInformationByHandle(FileRenameInfo)` replacement. The rename targets the
+open source, never another writer's staging. Discard needs delete access and is
+refused while a writer holds that handle, regardless of isolate or process. A
+failed replacement leaves prior committed bytes intact and staging pending;
+loading never promotes or discards staging. This assumes inherited app-profile
+ACLs and does not defend against same-user tampering, provide power-loss
+durability, or implement recovery or backup.
+
+The Windows filesystem tests use only synthetic bytes and temporary directories.
+They require a passing native Windows run on the exact revision for evidence of
+rename, sharing and failure behavior. The backend is not connected to the
+workspace or envelope/key providers, and production drafts remain in memory.
 
 **SQLCipher status: blocked; not approved for distribution or draft persistence.**
 This is a static review of 17 vendor-prebuilt SQLCipher candidates pinned by
@@ -418,7 +439,9 @@ workflow for the exact supported ABIs. That workflow must:
 A schema-valid upstream SBOM or cryptographically verified provenance can be
 corroborating evidence, but does not replace Kotoha's pinned inputs and exact
 source-to-binary record. The current `pubspec.yaml` selects no `sqlite3`
-dependency. For the selected OS-provided direction, the envelope codec and Windows CNG
-provider are in place, but production draft-writing stays disabled until the
-remaining storage and platform work above is implemented and the completion tests
-pass, including data retention and the end-to-end save, edit and reopen path.
+dependency. For the selected OS-provided direction, the envelope codec, Windows
+CNG provider and opaque-byte file backend are separate components. Production
+draft-writing stays disabled until native Windows behavior is verified, the
+components are integrated with the draft model and key lifecycle, and completion
+tests pass, including data retention, encrypted backup/restore and the end-to-end
+save, edit and reopen path.
