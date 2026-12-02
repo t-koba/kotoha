@@ -30,12 +30,6 @@ CHUNK_BYTES = 1024 * 1024
 ANSI_ESCAPE_RE = re.compile(r'\x1b\[[0-?]*[ -/]*[@-~]')
 PATH_RE = re.compile(
     r'''(?<![A-Za-z0-9_-])(?:[A-Za-z]:[\\/]|[\\/]{1,2}|\.{1,2}[\\/]|[^\s\"'<>:=]+[\\/])[^\s\"'<>]*''')
-QUOTED_VALUE_RE = re.compile(
-    r'''(?:(?<!\w)'(?=(?:\\.|(?!').)*[\\/])(?:\\.|(?!').)*(?:'|$)|"(?=(?:\\.|(?!").)*[\\/])(?:\\.|(?!").)*(?:"|$))''',
-    re.DOTALL)
-AMBIGUOUS_DOUBLE_QUOTE_RE = re.compile(
-    r'(?<![\s\\])"(?:\\.|(?!").)*[\\/](?:\\.|(?!").)*(?:"|$)',
-    re.DOTALL)
 
 
 def sha256_file(path):
@@ -129,42 +123,93 @@ def _safe_archive_manifest(path, linker_map, ndk_root, max_members,
     return raw, map_record, archive, relative, archive_path, sorted(members)
 
 
-def _has_ambiguous_double_quote_pairing(text):
-    for match in AMBIGUOUS_DOUBLE_QUOTE_RE.finditer(text):
-        opening = match.start()
-        if PATH_RE.match(text, opening + 1) is None:
-            return True
-        if not match.group(0).endswith('"'):
-            return True
-        closing = match.end() - 1
-        if PATH_RE.match(text, closing + 1) is not None:
-            return True
-        # A candidate closing quote can also open another quoted path. This
-        # includes paths with leading whitespace, which the unquoted-path pass
-        # would otherwise leave partially exposed after overlapping matches.
-        if QUOTED_VALUE_RE.match(text, closing) is not None:
-            return True
+def _quoted_spans(text):
+    """Assign each unescaped quote to one non-overlapping value pair."""
+    spans = []
+    quote = None
+    start = None
+    has_path = False
+    backslashes = 0
+    for index, char in enumerate(text):
+        escaped = backslashes % 2 == 1
+        if char in ("'", '"') and not escaped:
+            if quote is None:
+                # Keep apostrophes in ordinary words; a word-prefixed quoted
+                # path is still recognized when the path starts immediately.
+                previous = text[index - 1] if index else ''
+                if (char == "'" and previous and
+                        (previous.isalnum() or previous == '_') and
+                        PATH_RE.match(text, index + 1) is None):
+                    pass
+                else:
+                    quote, start, has_path = char, index, False
+            elif char == quote:
+                spans.append((start, index + 1, quote, True, has_path))
+                quote, start, has_path = None, None, False
+        elif quote is not None and char in ('/', '\\'):
+            has_path = True
+        backslashes = backslashes + 1 if char == '\\' else 0
+    if quote is not None and has_path:
+        spans.append((start, len(text), quote, False, True))
+    return spans
+
+
+def _overlapping_quoted_path(text, closing, quote):
+    """Whether reusing a path-bearing close would swallow another path."""
+    backslashes = 0
+    has_path = False
+    for index in range(closing + 1, len(text)):
+        char = text[index]
+        escaped = backslashes % 2 == 1
+        if char == quote and not escaped:
+            return has_path
+        has_path |= char in ('/', '\\')
+        backslashes = backslashes + 1 if char == '\\' else 0
     return False
+
+
+def _has_ambiguous_quote_pairing(text, spans):
+    for start, end, quote, closed, has_path in spans:
+        previous = text[start - 1] if start else ''
+        word_adjacent = previous and not previous.isspace() and previous != '\\'
+        path_starts_at_open = PATH_RE.match(text, start + 1) is not None
+        if has_path and word_adjacent and not path_starts_at_open:
+            return True
+        if closed:
+            closing = end - 1
+            next_path = PATH_RE.match(text, closing + 1) is not None
+            overlapping_path = _overlapping_quoted_path(text, closing, quote)
+            if has_path and (next_path or overlapping_path):
+                return True
+            if not has_path and word_adjacent and not path_starts_at_open and (next_path or overlapping_path):
+                return True
+    return False
+
+
+def _redact_quoted_paths(text, spans):
+    parts = []
+    cursor = 0
+    for start, end, quote, closed, has_path in spans:
+        parts.append(text[cursor:start])
+        if has_path:
+            parts.append(quote + '[path]' + (quote if closed else ''))
+        else:
+            parts.append(text[start:end])
+        cursor = end
+    parts.append(text[cursor:])
+    return ''.join(parts)
 
 
 def _safe_tool_diagnostic(data, max_bytes, truncated=False):
     text = data.decode('utf-8', errors='replace')
     text = ANSI_ESCAPE_RE.sub('', text)
-
-    def redact_quoted_path(match):
-        quoted = match.group(0)
-        if '/' in quoted or '\\' in quoted:
-            quote = quoted[0]
-            return quote + '[path]' + (quote if quoted.endswith(quote) else '')
-        return quoted
-
-    if _has_ambiguous_double_quote_pairing(text):
-        # An unescaped quote after a non-whitespace value character, including
-        # punctuation, may be a closing delimiter. Pairing it as an opener when
-        # path-like text precedes the next quote can expose a path suffix.
+    spans = _quoted_spans(text)
+    if _has_ambiguous_quote_pairing(text, spans):
+        # Do not guess at ownership when a path-bearing quote could overlap a
+        # second path; path-free pairs are consumed before path detection.
         text = '[diagnostic omitted: ambiguous quoted path]'
     else:
-        text = QUOTED_VALUE_RE.sub(redact_quoted_path, text)
+        text = _redact_quoted_paths(text, spans)
     text = PATH_RE.sub('[path]', text)
     text = ''.join(
         ' ' if ord(char) < 32 or 0x7f <= ord(char) <= 0x9f else char

@@ -522,10 +522,10 @@ class CaptureMemberDebugTest(unittest.TestCase):
         for leaked in ('src', 'Private', 'Project'):
             self.assertNotIn(leaked, diagnostic)
 
-    def test_tool_diagnostic_does_not_pair_word_adjacent_closing_quote(self):
+    def test_tool_diagnostic_omits_word_adjacent_quote_before_path(self):
         raw = b'error: size 5" at "/home/alice/Private Project"'
         diagnostic = capture._safe_tool_diagnostic(raw, 256)
-        self.assertEqual(diagnostic, 'error: size 5" at "[path]"')
+        self.assertEqual(diagnostic, '[diagnostic omitted: ambiguous quoted path]')
         for leaked in ('/home/alice', 'Private', 'Project'):
             self.assertNotIn(leaked, diagnostic)
 
@@ -536,8 +536,6 @@ class CaptureMemberDebugTest(unittest.TestCase):
             b'error: size 5"; in src/tool at "/fixture/Fake Folder"',
             b'error: size 5"/src/tool at "/fixture/Fake Folder"',
             b'error: size 5)" in src/tool at '
-            b'"/fixture/Private FolderMarker SyntheticFolderMarker"',
-            b'error: size "5)" in src/tool at '
             b'"/fixture/Private FolderMarker SyntheticFolderMarker"',
         )
         for raw in cases:
@@ -553,6 +551,23 @@ class CaptureMemberDebugTest(unittest.TestCase):
         self.assertLessEqual(len(bounded.encode('utf-8')), 24)
         for leaked in ('src/tool', '/fixture', 'Fake', 'Folder'):
             self.assertNotIn(leaked, bounded)
+
+    def test_path_free_quote_pairs_are_owned_before_path_detection(self):
+        cases = (
+            (b'error: value "5) " src/tool "/home/alice/Private Folder SyntheticFolderMarker"',
+             '"5) "'),
+            (b"error: value '5)' src/tool '/home/alice/Private Folder SyntheticFolderMarker'",
+             "'5)'"),
+            (b'error: size "5)" in src/tool at "/fixture/Private FolderMarker SyntheticFolderMarker"',
+             '"5)"'),
+        )
+        for raw, preserved in cases:
+            with self.subTest(diagnostic=raw):
+                diagnostic = capture._safe_tool_diagnostic(raw, 512)
+                self.assertIn(preserved, diagnostic)
+                for leaked in ('src/tool', '/home/alice', 'Private', 'Folder',
+                               'SyntheticFolderMarker'):
+                    self.assertNotIn(leaked, diagnostic)
 
     def test_tool_diagnostic_omits_overlapping_quote_with_leading_whitespace_path(self):
         raw = b'error: size 5"/src/tool at " /home/alice/Private Project"'
