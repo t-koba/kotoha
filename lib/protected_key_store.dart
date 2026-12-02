@@ -9,6 +9,7 @@ enum KeyStoreFailure {
   format,
   protect,
   unprotect,
+  generate,
   create,
   alreadyExists,
   creationPending,

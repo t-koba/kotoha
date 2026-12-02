@@ -6,7 +6,9 @@ import 'package:ffi/ffi.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:win32/win32.dart';
 
+import 'draft_key_initializer.dart';
 import 'protected_key_store.dart';
+import 'windows_draft_aead.dart';
 
 /// Opens the Windows user-profile store in the app support directory, not in
 /// Documents or beside the executable. [directory] is for isolated runtime tests
@@ -30,6 +32,13 @@ Future<ProtectedKeyStore> openWindowsProtectedKeyStore({
   } on Exception {
     throw const ProtectedKeyStoreException(KeyStoreFailure.location);
   }
+}
+
+/// Explicitly initializes the Windows draft key or returns the committed key.
+/// This is never called by opening the store, loading it, or starting the app.
+Future<Uint8List> initializeWindowsDraftKey({Directory? directory}) async {
+  final store = await openWindowsProtectedKeyStore(directory: directory);
+  return initializeDraftKey(store, generate: windowsCngRandomBytes);
 }
 
 /// Direct user-scope DPAPI. No CRYPTPROTECT_LOCAL_MACHINE flag, entropy,
@@ -110,10 +119,9 @@ class WindowsDpapiProtector implements KeyProtector {
 
 /// Same-volume staging plus MoveFileEx without REPLACE_EXISTING or COPY_ALLOWED.
 /// Competing creators cannot overwrite the committed key. A fixed, exclusive
-/// .pending file serializes creation; normal failures remove only this attempt's
-/// staging file. A crash before rename can leave .pending, blocking creation
-/// until explicit recovery (not provided here); load reports creationPending if
-/// no committed key exists. No history, retries, scans or automatic resets.
+/// .pending file serializes creation. A crash or uncertain publication can
+/// leave staging in place; load reports creationPending if there is no committed
+/// key. Only definite failures clean up their own staging. No automatic resets.
 ///
 /// Flushed staging + rename avoids publishing partially written ciphertext in
 /// normal operation. This is NOT a transaction durable against all power loss,
@@ -189,9 +197,11 @@ class WindowsProtectedKeyFile implements ProtectedKeyFile {
         osError: error.osError?.errorCode,
       );
     }
-    var published = false;
+    var deleteOwnStage = true;
     try {
       await _pending.writeAsBytes(ciphertext, flush: true);
+      // After an uncertain rename, this path might no longer be ours.
+      deleteOwnStage = false;
       using((arena) {
         final result = MoveFileEx(
           PCWSTR(_pending.absolute.path.toNativeUtf16(allocator: arena)),
@@ -199,19 +209,20 @@ class WindowsProtectedKeyFile implements ProtectedKeyFile {
           MOVEFILE_WRITE_THROUGH,
         );
         if (!result.value) {
+          // A known destination conflict did not move our staging file.
+          deleteOwnStage =
+              result.error == ERROR_ALREADY_EXISTS ||
+              result.error == ERROR_FILE_EXISTS;
           throw ProtectedKeyStoreException(
-            result.error == ERROR_ALREADY_EXISTS ||
-                    result.error == ERROR_FILE_EXISTS
+            deleteOwnStage
                 ? KeyStoreFailure.alreadyExists
                 : KeyStoreFailure.create,
             osError: result.error.code,
           );
         }
       });
-      published = true;
     } finally {
-      // After rename, another creator may already own a new .pending file.
-      if (!published) {
+      if (deleteOwnStage) {
         try {
           await _pending.delete();
         } on FileSystemException catch (error) {

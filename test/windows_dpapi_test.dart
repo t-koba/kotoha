@@ -6,18 +6,19 @@ import 'package:kotoha/protected_key_store.dart';
 import 'package:kotoha/windows_protected_key_store.dart';
 
 void main() {
-  test('real user-scope DPAPI save/reopen, no-overwrite and corruption preservation', () async {
+  test('real CNG key initialization, DPAPI reopen, and corruption preservation', () async {
     final directory = await Directory.systemTemp.createTemp('kotoha-dpapi-');
     addTearDown(() => directory.delete(recursive: true));
-    final key = Uint8List.fromList(List.generate(32, (i) => i));
     final store = await openWindowsProtectedKeyStore(directory: directory);
     expect(await store.load(), isNull);
-    await store.create(key);
+    final key = await initializeWindowsDraftKey(directory: directory);
+    expect(key, hasLength(32));
     final file = File('${directory.path}${Platform.pathSeparator}db-key.dpapi');
     final original = await file.readAsBytes();
     expect(original, isNot(equals(key)));
     final reopened = await openWindowsProtectedKeyStore(directory: directory);
     expect(await reopened.load(), key);
+    expect(await initializeWindowsDraftKey(directory: directory), key);
     await expectLater(
       reopened.create(Uint8List(32)),
       throwsA(isA<ProtectedKeyStoreException>()),
@@ -30,7 +31,7 @@ void main() {
     final corrupt = Uint8List.fromList(original.take(6).toList());
     await file.writeAsBytes(corrupt, flush: true);
     await expectLater(
-      reopened.load(),
+      initializeWindowsDraftKey(directory: directory),
       throwsA(
         isA<ProtectedKeyStoreException>().having(
           (e) => e.failure,

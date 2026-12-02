@@ -23,14 +23,7 @@ final class WindowsDraftAead implements DraftEnvelopeAead, DraftNonceGenerator {
     if (length != nonceLength) {
       throw const DraftEnvelopeException('invalid nonce length');
     }
-    final genRandom = _cng.genRandom;
-    return _withNativeMemory((arena) {
-      final bytes = _nativeBytes(arena, length);
-      // BCRYPT_USE_SYSTEM_PREFERRED_RNG requires a null algorithm handle.
-      const systemPreferredRng = 0x00000002;
-      _check(genRandom(nullptr, bytes, length, systemPreferredRng), 'RNG');
-      return Uint8List.fromList(bytes.asTypedList(length));
-    });
+    return windowsCngRandomBytes(length);
   }
 
   @override
@@ -180,6 +173,23 @@ final class WindowsDraftAead implements DraftEnvelopeAead, DraftNonceGenerator {
       _check(_cng.closeAlgorithm(algorithm.value, 0), 'close AES');
     }
   }
+}
+
+/// Supplies random bytes from the Windows system-preferred RNG without a
+/// provider handle. Shared by draft nonce and explicit key generation.
+Uint8List windowsCngRandomBytes(int length) {
+  // This boundary only serves the 12-byte envelope nonce and 32-byte AES key.
+  if (length <= 0 || length > 32) {
+    throw const DraftEnvelopeException('CNG RNG length out of range');
+  }
+  final genRandom = _cng.genRandom;
+  return _withNativeMemory((arena) {
+    final bytes = _nativeBytes(arena, length);
+    // BCRYPT_USE_SYSTEM_PREFERRED_RNG requires a null algorithm handle.
+    const systemPreferredRng = 0x00000002;
+    _check(genRandom(nullptr, bytes, length, systemPreferredRng), 'RNG');
+    return Uint8List.fromList(bytes.asTypedList(length));
+  });
 }
 
 T _withNativeMemory<T>(T Function(Arena) useMemory) {

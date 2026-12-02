@@ -26,6 +26,15 @@ void main() {
     );
   }, skip: Platform.isWindows);
 
+  test('bounds CNG random requests to draft nonce and key sizes', () {
+    for (final length in [0, 33, 0xffffffff + 1]) {
+      expect(
+        () => windowsCngRandomBytes(length),
+        _throwsEnvelope('CNG RNG length out of range'),
+      );
+    }
+  });
+
   group('Windows CNG draft AEAD', () {
     test('round-trips synthetic drafts with fresh nonces and rejects corrupt envelopes', () {
       const headerLength = 6 + 12;

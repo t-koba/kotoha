@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kotoha/draft_key_initializer.dart';
 import 'package:kotoha/protected_key_store.dart';
 import 'package:kotoha/windows_protected_key_store.dart';
 
@@ -16,22 +18,28 @@ Matcher fails(KeyStoreFailure failure) => throwsA(
 // Fault boundaries deliberately have no reset/delete/replace operations.
 class MemoryKeyFile implements ProtectedKeyFile {
   Uint8List? bytes;
+  Exception? readError;
   Exception? createError;
+  Exception? afterCreateError;
+  FutureOr<void> Function()? beforeCreate;
   int creates = 0;
 
   @override
   Future<Uint8List?> read() async {
+    if (readError != null) throw readError!;
     return bytes == null ? null : Uint8List.fromList(bytes!);
   }
 
   @override
   Future<void> create(Uint8List ciphertext) async {
     creates++;
+    await beforeCreate?.call();
     if (createError != null) throw createError!;
     if (bytes != null) {
       throw const ProtectedKeyStoreException(KeyStoreFailure.alreadyExists);
     }
     bytes = Uint8List.fromList(ciphertext);
+    if (afterCreateError != null) throw afterCreateError!;
   }
 }
 
@@ -127,6 +135,141 @@ void main() {
     file = MemoryKeyFile();
     protector = SyntheticProtector();
     store = ProtectedKeyStore(file: file, protector: protector);
+  });
+
+  group('explicit draft key initialization', () {
+    late int generations;
+
+    Future<Uint8List> initialize({ProtectedKeyStore? using, int marker = 7}) =>
+        initializeDraftKey(
+          using ?? store,
+          generate: (length) {
+            generations++;
+            expect(length, 32);
+            return Uint8List(length)..fillRange(0, length, marker);
+          },
+        );
+
+    setUp(() => generations = 0);
+
+    test(
+      'only explicit initialization generates; reopen uses the committed key',
+      () async {
+        expect(await store.load(), isNull);
+        expect(file.creates, 0);
+        final first = await initialize();
+        expect(first, List.filled(32, 7));
+        expect(file.bytes, isNot(equals(first)));
+        final original = Uint8List.fromList(file.bytes!);
+        final reopened = ProtectedKeyStore(file: file, protector: protector);
+        expect(await reopened.load(), first);
+        expect(await initialize(using: reopened, marker: 8), first);
+        expect(file.bytes, original);
+        expect(file.creates, 1);
+        expect(generations, 1);
+      },
+    );
+
+    test(
+      'two creators seeing absence converge on the same committed key',
+      () async {
+        final peer = ProtectedKeyStore(file: file, protector: protector);
+        final bothCreating = Completer<void>();
+        file.beforeCreate = () {
+          if (file.creates == 2) bothCreating.complete();
+          return bothCreating.future;
+        };
+        final results = await Future.wait([
+          initialize(marker: 1),
+          initialize(using: peer, marker: 2),
+        ]);
+        final committed = await store.load();
+        expect(
+          committed,
+          anyOf(equals(List.filled(32, 1)), equals(List.filled(32, 2))),
+        );
+        expect(results, [committed, committed]);
+        expect(file.creates, 2);
+        expect(generations, 2);
+      },
+    );
+
+    test('reloads after a create error that followed publication', () async {
+      file.afterCreateError = const FileSystemException(
+        'injected uncertain commit',
+      );
+      expect(await initialize(), List.filled(32, 7));
+      expect(protector.decrypts, 1);
+      expect(file.creates, 1);
+      expect(generations, 1);
+    });
+
+    test('does not retry after create error with nothing committed', () async {
+      file.createError = const FileSystemException('injected failed create');
+      await expectLater(initialize(), fails(KeyStoreFailure.create));
+      expect(file.bytes, isNull);
+      expect(file.creates, 1);
+      expect(generations, 1);
+    });
+
+    test(
+      'fails without retry when staging appears after the initial load',
+      () async {
+        final pending = ProtectedKeyStoreException(
+          KeyStoreFailure.creationPending,
+        );
+        file.beforeCreate = () {
+          file.readError = pending;
+        };
+        file.createError = pending;
+        await expectLater(initialize(), fails(KeyStoreFailure.creationPending));
+        expect(file.bytes, isNull);
+        expect(file.creates, 1);
+        expect(generations, 1);
+      },
+    );
+
+    test(
+      'does not generate on an unreadable, corrupt, or wrong-sized key',
+      () async {
+        file.readError = const FileSystemException('injected access failure');
+        await expectLater(initialize(), fails(KeyStoreFailure.read));
+        file.readError = null;
+        file.bytes = Uint8List.fromList([1, 2, 3]);
+        await expectLater(initialize(), fails(KeyStoreFailure.format));
+        expect(file.bytes, [1, 2, 3]);
+        expect(file.creates, 0);
+
+        file.bytes = null;
+        await store.create(Uint8List(31));
+        final original = Uint8List.fromList(file.bytes!);
+        await expectLater(initialize(), fails(KeyStoreFailure.format));
+        protector.unprotectError = const FormatException(
+          'injected DPAPI failure',
+        );
+        await expectLater(initialize(), fails(KeyStoreFailure.unprotect));
+        expect(file.bytes, original);
+        expect(file.creates, 1);
+        expect(generations, 0);
+      },
+    );
+
+    test(
+      'rejects a failed or wrong-sized RNG result before creating',
+      () async {
+        for (final Uint8List Function(int) generate in [
+          (_) => throw const FormatException('injected RNG failure'),
+          (_) => Uint8List(31),
+        ]) {
+          await expectLater(
+            initializeDraftKey(store, generate: generate),
+            fails(KeyStoreFailure.generate),
+          );
+        }
+        expect(file.creates, 0);
+        expect(file.bytes, isNull);
+      },
+    );
   });
 
   test(
@@ -284,7 +427,10 @@ void main() {
       expect(await diskStore.load(), isNull);
       await pending.writeAsBytes([1, 2, 3]);
       await expectLater(
-        diskStore.load(),
+        initializeDraftKey(
+          diskStore,
+          generate: (_) => throw StateError('must not generate while pending'),
+        ),
         fails(KeyStoreFailure.creationPending),
       );
       expect(await pending.readAsBytes(), [1, 2, 3]);
@@ -295,6 +441,10 @@ void main() {
   test('non-Windows entry points fail closed without loading DLLs', () async {
     await expectLater(
       openWindowsProtectedKeyStore(),
+      fails(KeyStoreFailure.unsupportedPlatform),
+    );
+    await expectLater(
+      initializeWindowsDraftKey(),
       fails(KeyStoreFailure.unsupportedPlatform),
     );
     expect(

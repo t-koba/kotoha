@@ -14,10 +14,11 @@ audited below remain **unselected**: their source-to-binary provenance and notic
 closure cannot be established from the published artifacts. `TextWorkspaceDraft` has
 JSON model methods, but production code has no draft-serialization call site yet;
 drafts remain in memory until the storage components are integrated and gated.
-Explicit selected-text export is separate. `ProtectedKeyStore` intentionally has no
-implicit key generation, reset, update or recovery policy, and no Android, iOS or
-macOS key-store provider is present yet. See [Selected storage direction](#selected-storage-direction)
-and the [Completion gate](#completion-gate).
+Explicit selected-text export is separate. Draft-key generation is available only
+through explicit Windows initialization, not through opening or loading the key
+store or launching the app. There is no Android, iOS or macOS key-store provider.
+See [Selected storage direction](#selected-storage-direction) and the
+[Completion gate](#completion-gate).
 
 ## Selected storage direction
 
@@ -76,6 +77,21 @@ and [BCryptGenRandom](https://learn.microsoft.com/en-us/windows/win32/api/bcrypt
 (receipt `7f40f98727b689ce18f245970e9a46269a81bc92cb5c28f4ea668568041653db`,
 SHA-256 `463e775dbf5107abd7453a9e620af323eb2a04a5511b39d5f8bfe3880c9ec4ff`).
 These API references do not establish runtime or distribution support.
+
+`initializeWindowsDraftKey` (`lib/windows_protected_key_store.dart`) is the
+explicit Windows-only entry point. It loads the app-support `db-key.dpapi`
+through the user-scope DPAPI `ProtectedKeyStore`. Only confirmed absence permits
+generating a 32-byte AES-256 key with the same CNG RNG used for envelope nonces.
+Concurrent callers may generate candidates, but the store publishes at most one
+key without replacing a destination. The initializer reuses the committed key on
+reopen and rejects invalid framing, failed unprotect, or a key of any other
+length. If it encounters pending creation, a conflict, or an uncertain create
+result, it reloads once for a valid committed key. With none available, it fails
+without retrying creation. An existing `.pending` file is not an empty store and
+is never promoted or discarded by the initializer. Corruption or unreadable
+storage never authorizes replacement. This boundary is not connected
+to `DraftStore`, the workspace UI or app startup. It provides no recovery,
+backup/restore, or cross-platform persistence.
 
 `lib/windows_draft_file_backend.dart` supplies the Windows-only opaque-byte
 backend for `DraftFileStore`. It uses a `drafts` subdirectory of application
@@ -440,8 +456,11 @@ A schema-valid upstream SBOM or cryptographically verified provenance can be
 corroborating evidence, but does not replace Kotoha's pinned inputs and exact
 source-to-binary record. The current `pubspec.yaml` selects no `sqlite3`
 dependency. For the selected OS-provided direction, the envelope codec, Windows
-CNG provider and opaque-byte file backend are separate components. Production
-draft-writing stays disabled until native Windows behavior is verified, the
-components are integrated with the draft model and key lifecycle, and completion
-tests pass, including data retention, encrypted backup/restore and the end-to-end
-save, edit and reopen path.
+CNG provider, explicit DPAPI key initializer and opaque-byte file backend are
+separate components. Production draft-writing stays disabled until native Windows
+behavior is verified on the exact revision (including CNG key generation, DPAPI
+reopen and no-replace publication), the components are integrated with the draft
+model and key lifecycle, and completion tests pass. Those tests must cover
+missing-key and interrupted-save behavior, data retention and recovery, encrypted
+backup/restore, and the end-to-end save, edit and reopen path. Other platforms
+need their own protected key stores and runtime evidence before enabling writes.
