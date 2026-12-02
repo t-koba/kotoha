@@ -15,5 +15,8 @@ import UIKit
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "TextImportPlugin") {
       TextImportPlugin.register(with: registrar)
     }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DraftKeychainPlugin") {
+      DraftKeychainPlugin.register(with: registrar)
+    }
   }
 }

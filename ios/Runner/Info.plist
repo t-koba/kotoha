@@ -17,6 +17,9 @@
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
 	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<!-- Foreground-only by default; the native adapter allowlists supported policies. -->
+	<key>KotohaProtectedKeyAccessibility</key>
+	<string>whenUnlockedThisDeviceOnly</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>

@@ -15,10 +15,19 @@ closure cannot be established from the published artifacts. `TextWorkspaceDraft`
 JSON model methods, but production code has no draft-serialization call site yet;
 drafts remain in memory until the storage components are integrated and gated.
 Explicit selected-text export is separate. Draft-key generation is available only
-through explicit Windows initialization, not through opening or loading the key
-store or launching the app. There is no Android, iOS or macOS key-store provider.
-See [Selected storage direction](#selected-storage-direction) and the
-[Completion gate](#completion-gate).
+through explicit initialization, not through opening or loading a key store or
+launching the app. Windows uses `initializeWindowsDraftKey`; iOS and macOS now have
+a gated source-level Keychain adapter in `lib/apple_protected_key_store.dart` and
+`apple/DraftKeychainPlugin.swift`, with a non-synchronizable item and a
+`WhenUnlockedThisDeviceOnly` default configured by `KotohaProtectedKeyAccessibility`
+in each `Info.plist`; the only alternate allowlisted value is
+`afterFirstUnlockThisDeviceOnly` for an explicitly required background-access
+policy, and accessibility changes apply only to new items. macOS explicitly selects
+the Data Protection Keychain. The Apple adapter is not connected to `DraftStore`,
+app startup or the workspace UI. Xcode builds and native Keychain behavior remain
+unverified. Android still has no
+protected-key provider. See [Selected storage direction](#selected-storage-direction)
+and the [Completion gate](#completion-gate).
 
 ## Selected storage direction
 
@@ -40,9 +49,12 @@ that evidence come from the project's own tooling, tests and CI:
   The primitive is platform-provided, so its license/provenance evidence is a scoped
   `platform_runtime_review` entry, not a bundled-dependency closure. CI can observe
   the provider actually used after the crypto calls, verify the OS library is not
-  redistributed, and hold the adapter to reviewed terms. Android Keystore/JCA and
-  Apple Security/CommonCrypto need their own per-target evidence before those targets
-  can persist drafts.
+  redistributed, and hold the adapter to reviewed terms. The Apple Security
+  Keychain adapter is only a key-store building block: native target builds and
+  Keychain behavior are unverified, and it supplies no draft AEAD/file integration,
+  recovery, or backup/restore evidence. Android Keystore/JCA still needs a safe
+  non-replacing key provider and per-target review before Android or Apple can
+  persist drafts.
 
 Selection is for implementation only. Production user writes remain disabled until
 the completion gate passes: exact round-trip and edit integrity, a fresh nonce per
@@ -462,5 +474,7 @@ behavior is verified on the exact revision (including CNG key generation, DPAPI
 reopen and no-replace publication), the components are integrated with the draft
 model and key lifecycle, and completion tests pass. Those tests must cover
 missing-key and interrupted-save behavior, data retention and recovery, encrypted
-backup/restore, and the end-to-end save, edit and reopen path. Other platforms
-need their own protected key stores and runtime evidence before enabling writes.
+backup/restore, and the end-to-end save, edit and reopen path. The Apple Keychain
+adapter is only source-level code until both Apple targets are built and native
+behavior is verified; Android still lacks a protected-key provider. Neither is
+platform-ready, and no writes are enabled on any target.

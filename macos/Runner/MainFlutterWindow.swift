@@ -9,6 +9,8 @@ class MainFlutterWindow: NSWindow {
     self.setFrame(windowFrame, display: true)
 
     RegisterGeneratedPlugins(registry: flutterViewController)
+    DraftKeychainPlugin.register(
+      with: flutterViewController.registrar(forPlugin: "DraftKeychainPlugin"))
 
     super.awakeFromNib()
   }
