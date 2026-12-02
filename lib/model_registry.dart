@@ -1,3 +1,4 @@
+import 'model_capabilities.dart';
 import 'model_terms_import.dart';
 
 /// Failures are reported without any path, provider name, digest or content
@@ -32,8 +33,12 @@ class InstalledModel {
   InstalledModel._(
     this.manifestDigest,
     this.termsDigest,
+    this.modelId,
     List<DeclaredModelFile> declaredFiles,
-  ) : _declaredFiles = List<DeclaredModelFile>.unmodifiable(
+    DeclaredModelCapabilities declaredCapabilities,
+  ) : declaredCapabilities = CapabilityResolver(declaredCapabilities)
+          .capabilities,
+      _declaredFiles = List<DeclaredModelFile>.unmodifiable(
         declaredFiles.map(
           (file) => DeclaredModelFile(
             path: file.path,
@@ -46,6 +51,12 @@ class InstalledModel {
 
   final String manifestDigest;
   final String termsDigest;
+  final String modelId;
+
+  /// Manifest-declared capabilities frozen from the same authorization. These
+  /// remain declarations, not verified support, availability or quality.
+  final DeclaredModelCapabilities declaredCapabilities;
+
   final List<DeclaredModelFile> _declaredFiles;
 
   /// Declared non-terms files, in manifest order, as an unmodifiable list of
@@ -106,7 +117,9 @@ class ModelRegistry {
     _installed[manifestDigest] = InstalledModel._(
       manifestDigest,
       termsDigest,
+      authorization.modelId,
       authorization.declaredFiles,
+      authorization.capabilities,
     );
   }
 

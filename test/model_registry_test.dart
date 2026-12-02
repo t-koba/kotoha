@@ -1,10 +1,41 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kotoha/model_capabilities.dart';
 import 'package:kotoha/model_registry.dart';
 import 'package:kotoha/model_terms_import.dart';
 
 String digest(String digit) => digit * 64;
 
 const String _modelId = 'synthetic-model';
+
+class _MutableResourceNeeds extends DeclaredResourceNeeds {
+  _MutableResourceNeeds()
+    : super(
+        storageBytes: 32,
+        peakHostBytes: 64,
+        peakAcceleratorBytes: 0,
+        basis: 'declared',
+        conditions: 'initial',
+      );
+
+  int _storageBytes = 32;
+  String _basis = 'declared';
+  String _conditions = 'initial';
+
+  @override
+  int get storageBytes => _storageBytes;
+
+  @override
+  String get basis => _basis;
+
+  @override
+  String get conditions => _conditions;
+
+  void change() {
+    _storageBytes = 128;
+    _basis = 'measured';
+    _conditions = 'changed';
+  }
+}
 
 class _MutableDeclaredModelFile extends DeclaredModelFile {
   _MutableDeclaredModelFile(
@@ -132,6 +163,74 @@ void main() {
     expect(stored.single.path, 'weights.bin');
     expect(() => stored.add(stored.single), throwsUnsupportedError);
     expect(() => stored.clear(), throwsUnsupportedError);
+  });
+
+  test('install retains and freezes reviewed model declarations', () {
+    final registry = ModelRegistry();
+    final routes = <DeclaredRoute>[
+      const DeclaredRoute(
+        source: 'de',
+        target: 'ar',
+        evidence: DeclaredRouteEvidence.user,
+      ),
+    ];
+    final tasks = <DeclaredTaskCapability>[
+      DeclaredTaskCapability(
+        id: 'translation.text',
+        inputTypes: const ['text'],
+        outputTypes: const ['translations'],
+        sourceLanguages: const ['de'],
+        targetLanguages: const ['ar'],
+        scripts: const ['Latn'],
+        routes: routes,
+      ),
+    ];
+    final requiredCapabilities = <String>['translation.text'];
+    final resources = _MutableResourceNeeds();
+    final declarations = DeclaredModelCapabilities(
+      modelId: _modelId,
+      engineId: 'synthetic.engine',
+      adapterId: 'synthetic.adapter',
+      tasks: tasks,
+      requiredCapabilities: requiredCapabilities,
+      resources: resources,
+    );
+    final manifestDigest = digest('a');
+    registry.install(
+      EphemeralModelAuthorization(
+        manifestDigest,
+        digest('1'),
+        _modelId,
+        const <DeclaredModelFile>[],
+        declarations,
+      ),
+    );
+
+    final installed = registry.lookup(manifestDigest)!;
+    final frozen = installed.declaredCapabilities;
+    expect(installed.modelId, _modelId);
+    expect(frozen.modelId, _modelId);
+    expect(frozen.engineId, 'synthetic.engine');
+    expect(frozen.adapterId, 'synthetic.adapter');
+    expect(frozen.requiredCapabilities, ['translation.text']);
+    expect(frozen.resources.storageBytes, 32);
+    expect(frozen.resources.basis, 'declared');
+    expect(frozen.tasks.single.routes.single.source, 'de');
+
+    routes.clear();
+    tasks.clear();
+    requiredCapabilities.clear();
+    resources.change();
+    expect(frozen.tasks, hasLength(1));
+    expect(frozen.tasks.single.routes, hasLength(1));
+    expect(frozen.requiredCapabilities, ['translation.text']);
+    expect(frozen.resources.storageBytes, 32);
+    expect(frozen.resources.basis, 'declared');
+    expect(() => frozen.tasks.clear(), throwsA(isA<UnsupportedError>()));
+    expect(
+      () => frozen.tasks.single.routes.clear(),
+      throwsA(isA<UnsupportedError>()),
+    );
   });
 
   test('install freezes declared files against mutable subclasses', () {
