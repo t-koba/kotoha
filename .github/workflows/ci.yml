@@ -127,6 +127,8 @@ jobs:
         run: python3 -m unittest tools/test_linux_portal_probe.py
       - name: Test sanitized Android CI stage summary
         run: python3 -m unittest tools/test_android_ci_summary.py
+      - name: Test sanitized Windows CI stage summary
+        run: python3 -m unittest tools/test_windows_ci_summary.py
       - name: Run Flutter tests
         run: flutter test --no-pub
       - name: Test configured Replace All budget
@@ -604,10 +606,12 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Check out source
+        id: windows-checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Set up Flutter
+        id: windows-flutter-setup
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           channel: stable
@@ -615,36 +619,48 @@ jobs:
           cache: true
           pub-cache: true
       - name: Enable Windows desktop target
+        id: windows-enable-desktop
         run: flutter config --enable-windows-desktop
       - name: Resolve locked dependencies
+        id: windows-dependencies
         run: flutter pub get --enforce-lockfile
       - name: Test Windows DPAPI key preservation
+        id: windows-dpapi-test
         run: flutter test --no-pub test/windows_dpapi_test.dart
       - name: Test protected-key initializer outcomes
+        id: windows-key-initializer-test
         timeout-minutes: 5
         run: flutter test --no-pub test/protected_key_store_test.dart --plain-name "explicit draft key initialization" --reporter expanded
       - name: Test Windows CNG draft AEAD
+        id: windows-draft-aead-test
         timeout-minutes: 5
         run: flutter test --no-pub test/windows_draft_aead_test.dart --reporter expanded
       - name: Test Windows encrypted-draft file backend
+        id: windows-draft-file-backend-test
         timeout-minutes: 5
         run: flutter test --no-pub test/windows_draft_file_backend_test.dart --reporter expanded
       - name: Test Windows text export permissions
+        id: windows-text-export-test
         timeout-minutes: 5
         run: flutter test --no-pub test/text_export_test.dart --reporter expanded
       - name: Profile desktop disk read and strict decode
+        id: windows-disk-read-decode-profile
         if: github.event_name == 'workflow_dispatch' && inputs.profile_bytes != ''
         timeout-minutes: 5
         env:
           PROFILE_BYTES: ${{ inputs.profile_bytes }}
         run: flutter test --no-pub tools/profile_text_import_test.dart --dart-define=PROFILE_BYTES="$env:PROFILE_BYTES" --dart-define=PROFILE_STAGE=decode
       - name: Test Windows import summary parser
+        id: windows-import-summary-test
         run: python tools/engine_probe/test_windows_import_summary.py
       - name: Build Windows debug app
+        id: windows-debug-build
         run: flutter build windows --debug --no-pub
       - name: Build Windows Release app
+        id: windows-release-build
         run: flutter build windows --release --no-pub
       - name: Capture sanitized Release runner imports
+        id: windows-import-capture
         shell: pwsh
         run: |
           $vswhere = "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe"
@@ -653,12 +669,14 @@ jobs:
           python tools/engine_probe/windows_import_summary.py --exe build/windows/x64/runner/Release/kotoha.exe --dumpbin $dumpbin --output windows-release-import-summary.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Retain sanitized Release runner import summary
+        id: windows-import-upload
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: windows-release-import-summary
           path: windows-release-import-summary.json
           if-no-files-found: error
       - name: Capture sanitized Release runtime providers before entrypoint
+        id: windows-runtime-provider-capture
         shell: pwsh
         run: |
           $vswhere = "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe"
@@ -676,6 +694,7 @@ jobs:
           }
           if ($captureExit -ne 0) { exit $captureExit }
       - name: Retain sanitized Release runtime provider evidence
+        id: windows-runtime-provider-upload
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: windows-release-runtime-providers
@@ -683,6 +702,40 @@ jobs:
             windows-release-runtime-providers/runtime-providers.json
             windows-release-runtime-providers/runtime-summary.txt
           if-no-files-found: error
+      - name: Write sanitized Windows CI stage summary
+        if: ${{ always() && steps.windows-checkout.outcome == 'success' }}
+        env:
+          KOTOHA_GITHUB_RUN_ID: ${{ github.run_id }}
+          KOTOHA_GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
+          KOTOHA_GITHUB_SHA: ${{ github.sha }}
+          KOTOHA_WINDOWS_JOB_STATUS: ${{ job.status }}
+          KOTOHA_WINDOWS_STAGE_CHECKOUT: ${{ steps.windows-checkout.outcome }}
+          KOTOHA_WINDOWS_STAGE_FLUTTER_SETUP: ${{ steps.windows-flutter-setup.outcome }}
+          KOTOHA_WINDOWS_STAGE_ENABLE_DESKTOP: ${{ steps.windows-enable-desktop.outcome }}
+          KOTOHA_WINDOWS_STAGE_DEPENDENCIES: ${{ steps.windows-dependencies.outcome }}
+          KOTOHA_WINDOWS_STAGE_DPAPI_TEST: ${{ steps.windows-dpapi-test.outcome }}
+          KOTOHA_WINDOWS_STAGE_KEY_INITIALIZER_TEST: ${{ steps.windows-key-initializer-test.outcome }}
+          KOTOHA_WINDOWS_STAGE_DRAFT_AEAD_TEST: ${{ steps.windows-draft-aead-test.outcome }}
+          KOTOHA_WINDOWS_STAGE_DRAFT_FILE_BACKEND_TEST: ${{ steps.windows-draft-file-backend-test.outcome }}
+          KOTOHA_WINDOWS_STAGE_TEXT_EXPORT_TEST: ${{ steps.windows-text-export-test.outcome }}
+          KOTOHA_WINDOWS_STAGE_DISK_READ_DECODE_PROFILE: ${{ steps.windows-disk-read-decode-profile.outcome }}
+          KOTOHA_WINDOWS_STAGE_IMPORT_SUMMARY_TEST: ${{ steps.windows-import-summary-test.outcome }}
+          KOTOHA_WINDOWS_STAGE_DEBUG_BUILD: ${{ steps.windows-debug-build.outcome }}
+          KOTOHA_WINDOWS_STAGE_RELEASE_BUILD: ${{ steps.windows-release-build.outcome }}
+          KOTOHA_WINDOWS_STAGE_IMPORT_CAPTURE: ${{ steps.windows-import-capture.outcome }}
+          KOTOHA_WINDOWS_STAGE_IMPORT_UPLOAD: ${{ steps.windows-import-upload.outcome }}
+          KOTOHA_WINDOWS_STAGE_RUNTIME_PROVIDER_CAPTURE: ${{ steps.windows-runtime-provider-capture.outcome }}
+          KOTOHA_WINDOWS_STAGE_RUNTIME_PROVIDER_UPLOAD: ${{ steps.windows-runtime-provider-upload.outcome }}
+        shell: pwsh
+        run: python tools/windows_ci_summary.py --output "$env:RUNNER_TEMP/windows-ci-stage-summary.json"
+      - name: Retain sanitized Windows CI stage summary
+        if: ${{ always() && steps.windows-checkout.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-ci-stage-summary-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/windows-ci-stage-summary.json
+          if-no-files-found: error
+          retention-days: 7
 
 
   linux-portal-runtime-probe:
