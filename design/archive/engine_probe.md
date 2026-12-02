@@ -303,7 +303,29 @@ experiment `experiments/7ced0fd618af4ae8a24f050db13c6443`) records build ID
 `platform/external/toolchain-utils`
 `dd1ee45a84cb07337f9d5d0a6769d9b865c6e620`.
 The package's exact 11,370-byte source-info hash matches that tag file. The
-probe's four NDK archive `git_blob_sha1` values also match their Gitiles blob
+same tag's `manifest_13624864.xml` is a 4,813-byte blob (SHA-256
+`f6d04b56172c8d31f11cf7286208caa1dda259d544d72706ca56fc173ac1d47c`, Git blob
+`6b6b48efc62d20075361e882885bed5bf89d3e36`) whose content-derived ID matches
+the tree entry (manifest fetch `mizu_fetch/268d02f10136113a765a855f0b55762ab58750fde70b733eaa586bbaf716e79e`,
+root listing `mizu_fetch/038654a7fb258b489fed61a11c95c5875063bc304dcbe5a1c350c59858e57013`,
+experiment `experiments/f8a6987d6f16428b89a1f8079fb39767`). Its 29 project
+entries pin the same LLVM, `llvm_android`, and `toolchain-utils` revisions. Its
+35-element XML contains only repository-manifest structure: no free text and
+no patch/result/postimage element or attribute names
+(`experiments/5cefd72e503046578693209b367a8dc2`). The exact `BUILD_INFO`
+records an empty `build_configs` object; a bounded scan found no invocation-flag,
+patch-outcome, or source-postimage fields (`mizu_fetch/f0762f1e2568ca49a961d8f159b5662d11b2ce5f4d5d6086cb823f6cf2849cf8`,
+`experiments/c99878cf25f7421c97f63ae05da03d48`). The tag's `BUILD.bazel`
+(665 bytes; SHA-256 `36c08ca73629fa632db40449a4ed18c41693962ba9f2370a592c40004dbab3d4`,
+Git blob `06e7548ab01e44ec54c71cd66833bf7ee4ce66f4`) has the matching tree
+object and declares package, filegroups, and a Python runtime; a bounded scan
+found no patch-application, invocation, or postimage markers
+(`mizu_fetch/086ed5cc3fb5d900de31e3c71906e465e43f990ffcd0a2ab70650c703bffd7d9`,
+`experiments/abff00ca2ca444daa5253b850c22a8fa`). These exact metadata files
+pin revisions and a build ID, not the build's patch flags or postimages; this
+finding is limited to the retained tag metadata, not a claim that no separate
+builder record exists. The probe's four NDK archive `git_blob_sha1` values
+also match their Gitiles blob
 IDs under this tag: compiler-rt `b681ebb13e6c285dc6516496817c68bed2e410ba`,
 libunwind `8150ca0f28c986030276ba92bf1808c4691f73a9`, libc++
 `b5416bc9c2e386d7f0c4561d8cca99d397cda14f`, and libc++abi
