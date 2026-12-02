@@ -268,13 +268,48 @@ class LinkerMapTests(unittest.TestCase):
         self.assertEqual(mapped['contributions'][0]['output_section'], '.text')
 
     def test_rejects_build_archive_contribution_outside_either_enclosing_range(self):
-        for vma, lma in (('ff', '200'), ('100', '1ff'), ('10e', '200'), ('100', '20e')):
-            with self.subTest(vma=vma, lma=lma):
+        cases = (
+            ('ff', '200', '4', 'before', 'within'),
+            ('100', '1ff', '4', 'within', 'before'),
+            ('10e', '200', '4', 'after', 'within'),
+            ('100', '20e', '4', 'within', 'after'),
+            ('f0', '1f0', '30', 'crosses', 'crosses'),
+        )
+        for vma, lma, size, vma_position, lma_position in cases:
+            with self.subTest(vma=vma, lma=lma, size=size):
                 self.write_map('  100 200 10 4 .text\n'
-                               f'  {vma} {lma} 4 4 {self.build_archive_rel}(member.o):(.text)\n')
-                with self.assertRaisesRegex(RuntimeError, 'outside enclosing output section range'):
+                               f'  {vma} {lma} {size} 4 {self.build_archive_rel}(member.o):(.text)\n')
+                with self.assertRaisesRegex(RuntimeError, 'outside enclosing output section range') as raised:
                     self.capture()
+                message = str(raised.exception)
+                self.assertIn(f'vma={vma_position}', message)
+                self.assertIn(f'lma={lma_position}', message)
+                self.assertIn("output='.text'[5]", message)
+                self.assertIn("input='.text'[5]", message)
+                self.assertNotIn(str(self.root), message)
+                self.assertNotIn('member.o', message)
+                self.assertNotIn('0x', message)
+                self.assertLess(len(message), 256)
                 self.assertFalse(self.output_dir.exists())
+
+    def test_range_diagnostic_truncates_long_section_labels(self):
+        output_section = '.' + ('output' * 20)
+        input_section = 'input' * 20
+        self.write_map(
+            f'  100 200 10 4 {output_section}\n'
+            f'  100 1ff 4 4 {self.build_archive_rel}(member.o):({input_section})\n'
+        )
+        with self.assertRaisesRegex(RuntimeError, 'outside enclosing output section range') as raised:
+            self.capture()
+        message = str(raised.exception)
+        self.assertIn(f'output={output_section[:32]!r}[{len(output_section)}]', message)
+        self.assertIn(f'input={input_section[:32]!r}[{len(input_section)}]', message)
+        self.assertIn('vma=within, lma=before', message)
+        self.assertNotIn(str(self.root), message)
+        self.assertNotIn('member.o', message)
+        self.assertNotIn('0x', message)
+        self.assertLess(len(message), 256)
+        self.assertFalse(self.output_dir.exists())
 
     def test_rejects_incomplete_build_mapping_even_with_other_valid_contributions(self):
         for member in ('llama.cpp.o', 'unmapped.cpp.o'):

@@ -89,6 +89,30 @@ def _map_integer(value, base, description, line_number):
     return result
 
 
+def _range_position(start, end, value, size):
+    contribution_end = value + size
+    if value < start and contribution_end > end:
+        return 'crosses'
+    if value < start:
+        return 'before'
+    if value > end or contribution_end > end:
+        return 'after'
+    return 'within'
+
+
+def _section_range_diagnostic(output_section, input_section, vma_position, lma_position):
+    def label(value):
+        safe = ''.join(
+            char if char.isascii() and (char.isalnum() or char in '._$+-') else '?'
+            for char in value[:32])
+        return safe, len(value)
+
+    output_name, output_length = label(output_section)
+    input_name, input_length = label(input_section)
+    return (f'output={output_name!r}[{output_length}], input={input_name!r}[{input_length}], '
+            f'vma={vma_position}, lma={lma_position}')
+
+
 def _input_section_diagnostic(tail):
     candidate = re.match(r'\s*:\s*\(([^)\r\n]*)\)', tail)
     if candidate is not None:
@@ -214,9 +238,16 @@ def _parse_contributions(stream, build_root, ndk_root, max_bytes):
             raise RuntimeError(f'missing enclosing output section on map line {line_number}')
         if output_section is not None and output_section != section['name']:
             raise RuntimeError(f'explicit output section disagrees with enclosing section on map line {line_number}')
-        if (vma_number < section['vma_start'] or vma_number + size_number > section['vma_end'] or
-                lma_number < section['lma_start'] or lma_number + size_number > section['lma_end']):
-            raise RuntimeError(f'archive contribution is outside enclosing output section range on map line {line_number}')
+        vma_position = _range_position(
+            section['vma_start'], section['vma_end'], vma_number, size_number)
+        lma_position = _range_position(
+            section['lma_start'], section['lma_end'], lma_number, size_number)
+        if vma_position != 'within' or lma_position != 'within':
+            detail = _section_range_diagnostic(
+                section['name'], input_section, vma_position, lma_position)
+            raise RuntimeError(
+                f'archive contribution is outside enclosing output section range '
+                f'on map line {line_number} ({detail})')
         key = _archive_location(match.group('archive').strip(), build_root, ndk_root)
         contributions_by_archive.setdefault(key, []).append({
             'line': line_number,
