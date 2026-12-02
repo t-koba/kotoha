@@ -23,6 +23,7 @@ jobs:
       ENGINE_BUILD_JOBS: '2'
       ENGINE_PROBE_TIMEOUT_SECONDS: '180'
       ENGINE_PROBE_OUTPUT_BYTES: '8192'
+      ENGINE_DIAGNOSTIC_SCAN_BYTES: '32768'
       ENGINE_PROBE_TOKENS: '16'
       ENGINE_DOWNLOAD_TIMEOUT_SECONDS: '300'
       ENGINE_RUNTIME_DEBUG_SECONDS: '60'
@@ -46,7 +47,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force build/engine-probe/.cmake/api/v1/query | Out-Null
           New-Item -ItemType File -Force build/engine-probe/.cmake/api/v1/query/codemodel-v2 | Out-Null
-          cmake -S tools/engine_probe -B build/engine-probe -A x64 > $null 2>&1
+          python tools/engine_probe/safe_command.py --stage configure --command-id cmake_configure --output build/engine-probe/failure-cmake-configure.json --max-output-bytes $env:ENGINE_DIAGNOSTIC_SCAN_BYTES -- cmake -S tools/engine_probe -B build/engine-probe -A x64
           if ($LASTEXITCODE -ne 0) {
             Write-Host "Windows configure failed (exit $LASTEXITCODE)."
             exit $LASTEXITCODE
@@ -54,7 +55,7 @@ jobs:
       - name: Build upstream llama-simple (not linked to Flutter)
         shell: pwsh
         run: |
-          cmake --build build/engine-probe --config Release --target llama-simple --parallel $env:ENGINE_BUILD_JOBS > $null 2>&1
+          python tools/engine_probe/safe_command.py --stage build --command-id cmake_build --output build/engine-probe/failure-cmake-build.json --max-output-bytes $env:ENGINE_DIAGNOSTIC_SCAN_BYTES -- cmake --build build/engine-probe --config Release --target llama-simple --parallel $env:ENGINE_BUILD_JOBS
           if ($LASTEXITCODE -ne 0) {
             Write-Host "Windows build failed (exit $LASTEXITCODE)."
             exit $LASTEXITCODE
@@ -63,7 +64,7 @@ jobs:
         timeout-minutes: 10
         shell: pwsh
         run: |
-          python tools/engine_probe/acquire.py --directory $env:ENGINE_MODEL_DIR --accept-terms-sha256 $env:ENGINE_ACCEPT_TERMS_SHA256 --timeout-seconds $env:ENGINE_DOWNLOAD_TIMEOUT_SECONDS > $null 2>&1
+          python tools/engine_probe/safe_command.py --stage fixture_acquisition --command-id acquire_fixtures --output build/engine-probe/failure-fixtures.json --max-output-bytes $env:ENGINE_DIAGNOSTIC_SCAN_BYTES -- python tools/engine_probe/acquire.py --directory $env:ENGINE_MODEL_DIR --accept-terms-sha256 $env:ENGINE_ACCEPT_TERMS_SHA256 --timeout-seconds $env:ENGINE_DOWNLOAD_TIMEOUT_SECONDS
           if ($LASTEXITCODE -ne 0) {
             Write-Host "Windows fixture acquisition failed (exit $LASTEXITCODE)."
             exit $LASTEXITCODE
@@ -71,7 +72,7 @@ jobs:
       - name: Exercise real loader rejections and consent-bound public translation smoke
         shell: pwsh
         run: |
-          python tools/engine_probe/smoke.py --executable build/engine-probe/bin/Release/llama-simple.exe --timeout-seconds $env:ENGINE_PROBE_TIMEOUT_SECONDS --output-bytes $env:ENGINE_PROBE_OUTPUT_BYTES --fixture-dir $env:ENGINE_MODEL_DIR --accept-terms-sha256 $env:ENGINE_ACCEPT_TERMS_SHA256 --tokens $env:ENGINE_PROBE_TOKENS > $null 2>&1
+          python tools/engine_probe/safe_command.py --stage smoke --command-id engine_smoke --output build/engine-probe/failure-smoke.json --max-output-bytes $env:ENGINE_DIAGNOSTIC_SCAN_BYTES -- python tools/engine_probe/smoke.py --executable build/engine-probe/bin/Release/llama-simple.exe --timeout-seconds $env:ENGINE_PROBE_TIMEOUT_SECONDS --output-bytes $env:ENGINE_PROBE_OUTPUT_BYTES --fixture-dir $env:ENGINE_MODEL_DIR --accept-terms-sha256 $env:ENGINE_ACCEPT_TERMS_SHA256 --tokens $env:ENGINE_PROBE_TOKENS
           if ($LASTEXITCODE -ne 0) {
             Write-Host "Windows smoke failed (exit $LASTEXITCODE)."
             exit $LASTEXITCODE
@@ -102,7 +103,7 @@ jobs:
           if (-not $vs) { throw 'MSVC provider root missing' }
           if ([string]::IsNullOrWhiteSpace($env:SystemRoot)) { throw 'Windows provider SystemRoot missing' }
           $sdk = Get-ItemPropertyValue 'HKLM:\SOFTWARE\Microsoft\Windows Kits\Installed Roots' -Name KitsRoot10
-          python tools/engine_probe/compiler_reads.py --source $source --generated $build --msvc (Join-Path $vs 'VC/Tools/MSVC') --sdk $sdk --windows $env:SystemRoot --output build/engine-probe > $null 2>&1
+          python tools/engine_probe/safe_command.py --stage metadata_capture --command-id compiler_reads --output build/engine-probe/failure-compiler-reads.json --max-output-bytes $env:ENGINE_DIAGNOSTIC_SCAN_BYTES -- python tools/engine_probe/compiler_reads.py --source $source --generated $build --msvc (Join-Path $vs 'VC/Tools/MSVC') --sdk $sdk --windows $env:SystemRoot --output build/engine-probe
           if ($LASTEXITCODE -ne 0) {
             Write-Host "Windows compiler-read capture failed (exit $LASTEXITCODE)."
             exit $LASTEXITCODE
@@ -114,7 +115,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $source = Join-Path $pwd 'build/engine-probe/_deps/llama_cpp-src'
           $build = 'build/engine-probe'
-          python tools/engine_probe/capture_windows_simd.py --source-root $source --build $build --output build/engine-probe/windows-simd.json > $null 2>&1
+          python tools/engine_probe/safe_command.py --stage metadata_capture --command-id windows_simd --output build/engine-probe/failure-windows-simd.json --max-output-bytes $env:ENGINE_DIAGNOSTIC_SCAN_BYTES -- python tools/engine_probe/capture_windows_simd.py --source-root $source --build $build --output build/engine-probe/windows-simd.json
           if ($LASTEXITCODE -ne 0) {
             Write-Host "Windows SIMD capture failed (exit $LASTEXITCODE)."
             exit $LASTEXITCODE
@@ -147,7 +148,7 @@ jobs:
           try {
             if (-not (Test-Path -LiteralPath $exe)) { throw 'Executable missing; provider capture incomplete' }
             if (-not (Test-Path -LiteralPath $linkage)) { throw 'Linkage log missing; provider capture incomplete' }
-            python tools/engine_probe/runtime_providers.py --executable $exe --linkage-log $linkage --output build/engine-probe --timeout-seconds $env:ENGINE_RUNTIME_DEBUG_SECONDS --max-providers $env:ENGINE_RUNTIME_MAX_PROVIDERS --max-imports $env:ENGINE_RUNTIME_MAX_IMPORTS > $null 2>&1
+            python tools/engine_probe/safe_command.py --stage runtime_provider_capture --command-id runtime_providers --output build/engine-probe/failure-runtime-providers.json --max-output-bytes $env:ENGINE_DIAGNOSTIC_SCAN_BYTES -- python tools/engine_probe/runtime_providers.py --executable $exe --linkage-log $linkage --output build/engine-probe --timeout-seconds $env:ENGINE_RUNTIME_DEBUG_SECONDS --max-providers $env:ENGINE_RUNTIME_MAX_PROVIDERS --max-imports $env:ENGINE_RUNTIME_MAX_IMPORTS
             if ($LASTEXITCODE -ne 0) {
               Write-Host "Windows runtime-provider capture failed (exit $LASTEXITCODE)."
               exit $LASTEXITCODE
@@ -162,6 +163,7 @@ jobs:
           name: windows-x64-engine-probe
           path: |
             build/engine-probe/executable-sha256.txt
+            build/engine-probe/failure-*.json
             build/engine-probe/source-sha256.txt
             build/engine-probe/generated-sha256.txt
             build/engine-probe/toolchain-sha256.txt
@@ -193,6 +195,7 @@ jobs:
       ENGINE_ADB_SECONDS: '30'
       ENGINE_PROBE_SECONDS: '180'
       ENGINE_OUTPUT_BYTES: '8192'
+      ENGINE_DIAGNOSTIC_SCAN_BYTES: '32768'
       ENGINE_ANDROID_EVIDENCE_MAX_BYTES: '32768'
       ENGINE_LINKER_MAP_MAX_BYTES: '134217728' # 128 MiB; reject rather than truncate
       ENGINE_NDK_TERMS_MAX_FILES: '64'
@@ -244,6 +247,7 @@ jobs:
             build/engine-probe-android/executable-tool-sha256.txt
             build/engine-probe-android/android-linkage.json
             build/engine-probe-android/android-runtime-providers.json
+            build/engine-probe-android/failure-*.json
             build/engine-probe-android/link-inputs.txt
             build/engine-probe-android/validated-linker-map/llama-simple.map.sha256.json
             build/engine-probe-android/validated-linker-map/llama-simple.map.archives.json

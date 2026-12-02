@@ -17,17 +17,23 @@ class WorkflowRetentionTests(unittest.TestCase):
         self.assertIn('build/engine-probe-android/validated-linker-map/llama-simple.map.archives.json', entries)
         self.assertIn('build/engine-probe-android/validated-linker-map/llama-simple.map.contributions.json', entries)
         self.assertIn('build/engine-probe-android/_deps/llama_cpp-build/ggml/src/ggml-version.h', entries)
+        self.assertIn('build/engine-probe/failure-*.json', entries)
+        self.assertIn('build/engine-probe-android/failure-*.json', entries)
         self.assertFalse(any(entry.endswith(('.log', '.map', '.tlog.txt')) for entry in entries))
         self.assertFalse(any('CMakeConfigureLog' in entry or '.ninja_log' in entry or
                              '.ninja_deps' in entry or 'compile_commands' in entry
                              for entry in entries))
         self.assertNotIn('Tee-Object', workflow)
+        for stage in ('configure', 'build', 'fixture_acquisition', 'smoke'):
+            self.assertIn('--stage ' + stage, workflow)
+        self.assertIn('safe_command.py', workflow)
 
         android = (ROOT / 'tools/engine_probe/android_ci.sh').read_text(encoding='utf-8')
         self.assertNotIn('tail -c', android)
         self.assertNotRegex(android, r'(?m)^\s*cat\s+')
         self.assertIn('"$build/validated-linker-map/llama-simple.map"', android)
         self.assertIn('unsafe diagnostic withheld.', android)
+        self.assertIn('run_diagnostic', android)
 
 
 if __name__ == '__main__':

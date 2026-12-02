@@ -2213,6 +2213,13 @@ These selected imports/providers do not establish all `dlopen` paths, static
 members, legal closure, product behavior, or support beyond this exact probe;
 the new artifact contents await a hosted run.
 
+On failure, the Android and Windows workflows stream selected command output
+through `safe_command.py`; it scans a bounded prefix and tail for fixed error
+markers and discards all text. Only `failure-*.json` metadata (stage, command
+identifier, exit code, byte counts, scan truncation, and allowlisted categories)
+is uploaded. Categories are triage hints, not a diagnosis; raw diagnostic text is
+not emitted or uploaded, and paths or excerpts are not retained.
+
 The NDK r28c release page identifies `clang-r530567e` and directs users to the
 installed `clang_source_info.md`. The Android Clang toolchain guide explains that
 this file identifies the LLVM project commit, cherry-picks and downstream changes.
