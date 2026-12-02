@@ -281,8 +281,33 @@ metadata paths under `cherry/`, consistent with their resolved paths in the
 pinned Git tree. `PATCHES.json` has no patch digest or postimage field; these
 platform/version records do not prove application to this NDK build, installed
 source postimages, selected archive members, notice applicability or legal
-clearance. Version-range boundary interpretation and build-time patch execution
-remain unestablished.
+clearance.
+
+The pinned builder scripts show the intended metadata flow, not that this NDK
+package used it. `android_version.py` at overlay revision `e727bfb014bd436f581a66a450c939a6983a1fc3`
+(1,913 bytes; SHA-256 `3749776e83b75d6825ba0b9dca669c4beed7d9e45d2dc45a770f1fce0afa5851`,
+`experiments/bf9732a7deff4742a5d9edb6315ee287`) sets `r530567e`, base Git SHA
+`3b5e7c83a6e226d5bd7ed2e9b67449b64812074c`, and numeric version `530567`.
+`source_manager.py` (11,594 bytes; SHA-256
+`8576c5fe3c0a4d596a42bf57a22f75fd151f9ddc465fa605cadf77a0021eef94`,
+`experiments/2148ec0c8dcd4bf8838bd6c63e576d38`) passes that number and
+`PATCHES.json` to the external `toolchain-utils/llvm_tools/patch_manager.py`.
+It parses the helper's output into applied, failed, and inapplicable paths, but
+writes only the base SHA and sorted applied paths to `clang_source_info.md`.
+`do_build.py` (46,107 bytes; SHA-256
+`7fb259fd207877fa2e8eda90ad62198bfa20ab642241c6e97bdac2f7bee08fb8`,
+`experiments/f8f33bab4776497e9616a66b9793dd47`) exposes
+`--skip-apply-patches` and calls `setup_sources` only when
+`args.skip_source_setup` is false.
+The generated format is consistent with the installed source-info file, but no
+retained build invocation or helper output binds that file to this NDK package.
+The external helper revision and its version-range boundary semantics are not
+established by these retained sources. Evidence to establish patch application
+would need to pin both repositories and build inputs, retain a bounded sanitized
+helper outcome (applied/failed/inapplicable) plus source-tree pre/post hashes,
+and link those postimages through a reproducible or attested build to exact
+package/archive/member hashes. The existing metadata and feasibility artifacts
+do not provide that chain.
 
 Android's NDK C++ support guide says libc++ may be linked statically or as a
 shared library, and that `libc++_shared.so` is not a system library and must be
