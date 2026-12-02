@@ -1561,11 +1561,21 @@ Windows defaults remain two build workers, 300 seconds/network I/O, 180 seconds/
 call, 16 tokens, 8192 bytes per stdout/stderr tail, a 10-minute acquisition-step
 deadline (step `timeout-minutes`) and a 15-minute job deadline. `ENGINE_DOWNLOAD_TIMEOUT_SECONDS`
 remains per-I/O; the step deadline bounds the whole acquisition.
-Android has the explicit configuration below. JSON escaping expands printed tails;
-spool/build/emulator-log disk use and engine memory are **not hard capped**.
-Artifacts retain selected audit inputs, not model weights or executables. Actions
-retention applies; failed builds may retain partial raw evidence but cannot pass
-capture or inference. Unit tests use synthetic files/transport/processes only.
+Android has the explicit configuration below. Engine memory and internal build
+and spool disk use are not hard capped. Hosted native steps report fixed stage
+and exit-status diagnostics instead of replaying tool output or runtime tails.
+Artifacts use allowlists even on failure; any partial summaries do not imply
+capture or inference passed. Current uploads exclude raw maps, configure/build/
+runtime logs, Ninja logs, and MSBuild read-tracking text; earlier hosted artifacts
+remain until their existing repository retention expires. Neither weights nor
+executables are retained. Unit tests use synthetic files/transport/processes only.
+
+The Windows artifact contains the executable digest, selected compiler-read
+manifests and summary, the SIMD witness, sanitized loader-provider JSON and
+summary, and the generated `llama-version.h` and `ggml-version.h` headers. CMake
+inputs and MSBuild tracking text stay runner-local for the capture scripts.
+Dumpbin output stays internal until runtime-provider capture finishes; that step
+removes it even on failure.
 
 ## Android hosted-emulator invocation and evidence
 
@@ -1597,7 +1607,7 @@ checks, not silently falling back to a host compiler or latest NDK.
 | `ENGINE_ADB_SECONDS`, `ENGINE_PROBE_SECONDS` | `30`, `180`, finite positive transport allowance / per-engine device deadline |
 | `ENGINE_DOWNLOAD_SECONDS` | `300`, finite positive network-I/O and total Android acquisition deadline; no download retry |
 | `ENGINE_OUTPUT_BYTES`, `ENGINE_TOKENS` | `8192` per stream tail, `16` generated-token budget, positive integers |
-| `ENGINE_LINKER_MAP_MAX_BYTES` | `134217728` bytes (128 MiB); Android LLD map is retained whole or the probe fails, never truncated |
+| `ENGINE_LINKER_MAP_MAX_BYTES` | `134217728` bytes (128 MiB); Android LLD map is validated whole or the probe fails, never truncated |
 | `ENGINE_NDK_TERMS_MAX_FILES`, `ENGINE_NDK_TERMS_MAX_BYTES` | `64` records, `16777216` bytes (16 MiB); installed-package record capture fails rather than silently omit files |
 | `ENGINE_NDK_PATCH_MAX_BYTES`, `ENGINE_NDK_PATCH_FETCH_SECONDS` | `16777216` bytes (tree index plus selected patch blobs), `120` seconds total fetch/capture deadline |
 | `ENGINE_ACCEPT_TERMS_SHA256` | Complete LICENSE digest above, explicit developer-test-only acceptance |
@@ -1627,7 +1637,27 @@ wait reaps the wrapper, and the host reaper collects orphaned children. Detached
 helpers, untrappable cancellation and runner loss rely on disposable runner
 teardown; no broad process-name kill or blind retry is used.
 
-The Android-only `llama-simple` link emits LLD `-Map` to `llama-simple.map` inside the clean configured build root. After linking, the probe requires a regular, nonempty file no larger than `ENGINE_LINKER_MAP_MAX_BYTES` (128 MiB default). `linker_map.py` parses and hashes the map in one bounded pass, resolves every `.a(member)` row within the configured build or NDK root, hashes each unique regular archive, and stages `llama-simple.map`, its byte-size/SHA-256 sidecar, `llama-simple.map.archives.json` and `llama-simple.map.contributions.json` together before one directory rename. The archive manifest lists root-relative paths, exact archive sizes/digests and the member names named by the map. The contribution manifest records each selected NDK `libc++_static.a` input-section/output-section mapping, VMA/LMA, size, alignment and map line, without retaining archive-member object bytes. The parser follows LLD output-section headers, checks each contribution range against its enclosing output section, and rejects malformed headers or mismatched explicit section labels. It is bounded by the configured map limit and requires every selected libc++ member to have a mapping. This metadata does not establish source identity, patch provenance, licensing/notice applicability or runtime behavior. The map remains raw linker output, not a normalized inventory: inspect its exact rows rather than infer completeness from `-static-libstdc++` or ELF `NEEDED`. The exact Android inventory in publication
+The Android-only `llama-simple` link writes `llama-simple.map.pending` in the
+clean build root. `linker_map.py` requires a regular, nonempty file within
+`ENGINE_LINKER_MAP_MAX_BYTES` (128 MiB default), parses and hashes it in one
+bounded pass, resolves each `.a(member)` within the build or NDK root, and
+hashes each unique regular archive. It stages the map and three JSON records
+with one directory rename. The size/SHA-256 sidecar identifies the raw map; the
+archive manifest lists root-relative paths, archive sizes and digests, and
+selected members. The contribution manifest records every parsed build/NDK
+archive-member row's input/output section, VMA/LMA, size, alignment and map line;
+member names are identifiers, not object-byte hashes. The parser validates each
+mapped contribution against its enclosing LLD output section, rejects malformed
+headers and mismatched explicit labels, and serializes all mapped archives,
+not only libc++ runtime rows. It does not claim unreferenced archive members or
+full runtime closure. This metadata does not establish source identity, patch
+provenance, notice applicability or runtime behavior.
+The NDK member-debug captures still read the validated raw map. Android exit
+cleanup removes the raw map (including pending or interrupted validation copies)
+after its consumers and before upload; only the three JSON records are eligible
+for upload.
+
+The historical exact Android inventory in publication
 `0f9b59bf92eca25d42bce26015e3254228419da6853def4fe4a7b360f32f19f0` / SHA
 `678896ce4c8d9b73ba56d897e0d575e36e67ea7e` has a 5,417-byte archive manifest,
 SHA-256 `6be9cfbb85dffc2f419d832fc03f280775a929b62fb0ee3d3cd36ebc48bc2474`
@@ -1644,12 +1674,14 @@ and DWARF metadata do not prove source identity, patch provenance, applicable
 notices or redistribution rights. The contribution manifest is absent from
 this publication.
 
-The `android-api35-x86_64-engine-probe` artifact retains the linker map, its hash/size record and, on successful capture, the archive and libc++ contribution manifests alongside raw compile commands,
-verbose build log, Ninja commands/link inputs/log/dependency database, NDK version,
-compiler version/tool hashes, ELF headers/interpreter/NEEDED entries, executable
-hash, Unity units and generated `llama-version.h`/`ggml-version.h`. On-device
-linker `--list` output and hashes record the resolved system/APEX providers
-alongside runtime fingerprint in `smoke.log`. Pinned Android 15
+The `android-api35-x86_64-engine-probe` artifact allowlists the map sidecar and
+archive/contribution manifests, selected `link-inputs.txt`, generated
+`llama-version.h` and `ggml-version.h` headers, executable/tool digests, selected
+compiler-read manifests and summary, and bounded NDK source, terms and
+member-debug evidence. Raw build inputs such as `compile_commands.json` and the
+Ninja dependency database remain internal. The smoke validates the on-device
+linker `--list` output, the corresponding system/APEX provider hashes, and the
+runtime fingerprint without uploading or echoing raw runtime output. Pinned Android 15
 [`linker_main.cpp`](https://raw.githubusercontent.com/aosp-mirror/platform_bionic/android-15.0.0_r1/linker/linker_main.cpp)
 (sha256 `cf65df734b5e8235e6394e8556f74b2cd97ddec2779186a31ccdb6476be4688d`,
 lines 807-810 set `g_is_ldd`, 489-492 exit before constructors) and
@@ -1658,7 +1690,7 @@ lines 807-810 set `g_is_ldd`, 489-492 exit before constructors) and
 lines 3336-3338 emit each non-main library as `\t<soname> => <realpath> (<base>)`)
 define the record syntax. A strict parser requires nonempty output, unique
 soname/path identities, canonical `/apex/` or `/system/` paths and no skipped
-rows; every represented provider is retained and hashed, and
+rows; every represented provider is accounted for and hashed, and
 incomplete/unknown/malformed/truncated evidence fails. No mandatory library
 names are inferred from link flags (a host `--as-needed -ldl -lm` build can
 retain only `libc.so.6`, which warns against that inference without proving
@@ -1680,9 +1712,9 @@ configured `source`, `generated`, `ndk`, `probe` roots produce sorted UTF-8/LF
 SHA-256 manifests (`android-selected-sha256.txt`, `android-compiled-sha256.txt`)
 and counts (`android-compiler-summary.txt`). POSIX case is preserved; Windows
 tlogs and case folding are not reused. Configured but unbuilt targets are not
-included in selected-read membership. Raw evidence remains available if strict
-capture fails. The script still attempts independent native smoke, but returns
-failure for incomplete capture, never inferred closure.
+included in selected-read membership. The script still attempts independent
+native smoke after a compiler-read capture failure, but returns failure for
+incomplete capture, never inferred closure.
 
 **Earlier full-feasibility evidence:** the exact Android API 35 x86_64 and
 Windows x64 native probes passed in run `43574641819` on publication
@@ -2051,9 +2083,9 @@ initial parser failures described above. Newer exact publication
 `0d94696cd2df2af8b75319e9393b0b47ed427bb857fa4716247fe4101d355979` at SHA
 `85ce0d2e928eec5dd4732c66075e6ca2d557d867` again passed Windows and completed a
 narrow Android loader/inference smoke, but strict Android selected-read capture
-failed with duplicate canonical dependencies. The Windows byte-counted file manifest
-below remains the detailed capture from `f679d5f`; current artifacts under
-`windows-x64-engine-probe/build/engine-probe/`:
+failed with duplicate canonical dependencies. The Windows byte-counted file manifest below is the historical capture from
+`f679d5f` under `windows-x64-engine-probe/build/engine-probe/`, not the
+current workflow allowlist:
 
 | Retained file | Bytes / represented inputs | SHA-256 |
 | --- | --- | --- |
@@ -2532,8 +2564,8 @@ or inference runtime dependency (only `ffi`, `win32`, `crypto`, `file_selector*`
 libraries in `text_document_exporter.dart` and `windows_protected_key_store.dart`
 (`mkdtemp`/`chmod`/`statx`/ACL and `advapi32.dll`/`kernel32.dll`), none loading a
 llama/ggml library; the native engine build in `engine-probe.yml` is explicitly a
-standalone target “not linked to Flutter,” retained only as developer probe
-artifacts. The model path is metadata-only: `lib/model_terms_import.dart` states
+standalone target “not linked to Flutter,” with summaries retained for developer
+review only. The model path is metadata-only: `lib/model_terms_import.dart` states
 the increment “has no runtime or weight-file reader,” “acceptance never enables
 an engine,” and “No weight file is read,” and `AndroidPackageReader` in
 `lib/model_package_android.dart` reads only manifest/terms metadata under a

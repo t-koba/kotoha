@@ -47,7 +47,7 @@ if not re.fullmatch('[0-9a-f]{64}', os.environ['ENGINE_ACCEPT_TERMS_SHA256']):
 PY
 export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
 # Refuse to guess SDK defaults; read the pinned Flutter SDK without bootstrapping it.
-grep -F 'val ndkVersion: String = "'"$ENGINE_NDK_VERSION"'"' \
+grep -qF 'val ndkVersion: String = "'"$ENGINE_NDK_VERSION"'"' \
   "$FLUTTER_ROOT/packages/flutter_tools/gradle/src/main/kotlin/FlutterExtension.kt"
 python3 - <<'PY'
 import json, os
@@ -71,50 +71,85 @@ cleanup() {
     # that group alone, never an unrelated process. SIGKILL is deliberate: no
     # inherited-group process survives even if ADB/device cleanup has failed.
     # Detached helpers, cancellation and runner loss rely on runner teardown.
-    kill -KILL -- -"$emulator_pid"
+    kill -KILL -- -"$emulator_pid" 2>/dev/null
     killed=$?
-    wait "$emulator_pid"
+    wait "$emulator_pid" 2>/dev/null
     waited=$?
-    if [[ "$killed" != 0 || "$waited" != 137 ]]; then status=1; fi
-    tail -c "$ENGINE_OUTPUT_BYTES" "$build/emulator.log"
-    if [[ $? != 0 ]]; then status=1; fi
+    if [[ "$killed" != 0 || "$waited" != 137 ]]; then
+      printf '%s\n' 'Android probe emulator cleanup failed.' >&2
+      status=1
+    fi
   fi
-  rm -r "$owner"
-  if [[ $? != 0 ]]; then status=1; fi
+  # Member-debug captures use the validated map. Remove it only after the
+  # probe stops, including any pending or interrupted validation copy.
+  if ! rm -f -- "$build/llama-simple.map.pending" "$build/validated-linker-map/llama-simple.map" \
+      "$build"/.linker-map-*/llama-simple.map "$build/ninja-deps.txt" 2>/dev/null; then
+    printf '%s\n' 'Android probe build evidence cleanup failed.' >&2
+    status=1
+  fi
+  if ! rm -r -- "$owner" 2>/dev/null; then
+    printf '%s\n' 'Android probe owner cleanup failed.' >&2
+    status=1
+  fi
+  if [[ "$status" != 0 ]]; then
+    printf 'Android probe failed during %s (exit %d).\n' "${stage:-probe}" "$status" >&2
+  else
+    printf '%s\n' 'Android probe captures, loader rejection and translation smoke passed.'
+  fi
   exit "$status"
 }
 trap cleanup EXIT
 trap 'exit 1' INT TERM
+stage=setup
 export ANDROID_AVD_HOME="$owner/avd"
 avd_name="kotoha-engine-${owner##*/}"
 mkdir "$ANDROID_AVD_HOME"
 ndk="$ANDROID_HOME/ndk/$ENGINE_NDK_VERSION"
-sdkmanager "platform-tools" "emulator" "ndk;$ENGINE_NDK_VERSION" "$ENGINE_SYSTEM_IMAGE" > "$build/sdk.log" 2>&1
+stage="SDK installation"
+sdkmanager "platform-tools" "emulator" "ndk;$ENGINE_NDK_VERSION" "$ENGINE_SYSTEM_IMAGE" > /dev/null 2>&1
+stage="NDK terms capture"
 cp "$ndk/source.properties" "$build/ndk.properties"
 python3 tools/engine_probe/capture_ndk_terms.py --ndk "$ndk" \
   --expected-version "$ENGINE_NDK_VERSION" --max-files "$ENGINE_NDK_TERMS_MAX_FILES" \
-  --max-bytes "$ENGINE_NDK_TERMS_MAX_BYTES" --output "$build/ndk-terms"
+  --max-bytes "$ENGINE_NDK_TERMS_MAX_BYTES" --output "$build/ndk-terms" > /dev/null 2>&1
 patch_capture_status=0
 python3 tools/engine_probe/capture_android_patch_sources.py \
   --output "$build/ndk-patch-sources" --max-bytes "$ENGINE_NDK_PATCH_MAX_BYTES" \
   --fetch-timeout-seconds "$ENGINE_NDK_PATCH_FETCH_SECONDS" \
-  > "$build/patch-source-capture.log" 2>&1 || patch_capture_status=$?
-cat "$build/patch-source-capture.log"
+  > /dev/null 2>&1 || patch_capture_status=$?
+stage=configure
 cmake -S tools/engine_probe -B "$build" -G Ninja \
   -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
   -DANDROID_ABI="$ENGINE_ABI" -DANDROID_PLATFORM="android-$ENGINE_API" \
   -DANDROID_STL=c++_static -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
-  > "$build/configure.log" 2>&1
-cmake --build "$build" --target llama-simple --parallel "$ENGINE_BUILD_JOBS" --verbose > "$build/build.log" 2>&1
-python3 tools/engine_probe/linker_map.py "$build/llama-simple.map.pending" \
+  > /dev/null 2>&1
+stage=build
+cmake --build "$build" --target llama-simple --parallel "$ENGINE_BUILD_JOBS" > /dev/null 2>&1
+stage="linker map validation"
+map_diagnostic=''
+map_status=0
+map_diagnostic=$(python3 tools/engine_probe/linker_map.py "$build/llama-simple.map.pending" \
   --max-bytes "$ENGINE_LINKER_MAP_MAX_BYTES" --output-dir "$build/validated-linker-map" \
-  --build-root "$build" --ndk-root "$ndk"
-llvm="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
+  --build-root "$build" --ndk-root "$ndk" 2>&1) || map_status=$?
+if [[ "$map_status" != 0 ]]; then
+  diagnostic=${map_diagnostic##*$'\n'}
+  if [[ ${#diagnostic} -le 512 && "$diagnostic" != *'/'* && "$diagnostic" != *$'\\'* &&
+      "$diagnostic" != *'0x'* && ("$diagnostic" == *' on map line '* ||
+      "$diagnostic" == *'output='* || "$diagnostic" == *'candidate='*) ]]; then
+    printf 'Android probe linker-map validation failed (exit %d): %s\n' "$map_status" "$diagnostic" >&2
+  else
+    printf 'Android probe linker-map validation failed (exit %d); unsafe diagnostic withheld.\n' \
+      "$map_status" >&2
+  fi
+  exit "$map_status"
+fi
+llvm_relative=toolchains/llvm/prebuilt/linux-x86_64/bin
+llvm="$ndk/$llvm_relative"
 member_capture_status=0
 capture_member_archive() {
   local archive_name="$1" component="$2" report="$3"
-  local log="$build/ndk-member-debug-$component-capture.log" status
-  if python3 tools/engine_probe/capture_ndk_member_debug.py \
+  local status
+  python3 tools/engine_probe/capture_ndk_member_debug.py \
     --archive-manifest "$build/validated-linker-map/llama-simple.map.archives.json" \
     --linker-map "$build/validated-linker-map/llama-simple.map" --ndk-root "$ndk" \
     --llvm-ar "$llvm/llvm-ar" --llvm-dwarfdump "$llvm/llvm-dwarfdump" \
@@ -125,31 +160,34 @@ capture_member_archive() {
     --max-tool-output-bytes "$ENGINE_NDK_MEMBER_MAX_TOOL_OUTPUT_BYTES" \
     --max-line-table-output-bytes "$ENGINE_NDK_MEMBER_LINE_OUTPUT_BYTES" \
     --max-diagnostic-bytes "$ENGINE_OUTPUT_BYTES" \
-    --timeout-seconds "$ENGINE_NDK_MEMBER_SECONDS" > "$log" 2>&1; then
-    status=0
-  else
-    status=$?
-  fi
-  if ! cat "$log"; then status=1; fi
-  return "$status"
+    --timeout-seconds "$ENGINE_NDK_MEMBER_SECONDS" > /dev/null 2>&1 || {
+      status=$?
+      printf 'Android probe %s member capture failed (exit %d).\n' "$component" "$status" >&2
+      return "$status"
+    }
 }
 capture_member_archive libc++_static.a libcxx ndk-member-debug.json || member_capture_status=1
 capture_member_archive libc++abi.a libcxxabi libcxxabi.json || member_capture_status=1
 capture_member_archive libunwind.a libunwind libunwind.json || member_capture_status=1
 capture_member_archive libclang_rt.builtins-x86_64-android.a compiler-rt compiler-rt.json || member_capture_status=1
-ninja -C "$build" -t deps > "$build/ninja-deps.txt"
-ninja -C "$build" -t commands llama-simple > "$build/selected-commands.txt"
-ninja -C "$build" -t query bin/llama-simple > "$build/link-inputs.txt"
+stage="Ninja evidence collection"
+ninja -C "$build" -t deps > "$build/ninja-deps.txt" 2>/dev/null
+ninja -C "$build" -t query bin/llama-simple > "$build/link-inputs.txt" 2>/dev/null
 capture_status=0
 python3 tools/engine_probe/ninja_reads.py --build "$build" --source "$build/_deps/llama_cpp-src" \
-  --ndk "$ndk" --probe "$PWD/tools/engine_probe" || capture_status=$?
-"$llvm/clang" --version > "$build/compiler.log"
-"$llvm/llvm-readelf" -h -l -d "$build/bin/llama-simple" > "$build/linkage.log"
-sha256sum "$build/bin/llama-simple" "$llvm/clang" "$llvm/llvm-readelf" > "$build/executable-tool-sha256.txt"
+  --ndk "$ndk" --probe "$PWD/tools/engine_probe" > /dev/null 2>&1 || capture_status=$?
+stage="executable and tool identity"
+"$llvm/llvm-readelf" -h -l -d "$build/bin/llama-simple" > /dev/null 2>&1
+{
+  (cd "$build" && sha256sum bin/llama-simple) &&
+    (cd "$ndk" && sha256sum "$llvm_relative/clang" "$llvm_relative/llvm-readelf")
+} > "$build/executable-tool-sha256.txt" 2>/dev/null
 # Total download deadline in addition to per-network-I/O timeout. No retries.
+stage="fixture acquisition"
 timeout "${ENGINE_DOWNLOAD_SECONDS}s" python3 tools/engine_probe/acquire.py \
   --directory "$owner/model" --accept-terms-sha256 "$ENGINE_ACCEPT_TERMS_SHA256" \
-  --timeout-seconds "$ENGINE_DOWNLOAD_SECONDS" > "$build/acquire.log" 2>&1
+  --timeout-seconds "$ENGINE_DOWNLOAD_SECONDS" > /dev/null 2>&1
+stage="emulator setup"
 test -c /dev/kvm
 sudo chmod a+rw /dev/kvm
 # Refuse occupied console/ADB ports before launch; never attach to another AVD.
@@ -162,30 +200,34 @@ for port in (int(os.environ['ENGINE_EMULATOR_PORT']), int(os.environ['ENGINE_EMU
     sockets.append(sock)
 PYPORT
 echo no | avdmanager create avd --name "$avd_name" --package "$ENGINE_SYSTEM_IMAGE" \
-  --device "$ENGINE_AVD_DEVICE" > "$build/avd.log" 2>&1
+  --device "$ENGINE_AVD_DEVICE" > /dev/null 2>&1
 test -s "$ANDROID_AVD_HOME/$avd_name.ini"
 # Disable job control so the background child is not already a group leader:
 # setsid then execs without forking and its group ID is exactly $!.
 set +m
 # Cleanup kills this group, not unrelated processes.
 setsid emulator -avd "$avd_name" -port "$ENGINE_EMULATOR_PORT" -no-window -no-audio \
-  -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on > "$build/emulator.log" 2>&1 &
+  -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on > /dev/null 2>&1 &
 emulator_pid=$!
 export ENGINE_SERIAL="emulator-$ENGINE_EMULATOR_PORT"
 export emulator_pid
 # Every ADB command selects the owned emulator, including the boot poll.
+stage="emulator boot"
 timeout "${ENGINE_BOOT_SECONDS}s" bash -c '
   until [[ "$(timeout "${ENGINE_ADB_SECONDS}s" adb -s "$ENGINE_SERIAL" shell -T getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do
     kill -0 "$emulator_pid" || exit 1
     sleep "$ENGINE_BOOT_POLL_SECONDS"
-  done'
+  done' > /dev/null 2>&1
+stage=smoke
 python3 tools/engine_probe/android.py --adb "$ANDROID_HOME/platform-tools/adb" \
   --serial "$ENGINE_SERIAL" --avd-name "$avd_name" --device-root "$ENGINE_DEVICE_ROOT" \
   --executable "$build/bin/llama-simple" --fixture-dir "$owner/model" \
   --accept-terms-sha256 "$ENGINE_ACCEPT_TERMS_SHA256" --tokens "$ENGINE_TOKENS" \
   --timeout-seconds "$ENGINE_PROBE_SECONDS" --adb-timeout-seconds "$ENGINE_ADB_SECONDS" \
-  --output-bytes "$ENGINE_OUTPUT_BYTES" > "$build/smoke.log" 2>&1
+  --output-bytes "$ENGINE_OUTPUT_BYTES" > /dev/null 2>&1
+stage="compiler-read capture"
 if [[ "$capture_status" != 0 ]]; then exit "$capture_status"; fi
+stage="NDK patch-source capture"
 if [[ "$patch_capture_status" != 0 ]]; then exit "$patch_capture_status"; fi
+stage="NDK member capture"
 if [[ "$member_capture_status" != 0 ]]; then exit "$member_capture_status"; fi
-cat "$build/android-compiler-summary.txt"
