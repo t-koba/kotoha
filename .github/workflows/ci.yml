@@ -125,10 +125,10 @@ jobs:
         run: python3 -m unittest tools/test_watch_import_profile.py
       - name: Test sanitized Linux portal failure stages
         run: python3 -m unittest tools/test_linux_portal_probe.py
-      - name: Test sanitized Android CI stage summary
-        run: python3 -m unittest tools/test_android_ci_summary.py
-      - name: Test sanitized Windows CI stage summary
-        run: python3 -m unittest tools/test_windows_ci_summary.py
+      - name: Test sanitized CI stage summaries
+        run: >-
+          python3 -m unittest tools/test_ci_summary.py
+          tools/test_android_ci_summary.py tools/test_windows_ci_summary.py
       - name: Run Flutter tests
         run: flutter test --no-pub
       - name: Test configured Replace All budget
