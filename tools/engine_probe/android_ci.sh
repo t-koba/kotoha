@@ -8,7 +8,8 @@ for name in ENGINE_BUILD_ROOT ENGINE_TEMP_ROOT ENGINE_BUILD_JOBS ENGINE_NDK_VERS
   ENGINE_ACCEPT_TERMS_SHA256 ENGINE_LINKER_MAP_MAX_BYTES ENGINE_NDK_TERMS_MAX_FILES \
   ENGINE_NDK_TERMS_MAX_BYTES ENGINE_NDK_PATCH_MAX_BYTES ENGINE_NDK_PATCH_FETCH_SECONDS \
   ENGINE_NDK_MEMBER_MAX_MEMBERS ENGINE_NDK_MEMBER_MAX_BYTES \
-  ENGINE_NDK_MEMBER_MAX_TOOL_OUTPUT_BYTES ENGINE_NDK_MEMBER_LINE_OUTPUT_BYTES ENGINE_NDK_MEMBER_SECONDS; do
+  ENGINE_NDK_MEMBER_MAX_TOOL_OUTPUT_BYTES ENGINE_NDK_MEMBER_LINE_OUTPUT_BYTES ENGINE_NDK_MEMBER_SECONDS \
+  ENGINE_ANDROID_EVIDENCE_MAX_BYTES; do
   test -n "${!name:?required probe configuration}"
 done
 python3 - <<'PY'
@@ -25,7 +26,7 @@ for key in ('BUILD_JOBS', 'API', 'EMULATOR_PORT', 'OUTPUT_BYTES', 'TOKENS',
             'LINKER_MAP_MAX_BYTES', 'NDK_TERMS_MAX_FILES', 'NDK_TERMS_MAX_BYTES',
             'NDK_PATCH_MAX_BYTES', 'NDK_PATCH_FETCH_SECONDS', 'NDK_MEMBER_MAX_MEMBERS',
             'NDK_MEMBER_MAX_BYTES', 'NDK_MEMBER_MAX_TOOL_OUTPUT_BYTES',
-            'NDK_MEMBER_LINE_OUTPUT_BYTES'):
+            'NDK_MEMBER_LINE_OUTPUT_BYTES', 'ANDROID_EVIDENCE_MAX_BYTES'):
     value = os.environ['ENGINE_' + key]
     if not value.isascii() or not value.isdigit() or int(value) <= 0:
         raise SystemExit('invalid positive integer: ' + key)
@@ -176,8 +177,12 @@ ninja -C "$build" -t query bin/llama-simple > "$build/link-inputs.txt" 2>/dev/nu
 capture_status=0
 python3 tools/engine_probe/ninja_reads.py --build "$build" --source "$build/_deps/llama_cpp-src" \
   --ndk "$ndk" --probe "$PWD/tools/engine_probe" > /dev/null 2>&1 || capture_status=$?
+stage="ELF linkage capture"
+"$llvm/llvm-readelf" -h -l -d "$build/bin/llama-simple" 2>/dev/null |
+  python3 tools/engine_probe/android_linkage.py --executable "$build/bin/llama-simple" \
+    --output "$build/android-linkage.json" --max-input-bytes "$ENGINE_OUTPUT_BYTES" \
+    --max-evidence-bytes "$ENGINE_ANDROID_EVIDENCE_MAX_BYTES"
 stage="executable and tool identity"
-"$llvm/llvm-readelf" -h -l -d "$build/bin/llama-simple" > /dev/null 2>&1
 {
   (cd "$build" && sha256sum bin/llama-simple) &&
     (cd "$ndk" && sha256sum "$llvm_relative/clang" "$llvm_relative/llvm-readelf")
@@ -224,7 +229,8 @@ python3 tools/engine_probe/android.py --adb "$ANDROID_HOME/platform-tools/adb" \
   --executable "$build/bin/llama-simple" --fixture-dir "$owner/model" \
   --accept-terms-sha256 "$ENGINE_ACCEPT_TERMS_SHA256" --tokens "$ENGINE_TOKENS" \
   --timeout-seconds "$ENGINE_PROBE_SECONDS" --adb-timeout-seconds "$ENGINE_ADB_SECONDS" \
-  --output-bytes "$ENGINE_OUTPUT_BYTES" > /dev/null 2>&1
+  --output-bytes "$ENGINE_OUTPUT_BYTES" --runtime-output "$build/android-runtime-providers.json" \
+  --max-evidence-bytes "$ENGINE_ANDROID_EVIDENCE_MAX_BYTES" > /dev/null 2>&1
 stage="compiler-read capture"
 if [[ "$capture_status" != 0 ]]; then exit "$capture_status"; fi
 stage="NDK patch-source capture"

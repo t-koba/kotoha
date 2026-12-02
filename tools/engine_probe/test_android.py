@@ -31,6 +31,10 @@ class LinkerMapWorkflowTest(unittest.TestCase):
         self.assertIn('build/engine-probe-android/validated-linker-map/llama-simple.map.sha256.json', workflow)
         self.assertIn('build/engine-probe-android/validated-linker-map/llama-simple.map.archives.json', workflow)
         self.assertIn('build/engine-probe-android/validated-linker-map/llama-simple.map.contributions.json', workflow)
+        self.assertIn('build/engine-probe-android/android-linkage.json', workflow)
+        self.assertIn('build/engine-probe-android/android-runtime-providers.json', workflow)
+        self.assertIn('--max-input-bytes \"$ENGINE_OUTPUT_BYTES\"', script)
+        self.assertNotIn('build/engine-probe-android/linkage.log', workflow)
         self.assertIn('build/engine-probe-android/ndk-terms/**', workflow)
         self.assertIn('build/engine-probe-android/ndk-patch-sources/**', workflow)
         self.assertIn('ENGINE_NDK_PATCH_MAX_BYTES', workflow)
@@ -72,7 +76,8 @@ class TransportTest(unittest.TestCase):
         self.args = argparse.Namespace(executable=self.exe, fixture_dir=self.root,
             accept_terms_sha256=pin(b'terms')['sha256'], adb=Path('/synthetic adb'),
             serial='emulator-5554', avd_name='kotoha-engine-unique', device_root='/data/local/tmp',
-            adb_timeout_seconds=5, timeout_seconds=2.5, output_bytes=1024, tokens=16)
+            adb_timeout_seconds=5, timeout_seconds=2.5, output_bytes=1024, tokens=16,
+            runtime_output=self.root / 'android-runtime-providers.json', max_evidence_bytes=32768)
         self.calls, self.pushed = [], {}
         self.silent = contextlib.redirect_stdout(io.StringIO())
         self.silent.__enter__()
@@ -132,6 +137,12 @@ class TransportTest(unittest.TestCase):
         self.assertTrue(any(data == b'GGUF\x03\0\0\0' for data in self.pushed.values()))
         self.assertIn('rm -r', self.calls[-1][0][-1])
         self.assertIn('test ! -e', self.calls[-1][0][-1])
+        report = json.loads(self.args.runtime_output.read_text(encoding='utf-8'))
+        self.assertEqual(report['runtime']['fingerprint'], 'synthetic-profile')
+        self.assertEqual(report['linker']['providers'][0], {
+            'soname': 'libc.so', 'path': '/system/lib64/libc.so', 'sha256': '0' * 64})
+        self.assertEqual(report['smoke']['narrow_translation_smoke'], 'passed')
+        self.assertNotIn('0x71234567', self.args.runtime_output.read_text(encoding='utf-8'))
 
     def test_unrecognized_provider_record_fail_closed(self):
         def bad(command, *args, **kwargs):
@@ -147,9 +158,16 @@ class TransportTest(unittest.TestCase):
         valid = ('\tlinux-vdso.so.1 => [vdso] (0x71234566)\n'
                  '\tlibc.so => /system/lib64/libc.so (0x71234567)\n'
                  '\tlibm.so => /apex/com.android.runtime/lib64/bionic/libm.so (0x71234568)')
-        self.assertEqual(android.parse_linker_providers(valid),
-                         ['/apex/com.android.runtime/lib64/bionic/libm.so',
-                          '/system/lib64/libc.so'])
+        self.assertEqual(android.parse_linker_providers(valid), {
+            'vdso_present': True,
+            'providers': [
+                {'soname': 'libc.so', 'path': '/system/lib64/libc.so'},
+                {'soname': 'libm.so',
+                 'path': '/apex/com.android.runtime/lib64/bionic/libm.so'},
+            ],
+        })
+        with self.assertRaisesRegex(RuntimeError, 'truncated'):
+            android.parse_linker_providers(valid, len(valid.encode()) - 1)
         for raw in ('', '   \n',
                     valid + '\nUNRECOGNIZED PROVIDER RECORD',
                     valid + '\n\tlibm.so => /apex/com.android.runtime/lib64/bionic/libm.so (0x71234568)',

@@ -2,7 +2,8 @@
 """Developer-only real llama-simple probe. No downloads or product integration.
 
 Only the exact separately acquired public fixtures are accepted. Inputs are read
-in place; public prompt/output and review metadata persist in CI logs.
+in place; callers decide whether to display the bounded raw sample. CI retains
+only explicit normalized reports, never raw model or tool output.
 """
 import argparse
 import hashlib

@@ -463,9 +463,10 @@ not raw blobs (`vcs-read/e1a1076b709d4ea1b736e168e936dc7e`). These current objec
 to exact source bytes or show that the corresponding member compilation
 consumed a patched source/header postimage.
 
-The separate Android smoke log reports emulator-only loader rejection and one
-`Bonjour.` sample (`vcs-read/ebd8643b34544a958045fe6b1802c8b0`), not translation
-quality or physical-device coverage. The exact Windows provider capture remains
+The historical separate Android smoke log reports emulator-only loader rejection
+and one `Bonjour.` sample (`vcs-read/ebd8643b34544a958045fe6b1802c8b0`), not
+translation quality or physical-device coverage; current runs retain only the
+normalized outcome flags described below. The exact Windows provider capture remains
 one CI-runner observation, not redistribution authorization. The operator
 confirms no Visual Studio license entitlement or agreement, no basis to
 redistribute Microsoft VC++ runtime DLLs, and no Windows runtime distribution
@@ -2193,12 +2194,24 @@ sets and archive hashes. The linker-map sidecar and manifest agree, but the
 complete raw map has not been independently assembled/rehashed, and map members
 are not proof of retained executable sections.
 
-`linkage.log` identifies ELF64 x86_64, interpreter `/system/bin/linker64`, and
-`DT_NEEDED` imports `libm.so`, `libdl.so`, and `libc.so`. The smoke's explicit
-Android linker query records `linux-vdso.so.1` and maps those imports to the
-Android 15 runtime APEX, with provider hashes (`vcs-read/fed9e003654c46edb91d72c34596b3f2`).
-These are emulator-provided libraries, not bundled NDK archives; this observation
-is limited to this exact API 35 x86_64 system image.
+The earlier exact run's `linkage.log` identifies ELF64 x86_64, interpreter
+`/system/bin/linker64`, and `DT_NEEDED` imports `libm.so`, `libdl.so`, and
+`libc.so`. Its explicit Android linker query records `linux-vdso.so.1` and maps
+runtime SONAMEs to Android 15 provider paths with hashes
+(`vcs-read/fed9e003654c46edb91d72c34596b3f2`). Those historical details are
+emulator-only observations, not bundled NDK archives or full closure.
+
+The current workflow replaces raw Android linkage/smoke output with two bounded
+normalized files. `android-linkage.json` binds the executable digest to its ELF
+class, machine, interpreter, and ordered `DT_NEEDED` names; a strict parser
+consumes bounded `llvm-readelf` output without retaining it. After the owned
+API 35 x86_64 emulator run succeeds, `android-runtime-providers.json` records
+its build fingerprint, each linker-resolved SONAME/provider path/SHA-256, vDSO
+presence, and pass flags for the missing-model, truncated-GGUF, and narrow
+translation smoke. It excludes load addresses, raw logs, and generated text.
+These selected imports/providers do not establish all `dlopen` paths, static
+members, legal closure, product behavior, or support beyond this exact probe;
+the new artifact contents await a hosted run.
 
 The NDK r28c release page identifies `clang-r530567e` and directs users to the
 installed `clang_source_info.md`. The Android Clang toolchain guide explains that

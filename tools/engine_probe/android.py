@@ -8,6 +8,7 @@ import argparse
 import hashlib
 import json
 import math
+import os
 from pathlib import Path, PurePosixPath
 import re
 import shlex
@@ -40,19 +41,21 @@ def serial(value):
 # lines 3336-3338 (each non-main library as '\t%s => %s (%p)\n' with
 # get_soname(), get_realpath(), base).
 _LINKER_RECORD = re.compile(r'\t([A-Za-z0-9_+.~\-]+\.so) => (/[A-Za-z0-9_./+\-]+\.so) \(0x[0-9a-fA-F]+\)')
-# Android 15's linker --list includes this exact non-file kernel mapping. It is
-# retained in the raw smoke log but cannot be hashed like a shared-library path.
+_ANDROID_API = '35'
+_ANDROID_ABI = 'x86_64'
+# Android 15's linker --list may include this exact non-file kernel mapping;
+# the normalized report records only its presence, never the load address.
 _LINKER_VDSO_RECORD = re.compile(r'\tlinux-vdso\.so\.1 => \[vdso\] \(0x[0-9a-fA-F]+\)')
 
 
-def parse_linker_providers(raw):
-    """Strict complete linker --list capture. Accept file-backed providers and
-    at most one exact kernel-vDSO row; every row must match a known record.
-    Returns sorted unique file paths, not the vDSO pseudo-mapping."""
+def parse_linker_providers(raw, max_bytes=8192):
+    """Normalize complete linker --list rows; never retain load addresses."""
+    if len(raw.encode('utf-8')) > max_bytes:
+        raise RuntimeError('truncated ADB control evidence')
     text = raw.strip(' \r\n')
     if not text:
         raise RuntimeError('missing runtime linker provider evidence')
-    names, seen = set(), set()
+    providers, names, paths = [], set(), set()
     vdso_seen = False
     for line in text.splitlines():
         if _LINKER_VDSO_RECORD.fullmatch(line):
@@ -63,18 +66,43 @@ def parse_linker_providers(raw):
         match = _LINKER_RECORD.fullmatch(line)
         if not match:
             raise RuntimeError('unknown/malformed runtime linker provider record')
-        name, path = match.group(1), match.group(2)
+        name, path = match.groups()
         posix = PurePosixPath(path)
-        if (not path.startswith(('/apex/', '/system/'))
-                or '..' in posix.parts or str(posix) != path):
+        if (not path.startswith(('/apex/', '/system/')) or '..' in posix.parts
+                or str(posix) != path or len(path) > 512):
             raise RuntimeError('missing/unknown runtime linker provider evidence')
-        if name in names or path in seen:
+        if name in names or path in paths:
             raise RuntimeError('duplicate/ambiguous runtime linker provider identity')
         names.add(name)
-        seen.add(path)
-    if not seen:
+        paths.add(path)
+        providers.append({'soname': name, 'path': path})
+    if not providers:
         raise RuntimeError('missing runtime linker file-provider evidence')
-    return sorted(seen)
+    return {'vdso_present': vdso_seen,
+            'providers': sorted(providers, key=lambda item: (item['soname'], item['path']))}
+
+
+def _write_runtime_report(output, report, max_bytes):
+    payload = (json.dumps(report, sort_keys=True, indent=2) + '\n').encode('utf-8')
+    if len(payload) > max_bytes:
+        raise RuntimeError('normalized Android runtime evidence exceeds its byte bound')
+    output = Path(output)
+    if output.exists() or output.is_symlink():
+        raise RuntimeError('normalized Android runtime evidence destination already exists')
+    if not output.parent.is_dir():
+        raise RuntimeError('normalized Android runtime evidence directory is unavailable')
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile('wb', dir=output.parent,
+                                         prefix='.android-runtime-', delete=False) as stream:
+            temporary = Path(stream.name)
+            stream.write(payload)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, output)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
 
 
 class Android:
@@ -88,6 +116,7 @@ class Android:
         self.timeout = transport_timeout
         self.output_bytes = output_bytes
         self.owned = False
+        self.fingerprint = None
 
     def control(self, script):
         result = smoke.invoke(self.adb + ['shell', '-T', 'sh -c ' + shlex.quote(script)],
@@ -106,13 +135,14 @@ class Android:
         # No device access before fixture consent/verification in run().
         if self.control('getprop ro.kernel.qemu') != '1':
             raise RuntimeError('only an exclusively owned emulator is supported')
-        if (self.control('getprop ro.build.version.sdk') != '35'
-                or self.control('getprop ro.product.cpu.abi') != 'x86_64'):
+        if (self.control('getprop ro.build.version.sdk') != _ANDROID_API
+                or self.control('getprop ro.product.cpu.abi') != _ANDROID_ABI):
             raise RuntimeError('runtime must be Android API 35 x86_64')
         fingerprint = self.control('getprop ro.build.fingerprint')
-        if not fingerprint:
-            raise RuntimeError('missing runtime fingerprint')
-        print('Android runtime fingerprint: ' + json.dumps(fingerprint))
+        if (not fingerprint or len(fingerprint) > 512 or not fingerprint.isascii()
+                or not fingerprint.isprintable()):
+            raise RuntimeError('missing/invalid runtime fingerprint')
+        self.fingerprint = fingerprint
         base = shlex.quote(str(self.base))
         if self.control(f'readlink -f {base}') != str(self.base):
             raise RuntimeError('device root alias or missing root')
@@ -166,22 +196,20 @@ def run(args):
                  args.adb_timeout_seconds, args.output_bytes) as device:
         executable = device.push(args.executable, 'llama-simple')
         device.control('chmod 700 ' + shlex.quote(str(executable)))
-        # Runtime-resolved ELF providers, not configured link options. Pinned
-        # Android 15 format: linker_main.cpp --list sets g_is_ldd and exits
-        # before constructors; linker.cpp emits each non-main library as
-        # '\t<soname> => <realpath> (<base>)\n'. No mandatory library names
-        # are inferred from link flags; every represented row is retained and
-        # hashed. Raw output is retained for audit; this is loader resolution
-        # evidence, not live mappings, all dlopen paths, static members or
-        # legal closure.
-        providers = device.control('/system/bin/linker64 --list ' + shlex.quote(str(executable)))
-        paths = parse_linker_providers(providers)
-        print('Android linker providers: ' + json.dumps(providers))
+        # The pinned Android 15 linker --list output is normalized to SONAME,
+        # provider path and content hash; addresses and raw records are dropped.
+        linker = parse_linker_providers(
+            device.control('/system/bin/linker64 --list ' + shlex.quote(str(executable))),
+            args.output_bytes)
+        paths = [provider['path'] for provider in linker['providers']]
         hashes = device.control('sha256sum ' + shlex.join(paths)).splitlines()
-        if (len(hashes) != len(paths) or any(
-                not re.fullmatch(r'[0-9a-f]{64}  ' + re.escape(path), line)
-                for path, line in zip(paths, hashes))):
+        if len(hashes) != len(paths):
             raise RuntimeError('missing runtime provider hashes')
+        for provider, line in zip(linker['providers'], hashes):
+            match = re.fullmatch(r'([0-9a-f]{64})  ' + re.escape(provider['path']), line)
+            if not match:
+                raise RuntimeError('missing runtime provider hashes')
+            provider['sha256'] = match.group(1)
         with tempfile.TemporaryDirectory(prefix='kotoha-android-invalid-') as directory:
             malformed = Path(directory) / 'truncated.gguf'
             smoke.write_malformed(malformed)
@@ -189,6 +217,21 @@ def run(args):
         remote_model = device.push(model, 'model.gguf')
         smoke.exercise(str(executable), device.root, remote_model, args.tokens,
                        args.timeout_seconds, args.output_bytes, run=device.invoke)
+        _write_runtime_report(args.runtime_output, {
+            'schema_version': 1,
+            'scope': 'one owned API 35 x86_64 emulator run; not complete runtime closure',
+            'runtime': {'api': _ANDROID_API, 'abi': _ANDROID_ABI,
+                        'fingerprint': device.fingerprint},
+            'executable': {'size_bytes': pin['size'], 'sha256': pin['sha256']},
+            'linker': linker,
+            'smoke': {
+                'missing_model_rejected': True,
+                'truncated_gguf_rejected': True,
+                'narrow_translation_smoke': 'passed',
+                'token_limit': args.tokens,
+                'model_sha256': model.name,
+            },
+        }, args.max_evidence_bytes)
 
 
 def main():
@@ -203,6 +246,8 @@ def main():
     parser.add_argument('--timeout-seconds', required=True, type=smoke.positive_seconds)
     parser.add_argument('--adb-timeout-seconds', required=True, type=smoke.positive_seconds)
     parser.add_argument('--output-bytes', required=True, type=smoke.positive_int)
+    parser.add_argument('--runtime-output', required=True, type=Path)
+    parser.add_argument('--max-evidence-bytes', required=True, type=smoke.positive_int)
     run(parser.parse_args())
 
 
