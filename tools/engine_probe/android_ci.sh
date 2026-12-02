@@ -154,6 +154,13 @@ if [[ "$map_status" != 0 ]]; then
   fi
   exit "$map_status"
 fi
+stage="Ninja link input collection"
+ninja -C "$build" -t query bin/llama-simple > "$build/link-inputs.txt" 2>/dev/null
+stage="linker contribution audit"
+audit_summary=$(python3 tools/engine_probe/linker_contribution_audit.py "$build" \
+  --max-bytes "$ENGINE_LINKER_MAP_MAX_BYTES")
+printf '%s\n' "$audit_summary" > "$build/linker-contribution-audit.json"
+stage="NDK member capture"
 llvm_relative=toolchains/llvm/prebuilt/linux-x86_64/bin
 llvm="$ndk/$llvm_relative"
 member_capture_status=0
@@ -185,7 +192,6 @@ capture_member_archive libunwind.a libunwind libunwind.json || member_capture_st
 capture_member_archive libclang_rt.builtins-x86_64-android.a compiler-rt compiler-rt.json || member_capture_status=1
 stage="Ninja evidence collection"
 ninja -C "$build" -t deps > "$build/ninja-deps.txt" 2>/dev/null
-ninja -C "$build" -t query bin/llama-simple > "$build/link-inputs.txt" 2>/dev/null
 capture_status=0
 run_diagnostic ninja_evidence ninja_reads python3 tools/engine_probe/ninja_reads.py \
   --build "$build" --source "$build/_deps/llama_cpp-src" \

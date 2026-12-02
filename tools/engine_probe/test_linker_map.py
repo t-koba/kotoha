@@ -37,6 +37,7 @@ class LinkerMapTests(unittest.TestCase):
                 f'  62d18 62d18 4 4 {archive}(llama.cpp.o):(.text.llama)\n'
                 f'  62d1c 62d1c 4 4 .text {archive}(llama-context.cpp.o):(.text)\n'
                 f'  62d20 62d20 8 4 {self.ndk_archive}(string.cpp.o):(.text)\n'
+                '  0 0 0 1 .unused\n'
                 '  62d28 72d28 8 2 .rodata\n'
                 f'  62d28 72d28 4 4 .rodata {self.ndk_archive}(locale.cpp.o):(.rodata)\n'
                 f'  62d2c 72d2c 2 2 {self.ndk_archive}(wchar.cpp.o):(.rodata)\n'
@@ -80,8 +81,16 @@ class LinkerMapTests(unittest.TestCase):
         ])
         contributions = json.loads(
             (self.output_dir / 'llama-simple.map.contributions.json').read_text())
-        self.assertEqual(contributions['schema'], 2)
+        self.assertEqual(contributions['schema'], 3)
         self.assertEqual(contributions['link_map'], result)
+        self.assertEqual(contributions['output_sections'], [
+            {'line': 1, 'name': '.text', 'vma_start': 0x62d18, 'vma_end': 0x62d28,
+             'lma_start': 0x62d18, 'lma_end': 0x62d28},
+            {'line': 5, 'name': '.unused', 'vma_start': 0, 'vma_end': 0,
+             'lma_start': 0, 'lma_end': 0},
+            {'line': 6, 'name': '.rodata', 'vma_start': 0x62d28, 'vma_end': 0x62d30,
+             'lma_start': 0x72d28, 'lma_end': 0x72d30},
+        ])
         build, ndk = contributions['archives']
         for mapped, inventoried in zip((build, ndk), manifest['archives']):
             identity = {key: value for key, value in mapped.items() if key not in ('counts', 'contributions')}
@@ -91,19 +100,19 @@ class LinkerMapTests(unittest.TestCase):
         self.assertEqual(ndk['counts'], {'members': 3, 'contributions': 3})
         self.assertEqual(build['contributions'], [
             {
-                'line': 2, 'member': 'llama.cpp.o',
+                'line': 2, 'section_line': 1, 'member': 'llama.cpp.o',
                 'output_section': '.text', 'input_section': '.text.llama',
                 'vma': '0x62d18', 'lma': '0x62d18',
                 'size_bytes': 4, 'align_bytes': 4,
             },
             {
-                'line': 3, 'member': 'llama-context.cpp.o',
+                'line': 3, 'section_line': 1, 'member': 'llama-context.cpp.o',
                 'output_section': '.text', 'input_section': '.text',
                 'vma': '0x62d1c', 'lma': '0x62d1c',
                 'size_bytes': 4, 'align_bytes': 4,
             },
             {
-                'line': 8, 'member': 'llama.cpp.o',
+                'line': 9, 'section_line': 6, 'member': 'llama.cpp.o',
                 'output_section': '.rodata', 'input_section': '.rodata.llama',
                 'vma': '0x62d2e', 'lma': '0x72d2e',
                 'size_bytes': 2, 'align_bytes': 2,
@@ -111,24 +120,50 @@ class LinkerMapTests(unittest.TestCase):
         ])
         self.assertEqual(ndk['contributions'], [
             {
-                'line': 4, 'member': 'string.cpp.o',
+                'line': 4, 'section_line': 1, 'member': 'string.cpp.o',
                 'output_section': '.text', 'input_section': '.text',
                 'vma': '0x62d20', 'lma': '0x62d20',
                 'size_bytes': 8, 'align_bytes': 4,
             },
             {
-                'line': 6, 'member': 'locale.cpp.o',
+                'line': 7, 'section_line': 6, 'member': 'locale.cpp.o',
                 'output_section': '.rodata', 'input_section': '.rodata',
                 'vma': '0x62d28', 'lma': '0x72d28',
                 'size_bytes': 4, 'align_bytes': 4,
             },
             {
-                'line': 7, 'member': 'wchar.cpp.o',
+                'line': 8, 'section_line': 6, 'member': 'wchar.cpp.o',
                 'output_section': '.rodata', 'input_section': '.rodata',
                 'vma': '0x62d2c', 'lma': '0x72d2c',
                 'size_bytes': 2, 'align_bytes': 2,
             },
         ])
+
+    def test_retains_unused_output_sections_and_points_to_immediate_header(self):
+        self.write_map(
+            '  100 100 20 4 .text\n'
+            f'  104 104 4 4 {self.build_archive_rel}(text.o):(.text)\n'
+            '  0 0 0 1 .unused\n'
+            '  200 200 8 4 .other\n'
+            f'  200 200 4 4 {self.build_archive_rel}(other.o):(.other)\n'
+        )
+        self.capture()
+
+        contributions = json.loads(
+            (self.output_dir / 'llama-simple.map.contributions.json').read_text())
+        self.assertEqual(contributions['output_sections'], [
+            {'line': 1, 'name': '.text', 'vma_start': 0x100, 'vma_end': 0x120,
+             'lma_start': 0x100, 'lma_end': 0x120},
+            {'line': 3, 'name': '.unused', 'vma_start': 0, 'vma_end': 0,
+             'lma_start': 0, 'lma_end': 0},
+            {'line': 4, 'name': '.other', 'vma_start': 0x200, 'vma_end': 0x208,
+             'lma_start': 0x200, 'lma_end': 0x208},
+        ])
+        [mapped] = contributions['archives']
+        self.assertEqual(
+            [(row['line'], row['section_line'], row['output_section']) for row in mapped['contributions']],
+            [(2, 1, '.text'), (5, 4, '.other')],
+        )
 
     def test_captures_non_libcxx_ndk_archive_without_requiring_libcxx(self):
         archive = self.ndk_archive.with_name('libunwind.a')

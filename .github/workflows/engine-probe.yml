@@ -249,6 +249,7 @@ jobs:
             build/engine-probe-android/android-runtime-providers.json
             build/engine-probe-android/failure-*.json
             build/engine-probe-android/link-inputs.txt
+            build/engine-probe-android/linker-contribution-audit.json
             build/engine-probe-android/validated-linker-map/llama-simple.map.sha256.json
             build/engine-probe-android/validated-linker-map/llama-simple.map.archives.json
             build/engine-probe-android/validated-linker-map/llama-simple.map.contributions.json

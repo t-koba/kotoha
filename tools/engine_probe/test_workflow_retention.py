@@ -13,6 +13,8 @@ class WorkflowRetentionTests(unittest.TestCase):
         paths = re.findall(r'(?m)^ {10}path: \|\n((?: {12}[^\n]*\n)+)', workflow)
         self.assertEqual(len(paths), 2)
         entries = [line.strip() for block in paths for line in block.splitlines() if line.strip()]
+        [audit_entry] = [entry for entry in entries if 'linker-contribution-audit' in entry]
+        self.assertEqual(audit_entry, 'build/engine-probe-android/linker-contribution-audit.json')
         self.assertIn('build/engine-probe-android/validated-linker-map/llama-simple.map.sha256.json', entries)
         self.assertIn('build/engine-probe-android/validated-linker-map/llama-simple.map.archives.json', entries)
         self.assertIn('build/engine-probe-android/validated-linker-map/llama-simple.map.contributions.json', entries)
@@ -34,6 +36,16 @@ class WorkflowRetentionTests(unittest.TestCase):
         self.assertIn('"$build/validated-linker-map/llama-simple.map"', android)
         self.assertIn('unsafe diagnostic withheld.', android)
         self.assertIn('run_diagnostic', android)
+
+    def test_android_audits_link_inputs_before_capturing_ndk_members(self):
+        android = (ROOT / 'tools/engine_probe/android_ci.sh').read_text(encoding='utf-8')
+        query = android.index('ninja -C "$build" -t query bin/llama-simple > "$build/link-inputs.txt"')
+        audit = android.index('audit_summary=$(python3 tools/engine_probe/linker_contribution_audit.py')
+        capture = android.index('capture_member_archive libc++_static.a')
+        self.assertLess(query, audit)
+        self.assertLess(audit, capture)
+        self.assertIn('--max-bytes "$ENGINE_LINKER_MAP_MAX_BYTES")', android[audit:capture])
+        self.assertIn('> "$build/linker-contribution-audit.json"', android[audit:capture])
 
 
 if __name__ == '__main__':

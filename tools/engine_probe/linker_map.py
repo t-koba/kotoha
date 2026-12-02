@@ -138,6 +138,7 @@ def _parse_contributions(stream, build_root, ndk_root, max_bytes):
     digest = hashlib.sha256()
     observed = 0
     contributions_by_archive = {}
+    sections = []
     current_output_section = None
     for line_number, raw_line in enumerate(stream, 1):
         observed += len(raw_line)
@@ -188,12 +189,16 @@ def _parse_contributions(stream, build_root, ndk_root, max_bytes):
             if vma_end > (1 << 64) or lma_end > (1 << 64):
                 raise RuntimeError(f'output section range overflows on map line {line_number}')
             current_output_section = {
+                'line': line_number,
                 'name': output_section,
                 'vma_start': vma_start,
                 'vma_end': vma_end,
                 'lma_start': lma_start,
                 'lma_end': lma_end,
             }
+            # Retain every parsed header so the audit can detect a row that
+            # skips an intervening header; unused sections stay in the table.
+            sections.append(current_output_section)
 
         if not has_archive:
             continue
@@ -253,6 +258,7 @@ def _parse_contributions(stream, build_root, ndk_root, max_bytes):
         key = _archive_location(match.group('archive').strip(), build_root, ndk_root)
         contributions_by_archive.setdefault(key, []).append({
             'line': line_number,
+            'section_line': section['line'],
             'member': member,
             'output_section': section['name'],
             'input_section': input_section,
@@ -265,10 +271,10 @@ def _parse_contributions(stream, build_root, ndk_root, max_bytes):
         raise RuntimeError('linker map is empty')
     if not contributions_by_archive:
         raise RuntimeError('linker map contains no archive-member rows')
-    return observed, digest.hexdigest(), contributions_by_archive
+    return observed, digest.hexdigest(), contributions_by_archive, sections
 
 
-def _archive_records(contributions_by_archive, build_root, ndk_root, map_record):
+def _archive_records(contributions_by_archive, sections, build_root, ndk_root, map_record):
     inventory = []
     mapped_archives = []
     for (root_name, relative), contributions in sorted(contributions_by_archive.items()):
@@ -288,10 +294,11 @@ def _archive_records(contributions_by_archive, build_root, ndk_root, map_record)
     return (
         {'schema': 1, 'link_map': map_record, 'archives': inventory},
         {
-            'schema': 2,
+            'schema': 3,
             'scope': 'link-map input-section contributions for all selected build and NDK archives; '
                      'archive members identified by name only',
             'link_map': map_record,
+            'output_sections': sections,
             'archives': mapped_archives,
         },
     )
@@ -349,7 +356,7 @@ def record(path, max_bytes, output_dir, build_root, ndk_root):
 
         with staged_map.open('rb') as stream:
             opened = os.fstat(stream.fileno())
-            observed, map_sha256, contributions_by_archive = _parse_contributions(
+            observed, map_sha256, contributions_by_archive, sections = _parse_contributions(
                 stream, build_root, ndk_root, max_bytes)
             after = os.fstat(stream.fileno())
         if (observed != size or after.st_size != size or
@@ -361,7 +368,7 @@ def record(path, max_bytes, output_dir, build_root, ndk_root):
 
         map_record = {'size': observed, 'sha256': map_sha256}
         archive_record, contribution_record = _archive_records(
-            contributions_by_archive, build_root, ndk_root, map_record)
+            contributions_by_archive, sections, build_root, ndk_root, map_record)
         _write_contributions(staging / 'llama-simple.map.contributions.json', contribution_record, max_bytes)
         (staging / 'llama-simple.map.sha256.json').write_text(
             json.dumps(map_record, sort_keys=True) + '\n', encoding='utf-8')
