@@ -30,6 +30,9 @@ CHUNK_BYTES = 1024 * 1024
 ANSI_ESCAPE_RE = re.compile(r'\x1b\[[0-?]*[ -/]*[@-~]')
 PATH_RE = re.compile(
     r'''(?<![A-Za-z0-9_-])(?:[A-Za-z]:[\\/]|[\\/]{1,2}|\.{1,2}[\\/]|[^\s\"'<>:=]+[\\/])[^\s\"'<>]*''')
+# A word apostrophe joins word characters; its right-hand token must not
+# contain a slash or backslash (including in relative and drive paths).
+WORD_APOSTROPHE_RE = re.compile(r"""(?<=\w)'\w[^\s"'<>/\\]*(?=[\s"'<>]|$)""")
 
 
 def sha256_file(path):
@@ -124,7 +127,7 @@ def _safe_archive_manifest(path, linker_map, ndk_root, max_members,
 
 
 def _quoted_spans(text):
-    """Assign each unescaped quote to one non-overlapping value pair."""
+    """Pair unescaped value quotes, keeping word-internal apostrophes literal."""
     spans = []
     quote = None
     start = None
@@ -134,18 +137,14 @@ def _quoted_spans(text):
         escaped = backslashes % 2 == 1
         if char in ("'", '"') and not escaped:
             if quote is None:
-                # Keep apostrophes in ordinary words; a word-prefixed quoted
-                # path is still recognized when the path starts immediately.
-                previous = text[index - 1] if index else ''
-                if (char == "'" and previous and
-                        (previous.isalnum() or previous == '_') and
-                        PATH_RE.match(text, index + 1) is None):
-                    pass
-                else:
+                if WORD_APOSTROPHE_RE.match(text, index) is None:
                     quote, start, has_path = char, index, False
             elif char == quote:
-                spans.append((start, index + 1, quote, True, has_path))
-                quote, start, has_path = None, None, False
+                # A lexically word-internal apostrophe (as in can't) never
+                # closes a span; ownership is lexical and independent of PATH_RE.
+                if WORD_APOSTROPHE_RE.match(text, index) is None:
+                    spans.append((start, index + 1, quote, True, has_path))
+                    quote, start, has_path = None, None, False
         elif quote is not None and char in ('/', '\\'):
             has_path = True
         backslashes = backslashes + 1 if char == '\\' else 0

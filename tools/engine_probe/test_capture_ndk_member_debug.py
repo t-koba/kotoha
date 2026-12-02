@@ -503,6 +503,7 @@ class CaptureMemberDebugTest(unittest.TestCase):
             self.assertNotIn(leaked, diagnostic)
 
     def test_tool_diagnostic_ignores_contraction_before_quoted_path(self):
+        self.assertEqual(capture._safe_tool_diagnostic(b"can't open", 256), "can't open")
         raw = b"can't open '/home/alice/Private Project'"
         diagnostic = capture._safe_tool_diagnostic(raw, 256)
         self.assertEqual(diagnostic, "can't open '[path]'")
@@ -516,11 +517,15 @@ class CaptureMemberDebugTest(unittest.TestCase):
         for leaked in ('/home/alice', 'Private', 'Project'):
             self.assertNotIn(leaked, diagnostic)
 
-    def test_tool_diagnostic_redacts_word_prefixed_relative_path(self):
-        diagnostic = capture._safe_tool_diagnostic(b'error: L"src/Private Project"', 256)
-        self.assertEqual(diagnostic, 'error: L"[path]"')
-        for leaked in ('src', 'Private', 'Project'):
-            self.assertNotIn(leaked, diagnostic)
+    def test_tool_diagnostic_redacts_word_prefixed_path_tokens(self):
+        cases = (
+            (b'error: L"src/Synthetic FolderMarker"', 'error: L"[path]"'),
+            (b"error: source'src/Synthetic FolderMarker'", "error: source'[path]'"),
+            (br"error: source'C:\fixture\Synthetic FolderMarker'", "error: source'[path]'"),
+        )
+        for raw, expected in cases:
+            with self.subTest(diagnostic=raw):
+                self.assertEqual(capture._safe_tool_diagnostic(raw, 256), expected)
 
     def test_tool_diagnostic_omits_word_adjacent_quote_before_path(self):
         raw = b'error: size 5" at "/home/alice/Private Project"'
@@ -534,6 +539,20 @@ class CaptureMemberDebugTest(unittest.TestCase):
         diagnostic = capture._safe_tool_diagnostic(raw, 512)
         self.assertEqual(diagnostic, "error: \"can't find symbol\"")
 
+    def test_tool_diagnostic_contraction_inside_quoted_path_never_leaks(self):
+        cases = (
+            (b"error: 'can't open /fixture/Synthetic FolderMarker'",
+             "error: '[path]'"),
+            (b'error: "can\'t open /fixture/Synthetic FolderMarker"',
+             '[diagnostic omitted: ambiguous quoted path]'),
+        )
+        for raw, expected in cases:
+            with self.subTest(diagnostic=raw):
+                diagnostic = capture._safe_tool_diagnostic(raw, 256)
+                self.assertEqual(diagnostic, expected)
+                for leaked in ('/fixture', 'Synthetic', 'FolderMarker'):
+                    self.assertNotIn(leaked, diagnostic)
+
     def test_tool_diagnostic_omits_ambiguous_nested_quote_pairing(self):
         raw = b"error: 'argument \"can't find /home/synthetic/Private Folder SyntheticFolderMarker\"' "
         diagnostic = capture._safe_tool_diagnostic(raw, 512)
@@ -544,6 +563,7 @@ class CaptureMemberDebugTest(unittest.TestCase):
     def test_tool_diagnostic_omits_ambiguous_quote_pairing(self):
         cases = (
             b'error: size 5" in src/tool at "/fixture/Fake Folder"',
+            b"source' /fixture/Synthetic FolderMarker'",
             b'error: size 5", in src/tool at "/fixture/Fake Folder"',
             b'error: size 5"; in src/tool at "/fixture/Fake Folder"',
             b'error: size 5"/src/tool at "/fixture/Fake Folder"',
