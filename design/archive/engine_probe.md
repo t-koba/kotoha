@@ -452,9 +452,34 @@ missing MD5 stays unavailable and is never synthesized. Malformed or over-budget
 output fails capture. Extracted objects and raw DWARF/line-table output are
 temporary and deleted. A DWARF MD5 is debug metadata, not a source attestation
 or evidence of build/patch identity, surviving code, licensing, rights or
-device behavior. The expanded 47-member capture has since completed in the
-exact later CI run summarized at the beginning. The earlier exact reports below
-remain historical: they cover all 26 libc++ members and only
+device behavior.
+
+The expanded 47-member capture completed in Android API 35 x86_64 run
+`46972621755` at exact SHA `5a3210c743f86bf3529dc465eb2b63d245952599` (Android
+passed; Windows failed and Hy-MT3 was skipped; status `vcs-read/444358e5850d4382bd9d3b8d97a48fce`).
+Its normalized archive manifest (5,685 bytes, SHA-256
+`7990f300485b537f303326c34004ef018e7cd3cb9177c3881549271ec7d3a78c`,
+`vcs-read/7242484165fb4981bfb2649a160b46c0`) lists four NDK archives and 47
+selected members and records link-map SHA-256
+`2402cfa450db1486d103f60f64f245923afd639b74f2a1b2b06944f340936fbd`. Four
+bounded `ndk-member-debug` reports share that manifest and link-map digest:
+
+| NDK archive | Archive SHA-256 | Members | Members with compile units / line tables | Line-table file MD5s |
+| --- | --- | ---: | ---: | ---: |
+| compiler-rt builtins | `82419d3e4735288342b2042c7418c3f49e352a721f43ce3966918a835580326a` | 1 | 0 / 0 | 0 / 0 |
+| `libunwind.a` | `a1d9a8a7242c22c32c1ce57108f2c4f6687f4af5c0526b207e394f2099e8482a` | 5 | 0 / 0 | 0 / 0 |
+| `libc++_static.a` | `893dc67b8c7eef4000af6e582421a14ea7e5fdec97249496005fc3a48f7d7099` | 26 | 26 / 26 | 0 / 1,506 |
+| `libc++abi.a` | `11ff6729a881f3d1a2e72c2a9c4bd2c096e02c5dfb3858d942405e0514b7b95c` | 15 | 15 / 15 | 0 / 313 |
+
+The reports also hash extracted archive members. They therefore provide a
+bounded archive-to-member hash join for this probe, not member-to-source bytes,
+patch postimages, or a build attestation; component-relative DWARF paths do not
+replace those missing links. Report artifacts are `vcs-read/255d2f8ade014ca8a77ef9f608b32764`
+(compiler-rt), `vcs-read/ea9fc60b325141e9bcafc8914e1f6c79` (libunwind),
+`vcs-read/7b21da4fe9064c708d7f70b3a6b9c85d` (libc++), and
+`vcs-read/a4a0419db32a4e7e894bbc9fd1649100` (libc++abi). No raw linker map
+or contribution artifact was inspected. The earlier exact reports below remain
+historical: they cover all 26 libc++ members and only
 `libc++abi.a(cxa_demangle.cpp.o)`. The exact Android API 35 x86_64 probe publication
 `e4627bd337029fec04f4af39799566a7b0a7469dd68bad57d6a5c624e9469d16` / SHA
 `5752035ff2adb68a51b78c020f1d52ec7d5be1ba` additionally captured only
