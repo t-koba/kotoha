@@ -993,12 +993,12 @@ these are upstream candidate bytes, not proof of archive-member identity.
 
 | Archive member | Candidate source path | SHA-256 | Exact source receipt |
 | --- | --- | --- | --- |
-| `emutls.c.o` | `compiler-rt/lib/builtins/emutls.c` | `a4437f3e329a0835adbc7df38e36df12f358d05c073b11813c409f849c2345d2` | `mizu_fetch/b8d4ebfd6919c8abdd5091e4f2943e2f8a75aaab98ce2675d7d9e7c8ba12a25f` |
-| `UnwindLevel1-gcc-ext.c.o` | `libunwind/src/UnwindLevel1-gcc-ext.c` | `3bed106de18fec9d1c52cb7bc3d5db89d3225252f3c0312597d159edbbd6e802` | `mizu_fetch/a845025fde7a5c638bf12d2264172fc92e079b5c24d4761e660f6707f0b37f4b` |
-| `UnwindLevel1.c.o` | `libunwind/src/UnwindLevel1.c` | `60713346aa7712b5292e4cc2a05c0d3400296ebe76d7c25d256ee46a7dc2a174` | `mizu_fetch/b817673de5b5dffb5d559da5b89927173385ac13e52daa72e7e761f7e60f0184` |
-| `UnwindRegistersRestore.S.o` | `libunwind/src/UnwindRegistersRestore.S` | `7c66721db60ae08b776119e0475bb4efe6aeaec79dc0386c8cd35cb4aee268f1` | `mizu_fetch/b5fb3adddcf5045d52c5c9129e8794d232b1be3547f7c0d2b069c238df002ef0` |
-| `UnwindRegistersSave.S.o` | `libunwind/src/UnwindRegistersSave.S` | `9c7c51e705f73bb22d8113714a47fe9f1a3b84fe5a9484bb6801578523cabc5d` | `mizu_fetch/fe9c2ba3cd302bce16a4b9a46fae26535102354f2847d626e80a0b73fc8792f1` |
-| `libunwind.cpp.o` | `libunwind/src/libunwind.cpp` | `6897d1a337fc38d050b5742f404a623c8988ce9d6a55fe8271c4b7ceee32ef10` | `mizu_fetch/26f2c53c3e3c623523dc21bdf5b5f29e75fe10d68c487a85dfe89404be08cb27` |
+| `emutls.c.o` | `compiler-rt/lib/builtins/emutls.c` | `a4437f3e329a0835adbc7df38e36df12f358d05c073b11813c409f849c2345d2` | `mizu_fetch/0747fa5741d19a030bed5e251aad4c782c659a0a5f5399da2230f04015d6434c` |
+| `UnwindLevel1-gcc-ext.c.o` | `libunwind/src/UnwindLevel1-gcc-ext.c` | `3bed106de18fec9d1c52cb7bc3d5db89d3225252f3c0312597d159edbbd6e802` | `mizu_fetch/cd146948382aac453eabb4265e8eb23e5cd26009d251cc741896319d44b1e8ba` |
+| `UnwindLevel1.c.o` | `libunwind/src/UnwindLevel1.c` | `60713346aa7712b5292e4cc2a05c0d3400296ebe76d7c25d256ee46a7dc2a174` | `mizu_fetch/90aae511bd1080809d5671041e5dae442c9d46e7215c40efa8de914af6aaa0c7` |
+| `UnwindRegistersRestore.S.o` | `libunwind/src/UnwindRegistersRestore.S` | `7c66721db60ae08b776119e0475bb4efe6aeaec79dc0386c8cd35cb4aee268f1` | `mizu_fetch/e6e97304ed4c82da03048474d9f3ea08b6cc2bf736147c55164545c44cc14a44` |
+| `UnwindRegistersSave.S.o` | `libunwind/src/UnwindRegistersSave.S` | `9c7c51e705f73bb22d8113714a47fe9f1a3b84fe5a9484bb6801578523cabc5d` | `mizu_fetch/cd5f6a5238681674c13f259f2337135a16932ef2bec100d48f511db70e345a93` |
+| `libunwind.cpp.o` | `libunwind/src/libunwind.cpp` | `6897d1a337fc38d050b5742f404a623c8988ce9d6a55fe8271c4b7ceee32ef10` | `mizu_fetch/9cfb4cf8b2ed248b676d337eda40624000dc4f88d4cda4fa52e705944d1bb06f` |
 | `abort_message.cpp.o` | `libcxxabi/src/abort_message.cpp` | `2891464b7f9273747fe6dd10d9c34e5b07023add80735065965d9f3bfeb8997d` | `mizu_fetch/a582c5c7c9c192e86a45ccde5b5d4fe637415593c98804f900d8cf75a31fa5fd` |
 | `cxa_default_handlers.cpp.o` | `libcxxabi/src/cxa_default_handlers.cpp` | `eed7e4752a04198064a8cf15d64495bc854135b8d7bf1b5ec320457f86fe0c8b` | `mizu_fetch/7a35a1faa723569b04b0f50ddfd0a985f29da1fd59685844ac1c59ed69845af5` |
 | `cxa_demangle.cpp.o` | `libcxxabi/src/cxa_demangle.cpp` | `75d8f3ff6fb628bc57508f4c95cc8534e228c085e4e5167c593ea1cf4f703e97` | `mizu_fetch/de3ddede7537ac4215831d91a33be537c549f63e70d6d341ab11c00e5a67743c` |
@@ -1023,10 +1023,22 @@ libunwind `b5efebcaca80879234098e52d1725e6d9eb8fb96a19fce625d39184b705f7b6d`
 (`mizu_fetch/7cb3352abf0bd66c53ca7a31e3088a0e36f9509b6f63314aa05344d3b8dd9f17`),
 and libc++abi `e2b35be49f7284a45b7baca8fc7b3ab7440e7902392b2528a457816b5bb2a15c`
 (`mizu_fetch/95e37edcb4ace56559ee4afe6995221ce72c3f8e4b5b892579f698d4c5f5977b`).
-This extends the header-level candidate classification to the 21 files only;
-there is no complete body-level embedded-origin review. Matching paths and
-permissive SPDX headers do not establish object identity, patch provenance,
-linked-section survival, notice applicability, or redistribution authorization.
+This extends the header-level candidate classification to all 21 files only.
+For the six compiler-rt/libunwind candidates above, a bounded case-insensitive
+whole-file marker scan verified each recorded SHA-256. All six had `license`
+markers only at lines 3–5 (including the SPDX marker at line 5); searches for
+`copyright`, `permission`, `warranty`, `third-party`, `attribution`, `all rights
+reserved`, and `redistribution` found no matches. Experiment records are
+`experiments/a3eee9c674384e7cbad913c7cf408941` (emutls),
+`experiments/fd75ff5c5bde48ed9ffa10ea3cd19201` (UnwindLevel1-gcc-ext),
+`experiments/aeef02ad8a23491bb944fdd6dd067406` (UnwindLevel1),
+`experiments/ae066bc038a2449f9427f573a84d61ea` (register restore),
+`experiments/28068c546bb440899d4335dc986173d0` (register save), and
+`experiments/11782a98d0934ae498ab986afadda1f1` (libunwind.cpp). This bounded
+marker scan is not an exhaustive embedded-origin or legal review. Matching
+paths and permissive SPDX headers do not establish object identity, patch
+provenance, linked-section survival, notice applicability, or redistribution
+authorization.
 
 The NDK `move-cxa-demangle-into-libcxxdemangle` patch changes the libc++abi
 build graph, and the exact map still places `cxa_demangle.cpp.o` in
