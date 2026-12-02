@@ -59,20 +59,35 @@ def booted_target(os_version, name):
     try:
         result = subprocess.run(
             ["xcrun", "simctl", "list", "devices", "booted", "--json"],
-            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True, timeout=5,
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=False, timeout=5,
         )
-        runtime = "com.apple.CoreSimulator.SimRuntime.iOS-" + os_version.replace(".", "-")
-        inventory = json.loads(result.stdout)
-    except (OSError, ValueError, RecursionError, subprocess.SubprocessError):
+    except OSError:
+        raise CaptureFailure("simulator discovery spawn failed") from None
+    except subprocess.TimeoutExpired:
+        raise CaptureFailure("simulator discovery timed out") from None
+    except subprocess.SubprocessError:
         raise CaptureFailure("simulator discovery failed") from None
+    if result.returncode != 0:
+        raise CaptureFailure("simulator discovery exited nonzero")
+    try:
+        inventory = json.loads(result.stdout)
+    except (TypeError, ValueError, RecursionError):
+        raise CaptureFailure("simulator discovery response invalid") from None
     groups = inventory.get("devices") if isinstance(inventory, dict) else None
-    devices = groups.get(runtime) if isinstance(groups, dict) else None
-    if not isinstance(devices, list):
+    if not isinstance(groups, dict):
+        raise CaptureFailure("simulator discovery response invalid")
+    runtime = "com.apple.CoreSimulator.SimRuntime.iOS-" + os_version.replace(".", "-")
+    devices = groups.get(runtime)
+    if devices is None:
         return None
+    if (not isinstance(devices, list) or
+            any(not isinstance(device, dict) or
+                not all(isinstance(device.get(key), str) for key in ("name", "state", "udid"))
+                for device in devices)):
+        raise CaptureFailure("simulator discovery response invalid")
     matches = [
-        device.get("udid") for device in devices
-        if isinstance(device, dict) and device.get("name") == name
-        and device.get("state") == "Booted"
+        device["udid"] for device in devices
+        if device["name"] == name and device["state"] == "Booted"
     ]
     if len(matches) == 1 and isinstance(matches[0], str) and matches[0]:
         return matches[0]

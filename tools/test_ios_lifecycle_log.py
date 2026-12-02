@@ -3,6 +3,7 @@ import signal
 import unittest
 from contextlib import nullcontext, redirect_stdout
 from io import StringIO
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from tools import ios_lifecycle_log as capture
@@ -52,6 +53,7 @@ class LifecycleLogTest(unittest.TestCase):
             "com.apple.CoreSimulator.SimRuntime.iOS-26-1": [
                 device("iPhone 17", "Booted", "wrong-os")],
         }
+        run.return_value.returncode = 0
         run.return_value.stdout = json.dumps({"devices": inventory}).encode()
         self.assertEqual(capture.booted_target("26.2", "iPhone 17"), "match")
         inventory[runtime].append(device("iPhone 17", "Booted", "ambiguous"))
@@ -147,14 +149,24 @@ class LifecycleLogFailureCategoryTest(unittest.TestCase):
         self.assertEqual(status, 42)
         return output.getvalue().splitlines()
 
-    def test_simulator_discovery_failure_has_fixed_category_and_keeps_test_status(self):
-        error = capture.subprocess.CalledProcessError(1, "xcrun")
-        output = self.run_main(
-            lambda child: [child], run=error,
+    def test_simulator_discovery_failures_have_fixed_categories_and_keep_test_status(self):
+        failures = (
+            (OSError("private spawn detail"), "simulator discovery spawn failed"),
+            (capture.subprocess.TimeoutExpired("xcrun", 5), "simulator discovery timed out"),
+            ([SimpleNamespace(returncode=7, stdout=b"private response")],
+             "simulator discovery exited nonzero"),
+            ([SimpleNamespace(returncode=0, stdout=b"not JSON")],
+             "simulator discovery response invalid"),
+            ([SimpleNamespace(returncode=0, stdout=b"{}")],
+             "simulator discovery response invalid"),
         )
-        self.assertEqual(output, [
-            "Native iOS text import diagnostics unavailable: simulator discovery failed."
-        ])
+        for result, category in failures:
+            with self.subTest(category=category, result=type(result).__name__):
+                output = self.run_main(lambda child: [child], run=result)
+                self.assertEqual(output, [
+                    f"Native iOS text import diagnostics unavailable: {category}."
+                ])
+                self.assertNotIn("private", " ".join(output))
 
     def test_log_stream_start_failure_has_fixed_category_and_keeps_test_status(self):
         output = self.run_main(
