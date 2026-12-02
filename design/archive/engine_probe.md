@@ -158,14 +158,16 @@ same-basename candidate `libcxxabi/src/cxa_demangle.cpp` was fetched at both
 LLVM revisions `3b5e7c83a6e226d5bd7ed2e9b67449b64812074c` and
 `97a699bf4812a18fb657c2779f5296a4ab2694d2`; each complete file is 11,815 bytes
 with SHA-256 `75d8f3ff6fb628bc57508f4c95cc8534e228c085e4e5167c593ea1cf4f703e97`
-and has `SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception`
-(`mizu_fetch/63c619ecebd3013f3c19a75030bea5b2f0369d1df8bce4356a02af4cebe6705a`,
-`mizu_fetch/f9a15fd1f8d2234d08d583c83f39bdb0905bad0aec167528de3e1bfa242c5f3c`,
-`experiments/86953d5f783c41cc9766758cac8b2b6e`,
-`experiments/522cb221247f4fa9856ce1055a3f3efd`). This identifies a candidate
-source file's terms only; the archive report supplies no member source checksum
-or object-to-source build attestation. The first member record in the same
-line-table report names `libcxx/src/algorithm.cpp` as a component-relative path
+and content-derived Git blob ID `bece33a007fcd3deeb47b59915fc4a50129f3b6a`;
+both carry `SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception`
+(`mizu_fetch/9c9de4853ee7d3598c6119ff4aecc38a3450d06dc54928b5e5ee5c64aa81f42f`,
+`mizu_fetch/8564ae4b6236d96f5fb7ba1af0cc1958835ef7f6318fbde1f1863e9aebb8a568`,
+`experiments/297e8189f1134f6f87121fb4f94bc3e9`,
+`experiments/8d02f9b7971e4a4f9dc0f33e14898fed`). This narrows the revision
+difference for this candidate file and confirms its source-level SPDX header,
+but the archive report has no member source checksum or object-to-source build
+attestation; source-to-member identity remains unproven. The first member
+record in the same line-table report names `libcxx/src/algorithm.cpp` as a component-relative path
 (`vcs-read/f4f31cc0c31d42f3bbe2919e3dae45e4`). The candidate file at both LLVM
 revisions is 2,648 bytes with identical SHA-256
 `5965a2ccb91e21d3dbeaa659299e43566a8128d9648743395d1dd14d592ec8a7` and carries
