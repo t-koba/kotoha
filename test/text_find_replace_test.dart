@@ -118,7 +118,12 @@ void main() {
       final controller = TextEditingController(text: text);
       // Select the matching half so the replaceSelection guard is exercised,
       // not merely the collapsed-selection clause.
-      controller.selection = TextSelection(baseOffset: 1, extentOffset: 2);
+      final queryStart = query == loneHigh ? 1 : 2;
+      controller.selection = TextSelection(
+        baseOffset: queryStart,
+        extentOffset: queryStart + 1,
+      );
+      expect(controller.selection.textInside(text), query);
       final before = controller.value;
 
       expect(findNext(controller, query), isFalse);
