@@ -1,6 +1,14 @@
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
-from tools.android_gradle_429 import is_dependency_resolution_429
+from tools.android_gradle_429 import (
+    classify_dependency_resolution_429,
+    is_dependency_resolution_429,
+    main,
+)
 
 
 PURE_429 = """> Task :app:connectedDebugAndroidTest FAILED
@@ -31,6 +39,35 @@ GRADLE_TRY_FOOTER = """* Try:
 class AndroidGradle429Tests(unittest.TestCase):
     def test_pure_dependency_resolution_429_is_retryable(self):
         self.assertTrue(is_dependency_resolution_429(PURE_429))
+        self.assertEqual(
+            classify_dependency_resolution_429(PURE_429),
+            (True, "dependency_resolution_http_429"),
+        )
+
+    def test_cli_reports_only_a_fixed_reason_for_refusal(self):
+        mixed = PURE_429 + "\nERROR: unrelated diagnostic\n"
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "gradle.log"
+            path.write_text(mixed, encoding="utf-8")
+            output = StringIO()
+            with redirect_stdout(output):
+                result = main(["android_gradle_429.py", str(path)])
+        self.assertEqual(result, 1)
+        self.assertEqual(
+            output.getvalue(), "android_gradle_429: independent_failure_marker\n"
+        )
+        self.assertNotIn("unrelated diagnostic", output.getvalue())
+
+    def test_cli_reports_fixed_log_read_failure_without_path(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "missing.log"
+            output = StringIO()
+            error = StringIO()
+            with redirect_stdout(output), redirect_stderr(error):
+                result = main(["android_gradle_429.py", str(path)])
+        self.assertEqual(result, 2)
+        self.assertEqual(output.getvalue(), "")
+        self.assertEqual(error.getvalue(), "android_gradle_429: log_read_failure\n")
 
     def test_truncated_429_leaf_without_build_failure_summary_is_not_retryable(self):
         leaf = "Received status code 429 from server: Too Many Requests"
