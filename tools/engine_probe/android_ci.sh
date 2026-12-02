@@ -126,7 +126,7 @@ run_diagnostic ndk_terms_capture capture_ndk_terms python3 tools/engine_probe/ca
 patch_capture_status=0
 run_diagnostic ndk_patch_capture capture_patch_sources \
   python3 tools/engine_probe/capture_android_patch_sources.py \
-  --output "$build/ndk-patch-sources" --max-bytes "$ENGINE_NDK_PATCH_MAX_BYTES" \
+  --ndk "$ndk" --output "$build/ndk-patch-sources" --max-bytes "$ENGINE_NDK_PATCH_MAX_BYTES" \
   --fetch-timeout-seconds "$ENGINE_NDK_PATCH_FETCH_SECONDS" || patch_capture_status=$?
 stage=configure
 python3 tools/engine_probe/capture_configure_revision.py \

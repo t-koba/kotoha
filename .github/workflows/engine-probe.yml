@@ -201,7 +201,7 @@ jobs:
       ENGINE_LINKER_MAP_MAX_BYTES: '134217728' # 128 MiB; reject rather than truncate
       ENGINE_NDK_TERMS_MAX_FILES: '64'
       ENGINE_NDK_TERMS_MAX_BYTES: '16777216' # 16 MiB; reject rather than omit records
-      ENGINE_NDK_PATCH_MAX_BYTES: '16777216' # 16 MiB for the fixed selected-source patch set
+      ENGINE_NDK_PATCH_MAX_BYTES: '16777216' # 16 MiB for exact source-info, 51 patch blobs and index
       ENGINE_NDK_PATCH_FETCH_SECONDS: '120' # total pinned-source fetch/capture deadline
       ENGINE_NDK_MEMBER_MAX_MEMBERS: '64'
       ENGINE_NDK_MEMBER_MAX_BYTES: '16777216' # 16 MiB selected member bytes per archive

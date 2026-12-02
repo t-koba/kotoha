@@ -350,12 +350,21 @@ The exact archive manifest and member-name/source-list comparisons still do not
 bind any installed or selected member to these patch postimages. The probed ELF's
 16 KiB `LOAD` alignment is an output observation only; the artifact does not
 record the NDK driver's actual link invocation or show which configuration
-produced that alignment. This targeted sample is not a complete mapping of the
-source-info list; unexamined entries, their source-tree postimages and effects
-on selected objects, toolchain-generated object transformations, surviving
-linked sections and applicable notices remain open. Do not infer a complete
-source, notice, redistribution or adoption closure from the list, output
-alignment or path overlaps.
+produced that alignment. The exact 11,370-byte installed source-info file
+(SHA-256 `8ffa6ebc4941a0f0de492584444c08b65ce96ba32d824d674fd35aa0398f1454`)
+lists 51 unique patch URLs, all at overlay revision
+`e727bfb014bd436f581a66a450c939a6983a1fc3`; a receipt-bound official fetch and
+strict bounded decode independently matched this count and digest
+(`mizu_fetch/79fcbaa5df77505c3532256826474bd6e255477ef2c7e62069f8e10c7c493087`,
+`experiments/b9710492822e47d3a64e06bdc70225c6`). Existing retained evidence
+hashes four patch blobs and diff-path-triages ten additional blobs, so 37 of
+the 51 listed references lack equivalent retained path-level review. The local
+capture change is designed to inventory all 51, but has not yet run on hosted
+CI. Even a complete patch-path manifest would not prove patch application,
+source-tree postimages, effects on selected objects, toolchain-generated object
+transformations, surviving linked sections or applicable notices. Do not infer
+complete source, notice, redistribution or adoption closure from the list,
+output alignment or path overlaps.
 
 The exact Android API 35 x86_64 selected-input artifact records the installed
 NDK `sysroot/usr/include/c++/v1/regex` header at SHA-256
@@ -1622,7 +1631,7 @@ checks, not silently falling back to a host compiler or latest NDK.
 | `ENGINE_OUTPUT_BYTES`, `ENGINE_TOKENS` | `8192` per stream tail, `16` generated-token budget, positive integers |
 | `ENGINE_LINKER_MAP_MAX_BYTES` | `134217728` bytes (128 MiB); Android LLD map is validated whole or the probe fails, never truncated |
 | `ENGINE_NDK_TERMS_MAX_FILES`, `ENGINE_NDK_TERMS_MAX_BYTES` | `64` records, `16777216` bytes (16 MiB); installed-package record capture fails rather than silently omit files |
-| `ENGINE_NDK_PATCH_MAX_BYTES`, `ENGINE_NDK_PATCH_FETCH_SECONDS` | `16777216` bytes (tree index plus selected patch blobs), `120` seconds total fetch/capture deadline |
+| `ENGINE_NDK_PATCH_MAX_BYTES`, `ENGINE_NDK_PATCH_FETCH_SECONDS` | `16777216` bytes total for source-info, selected tree index and 51 patch blobs, with manifest bounded separately; transport bytes are not measured; `120` seconds total fetch/capture deadline |
 | `ENGINE_ACCEPT_TERMS_SHA256` | Complete LICENSE digest above, explicit developer-test-only acceptance |
 | `ANDROID_HOME`, `FLUTTER_ROOT` | Supplied SDK roots, required; no SDK installation is assumed locally |
 

@@ -44,6 +44,8 @@ class LinkerMapWorkflowTest(unittest.TestCase):
         self.assertIn('ENGINE_NDK_PATCH_FETCH_SECONDS', workflow)
         self.assertIn('capture_ndk_terms.py', script)
         self.assertIn('capture_android_patch_sources.py', script)
+        self.assertIn('--ndk "$ndk" --output "$build/ndk-patch-sources"', script)
+        self.assertIn('|| patch_capture_status=$?', script)
         self.assertIn('capture_ndk_member_debug.py', script)
         self.assertIn('--llvm-ar "$llvm/llvm-ar" --llvm-dwarfdump "$llvm/llvm-dwarfdump"', script)
         self.assertIn('ENGINE_NDK_MEMBER_MAX_TOOL_OUTPUT_BYTES', workflow)
