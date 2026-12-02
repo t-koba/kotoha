@@ -82,16 +82,21 @@ support claim follows from it.
   manifest, checksum and disclosure agree on the hash, while only the manifest
   and disclosure identify the source revision. The APK and ZIP bytes themselves
   were not inspected; the manifest leaves installability, support and product
-  acceptance unverified. The latest exact requested branch CI run `46657709602` on publication
-  `9f167d5500e0db2fc4b0877ac588530d831c8b6ab6e9078451cf03dd69a8ba0f` and SHA
-  `b6c142b65ab02e7f065981e0cdb4dac761d3953a` passed the macOS debug build but
-  its unsigned macOS artifact job `142689358741` failed at nested
-  `FlutterMacOS.framework`. Diagnostics again reported
-  `signature_field=unreported`, `signature_size=reported`,
+  acceptance unverified. The latest completed exact branch CI run
+  `46819107878` on publication
+  `5f400fc1ac7a2bdf3e05a4f45b0c8e981e3fd0b5945d0d05482a968259478e41` and SHA
+  `bc9211a82c053addedd5460612f0cbe8458b880b` passed the macOS debug build, but
+  `CI / Unsigned macos CI artifact` (job `143255519929`) again failed at nested
+  `FlutterMacOS.framework` (`vcs-read/2f3aaf441b464a0dbc029f53fd6302c3`). Its safe
+  diagnostic reports `signature_field=unreported`, `signature_size=reported`,
   `team_identity=present` and `authority_metadata=present`; the strict cleaner
-  emitted no Mac package and performed no signature removal or relabeling. The
-  packaging step sets both `FLUTTER_XCODE_CODE_SIGNING_ALLOWED=NO` and
-  `FLUTTER_XCODE_CODE_SIGNING_REQUIRED=NO`. Flutter 3.47.9's tagged
+  emitted no Mac package and performed no signature removal or relabeling. This
+  repeats the prior exact failure in run `46657709602` on publication
+  `9f167d5500e0db2fc4b0877ac588530d831c8b6ab6e9078451cf03dd69a8ba0f` / SHA
+  `b6c142b65ab02e7f065981e0cdb4dac761d3953a` (job `142689358741`). The packaging
+  step sets both `FLUTTER_XCODE_CODE_SIGNING_ALLOWED=NO` and
+  `FLUTTER_XCODE_CODE_SIGNING_REQUIRED=NO`.
+  Flutter 3.47.9's tagged
   [macOS build target](https://github.com/flutter/flutter/blob/3.47.9/packages/flutter_tools/lib/src/build_system/targets/macos.dart)
   copies the prebuilt engine framework, while its tagged
   [Xcode backend](https://github.com/flutter/flutter/blob/3.47.9/packages/flutter_tools/bin/xcode_backend.dart)
