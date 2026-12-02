@@ -12,6 +12,7 @@ import tempfile
 
 _ARCHIVE_MEMBER = re.compile(r'(?P<archive>[^()\r\n]*\.a)\((?P<member>[^)\r\n]+)\)')
 _MAP_ROW = re.compile(r'^\s*\S+\s+\S+\s+\S+\s+\S+\s+(?P<rest>.*)$')
+_INPUT_SECTION = re.compile(r'\s*:\s*\(([^)\r\n]+)\)')
 _MAP_HEX = re.compile(r'(?:0[xX])?[0-9a-fA-F]+\Z')
 _MAP_ALIGN = re.compile(r'[0-9]+\Z')
 _SECTION_NAME = re.compile(r'\.[A-Za-z0-9_.$+-]+\Z')
@@ -87,10 +88,9 @@ def _map_integer(value, base, description, line_number):
     return result
 
 
-def _parse_archive_members(stream, build_root, ndk_root, max_bytes):
+def _parse_contributions(stream, build_root, ndk_root, max_bytes):
     digest = hashlib.sha256()
     observed = 0
-    members_by_archive = {}
     contributions_by_archive = {}
     current_output_section = None
     for line_number, raw_line in enumerate(stream, 1):
@@ -101,14 +101,15 @@ def _parse_archive_members(stream, build_root, ndk_root, max_bytes):
         line = raw_line.decode('utf-8')
         row = _MAP_ROW.match(line)
         fields = line.split(None, 4) if row else []
+        has_archive = '.a(' in line
 
         # LLD output-section headers have four address/size/alignment columns
         # followed by one section-name token. Treat malformed-looking headers
         # as errors rather than allowing later inputs to inherit stale context.
-        header_rest = fields[4].strip() if row and len(fields) == 5 else ''
+        header_rest = fields[-1].strip() if row and fields else ''
         header_parts = header_rest.split()
         section_like_header = (
-            '.a(' not in line and header_parts and
+            not has_archive and header_parts and
             header_parts[0].startswith('.') and ':(' not in header_rest
         )
         valid_local_symbol = (
@@ -145,11 +146,14 @@ def _parse_archive_members(stream, build_root, ndk_root, max_bytes):
                 'lma_end': lma_end,
             }
 
-        if '.a(' not in line:
+        if not has_archive:
             continue
         if not row or len(fields) != 5:
             raise RuntimeError(f'unrecognized archive row on map line {line_number}')
-        archive_text = row.group('rest').lstrip()
+        if line.count('.a(') != 1:
+            raise RuntimeError(f'ambiguous archive contribution on map line {line_number}')
+        vma_value, lma_value, size_value, align_value, archive_text = fields
+        archive_text = archive_text.strip()
         output_section = None
         columns = archive_text.split(None, 1)
         if (len(columns) == 2 and columns[0].startswith('.') and
@@ -160,86 +164,91 @@ def _parse_archive_members(stream, build_root, ndk_root, max_bytes):
                 raise RuntimeError(f'malformed explicit output section on map line {line_number}')
             output_section = columns[0]
             archive_text = columns[1]
-        matches = list(_ARCHIVE_MEMBER.finditer(archive_text))
-        if not matches:
+        match = _ARCHIVE_MEMBER.match(archive_text)
+        if match is None:
             raise RuntimeError(f'unrecognized archive row on map line {line_number}')
-        for match in matches:
-            raw_path = match.group('archive').strip()
-            member = match.group('member')
-            if not member:
-                raise RuntimeError(f'empty archive member on map line {line_number}')
-            root_name, relative = _archive_location(raw_path, build_root, ndk_root)
-            key = (root_name, relative)
-            members_by_archive.setdefault(key, set()).add(member)
-            if root_name != 'ndk' or Path(relative).name != 'libc++_static.a':
-                continue
-            if len(matches) != 1:
-                raise RuntimeError(f'ambiguous libc++ contribution on map line {line_number}')
-            if not _MEMBER_NAME.fullmatch(member):
-                raise RuntimeError(f'malformed libc++ member on map line {line_number}')
-            vma_value, lma_value, size_value, align_value, _ = fields
-            if not (_MAP_HEX.fullmatch(vma_value) and _MAP_HEX.fullmatch(lma_value) and
-                    _MAP_HEX.fullmatch(size_value) and _MAP_ALIGN.fullmatch(align_value)):
-                raise RuntimeError(f'malformed libc++ address/size/alignment on map line {line_number}')
-            vma_number = _map_integer(vma_value, 16, 'VMA', line_number)
-            lma_number = _map_integer(lma_value, 16, 'LMA', line_number)
-            size_number = _map_integer(size_value, 16, 'contribution size', line_number)
-            align_number = _map_integer(align_value, 10, 'alignment', line_number)
-            tail = archive_text[match.end():]
-            section_match = re.match(r'\s*:\s*\(([^)\r\n]+)\)', tail)
-            if not section_match:
-                raise RuntimeError(f'missing libc++ input section on map line {line_number}')
-            input_section = section_match.group(1)
-            if not _SECTION_NAME.fullmatch(input_section):
-                raise RuntimeError(f'malformed libc++ input section on map line {line_number}')
-            if current_output_section is None:
-                raise RuntimeError(f'missing enclosing output section on libc++ map line {line_number}')
-            if output_section is not None and output_section != current_output_section['name']:
-                raise RuntimeError(f'explicit output section disagrees with enclosing section on map line {line_number}')
-            vma_end = vma_number + size_number
-            lma_end = lma_number + size_number
-            section = current_output_section
-            if (vma_end > (1 << 64) or lma_end > (1 << 64) or
-                    vma_number < section['vma_start'] or vma_end > section['vma_end'] or
-                    lma_number < section['lma_start'] or lma_end > section['lma_end']):
-                raise RuntimeError(f'libc++ contribution is outside enclosing output section range on map line {line_number}')
-            contributions_by_archive.setdefault(key, []).append({
-                'line': line_number,
-                'member': member,
-                'output_section': section['name'],
-                'input_section': input_section,
-                'vma': '0x' + format(vma_number, 'x'),
-                'lma': '0x' + format(lma_number, 'x'),
-                'size_bytes': size_number,
-                'align_bytes': align_number,
-            })
+        member = match.group('member')
+        if not _MEMBER_NAME.fullmatch(member):
+            raise RuntimeError(f'malformed archive member on map line {line_number}')
+        if not (_MAP_HEX.fullmatch(vma_value) and _MAP_HEX.fullmatch(lma_value) and
+                _MAP_HEX.fullmatch(size_value) and _MAP_ALIGN.fullmatch(align_value)):
+            raise RuntimeError(f'malformed archive contribution address/size/alignment on map line {line_number}')
+        vma_number = _map_integer(vma_value, 16, 'VMA', line_number)
+        lma_number = _map_integer(lma_value, 16, 'LMA', line_number)
+        size_number = _map_integer(size_value, 16, 'contribution size', line_number)
+        align_number = _map_integer(align_value, 10, 'alignment', line_number)
+        tail = archive_text[match.end():]
+        if not tail:
+            raise RuntimeError(f'missing archive input section on map line {line_number}')
+        section_match = _INPUT_SECTION.fullmatch(tail)
+        if section_match is None or not _SECTION_NAME.fullmatch(section_match.group(1)):
+            raise RuntimeError(f'malformed archive input section on map line {line_number}')
+        input_section = section_match.group(1)
+        section = current_output_section
+        if section is None:
+            raise RuntimeError(f'missing enclosing output section on map line {line_number}')
+        if output_section is not None and output_section != section['name']:
+            raise RuntimeError(f'explicit output section disagrees with enclosing section on map line {line_number}')
+        if (vma_number < section['vma_start'] or vma_number + size_number > section['vma_end'] or
+                lma_number < section['lma_start'] or lma_number + size_number > section['lma_end']):
+            raise RuntimeError(f'archive contribution is outside enclosing output section range on map line {line_number}')
+        key = _archive_location(match.group('archive').strip(), build_root, ndk_root)
+        contributions_by_archive.setdefault(key, []).append({
+            'line': line_number,
+            'member': member,
+            'output_section': section['name'],
+            'input_section': input_section,
+            'vma': hex(vma_number),
+            'lma': hex(lma_number),
+            'size_bytes': size_number,
+            'align_bytes': align_number,
+        })
     if observed == 0:
         raise RuntimeError('linker map is empty')
-    if not members_by_archive:
+    if not contributions_by_archive:
         raise RuntimeError('linker map contains no archive-member rows')
-    return observed, digest.hexdigest(), members_by_archive, contributions_by_archive
+    return observed, digest.hexdigest(), contributions_by_archive
 
-def _linked_archives(members_by_archive, build_root, ndk_root, map_size, map_sha256):
-    archives = []
-    for (root_name, relative), members in sorted(members_by_archive.items()):
+
+def _archive_records(contributions_by_archive, build_root, ndk_root, map_record):
+    inventory = []
+    mapped_archives = []
+    for (root_name, relative), contributions in sorted(contributions_by_archive.items()):
         archive_path = (build_root if root_name == 'build' else ndk_root) / relative
-        archive_path = archive_path.resolve(strict=True)
-        size, digest, git_blob_sha1 = _archive_hashes(archive_path, root_name == 'ndk')
-        record = {
-            'root': root_name,
-            'path': relative,
-            'size': size,
-            'sha256': digest,
-            'members': sorted(members),
-        }
+        size, digest, git_blob_sha1 = _archive_hashes(archive_path.resolve(strict=True), root_name == 'ndk')
+        identity = {'root': root_name, 'path': relative, 'size': size, 'sha256': digest}
         if git_blob_sha1 is not None:
-            record['git_blob_sha1'] = git_blob_sha1
-        archives.append(record)
-    return {
-        'schema': 1,
-        'link_map': {'size': map_size, 'sha256': map_sha256},
-        'archives': archives,
-    }
+            identity['git_blob_sha1'] = git_blob_sha1
+        # Every archive row must map before it can appear in either artifact.
+        members = sorted({contribution['member'] for contribution in contributions})
+        inventory.append({**identity, 'members': members})
+        mapped_archives.append({
+            **identity,
+            'counts': {'members': len(members), 'contributions': len(contributions)},
+            'contributions': contributions,
+        })
+    return (
+        {'schema': 1, 'link_map': map_record, 'archives': inventory},
+        {
+            'schema': 2,
+            'scope': 'link-map input-section contributions for all selected build and NDK archives; '
+                     'archive members identified by name only',
+            'link_map': map_record,
+            'archives': mapped_archives,
+        },
+    )
+
+
+def _write_contributions(path, record, max_bytes):
+    size = 1  # Trailing newline.
+    with path.open('wb') as stream:
+        for chunk in json.JSONEncoder(sort_keys=True, indent=2).iterencode(record):
+            data = chunk.encode('ascii')  # JSONEncoder escapes non-ASCII text by default.
+            size += len(data)
+            if size > max_bytes:
+                raise RuntimeError('archive contribution metadata exceeds configured linker-map byte bound')
+            stream.write(data)
+        stream.write(b'\n')
 
 
 def record(path, max_bytes, output_dir, build_root, ndk_root):
@@ -270,7 +279,7 @@ def record(path, max_bytes, output_dir, build_root, ndk_root):
         raise RuntimeError(f'linker map exceeds configured byte bound ({size} > {max_bytes})')
 
     # Keep raw output and partially prepared evidence outside the workflow's
-    # validated-map upload path. Publish the map, digest and archive inventory
+    # validated-map upload path. Publish the map, digest, inventory and contributions
     # together with one same-filesystem directory rename after every check.
     staging = Path(tempfile.mkdtemp(prefix='.linker-map-', dir=path.parent))
     try:
@@ -282,7 +291,7 @@ def record(path, max_bytes, output_dir, build_root, ndk_root):
 
         with staged_map.open('rb') as stream:
             opened = os.fstat(stream.fileno())
-            observed, map_sha256, members_by_archive, contributions_by_archive = _parse_archive_members(
+            observed, map_sha256, contributions_by_archive = _parse_contributions(
                 stream, build_root, ndk_root, max_bytes)
             after = os.fstat(stream.fileno())
         if (observed != size or after.st_size != size or
@@ -293,44 +302,13 @@ def record(path, max_bytes, output_dir, build_root, ndk_root):
             raise RuntimeError('linker map changed while being recorded')
 
         map_record = {'size': observed, 'sha256': map_sha256}
-        archive_record = _linked_archives(
-            members_by_archive, build_root, ndk_root, observed, map_sha256)
-        libcxx_archives = [archive for archive in archive_record['archives']
-                           if archive['root'] == 'ndk' and
-                           Path(archive['path']).name == 'libc++_static.a']
-        if len(libcxx_archives) != 1:
-            raise RuntimeError('expected exactly one selected NDK libc++ archive')
-        libcxx_archive = libcxx_archives[0]
-        archive_key = (libcxx_archive['root'], libcxx_archive['path'])
-        contributions = contributions_by_archive.get(archive_key, [])
-        mapped_members = {item['member'] for item in contributions}
-        if set(libcxx_archive['members']) != mapped_members:
-            raise RuntimeError('libc++ selected members do not have complete section mappings')
-        contribution_record = {
-            'schema': 1,
-            'scope': 'link-map input-section contributions for selected libc++_static.a members; no archive-member objects retained',
-            'link_map': map_record,
-            'archive': {
-                'path': 'ndk/' + libcxx_archive['path'],
-                'size': libcxx_archive['size'],
-                'sha256': libcxx_archive['sha256'],
-                'git_blob_sha1': libcxx_archive['git_blob_sha1'],
-            },
-            'counts': {
-                'members': len(libcxx_archive['members']),
-                'members_with_contributions': len(mapped_members),
-                'contributions': len(contributions),
-            },
-            'contributions': contributions,
-        }
-        contribution_bytes = (json.dumps(contribution_record, sort_keys=True, indent=2) + '\n').encode('utf-8')
-        if len(contribution_bytes) > max_bytes:
-            raise RuntimeError('libc++ contribution metadata exceeds configured linker-map byte bound')
+        archive_record, contribution_record = _archive_records(
+            contributions_by_archive, build_root, ndk_root, map_record)
+        _write_contributions(staging / 'llama-simple.map.contributions.json', contribution_record, max_bytes)
         (staging / 'llama-simple.map.sha256.json').write_text(
             json.dumps(map_record, sort_keys=True) + '\n', encoding='utf-8')
         (staging / 'llama-simple.map.archives.json').write_text(
             json.dumps(archive_record, sort_keys=True, indent=2) + '\n', encoding='utf-8')
-        (staging / 'llama-simple.map.contributions.json').write_bytes(contribution_bytes)
         os.rename(staging, output_dir)
         staging = None
         return map_record
