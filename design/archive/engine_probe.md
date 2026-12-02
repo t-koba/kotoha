@@ -2853,7 +2853,18 @@ A token-only scan (`experiments/86515ea4085e4d9593377e894fead9fa`) finds one
 notice-file identity and one component mention, not a source/member mapping or
 legal applicability. The separately hashed root `NOTICE`, `NOTICE.toolchain`
 and `sysroot/NOTICE` were not scanned for source names and remain candidate
-records only.
+records only. A second bounded token scan of the same tagged host LLVM NOTICE
+(`mizu_fetch/6fe9293b24009044dbedc1e8afc5c359ba4ad7146cca9eaab6cedf2456039581`,
+`experiments/2434d094d3ac489a8df5d647a9f32b15`) finds two `libc++` occurrences
+but zero `regex`, `regex.cpp`, `regex.cpp.o`, `libcxx/src/regex.cpp` or
+`libc++_static.a` occurrences. It yields no explicit notice path to the selected
+regex member described above.
+
+The full `libc++_static.a` member-debug report at the same `mizu` SHA
+(`vcs-read/acbfcf4f699f4162af907b137dc221ab`; whole-file digest
+`efd69667f3de2dca5447bea194b8b9f0bf918b8637ac98528b77711e705014dc`) binds
+archive SHA-256 `893dc67b8c7eef4000af6e582421a14ea7e5fdec97249496005fc3a48f7d7099`
+and the exact link-map SHA-256 `2402cfa450db1486d103f60f64f245923afd639b74f2a1b2b06944f340936fbd`. Its aggregate counts are 26 compile units, 26 line tables and 1,506 line-table file records, with zero file MD5 values; it supplies no source-byte hash for the selected `regex.cpp.o` member documented above.
 
 At that same publication, `ndk-member-debug/libcxxabi.json`
 (`vcs-read/4f2684d6c8c54c939e1f5625620543d1`) binds archive SHA-256
