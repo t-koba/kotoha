@@ -129,7 +129,9 @@ run_diagnostic ndk_patch_capture capture_patch_sources \
   --output "$build/ndk-patch-sources" --max-bytes "$ENGINE_NDK_PATCH_MAX_BYTES" \
   --fetch-timeout-seconds "$ENGINE_NDK_PATCH_FETCH_SECONDS" || patch_capture_status=$?
 stage=configure
-run_diagnostic configure cmake_configure cmake -S tools/engine_probe -B "$build" -G Ninja \
+python3 tools/engine_probe/capture_configure_revision.py \
+  --output "$build/ggml-configure-revision.json" --failure-output "$build/failure-cmake-configure.json" \
+  --max-output-bytes "$ENGINE_DIAGNOSTIC_SCAN_BYTES" -- cmake -S tools/engine_probe -B "$build" -G Ninja \
   -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
   -DANDROID_ABI="$ENGINE_ABI" -DANDROID_PLATFORM="android-$ENGINE_API" \
   -DANDROID_STL=c++_static -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXPORT_COMPILE_COMMANDS=ON

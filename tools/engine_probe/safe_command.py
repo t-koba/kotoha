@@ -179,7 +179,7 @@ class Scanner:
         self.categories.clear()
 
 
-def _write_report(output, report):
+def write_report(output, report):
     output = Path(output)
     if output.exists() or output.is_symlink():
         raise OSError('diagnostic destination already exists')
@@ -232,7 +232,8 @@ def _terminate(process):
         process.wait()
 
 
-def run(command, max_output_bytes):
+def run(command, max_output_bytes, *, observer=None):
+    """Stream pipe chunks to the scanner and an optional bounded-state observer."""
     scanner = Scanner(max_output_bytes)
     options = {'creationflags': subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == 'nt' else {
         'start_new_session': True}
@@ -246,6 +247,8 @@ def run(command, max_output_bytes):
         with process.stdout:
             while chunk := process.stdout.read(_CHUNK_BYTES):
                 scanner.feed(chunk)
+                if observer is not None:
+                    observer(chunk)
         status = process.wait()
     except BaseException:
         _terminate(process)
@@ -255,10 +258,26 @@ def run(command, max_output_bytes):
     return status, scanner, False
 
 
-def main():
+def write_failure_report(output, stage, command_id, status, scanner, *, category=None):
+    result = scanner.result(status)
+    if category is not None:
+        result['categories'] = [category]
+    report = {'schema_version': 1, 'stage': stage, 'command_id': command_id, **result}
+    try:
+        write_report(output, report)
+    except OSError:
+        # Do not expose a path or tool output if evidence storage fails.
+        pass
+
+
+def install_interrupt_handler():
     def interrupt(*_):
         raise KeyboardInterrupt
     signal.signal(signal.SIGTERM, interrupt)
+
+
+def main():
+    install_interrupt_handler()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--stage', required=True, type=_identifier)
     parser.add_argument('--command-id', required=True, type=_identifier)
@@ -277,16 +296,8 @@ def main():
     if status == 0:
         scanner.discard()
     else:
-        result = scanner.result(status)
-        if start_failed:
-            result['categories'] = ['process_start_failure']
-        report = {'schema_version': 1, 'stage': args.stage,
-                  'command_id': args.command_id, **result}
-        try:
-            _write_report(args.output, report)
-        except OSError:
-            # Do not expose a path or tool output if evidence storage fails.
-            pass
+        write_failure_report(args.output, args.stage, args.command_id, status, scanner,
+                             category='process_start_failure' if start_failed else None)
     return status
 
 

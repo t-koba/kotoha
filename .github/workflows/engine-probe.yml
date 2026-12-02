@@ -47,7 +47,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force build/engine-probe/.cmake/api/v1/query | Out-Null
           New-Item -ItemType File -Force build/engine-probe/.cmake/api/v1/query/codemodel-v2 | Out-Null
-          python tools/engine_probe/safe_command.py --stage configure --command-id cmake_configure --output build/engine-probe/failure-cmake-configure.json --max-output-bytes $env:ENGINE_DIAGNOSTIC_SCAN_BYTES -- cmake -S tools/engine_probe -B build/engine-probe -A x64
+          python tools/engine_probe/capture_configure_revision.py --output build/engine-probe/ggml-configure-revision.json --failure-output build/engine-probe/failure-cmake-configure.json --max-output-bytes $env:ENGINE_DIAGNOSTIC_SCAN_BYTES -- cmake -S tools/engine_probe -B build/engine-probe -A x64
           if ($LASTEXITCODE -ne 0) {
             Write-Host "Windows configure failed (exit $LASTEXITCODE)."
             exit $LASTEXITCODE
@@ -164,6 +164,7 @@ jobs:
           path: |
             build/engine-probe/executable-sha256.txt
             build/engine-probe/failure-*.json
+            build/engine-probe/ggml-configure-revision.json
             build/engine-probe/source-sha256.txt
             build/engine-probe/generated-sha256.txt
             build/engine-probe/toolchain-sha256.txt
@@ -248,6 +249,7 @@ jobs:
             build/engine-probe-android/android-linkage.json
             build/engine-probe-android/android-runtime-providers.json
             build/engine-probe-android/failure-*.json
+            build/engine-probe-android/ggml-configure-revision.json
             build/engine-probe-android/link-inputs.txt
             build/engine-probe-android/linker-contribution-audit.json
             build/engine-probe-android/validated-linker-map/llama-simple.map.sha256.json

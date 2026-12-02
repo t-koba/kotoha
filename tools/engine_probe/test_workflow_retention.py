@@ -26,9 +26,15 @@ class WorkflowRetentionTests(unittest.TestCase):
                              '.ninja_deps' in entry or 'compile_commands' in entry
                              for entry in entries))
         self.assertNotIn('Tee-Object', workflow)
-        for stage in ('configure', 'build', 'fixture_acquisition', 'smoke'):
+        for stage in ('build', 'fixture_acquisition', 'smoke'):
             self.assertIn('--stage ' + stage, workflow)
         self.assertIn('safe_command.py', workflow)
+        for block, build in zip(paths, ('engine-probe', 'engine-probe-android')):
+            self.assertIn(f'build/{build}/ggml-configure-revision.json', block.split())
+        self.assertRegex(workflow, r'capture_configure_revision\.py --output '
+                         r'build/engine-probe/ggml-configure-revision\.json --failure-output '
+                         r'build/engine-probe/failure-cmake-configure\.json '
+                         r'--max-output-bytes \$env:ENGINE_DIAGNOSTIC_SCAN_BYTES -- cmake -S ')
 
         android = (ROOT / 'tools/engine_probe/android_ci.sh').read_text(encoding='utf-8')
         self.assertNotIn('tail -c', android)
@@ -36,6 +42,11 @@ class WorkflowRetentionTests(unittest.TestCase):
         self.assertIn('"$build/validated-linker-map/llama-simple.map"', android)
         self.assertIn('unsafe diagnostic withheld.', android)
         self.assertIn('run_diagnostic', android)
+        configure = android.partition('stage=configure\n')[2].partition('stage=build\n')[0]
+        self.assertIn('python3 tools/engine_probe/capture_configure_revision.py', configure)
+        self.assertIn('--output "$build/ggml-configure-revision.json"', configure)
+        self.assertIn('--failure-output "$build/failure-cmake-configure.json"', configure)
+        self.assertIn('--max-output-bytes "$ENGINE_DIAGNOSTIC_SCAN_BYTES" -- cmake -S', configure)
 
     def test_android_audits_link_inputs_before_capturing_ndk_members(self):
         android = (ROOT / 'tools/engine_probe/android_ci.sh').read_text(encoding='utf-8')

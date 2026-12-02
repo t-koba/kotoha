@@ -35,7 +35,6 @@ class LinkerMapWorkflowTest(unittest.TestCase):
         self.assertIn('build/engine-probe-android/android-runtime-providers.json', workflow)
         self.assertIn('--max-input-bytes \"$ENGINE_OUTPUT_BYTES\"', script)
         self.assertIn('safe_command.py', script)
-        self.assertIn('run_diagnostic configure cmake_configure', script)
         self.assertIn('run_diagnostic smoke android_runtime_probe', script)
         self.assertIn('build/engine-probe-android/failure-*.json', workflow)
         self.assertNotIn('build/engine-probe-android/linkage.log', workflow)
