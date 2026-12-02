@@ -2882,6 +2882,31 @@ section provenance remain unresolved. Applicable terms, notice set and
 user-accessible delivery, selected-section/runtime closure, and redistribution
 authorization remain open; Android engine adoption stays disabled.
 
+The exact NDK r28c packager source supplies a package-level, not member-level,
+notice join. `ndk/builds.py` defines `BASE` and `TOOLCHAIN` notice groups and
+defaults modules to `BASE`; at the same tag, `ndk/checkbuild.py` assigns the
+`Clang` module to `TOOLCHAIN` and yields the prebuilt LLVM toolchain `NOTICE`.
+`create_notice_file` collects and deduplicates complete notice texts by group,
+and the build path writes the aggregate as `$NDK/NOTICE.toolchain`
+(`mizu_fetch/71559f3260d13c87a8fd1c70a443664d0ec6453414aafce9eaff339a2d5a3f3c`,
+decoded 22,183-byte `ndk/builds.py`, SHA-256
+`97832f775c6c41bc0d52259a21c140898b706c15b93ec5f5fbba2d9506bd860b`;
+`mizu_fetch/295f97bb3d0f7a80525b8ebbca1c67ab5f0426d81249c2c357f96d5fb83faf92`,
+decoded 93,695-byte `ndk/checkbuild.py`, SHA-256
+`3424012b2d155131e14788dc3fe82e011a4597064a91f83c0390b0489c33d114`; bounded
+scans `experiments/31f0632b672c444ab28cb122e8aacc9a`,
+`experiments/0116eb2d345d4336a07384e0a59fd954`,
+`experiments/52b63d22254f4d418adf2e527156ad49`). The captured NDK terms
+manifest lists the root `NOTICE.toolchain` as 799,639 bytes, SHA-256
+`789714a9076571c580cf531bdcebec776a4d889c12c3c1108adafc6e4338710a`
+(`vcs-read/502f279cc6ac4efd9a6cf9c78850c802`). The scanned declarations
+contain no `regex.cpp`, `regex.cpp.o`, `cxa_demangle.cpp` or
+`cxa_demangle.cpp.o` path tokens. This is the r28c source-level aggregation
+mechanism, not an attestation that the captured package was produced by this
+invocation, a notice-to-member applicability map, or source/postimage identity.
+The selected-member notice, legal applicability and redistribution gates remain
+open.
+
 ### Windows runtime and delivery gate
 
 The latest retained Windows engine-probe provider capture is publication
