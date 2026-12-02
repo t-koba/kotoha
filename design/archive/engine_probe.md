@@ -281,7 +281,11 @@ metadata paths under `cherry/`, consistent with their resolved paths in the
 pinned Git tree. `PATCHES.json` has no patch digest or postimage field; these
 platform/version records do not prove application to this NDK build, installed
 source postimages, selected archive members, notice applicability or legal
-clearance.
+clearance. The exact package metadata captured with this probe identifies NDK
+revision `28.2.13676358` (`r28c`) and the Linux x86_64/API 35 target, but not the
+`toolchain-utils` checkout, build invocation or source-tree postimages
+(`vcs-read/dd79edc5d7074b7bbf91fa824e640054`, `vcs-read/538e4b0f84104f01a4a9b1646ca23679`).
+Its terms manifest explicitly does not provide complete selected-member mapping.
 
 The pinned builder scripts show the intended metadata flow, not that this NDK
 package used it. `android_version.py` at overlay revision `e727bfb014bd436f581a66a450c939a6983a1fc3`
