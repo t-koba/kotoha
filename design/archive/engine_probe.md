@@ -278,40 +278,86 @@ unique paths; all 51 records list `platforms: ["android"]`. The recorded
 `version_range.from` and `until` values are retained path-by-path in the
 experiment. Two source-info paths omit `cherry/` but resolve to `PATCHES.json`
 metadata paths under `cherry/`, consistent with their resolved paths in the
-pinned Git tree. `PATCHES.json` has no patch digest or postimage field; these
-platform/version records do not prove application to this NDK build, installed
-source postimages, selected archive members, notice applicability or legal
-clearance. The exact package metadata captured with this probe identifies NDK
-revision `28.2.13676358` (`r28c`) and the Linux x86_64/API 35 target, but not the
-`toolchain-utils` checkout, build invocation or source-tree postimages
-(`vcs-read/dd79edc5d7074b7bbf91fa824e640054`, `vcs-read/538e4b0f84104f01a4a9b1646ca23679`).
-Its terms manifest explicitly does not provide complete selected-member mapping.
+pinned Git tree. `PATCHES.json` has no patch digest or postimage field; its
+platform/version records alone do not prove application to this NDK build,
+source postimages, notice applicability or legal clearance. The exact package
+metadata captured with this probe identifies NDK revision `28.2.13676358`
+(`r28c`) and the Linux x86_64/API 35 target (`vcs-read/dd79edc5d7074b7bbf91fa824e640054`,
+`vcs-read/538e4b0f84104f01a4a9b1646ca23679`). Its terms manifest explicitly
+does not provide complete selected-member mapping; the separate prebuilt-tag
+record below adds helper and archive identity evidence.
 
-The pinned builder scripts show the intended metadata flow, not that this NDK
-package used it. `android_version.py` at overlay revision `e727bfb014bd436f581a66a450c939a6983a1fc3`
+The exact r28c prebuilt tag provides a stronger, but still incomplete,
+provenance chain. Its `clang-r530567e` directory at tag `refs/tags/ndk-r28c`
+(`mizu_fetch/3f3c2acddf79ddcbd186c054813c63b0a8a3e60668825f379ff9879037e2fc4d`)
+contains `BUILD_INFO` blob `e5ff2a7c1b02f5d5105345a1b4d1c59e2e182a1c` and
+`clang_source_info.md` blob `522e44cbb1dd8b24c7daf4db9c408d2f9479cb3c`;
+content-derived Git blob IDs match both tree entries (`experiments/7ced0fd618af4ae8a24f050db13c6443`,
+`experiments/4a72c42f04e6429ba78fdb62f77382ac`). The 23,825-byte `BUILD_INFO`
+(SHA-256 `d4985ee45da1e3188abe64289ba4c54cf45097800a5baff151657553a929b659`, fetch
+`mizu_fetch/ea2fff0e1fff296b9481e084a4cf7c201b75855b10abbf895f1f5f1564f2ec80`,
+experiment `experiments/7ced0fd618af4ae8a24f050db13c6443`) records build ID
+`13624864` and manifest revisions `toolchain/llvm-project`
+`97a699bf4812a18fb657c2779f5296a4ab2694d2`, `toolchain/llvm_android`
+`e727bfb014bd436f581a66a450c939a6983a1fc3`, and
+`platform/external/toolchain-utils`
+`dd1ee45a84cb07337f9d5d0a6769d9b865c6e620`.
+The package's exact 11,370-byte source-info hash matches that tag file. The
+probe's four NDK archive `git_blob_sha1` values also match their Gitiles blob
+IDs under this tag: compiler-rt `b681ebb13e6c285dc6516496817c68bed2e410ba`,
+libunwind `8150ca0f28c986030276ba92bf1808c4691f73a9`, libc++
+`b5416bc9c2e386d7f0c4561d8cca99d397cda14f`, and libc++abi
+`dab6da029cdfac8c822954bd4be98e3dfcbcb896` (archive manifest
+`vcs-read/7242484165fb4981bfb2649a160b46c0`; Gitiles listings
+`mizu_fetch/9ea11282144297ff23056869e2dfb29120e8b5c5939f933a23a479d8716294bf`,
+`mizu_fetch/5f86d547db46faf1b2094837517b8c379fdc88fc511c006708abcc2ed996596f`,
+`mizu_fetch/320571fef4ed5cff93699a19ffd7d712a0b48d503e3faf75283b907b59acb47f`; comparisons
+`experiments/6c9e107f1d91414cb9a2d02461c7aeb5`,
+`experiments/1099fbfefba24d01af1db679b14b3db1`,
+`experiments/8e1a71f00da94cdea587c37a57671a30`). This binds these packaged
+archive bytes to the prebuilt tag, not to source postimages or patch hunks in
+individual objects.
+
+At the pinned helper revision, `patch_manager.py` is 11,196 bytes (SHA-256
+`20d0edec2f2fb4f5bb879d17a8f9e3edef96b266669ddc2ed87d8146c9b25160`,
+`mizu_fetch/3ae001549f75ab6ea546a6c578d0d4f872c7970928efbf186a5d75df527c4143`,
+`experiments/e25a998d7198421eb74c167a3c7c71b7`) and `patch_utils.py` is 22,168
+bytes (SHA-256 `28de6c3d1490c269e3ed44910f7df3db3692bdb91ed30499d65c4e5dbbe53e68`,
+`mizu_fetch/4d43697c56a780847cf67a1fed63980444ec17ed67c2e80c6550109b7467bf89`,
+`experiments/56f3c25876954789bcb7a6be1ef294db`). Normal application uses the
+half-open predicate `from <= svn_version < until`; a missing `from` defaults
+to zero and a missing `until` to `sys.maxsize`. `apply_all_from_json` walks
+`PATCHES.json` order and stops on a patch failure by default; continuation is
+an explicit option. The separate `patch_applies_after` predicate is not the normal apply test.
+At `svn_version` `530567`, 51 of 137 entries are eligible and all 51 declare Android; their
+canonical path-set hash
+`866031dd8bc518271b20e2b8f92e027d2342d5b81f81eb9fb8d1e8fd499d4dbf` matches
+the 51 patch URLs in tagged `clang_source_info.md` after normalizing its two
+missing `cherry/` prefixes (`experiments/8d1088e6ae3d42fc90873f1da44cabeb`,
+`experiments/4a72c42f04e6429ba78fdb62f77382ac`). This shows the source-info
+list is consistent with the helper's version-eligible set; it is not a record
+of patch postimages.
+
+`android_version.py` at `llvm_android` revision `e727bfb014bd436f581a66a450c939a6983a1fc3`
 (1,913 bytes; SHA-256 `3749776e83b75d6825ba0b9dca669c4beed7d9e45d2dc45a770f1fce0afa5851`,
 `experiments/bf9732a7deff4742a5d9edb6315ee287`) sets `r530567e`, base Git SHA
 `3b5e7c83a6e226d5bd7ed2e9b67449b64812074c`, and numeric version `530567`.
 `source_manager.py` (11,594 bytes; SHA-256
 `8576c5fe3c0a4d596a42bf57a22f75fd151f9ddc465fa605cadf77a0021eef94`,
-`experiments/2148ec0c8dcd4bf8838bd6c63e576d38`) passes that number and
-`PATCHES.json` to the external `toolchain-utils/llvm_tools/patch_manager.py`.
-It parses the helper's output into applied, failed, and inapplicable paths, but
-writes only the base SHA and sorted applied paths to `clang_source_info.md`.
-`do_build.py` (46,107 bytes; SHA-256
+`experiments/fabd6eccaf4540fda07751193edadc4f`) passes that number and
+`PATCHES.json` to the pinned external helper, parses applied/failed/inapplicable
+sections, but writes only the base SHA and sorted applied paths to
+`clang_source_info.md`. Its setup defaults are not to skip patch application
+and to fail on patch errors; `do_build.py` (46,107 bytes; SHA-256
 `7fb259fd207877fa2e8eda90ad62198bfa20ab642241c6e97bdac2f7bee08fb8`,
-`experiments/f8f33bab4776497e9616a66b9793dd47`) exposes
-`--skip-apply-patches` and calls `setup_sources` only when
-`args.skip_source_setup` is false.
-The generated format is consistent with the installed source-info file, but no
-retained build invocation or helper output binds that file to this NDK package.
-The external helper revision and its version-range boundary semantics are not
-established by these retained sources. Evidence to establish patch application
-would need to pin both repositories and build inputs, retain a bounded sanitized
-helper outcome (applied/failed/inapplicable) plus source-tree pre/post hashes,
-and link those postimages through a reproducible or attested build to exact
-package/archive/member hashes. The existing metadata and feasibility artifacts
-do not provide that chain.
+`experiments/f8f33bab4776497e9616a66b9793dd47`) has a patch-skip option and
+conditionally calls source setup. `BUILD_INFO` does not record those invocation
+flags or a per-patch helper outcome. Also, its LLVM-project revision
+`97a699bf4812a18fb657c2779f5296a4ab2694d2` differs from the source-info base
+`3b5e7c83a6e226d5bd7ed2e9b67449b64812074c`; their relationship is unresolved.
+The tag and content matches therefore improve build/artifact provenance but do
+not prove which source postimages were compiled, how selected objects map to
+those sources, which linked sections survive, or which notices/rights apply.
 
 Android's NDK C++ support guide says libc++ may be linked statically or as a
 shared library, and that `libc++_shared.so` is not a system library and must be
