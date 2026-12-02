@@ -263,22 +263,26 @@ line tables above have no MD5 checksums. The official prebuilt tree contains the
 source-info file alongside `android_libc++` and `runtimes_ndk_cxx` outputs
 (`mizu_fetch/f293b9eb178ac56e91af7a0bce95089b8a34097670d28944025d2a6499b79f3b`).
 The exact
-`patches/PATCHES.json` at that `llvm_android` revision is 55,313 decoded bytes,
-SHA-256 `0857edf7f3a0f2abfb41ba2540922e47ffc83c797533a86252557333f8c9dc54`
-(`mizu_fetch/ee698ffe538cee016610bd7a2e9b196b437f9e1e6f73c0d59dbbece5757dc6f2`,
-`experiments/ee4d3c07dde543249e4db75457bf602e`). Its 137 records contain
-`metadata`, `platforms`, `rel_patch_path` and `version_range` fields, but no
-patch hash/digest or postimage field. Exact path/title matches identify the
-four retained patch entries as Android patches; their recorded ranges are
-`move-cxa-demangle-into-libcxxdemangle.patch` (from 475365, no `until`),
-`9a2fd97d391caf1060e303f636d7113501788d2f-r530567.patch` (530567 to 548556),
-`b433076fcbacba8a3b91446390bbea5843322bcd-v2.patch` (530567 to 531383; the
-unsuffixed variant ends at 530567), and
-`e9adcc488f96a9f2b8c4344f5e3c7ca6639b9562.patch` (530567 to 539017)
-(`experiments/7f0cf44e6e214321990a2b102b4c19c1`). These are upstream
-platform/version metadata, not proof of application to this NDK build, installed
-source postimages or selected archive members; the range-boundary interpretation
-and build-time patch execution are not established here.
+`patches/PATCHES.json` at `llvm_android` revision
+`e727bfb014bd436f581a66a450c939a6983a1fc3` is 55,313 decoded bytes, SHA-256
+`0857edf7f3a0f2abfb41ba2540922e47ffc83c797533a86252557333f8c9dc54`
+(`mizu_fetch/732dd555acb9ba822eb87db67d6e299f16cad68baee877367c2eb55875141834`,
+`experiments/1b45d0b317064fb69ddf5f5a648dddcb`). The exact CI patch manifest
+(`vcs-read/83b4bf73434c4982b3bf33a9e7957e85`, full-file SHA-256
+`668d72a777049ab68ad67a244ac16cbc44e7797c57c6929bd980a909d4ea8835`) binds
+all 51 source-info paths to 11,370 bytes of `clang_source_info.md` with SHA-256
+`8ffa6ebc4941a0f0de492584444c08b65ce96ba32d824d674fd35aa0398f1454`. A bounded
+join of those paths
+matched one unique `rel_patch_path` record per path among 137 records and 137
+unique paths; all 51 records list `platforms: ["android"]`. The recorded
+`version_range.from` and `until` values are retained path-by-path in the
+experiment. Two source-info paths omit `cherry/` but resolve to `PATCHES.json`
+metadata paths under `cherry/`, consistent with their resolved paths in the
+pinned Git tree. `PATCHES.json` has no patch digest or postimage field; these
+platform/version records do not prove application to this NDK build, installed
+source postimages, selected archive members, notice applicability or legal
+clearance. Version-range boundary interpretation and build-time patch execution
+remain unestablished.
 
 Android's NDK C++ support guide says libc++ may be linked statically or as a
 shared library, and that `libc++_shared.so` is not a system library and must be
