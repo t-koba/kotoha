@@ -398,9 +398,8 @@ jobs:
         run: flutter pub get --enforce-lockfile
       - name: Build unsigned iOS app
         run: flutter build ios --debug --no-codesign --no-pub
-      # Native cover callbacks and simulator boot coverage only. The language-field
-      # XCUI runtime gate runs in its own job below. Missing profiles still fail.
-      - name: Test iOS privacy callbacks on Simulator
+      # The language-field XCUI runtime gate runs in its own job below.
+      - name: Test iOS native callbacks and Keychain on Simulator
         timeout-minutes: 15
         env:
           IOS_SIMULATOR_OS: '26.2'
@@ -418,6 +417,7 @@ jobs:
             -destination "platform=iOS Simulator,OS=$IOS_SIMULATOR_OS,name=$IOS_SIMULATOR_DEVICE" \
             -destination-timeout "$IOS_DESTINATION_TIMEOUT_SECONDS" \
             -only-testing:RunnerTests/RunnerTests \
+            -only-testing:RunnerTests/DraftKeychainTests \
             -parallel-testing-enabled NO -test-timeouts-enabled YES \
             -default-test-execution-time-allowance "$IOS_TEST_TIMEOUT_SECONDS" \
             -maximum-test-execution-time-allowance "$IOS_TEST_TIMEOUT_SECONDS" \
@@ -553,6 +553,7 @@ jobs:
           flutter test --no-pub tools/profile_text_import_test.dart
           --dart-define=PROFILE_BYTES="$PROFILE_BYTES" --dart-define=PROFILE_STAGE=editor
       - name: Build macOS debug validation app
+        id: validation-build
         run: flutter build macos --debug --no-pub
       - name: Compile macOS native export panel XCTest
         run: |
@@ -597,6 +598,20 @@ jobs:
             -parallel-testing-enabled NO -test-timeouts-enabled YES \
             -default-test-execution-time-allowance "$MACOS_UI_TEST_TIMEOUT_SECONDS" \
             -maximum-test-execution-time-allowance "$MACOS_UI_TEST_TIMEOUT_SECONDS" \
+            CODE_SIGN_IDENTITY="-"
+      # Run even if the VoiceOver-dependent steps skip or fail.
+      - name: Test macOS native Keychain
+        if: ${{ !cancelled() && steps.validation-build.outcome == 'success' }}
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          xcodebuild test -workspace macos/Runner.xcworkspace -scheme Runner \
+            -configuration Debug -sdk macosx \
+            -destination "platform=macOS" -destination-timeout 60 \
+            -only-testing:RunnerTests/DraftKeychainTests \
+            -parallel-testing-enabled NO -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance 30 \
+            -maximum-test-execution-time-allowance 30 \
             CODE_SIGN_IDENTITY="-"
 
   windows:

@@ -24,8 +24,10 @@ in each `Info.plist`; the only alternate allowlisted value is
 `afterFirstUnlockThisDeviceOnly` for an explicitly required background-access
 policy, and accessibility changes apply only to new items. macOS explicitly selects
 the Data Protection Keychain. The Apple adapter is not connected to `DraftStore`,
-app startup or the workspace UI. Xcode builds and native Keychain behavior remain
-unverified. Android also has a gated, unwired protected-key provider. See
+app startup or the workspace UI. The e264 iOS simulator checks and macOS validation
+build passed but did not test native Keychain semantics
+(`vcs-read/d401a5cf7b2b4e5682883a3449346e6d`). Android also has a gated, unwired
+protected-key provider. See
 [Selected storage direction](#selected-storage-direction) and the
 [Completion gate](#completion-gate).
 
@@ -497,7 +499,14 @@ behavior is verified on the exact revision (including CNG key generation, DPAPI
 reopen and no-replace publication), the components are integrated with the draft
 model and key lifecycle, and completion tests pass. Those tests must cover
 missing-key and interrupted-save behavior, data retention and recovery, encrypted
-backup/restore, and the end-to-end save, edit and reopen path. The Apple Keychain
-adapter still needs builds and native evidence on both Apple targets. The Android
-provider still needs native build and runtime evidence, per-target review, and
-integration validation. No production draft writes are enabled on any target.
+backup/restore, and the end-to-end save, edit and reopen path.
+
+CI is configured to run shared native tests on the iOS simulator and hosted macOS
+for Keychain absence, create, read, duplicate rejection without replacement, and
+fixed error mapping. They use synthetic items and the same item store as
+`DraftKeychainPlugin`, with no production items or data. Only a passing result on
+the exact tested revision is native-behavior evidence; these tests do not cover
+physical iOS devices.
+The Android provider still needs native build and runtime evidence, per-target
+review, and integration validation. No production draft writes are enabled on
+any target.
