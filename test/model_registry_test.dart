@@ -174,13 +174,15 @@ void main() {
         evidence: DeclaredRouteEvidence.user,
       ),
     ];
+    final sourceLanguages = <String>['de'];
+    final targetLanguages = <String>['ar'];
     final tasks = <DeclaredTaskCapability>[
       DeclaredTaskCapability(
         id: 'translation.text',
         inputTypes: const ['text'],
         outputTypes: const ['translations'],
-        sourceLanguages: const ['de'],
-        targetLanguages: const ['ar'],
+        sourceLanguages: sourceLanguages,
+        targetLanguages: targetLanguages,
         scripts: const ['Latn'],
         routes: routes,
       ),
@@ -216,19 +218,37 @@ void main() {
     expect(frozen.resources.storageBytes, 32);
     expect(frozen.resources.basis, 'declared');
     expect(frozen.tasks.single.routes.single.source, 'de');
+    expect(frozen.tasks.single.sourceLanguages, ['de']);
+    expect(frozen.tasks.single.targetLanguages, ['ar']);
 
+    sourceLanguages
+      ..clear()
+      ..add('fr');
+    targetLanguages
+      ..clear()
+      ..add('ja');
     routes.clear();
     tasks.clear();
     requiredCapabilities.clear();
     resources.change();
     expect(frozen.tasks, hasLength(1));
     expect(frozen.tasks.single.routes, hasLength(1));
+    expect(frozen.tasks.single.sourceLanguages, ['de']);
+    expect(frozen.tasks.single.targetLanguages, ['ar']);
     expect(frozen.requiredCapabilities, ['translation.text']);
     expect(frozen.resources.storageBytes, 32);
     expect(frozen.resources.basis, 'declared');
     expect(() => frozen.tasks.clear(), throwsA(isA<UnsupportedError>()));
     expect(
       () => frozen.tasks.single.routes.clear(),
+      throwsA(isA<UnsupportedError>()),
+    );
+    expect(
+      () => frozen.tasks.single.sourceLanguages.clear(),
+      throwsA(isA<UnsupportedError>()),
+    );
+    expect(
+      () => frozen.tasks.single.targetLanguages.clear(),
       throwsA(isA<UnsupportedError>()),
     );
   });
