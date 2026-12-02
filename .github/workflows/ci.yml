@@ -1053,8 +1053,10 @@ jobs:
           PYTHON
           )"
           # Remove only unidentifiable ad-hoc signatures; all other signature states fail closed.
-          python3 -m tools.strip_adhoc_apple_signatures "$app"
-          python3 tools/check_unsigned_apple_bundle.py "$app"
+          python3 -m tools.strip_adhoc_apple_signatures "$app" \
+            --diagnostics build/macos/unsigned-signature-cleanup.json
+          python3 tools/check_unsigned_apple_bundle.py "$app" \
+            --diagnostics build/macos/unsigned-signature-verification.json
           executable="$(python3 - "$app/Contents/Info.plist" <<'PYTHON'
           import plistlib
           import sys
@@ -1095,6 +1097,18 @@ jobs:
           Compress-Archive -Path 'build/windows/x64/runner/Release' -DestinationPath $package -Force
           python tools/release_artifacts.py manifest --artifact $package --platform windows --architecture x86_64 --output-dir $output --retention-days $env:ARTIFACT_RETENTION_DAYS
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Retain macOS unsigned signature diagnostics
+        if: >-
+          ${{ always() && matrix.platform == 'macos' &&
+              hashFiles('build/macos/unsigned-signature-cleanup.json', 'build/macos/unsigned-signature-verification.json') != '' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ env.ARTIFACT_NAME }}-signature-diagnostics
+          path: |
+            build/macos/unsigned-signature-cleanup.json
+            build/macos/unsigned-signature-verification.json
+          if-no-files-found: error
+          retention-days: ${{ fromJSON(env.ARTIFACT_RETENTION_DAYS) }}
       - name: Retain unsigned CI evidence artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

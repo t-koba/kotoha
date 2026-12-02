@@ -4,10 +4,14 @@
 from __future__ import annotations
 
 import argparse
+from collections.abc import Callable
+from enum import Enum
+import json
 import os
 from pathlib import Path
 import subprocess
 import sys
+from typing import TypeVar
 
 CODE_SUFFIXES = {".app", ".framework", ".bundle", ".xpc", ".appex", ".dylib"}
 DETAIL_KEYS = (
@@ -18,6 +22,56 @@ DETAIL_KEYS = (
     "Authority",
     "TeamIdentifier",
 )
+
+
+class FailureCategory(Enum):
+    INVALID_BUNDLE = "invalid_bundle"
+    INSPECTION_FAILED = "inspection_failed"
+    UNEXPECTED_SIGNATURE = "unexpected_signature"
+    NOT_EXPLICITLY_ADHOC = "not_explicitly_adhoc"
+    TEAM_NOT_EXPLICITLY_ABSENT = "team_not_explicitly_absent"
+    AUTHORITY_PRESENT = "authority_present"
+    REMOVAL_FAILED = "removal_failed"
+    SIGNATURE_REMAINS = "signature_remains"
+    IO_ERROR = "io_error"
+    UNEXPECTED_ERROR = "unexpected_error"
+
+
+class SignatureFailure(ValueError):
+    def __init__(self, category: FailureCategory, message: str):
+        super().__init__(message)
+        self.category = category
+
+
+CheckResult = TypeVar("CheckResult", int, None)
+MAX_REPORTED_COUNT = 2**31 - 1
+
+
+def run_with_diagnostics(
+    check: Callable[[Path], CheckResult], bundle: Path, destination: Path | None
+) -> CheckResult:
+    """Record only fixed codes and the capped count from a successful cleanup."""
+    if destination is None:
+        return check(bundle)
+
+    report: dict[str, str | int] = {
+        "outcome": "failure", "category": FailureCategory.UNEXPECTED_ERROR.value
+    }
+    try:
+        result = check(bundle)
+    except SignatureFailure as error:
+        report["category"] = error.category.value
+        raise
+    except OSError:
+        report["category"] = FailureCategory.IO_ERROR.value
+        raise
+    else:
+        report = {"outcome": "success"}
+        if result is not None:
+            report["removed"] = min(max(result, 0), MAX_REPORTED_COUNT)
+        return result
+    finally:
+        destination.write_text(json.dumps(report, sort_keys=True) + "\n", encoding="utf-8")
 
 
 def code_objects(bundle: Path) -> list[Path]:
@@ -32,7 +86,7 @@ def code_objects(bundle: Path) -> list[Path]:
 
 def validate_bundle(bundle: Path) -> None:
     if not bundle.is_dir() or bundle.suffix != ".app":
-        raise ValueError("expected an Apple .app bundle")
+        raise SignatureFailure(FailureCategory.INVALID_BUNDLE, "expected an Apple .app bundle")
 
 
 def inspect_signature(code: Path) -> dict[str, tuple[str, ...]] | None:
@@ -48,7 +102,9 @@ def inspect_signature(code: Path) -> dict[str, tuple[str, ...]] | None:
     if result.returncode != 0:
         if "code object is not signed at all" in output.lower():
             return None
-        raise ValueError(f"could not establish signature state: {code.name}")
+        raise SignatureFailure(
+            FailureCategory.INSPECTION_FAILED, f"could not establish signature state: {code.name}"
+        )
     values: dict[str, list[str]] = {}
     for line in output.splitlines():
         key, separator, value = line.partition("=")
@@ -75,15 +131,16 @@ def check_unsigned(bundle: Path) -> None:
             formatted = format_signature_details(details)
             if formatted:
                 message += f"\n{formatted}"
-            raise ValueError(message)
+            raise SignatureFailure(FailureCategory.UNEXPECTED_SIGNATURE, message)
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("bundle", type=Path)
+    parser.add_argument("--diagnostics", type=Path, help="write a redacted JSON result")
     args = parser.parse_args()
     try:
-        check_unsigned(args.bundle)
+        run_with_diagnostics(check_unsigned, args.bundle, args.diagnostics)
     except (OSError, ValueError) as error:
         print(f"Unsigned Apple artifact check failed: {error}", file=sys.stderr)
         return 1

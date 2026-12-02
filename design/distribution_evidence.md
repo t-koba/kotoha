@@ -22,6 +22,12 @@ or any recognized APK Signing Block; malformed recognized blocks or unreadable
 ZIP/signature structures fail rather than being treated as evidence of absence.
 Android release APKs require user-supplied signing before installation; debug
 builds are validation artifacts only.
+The macOS unsigned-artifact path also emits bounded JSON outcomes for its
+signature-cleanup and strict-verification steps: fixed result/category codes and
+a capped removal count only, with no bundle paths or signing metadata. CI is
+configured to retain any reports produced even when packaging fails; these are
+diagnostic sidecars, not package acceptance or a relaxation of the fail-closed
+signature gate.
 
 1. the exact unsigned artifact, its hash and source revision, with a plain
    disclosure of the verified signature state and applicable notarisation

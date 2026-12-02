@@ -9,9 +9,12 @@ import subprocess
 import sys
 
 from tools.check_unsigned_apple_bundle import (
+    FailureCategory,
+    SignatureFailure,
     check_unsigned,
     code_objects,
     inspect_signature,
+    run_with_diagnostics,
     validate_bundle,
 )
 
@@ -51,18 +54,19 @@ def strip_adhoc_signatures(bundle: Path) -> int:
         if details is None:
             continue
         if details.get("Signature") != ("adhoc",):
-            rejection = "signature is not explicitly ad hoc"
+            rejection = FailureCategory.NOT_EXPLICITLY_ADHOC, "signature is not explicitly ad hoc"
         elif details.get("TeamIdentifier") != ("not set",):
-            rejection = "team identity is not explicitly absent"
+            rejection = FailureCategory.TEAM_NOT_EXPLICITLY_ABSENT, "team identity is not explicitly absent"
         elif details.get("Authority"):
-            rejection = "authority metadata is present"
+            rejection = FailureCategory.AUTHORITY_PRESENT, "authority metadata is present"
         else:
             rejection = None
         if rejection is not None:
             relative = code.relative_to(bundle.parent)
             state = _safe_signature_summary(details)
-            raise ValueError(
-                f"refusing to remove signature ({rejection}; {state}): {relative}"
+            category, reason = rejection
+            raise SignatureFailure(
+                category, f"refusing to remove signature ({reason}; {state}): {relative}"
             )
         result = subprocess.run(
             ["/usr/bin/codesign", "--remove-signature", str(code)],
@@ -73,10 +77,14 @@ def strip_adhoc_signatures(bundle: Path) -> int:
         )
         if result.returncode != 0:
             relative = code.relative_to(bundle.parent)
-            raise ValueError(f"could not remove ad-hoc signature: {relative}")
+            raise SignatureFailure(
+                FailureCategory.REMOVAL_FAILED, f"could not remove ad-hoc signature: {relative}"
+            )
         if inspect_signature(code) is not None:
             relative = code.relative_to(bundle.parent)
-            raise ValueError(f"ad-hoc signature remains after removal: {relative}")
+            raise SignatureFailure(
+                FailureCategory.SIGNATURE_REMAINS, f"ad-hoc signature remains after removal: {relative}"
+            )
         removed += 1
     check_unsigned(bundle)
     return removed
@@ -85,9 +93,10 @@ def strip_adhoc_signatures(bundle: Path) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("bundle", type=Path)
+    parser.add_argument("--diagnostics", type=Path, help="write a redacted JSON result")
     args = parser.parse_args()
     try:
-        removed = strip_adhoc_signatures(args.bundle)
+        removed = run_with_diagnostics(strip_adhoc_signatures, args.bundle, args.diagnostics)
     except (OSError, ValueError) as error:
         print(f"Ad-hoc Apple signature cleanup failed: {error}", file=sys.stderr)
         return 1
