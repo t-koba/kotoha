@@ -2830,14 +2830,46 @@ or that a resulting object has this postimage. The package source-info lists
 many more patch links than the four blobs hashed by the separate capture, so
 that capture is not exhaustive.
 
-NDK r28c package/source-info and patch captures, candidate-source hashes and
-license texts are described above. DWARF paths and basename/source-list matches
-still do not prove the installed archive-member source bytes; patch-to-installed-
-input and patch-to-surviving-section provenance remain unresolved. The broad
-NDK notices do not determine which terms apply or are irrelevant, and the app's
-license page currently carries no reviewed NDK notice payload. Applicable terms,
-notice set and user-accessible delivery, selected-section/runtime closure, and
-redistribution authorization remain open; Android engine adoption stays disabled.
+A later exact Android API 35 x86_64 NDK-terms capture at `mizu` SHA
+`53bd7ce061d9e44e964efd2b58f01d613fa32dcb` retains manifest
+`android-api35-x86_64-engine-probe/ndk-terms/manifest.json`
+(`vcs-read/9f2665ce68844b35a58e3857a9157bad`, 2,754 bytes, SHA-256
+`b7fc7e77ef754a2294afab82fb006bf71e485cef4e779ec2a7998a116eb95aa2`). It
+lists ten records by path, size, digest and role, and explicitly excludes legal
+classification and complete selected-member mapping. Its exact captured
+`records/package.xml` (`vcs-read/fc2315cf846749b3b031956e907bb445`, 18,522 bytes,
+SHA-256 `e755b0af09d7c9c5cbeaf17b0cdb6a0f8e10dcc381c7b7a6d8ab33871e410071`)
+records NDK package revision `28.2.13676358` and an Android SDK license
+reference, but no demangler path/member or hash. Its
+`toolchains/llvm/prebuilt/linux-x86_64/NOTICE` record (130,424 bytes, SHA-256
+`f96f763beb66a7ba7a667647fc64c0226ace875e590c831fdd9579ec1c1d91e1`) matches
+the exact r28c `clang-r530567e/NOTICE`: decoded Gitiles receipt
+`mizu_fetch/2fb4475f376f9f8df0b0b43143eae5ad816d108ea77bc7ac44b3eb28c80ad1af`
+and bounded check `experiments/ff3804e4c9014b2a815c03f089c56a57` reproduce
+that size and SHA-256 and Git blob `b051002f8a69f553700ee907ccd3c56d9a2c6c8e`.
+A token-only scan (`experiments/86515ea4085e4d9593377e894fead9fa`) finds one
+`libc++abi` mention in a context containing a license/copyright marker, but no
+`libcxxabi`, `cxa_demangle.cpp` or `cxa_demangle.cpp.o` token. This proves
+notice-file identity and one component mention, not a source/member mapping or
+legal applicability. The separately hashed root `NOTICE`, `NOTICE.toolchain`
+and `sysroot/NOTICE` were not scanned for source names and remain candidate
+records only.
+
+At that same publication, `ndk-member-debug/libcxxabi.json`
+(`vcs-read/4f2684d6c8c54c939e1f5625620543d1`) binds archive SHA-256
+`11ff6729a881f3d1a2e72c2a9c4bd2c096e02c5dfb3858d942405e0514b7b95c`, the
+`cxa_demangle.cpp.o` member SHA-256
+`8807afd3edd4b1dd569cefe42bfc7596060fdd7313a46003632db2d62a492930`, and the
+DWARF candidate path `libcxxabi/src/cxa_demangle.cpp`; its 313 line-table file
+records have zero MD5 values. The terms manifest supplies no hash join from
+these notice files to that archive, member or candidate source. The separate
+patch-source manifest (`vcs-read/6506d9b49c6a408cafafae4d45772797`) hashes the
+`move-cxa-demangle-into-libcxxdemangle.patch` blob, but records no build outcome
+or notice-to-member relationship. DWARF paths and source candidates still do
+not prove installed member source bytes; patch-to-input and patch-to-surviving-
+section provenance remain unresolved. Applicable terms, notice set and
+user-accessible delivery, selected-section/runtime closure, and redistribution
+authorization remain open; Android engine adoption stays disabled.
 
 ### Windows runtime and delivery gate
 
