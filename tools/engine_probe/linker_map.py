@@ -11,12 +11,11 @@ import tempfile
 
 
 _ARCHIVE_MEMBER = re.compile(r'(?P<archive>[^()\r\n]*\.a)\((?P<member>[^)\r\n]+)\)')
-_MAP_ROW = re.compile(r'^\s*\S+\s+\S+\s+\S+\s+\S+\s+(?P<rest>.*)$')
+_MAP_ROW = re.compile(r'^\s*\S+\s+\S+\s+\S+\s+\S+(?P<separator>\s+)(?P<rest>.*)$')
 _INPUT_SECTION = re.compile(r'\s*:\s*\(([^)\r\n]+)\)')
 _MAP_HEX = re.compile(r'(?:0[xX])?[0-9a-fA-F]+\Z')
 _MAP_ALIGN = re.compile(r'[0-9]+\Z')
-_SECTION_NAME = re.compile(r'\.[A-Za-z0-9_.$+-]+\Z')
-_INPUT_SECTION_NAME = re.compile(r'[A-Za-z0-9_.$+-]+\Z')
+_SECTION_NAME = re.compile(r'[A-Za-z0-9_.$+-]+\Z')
 _MEMBER_NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.+-]*\.o\Z')
 _CHUNK_BYTES = 1024 * 1024
 
@@ -150,21 +149,19 @@ def _parse_contributions(stream, build_root, ndk_root, max_bytes):
         fields = line.split(None, 4) if row else []
         has_archive = '.a(' in line
 
-        # LLD output-section headers have four address/size/alignment columns
-        # followed by one section-name token. Treat malformed-looking headers
-        # as errors rather than allowing later inputs to inherit stale context.
+        # LLD emits output-section names without indentation, including ELF
+        # identifiers like `__lcxx_override`; input and symbol rows are indented.
+        # Treat malformed-looking header rows as errors rather than letting later
+        # archive contributions inherit stale section context.
         header_rest = fields[-1].strip() if row and fields else ''
         header_parts = header_rest.split()
+        unindented_tail = row is not None and len(row.group('separator')) == 1
         section_like_header = (
-            not has_archive and header_parts and
-            header_parts[0].startswith('.') and ':(' not in header_rest
+            not has_archive and unindented_tail and header_parts and
+            ':(' not in header_rest and
+            ('=' not in header_rest or header_parts[0].startswith('.'))
         )
-        valid_local_symbol = (
-            len(header_parts) == 1 and
-            _SECTION_NAME.fullmatch(header_parts[0]) is not None and
-            header_parts[0].startswith('.L')
-        )
-        header_candidate = section_like_header and not valid_local_symbol
+        header_candidate = section_like_header
         if header_candidate:
             if not row or len(fields) != 5:
                 raise RuntimeError(f'unrecognized output section header on map line {line_number}')
@@ -228,7 +225,7 @@ def _parse_contributions(stream, build_root, ndk_root, max_bytes):
         if not tail:
             raise RuntimeError(f'missing archive input section on map line {line_number}')
         section_match = _INPUT_SECTION.fullmatch(tail)
-        if section_match is None or not _INPUT_SECTION_NAME.fullmatch(section_match.group(1)):
+        if section_match is None or not _SECTION_NAME.fullmatch(section_match.group(1)):
             detail = _input_section_diagnostic(tail)
             raise RuntimeError(
                 f'malformed archive input section on map line {line_number} ({detail})')

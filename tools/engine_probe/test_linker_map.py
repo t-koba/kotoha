@@ -157,6 +157,41 @@ class LinkerMapTests(unittest.TestCase):
         self.assertEqual(row['input_section'], '__lcxx_override')
         self.assertEqual(row['output_section'], '.text')
 
+    def test_tracks_non_dot_output_section_and_ignores_indented_symbol(self):
+        self.write_map(
+            '  100 100 20 4 .text\n'
+            '  104 104 0 1                 _global_symbol\n'
+            f'  108 108 4 4         {self.build_archive_rel}(text.o):(.text)\n'
+            '  200 200 8 4 __lcxx_override\n'
+            f'  200 200 4 4         {self.build_archive_rel}(override.o):(__lcxx_override)\n'
+        )
+        self.capture()
+
+        contributions = json.loads(
+            (self.output_dir / 'llama-simple.map.contributions.json').read_text())
+        [mapped] = contributions['archives']
+        self.assertEqual(
+            [(row['output_section'], row['input_section'])
+             for row in mapped['contributions']],
+            [('.text', '.text'), ('__lcxx_override', '__lcxx_override')],
+        )
+
+    def test_rejects_contribution_outside_non_dot_output_section_range(self):
+        self.write_map(
+            '  100 100 20 4 .text\n'
+            '  200 200 8 4 __lcxx_override\n'
+            f'  208 208 4 4         {self.build_archive_rel}(override.o):(__lcxx_override)\n'
+        )
+        with self.assertRaisesRegex(
+                RuntimeError, 'outside enclosing output section range') as raised:
+            self.capture()
+
+        message = str(raised.exception)
+        self.assertIn("output='__lcxx_override'[15]", message)
+        self.assertIn('vma=after, lma=after', message)
+        self.assertNotIn(str(self.root), message)
+        self.assertFalse(self.output_dir.exists())
+
     def test_rejects_missing_or_out_of_root_archive_without_publishing(self):
         outside = self.root / 'outside.a'
         outside.write_bytes(b'not in build or NDK')
@@ -239,7 +274,11 @@ class LinkerMapTests(unittest.TestCase):
         self.assertFalse(self.output_dir.exists())
 
     def test_rejects_malformed_header_instead_of_reusing_previous_section(self):
-        for header in ('100 100 20 4 .bad/name', 'nope 100 20 4 .data', '100 100 20 .data'):
+        for header in (
+                '100 100 20 4 .bad/name',
+                '100 100 20 4 __bad/name',
+                'nope 100 20 4 .data',
+                '100 100 20 .data'):
             with self.subTest(header=header):
                 self.write_map(
                     '  100 100 20 4 .text\n'
