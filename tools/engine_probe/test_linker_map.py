@@ -194,7 +194,7 @@ class LinkerMapTests(unittest.TestCase):
 
     def test_ignores_lld_map_column_heading_before_contributions(self):
         self.write_map(
-            'VMA LMA Size Align Out In Symbol\n'
+            'VMA LMA Size Align Out     In      Symbol\n'
             '  100 100 20 4 .text\n'
             f'  104 104 4 4 {self.build_archive_rel}(member.o):(.text)\n'
         )
@@ -205,6 +205,16 @@ class LinkerMapTests(unittest.TestCase):
         [mapped] = contributions['archives']
         [row] = mapped['contributions']
         self.assertEqual(row['output_section'], '.text')
+
+    def test_rejects_malformed_non_dot_header_instead_of_reusing_section(self):
+        self.write_map(
+            '  100 100 20 4 .text\n'
+            '  100 100 20 x __other extra\n'
+            f'  104 104 4 4 {self.build_archive_rel}(member.o):(.text)\n'
+        )
+        with self.assertRaisesRegex(RuntimeError, 'malformed output section header'):
+            self.capture()
+        self.assertFalse(self.output_dir.exists())
 
     def test_rejects_malformed_header_with_crlf(self):
         content = (
