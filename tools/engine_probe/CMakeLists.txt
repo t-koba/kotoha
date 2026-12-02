@@ -58,6 +58,10 @@ FetchContent_Declare(llama_cpp
     URL "${source_url}"
     URL_HASH "SHA256=${source_sha256}"
     DOWNLOAD_EXTRACT_TIMESTAMP FALSE)
+# GGML's own Git lookup walks above its extracted source archive and can
+# overwrite the pin that llama.cpp passes through LLAMA_BUILD_COMMIT.
+# Disable that lookup so generated GGML metadata retains the verified archive pin.
+set(GIT_EXE "")
 FetchContent_MakeAvailable(llama_cpp)
 # Reuse the pinned API consumer; do not enable the other upstream examples.
 add_subdirectory("${llama_cpp_SOURCE_DIR}/examples/simple"
