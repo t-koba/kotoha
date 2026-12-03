@@ -75,7 +75,7 @@ class XCTestCiSummaryTests(unittest.TestCase):
 
     def assert_unavailable(self, result, reason, suite="ios-native"):
         self.assertEqual(result, {
-            "schema_version": 1, "run_id": 123456, "attempt": 2, "sha": "a" * 40,
+            "schema_version": 2, "run_id": 123456, "attempt": 2, "sha": "a" * 40,
             "suite": suite, "availability": "unavailable", "reason": reason, "cases": [],
         })
 
@@ -100,7 +100,7 @@ class XCTestCiSummaryTests(unittest.TestCase):
         proc = self.run_writer("ios-native")
         self.assertEqual((proc.returncode, proc.stdout, proc.stderr), (0, b"", b""))
         self.assertEqual(json.loads(self.output.read_bytes()), {
-            "schema_version": 1, "run_id": 123456, "attempt": 2, "sha": "a" * 40,
+            "schema_version": 2, "run_id": 123456, "attempt": 2, "sha": "a" * 40,
             "suite": "ios-native", "availability": "available", "reason": None,
             "cases": [
                 {"id": "import-invalid-limit", "outcome": "passed"},
@@ -146,9 +146,16 @@ class XCTestCiSummaryTests(unittest.TestCase):
             with self.subTest(fixture=index):
                 self.assert_unavailable(self.from_payload(raw), "unsupported_result")
 
-    def test_incomplete_case_set_is_unavailable(self):
-        result = self.from_payload(json.dumps(tree(case())).encode())
-        self.assert_unavailable(result, "unsupported_result")
+    def test_incomplete_case_set_preserves_observed_failure_and_marks_incomplete(self):
+        result = self.from_payload(
+            json.dumps(tree(case(result="Failed"))).encode(), "macos-keychain",
+        )
+        self.assertEqual(result, {
+            "schema_version": 2, "run_id": 123456, "attempt": 2, "sha": "a" * 40,
+            "suite": "macos-keychain", "availability": "incomplete",
+            "reason": "incomplete_case_set",
+            "cases": [{"id": "keychain-create-only-round-trip", "outcome": "failed"}],
+        })
 
     def test_missing_bundle_or_tool_failure_still_writes_unavailable(self):
         def assert_status(reason):

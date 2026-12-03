@@ -1,4 +1,4 @@
-"""Write fixed per-test outcomes from Apple's structured test-results tree."""
+"""Write fixed per-test outcomes, marking incomplete Apple results explicitly."""
 from __future__ import annotations
 
 import argparse
@@ -99,7 +99,7 @@ def _unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
     return result
 
 
-def _cases(raw: bytearray, allowlist: Mapping[str, str]) -> list[dict[str, str]]:
+def _cases(raw: bytearray, allowlist: Mapping[str, str]) -> tuple[list[dict[str, str]], bool]:
     root = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object, parse_constant=_reject_constant)
     if not isinstance(root, dict):
         raise ValueError
@@ -132,9 +132,10 @@ def _cases(raw: bytearray, allowlist: Mapping[str, str]) -> list[dict[str, str]]
             if slug is None or slug in cases or not result:
                 raise ValueError
             cases[slug] = OUTCOMES[result]
-    if set(cases) != set(allowlist.values()):
+    if not cases:
         raise ValueError
-    return [{"id": slug, "outcome": cases[slug]} for slug in sorted(cases)]
+    complete = set(cases) == set(allowlist.values())
+    return [{"id": slug, "outcome": cases[slug]} for slug in sorted(cases)], complete
 
 
 def build_summary(
@@ -145,6 +146,7 @@ def build_summary(
     if allowlist is None or timeout_seconds <= 0 or max_output_bytes <= 0:
         raise ValueError
     cases = []
+    availability = "unavailable"
     reason = None
     try:
         raw = _read_test_results(bundle, timeout_seconds=timeout_seconds, max_output_bytes=max_output_bytes)
@@ -156,14 +158,17 @@ def build_summary(
         reason = "tool_failure"
     else:
         try:
-            cases = _cases(raw, allowlist)
+            cases, complete = _cases(raw, allowlist)
+            availability = "available" if complete else "incomplete"
+            if not complete:
+                reason = "incomplete_case_set"
         except (ValueError, RecursionError):
             reason = "unsupported_result"
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         **metadata,
         "suite": suite,
-        "availability": "available" if reason is None else "unavailable",
+        "availability": availability,
         "reason": reason,
         "cases": cases,
     }
