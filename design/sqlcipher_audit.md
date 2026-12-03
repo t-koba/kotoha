@@ -502,27 +502,28 @@ backup/restore, and the end-to-end save, edit and reopen path.
 CI runs shared native Keychain XCTest on the iOS simulator and hosted macOS for
 not-found, create/read, duplicate preservation, and fixed-error mapping, using
 synthetic identities and the same Security.framework item store as the plugin.
-The latest exact publication `0d1416b06a8e916a0e1e55129a59cc9899b54b98802b42b69242438f81a22036`
-/ SHA `e2319b25b488c5da7f537a2cab487b0f852dc4a7` (run `47099203322`) reports
-iOS native-test and macOS Keychain-test failures. The schema-v4 iOS and macOS
-summaries (`vcs-read/50f4b7bc89084e11babe5215eddd43db`,
-`vcs-read/b49c7125d1594bb3976caf2a7b9e2239`) show the create-only round-trip
-failed with all eight operation outcomes `unknown`; the unexpected-results case
-passed. The controlled expected-failure marker case is present, but
-`marker_canary` is `unobserved` on both platforms. This establishes only that the
-canary did not yield operation-level attribution in these sanitized summaries;
-it does not establish the cause of the real Keychain failure. The stage summaries
-(`vcs-read/f488a43d5a1e40aa8f921b8a0fef5714`,
-`vcs-read/d2eb85cc9b4148e398ce492d31f54289`) place the failures in iOS native
-tests and the macOS native Keychain test; macOS native export compilation passed
-and its native export UI test was skipped. No raw logs or `.xcresult` bundles
+The latest exact publication is `801c6102e060be480f3e5aac891eb8035497dae00e30b8b1dfce5a9c901c096c`
+/ SHA `edbceefcfa70415a779ffe0c782d329e4924b095`, CI run `47109455884`.
+Schema-v4 iOS and macOS summaries (`vcs-read/fc1aff38d04d49198725cb2c8fbbceb6`,
+`vcs-read/34aea192cc404c7a9240382779619cd1`) report a failed create-only
+round-trip with all eight real operation outcomes `unknown`; each records the
+controlled expected-failure marker case but `marker_canary=unobserved`. This
+still provides no safe operation-level attribution and does not establish the
+cause of the real Keychain failure. Stage summaries (`vcs-read/308265abe3904c8c82aa268702e2defd`,
+`vcs-read/592fe532b937473dbb4aae102593539e`) locate the failures in iOS native
+tests and the macOS native Keychain test; iOS debug build succeeded, macOS native
+export compilation succeeded, and its native export UI test was skipped. The
+iOS language-field XCUI stage and both macOS permissions stages succeeded
+(`vcs-read/1842d32e48174bf899ff344b882b7fbc`,
+`vcs-read/7ea87009005a4ab99a5926e17cc14c25`,
+`vcs-read/16fb26ecda104694b1084ed919ed3d2e`). No raw logs or `.xcresult` bundles
 were inspected, and physical-device behavior is not established.
 
-On the same publication, the Android stage summary
-(`vcs-read/19e5e0807a004455a1b6bc8efa48809f`) reports successful setup and
-dependency/cache restoration, APK build failure, and skipped emulator and
-protected-key instrumentation; its bounded diagnostic
-(`vcs-read/a7b100a43db94fc698eecfcc54b55b79`) classifies the failure as unknown.
-This identifies stage location only, not cause or provider behavior. The Android
-provider still needs native build and runtime evidence, per-target review, and
-integration validation. No production draft writes are enabled on any target.
+On the same publication, Android stage summary `vcs-read/8fc73437dd0f4487a43f8b6c7fe1de75`
+records APK build failure after successful setup, dependencies and cache restore;
+emulator and protected-key instrumentation were skipped. Its bounded diagnostic
+`vcs-read/86c9ba8a3988415b802a403a518ad4a2` is available and reports a 4 MiB
+input limit, unclassified basis, `failure_class=unknown`, and retry disabled.
+This identifies no build cause or provider behavior. Android protected-key
+integration still needs native build and runtime evidence and per-target review.
+No production draft writes are enabled on any target.
