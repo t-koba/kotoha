@@ -502,38 +502,45 @@ backup/restore, and the end-to-end save, edit and reopen path.
 CI runs shared native Keychain XCTest on the iOS simulator and hosted macOS
 for not-found, create/read, duplicate preservation, and fixed-error mapping,
 using synthetic identities and the same Security.framework item store as the
-plugin. The latest exact evidence is publication
-`b6e9b5626103b5d65f9ec1ec4780e07e53507e26c4fe946ce4c82d3f836958a7` / SHA
-`f02b76a794ec8455c03980a3e2b2fe0588021b33`, CI run `47155857690`.
-Receipt-bound status (`vcs-read/bb631a57982749ac947b34486f716534.json`) records
+plugin. The latest exact evidence is CI run `47172759856`, publication
+`71344ae3033a2018fcc4ab2ed3a758bdb83e38f7862d8eb07f1211e5a6a8555c`, published
+SHA `61c46f4c689da5cbc8421df9f301dc44e7f1a956`, source commit
+`fabf2b4d50a68d659624e83a5174af540015d471`, code digest
+`3cc4c3fdbfb18e4bf44c5e86df777e6e6353748e7b45ef710110d7716f911502`.
+Receipt-bound status (`vcs-read/766aa2bed4e84ccda504c7687abb9e53.json`) records
 successful Windows debug, iOS language-field XCUI and both macOS export
-permissions checks, but failed iOS debug, macOS debug and Android debug jobs.
-The complete inventory (`vcs-read/ae232333469442cbaa67bc207d9c6250.json`)
-lists only the unsigned Windows package; see the
-[distribution evidence gates](distribution_evidence.md) for its limits.
-The Windows stage summary (`vcs-read/b605ec16f1a64dc8bf25cd895b3c030c.json`)
-records success for the job and all captured stages, including the DPAPI,
-draft AEAD, key initializer and draft file backend tests. These bounded tests
-are not an integrated save/reopen result or runtime closure.
+permissions checks, but failed iOS debug/native tests, macOS debug/Keychain,
+and Android debug. The complete inventory
+(`vcs-read/aac8fbf8f13a468ba989fc033ae1da3c.json`) lists one unsigned Windows
+CI evidence ZIP and no Android, iOS or macOS packages. See the
+[distribution evidence gates](distribution_evidence.md) for package limits.
 
-The schema-v4 iOS and macOS XCTest summaries
-(`vcs-read/b9730d06aff14a57a24b5edd84f982c8.json`,
-`vcs-read/e2ac9c27b90b484da2ac1ee4117dc58e.json`) each record a failed
+The Windows stage summary (`vcs-read/9e34977818bb40af9415378760e6a7ac.json`)
+records successful release build, runtime-provider capture and upload, and
+passing DPAPI, draft AEAD, key initializer and draft file backend tests. These
+bounded tests are not an integrated save/reopen result, runtime closure, or
+legal clearance.
+
+The iOS stage summary (`vcs-read/e168e0cb146d4de48a75f2c92479077c.json`)
+records failed native tests after dependencies and the debug build succeeded.
+The macOS stage summary (`vcs-read/870a7dbcc2704f70aa7eecc8807b9712.json`)
+records a failed Keychain test and skipped native export UI test; native
+export compilation and the VoiceOver probe passed. The schema-v4 iOS and
+macOS XCTest summaries (`vcs-read/35560df289fc41369667c9dc2748bfbd.json`,
+`vcs-read/3591600df85e4939a5a2a73e3dccf548.json`) each record a failed
 Keychain create-only round-trip, all eight operation outcomes `unknown`, and
-an expected-failure canary with `marker_canary=unobserved`. Neither the failing
-operation nor the cause is established. The iOS stage summary
-(`vcs-read/24ca496bc18e413699dec01f8d82eed1.json`) records failed native tests
-after dependencies and the debug build succeeded. The macOS stage summary
-(`vcs-read/787f3550a1b8450d8ec90ed96960eb69.json`) records a failed Keychain
-test and skipped native export UI test; native export compilation and the
-VoiceOver probe passed. These checks do not verify physical-device Keychain behavior. No raw logs or `.xcresult` bundles were inspected.
+a canary outcome of `expected_failure` with `marker_canary=unobserved`.
+Neither the failing operation nor the cause is established. These checks do
+not verify physical-device Keychain behavior. The Apple matcher/parser
+corrections `7b9bdad` and `9d0a0f5` are not in this run and remain unvalidated
+on exact hosted CI.
 
-The Android stage summary (`vcs-read/3ccee56bf859462c8f440c4cf6396072.json`)
+The Android stage summary (`vcs-read/eea4e3c3e0ab47bebb3c3999cf0c5cf0.json`)
 records an APK build failure after setup, dependencies and cache restore
 succeeded. Emulator boot and both instrumentation steps were skipped. The
-build diagnostic (`vcs-read/c45c38e7e35c43d7aa0e206877a1d953.json`) records
-`failure_class=unknown`, `classification_basis=failed_task_marker_mismatch`,
-a 4 MiB input bound and no retry. The sidecar predates the newer parser commits
-and does not identify the hosted build failure's cause. Native Android provider
-behavior remains unverified. Production draft writes remain disabled on every
-target.
+build diagnostic (`vcs-read/99de0884f05d4d41872125b05450ec0b.json`) records
+`failure_class=unknown`, `classification_basis=task_summary_malformed`, a 4 MiB
+input bound and `retryable_http_429=false`. Neither the diagnostic nor the
+skipped stages explains the build failure or verifies native Keystore
+behavior. No raw logs or `.xcresult` bundles were inspected. Production draft
+writes remain disabled on every target.
