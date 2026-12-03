@@ -1,12 +1,22 @@
-"""Classify the one safe Gradle retry: dependency resolution failed only on HTTP 429."""
+"""Classify bounded Gradle failures and retry only a pure dependency HTTP 429."""
 
 from __future__ import annotations
 
+import argparse
+import json
+import os
 import re
 import sys
 from pathlib import Path
+from typing import Mapping
+
+try:
+    from tools.ci_summary import run_metadata
+except ImportError:
+    from ci_summary import run_metadata
 
 
+_MAX_LOG_BYTES = 4 * 1024 * 1024
 _ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 _TIMESTAMP = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z\s*")
 _HTTP_STATUS = re.compile(r"Received status code (\d{3}) from server:")
@@ -34,6 +44,29 @@ _ALLOWED_FAILURE_CAUSES = (
     re.compile(r"^> Could not get resource '.+'\.$"),
     _RATE_LIMIT_CAUSE,
     re.compile(r"^> There are \d+ more failures with identical causes\.$"),
+)
+_UNAVAILABLE_REASONS = frozenset({
+    "invalid_encoding", "invalid_limit", "log_read_failure", "log_too_large",
+})
+_DEPENDENCY_CAUSES = (
+    "> Could not resolve all files for configuration ",
+    "> Could not resolve ",
+    "> Could not get resource ",
+)
+_TASK_FAMILIES = (
+    (
+        re.compile(r"^:app:compile(?:Debug|Profile|Release)(?:Kotlin|JavaWithJavac)$"),
+        "compile_task",
+    ),
+    (re.compile(r"^:app:compileFlutterBuild(?:Debug|Profile|Release)$"), "compile_task"),
+    (
+        re.compile(r"^:app:(?:process|merge|compile)(?:Debug|Profile|Release)(?:Library)?Resources$"),
+        "resource_task",
+    ),
+    (
+        re.compile(r"^:app:(?:package|assemble|dexBuilder|mergeExtDex|mergeProjectDex|mergeLibDex)(?:Debug|Profile|Release)$"),
+        "packaging_task",
+    ),
 )
 
 
@@ -130,21 +163,162 @@ def classify_dependency_resolution_429(log: str) -> tuple[bool, str]:
     return True, "dependency_resolution_http_429"
 
 
+def _failure_summary(log: str) -> tuple[str, list[str]] | None:
+    """Return only the failed task and its bounded Gradle failure section."""
+    lines = [_TIMESTAMP.sub("", line).strip() for line in _ANSI.sub("", log).splitlines()]
+    sections = [index for index, line in enumerate(lines) if line == "* What went wrong:"]
+    build_failures = [index for index, line in enumerate(lines) if _BUILD_FAILURE.fullmatch(line)]
+    if len(sections) != 1 or len(build_failures) != 1:
+        return None
+    start, end = sections[0] + 1, build_failures[0]
+    if end <= start:
+        return None
+    try_headers = [index for index in range(start, end) if lines[index] == "* Try:"]
+    if len(try_headers) > 1:
+        return None
+    if try_headers:
+        end = try_headers[0]
+    failure = [line for line in lines[start:end] if line]
+    if not failure or _EXECUTION_FAILURE.fullmatch(failure[0]) is None:
+        return None
+    if sum(_EXECUTION_FAILURE.fullmatch(line) is not None for line in failure) != 1:
+        return None
+    task = _EXECUTION_FAILURE.fullmatch(failure[0]).group(1)
+    failed_tasks = [
+        match.group(1)
+        for line in lines
+        if (match := _TASK_FAILURE.fullmatch(line)) is not None
+    ]
+    if failed_tasks != [task]:
+        return None
+    return task, failure
+
+
+def classify_build_failure(log: str) -> tuple[str, str]:
+    """Report a bounded failed-task family, not an underlying root cause."""
+    summary = _failure_summary(log)
+    if summary is None:
+        return "unknown", "unclassified"
+    task, failure = summary
+    if len(failure) > 1 and failure[1].startswith(_DEPENDENCY_CAUSES):
+        return "dependency_resolution", "dependency_error_tree"
+    for pattern, failure_class in _TASK_FAMILIES:
+        if pattern.fullmatch(task):
+            return failure_class, "failed_task_family"
+    return "unknown", "unclassified"
+
+
+def _read_bounded_log(path: Path, *, max_bytes: int = _MAX_LOG_BYTES) -> tuple[str | None, str | None]:
+    """Read at most one byte beyond the configured cap; never return the path or content on error."""
+    if max_bytes <= 0:
+        return None, "invalid_limit"
+    try:
+        with path.open("rb") as stream:
+            data = stream.read(max_bytes + 1)
+    except OSError:
+        return None, "log_read_failure"
+    if len(data) > max_bytes:
+        return None, "log_too_large"
+    try:
+        return data.decode("utf-8"), None
+    except UnicodeDecodeError:
+        return None, "invalid_encoding"
+
+
+def build_diagnostic_summary(
+    env: Mapping[str, str], *, log: str | None, build_attempt: int, max_log_bytes: int = _MAX_LOG_BYTES,
+    unavailable_reason: str | None = None,
+) -> dict[str, object]:
+    """Build a fixed-schema summary; never return task names or log text."""
+    if (not isinstance(build_attempt, int) or build_attempt < 1
+            or not isinstance(max_log_bytes, int) or max_log_bytes < 1):
+        raise ValueError
+    if unavailable_reason is not None and unavailable_reason not in _UNAVAILABLE_REASONS:
+        raise ValueError
+    metadata = run_metadata(env)
+    if unavailable_reason is not None:
+        return {
+            "schema_version": 1,
+            **metadata,
+            "build_attempt": build_attempt,
+            "input_limit_bytes": max_log_bytes,
+            "availability": "unavailable",
+            "reason": unavailable_reason,
+            "failure_class": "unknown",
+            "classification_basis": "unavailable",
+            "retryable_http_429": False,
+        }
+    if not isinstance(log, str):
+        raise ValueError
+    retryable, _ = classify_dependency_resolution_429(log)
+    failure_class, basis = classify_build_failure(log)
+    return {
+        "schema_version": 1,
+        **metadata,
+        "build_attempt": build_attempt,
+        "input_limit_bytes": max_log_bytes,
+        "availability": "available",
+        "reason": None if failure_class != "unknown" else "unclassified_failure",
+        "failure_class": failure_class,
+        "classification_basis": basis,
+        "retryable_http_429": retryable,
+    }
+
+
 def is_dependency_resolution_429(log: str) -> bool:
     """Return true only for a single, fully classified Gradle HTTP-429 failure."""
     return classify_dependency_resolution_429(log)[0]
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) != 2:
-        print(f"usage: {Path(argv[0]).name} GRADLE_LOG", file=sys.stderr)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("log", type=Path)
+    parser.add_argument("--summary-output", type=Path)
+    parser.add_argument("--build-attempt", type=int)
+    parser.add_argument(
+        "--max-log-bytes", type=int, default=_MAX_LOG_BYTES,
+        help=f"Maximum UTF-8 bytes to inspect (default: {_MAX_LOG_BYTES})",
+    )
+    args = parser.parse_args(argv[1:])
+    if (args.summary_output is None) != (args.build_attempt is None):
+        parser.error("--summary-output and --build-attempt must be supplied together")
+    if args.build_attempt is not None and args.build_attempt < 1:
+        parser.error("--build-attempt must be positive")
+    if args.max_log_bytes < 1:
+        parser.error("--max-log-bytes must be positive")
+
+    log, unavailable_reason = _read_bounded_log(args.log, max_bytes=args.max_log_bytes)
+    if unavailable_reason is not None:
+        retryable, reason = False, unavailable_reason
+    else:
+        retryable, reason = classify_dependency_resolution_429(log)
+
+    if args.summary_output is not None:
+        temporary = args.summary_output.with_name(args.summary_output.name + ".tmp")
+        try:
+            summary = build_diagnostic_summary(
+                os.environ,
+                log=log,
+                build_attempt=args.build_attempt,
+                max_log_bytes=args.max_log_bytes,
+                unavailable_reason=unavailable_reason,
+            )
+            encoded = json.dumps(summary, sort_keys=True, separators=(",", ":")) + "\n"
+            args.summary_output.unlink(missing_ok=True)
+            temporary.write_bytes(encoded.encode("utf-8"))
+            temporary.replace(args.summary_output)
+        except (OSError, ValueError):
+            for path in (args.summary_output, temporary):
+                try:
+                    path.unlink(missing_ok=True)
+                except OSError:
+                    pass
+            print("android_gradle_429: summary_write_failure", file=sys.stderr)
+            return 2
+
+    if unavailable_reason is not None:
+        print(f"android_gradle_429: {reason}", file=sys.stderr)
         return 2
-    try:
-        log = Path(argv[1]).read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        print("android_gradle_429: log_read_failure", file=sys.stderr)
-        return 2
-    retryable, reason = classify_dependency_resolution_429(log)
     print(f"android_gradle_429: {reason}")
     return 0 if retryable else 1
 

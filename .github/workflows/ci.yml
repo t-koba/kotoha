@@ -188,32 +188,56 @@ jobs:
         run: flutter pub get --enforce-lockfile
       - name: Build Android debug APK
         id: android-build
+        env:
+          KOTOHA_GITHUB_RUN_ID: ${{ github.run_id }}
+          KOTOHA_GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
+          KOTOHA_GITHUB_SHA: ${{ github.sha }}
+          # Fixed CI capture budget; the summary fails closed when exceeded.
+          KOTOHA_ANDROID_BUILD_LOG_MAX_BYTES: '4194304'
         run: |
           set +e
           status=1
+          diagnostic="$RUNNER_TEMP/android-build-diagnostic.json"
           for attempt in 1 2 3; do
             log="$RUNNER_TEMP/android-build-attempt-$attempt.log"
+            rm -f -- "$diagnostic"
             flutter build apk --debug --no-pub 2>&1 | tee "$log"
             pipeline_status=("${PIPESTATUS[@]}")
             status=${pipeline_status[0]}
             capture_status=${pipeline_status[1]}
             if [ "$status" -eq 0 ]; then
+              rm -f -- "$log"
               exit 0
             fi
             if [ "$capture_status" -ne 0 ]; then
+              rm -f -- "$log"
               echo "Android Gradle log capture failed; not retrying" >&2
               exit "$status"
             fi
-            if ! python3 tools/android_gradle_429.py "$log"; then
+            if ! python3 tools/android_gradle_429.py "$log" \
+                --summary-output "$diagnostic" \
+                --build-attempt "$attempt" \
+                --max-log-bytes "$KOTOHA_ANDROID_BUILD_LOG_MAX_BYTES"; then
+              rm -f -- "$log"
               echo "Android Gradle failure is not dependency-resolution-only HTTP 429; not retrying" >&2
               exit "$status"
             fi
+            rm -f -- "$log"
             if [ "$attempt" -lt 3 ]; then
               echo "Pure dependency-resolution HTTP 429; retrying after backoff"
               sleep $((attempt * 30))
             fi
           done
           exit "$status"
+      - name: Retain sanitized Android build failure classification
+        if: ${{ always() && steps.android-build.outcome == 'failure' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: android-build-failure-summary-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/android-build-diagnostic.json
+          if-no-files-found: error
+          retention-days: 7
       - name: Save Gradle dependency cache
         id: save-gradle-deps-cache
         if: success() && steps.gradle-deps-cache.outputs.cache-matched-key != steps.gradle-deps-cache.outputs.cache-primary-key

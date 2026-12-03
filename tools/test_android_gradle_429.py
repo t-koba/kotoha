@@ -1,14 +1,21 @@
+import json
+import os
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from tools.android_gradle_429 import (
+    _read_bounded_log,
+    build_diagnostic_summary,
+    classify_build_failure,
     classify_dependency_resolution_429,
     is_dependency_resolution_429,
     main,
 )
+from tools.test_ci_summary import VALID_ENV
 
 
 PURE_429 = """> Task :app:connectedDebugAndroidTest FAILED
@@ -219,6 +226,123 @@ BUILD FAILED in 1s
             f"2026-12-01T05:19:15.7566758Z {line}" for line in PURE_429.splitlines()
         )
         self.assertTrue(is_dependency_resolution_429(timestamped))
+
+
+    def test_build_failure_classes_are_fixed_and_fail_closed(self):
+        def failure(task, detail):
+            return (
+                f"> Task {task} FAILED\n"
+                "FAILURE: Build failed with an exception.\n\n"
+                "* What went wrong:\n"
+                f"Execution failed for task '{task}'.\n"
+                f"> {detail}\n"
+                "BUILD FAILED in 5s\n"
+            )
+
+        cases = (
+            (failure(":app:compileDebugKotlin", "Compilation failed."), ("compile_task", "failed_task_family")),
+            (failure(":app:processDebugResources", "Resource processing failed."), ("resource_task", "failed_task_family")),
+            (failure(":app:packageDebug", "Packaging failed."), ("packaging_task", "failed_task_family")),
+            (PURE_429, ("dependency_resolution", "dependency_error_tree")),
+            (failure(":app:unknownTask", "Unrecognized private detail."), ("unknown", "unclassified")),
+            (failure(":app:compileDebugKotlin", "Compilation failed.")
+             + "> Task :app:packageDebug FAILED\n", ("unknown", "unclassified")),
+            ("SYNTHETIC_PRIVATE_PATH: build output unavailable", ("unknown", "unclassified")),
+        )
+        for log, expected in cases:
+            with self.subTest(expected=expected):
+                self.assertEqual(classify_build_failure(log), expected)
+
+    def test_diagnostic_summary_exposes_no_task_path_or_failure_text(self):
+        private_detail = "SYNTHETIC_PRIVATE_PATH/SECRET_SENTINEL"
+        log = (
+            "> Task :app:compileDebugKotlin FAILED\n"
+            "FAILURE: Build failed with an exception.\n* What went wrong:\n"
+            "Execution failed for task ':app:compileDebugKotlin'.\n"
+            f"> e: {private_detail}\nBUILD FAILED in 5s\n"
+        )
+        summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=2)
+        encoded = json.dumps(summary, sort_keys=True)
+        self.assertEqual(summary["schema_version"], 1)
+        self.assertEqual(summary["availability"], "available")
+        self.assertEqual(summary["failure_class"], "compile_task")
+        self.assertEqual(summary["classification_basis"], "failed_task_family")
+        self.assertEqual(summary["build_attempt"], 2)
+        self.assertEqual(summary["input_limit_bytes"], 4 * 1024 * 1024)
+        for value in (private_detail, "compileDebugKotlin", "Execution failed", "SECRET_SENTINEL"):
+            self.assertNotIn(value, encoded)
+
+    def test_bounded_reader_returns_only_fixed_unavailable_reasons(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "synthetic.log"
+            path.write_bytes(b"x" * 16)
+            self.assertEqual(_read_bounded_log(path, max_bytes=16), ("x" * 16, None))
+            path.write_bytes(b"x" * 17)
+            self.assertEqual(_read_bounded_log(path, max_bytes=16), (None, "log_too_large"))
+            path.write_bytes(b"\xff")
+            self.assertEqual(_read_bounded_log(path, max_bytes=16), (None, "invalid_encoding"))
+            self.assertEqual(_read_bounded_log(path.with_name("missing.log"), max_bytes=16),
+                             (None, "log_read_failure"))
+
+    def test_cli_writes_bounded_summary_and_preserves_build_failure(self):
+        private_detail = "SYNTHETIC_PRIVATE_PATH/SECRET_SENTINEL"
+        log = (
+            "> Task :app:compileDebugKotlin FAILED\n"
+            "FAILURE: Build failed with an exception.\n* What went wrong:\n"
+            "Execution failed for task ':app:compileDebugKotlin'.\n"
+            f"> e: {private_detail}\nBUILD FAILED in 5s\n"
+        )
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            input_path = root / "synthetic.log"
+            output_path = root / "diagnostic.json"
+            input_path.write_text(log, encoding="utf-8")
+            stdout = StringIO()
+            with patch.dict(os.environ, VALID_ENV, clear=True), redirect_stdout(stdout):
+                result = main([
+                    "android_gradle_429.py", str(input_path), "--summary-output", str(output_path),
+                    "--build-attempt", "1",
+                ])
+            self.assertEqual(result, 1)
+            self.assertTrue(stdout.getvalue().startswith("android_gradle_429: "))
+            encoded = output_path.read_text(encoding="utf-8")
+            report = json.loads(encoded)
+            self.assertEqual(report["failure_class"], "compile_task")
+            self.assertEqual(report["build_attempt"], 1)
+            self.assertNotIn(private_detail, encoded)
+            self.assertNotIn(str(input_path), encoded)
+
+    def test_dependency_summary_is_retryable_but_exposes_no_coordinates_or_url(self):
+        summary = build_diagnostic_summary(VALID_ENV, log=PURE_429, build_attempt=1)
+        encoded = json.dumps(summary, sort_keys=True)
+        self.assertEqual(summary["failure_class"], "dependency_resolution")
+        self.assertEqual(summary["classification_basis"], "dependency_error_tree")
+        self.assertTrue(summary["retryable_http_429"])
+        for value in ("protobuf-java", "repo.maven.apache.org", "https://", "4.28.3"):
+            self.assertNotIn(value, encoded)
+
+    def test_oversized_cli_input_writes_unavailable_summary_without_leakage(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            input_path = root / "synthetic.log"
+            output_path = root / "diagnostic.json"
+            input_path.write_bytes(b"x" * 17)
+            stdout, stderr = StringIO(), StringIO()
+            with patch.dict(os.environ, VALID_ENV, clear=True), redirect_stdout(stdout), redirect_stderr(stderr):
+                result = main([
+                    "android_gradle_429.py", str(input_path), "--summary-output", str(output_path),
+                    "--build-attempt", "1", "--max-log-bytes", "16",
+                ])
+            self.assertEqual(result, 2)
+            self.assertEqual(stdout.getvalue(), "")
+            self.assertEqual(stderr.getvalue(), "android_gradle_429: log_too_large\n")
+            encoded = output_path.read_text(encoding="utf-8")
+            report = json.loads(encoded)
+            self.assertEqual(report["availability"], "unavailable")
+            self.assertEqual(report["failure_class"], "unknown")
+            self.assertEqual(report["reason"], "log_too_large")
+            self.assertEqual(report["input_limit_bytes"], 16)
+            self.assertNotIn(str(input_path), encoded)
 
 
 if __name__ == "__main__":
