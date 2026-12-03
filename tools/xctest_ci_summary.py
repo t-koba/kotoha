@@ -1,4 +1,4 @@
-"""Write fixed per-test outcomes, marking incomplete Apple results explicitly."""
+"""Write fixed Apple test and Keychain operation outcomes."""
 from __future__ import annotations
 
 import argparse
@@ -14,10 +14,21 @@ from pathlib import Path
 
 from tools.ci_summary import run_metadata
 
+_KEYCHAIN_ROUND_TRIP = "keychain-create-only-round-trip"
 _KEYCHAIN_CASES = {
-    "DraftKeychainTests/testCreateOnlyItemRoundTrip()": "keychain-create-only-round-trip",
+    "DraftKeychainTests/testCreateOnlyItemRoundTrip()": _KEYCHAIN_ROUND_TRIP,
     "DraftKeychainTests/testUnexpectedKeychainResultsUseFixedErrors()": "keychain-unexpected-results",
 }
+# Keep in sync with RoundTripOperation in apple/DraftKeychainTests.swift.
+_KEYCHAIN_MARKER_PREFIX = "[kotoha-keychain-op:"
+_KEYCHAIN_MARKERS = {f"{_KEYCHAIN_MARKER_PREFIX}{operation}]": operation for operation in (
+    "create-item", "delete-test-item", "read-after-duplicate-create", "read-after-invalid-configuration",
+    "read-created-item", "read-initial-absence", "reject-duplicate-create", "reject-invalid-configuration",
+)}
+_CASE_RUN_NODES = frozenset({"Device", "Test Plan Configuration", "Repetition", "Test Case Run"})
+_ASSERTION_FAILURES = frozenset({
+    "failed", "XCTFail failed", "XCTAssertEqual failed", "XCTAssertNil failed", "XCTAssertTrue failed",
+})
 SUITES = {
     "ios-native": {
         "RunnerTests/testPrivacyCoverIsIdempotentAndLeavesContentAttached()": "privacy-cover",
@@ -37,9 +48,9 @@ OUTCOMES = {
     "Skipped": "skipped",
     "Expected Failure": "expected_failure",
 }
-NODE_TYPES = frozenset({
+NODE_TYPES = _CASE_RUN_NODES | frozenset({
     "Test Plan", "Unit test bundle", "UI test bundle", "Test Suite", "Test Case",
-    "Device", "Test Plan Configuration", "Arguments", "Repetition", "Test Case Run",
+    "Arguments",
     "Failure Message", "Source Code Reference", "Attachment", "Expression", "Test Value",
     "Runtime Warning",  # Added in Xcode 26.
 })
@@ -99,7 +110,18 @@ def _unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
     return result
 
 
-def _cases(raw: bytearray, allowlist: Mapping[str, str]) -> tuple[list[dict[str, str]], bool]:
+def _keychain_failure(name: str) -> str | None:
+    # XCTest may wrap the custom message in an assertion failure description.
+    if name.startswith(_KEYCHAIN_MARKER_PREFIX):
+        return _KEYCHAIN_MARKERS.get(name)
+    assertion, separator, message = name.partition(" - ")
+    if (separator and assertion.partition(": ")[0] in _ASSERTION_FAILURES
+            and _KEYCHAIN_MARKER_PREFIX not in assertion):
+        return _KEYCHAIN_MARKERS.get(message)
+    return None
+
+
+def _cases(raw: bytearray, allowlist: Mapping[str, str]) -> tuple[list[dict[str, object]], bool]:
     root = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object, parse_constant=_reject_constant)
     if not isinstance(root, dict):
         raise ValueError
@@ -110,10 +132,11 @@ def _cases(raw: bytearray, allowlist: Mapping[str, str]) -> tuple[list[dict[str,
     if len(root["testPlanConfigurations"]) != 1 or len(root["devices"]) != 1:
         raise ValueError
 
-    pending = list(root["testNodes"])
-    cases = {}
+    pending = [(node, False) for node in root["testNodes"]]
+    cases: dict[str, dict[str, object]] = {}
+    failed_operations: set[str] = set()
     while pending:
-        node = pending.pop()
+        node, in_failed_round_trip = pending.pop()
         if not isinstance(node, dict):
             raise ValueError
         kind, name = node.get("nodeType"), node.get("name")
@@ -125,17 +148,30 @@ def _cases(raw: bytearray, allowlist: Mapping[str, str]) -> tuple[list[dict[str,
         if (not isinstance(identifier, str) or not isinstance(children, list)
                 or ("result" in node and (not isinstance(result, str) or result not in OUTCOMES))):
             raise ValueError
-        pending.extend(children)
         if kind == "Test Case":
             slug = allowlist.get(identifier)
             # The output has one row per test, not per configuration or repetition.
             if slug is None or slug in cases or not result:
                 raise ValueError
-            cases[slug] = OUTCOMES[result]
+            cases[slug] = {"id": slug, "outcome": OUTCOMES[result]}
+            in_failed_round_trip = slug == _KEYCHAIN_ROUND_TRIP and result == "Failed"
+        elif kind not in _CASE_RUN_NODES:
+            if in_failed_round_trip and kind == "Failure Message":
+                if (operation := _keychain_failure(name)) is not None:
+                    failed_operations.add(operation)
+            in_failed_round_trip = False
+        pending.extend((child, in_failed_round_trip) for child in children)
     if not cases:
         raise ValueError
+    if (round_trip := cases.get(_KEYCHAIN_ROUND_TRIP)) is not None:
+        outcome = round_trip["outcome"]
+        default = outcome if outcome in ("passed", "skipped") else "unknown"
+        round_trip["operations"] = [
+            {"id": operation, "outcome": "failed" if operation in failed_operations else default}
+            for operation in sorted(_KEYCHAIN_MARKERS.values())
+        ]
     complete = set(cases) == set(allowlist.values())
-    return [{"id": slug, "outcome": cases[slug]} for slug in sorted(cases)], complete
+    return [cases[slug] for slug in sorted(cases)], complete
 
 
 def build_summary(
@@ -165,7 +201,7 @@ def build_summary(
         except (ValueError, RecursionError):
             reason = "unsupported_result"
     return {
-        "schema_version": 2,
+        "schema_version": 3,
         **metadata,
         "suite": suite,
         "availability": availability,

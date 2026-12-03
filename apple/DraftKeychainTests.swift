@@ -10,6 +10,20 @@ import Security
 import XCTest
 
 final class DraftKeychainTests: XCTestCase {
+  // Fixed assertion messages understood by tools/xctest_ci_summary.py.
+  private enum RoundTripOperation: String {
+    case readInitialAbsence = "read-initial-absence"
+    case rejectInvalidConfiguration = "reject-invalid-configuration"
+    case readAfterInvalidConfiguration = "read-after-invalid-configuration"
+    case createItem = "create-item"
+    case readCreatedItem = "read-created-item"
+    case rejectDuplicateCreate = "reject-duplicate-create"
+    case readAfterDuplicateCreate = "read-after-duplicate-create"
+    case deleteTestItem = "delete-test-item"
+
+    var marker: String { "[kotoha-keychain-op:\(rawValue)]" }
+  }
+
   func testCreateOnlyItemRoundTrip() {
     let service = "org.kotoha.tests.keychain.\(UUID().uuidString)"
     let account = UUID().uuidString
@@ -28,22 +42,28 @@ final class DraftKeychainTests: XCTestCase {
       let status = SecItemDelete(query as CFDictionary)
       XCTAssertTrue(
         status == errSecSuccess || status == errSecItemNotFound,
-        "Delete the synthetic item: \(status)"
+        RoundTripOperation.deleteTestItem.marker
       )
     }
     let original = Data([0x00, 0x11, 0xFF])
     let accessibility = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
 
-    XCTAssertNil(store.read(), "A new synthetic identity must be absent")
+    XCTAssertNil(store.read(), RoundTripOperation.readInitialAbsence.marker)
     assertError(store.create(original, accessibility: nil),
-                code: "configuration_failed", message: "Could not store the key.")
-    XCTAssertNil(store.read(), "Invalid configuration must not create an item")
-    XCTAssertNil(store.create(original, accessibility: accessibility))
-    XCTAssertEqual((store.read() as? FlutterStandardTypedData)?.data, original)
-    assertError(store.create(Data([0x22]), accessibility: accessibility),
-                code: "already_exists", message: "A key is already stored.")
+                code: "configuration_failed", message: "Could not store the key.",
+                operation: .rejectInvalidConfiguration)
+    XCTAssertNil(store.read(), RoundTripOperation.readAfterInvalidConfiguration.marker)
+    XCTAssertNil(
+      store.create(original, accessibility: accessibility),
+      RoundTripOperation.createItem.marker
+    )
     XCTAssertEqual((store.read() as? FlutterStandardTypedData)?.data, original,
-                   "Duplicate create must preserve the original bytes")
+                   RoundTripOperation.readCreatedItem.marker)
+    assertError(store.create(Data([0x22]), accessibility: accessibility),
+                code: "already_exists", message: "A key is already stored.",
+                operation: .rejectDuplicateCreate)
+    XCTAssertEqual((store.read() as? FlutterStandardTypedData)?.data, original,
+                   RoundTripOperation.readAfterDuplicateCreate.marker)
   }
 
   func testUnexpectedKeychainResultsUseFixedErrors() {
@@ -59,13 +79,21 @@ final class DraftKeychainTests: XCTestCase {
   }
 
   private func assertError(
-    _ result: Any?, code: String, message: String, file: StaticString = #filePath, line: UInt = #line
+    _ result: Any?, code: String, message: String, operation: RoundTripOperation? = nil,
+    file: StaticString = #filePath, line: UInt = #line
   ) {
+    let marker = operation?.marker
     guard let error = result as? FlutterError else {
-      return XCTFail("Expected FlutterError with code \(code)", file: file, line: line)
+      return XCTFail(marker ?? "Expected FlutterError with code \(code)", file: file, line: line)
     }
-    XCTAssertEqual(error.code, code, file: file, line: line)
-    XCTAssertEqual(error.message, message, file: file, line: line)
-    XCTAssertNil(error.details, file: file, line: line)
+    if let marker = operation?.marker {
+      XCTAssertEqual(error.code, code, marker, file: file, line: line)
+      XCTAssertEqual(error.message, message, marker, file: file, line: line)
+      XCTAssertNil(error.details, marker, file: file, line: line)
+    } else {
+      XCTAssertEqual(error.code, code, file: file, line: line)
+      XCTAssertEqual(error.message, message, file: file, line: line)
+      XCTAssertNil(error.details, file: file, line: line)
+    }
   }
 }
