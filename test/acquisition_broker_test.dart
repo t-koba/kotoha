@@ -313,7 +313,7 @@ void main() {
     );
   });
 
-  test('no receipt, wrong purpose and wrong capability have no consent', () {
+  test('no receipt or consent for another purpose is refused', () {
     expectRefusal(
       AcquisitionFailure.noActiveConsent,
       request: _request(),
@@ -328,11 +328,28 @@ void main() {
       consents: _consented(),
       now: _now,
     );
+  });
+
+  test('undeclared capability is refused despite an exact active receipt', () {
+    final request = _request(capabilityId: 'ocr.text');
+    final consents = ConsentStore()
+      ..grant(_receipt(capabilityIds: <String>{'ocr.text'}));
+
+    expect(
+      consents.activeFor(
+        request.manifestDigest,
+        request.termsDigest,
+        request.purpose,
+        request.capabilityId,
+        _modelId,
+      ),
+      isNotNull,
+    );
     expectRefusal(
-      AcquisitionFailure.noActiveConsent,
-      request: _request(capabilityId: 'ocr.text'),
+      AcquisitionFailure.undeclaredCapability,
+      request: request,
       authorization: _reviewed,
-      consents: _consented(),
+      consents: consents,
       now: _now,
     );
   });

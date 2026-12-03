@@ -9,6 +9,7 @@
 library;
 
 import 'package:kotoha/consent_store.dart';
+import 'package:kotoha/model_capabilities.dart';
 import 'package:kotoha/model_terms_import.dart';
 
 final RegExp _idPattern = RegExp(r'^[a-z][a-z0-9._-]*$');
@@ -47,6 +48,7 @@ enum AcquisitionFailure {
   identityMismatch,
   noActiveConsent,
   emptyFileSet,
+  undeclaredCapability,
   undeclaredFile,
 }
 
@@ -176,6 +178,13 @@ class AcquisitionBroker {
     if (!allowedDestinations.contains(request.destinationId)) {
       throw const AcquisitionException(
         AcquisitionFailure.destinationNotAllowed,
+        'authorize',
+      );
+    }
+    if (!CapabilityResolver(authorization.capabilities)
+        .hasCapability(request.capabilityId)) {
+      throw const AcquisitionException(
+        AcquisitionFailure.undeclaredCapability,
         'authorize',
       );
     }

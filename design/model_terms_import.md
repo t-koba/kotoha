@@ -118,3 +118,11 @@ Instrumentation uses synthetic package providers only; it does not exercise
 live DocumentsUI/provider grant behavior. The only path that opens a declared
 weight file is the explicit integrity check above: it streams bytes in place
 and returns only a status, never the bytes or a stored artifact.
+
+The in-memory `AcquisitionBroker` is a separate authorization decision, not a
+transfer path. It requires the requested capability to be declared in the
+exact accepted manifest snapshot, alongside the matching model/manifest/terms
+binding, declared-file subset, configured destination, active purpose-scoped
+consent and live request window. An undeclared capability is refused even if a
+receipt names it. A permission is volatile and does not open files, transfer
+data, call an engine, or enable runtime use.
