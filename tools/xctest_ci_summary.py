@@ -140,7 +140,7 @@ def _cases(
     pending = [(node, None) for node in root["testNodes"]]
     cases: dict[str, dict[str, object]] = {}
     failed_operations: set[str] = set()
-    canary_marker_mismatch = False
+    canary_operations: set[str | None] = set()
     while pending:
         node, context = pending.pop()
         if not isinstance(node, dict):
@@ -170,9 +170,8 @@ def _cases(
             if kind == "Failure Message" and context == _KEYCHAIN_ROUND_TRIP:
                 if (operation := _keychain_failure(name)) is not None:
                     failed_operations.add(operation)
-            elif (kind == "Failure Message" and context == _KEYCHAIN_MARKER_CANARY
-                    and _keychain_failure(name) != _CANARY_OPERATION):
-                canary_marker_mismatch = True
+            elif kind == "Failure Message" and context == _KEYCHAIN_MARKER_CANARY:
+                canary_operations.add(_keychain_failure(name))
             context = None
         pending.extend((child, context) for child in children)
     if not cases:
@@ -184,8 +183,8 @@ def _cases(
             {"id": operation, "outcome": "failed" if operation in failed_operations else default}
             for operation in sorted(_KEYCHAIN_MARKERS.values())
         ]
-    # This checkout's strict issue matcher makes Expected Failure evidence even
-    # without a message. A contradictory Failure Message vetoes that evidence.
+    # The in-process matcher does not prove xcresulttool emitted the marker.
+    # Require a matching Failure Message with no unrecognized or conflicting messages.
     canary = cases.get(_KEYCHAIN_MARKER_CANARY)
     if canary is None:
         marker_canary = "unknown"
@@ -193,7 +192,7 @@ def _cases(
         marker_canary = "skipped"
     elif canary["outcome"] == "failed":
         marker_canary = "unexpected"
-    elif canary["outcome"] == "expected_failure" and not canary_marker_mismatch:
+    elif canary["outcome"] == "expected_failure" and canary_operations == {_CANARY_OPERATION}:
         marker_canary = "observed"
     else:
         marker_canary = "unobserved"

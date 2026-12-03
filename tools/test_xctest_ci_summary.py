@@ -133,7 +133,7 @@ class XCTestCiSummaryTests(unittest.TestCase):
         self.assertEqual(json.loads(self.output.read_bytes()), {
             "schema_version": 4, "run_id": 123456, "attempt": 2, "sha": "a" * 40,
             "suite": "ios-native", "availability": "available", "reason": None,
-            "marker_canary": "observed",
+            "marker_canary": "unobserved",
             "cases": [
                 {"id": "import-invalid-limit", "outcome": "passed"},
                 {"id": "import-presentation-failure", "outcome": "passed"},
@@ -155,7 +155,7 @@ class XCTestCiSummaryTests(unittest.TestCase):
             {"id": "keychain-operation-marker-canary", "outcome": "expected_failure"},
             {"id": "keychain-unexpected-results", "outcome": "failed"},
         ])
-        self.assertEqual(result["marker_canary"], "observed")
+        self.assertEqual(result["marker_canary"], "unobserved")
         result = self.from_payload(json.dumps(tree(case(PRIVACY_ID), case())).encode(), "macos-keychain")
         self.assert_unavailable(result, "unsupported_result", "macos-keychain")
 
@@ -208,7 +208,7 @@ class XCTestCiSummaryTests(unittest.TestCase):
             {"id": "keychain-operation-marker-canary", "outcome": "expected_failure"},
             {"id": "keychain-unexpected-results", "outcome": "failed"},
         ])
-        self.assertEqual(report["marker_canary"], "observed")
+        self.assertEqual(report["marker_canary"], "unobserved")
 
     def test_round_trip_skipped_or_expected_failure_does_not_infer_success(self):
         for result, case_outcome, operation_outcome in (
@@ -219,21 +219,28 @@ class XCTestCiSummaryTests(unittest.TestCase):
                 report = self.from_payload(json.dumps(fixture).encode(), "macos-keychain")
                 self.assertEqual(report["cases"][0], round_trip(case_outcome, operation_outcome))
 
-    def test_marker_canary_states_are_fixed_and_never_echo_the_marker(self):
+    def test_marker_canary_requires_a_parsed_failure_message_and_never_echoes_it(self):
         cases = (
-            (canary_case(), "observed"),
+            (canary_case(), "unobserved"),
+            (case(CANARY_ID, "Expected Failure", name=CREATE_MARKER), "unobserved"),
             (canary_case(marker=CREATE_MARKER), "observed"),
             (canary_case(marker=PRIVATE_MARKER), "unobserved"),
             (canary_case(marker=DELETE_MARKER), "unobserved"),
+            (canary_case(marker=CREATE_MARKER[:-1]), "unobserved"),
+            (case(CANARY_ID, "Expected Failure", children=[
+                node("Failure Message", name=DELETE_MARKER),
+                node("Failure Message", name=CREATE_MARKER),
+            ]), "unobserved"),
             (canary_case(marker=CREATE_MARKER, result="Passed"), "unobserved"),
             (canary_case(marker=CREATE_MARKER, result="Failed"), "unexpected"),
             (canary_case(marker=CREATE_MARKER, result="Skipped"), "skipped"),
         )
         for canary, expected in cases:
-            with self.subTest(expected=expected):
+            with self.subTest(canary=canary):
                 fixture = tree(case(), case(UNEXPECTED_ID), canary)
-                encoded = json.dumps(self.from_payload(json.dumps(fixture).encode()), sort_keys=True)
-                self.assertIn(f'"marker_canary": "{expected}"', encoded)
+                report = self.from_payload(json.dumps(fixture).encode())
+                self.assertEqual(report["marker_canary"], expected)
+                encoded = json.dumps(report)
                 for value in ("kotoha-keychain-op:", PRIVATE_MARKER, PRIVATE_MESSAGE):
                     self.assertNotIn(value, encoded)
         missing = tree(case(), case(UNEXPECTED_ID), include_canary=False)
@@ -241,7 +248,7 @@ class XCTestCiSummaryTests(unittest.TestCase):
         self.assertEqual(report["availability"], "incomplete")
         self.assertEqual(report["marker_canary"], "unknown")
 
-    def test_swift_canary_requires_the_fixed_marker_in_the_expected_issue(self):
+    def test_swift_canary_matches_the_fixed_marker_in_process_only(self):
         path = Path(__file__).resolve().parents[1] / "apple/DraftKeychainTests.swift"
         source = path.read_text(encoding="utf-8")
         body = source.partition("  func testOperationMarkerCanary() {\n")[2].partition("\n  }")[0]
@@ -285,9 +292,10 @@ class XCTestCiSummaryTests(unittest.TestCase):
             with self.subTest(fixture=index):
                 self.assert_unavailable(self.from_payload(raw), "unsupported_result")
 
-    def test_incomplete_case_set_preserves_observed_failure_and_marks_incomplete(self):
+    def test_incomplete_case_set_preserves_canary_visibility_without_inferring_operations(self):
         result = self.from_payload(
-            json.dumps(tree(case(result="Failed"))).encode(), "macos-keychain",
+            json.dumps(tree(case(result="Failed"), canary_case(marker=CREATE_MARKER))).encode(),
+            "macos-keychain",
         )
         self.assertEqual(result, {
             "schema_version": 4, "run_id": 123456, "attempt": 2, "sha": "a" * 40,

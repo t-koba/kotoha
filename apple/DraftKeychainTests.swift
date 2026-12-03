@@ -67,7 +67,8 @@ final class DraftKeychainTests: XCTestCase {
   }
 
   func testOperationMarkerCanary() {
-    // Expected Failure proves the marker matched even if XCTest omits the message.
+    // The strict matcher checks the in-process issue only. The summary parser
+    // separately checks whether xcresulttool emitted the marker in a Failure Message.
     let marker = "[kotoha-keychain-op:create-item]"
     XCTExpectFailure("Fixed XCTest operation-marker reporting canary", strict: true) {
       XCTAssertTrue(false, marker)
