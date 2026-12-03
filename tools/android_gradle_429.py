@@ -89,7 +89,8 @@ def classify_dependency_resolution_429(log: str) -> tuple[bool, str]:
     ]
     if len(sections) != 1 or len(build_failures) != 1:
         return False, "invalid_failure_summary"
-    start = sections[0] + 1
+    section = sections[0]
+    start = section + 1
     end = build_failures[0]
     if end <= start:
         return False, "invalid_failure_order"
@@ -147,11 +148,15 @@ def classify_dependency_resolution_429(log: str) -> tuple[bool, str]:
         return False, "missing_429_cause"
 
     task_failures = [
-        match.group(1)
-        for line in lines
+        (index, match.group(1))
+        for index, line in enumerate(lines)
         if (match := _TASK_FAILURE.fullmatch(line)) is not None
     ]
-    if task_failures != [execution.group(1)]:
+    if (
+        len(task_failures) != 1
+        or task_failures[0][0] >= section
+        or task_failures[0][1] != execution.group(1)
+    ):
         return False, "task_failure_mismatch"
 
     # A test-result failure can coexist with a dependency 429 in the same log.
@@ -179,7 +184,7 @@ def classify_build_failure(log: str) -> tuple[str, str]:
     for index, line in enumerate(lines):
         if _FAILURE_SUMMARY_MARKER.match(line):
             if match := _TASK_FAILURE.fullmatch(line):
-                failed_tasks.append(match.group(1))
+                failed_tasks.append((index, match.group(1)))
             else:
                 markers.append((index, line))
     if not markers and not failed_tasks:
@@ -189,11 +194,13 @@ def classify_build_failure(log: str) -> tuple[str, str]:
     malformed = "unknown", "task_summary_malformed"
     if markers and markers[0][1] == "FAILURE: Build failed with an exception.":
         markers = markers[1:]
-    if not 3 <= len(markers) <= 4:
+    if len(failed_tasks) != 1 or not 3 <= len(markers) <= 4:
         return malformed
+    task_index, failed_task = failed_tasks[0]
     (header, section), (record_index, record), *footer = markers
     if (
-        section != "* What went wrong:"
+        task_index >= header
+        or section != "* What went wrong:"
         or (execution := _EXECUTION_FAILURE.fullmatch(record)) is None
         or any(lines[header + 1 : record_index])
         or (len(footer) == 2 and footer[0][1] != "* Try:")
@@ -202,7 +209,7 @@ def classify_build_failure(log: str) -> tuple[str, str]:
         return malformed
 
     task = execution.group(1)
-    if failed_tasks != [task]:
+    if failed_task != task:
         return "unknown", "failed_task_marker_mismatch"
     cause = next((line for line in lines[record_index + 1 : footer[0][0]] if line), "")
     if cause.startswith(_DEPENDENCY_CAUSES):

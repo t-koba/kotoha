@@ -264,6 +264,9 @@ BUILD FAILED in 1s
         mismatch = "failed_task_marker_mismatch"
         bad_execution = execution.replace(".\n", "\n")
         try_header = "* Try:\n"
+        dependency_marker = PURE_429.splitlines(keepends=True)[0]
+        dependency_summary = PURE_429.removeprefix(dependency_marker)
+        dependency_footer = "BUILD FAILED in 37s\n"
         for case, log, basis in (
             ("empty", "", no_summary),
             ("unstructured output with 429", f"> Task {task} UP-TO-DATE\n{detail}", no_summary),
@@ -287,10 +290,20 @@ BUILD FAILED in 1s
             ("duplicate Try header", summary.replace(footer, try_header * 2 + footer), malformed),
             ("malformed Try header", summary.replace(footer, "* Try\n" + footer), malformed),
             ("Try header after build footer", summary + try_header, malformed),
-            ("absent task marker", summary.replace(failed_task, ""), mismatch),
+            ("absent task marker", dependency_summary, malformed),
             ("different task marker", PURE_429.replace(":app:connectedDebugAndroidTest", task, 1), mismatch),
-            ("extra task marker", "> Task :app:otherPrivateTask FAILED\n" + summary, mismatch),
-            ("duplicate task marker", failed_task + summary, mismatch),
+            ("extra task marker", failed_task + PURE_429, malformed),
+            ("duplicate task marker", dependency_marker + PURE_429, malformed),
+            ("malformed task marker", "> Task FAILED\n" + dependency_summary, malformed),
+            ("extra malformed task marker", "> Task FAILED\n" + PURE_429, malformed),
+            ("task marker before execution", dependency_summary.replace(header, header + dependency_marker),
+             malformed),
+            ("task marker after cause tree", dependency_summary.replace(
+                dependency_footer, dependency_marker + dependency_footer), malformed),
+            ("task marker in Try footer", dependency_summary.replace(
+                dependency_footer, GRADLE_TRY_FOOTER + dependency_marker + dependency_footer), malformed),
+            ("matching task marker after build footer", dependency_summary + dependency_marker, malformed),
+            ("different task marker after build footer", dependency_summary + failed_task, malformed),
             ("unsupported task with 429", summary, "unsupported_task_family"),
             ("unsupported task with Try footer", summary.replace(footer, GRADLE_TRY_FOOTER + footer),
              "unsupported_task_family"),
