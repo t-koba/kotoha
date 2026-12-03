@@ -499,35 +499,40 @@ model and key lifecycle, and completion tests pass. Those tests must cover
 missing-key and interrupted-save behavior, data retention and recovery, encrypted
 backup/restore, and the end-to-end save, edit and reopen path.
 
-CI runs shared native Keychain XCTest on the iOS simulator and hosted macOS for
-not-found, create/read, duplicate preservation, and fixed-error mapping, using
-synthetic identities and the same Security.framework item store as the plugin.
-The latest receipt-pinned publication is
-`5fc6f3f38f2290b85d6600961eae0de9482e4373e484f3f39210f627de3b3e0e` / SHA
-`fc996c825519d1621120bb3e251b93b9794f9328`, CI run `47132368821`.
-Schema-v4 summaries (`vcs-read/6074d924fa3449dca5d5bdea4e662a5a`,
-`vcs-read/2d718d75b62f488287584ac301f13d0e`) report failed create-only
-round-trips with all eight real operation outcomes `unknown`; the test-only
-expected-failure canary is present, but `marker_canary=unobserved`. The approved
-summary surface therefore still does not attribute the deliberate operation
-failure, and the actual Keychain failure cause remains unknown. The iOS stage
-summary (`vcs-read/36d14eca3df04b2fb79b5942377df55b`) records a successful debug
-build and failed native tests; its separate language-field XCUI stage summary
-(`vcs-read/633538b2d86a4a7ab501436ac23d5d6d`) reports success. The macOS stage
-summary (`vcs-read/7573c312ef554d448acbd7561a4ed8fb`) records failed Keychain
-tests and a skipped native export UI test; native export compilation and the
-VoiceOver probe succeeded. Both macOS permission summaries
-(`vcs-read/5ae1f32a1d64417abeec688ba2f68f24`,
-`vcs-read/bbbba15c224e414d89ebe2756f7ef8e1`) report success. No raw logs or
+CI runs shared native Keychain XCTest on the iOS simulator and hosted macOS
+for not-found, create/read, duplicate preservation, and fixed-error mapping,
+using synthetic identities and the same Security.framework item store as the
+plugin. The latest exact publication is
+`983b4fa14b5153465971ce1928bcac9e377a0007bf933c57cc75bdc2bccfa1c3` / SHA
+`c545212923bcab01de0e4a9d26edfeb97bfe2bc4`, CI run `47146530178`; receipt
+status `vcs-read/cc4a90541c53463b8c4e880c5e22deb6` records iOS debug/native and
+macOS debug/Keychain failures, successful iOS language-field XCUI and both
+macOS permission checks, and a skipped macOS native export UI test. Schema-v4
+iOS and macOS summaries (`vcs-read/c812d768c2014ecd9296290285f067a5`,
+`vcs-read/568eae43569c45f39de6389e3407828c`) report failed create-only
+round-trips, all eight real operation outcomes `unknown`, and a test-only
+expected-failure canary with `marker_canary=unobserved`. The approved summary
+surface therefore still cannot attribute the deliberate operation failure;
+the actual Keychain failure cause remains unknown. The iOS stage summary
+(`vcs-read/d6adc05f113a4e84aa6bc01100b22a96`) records successful debug build
+and failed native tests; language-field XCUI stage summary
+(`vcs-read/68bc7877e9c740979a4d24c3862230d5`) reports success. The macOS stage
+summary (`vcs-read/a0a056b7cfc54a4585a82bd6a3cafac4`) records failed Keychain
+tests and skipped native export UI; native export compilation and the
+VoiceOver probe succeeded. Both permission summaries
+(`vcs-read/87d1809c7fc647a796e4d0e09f0713d6`,
+`vcs-read/74bdfa8e6bbb48429747c80d43c24740`) report success. No raw logs or
 `.xcresult` bundles were inspected; physical-device behavior is not established.
 
-On the same publication, the Android stage summary
-`vcs-read/e5962b9f138740d2b4587240a2737072` records APK build failure after
-successful checkout, Java/Flutter setup, dependency resolution and Gradle-cache
-restore; emulator and both instrumentation steps were skipped. The bounded
-build diagnostic `vcs-read/adcb550bbea44a1ca17071a1b87c7122` is available and
-reports `classification_basis=failed_task_marker_mismatch`,
-`failure_class=unknown`, a 4 MiB input limit and retry disabled. It establishes
-neither a build cause nor provider behavior. Android protected-key integration
-still needs native build/runtime evidence and per-target review. No production
-draft writes are enabled on any target.
+On the same publication, Android stage summary
+`vcs-read/d042125d5e534b53bd37b788fa3fd2c8` records APK build failure after
+successful setup/dependency/cache-restore stages; emulator and both
+instrumentation steps were skipped. Bounded build diagnostic
+`vcs-read/c387e9794b814d0bb9cf541e51635a85` reports
+`classification_basis=failed_task_marker_mismatch`, `failure_class=unknown`, a
+4 MiB input limit and retry disabled. Source review of
+`tools/android_gradle_429.py` and `tools/test_android_gradle_429.py` confirms
+that missing, different, extra and duplicate task markers intentionally remain
+`unknown`; this fail-closed category does not reveal the hosted cause. No
+Android provider behavior is established. Production draft writes remain
+disabled on every target.
