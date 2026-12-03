@@ -502,19 +502,27 @@ backup/restore, and the end-to-end save, edit and reopen path.
 CI runs shared native Keychain XCTest on the iOS simulator and hosted macOS for
 not-found, create/read, duplicate preservation, and fixed-error mapping, using
 synthetic identities and the same Security.framework item store as the plugin.
-On publication `82ffb8c90b0bde26e2fe6bc7f2056b214605528bf55c7802ddf3084adc46e4d2`
-/ SHA `9e2fedd565fa3fa24a24f5ec2dcc51f73b6c66c5` (run `47009954492`), the iOS
-summary `vcs-read/5908560ec69a49ea837f847b2c994819` reports `native_tests` failure
-after setup and debug build succeeded; that aggregate step does not isolate
-`DraftKeychainTests`. The macOS summary `vcs-read/9b18bfac20774c5c936963808c7f68ff`
-reports `native_keychain_test` failure; status receipt
-`vcs-read/570b88aa65794fdf8cba5c2978173c45` confirms both debug checks failed.
-The separate iOS XCUI summary `vcs-read/a72dfa8303ba4a678883e9d1d75cdde2` and
-macOS permission summaries (`vcs-read/3f4e345529b5412a8dff66f16bee46e6`,
-`vcs-read/387c0a83543241559eae5a77f6073116`) passed but do not exercise Keychain
-operations. These summaries identify no test method or Security.framework
-operation, so no native Keychain semantics or physical-device behavior is
-established; a passing result on the exact tested revision is still required.
-The Android provider still needs native build and runtime evidence, per-target
-review, and integration validation. No production draft writes are enabled on
-any target.
+The latest exact publication `0d1416b06a8e916a0e1e55129a59cc9899b54b98802b42b69242438f81a22036`
+/ SHA `e2319b25b488c5da7f537a2cab487b0f852dc4a7` (run `47099203322`) reports
+iOS native-test and macOS Keychain-test failures. The schema-v4 iOS and macOS
+summaries (`vcs-read/50f4b7bc89084e11babe5215eddd43db`,
+`vcs-read/b49c7125d1594bb3976caf2a7b9e2239`) show the create-only round-trip
+failed with all eight operation outcomes `unknown`; the unexpected-results case
+passed. The controlled expected-failure marker case is present, but
+`marker_canary` is `unobserved` on both platforms. This establishes only that the
+canary did not yield operation-level attribution in these sanitized summaries;
+it does not establish the cause of the real Keychain failure. The stage summaries
+(`vcs-read/f488a43d5a1e40aa8f921b8a0fef5714`,
+`vcs-read/d2eb85cc9b4148e398ce492d31f54289`) place the failures in iOS native
+tests and the macOS native Keychain test; macOS native export compilation passed
+and its native export UI test was skipped. No raw logs or `.xcresult` bundles
+were inspected, and physical-device behavior is not established.
+
+On the same publication, the Android stage summary
+(`vcs-read/19e5e0807a004455a1b6bc8efa48809f`) reports successful setup and
+dependency/cache restoration, APK build failure, and skipped emulator and
+protected-key instrumentation; its bounded diagnostic
+(`vcs-read/a7b100a43db94fc698eecfcc54b55b79`) classifies the failure as unknown.
+This identifies stage location only, not cause or provider behavior. The Android
+provider still needs native build and runtime evidence, per-target review, and
+integration validation. No production draft writes are enabled on any target.
