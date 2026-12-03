@@ -22,6 +22,11 @@ _RELOCATED = (
 )
 _DECLARED = (_EXACT, *(path.replace("/cherry/", "/") for path in _RELOCATED))
 
+_requires_source_info_open_flags = unittest.skipUnless(
+    all(hasattr(capture.os, flag) for flag in ("O_NOFOLLOW", "O_NONBLOCK")),
+    "requires secure source-info open flags O_NOFOLLOW and O_NONBLOCK",
+)
+
 
 def _source(paths):
     base = f"Base revision: [{_BASE}](https://github.com/llvm/llvm-project/commits/{_BASE})\n\n"
@@ -54,6 +59,7 @@ class SourceInfoTest(unittest.TestCase):
             with self.subTest(case=case), self.assertRaises(ValueError):
                 parse(data)
 
+    @_requires_source_info_open_flags
     def test_digest_and_file_bounds_precede_git_access(self):
         with tempfile.TemporaryDirectory() as temporary, mock.patch.object(capture, "_git") as git:
             root = Path(temporary)
@@ -132,6 +138,7 @@ class GitCaptureTest(unittest.TestCase):
                                 partial(capture._parse_source_info, expected_count=len(_DECLARED)))):
             return capture.capture(self.root, self.output, max_bytes, 10)
 
+    @_requires_source_info_open_flags
     def test_one_pinned_fetch_and_manifest_only(self):
         self.contents[_RELOCATED[0]] = self.contents[_EXACT]
         (self.repo / _RELOCATED[0]).write_bytes(self.contents[_EXACT])
@@ -164,12 +171,14 @@ class GitCaptureTest(unittest.TestCase):
         self.assertEqual(manifest.pop("manifest_sha256"), hashlib.sha256(stored).hexdigest())
         self.assertEqual(json.loads(stored), manifest)
 
+    @_requires_source_info_open_flags
     def test_rejects_missing_exact_path_despite_basename_match(self):
         (self.repo / _EXACT).unlink()
         with self.assertRaisesRegex(ValueError, "missing declared patch paths"):
             self.run_capture()
         self.assertFalse(self.output.exists())
 
+    @_requires_source_info_open_flags
     def test_rejects_symlink_in_place_of_regular_blob(self):
         path = self.repo / _EXACT
         path.unlink()
@@ -178,6 +187,7 @@ class GitCaptureTest(unittest.TestCase):
             self.run_capture()
         self.assertFalse(self.output.exists())
 
+    @_requires_source_info_open_flags
     def test_rejects_directory_at_relocated_alias(self):
         alias = self.repo / _DECLARED[1]
         alias.mkdir()
@@ -186,6 +196,7 @@ class GitCaptureTest(unittest.TestCase):
             self.run_capture()
         self.assertFalse(self.output.exists())
 
+    @_requires_source_info_open_flags
     def test_budget_rejects_oversized_blob_before_reading(self):
         with (mock.patch.object(capture, "_git", wraps=capture._git) as git,
               self.assertRaisesRegex(RuntimeError, "payloads exceed")):
