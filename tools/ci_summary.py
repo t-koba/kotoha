@@ -25,18 +25,25 @@ def _status(value: str) -> str:
     return value
 
 
-def build_summary(
-    env: Mapping[str, str], *, stages: Sequence[str], stage_prefix: str, job_status_env: str
-) -> dict[str, object]:
-    """Return only validated metadata and outcomes for the configured stages."""
+def run_metadata(env: Mapping[str, str]) -> dict[str, object]:
+    """Validate the run identity shared by CI summaries."""
     sha = env.get("KOTOHA_GITHUB_SHA", "")
     if not re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", sha):
         raise ValueError
     return {
-        "schema_version": 1,
         "run_id": _positive_integer(env.get("KOTOHA_GITHUB_RUN_ID", "")),
         "attempt": _positive_integer(env.get("KOTOHA_GITHUB_RUN_ATTEMPT", "")),
         "sha": sha,
+    }
+
+
+def build_summary(
+    env: Mapping[str, str], *, stages: Sequence[str], stage_prefix: str, job_status_env: str
+) -> dict[str, object]:
+    """Return only validated metadata and outcomes for the configured stages."""
+    return {
+        "schema_version": 1,
+        **run_metadata(env),
         "job_status_at_capture": _status(env.get(job_status_env, "")),
         "stages": {
             stage: _status(env.get(f"{stage_prefix}{stage.upper()}", ""))

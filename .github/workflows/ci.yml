@@ -129,7 +129,7 @@ jobs:
         run: >-
           python3 -m unittest tools/test_ci_summary.py
           tools/test_android_ci_summary.py tools/test_windows_ci_summary.py
-          tools/test_apple_ci_summary.py
+          tools/test_apple_ci_summary.py tools/test_xctest_ci_summary.py
       - name: Run Flutter tests
         run: flutter test --no-pub
       - name: Test configured Replace All budget
@@ -420,6 +420,7 @@ jobs:
           TEST_RUNNER_KOTOHA_IMPORT_PROFILE_BYTES="$PROFILE_BYTES" \
           xcodebuild test -workspace ios/Runner.xcworkspace -scheme Runner \
             -configuration Debug -sdk iphonesimulator \
+            -resultBundlePath "$RUNNER_TEMP/ios-native-tests.xcresult" \
             -destination "platform=iOS Simulator,OS=$IOS_SIMULATOR_OS,name=$IOS_SIMULATOR_DEVICE" \
             -destination-timeout "$IOS_DESTINATION_TIMEOUT_SECONDS" \
             -only-testing:RunnerTests/RunnerTests \
@@ -447,6 +448,33 @@ jobs:
         with:
           name: ios-ci-stage-summary-${{ github.run_attempt }}
           path: ${{ runner.temp }}/ios-ci-stage-summary.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Write sanitized iOS native XCTest outcomes
+        id: ios-native-xctest-summary
+        if: ${{ always() && steps.ios-native-tests.outcome == 'failure' }}
+        continue-on-error: true
+        env:
+          KOTOHA_GITHUB_RUN_ID: ${{ github.run_id }}
+          KOTOHA_GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
+          KOTOHA_GITHUB_SHA: ${{ github.sha }}
+        run: |
+          bundle="${RUNNER_TEMP:?}/ios-native-tests.xcresult"
+          trap 'rm -rf -- "$bundle" 2>/dev/null' EXIT
+          python3 -m tools.xctest_ci_summary --suite ios-native --bundle "$bundle" \
+            --timeout-seconds 15 --max-output-bytes 2097152 \
+            --output "$RUNNER_TEMP/ios-native-xctest-summary.json"
+      - name: Clean up iOS native XCTest result bundle
+        if: ${{ always() }}
+        continue-on-error: true
+        run: rm -rf -- "${RUNNER_TEMP:?}/ios-native-tests.xcresult" 2>/dev/null
+      - name: Retain sanitized iOS native XCTest outcomes
+        if: ${{ always() && steps.ios-native-xctest-summary.outcome == 'success' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ios-native-xctest-summary-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ios-native-xctest-summary.json
           if-no-files-found: error
           retention-days: 7
 
@@ -695,6 +723,7 @@ jobs:
           set -euo pipefail
           xcodebuild test -workspace macos/Runner.xcworkspace -scheme Runner \
             -configuration Debug -sdk macosx \
+            -resultBundlePath "$RUNNER_TEMP/macos-keychain-tests.xcresult" \
             -destination "platform=macOS" -destination-timeout 60 \
             -only-testing:RunnerTests/DraftKeychainTests \
             -parallel-testing-enabled NO -test-timeouts-enabled YES \
@@ -726,6 +755,33 @@ jobs:
         with:
           name: macos-ci-stage-summary-${{ github.run_attempt }}
           path: ${{ runner.temp }}/macos-ci-stage-summary.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Write sanitized macOS Keychain XCTest outcomes
+        id: macos-keychain-xctest-summary
+        if: ${{ always() && steps.macos-native-keychain-test.outcome == 'failure' }}
+        continue-on-error: true
+        env:
+          KOTOHA_GITHUB_RUN_ID: ${{ github.run_id }}
+          KOTOHA_GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
+          KOTOHA_GITHUB_SHA: ${{ github.sha }}
+        run: |
+          bundle="${RUNNER_TEMP:?}/macos-keychain-tests.xcresult"
+          trap 'rm -rf -- "$bundle" 2>/dev/null' EXIT
+          python3 -m tools.xctest_ci_summary --suite macos-keychain --bundle "$bundle" \
+            --timeout-seconds 15 --max-output-bytes 2097152 \
+            --output "$RUNNER_TEMP/macos-keychain-xctest-summary.json"
+      - name: Clean up macOS Keychain XCTest result bundle
+        if: ${{ always() }}
+        continue-on-error: true
+        run: rm -rf -- "${RUNNER_TEMP:?}/macos-keychain-tests.xcresult" 2>/dev/null
+      - name: Retain sanitized macOS Keychain XCTest outcomes
+        if: ${{ always() && steps.macos-keychain-xctest-summary.outcome == 'success' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: macos-keychain-xctest-summary-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/macos-keychain-xctest-summary.json
           if-no-files-found: error
           retention-days: 7
 

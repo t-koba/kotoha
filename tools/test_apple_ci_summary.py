@@ -131,9 +131,10 @@ class AppleCiSummaryTests(unittest.TestCase):
     def test_ios_workflow_maps_every_stage_to_one_step_outcome(self):
         workflow = WORKFLOW.read_text(encoding="utf-8")
         job = _job_block(workflow, "ios", "ios-xcui-runtime")
-        recorded, writer, uploader = re.split(
-            r"^      - name: (?:Write|Retain) sanitized iOS CI stage summary\n",
-            job, flags=re.M,
+        recorded, writer, uploader, _ = re.split(
+            r"^      - name: (?:Write|Retain) sanitized iOS CI stage summary\n"
+            r"|^      - name: Write sanitized iOS native XCTest outcomes\n",
+            job, flags=re.M, maxsplit=3,
         )
         self.assertCountEqual(
             re.findall(r"^        id: ([\w-]+)$", recorded, re.M),
@@ -163,9 +164,10 @@ class AppleCiSummaryTests(unittest.TestCase):
     def test_macos_workflow_maps_every_stage_to_one_step_outcome(self):
         workflow = WORKFLOW.read_text(encoding="utf-8")
         job = _job_block(workflow, "macos", "windows")
-        recorded, writer, uploader = re.split(
-            r"^      - name: (?:Write|Retain) sanitized macOS CI stage summary\n",
-            job, flags=re.M,
+        recorded, writer, uploader, _ = re.split(
+            r"^      - name: (?:Write|Retain) sanitized macOS CI stage summary\n"
+            r"|^      - name: Write sanitized macOS Keychain XCTest outcomes\n",
+            job, flags=re.M, maxsplit=3,
         )
         self.assertCountEqual(
             re.findall(r"^        id: ([\w-]+)$", recorded, re.M),

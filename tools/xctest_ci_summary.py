@@ -1,0 +1,193 @@
+"""Write fixed per-test outcomes from Apple's structured test-results tree."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import selectors
+import signal
+import subprocess
+import time
+from collections.abc import Mapping
+from contextlib import suppress
+from pathlib import Path
+
+from tools.ci_summary import run_metadata
+
+_KEYCHAIN_CASES = {
+    "DraftKeychainTests/testCreateOnlyItemRoundTrip()": "keychain-create-only-round-trip",
+    "DraftKeychainTests/testUnexpectedKeychainResultsUseFixedErrors()": "keychain-unexpected-results",
+}
+SUITES = {
+    "ios-native": {
+        "RunnerTests/testPrivacyCoverIsIdempotentAndLeavesContentAttached()": "privacy-cover",
+        "RunnerTests/testOptInNativeReadMemoryProfile()": "native-read-memory-profile",
+        "RunnerTests/testTextImportReaderScopeAndReadFailures()": "import-scope-and-read-failures",
+        "RunnerTests/testTextImportReaderEnforcesSizeBeforeAndDuringRead()": "import-size-enforcement",
+        "RunnerTests/testTextImportOpenRejectsMissingOrInvalidLimit()": "import-invalid-limit",
+        "RunnerTests/testTextImportImplicitRegistrationScenePickerAndDelegates()": "import-scene-picker",
+        "RunnerTests/testTextImportPresentationFailureClearsPendingAndDelegates()": "import-presentation-failure",
+        **_KEYCHAIN_CASES,
+    },
+    "macos-keychain": _KEYCHAIN_CASES,
+}
+OUTCOMES = {
+    "Passed": "passed",
+    "Failed": "failed",
+    "Skipped": "skipped",
+    "Expected Failure": "expected_failure",
+}
+NODE_TYPES = frozenset({
+    "Test Plan", "Unit test bundle", "UI test bundle", "Test Suite", "Test Case",
+    "Device", "Test Plan Configuration", "Arguments", "Repetition", "Test Case Run",
+    "Failure Message", "Source Code Reference", "Attachment", "Expression", "Test Value",
+    "Runtime Warning",  # Added in Xcode 26.
+})
+
+
+class _Unavailable(Exception):
+    """An internal, fixed reason code, never a tool message."""
+
+
+def _read_test_results(bundle: Path, *, timeout_seconds: float, max_output_bytes: int) -> bytearray:
+    if not bundle.is_dir():
+        raise _Unavailable("missing_bundle")
+
+    deadline = time.monotonic() + timeout_seconds
+    argv = ["xcrun", "xcresulttool", "get", "test-results", "tests", "--path", str(bundle)]
+    output = bytearray()
+    with subprocess.Popen(
+        argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    ) as process:
+        try:
+            with selectors.DefaultSelector() as selector:
+                selector.register(process.stdout, selectors.EVENT_READ)
+                while True:
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0 or not selector.select(remaining):
+                        raise _Unavailable("tool_timeout")
+                    read_size = min(65536, max_output_bytes + 1 - len(output))
+                    chunk = os.read(process.stdout.fileno(), read_size)
+                    if not chunk:
+                        break
+                    if len(output) + len(chunk) > max_output_bytes:
+                        raise _Unavailable("output_too_large")
+                    output.extend(chunk)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise _Unavailable("tool_timeout")
+            status = process.wait(timeout=remaining)
+        except BaseException:
+            # A wrapper may have spawned the tool; terminate the whole capture group.
+            with suppress(ProcessLookupError):
+                os.killpg(process.pid, signal.SIGKILL)
+            raise
+        if status != 0:
+            raise _Unavailable("tool_failure")
+    return output
+
+
+def _reject_constant(_value: str) -> None:
+    raise ValueError
+
+
+def _unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError
+    return result
+
+
+def _cases(raw: bytearray, allowlist: Mapping[str, str]) -> list[dict[str, str]]:
+    root = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object, parse_constant=_reject_constant)
+    if not isinstance(root, dict):
+        raise ValueError
+    # Configuration and device data are not needed beyond the root's array shape.
+    for key in ("testNodes", "testPlanConfigurations", "devices"):
+        if not isinstance(root.get(key), list) or not all(isinstance(item, dict) for item in root[key]):
+            raise ValueError
+    if len(root["testPlanConfigurations"]) != 1 or len(root["devices"]) != 1:
+        raise ValueError
+
+    pending = list(root["testNodes"])
+    cases = {}
+    while pending:
+        node = pending.pop()
+        if not isinstance(node, dict):
+            raise ValueError
+        kind, name = node.get("nodeType"), node.get("name")
+        if not isinstance(kind, str) or kind not in NODE_TYPES or not isinstance(name, str):
+            raise ValueError
+        identifier = node.get("nodeIdentifier", "")
+        result = node.get("result", "")
+        children = node.get("children", [])
+        if (not isinstance(identifier, str) or not isinstance(children, list)
+                or ("result" in node and (not isinstance(result, str) or result not in OUTCOMES))):
+            raise ValueError
+        pending.extend(children)
+        if kind == "Test Case":
+            slug = allowlist.get(identifier)
+            # The output has one row per test, not per configuration or repetition.
+            if slug is None or slug in cases or not result:
+                raise ValueError
+            cases[slug] = OUTCOMES[result]
+    if set(cases) != set(allowlist.values()):
+        raise ValueError
+    return [{"id": slug, "outcome": cases[slug]} for slug in sorted(cases)]
+
+
+def build_summary(
+    env: Mapping[str, str], suite: str, bundle: Path, *, timeout_seconds: float, max_output_bytes: int,
+) -> dict[str, object]:
+    metadata = run_metadata(env)
+    allowlist = SUITES.get(suite)
+    if allowlist is None or timeout_seconds <= 0 or max_output_bytes <= 0:
+        raise ValueError
+    cases = []
+    reason = None
+    try:
+        raw = _read_test_results(bundle, timeout_seconds=timeout_seconds, max_output_bytes=max_output_bytes)
+    except _Unavailable as error:
+        reason = error.args[0]
+    except subprocess.TimeoutExpired:
+        reason = "tool_timeout"
+    except OSError:
+        reason = "tool_failure"
+    else:
+        try:
+            cases = _cases(raw, allowlist)
+        except (ValueError, RecursionError):
+            reason = "unsupported_result"
+    return {
+        "schema_version": 1,
+        **metadata,
+        "suite": suite,
+        "availability": "available" if reason is None else "unavailable",
+        "reason": reason,
+        "cases": cases,
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--suite", choices=SUITES, required=True)
+    parser.add_argument("--bundle", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--timeout-seconds", type=int, required=True, help="Positive tool deadline in seconds")
+    parser.add_argument("--max-output-bytes", type=int, required=True, help="Positive bound on raw stdout bytes")
+    args = parser.parse_args()
+    try:
+        summary = build_summary(
+            os.environ, args.suite, args.bundle,
+            timeout_seconds=args.timeout_seconds, max_output_bytes=args.max_output_bytes,
+        )
+        encoded = json.dumps(summary, sort_keys=True, separators=(",", ":")) + "\n"
+        args.output.write_bytes(encoded.encode("utf-8"))
+    except (OSError, ValueError):
+        parser.exit(2, "Unable to write sanitized XCTest summary\n")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
