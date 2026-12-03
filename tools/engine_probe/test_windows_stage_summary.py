@@ -133,7 +133,7 @@ class WindowsStageSummaryWriterTests(unittest.TestCase):
 class WindowsStageSummaryWorkflowTests(unittest.TestCase):
     def test_workflow_maps_each_outcome_and_preserves_gates(self):
         job = windows_job()
-        header, *probe_steps, writer, uploader = re.split(r'^      - name: ', job, flags=re.M)
+        header, *probe_steps, writer, uploader, _ = re.split(r'^      - name: ', job, flags=re.M)
         self.assertNotRegex(header, r'(?m)^    (?:if|continue-on-error):')
         self.assertEqual([step.splitlines()[0] for step in probe_steps], list(STEPS.values()))
         expected_env = {

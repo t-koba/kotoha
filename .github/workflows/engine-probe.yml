@@ -40,9 +40,13 @@ jobs:
       - name: Check Python validation and output boundaries (synthetic files, not inference)
         id: validation
         shell: pwsh
+        env:
+          KOTOHA_GITHUB_RUN_ID: ${{ github.run_id }}
+          KOTOHA_GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
+          KOTOHA_GITHUB_SHA: ${{ github.sha }}
         run: |
           "ENGINE_MODEL_DIR=$env:RUNNER_TEMP/kotoha-engine-model" >> $env:GITHUB_ENV
-          python -m unittest discover -s tools/engine_probe -p 'test_*.py' -v
+          python -m tools.engine_probe.validation_summary discover -s tools/engine_probe -p 'test_*.py' -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Configure developer-only Windows x64 CPU engine probe
         id: configure
@@ -264,6 +268,15 @@ jobs:
           name: windows-x64-engine-probe-stage-summary-${{ github.run_attempt }}
           path: ${{ runner.temp }}/windows-x64-engine-probe-stage-summary.json
           if-no-files-found: error
+          retention-days: 7
+      - name: Retain sanitized Windows validation testcase summary
+        if: always() && steps.validation.outputs.summary_written == 'true'
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-x64-engine-probe-validation-summary-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/windows-x64-engine-probe-validation-summary.json
+          if-no-files-found: warn
           retention-days: 7
 
   android-cpu:
