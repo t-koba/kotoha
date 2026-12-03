@@ -132,10 +132,10 @@ void main() {
 
     expect(resolver.requiresCapability('translation.text'), isTrue);
     expect(resolver.requiresCapability('ocr.text'), isFalse);
-    expect(resolver.resourcesAreMeasured, isFalse);
+    expect(resolver.declaresMeasuredResourceBasis, isFalse);
   });
 
-  test('measured basis is the only measured resource report', () async {
+  test('resolver reflects only the manifest-declared measured basis', () async {
     final declared = (await reviewExampleManifest()).capabilities;
     final measured = DeclaredModelCapabilities(
       modelId: declared.modelId,
@@ -151,7 +151,7 @@ void main() {
         conditions: declared.resources.conditions,
       ),
     );
-    expect(CapabilityResolver(measured).resourcesAreMeasured, isTrue);
+    expect(CapabilityResolver(measured).declaresMeasuredResourceBasis, isTrue);
   });
 
   test('resolver snapshots mutable caller declarations at construction', () {
@@ -196,7 +196,7 @@ void main() {
     expect(resolver.requiresCapability('ocr.text'), isFalse);
     expect(resolver.requiresCapability('translation.text'), isTrue);
     expect(resolver.routesFor('translation.text'), hasLength(1));
-    expect(resolver.resourcesAreMeasured, isFalse);
+    expect(resolver.declaresMeasuredResourceBasis, isFalse);
 
     routes.add(
       const DeclaredRoute(
@@ -224,7 +224,7 @@ void main() {
     // snapshot must still report the value seen at construction time.
     resources.backingBasis = 'measured';
     expect(resources.basis, 'measured');
-    expect(resolver.resourcesAreMeasured, isFalse);
+    expect(resolver.declaresMeasuredResourceBasis, isFalse);
     expect(resolver.capabilities.resources.basis, 'declared');
     expect(resolver.capabilities.resources.runtimeType, DeclaredResourceNeeds);
 

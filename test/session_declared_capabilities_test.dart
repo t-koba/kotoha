@@ -53,7 +53,10 @@ void main() {
         ],
       );
       // Declared resource numbers are declarations, never measured values.
-      expect(CapabilityResolver(declared).resourcesAreMeasured, isFalse);
+      expect(
+        CapabilityResolver(declared).declaresMeasuredResourceBasis,
+        isFalse,
+      );
     },
   );
 

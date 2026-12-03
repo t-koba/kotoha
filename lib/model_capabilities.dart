@@ -203,8 +203,10 @@ class CapabilityResolver {
   bool requiresCapability(String id) =>
       capabilities.requiredCapabilities.contains(id);
 
-  /// True only when the declared resource basis is literally 'measured'.
-  bool get resourcesAreMeasured => capabilities.resources.basis == 'measured';
+  /// Whether the manifest declares `basis: measured`; this is not an
+  /// independent resource measurement or verified-support result.
+  bool get declaresMeasuredResourceBasis =>
+      capabilities.resources.basis == 'measured';
 
   DeclaredRoute? _route(String capabilityId, String source, String target) {
     final task = capability(capabilityId);
