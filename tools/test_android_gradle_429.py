@@ -258,24 +258,40 @@ BUILD FAILED in 1s
         footer = "BUILD FAILED in 5s\n"
         summary = failed_task + header + execution + detail + footer
         no_summary = "no_failure_summary"
-        mismatch = "task_summary_mismatch"
+        malformed = "task_summary_malformed"
+        mismatch = "failed_task_marker_mismatch"
+        bad_execution = execution.replace(".\n", "\n")
+        try_header = "* Try:\n"
         for case, log, basis in (
             ("empty", "", no_summary),
             ("unstructured output with 429", f"> Task {task} UP-TO-DATE\n{detail}", no_summary),
-            ("banner only", "FAILURE: Build failed with an exception.\n", mismatch),
-            ("failed task only", f"2026-12-01T00:00:00Z \x1b[31m{failed_task.rstrip()}\x1b[0m\n", mismatch),
-            ("malformed task marker only", "> Task FAILED\n", mismatch),
-            ("malformed header only", "* What went wrong\n", mismatch),
-            ("malformed build footer only", "BUILD FAILED in 5\n", mismatch),
-            ("missing build footer with 429", PURE_429.split("BUILD FAILED in")[0], mismatch),
-            ("missing task marker", summary.replace(failed_task, ""), mismatch),
-            ("malformed execution", summary.replace(execution, execution.replace(".", "")), mismatch),
-            ("mismatched task names with 429", PURE_429.replace(":app:connectedDebugAndroidTest", task, 1), mismatch),
+            ("banner only", "FAILURE: Build failed with an exception.\n", malformed),
+            ("failed task only", f"2026-12-01T00:00:00Z \x1b[31m{failed_task.rstrip()}\x1b[0m\n", malformed),
+            ("malformed task marker only", "> Task FAILED\n", malformed),
+            ("malformed header only", "* What went wrong\n", malformed),
+            ("malformed build footer only", "BUILD FAILED in 5\n", malformed),
+            ("missing build footer with 429", PURE_429.split("BUILD FAILED in")[0], malformed),
+            ("missing section header", summary.replace(header, ""), malformed),
+            ("missing execution", summary.replace(execution, ""), malformed),
+            ("malformed execution", summary.replace(execution, bad_execution), malformed),
+            ("extra malformed execution", summary.replace(execution, execution + bad_execution), malformed),
+            ("duplicate execution", summary.replace(execution, execution * 2), malformed),
+            ("execution after build footer", summary + execution, malformed),
+            ("execution before header", failed_task + execution + header + detail + footer, malformed),
+            ("detail before execution", failed_task + header + detail + execution + footer, malformed),
+            ("build footer before header", footer + summary.removesuffix(footer), malformed),
+            ("duplicate header", header + summary, malformed),
+            ("duplicate build footer", summary + footer, malformed),
+            ("duplicate Try header", summary.replace(footer, try_header * 2 + footer), malformed),
+            ("malformed Try header", summary.replace(footer, "* Try\n" + footer), malformed),
+            ("Try header after build footer", summary + try_header, malformed),
+            ("absent task marker", summary.replace(failed_task, ""), mismatch),
+            ("different task marker", PURE_429.replace(":app:connectedDebugAndroidTest", task, 1), mismatch),
+            ("extra task marker", "> Task :app:otherPrivateTask FAILED\n" + summary, mismatch),
             ("duplicate task marker", failed_task + summary, mismatch),
-            ("duplicate execution", summary.replace(execution, execution * 2), mismatch),
-            ("duplicate header", header + summary, mismatch),
-            ("duplicate build footer", summary + footer, mismatch),
             ("unsupported task with 429", summary, "unsupported_task_family"),
+            ("unsupported task with Try footer", summary.replace(footer, GRADLE_TRY_FOOTER + footer),
+             "unsupported_task_family"),
         ):
             with self.subTest(case=case):
                 # Exact schema and values exclude all task names, paths, and failure text.
@@ -292,6 +308,16 @@ BUILD FAILED in 1s
                     "classification_basis": basis,
                     "retryable_http_429": False,
                 })
+
+    def test_malformed_diagnostic_summary_does_not_change_the_retry_gate(self):
+        # The diagnostic parser checks banner order; the retry gate does not.
+        banner = "FAILURE: Build failed with an exception.\n"
+        log = PURE_429.replace(banner, "") + banner
+        summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=1)
+        self.assertEqual(summary["failure_class"], "unknown")
+        self.assertEqual(summary["classification_basis"], "task_summary_malformed")
+        self.assertTrue(summary["retryable_http_429"])
+        self.assertEqual(classify_dependency_resolution_429(log), (True, "dependency_resolution_http_429"))
 
     def test_diagnostic_summary_exposes_no_task_path_or_failure_text(self):
         private_detail = "SYNTHETIC_PRIVATE_PATH/SECRET_SENTINEL"

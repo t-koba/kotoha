@@ -24,9 +24,9 @@ _HTTP_STATUS = re.compile(r"Received status code (\d{3}) from server:")
 _TASK_FAILURE = re.compile(r"^> Task (\S+) FAILED$")
 _BUILD_FAILURE = re.compile(r"^BUILD FAILED in \d+(?:m \d+)?s$")
 _EXECUTION_FAILURE = re.compile(r"^Execution failed for task '([^']+)'\.$")
-# A partial marker signals a malformed summary, not valid task or retry evidence.
+# Recognize partial diagnostic markers as well as complete ones.
 _FAILURE_SUMMARY_MARKER = re.compile(
-    r"^(?:FAILURE:|\* What went wrong\b|\* Try:|BUILD FAILED\b|"
+    r"^(?:FAILURE:|\* What went wrong\b|\* Try\b|BUILD FAILED\b|"
     r"Execution failed for task\b|> Task\b.*\sFAILED\b)"
 )
 _GRADLE_RUN_SUGGESTION = re.compile(r"^> Run with \S.*$")
@@ -173,35 +173,38 @@ def classify_dependency_resolution_429(log: str) -> tuple[bool, str]:
 def classify_build_failure(log: str) -> tuple[str, str]:
     """Report a fixed failed-task family or the structure that prevented classification."""
     lines = [_TIMESTAMP.sub("", line).strip() for line in _ANSI.sub("", log).splitlines()]
-    sections = [index for index, line in enumerate(lines) if line == "* What went wrong:"]
-    build_failures = [index for index, line in enumerate(lines) if _BUILD_FAILURE.fullmatch(line)]
-    mismatch = "unknown", "task_summary_mismatch"
-    if len(sections) != 1 or len(build_failures) != 1:
-        if any(_FAILURE_SUMMARY_MARKER.match(line) for line in lines):
-            return mismatch
+    markers = []
+    failed_tasks = []
+    for index, line in enumerate(lines):
+        if _FAILURE_SUMMARY_MARKER.match(line):
+            if match := _TASK_FAILURE.fullmatch(line):
+                failed_tasks.append(match.group(1))
+            else:
+                markers.append((index, line))
+    if not markers and not failed_tasks:
         return "unknown", "no_failure_summary"
-    start, end = sections[0] + 1, build_failures[0]
-    if end <= start:
-        return mismatch
-    try_headers = [index for index in range(start, end) if lines[index] == "* Try:"]
-    if len(try_headers) > 1:
-        return mismatch
-    if try_headers:
-        end = try_headers[0]
-    failure = [line for line in lines[start:end] if line]
-    if not failure or (execution := _EXECUTION_FAILURE.fullmatch(failure[0])) is None:
-        return mismatch
-    if any(_EXECUTION_FAILURE.fullmatch(line) for line in failure[1:]):
-        return mismatch
+
+    # Validate the summary in order before comparing the task records.
+    malformed = "unknown", "task_summary_malformed"
+    if markers and markers[0][1] == "FAILURE: Build failed with an exception.":
+        markers = markers[1:]
+    if not 3 <= len(markers) <= 4:
+        return malformed
+    (header, section), (record_index, record), *footer = markers
+    if (
+        section != "* What went wrong:"
+        or (execution := _EXECUTION_FAILURE.fullmatch(record)) is None
+        or any(lines[header + 1 : record_index])
+        or (len(footer) == 2 and footer[0][1] != "* Try:")
+        or not _BUILD_FAILURE.fullmatch(footer[-1][1])
+    ):
+        return malformed
+
     task = execution.group(1)
-    failed_tasks = [
-        match.group(1)
-        for line in lines
-        if (match := _TASK_FAILURE.fullmatch(line)) is not None
-    ]
     if failed_tasks != [task]:
-        return mismatch
-    if len(failure) > 1 and failure[1].startswith(_DEPENDENCY_CAUSES):
+        return "unknown", "failed_task_marker_mismatch"
+    cause = next((line for line in lines[record_index + 1 : footer[0][0]] if line), "")
+    if cause.startswith(_DEPENDENCY_CAUSES):
         return "dependency_resolution", "dependency_error_tree"
     for pattern, failure_class in _TASK_FAMILIES:
         if pattern.fullmatch(task):
