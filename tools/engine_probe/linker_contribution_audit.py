@@ -1,6 +1,7 @@
 """Audit normalized Android link evidence without reading the map or archives themselves."""
 import argparse
 import bisect
+from collections import defaultdict
 import hashlib
 import json
 import os
@@ -183,7 +184,8 @@ def _sections(table, map_size):
 
 
 def _check_rows(rows, sections, lines, map_size):
-    members = set()
+    members = defaultdict(lambda: dict(contributions=0, nonzero_contributions=0,
+                                       output_sections=set()))
     previous = 0
     ordered = sorted(sections)
     for row in rows:
@@ -213,12 +215,16 @@ def _check_rows(rows, sections, lines, map_size):
                      'contribution outside output section range')
         previous = line
         lines.add(line)
-        members.add(row['member'])
+        member = members[row['member']]
+        member['contributions'] += 1
+        if size:
+            member['nonzero_contributions'] += 1
+            member['output_sections'].add(section['name'])
     return members
 
 
 def audit(build, max_bytes):
-    """Return counts and the exact contribution file identity, not raw-map proof."""
+    """Return a name-level summary and the exact normalized contribution file identity."""
     _require(_integer(max_bytes, 1), 'byte bound must be a positive integer')
     build = Path(build)
     prefix = build / 'validated-linker-map'
@@ -238,6 +244,7 @@ def audit(build, max_bytes):
     sections = _sections(record['output_sections'], map_id['size'])
     counts = dict(archives=0, build_archives=0, ndk_archives=0, members=0, contributions=0,
                   output_sections=len(sections))
+    member_summary = []
     lines = set()
     for archive in _rows(record['archives'], 'invalid contribution archive inventory'):
         key, identity = _archive_identity(archive, {'counts', 'contributions'})
@@ -247,7 +254,7 @@ def audit(build, max_bytes):
         _require(root != 'build' or path in link_inputs, 'build archive missing from link-inputs')
         rows = _rows(archive['contributions'], 'invalid contribution rows')
         members = _check_rows(rows, sections, lines, map_id['size'])
-        _require(members == expected[1], 'archive member coverage mismatch')
+        _require(members.keys() == expected[1], 'archive member coverage mismatch')
         declared = archive['counts']
         _fields(declared, {'members', 'contributions'}, 'invalid archive count fields')
         for name, count in (('members', len(members)), ('contributions', len(rows))):
@@ -255,8 +262,17 @@ def audit(build, max_bytes):
             counts[name] += count
         counts['archives'] += 1
         counts[f'{root}_archives'] += 1
+        member_summary.extend(
+            dict(root=root, path=path, archive_size=identity['size'],
+                 archive_sha256=identity['sha256'], member=name,
+                 contributions=stats['contributions'],
+                 nonzero_contributions=stats['nonzero_contributions'],
+                 output_sections=sorted(stats['output_sections']))
+            for name, stats in members.items()
+        )
     _require(not inventory, 'archive inventory or identity mismatch')
-    return {'schema': 1, 'contributions': contribution_id, 'counts': counts}
+    member_summary.sort(key=lambda member: (member['root'], member['path'], member['member']))
+    return {'schema': 2, 'contributions': contribution_id, 'counts': counts, 'members': member_summary}
 
 
 class _Parser(argparse.ArgumentParser):

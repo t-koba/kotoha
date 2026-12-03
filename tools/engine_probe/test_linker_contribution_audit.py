@@ -104,15 +104,73 @@ class LinkerContributionAuditTests(unittest.TestCase):
         result = self.run_cli()
         self.assertEqual((result.returncode, result.stderr), (0, ''))
         self.assertEqual(json.loads(result.stdout), {
-            'schema': 1,
+            'schema': 2,
             'counts': {'archives': 2, 'build_archives': 1, 'ndk_archives': 1,
                        'members': 2, 'contributions': 3, 'output_sections': 2},
             'contributions': {'size': len(data), 'sha256': hashlib.sha256(data).hexdigest()},
+            # The only path is the safe relative archive identity; raw map/source paths are excluded.
+            'members': [
+                dict(root='build', path=_BUILD_PATH, archive_size=4096, archive_sha256='b' * 64,
+                     member='simple.cpp.o', contributions=2, nonzero_contributions=1,
+                     output_sections=['.text']),
+                dict(root='ndk', path='toolchains/libc++_static.a', archive_size=12000,
+                     archive_sha256='c' * 64, member='string.cpp.o', contributions=1,
+                     nonzero_contributions=1, output_sections=['.text']),
+            ],
         })
         self.files['contributions'].write_bytes(data + b' \n')
         self.assertEqual(audit(self.build, self.limit)['contributions'], {
             'size': len(data) + 2, 'sha256': hashlib.sha256(data + b' \n').hexdigest(),
         })
+
+    def test_aggregates_by_archive_and_member_with_deterministic_order(self):
+        manifest = self.records['archives']
+        record = self.records['contributions']
+        engine, ndk = manifest['archives']
+        build_rows, ndk_rows = record['archives']
+        nonzero, zero = build_rows['contributions']
+        text = record['output_sections'][0]
+        record['output_sections'] += [dict(text, line=10, name='.data'),
+                                      dict(text, line=12, name='.unused')]
+        build_rows['contributions'] += [
+            dict(nonzero, line=6),
+            dict(nonzero, line=11, section_line=10, output_section='.data'),
+            dict(zero, line=13, section_line=12, output_section='.unused'),
+            dict(zero, line=14, section_line=12, output_section='.unused', member='first.o'),
+        ]
+        engine['members'].append('first.o')
+        build_rows['counts'] = dict(members=2, contributions=6)
+
+        # A common member name does not merge entries from different paths or roots.
+        manifest['archives'].append(dict(engine, path='libunused.a', members=['simple.cpp.o']))
+        record['archives'].append(dict(build_rows, path='libunused.a',
+                                       counts=dict(members=1, contributions=1),
+                                       contributions=[dict(nonzero, line=7)]))
+        ndk.update(path=_BUILD_PATH, members=['simple.cpp.o'])
+        ndk_rows['path'] = _BUILD_PATH
+        ndk_rows['contributions'][0]['member'] = 'simple.cpp.o'
+
+        expected = [
+            dict(root='build', path=_BUILD_PATH, archive_size=4096, archive_sha256='b' * 64,
+                 member='first.o', contributions=1, nonzero_contributions=0, output_sections=[]),
+            dict(root='build', path=_BUILD_PATH, archive_size=4096, archive_sha256='b' * 64,
+                 member='simple.cpp.o', contributions=5, nonzero_contributions=3,
+                 output_sections=['.data', '.text']),
+            dict(root='build', path='libunused.a', archive_size=4096, archive_sha256='b' * 64,
+                 member='simple.cpp.o', contributions=1, nonzero_contributions=1,
+                 output_sections=['.text']),
+            dict(root='ndk', path=_BUILD_PATH, archive_size=12000, archive_sha256='c' * 64,
+                 member='simple.cpp.o', contributions=1, nonzero_contributions=1,
+                 output_sections=['.text']),
+        ]
+        for order in ('original', 'reversed'):
+            with self.subTest(order=order):
+                self.write('archives', manifest)
+                self.write('contributions', record)
+                self.assertEqual(audit(self.build, 2 * self.limit)['members'], expected)
+            manifest['archives'].reverse()
+            record['archives'].reverse()
+            engine['members'].reverse()
 
     def test_rejects_digest_identity_inventory_and_member_corruption(self):
         archives = self.records['archives']['archives']

@@ -1799,13 +1799,30 @@ archive-member row's input/output section, VMA/LMA, size, alignment and map line
 member names are identifiers, not object-byte hashes. The parser validates each
 mapped contribution against its enclosing LLD output section, rejects malformed
 headers and mismatched explicit labels, and serializes all mapped archives,
-not only libc++ runtime rows. It does not claim unreferenced archive members or
-full runtime closure. This metadata does not establish source identity, patch
-provenance, notice applicability or runtime behavior.
+not only libc++ runtime rows. It makes no claim about unreferenced archive members.
+
+The developer-only `linker-contribution-audit.json` (schema 2) checks agreement
+of map and archive identities across bounded normalized records and checks
+build archive paths against the `llama-simple` link inputs. It does not read
+the raw map or archives. Alongside aggregate counts and the exact normalized
+contribution file's size and SHA-256, `members` has one entry per manifest
+member, sorted by archive `root`, safe root-relative archive `path`, and
+`member` name, and repeats the validated archive `size` and `sha256` for an
+exact archive-identity join. Each entry reports the total validated row count
+(`contributions`), the count with nonzero size (`nonzero_contributions`), and
+the sorted unique `output_sections` names from those nonzero rows only. The only
+path is the safe relative archive identity; no source paths, map addresses,
+line numbers, input-section names, or raw row content are included. This
+establishes which named members and nonzero output sections are represented in
+the validated link evidence for the probe; it does not prove extracted object
+source-byte identity, patch
+survival or behavior, full application runtime closure, notice applicability,
+licensing, redistribution rights, or adoption.
+
 The NDK member-debug captures still read the validated raw map. Android exit
 cleanup removes the raw map (including pending or interrupted validation copies)
-after its consumers and before upload; only the three JSON records are eligible
-for upload.
+after its consumers and before upload; only the three JSON records staged with
+it are eligible for upload.
 
 The historical exact Android inventory in publication
 `0f9b59bf92eca25d42bce26015e3254228419da6853def4fe4a7b360f32f19f0` / SHA
@@ -1824,11 +1841,11 @@ and DWARF metadata do not prove source identity, patch provenance, applicable
 notices or redistribution rights. The contribution manifest is absent from
 this publication.
 
-The `android-api35-x86_64-engine-probe` artifact allowlists the map sidecar and
-archive/contribution manifests, selected `link-inputs.txt`, generated
-`llama-version.h` and `ggml-version.h` headers, executable/tool digests, selected
-compiler-read manifests and summary, and bounded NDK source, terms and
-member-debug evidence. Raw build inputs such as `compile_commands.json` and the
+The `android-api35-x86_64-engine-probe` artifact allowlists the map sidecar,
+archive/contribution manifests, audit summary, selected `link-inputs.txt`,
+generated `llama-version.h` and `ggml-version.h` headers, executable/tool
+digests, selected compiler-read manifests and summary, and bounded NDK source,
+terms and member-debug evidence. Raw build inputs such as `compile_commands.json` and the
 Ninja dependency database remain internal. The smoke validates the on-device
 linker `--list` output, the corresponding system/APEX provider hashes, and the
 runtime fingerprint without uploading or echoing raw runtime output. Pinned Android 15
