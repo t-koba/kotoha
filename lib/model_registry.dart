@@ -68,7 +68,7 @@ class InstalledModel {
 ///
 /// Created only by [ModelRegistry.pin], bound to its issuing registry and to
 /// the manifest digest at pin time, independent of later switches.
-class ModelLease {
+final class ModelLease {
   ModelLease._(this._owner, this.manifestDigest, this._token);
 
   final ModelRegistry _owner;
