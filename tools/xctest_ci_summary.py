@@ -15,7 +15,10 @@ from pathlib import Path
 from tools.ci_summary import run_metadata
 
 _KEYCHAIN_ROUND_TRIP = "keychain-create-only-round-trip"
+_KEYCHAIN_MARKER_CANARY = "keychain-operation-marker-canary"
+_CANARY_OPERATION = "create-item"
 _KEYCHAIN_CASES = {
+    "DraftKeychainTests/testOperationMarkerCanary()": _KEYCHAIN_MARKER_CANARY,
     "DraftKeychainTests/testCreateOnlyItemRoundTrip()": _KEYCHAIN_ROUND_TRIP,
     "DraftKeychainTests/testUnexpectedKeychainResultsUseFixedErrors()": "keychain-unexpected-results",
 }
@@ -25,6 +28,7 @@ _KEYCHAIN_MARKERS = {f"{_KEYCHAIN_MARKER_PREFIX}{operation}]": operation for ope
     "create-item", "delete-test-item", "read-after-duplicate-create", "read-after-invalid-configuration",
     "read-created-item", "read-initial-absence", "reject-duplicate-create", "reject-invalid-configuration",
 )}
+_CANARY_MARKER = f"{_KEYCHAIN_MARKER_PREFIX}{_CANARY_OPERATION}]"
 _CASE_RUN_NODES = frozenset({"Device", "Test Plan Configuration", "Repetition", "Test Case Run"})
 _ASSERTION_FAILURES = frozenset({
     "failed", "XCTFail failed", "XCTAssertEqual failed", "XCTAssertNil failed", "XCTAssertTrue failed",
@@ -121,7 +125,13 @@ def _keychain_failure(name: str) -> str | None:
     return None
 
 
-def _cases(raw: bytearray, allowlist: Mapping[str, str]) -> tuple[list[dict[str, object]], bool]:
+def _is_canary_failure(name: str) -> bool:
+    return _keychain_failure(name) == _CANARY_OPERATION
+
+
+def _cases(
+    raw: bytearray, allowlist: Mapping[str, str],
+) -> tuple[list[dict[str, object]], bool, str]:
     root = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object, parse_constant=_reject_constant)
     if not isinstance(root, dict):
         raise ValueError
@@ -132,11 +142,12 @@ def _cases(raw: bytearray, allowlist: Mapping[str, str]) -> tuple[list[dict[str,
     if len(root["testPlanConfigurations"]) != 1 or len(root["devices"]) != 1:
         raise ValueError
 
-    pending = [(node, False) for node in root["testNodes"]]
+    pending = [(node, None) for node in root["testNodes"]]
     cases: dict[str, dict[str, object]] = {}
     failed_operations: set[str] = set()
+    canary_marker_seen = False
     while pending:
-        node, in_failed_round_trip = pending.pop()
+        node, context = pending.pop()
         if not isinstance(node, dict):
             raise ValueError
         kind, name = node.get("nodeType"), node.get("name")
@@ -154,13 +165,21 @@ def _cases(raw: bytearray, allowlist: Mapping[str, str]) -> tuple[list[dict[str,
             if slug is None or slug in cases or not result:
                 raise ValueError
             cases[slug] = {"id": slug, "outcome": OUTCOMES[result]}
-            in_failed_round_trip = slug == _KEYCHAIN_ROUND_TRIP and result == "Failed"
+            if slug == _KEYCHAIN_ROUND_TRIP and result == "Failed":
+                context = _KEYCHAIN_ROUND_TRIP
+            elif slug == _KEYCHAIN_MARKER_CANARY:
+                context = _KEYCHAIN_MARKER_CANARY
+            else:
+                context = None
         elif kind not in _CASE_RUN_NODES:
-            if in_failed_round_trip and kind == "Failure Message":
+            if kind == "Failure Message" and context == _KEYCHAIN_ROUND_TRIP:
                 if (operation := _keychain_failure(name)) is not None:
                     failed_operations.add(operation)
-            in_failed_round_trip = False
-        pending.extend((child, in_failed_round_trip) for child in children)
+            elif (kind == "Failure Message" and context == _KEYCHAIN_MARKER_CANARY
+                    and _is_canary_failure(name)):
+                canary_marker_seen = True
+            context = None
+        pending.extend((child, context) for child in children)
     if not cases:
         raise ValueError
     if (round_trip := cases.get(_KEYCHAIN_ROUND_TRIP)) is not None:
@@ -170,8 +189,19 @@ def _cases(raw: bytearray, allowlist: Mapping[str, str]) -> tuple[list[dict[str,
             {"id": operation, "outcome": "failed" if operation in failed_operations else default}
             for operation in sorted(_KEYCHAIN_MARKERS.values())
         ]
+    canary = cases.get(_KEYCHAIN_MARKER_CANARY)
+    if canary is None:
+        marker_canary = "unknown"
+    elif canary["outcome"] == "skipped":
+        marker_canary = "skipped"
+    elif canary["outcome"] == "failed":
+        marker_canary = "unexpected"
+    elif canary_marker_seen:
+        marker_canary = "observed"
+    else:
+        marker_canary = "unobserved"
     complete = set(cases) == set(allowlist.values())
-    return [cases[slug] for slug in sorted(cases)], complete
+    return [cases[slug] for slug in sorted(cases)], complete, marker_canary
 
 
 def build_summary(
@@ -184,6 +214,7 @@ def build_summary(
     cases = []
     availability = "unavailable"
     reason = None
+    marker_canary = "unknown"
     try:
         raw = _read_test_results(bundle, timeout_seconds=timeout_seconds, max_output_bytes=max_output_bytes)
     except _Unavailable as error:
@@ -194,16 +225,17 @@ def build_summary(
         reason = "tool_failure"
     else:
         try:
-            cases, complete = _cases(raw, allowlist)
+            cases, complete, marker_canary = _cases(raw, allowlist)
             availability = "available" if complete else "incomplete"
             if not complete:
                 reason = "incomplete_case_set"
         except (ValueError, RecursionError):
             reason = "unsupported_result"
     return {
-        "schema_version": 3,
+        "schema_version": 4,
         **metadata,
         "suite": suite,
+        "marker_canary": marker_canary,
         "availability": availability,
         "reason": reason,
         "cases": cases,

@@ -66,6 +66,13 @@ final class DraftKeychainTests: XCTestCase {
                    RoundTripOperation.readAfterDuplicateCreate.marker)
   }
 
+  func testOperationMarkerCanary() {
+    // Expected failure calibrates marker visibility without touching Keychain state.
+    XCTExpectFailure("Fixed XCTest operation-marker reporting canary", strict: true) {
+      XCTAssertTrue(false, "[kotoha-keychain-op:create-item]")
+    }
+  }
+
   func testUnexpectedKeychainResultsUseFixedErrors() {
     // Vary statuses without relying on device lock state or missing entitlements.
     for status in [errSecInteractionNotAllowed, errSecMissingEntitlement] {
