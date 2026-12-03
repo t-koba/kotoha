@@ -78,7 +78,33 @@ support claim follows from it.
 
 ## Open gates
 
-- **Unsigned artifacts:** Exact requested branch run `46630025853` on
+- **Unsigned artifacts:** The newest exact branch CI run `47073418644` on
+  publication `456ec2e1d88fde0be7f4472e8496d802fb28268524855f8c20eeed495a9d744f`
+  / SHA `5bbc49c5beb9ef054a51b92981467b2890728364` remains in progress. Its
+  shared checks, Windows debug build, and both architecture-specific macOS
+  export-permissions checks pass; Android debug and macOS debug/native-export
+  checks fail. The iOS debug/native-test check failed after its debug build
+  passed; its XCTest summary reports one failed case and no cause
+  (`vcs-read/8c3046a733614f9fbecb940d389060ba`,
+  `vcs-read/6374aa9e7c5645c2a2e7084e83c550bc`). The separate iOS XCUI check
+  passed (`vcs-read/afddabed7071422f85d8b78e407768d5`). The Windows unsigned
+  artifact check remains in progress and release-tag validation was skipped
+  (`vcs-read/d7fb9d20372d462f917331b103ba98c1`). The Android stage
+  summary (`vcs-read/ae52a3e795114951abf668c89e0c531d`) gives no cause and shows
+  emulator/instrumentation skipped. The macOS summaries
+  (`vcs-read/e8cf4975e5184bc2b98ea8b0016bc4a7`,
+  `vcs-read/7f5fd9566f8d4ddaa78c75ada627bf8f`) report validation build and
+  native export compile success, a failed keychain test with no cause, and
+  native export UI skipped. The Windows stage summary
+  (`vcs-read/49684bc6707f4ee99b7d719ca3ed7b72`) reports release-build and
+  runtime-provider-capture success; its import sidecar (`vcs-read/e7ced0a563064229aafa8534c9917f59`)
+  gives a `kotoha.exe` hash `7017e132112e954db176b53f4e925bd9a843eddf63a2ae1913d173eca8269d53`
+  and size 90,624 bytes with direct PE imports only, not full runtime closure.
+  The complete current artifact inventory (`vcs-read/c426627e9b1448168f91574c375ff073`)
+  contains no unsigned package manifest, checksum, or disclosure for this run
+  while its Windows artifact check is still running; no package bytes were
+  inspected and no installability or acceptance claim
+  follows. Exact prior branch run `46630025853` on
   publication `3d0248539e455833a9009832b8d0a800d3de55e8e9f1f1ddf75ff743ae8aaf81`
   and SHA `4493ced6a0b9d1da012aacd38e7d502e38f516b8` retained Android, iOS and
   Windows packages with manifests, `SHA256SUMS` and disclosures. The Android
