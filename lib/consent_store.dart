@@ -233,7 +233,9 @@ ConsentChangeReport classifyConsentChange({
 
 /// Purely in-memory consent records with explicit revocation. No I/O, no
 /// engine authorization and no persistence: all queries fail closed.
-class ConsentStore {
+/// This concrete store is final so broker lookups cannot be replaced by
+/// external implementations that synthesize a receipt.
+final class ConsentStore {
   final Map<String, ConsentReceipt> _records = <String, ConsentReceipt>{};
 
   /// Stores or replaces by [receipt.id]. Receipts are final and snapshot their
