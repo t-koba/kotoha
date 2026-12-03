@@ -365,37 +365,48 @@ BUILD FAILED in 1s
             self.assertEqual(_read_bounded_log(path.with_name("missing.log"), max_bytes=16),
                              (None, "log_read_failure"))
 
-    def test_capture_failure_summary_is_unknown_non_retryable_and_sanitized(self):
+    def test_capture_failure_summary_distinguishes_child_exit_2_from_wrapper_kill(self):
         with TemporaryDirectory() as directory:
             output_path = Path(directory) / "diagnostic.json"
-            stdout, stderr = StringIO(), StringIO()
-            with (
-                patch.dict(os.environ, VALID_ENV, clear=True),
-                patch(
-                    "tools.android_gradle_429.capture_command",
-                    return_value=(17, b"SECRET_SENTINEL", "capture_failure"),
-                ),
-                redirect_stdout(stdout),
-                redirect_stderr(stderr),
-            ):
-                result = run_build_command(
-                    VALID_ENV,
-                    ["synthetic-build"],
-                    summary_output=output_path,
-                    build_attempt=1,
-                )
+            for child_status, reason in ((2, "capture_failure"), (None, "wrapper_terminated")):
+                with self.subTest(child_status=child_status):
+                    stdout, stderr = StringIO(), StringIO()
+                    with (
+                        patch("tools.android_gradle_429.subprocess.Popen") as popen,
+                        redirect_stdout(stdout),
+                        redirect_stderr(stderr),
+                    ):
+                        process = popen.return_value
+                        process.poll.return_value = child_status
+                        process.wait.return_value = -9
+                        process.stdout.read.side_effect = [
+                            b"OUTPUT_SENTINEL", OSError("READ_ERROR_SENTINEL")
+                        ]
+                        result = run_build_command(
+                            VALID_ENV,
+                            ["COMMAND_SENTINEL"],
+                            summary_output=output_path,
+                            build_attempt=1,
+                            max_log_bytes=16,
+                        )
 
-            encoded = output_path.read_text(encoding="utf-8")
-
-        report = json.loads(encoded)
-        self.assertEqual(result, 17)
-        self.assertEqual(stdout.getvalue(), "")
-        self.assertEqual(stderr.getvalue(), "")
-        self.assertEqual(report["availability"], "unavailable")
-        self.assertEqual(report["reason"], "capture_failure")
-        self.assertEqual(report["failure_class"], "unknown")
-        self.assertFalse(report["retryable_http_429"])
-        self.assertNotIn("SECRET_SENTINEL", encoded)
+                    if child_status is None:
+                        process.kill.assert_called_once_with()
+                        process.wait.assert_called_once_with()
+                    else:
+                        process.kill.assert_not_called()
+                        process.wait.assert_not_called()
+                    self.assertEqual(result, 2)
+                    self.assertEqual(stdout.getvalue(), "")
+                    self.assertEqual(stderr.getvalue(), "")
+                    encoded = output_path.read_text(encoding="utf-8")
+                    report = json.loads(encoded)
+                    self.assertEqual(report["availability"], "unavailable")
+                    self.assertEqual(report["reason"], reason)
+                    self.assertEqual(report["failure_class"], "unknown")
+                    self.assertEqual(report["classification_basis"], "unavailable")
+                    self.assertIs(report["retryable_http_429"], False)
+                    self.assertNotIn("SENTINEL", encoded)
 
     def test_cli_writes_bounded_summary_and_preserves_build_failure(self):
         private_detail = "SYNTHETIC_PRIVATE_PATH/SECRET_SENTINEL"
@@ -477,23 +488,18 @@ BUILD FAILED in 1s
         self.assertEqual(unavailable, "log_too_large")
 
     def test_capture_command_read_error_preserves_only_observed_child_failure(self):
-        for child_status, expected_status in ((17, 17), (0, 2), (-15, 143), (None, 2)):
+        for child_status, expected_status in ((17, 17), (0, 2), (-15, 143)):
             with self.subTest(child_status=child_status), patch(
                 "tools.android_gradle_429.subprocess.Popen"
             ) as popen:
                 process = popen.return_value
                 process.poll.return_value = child_status
-                process.wait.return_value = -9 if child_status is None else child_status
                 process.stdout.read.side_effect = [b"SENTINEL", OSError("read failed")]
 
                 result = capture_command(["synthetic-build"], max_bytes=16)
 
                 self.assertEqual(result, (expected_status, b"", "capture_failure"))
-                if child_status is None:
-                    process.kill.assert_called_once_with()
-                    process.wait.assert_called_once_with()
-                else:
-                    process.kill.assert_not_called()
+                process.kill.assert_not_called()
 
         with patch("tools.android_gradle_429.subprocess.Popen") as popen:
             process = popen.return_value

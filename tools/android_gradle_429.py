@@ -54,7 +54,7 @@ _ALLOWED_FAILURE_CAUSES = (
 )
 _UNAVAILABLE_REASONS = frozenset({
     "invalid_encoding", "invalid_limit", "log_read_failure", "log_too_large",
-    "command_start_failure", "capture_failure",
+    "command_start_failure", "capture_failure", "wrapper_terminated",
 })
 _DEPENDENCY_CAUSES = (
     "> Could not resolve all files for configuration ",
@@ -270,8 +270,9 @@ def capture_command(command: list[str], *, max_bytes: int) -> tuple[int, bytes, 
                 killed = True
             except OSError:
                 pass
-            waited_status = process.wait()
-            status = 2 if killed and waited_status < 0 else waited_status
+            status = process.wait()
+            if killed and status < 0:
+                return 2, b"", "wrapper_terminated"
         # Capture loss cannot be reported as a successful build.
         if status is None or status == 0:
             status = 2
