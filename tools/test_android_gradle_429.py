@@ -1,5 +1,6 @@
 import json
 import os
+import sys
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
@@ -10,6 +11,7 @@ from unittest.mock import patch
 from tools.android_gradle_429 import (
     _read_bounded_log,
     build_diagnostic_summary,
+    capture_command,
     classify_build_failure,
     classify_dependency_resolution_429,
     is_dependency_resolution_429,
@@ -344,6 +346,95 @@ BUILD FAILED in 1s
             self.assertEqual(report["input_limit_bytes"], 16)
             self.assertNotIn(str(input_path), encoded)
 
+
+    def test_capture_command_keeps_exact_bound_and_drains_overflow(self):
+        exact = "import sys; sys.stdout.buffer.write(b'x' * 16)"
+        status, captured, unavailable = capture_command(
+            [sys.executable, "-c", exact], max_bytes=16
+        )
+        self.assertEqual((status, captured, unavailable), (0, b"x" * 16, None))
+
+        oversized = (
+            "import sys; sys.stdout.buffer.write(b'SENTINEL' * 3); "
+            "sys.exit(17)"
+        )
+        status, captured, unavailable = capture_command(
+            [sys.executable, "-c", oversized], max_bytes=16
+        )
+        self.assertEqual(status, 17)
+        self.assertEqual(len(captured), 16)
+        self.assertEqual(unavailable, "log_too_large")
+
+    def test_run_cli_suppresses_raw_output_and_preserves_build_status(self):
+        private_detail = "SYNTHETIC_PRIVATE_SENTINEL"
+        command = (
+            "import sys; sys.stdout.write(" + repr(private_detail) + "); "
+            "sys.exit(17)"
+        )
+        with TemporaryDirectory() as directory:
+            output_path = Path(directory) / "diagnostic.json"
+            stdout, stderr = StringIO(), StringIO()
+            with (
+                patch.dict(os.environ, VALID_ENV, clear=True),
+                redirect_stdout(stdout),
+                redirect_stderr(stderr),
+            ):
+                result = main([
+                    "android_gradle_429.py", "run",
+                    "--summary-output", str(output_path),
+                    "--build-attempt", "2",
+                    "--max-log-bytes", "8",
+                    "--", sys.executable, "-c", command,
+                ])
+            self.assertEqual(result, 17)
+            self.assertEqual(stdout.getvalue(), "")
+            self.assertEqual(stderr.getvalue(), "")
+            encoded = output_path.read_text(encoding="utf-8")
+            report = json.loads(encoded)
+            self.assertEqual(report["availability"], "unavailable")
+            self.assertEqual(report["reason"], "log_too_large")
+            self.assertEqual(report["failure_class"], "unknown")
+            self.assertFalse(report["retryable_http_429"])
+            self.assertNotIn(private_detail, encoded)
+
+    def test_run_cli_preserves_retryable_429_without_forwarding_log(self):
+        command = "import sys; sys.stdout.write(" + repr(PURE_429) + "); sys.exit(17)"
+        with TemporaryDirectory() as directory:
+            output_path = Path(directory) / "diagnostic.json"
+            stdout, stderr = StringIO(), StringIO()
+            with (
+                patch.dict(os.environ, VALID_ENV, clear=True),
+                redirect_stdout(stdout),
+                redirect_stderr(stderr),
+            ):
+                result = main([
+                    "android_gradle_429.py", "run",
+                    "--summary-output", str(output_path),
+                    "--build-attempt", "1",
+                    "--max-log-bytes", str(len(PURE_429.encode("utf-8"))),
+                    "--", sys.executable, "-c", command,
+                ])
+            self.assertEqual(result, 17)
+            self.assertEqual(stdout.getvalue(), "")
+            self.assertEqual(stderr.getvalue(), "")
+            report = json.loads(output_path.read_text(encoding="utf-8"))
+            self.assertEqual(report["availability"], "available")
+            self.assertEqual(report["failure_class"], "dependency_resolution")
+            self.assertTrue(report["retryable_http_429"])
+            with patch.dict(os.environ, VALID_ENV, clear=True):
+                self.assertEqual(main([
+                    "android_gradle_429.py", "retryable",
+                    "--build-attempt", "1", str(output_path),
+                ]), 0)
+                self.assertEqual(main([
+                    "android_gradle_429.py", "retryable",
+                    "--build-attempt", "2", str(output_path),
+                ]), 1)
+
+    def test_retryable_command_fails_closed_for_unavailable_summary(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "missing.json"
+            self.assertEqual(main(["android_gradle_429.py", "retryable", "--build-attempt", "1", str(path)]), 1)
 
 if __name__ == "__main__":
     unittest.main()

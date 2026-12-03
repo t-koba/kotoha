@@ -192,37 +192,27 @@ jobs:
           KOTOHA_GITHUB_RUN_ID: ${{ github.run_id }}
           KOTOHA_GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
           KOTOHA_GITHUB_SHA: ${{ github.sha }}
-          # Fixed CI capture budget; the summary fails closed when exceeded.
+          # Bound retained bytes and never echo raw build output to runner logs.
           KOTOHA_ANDROID_BUILD_LOG_MAX_BYTES: '4194304'
         run: |
           set +e
           status=1
           diagnostic="$RUNNER_TEMP/android-build-diagnostic.json"
           for attempt in 1 2 3; do
-            log="$RUNNER_TEMP/android-build-attempt-$attempt.log"
             rm -f -- "$diagnostic"
-            flutter build apk --debug --no-pub 2>&1 | tee "$log"
-            pipeline_status=("${PIPESTATUS[@]}")
-            status=${pipeline_status[0]}
-            capture_status=${pipeline_status[1]}
+            python3 tools/android_gradle_429.py run \
+              --summary-output "$diagnostic" \
+              --build-attempt "$attempt" \
+              --max-log-bytes "$KOTOHA_ANDROID_BUILD_LOG_MAX_BYTES" \
+              -- flutter build apk --debug --no-pub
+            status=$?
             if [ "$status" -eq 0 ]; then
-              rm -f -- "$log"
               exit 0
             fi
-            if [ "$capture_status" -ne 0 ]; then
-              rm -f -- "$log"
-              echo "Android Gradle log capture failed; not retrying" >&2
+            if ! python3 tools/android_gradle_429.py retryable --build-attempt "$attempt" "$diagnostic"; then
+              echo "Android build failure is not dependency-resolution-only HTTP 429; not retrying" >&2
               exit "$status"
             fi
-            if ! python3 tools/android_gradle_429.py "$log" \
-                --summary-output "$diagnostic" \
-                --build-attempt "$attempt" \
-                --max-log-bytes "$KOTOHA_ANDROID_BUILD_LOG_MAX_BYTES"; then
-              rm -f -- "$log"
-              echo "Android Gradle failure is not dependency-resolution-only HTTP 429; not retrying" >&2
-              exit "$status"
-            fi
-            rm -f -- "$log"
             if [ "$attempt" -lt 3 ]; then
               echo "Pure dependency-resolution HTTP 429; retrying after backoff"
               sleep $((attempt * 30))

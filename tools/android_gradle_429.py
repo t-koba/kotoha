@@ -1,4 +1,4 @@
-"""Classify bounded Gradle failures and retry only a pure dependency HTTP 429."""
+"""Capture bounded Gradle output, classify fixed evidence, and retry only pure HTTP 429s."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import argparse
 import json
 import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 from typing import Mapping
@@ -47,6 +48,7 @@ _ALLOWED_FAILURE_CAUSES = (
 )
 _UNAVAILABLE_REASONS = frozenset({
     "invalid_encoding", "invalid_limit", "log_read_failure", "log_too_large",
+    "command_start_failure", "capture_failure",
 })
 _DEPENDENCY_CAUSES = (
     "> Could not resolve all files for configuration ",
@@ -225,6 +227,126 @@ def _read_bounded_log(path: Path, *, max_bytes: int = _MAX_LOG_BYTES) -> tuple[s
         return None, "invalid_encoding"
 
 
+def capture_command(command: list[str], *, max_bytes: int) -> tuple[int, bytes, str | None]:
+    """Drain a child without forwarding output and retain no more than max_bytes."""
+    if max_bytes < 1 or not command:
+        return 2, b"", "invalid_limit"
+    try:
+        process = subprocess.Popen(
+            command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, bufsize=0
+        )
+    except OSError:
+        return 127, b"", "command_start_failure"
+
+    captured = bytearray()
+    overflow = False
+    try:
+        assert process.stdout is not None
+        while chunk := process.stdout.read(64 * 1024):
+            remaining = max_bytes - len(captured)
+            if remaining > 0:
+                captured.extend(chunk[:remaining])
+            overflow |= len(chunk) > remaining
+    except OSError:
+        try:
+            process.kill()
+        except OSError:
+            pass
+        process.wait()
+        return 2, b"", "capture_failure"
+    finally:
+        if process.stdout is not None:
+            process.stdout.close()
+
+    status = process.wait()
+    if status < 0:
+        status = min(255, 128 - status)
+    return status, bytes(captured), "log_too_large" if overflow else None
+
+
+def _write_summary(path: Path, summary: Mapping[str, object]) -> None:
+    """Atomically write only the fixed diagnostic object."""
+    temporary = path.with_name(path.name + ".tmp")
+    path.unlink(missing_ok=True)
+    try:
+        encoded = json.dumps(summary, sort_keys=True, separators=(",", ":")) + "\n"
+        temporary.write_bytes(encoded.encode("utf-8"))
+        temporary.replace(path)
+    except OSError:
+        for candidate in (path, temporary):
+            try:
+                candidate.unlink(missing_ok=True)
+            except OSError:
+                pass
+        raise
+
+
+def run_build_command(
+    env: Mapping[str, str],
+    command: list[str],
+    *,
+    summary_output: Path,
+    build_attempt: int,
+    max_log_bytes: int = _MAX_LOG_BYTES,
+) -> int:
+    """Run a build silently, writing a sanitized summary only when it fails."""
+    try:
+        summary_output.unlink(missing_ok=True)
+    except OSError:
+        print("android_gradle_429: summary_remove_failure", file=sys.stderr)
+        return 2
+    status, captured, unavailable_reason = capture_command(
+        command, max_bytes=max_log_bytes
+    )
+    if status == 0:
+        return 0
+
+    log: str | None = None
+    if unavailable_reason is None:
+        try:
+            log = captured.decode("utf-8")
+        except UnicodeDecodeError:
+            unavailable_reason = "invalid_encoding"
+    try:
+        summary = build_diagnostic_summary(
+            env,
+            log=log,
+            build_attempt=build_attempt,
+            max_log_bytes=max_log_bytes,
+            unavailable_reason=unavailable_reason,
+        )
+        _write_summary(summary_output, summary)
+    except (OSError, ValueError):
+        print("android_gradle_429: summary_write_failure", file=sys.stderr)
+    return status
+
+
+def _run_main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        description="Run a build with bounded, non-forwarding diagnostic capture",
+        allow_abbrev=False,
+    )
+    parser.add_argument("--summary-output", type=Path, required=True)
+    parser.add_argument("--build-attempt", type=int, required=True)
+    parser.add_argument("--max-log-bytes", type=int, default=_MAX_LOG_BYTES)
+    parser.add_argument("command", nargs=argparse.REMAINDER)
+    args = parser.parse_args(argv)
+    command = args.command[1:] if args.command[:1] == ["--"] else args.command
+    if not command:
+        parser.error("a command is required after --")
+    if args.build_attempt < 1:
+        parser.error("--build-attempt must be positive")
+    if args.max_log_bytes < 1:
+        parser.error("--max-log-bytes must be positive")
+    return run_build_command(
+        os.environ,
+        command,
+        summary_output=args.summary_output,
+        build_attempt=args.build_attempt,
+        max_log_bytes=args.max_log_bytes,
+    )
+
+
 def build_diagnostic_summary(
     env: Mapping[str, str], *, log: str | None, build_attempt: int, max_log_bytes: int = _MAX_LOG_BYTES,
     unavailable_reason: str | None = None,
@@ -270,7 +392,32 @@ def is_dependency_resolution_429(log: str) -> bool:
     return classify_dependency_resolution_429(log)[0]
 
 
+def _retryable_main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(allow_abbrev=False)
+    parser.add_argument("--build-attempt", type=int, required=True)
+    parser.add_argument("summary", type=Path)
+    args = parser.parse_args(argv)
+    try:
+        report = json.loads(args.summary.read_text(encoding="utf-8"))
+        metadata = run_metadata(os.environ)
+    except (OSError, ValueError):
+        return 1
+    if not isinstance(report, dict):
+        return 1
+    return int(not (
+        report.get("schema_version") == 1
+        and report.get("build_attempt") == args.build_attempt
+        and all(report.get(key) == value for key, value in metadata.items())
+        and report.get("availability") == "available"
+        and report.get("retryable_http_429") is True
+    ))
+
+
 def main(argv: list[str]) -> int:
+    if len(argv) > 1 and argv[1] == "run":
+        return _run_main(argv[2:])
+    if len(argv) > 1 and argv[1] == "retryable":
+        return _retryable_main(argv[2:])
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("log", type=Path)
     parser.add_argument("--summary-output", type=Path)
@@ -294,7 +441,6 @@ def main(argv: list[str]) -> int:
         retryable, reason = classify_dependency_resolution_429(log)
 
     if args.summary_output is not None:
-        temporary = args.summary_output.with_name(args.summary_output.name + ".tmp")
         try:
             summary = build_diagnostic_summary(
                 os.environ,
@@ -303,16 +449,8 @@ def main(argv: list[str]) -> int:
                 max_log_bytes=args.max_log_bytes,
                 unavailable_reason=unavailable_reason,
             )
-            encoded = json.dumps(summary, sort_keys=True, separators=(",", ":")) + "\n"
-            args.summary_output.unlink(missing_ok=True)
-            temporary.write_bytes(encoded.encode("utf-8"))
-            temporary.replace(args.summary_output)
+            _write_summary(args.summary_output, summary)
         except (OSError, ValueError):
-            for path in (args.summary_output, temporary):
-                try:
-                    path.unlink(missing_ok=True)
-                except OSError:
-                    pass
             print("android_gradle_429: summary_write_failure", file=sys.stderr)
             return 2
 
