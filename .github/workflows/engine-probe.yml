@@ -209,7 +209,53 @@ jobs:
           KOTOHA_WINDOWS_PROBE_STAGE_RUNTIME_PROVIDERS: ${{ steps.runtime-providers.outcome }}
           KOTOHA_WINDOWS_PROBE_STAGE_PROBE_UPLOAD: ${{ steps.probe-upload.outcome }}
         shell: pwsh
-        run: python -m tools.engine_probe.windows_stage_summary --output "$env:RUNNER_TEMP/windows-x64-engine-probe-stage-summary.json"
+        working-directory: ${{ runner.temp }}
+        run: |
+          # This writer must work without a checkout and never read probe output.
+          $ErrorActionPreference = 'Stop'
+          try {
+            $runId = $env:KOTOHA_GITHUB_RUN_ID
+            $attempt = $env:KOTOHA_GITHUB_RUN_ATTEMPT
+            $sha = $env:KOTOHA_GITHUB_SHA
+            $jobStatus = $env:KOTOHA_WINDOWS_PROBE_JOB_STATUS
+            $positiveInteger = '\A[1-9][0-9]{0,19}\z'
+            if ($runId -cnotmatch $positiveInteger -or $attempt -cnotmatch $positiveInteger -or
+                $sha -cnotmatch '\A(?:[0-9a-f]{40}|[0-9a-f]{64})\z') {
+              throw 'Invalid run identity'
+            }
+            if ($jobStatus -cnotin @('success', 'failure', 'cancelled')) {
+              throw 'Invalid job status'
+            }
+
+            $stages = [ordered]@{}
+            foreach ($stage in @('checkout', 'validation', 'configure', 'build', 'fixture_acquisition',
+                                 'smoke', 'fixture_cleanup', 'compiler_reads', 'windows_simd',
+                                 'linkage', 'runtime_providers', 'probe_upload')) {
+              $outcome = [Environment]::GetEnvironmentVariable("KOTOHA_WINDOWS_PROBE_STAGE_$($stage.ToUpperInvariant())")
+              if ([string]::IsNullOrEmpty($outcome)) { $outcome = 'unknown' }
+              if ($outcome -cnotin @('success', 'failure', 'cancelled', 'skipped', 'unknown')) {
+                throw 'Invalid stage outcome'
+              }
+              $stages[$stage] = $outcome
+            }
+
+            # The validated ASCII integers are JSON literals, with no numeric conversion.
+            $json = @"
+          {
+            "schema_version":1,
+            "run_id":$runId,
+            "attempt":$attempt,
+            "sha":"$sha",
+            "job_status_at_capture":"$jobStatus",
+            "stages":$(ConvertTo-Json -InputObject $stages -Compress)
+          }
+          "@
+            $output = Join-Path $env:RUNNER_TEMP 'windows-x64-engine-probe-stage-summary.json'
+            Set-Content -LiteralPath $output -Value $json -Encoding utf8NoBOM
+          } catch {
+            [Console]::Error.WriteLine('Unable to write sanitized CI stage summary')
+            exit 2
+          }
       - name: Retain sanitized Windows probe stage summary
         if: ${{ always() && steps.stage-summary.outcome == 'success' }}
         continue-on-error: true

@@ -3,13 +3,13 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
-import sys
 import tempfile
 import unittest
+from textwrap import dedent
 
-ROOT = Path(__file__).resolve().parents[2]
-MODULE = 'tools.engine_probe.windows_stage_summary'
+WORKFLOW = Path(__file__).resolve().parents[2] / '.github/workflows/engine-probe.yml'
 ARTIFACT = 'windows-x64-engine-probe-stage-summary'
 PREFIX = 'KOTOHA_WINDOWS_PROBE_'
 IDENTITY = {
@@ -33,55 +33,106 @@ STEPS = {
 }
 
 
-class WindowsStageSummaryTests(unittest.TestCase):
-    def run_writer(self, output, env):
-        system_env = {'SystemRoot': os.environ['SystemRoot']} if 'SystemRoot' in os.environ else {}
+def windows_job():
+    workflow = WORKFLOW.read_text(encoding='utf-8')
+    return re.split(r'\n  [\w-]+:\n', workflow.split('\n  windows-cpu:\n', 1)[1], maxsplit=1)[0]
+
+
+class WindowsStageSummaryWriterTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.pwsh = shutil.which('pwsh')
+        if cls.pwsh is None:
+            if os.name == 'nt':
+                raise AssertionError('pwsh is required to test the writer on Windows')
+            raise unittest.SkipTest('pwsh is not installed on this non-Windows host')
+        writer = windows_job().split('        id: stage-summary\n', 1)[1].split('\n      - name: ', 1)[0]
+        cls.script = dedent(writer.split('\n        run: |\n', 1)[1])
+
+    def run_writer(self, directory, overrides):
+        script = directory / 'writer.ps1'
+        script.write_text(self.script, encoding='utf-8')
+        # Like the runner after checkout fails, this directory has no source files.
+        env = {key: value for key, value in os.environ.items()
+               if key.upper() not in IDENTITY and not key.upper().startswith(PREFIX)}
+        env.update(IDENTITY | {'RUNNER_TEMP': str(directory), f'{PREFIX}JOB_STATUS': 'success'} | overrides)
         return subprocess.run(
-            [sys.executable, '-B', '-m', MODULE, '--output', str(output)],
-            cwd=ROOT, env=system_env | IDENTITY | env, capture_output=True,
+            [self.pwsh, '-NoLogo', '-NoProfile', '-NonInteractive', '-File', str(script)],
+            cwd=directory, env=env, capture_output=True, timeout=30,
         )
 
     def test_fixed_schema_keeps_only_identity_and_allowlisted_outcomes(self):
-        outcomes = {'checkout': 'success', 'configure': 'failure', 'build': 'skipped', 'smoke': 'cancelled'}
+        outcomes = dict.fromkeys(STEPS, 'success')
         with tempfile.TemporaryDirectory() as directory:
-            output = Path(directory) / 'summary.json'
-            result = self.run_writer(output, {
+            directory = Path(directory)
+            result = self.run_writer(directory, {
                 **{f'{PREFIX}STAGE_{stage.upper()}': value for stage, value in outcomes.items()},
-                f'{PREFIX}JOB_STATUS': 'failure',
+                'KOTOHA_GITHUB_RUN_ID': '9' * 20,
+                'KOTOHA_GITHUB_SHA': 'b' * 64,
                 f'{PREFIX}STAGE_UNLISTED': 'synthetic raw output',
                 'UNRELATED_ENV': 'synthetic private path',
             })
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(json.loads(output.read_bytes()), {
+            summary = json.loads((directory / f'{ARTIFACT}.json').read_bytes())
+            self.assertEqual(summary, {
+                'schema_version': 1,
+                'run_id': int('9' * 20),
+                'attempt': 2,
+                'sha': 'b' * 64,
+                'job_status_at_capture': 'success',
+                'stages': outcomes,
+            })
+            self.assertIs(type(summary['attempt']), int)
+
+    def test_failed_checkout_preserves_known_outcomes_and_marks_missing_outcomes_unknown(self):
+        with tempfile.TemporaryDirectory() as directory:
+            directory = Path(directory)
+            result = self.run_writer(directory, {
+                f'{PREFIX}JOB_STATUS': 'failure',
+                f'{PREFIX}STAGE_CHECKOUT': 'failure',
+                f'{PREFIX}STAGE_VALIDATION': 'skipped',
+                f'{PREFIX}STAGE_BUILD': '',
+                f'{PREFIX}STAGE_PROBE_UPLOAD': 'cancelled',
+            })
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads((directory / f'{ARTIFACT}.json').read_bytes()), {
                 'schema_version': 1,
                 'run_id': 123456,
                 'attempt': 2,
                 'sha': 'a' * 40,
                 'job_status_at_capture': 'failure',
-                'stages': dict.fromkeys(STEPS, 'unknown') | outcomes,
+                'stages': dict.fromkeys(STEPS, 'unknown') | {
+                    'checkout': 'failure', 'validation': 'skipped', 'probe_upload': 'cancelled',
+                },
             })
 
-    def test_rejects_invalid_identity_and_outcomes_without_writing_or_echoing_input(self):
-        invalid = {
-            'KOTOHA_GITHUB_RUN_ID': '',
-            'KOTOHA_GITHUB_RUN_ATTEMPT': '0',
-            'KOTOHA_GITHUB_SHA': 'synthetic invalid SHA',
-            f'{PREFIX}JOB_STATUS': 'neutral',
-            f'{PREFIX}STAGE_BUILD': 'failure: synthetic raw output',
-        }
+    def test_rejects_invalid_identity_and_status_without_writing_or_echoing_input(self):
+        invalid = (
+            ('KOTOHA_GITHUB_RUN_ID', ''),
+            ('KOTOHA_GITHUB_RUN_ID', '9' * 21),
+            ('KOTOHA_GITHUB_RUN_ATTEMPT', '0'),
+            ('KOTOHA_GITHUB_RUN_ATTEMPT', '2\n'),
+            ('KOTOHA_GITHUB_SHA', 'A' * 40),
+            ('KOTOHA_GITHUB_SHA', 'a' * 41),
+            (f'{PREFIX}JOB_STATUS', ''),
+            (f'{PREFIX}JOB_STATUS', 'skipped'),
+            (f'{PREFIX}JOB_STATUS', 'SUCCESS'),
+            (f'{PREFIX}STAGE_BUILD', 'failure: synthetic raw output'),
+        )
         with tempfile.TemporaryDirectory() as directory:
-            output = Path(directory) / 'summary.json'
-            for key, value in invalid.items():
-                with self.subTest(key=key):
-                    result = self.run_writer(output, {key: value})
-                    self.assertEqual(result.returncode, 2)
+            directory = Path(directory)
+            for key, value in invalid:
+                with self.subTest(key=key, value=value):
+                    result = self.run_writer(directory, {key: value})
+                    self.assertEqual(result.returncode, 2, result.stderr)
                     self.assertEqual(result.stdout, b'')
                     self.assertEqual(result.stderr.splitlines(), [b'Unable to write sanitized CI stage summary'])
-                    self.assertFalse(output.exists())
+                    self.assertFalse((directory / f'{ARTIFACT}.json').exists())
 
+
+class WindowsStageSummaryWorkflowTests(unittest.TestCase):
     def test_workflow_maps_each_outcome_and_preserves_gates(self):
-        workflow = (ROOT / '.github/workflows/engine-probe.yml').read_text(encoding='utf-8')
-        job = re.split(r'\n  [\w-]+:\n', workflow.split('\n  windows-cpu:\n', 1)[1], maxsplit=1)[0]
+        job = windows_job()
         header, *probe_steps, writer, uploader = re.split(r'^      - name: ', job, flags=re.M)
         self.assertNotRegex(header, r'(?m)^    (?:if|continue-on-error):')
         self.assertEqual([step.splitlines()[0] for step in probe_steps], list(STEPS.values()))
@@ -110,7 +161,9 @@ class WindowsStageSummaryTests(unittest.TestCase):
             f'          {key}: ${{{{ {expression} }}}}' for key, expression in expected_env.items()
         ])
         self.assertIn('        id: stage-summary\n', writer)
-        self.assertIn(f'        run: python -m {MODULE} --output "$env:RUNNER_TEMP/{ARTIFACT}.json"\n', writer)
+        self.assertIn('        shell: pwsh\n', writer)
+        self.assertIn('        working-directory: ${{ runner.temp }}\n', writer)
+        self.assertNotIn('${{', writer.split('\n        run: |\n', 1)[1])
         guard = "${{ always() && steps.stage-summary.outcome == 'success' }}"
         for step, condition in ((writer, 'always()'), (uploader, guard)):
             self.assertEqual(re.findall(r'(?m)^        if: (.+)$', step), [condition])
