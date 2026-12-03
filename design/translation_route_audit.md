@@ -6,6 +6,8 @@
 
 The iOS deployment target is iOS 15. No translation engine is currently adopted. The design target and current route are distinct (`design/kotoha_design.md` §§7.1, 11, 18 and 21).
 
+A bounded tracked-source search at commit `a5c6743f6104b5f2568b599a17143286b1c642ba` across the package manifests and Dart/platform app sources found only GGUF package-verification test fixtures and a size-bound comment, not a candidate engine API or translation-session integration (`commands/4830507bdbaf42ac802238ec1f9145f0`). `ModelRegistry` only records volatile digest/declaration bindings and does not open model content, invoke an engine, use the network or persist (`mizu_read/9fef480a3431a69be3d87aa038f84691cb73a13df53a0cd3b26fdf13e6db3104`); `ResourceController` only reports caller-configured advisory decisions and does not load or unload bytes (`mizu_read/1892357f2bae2b6ed1bc7b928b7c9993a06956b3348982395ca82b8d5f8dc031`). This is a bounded source-level integration observation, not evidence about transitive/native dependencies, packaged binaries or runtime closure.
+
 ## Apple Translation candidate (installed-only initializer; iOS 26+)
 
 Apple documents the `TranslationSession` class and `LanguageAvailability` on iOS/iPadOS 18.0+, with translation performed on-device. This class-level availability does not make every initializer available on that OS. Apple may collect API usage and performance metrics including the app bundle ID and language pair, but not translation content. This is an iOS-specific candidate, not a cross-platform route.
