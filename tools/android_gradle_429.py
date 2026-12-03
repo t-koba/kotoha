@@ -305,16 +305,16 @@ def run_build_command(
     env: Mapping[str, str],
     command: list[str],
     *,
-    summary_output: Path,
+    summary_output: Path | None = None,
     build_attempt: int,
     max_log_bytes: int = _MAX_LOG_BYTES,
 ) -> int:
-    """Run a build silently, writing a sanitized summary only when it fails."""
+    """Run a build silently, writing a sanitized failure summary if requested."""
     status, captured, unavailable_reason = capture_command(
         command, max_bytes=max_log_bytes
     )
-    if status == 0:
-        return 0
+    if status == 0 or summary_output is None:
+        return status
 
     log: str | None = None
     if unavailable_reason is None:
@@ -424,7 +424,7 @@ def _run_main(argv: list[str]) -> int:
         description="Run a build with bounded, non-forwarding diagnostic capture",
         allow_abbrev=False,
     )
-    parser.add_argument("--summary-output", type=Path, required=True)
+    parser.add_argument("--summary-output", type=Path)
     parser.add_argument("--build-attempt", type=int, required=True)
     parser.add_argument("--max-log-bytes", type=int, default=_MAX_LOG_BYTES)
     parser.add_argument("command", nargs=argparse.REMAINDER)

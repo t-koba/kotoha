@@ -199,11 +199,20 @@ jobs:
           KOTOHA_GITHUB_SHA: ${{ github.sha }}
         run: |
           set +e
+          if [ -n "${RUNNER_TEMP:-}" ] && diagnostic_root="$(mktemp -d -- "$RUNNER_TEMP/android-build-diagnostic-$KOTOHA_GITHUB_RUN_ID-$KOTOHA_GITHUB_RUN_ATTEMPT.XXXXXX" 2>/dev/null)"; then
+            printf 'diagnostic-root=%s\n' "$diagnostic_root" >> "$GITHUB_OUTPUT"
+          else
+            diagnostic_root=
+          fi
           status=1
           for attempt in 1 2 3; do
-            diagnostic="$RUNNER_TEMP/android-build-diagnostic-$KOTOHA_GITHUB_RUN_ID-$KOTOHA_GITHUB_RUN_ATTEMPT-$attempt.json"
+            summary_args=()
+            if [ -n "$diagnostic_root" ]; then
+              diagnostic="$diagnostic_root/attempt-$attempt.json"
+              summary_args=(--summary-output "$diagnostic")
+            fi
             python3 tools/android_gradle_429.py run \
-              --summary-output "$diagnostic" \
+              "${summary_args[@]}" \
               --build-attempt "$attempt" \
               --max-log-bytes "$KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES" \
               -- flutter build apk --debug --no-pub
@@ -211,8 +220,8 @@ jobs:
             if [ "$status" -eq 0 ]; then
               exit 0
             fi
-            if ! python3 tools/android_gradle_429.py retryable --build-attempt "$attempt" "$diagnostic"; then
-              echo "Android build failure is not dependency-resolution-only HTTP 429; not retrying" >&2
+            if [ -z "$diagnostic_root" ] || ! python3 tools/android_gradle_429.py retryable --build-attempt "$attempt" "$diagnostic"; then
+              echo "Android build failure not confirmed as dependency-resolution-only HTTP 429; not retrying" >&2
               exit "$status"
             fi
             if [ "$attempt" -lt 3 ]; then
@@ -222,15 +231,15 @@ jobs:
           done
           exit "$status"
       - name: Retain sanitized Android build failure classification
-        if: ${{ always() && steps.android-build.outcome == 'failure' }}
+        if: ${{ always() && steps.android-build.outcome == 'failure' && steps.android-build.outputs.diagnostic-root != '' }}
         continue-on-error: true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: android-build-failure-summary-${{ github.run_attempt }}
           # The glob also matches directories; never upload their contents.
           path: |
-            ${{ runner.temp }}/android-build-diagnostic-${{ github.run_id }}-${{ github.run_attempt }}-[123].json
-            !${{ runner.temp }}/android-build-diagnostic-${{ github.run_id }}-${{ github.run_attempt }}-[123].json/**/*
+            ${{ steps.android-build.outputs.diagnostic-root }}/attempt-[123].json
+            !${{ steps.android-build.outputs.diagnostic-root }}/attempt-[123].json/**/*
           if-no-files-found: ignore
           retention-days: 7
       - name: Save Gradle dependency cache

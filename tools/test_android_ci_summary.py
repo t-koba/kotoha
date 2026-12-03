@@ -57,29 +57,39 @@ class AndroidCiSummaryTests(unittest.TestCase):
         upload = next(step for step in steps if step.startswith("Retain sanitized Android build failure classification\n"))
         job_config = job.split("\n    steps:\n", 1)[0]
         self.assertIn(
-            'for attempt in 1 2 3; do\n'
-            '            diagnostic="$RUNNER_TEMP/android-build-diagnostic-'
-            '$KOTOHA_GITHUB_RUN_ID-$KOTOHA_GITHUB_RUN_ATTEMPT-$attempt.json"\n',
+            'if [ -n "${RUNNER_TEMP:-}" ] && diagnostic_root="$(mktemp -d -- '
+            '"$RUNNER_TEMP/android-build-diagnostic-$KOTOHA_GITHUB_RUN_ID-'
+            '$KOTOHA_GITHUB_RUN_ATTEMPT.XXXXXX" 2>/dev/null)"; then\n'
+            "            printf 'diagnostic-root=%s\\n' \"$diagnostic_root\" >> \"$GITHUB_OUTPUT\"\n"
+            '          else\n'
+            '            diagnostic_root=\n'
+            '          fi\n',
             build,
         )
         self.assertNotRegex(build, r"(?m)^\s*rm\b")
-        self.assertIn('--summary-output "$diagnostic"', build)
         self.assertIn(
-            'if ! python3 tools/android_gradle_429.py retryable '
+            '            if [ -n "$diagnostic_root" ]; then\n'
+            '              diagnostic="$diagnostic_root/attempt-$attempt.json"\n'
+            '              summary_args=(--summary-output "$diagnostic")\n',
+            build,
+        )
+        self.assertIn('"${summary_args[@]}"', build)
+        self.assertIn(
+            'if [ -z "$diagnostic_root" ] || ! python3 tools/android_gradle_429.py retryable '
             '--build-attempt "$attempt" "$diagnostic"; then\n',
             build,
         )
-        self.assertIn('--build-attempt "$attempt"', build)
         self.assertIn('--max-log-bytes "$KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES"', build)
         self.assertIn("KOTOHA_GITHUB_RUN_ID: ${{ github.run_id }}", build)
         self.assertIn("KOTOHA_GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}", build)
         self.assertIn("KOTOHA_GITHUB_SHA: ${{ github.sha }}", build)
         self.assertIn("KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES: '4194304'", job_config)
-        self.assertIn("if: ${{ always() && steps.android-build.outcome == 'failure' }}", upload)
-        diagnostic_glob = (
-            "${{ runner.temp }}/android-build-diagnostic-"
-            "${{ github.run_id }}-${{ github.run_attempt }}-[123].json"
+        self.assertIn(
+            "if: ${{ always() && steps.android-build.outcome == 'failure' "
+            "&& steps.android-build.outputs.diagnostic-root != '' }}",
+            upload,
         )
+        diagnostic_glob = "${{ steps.android-build.outputs.diagnostic-root }}/attempt-[123].json"
         self.assertIn(
             f"          path: |\n            {diagnostic_glob}\n"
             f"            !{diagnostic_glob}/**/*\n          if-no-files-found: ignore\n",

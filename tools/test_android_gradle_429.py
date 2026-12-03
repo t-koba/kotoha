@@ -1,11 +1,13 @@
 import json
 import os
+import subprocess
 import sys
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from textwrap import dedent
 from unittest.mock import patch
 
 from tools.android_gradle_429 import (
@@ -19,7 +21,7 @@ from tools.android_gradle_429 import (
     run_build_command,
     run_instrumentation_with_429_retries,
 )
-from tools.test_ci_summary import VALID_ENV
+from tools.test_ci_summary import ROOT, VALID_ENV, WORKFLOW, _step_block_by_id
 
 
 PURE_429 = """> Task :app:connectedDebugAndroidTest FAILED
@@ -592,45 +594,93 @@ BUILD FAILED in 1s
                     "--build-attempt", "2", str(output_path),
                 ]), 1)
 
-    def test_run_cli_preserves_child_status_when_summary_path_is_a_directory(self):
-        for child_status in (0, 17):
-            with self.subTest(child_status=child_status), TemporaryDirectory() as directory:
+    def test_build_workflow_never_uses_stale_429_when_diagnostics_fail(self):
+        step = _step_block_by_id(WORKFLOW.read_text(encoding="utf-8"), "android-build")
+        script = dedent(step.split("\n        run: |\n", 1)[1])
+        # Inject filesystem permission failures without replacing the real child process.
+        fixtures = dedent(r"""
+            mktemp() {
+              if [ "$FAIL_MKTEMP" = 1 ]; then return 1; fi
+              command mktemp "$@"
+            }
+            python3() {
+              if [ "$2" = retryable ]; then
+                printf '%s\n' "$5" >> "$RETRY_PATHS"
+              fi
+              "$PYTHON" -c '
+            import sys
+            from pathlib import Path
+            from unittest.mock import patch
+            from tools.android_gradle_429 import main
+
+            with (patch.object(Path, "write_bytes", side_effect=PermissionError),
+                  patch.object(Path, "unlink", side_effect=PermissionError)):
+                sys.exit(main(sys.argv[1:]))
+            ' "$@"
+            }
+            sleep() { return 0; }
+        """)
+        for fail_mktemp in (False, True):
+            with self.subTest(fail_mktemp=fail_mktemp), TemporaryDirectory() as directory:
                 root = Path(directory)
-                output_path = root / "android-build-diagnostic-123456-2-1.json"
-                output_path.mkdir()
-                stale_path = output_path / "stale.json"
-                stale = json.dumps(build_diagnostic_summary(VALID_ENV, log=PURE_429, build_attempt=1))
-                stale_path.write_text(stale, encoding="utf-8")
-                marker = root / "child-ran"
-                command = (
-                    "from pathlib import Path; import sys; "
-                    "Path(sys.argv[1]).touch(); "
-                    f"sys.stdout.write({PURE_429!r}); sys.exit({child_status})"
+                runner_temp = root / "runner temp"
+                runner_temp.mkdir()
+                stale = runner_temp / "android-build-diagnostic-123456-2-1.json"
+                encoded = json.dumps(build_diagnostic_summary(VALID_ENV, log=PURE_429, build_attempt=1))
+                stale.write_text(encoded, encoding="utf-8")
+                with patch.dict(os.environ, VALID_ENV, clear=True):
+                    self.assertEqual(main([
+                        "android_gradle_429.py", "retryable", "--build-attempt", "1", str(stale),
+                    ]), 0)
+
+                log = root / "child-log"
+                log.write_text("synthetic unrelated build failure\n", encoding="utf-8")
+                child = root / "flutter"
+                child.write_text(
+                    '#!/bin/sh\nprintf "ran\\n" >> "$MARKER"\ncat "$CHILD_LOG"\nexit 17\n',
+                    encoding="utf-8",
                 )
-                stdout, stderr = StringIO(), StringIO()
-                with (
-                    patch.dict(os.environ, VALID_ENV, clear=True),
-                    redirect_stdout(stdout),
-                    redirect_stderr(stderr),
-                ):
-                    result = main([
-                        "android_gradle_429.py", "run", "--summary-output", str(output_path),
-                        "--build-attempt", "1", "--", sys.executable, "-c", command, str(marker),
-                    ])
-                    retryable = main([
-                        "android_gradle_429.py", "retryable", "--build-attempt", "1", str(output_path),
-                    ])
-                self.assertTrue(marker.is_file())
-                self.assertEqual(result, child_status)
-                self.assertEqual(retryable, 1)
-                self.assertEqual(set(root.iterdir()), {marker, output_path})
-                self.assertEqual(list(output_path.iterdir()), [stale_path])
-                self.assertEqual(stale_path.read_text(encoding="utf-8"), stale)
-                self.assertEqual(stdout.getvalue(), "")
-                self.assertEqual(
-                    stderr.getvalue(),
-                    "android_gradle_429: summary_write_failure\n" if child_status else "",
+                child.chmod(0o700)
+                output, marker, retry_paths = (root / name for name in ("output", "marker", "retry-paths"))
+                output.touch()
+                retry_paths.touch()
+                result = subprocess.run(
+                    ["bash", "-eo", "pipefail", "-c", fixtures + script], cwd=ROOT,
+                    capture_output=True, text=True, timeout=10,
+                    env=VALID_ENV | {
+                        "PATH": f"{root}{os.pathsep}{os.environ.get('PATH', os.defpath)}",
+                        "PYTHON": sys.executable,
+                        "FAIL_MKTEMP": str(int(fail_mktemp)),
+                        "RUNNER_TEMP": str(runner_temp),
+                        "GITHUB_OUTPUT": str(output),
+                        "CHILD_LOG": str(log),
+                        "MARKER": str(marker),
+                        "RETRY_PATHS": str(retry_paths),
+                        "KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES": "4096",
+                    },
                 )
+                self.assertEqual(result.returncode, 17, result.stderr)
+                self.assertEqual(result.stdout, "")
+                self.assertNotIn("Received status code 429", result.stderr)
+                self.assertEqual(marker.read_text(encoding="utf-8"), "ran\n")
+                self.assertEqual(stale.read_text(encoding="utf-8"), encoded)
+                outputs = output.read_text(encoding="utf-8")
+                retries = retry_paths.read_text(encoding="utf-8").splitlines()
+                if fail_mktemp:
+                    self.assertEqual(outputs, "")
+                    self.assertEqual(retries, [])
+                    self.assertEqual(list(runner_temp.iterdir()), [stale])
+                    self.assertNotIn("summary_write_failure", result.stderr)
+                else:
+                    key, value = outputs.rstrip("\n").split("=", 1)
+                    diagnostic_root = Path(value)
+                    self.assertEqual(key, "diagnostic-root")
+                    self.assertEqual(diagnostic_root.parent, runner_temp)
+                    self.assertRegex(diagnostic_root.name, r"^android-build-diagnostic-123456-2\.[^/]+$")
+                    diagnostic = diagnostic_root / "attempt-1.json"
+                    self.assertEqual(retries, [str(diagnostic)])
+                    self.assertIn("android_gradle_429: summary_write_failure\n", result.stderr)
+                    self.assertEqual(list(diagnostic_root.iterdir()), [])
 
     def test_retryable_command_fails_closed_for_unavailable_summary(self):
         with TemporaryDirectory() as directory:
