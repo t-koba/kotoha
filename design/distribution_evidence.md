@@ -56,12 +56,19 @@ evidence-only in `design/translation_route_audit.md`. Persistence is disabled,
 and the v2 text workspace format is an in-memory export/restore path rather than
 encrypted saved storage. `README.md` records the validated native CI profiles
 and the unobserved physical-device, OEM-launcher, accessibility and
-task-switcher behaviour. Development-branch CI builds validation apps. A requested `workflow_dispatch`
-on a branch now follows the standard validation jobs with the same unsigned
-artifact build and provenance path as a `v*` tag push after tag validation. Both
-paths retain CI evidence artifacts, never publish a consumer release; source
-changes alone do not prove a hosted run or package. The operator has stated that
-no release tag will be published to produce evidence.
+task-switcher behaviour. Development-branch CI builds validation apps. A
+manually requested branch run schedules an unsigned-artifact job per eligible
+target: shared checks (`design-contracts`, `flutter-tests`, and
+`linux-portal-runtime-probe`) must pass, as must that target's checks (Android;
+iOS plus iOS XCUI; macOS plus both architecture variants of macOS export
+permissions; or Windows). Branch provenance records only the successful checks
+required for that target. Other platform results are omitted, so a branch
+artifact does not attest that the full matrix passed. A `v*` tag push retains
+the full gate: all shared and platform checks plus release-tag validation must
+succeed, and tag provenance records that full set. Both routes retain unsigned
+CI evidence only and never publish a consumer release; source changes or
+workflow success alone do not prove a hosted artifact or package readiness. The
+operator has stated that no release tag will be published to produce evidence.
 The repository has no Linux application runner; the Linux portal probe is an
 isolated contract test, not a Linux Kotoha app build, so no Linux artifact or
 support claim follows from it.
