@@ -8,6 +8,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Mapping
 
@@ -333,6 +334,89 @@ def run_build_command(
     return status
 
 
+def run_instrumentation_with_429_retries(
+    command: list[str],
+    *,
+    max_attempts: int,
+    retry_backoff_seconds: int,
+    max_log_bytes: int,
+) -> int:
+    """Run instrumentation silently, retrying only a complete pure HTTP-429 failure."""
+    if not command or max_attempts < 1 or retry_backoff_seconds < 0 or max_log_bytes < 1:
+        print(
+            "android_gradle_429: invalid instrumentation configuration",
+            file=sys.stderr,
+        )
+        return 2
+
+    for attempt in range(1, max_attempts + 1):
+        status, captured, unavailable_reason = capture_command(
+            command, max_bytes=max_log_bytes
+        )
+        if status == 0:
+            return 0
+        if unavailable_reason is not None:
+            print(
+                "android_gradle_429: instrumentation capture unavailable; not retrying",
+                file=sys.stderr,
+            )
+            return status
+        try:
+            log = captured.decode("utf-8")
+        except UnicodeDecodeError:
+            print(
+                "android_gradle_429: instrumentation output encoding unavailable; not retrying",
+                file=sys.stderr,
+            )
+            return status
+        if not is_dependency_resolution_429(log):
+            print(
+                "android_gradle_429: instrumentation failure is not dependency-resolution-only "
+                "HTTP 429; not retrying",
+                file=sys.stderr,
+            )
+            return status
+        if attempt == max_attempts:
+            print(
+                "android_gradle_429: pure dependency-resolution HTTP 429 retry limit reached",
+                file=sys.stderr,
+            )
+            return status
+        print(
+            "android_gradle_429: pure dependency-resolution HTTP 429; retrying after backoff",
+            file=sys.stderr,
+        )
+        time.sleep(retry_backoff_seconds * attempt)
+    return 2
+
+
+def _instrumentation_main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        description="Run Android instrumentation with bounded, non-forwarding capture",
+        allow_abbrev=False,
+    )
+    parser.add_argument("--max-attempts", type=int, required=True)
+    parser.add_argument("--retry-backoff-seconds", type=int, required=True)
+    parser.add_argument("--max-log-bytes", type=int, required=True)
+    parser.add_argument("command", nargs=argparse.REMAINDER)
+    args = parser.parse_args(argv)
+    command = args.command[1:] if args.command[:1] == ["--"] else args.command
+    if not command:
+        parser.error("a command is required after --")
+    if args.max_attempts < 1:
+        parser.error("--max-attempts must be positive")
+    if args.retry_backoff_seconds < 0:
+        parser.error("--retry-backoff-seconds cannot be negative")
+    if args.max_log_bytes < 1:
+        parser.error("--max-log-bytes must be positive")
+    return run_instrumentation_with_429_retries(
+        command,
+        max_attempts=args.max_attempts,
+        retry_backoff_seconds=args.retry_backoff_seconds,
+        max_log_bytes=args.max_log_bytes,
+    )
+
+
 def _run_main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(
         description="Run a build with bounded, non-forwarding diagnostic capture",
@@ -426,6 +510,8 @@ def _retryable_main(argv: list[str]) -> int:
 
 
 def main(argv: list[str]) -> int:
+    if len(argv) > 1 and argv[1] == "instrumentation":
+        return _instrumentation_main(argv[2:])
     if len(argv) > 1 and argv[1] == "run":
         return _run_main(argv[2:])
     if len(argv) > 1 and argv[1] == "retryable":

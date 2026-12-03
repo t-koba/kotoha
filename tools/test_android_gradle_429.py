@@ -17,6 +17,7 @@ from tools.android_gradle_429 import (
     is_dependency_resolution_429,
     main,
     run_build_command,
+    run_instrumentation_with_429_retries,
 )
 from tools.test_ci_summary import VALID_ENV
 
@@ -452,7 +453,7 @@ BUILD FAILED in 1s
         self.assertEqual((status, captured, unavailable), (0, b"x" * 16, None))
 
         oversized = (
-            "import sys; sys.stdout.buffer.write(b'SENTINEL' * 3); "
+            "import sys; sys.stdout.buffer.write(b'SENTINEL' + b'x' * 9); "
             "sys.exit(17)"
         )
         status, captured, unavailable = capture_command(
@@ -576,6 +577,113 @@ BUILD FAILED in 1s
         with TemporaryDirectory() as directory:
             path = Path(directory) / "missing.json"
             self.assertEqual(main(["android_gradle_429.py", "retryable", "--build-attempt", "1", str(path)]), 1)
+
+class AndroidInstrumentationCaptureTests(unittest.TestCase):
+    def test_overflow_is_drained_but_not_stored_or_forwarded_and_keeps_status(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            counter = root / "calls"
+            output = b"SENTINEL" + b"x" * 9
+            script = (
+                "from pathlib import Path; import sys; "
+                "p=Path(sys.argv[1]); p.write_text((p.read_text() if p.exists() else '')+'x'); "
+                f"sys.stdout.buffer.write({output!r}); sys.exit(17)"
+            )
+            stdout, stderr = StringIO(), StringIO()
+            with redirect_stdout(stdout), redirect_stderr(stderr):
+                result = run_instrumentation_with_429_retries(
+                    [sys.executable, "-c", script, str(counter)],
+                    max_attempts=3,
+                    retry_backoff_seconds=0,
+                    max_log_bytes=16,
+                )
+
+            self.assertEqual(result, 17)
+            self.assertEqual(counter.read_text(encoding="utf-8"), "x")
+            self.assertEqual({path.name for path in root.iterdir()}, {"calls"})
+            self.assertEqual(stdout.getvalue(), "")
+            self.assertNotIn("SENTINEL", stderr.getvalue())
+            self.assertIn("capture unavailable; not retrying", stderr.getvalue())
+
+    def test_pure_429_retries_with_configured_backoff_and_no_raw_output(self):
+        with TemporaryDirectory() as directory:
+            counter = Path(directory) / "calls"
+            script = (
+                "from pathlib import Path; import sys; "
+                "p=Path(sys.argv[1]); p.write_text((p.read_text() if p.exists() else '')+'x'); "
+                f"sys.stdout.write({PURE_429!r}); sys.exit(17)"
+            )
+            stdout, stderr = StringIO(), StringIO()
+            with (
+                patch("tools.android_gradle_429.time.sleep") as sleep,
+                redirect_stdout(stdout),
+                redirect_stderr(stderr),
+            ):
+                result = run_instrumentation_with_429_retries(
+                    [sys.executable, "-c", script, str(counter)],
+                    max_attempts=3,
+                    retry_backoff_seconds=7,
+                    max_log_bytes=4 * 1024 * 1024,
+                )
+
+            self.assertEqual(result, 17)
+            self.assertEqual(counter.read_text(encoding="utf-8"), "xxx")
+            self.assertEqual([call.args for call in sleep.call_args_list], [(7,), (14,)])
+            self.assertEqual(stdout.getvalue(), "")
+            self.assertNotIn("protobuf-java", stderr.getvalue())
+            self.assertNotIn("repo.maven.apache.org", stderr.getvalue())
+            self.assertEqual(stderr.getvalue().count("retrying after backoff"), 2)
+            self.assertIn("retry limit reached", stderr.getvalue())
+
+    def test_unrelated_failure_and_capture_loss_are_non_retryable(self):
+        for result_tuple, expected_message in (
+            ((23, b"SYNTHETIC_PRIVATE_SENTINEL", None), "not dependency-resolution-only"),
+            ((17, b"SYNTHETIC_PRIVATE_SENTINEL", "capture_failure"), "capture unavailable"),
+        ):
+            with self.subTest(expected_message=expected_message):
+                stdout, stderr = StringIO(), StringIO()
+                with (
+                    patch(
+                        "tools.android_gradle_429.capture_command",
+                        return_value=result_tuple,
+                    ) as capture,
+                    patch("tools.android_gradle_429.time.sleep") as sleep,
+                    redirect_stdout(stdout),
+                    redirect_stderr(stderr),
+                ):
+                    result = run_instrumentation_with_429_retries(
+                        ["synthetic-gradle"],
+                        max_attempts=3,
+                        retry_backoff_seconds=30,
+                        max_log_bytes=64,
+                    )
+
+                self.assertEqual(result, result_tuple[0])
+                capture.assert_called_once_with(["synthetic-gradle"], max_bytes=64)
+                sleep.assert_not_called()
+                self.assertEqual(stdout.getvalue(), "")
+                self.assertNotIn("SYNTHETIC_PRIVATE_SENTINEL", stderr.getvalue())
+                self.assertIn(expected_message, stderr.getvalue())
+
+    def test_instrumentation_cli_suppresses_output_and_preserves_child_status(self):
+        command = [
+            sys.executable, "-c",
+            "import sys; sys.stdout.write('SYNTHETIC_PRIVATE_SENTINEL'); sys.exit(19)",
+        ]
+        stdout, stderr = StringIO(), StringIO()
+        with redirect_stdout(stdout), redirect_stderr(stderr):
+            result = main([
+                "android_gradle_429.py", "instrumentation",
+                "--max-attempts", "1",
+                "--retry-backoff-seconds", "0",
+                "--max-log-bytes", "64",
+                "--", *command,
+            ])
+
+        self.assertEqual(result, 19)
+        self.assertEqual(stdout.getvalue(), "")
+        self.assertNotIn("SYNTHETIC_PRIVATE_SENTINEL", stderr.getvalue())
+        self.assertIn("not dependency-resolution-only", stderr.getvalue())
 
 if __name__ == "__main__":
     unittest.main()

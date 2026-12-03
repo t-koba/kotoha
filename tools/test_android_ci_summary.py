@@ -55,16 +55,48 @@ class AndroidCiSummaryTests(unittest.TestCase):
         steps = job.split("\n      - name: ")
         build = next(step for step in steps if step.startswith("Build Android debug APK\n"))
         upload = next(step for step in steps if step.startswith("Retain sanitized Android build failure classification\n"))
+        job_config = job.split("\n    steps:\n", 1)[0]
         self.assertIn('diagnostic="$RUNNER_TEMP/android-build-diagnostic.json"', build)
         self.assertIn('--summary-output "$diagnostic"', build)
         self.assertIn('--build-attempt "$attempt"', build)
-        self.assertIn('--max-log-bytes "$KOTOHA_ANDROID_BUILD_LOG_MAX_BYTES"', build)
+        self.assertIn('--max-log-bytes "$KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES"', build)
         self.assertIn("KOTOHA_GITHUB_RUN_ID: ${{ github.run_id }}", build)
         self.assertIn("KOTOHA_GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}", build)
         self.assertIn("KOTOHA_GITHUB_SHA: ${{ github.sha }}", build)
-        self.assertIn("KOTOHA_ANDROID_BUILD_LOG_MAX_BYTES: '4194304'", build)
+        self.assertIn("KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES: '4194304'", job_config)
         self.assertIn("if: ${{ always() && steps.android-build.outcome == 'failure' }}", upload)
         self.assertIn("path: ${{ runner.temp }}/android-build-diagnostic.json", upload)
         self.assertIn("retention-days: 7", upload)
         self.assertIn("continue-on-error: true", upload)
         self.assertNotIn(".log", upload)
+
+    def test_instrumentation_uses_shared_bounded_capture_without_raw_attempt_logs(self):
+        workflow = WORKFLOW.read_text(encoding="utf-8")
+        job = workflow.split("\n  android:\n", 1)[1].split("\n  ios:\n", 1)[0]
+        steps = job.split("\n      - name: ")
+        instrumentation = next(
+            step for step in steps
+            if step.startswith("Check privacy and model import on Android Emulator\n")
+        )
+        job_config = job.split("\n    steps:\n", 1)[0]
+
+        self.assertIn("KOTOHA_ANDROID_INSTRUMENTATION_MAX_ATTEMPTS: '3'", job_config)
+        self.assertIn("KOTOHA_ANDROID_INSTRUMENTATION_RETRY_BACKOFF_SECONDS: '30'", job_config)
+        self.assertIn("KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES: '4194304'", job_config)
+        self.assertIn("python3 ../tools/android_gradle_429.py instrumentation", instrumentation)
+        self.assertIn(
+            '--max-attempts "$KOTOHA_ANDROID_INSTRUMENTATION_MAX_ATTEMPTS"',
+            instrumentation,
+        )
+        self.assertIn(
+            '--retry-backoff-seconds "$KOTOHA_ANDROID_INSTRUMENTATION_RETRY_BACKOFF_SECONDS"',
+            instrumentation,
+        )
+        self.assertIn('--max-log-bytes "$KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES"', instrumentation)
+        self.assertIn(
+            'timeout "$ANDROID_TEST_TIMEOUT" ./gradlew --no-daemon :app:connectedDebugAndroidTest',
+            instrumentation,
+        )
+        self.assertNotIn("tee", instrumentation)
+        self.assertNotIn("android-test-attempt-", instrumentation)
+        self.assertNotIn("PIPESTATUS", instrumentation)

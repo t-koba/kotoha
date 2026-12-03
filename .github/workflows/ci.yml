@@ -140,6 +140,11 @@ jobs:
     runs-on: ubuntu-latest
     needs: [design-contracts, flutter-tests]
     timeout-minutes: 35
+    env:
+      # Shared bounded Gradle capture and retry policy for build and instrumentation.
+      KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES: '4194304'
+      KOTOHA_ANDROID_INSTRUMENTATION_MAX_ATTEMPTS: '3'
+      KOTOHA_ANDROID_INSTRUMENTATION_RETRY_BACKOFF_SECONDS: '30'
     steps:
       - name: Check out source
         id: android-checkout
@@ -192,8 +197,6 @@ jobs:
           KOTOHA_GITHUB_RUN_ID: ${{ github.run_id }}
           KOTOHA_GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
           KOTOHA_GITHUB_SHA: ${{ github.sha }}
-          # Bound retained bytes and never echo raw build output to runner logs.
-          KOTOHA_ANDROID_BUILD_LOG_MAX_BYTES: '4194304'
         run: |
           set +e
           status=1
@@ -203,7 +206,7 @@ jobs:
             python3 tools/android_gradle_429.py run \
               --summary-output "$diagnostic" \
               --build-attempt "$attempt" \
-              --max-log-bytes "$KOTOHA_ANDROID_BUILD_LOG_MAX_BYTES" \
+              --max-log-bytes "$KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES" \
               -- flutter build apk --debug --no-pub
             status=$?
             if [ "$status" -eq 0 ]; then
@@ -316,35 +319,15 @@ jobs:
             trap capture_android_diagnostics EXIT
           fi
           cd android
-          set +e
-          status=1
-          for attempt in 1 2 3; do
-            log="$RUNNER_TEMP/android-test-attempt-$attempt.log"
-            timeout "$ANDROID_TEST_TIMEOUT" ./gradlew --no-daemon :app:connectedDebugAndroidTest \
+          python3 ../tools/android_gradle_429.py instrumentation \
+            --max-attempts "$KOTOHA_ANDROID_INSTRUMENTATION_MAX_ATTEMPTS" \
+            --retry-backoff-seconds "$KOTOHA_ANDROID_INSTRUMENTATION_RETRY_BACKOFF_SECONDS" \
+            --max-log-bytes "$KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES" \
+            -- timeout "$ANDROID_TEST_TIMEOUT" ./gradlew --no-daemon :app:connectedDebugAndroidTest \
               -Pandroid.testInstrumentationRunnerArguments.class=org.kotoha.app.MainActivityPrivacyTest,org.kotoha.app.TextImportTest,org.kotoha.app.ModelPackageTest \
               -Pandroid.testInstrumentationRunnerArguments.axTimeoutMillis="$ANDROID_AX_TIMEOUT_MILLIS" \
               -Pandroid.testInstrumentationRunnerArguments.axPollMillis="$ANDROID_AX_POLL_MILLIS" \
-              -Pandroid.testInstrumentationRunnerArguments.profileBytes="$PROFILE_BYTES" 2>&1 | tee "$log"
-            pipeline_status=("${PIPESTATUS[@]}")
-            status=${pipeline_status[0]}
-            capture_status=${pipeline_status[1]}
-            if [ "$status" -eq 0 ]; then
-              exit 0
-            fi
-            if [ "$capture_status" -ne 0 ]; then
-              echo "Android Gradle log capture failed; not retrying" >&2
-              exit "$status"
-            fi
-            if ! python3 ../tools/android_gradle_429.py "$log"; then
-              echo "Android Gradle failure is not dependency-resolution-only HTTP 429; not retrying" >&2
-              exit "$status"
-            fi
-            if [ "$attempt" -lt 3 ]; then
-              echo "Pure dependency-resolution HTTP 429; retrying after backoff"
-              sleep $((attempt * 30))
-            fi
-          done
-          exit "$status"
+              -Pandroid.testInstrumentationRunnerArguments.profileBytes="$PROFILE_BYTES"
       - name: Check protected-key provider on API-35 Android Emulator
         id: android-protected-key-test
         if: ${{ always() && !cancelled() && steps.android-emulator.outcome == 'success' }}
