@@ -33,16 +33,19 @@ jobs:
       ENGINE_ACCEPT_TERMS_SHA256: '832dd9e00a68dd83b3c3fb9f5588dad7dcf337a0db50f7d9483f310cd292e92e'
     steps:
       - name: Check out source
+        id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Check Python validation and output boundaries (synthetic files, not inference)
+        id: validation
         shell: pwsh
         run: |
           "ENGINE_MODEL_DIR=$env:RUNNER_TEMP/kotoha-engine-model" >> $env:GITHUB_ENV
           python -m unittest discover -s tools/engine_probe -p 'test_*.py' -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Configure developer-only Windows x64 CPU engine probe
+        id: configure
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force build/engine-probe/.cmake/api/v1/query | Out-Null
@@ -53,6 +56,7 @@ jobs:
             exit $LASTEXITCODE
           }
       - name: Build upstream llama-simple (not linked to Flutter)
+        id: build
         shell: pwsh
         run: |
           python tools/engine_probe/safe_command.py --stage build --command-id cmake_build --output build/engine-probe/failure-cmake-build.json --max-output-bytes $env:ENGINE_DIAGNOSTIC_SCAN_BYTES -- cmake --build build/engine-probe --config Release --target llama-simple --parallel $env:ENGINE_BUILD_JOBS
@@ -61,6 +65,7 @@ jobs:
             exit $LASTEXITCODE
           }
       - name: Acquire only the reviewed public test fixtures outside the workspace
+        id: fixture-acquisition
         timeout-minutes: 10
         shell: pwsh
         run: |
@@ -70,6 +75,7 @@ jobs:
             exit $LASTEXITCODE
           }
       - name: Exercise real loader rejections and consent-bound public translation smoke
+        id: smoke
         shell: pwsh
         run: |
           python tools/engine_probe/safe_command.py --stage smoke --command-id engine_smoke --output build/engine-probe/failure-smoke.json --max-output-bytes $env:ENGINE_DIAGNOSTIC_SCAN_BYTES -- python tools/engine_probe/smoke.py --executable build/engine-probe/bin/Release/llama-simple.exe --timeout-seconds $env:ENGINE_PROBE_TIMEOUT_SECONDS --output-bytes $env:ENGINE_PROBE_OUTPUT_BYTES --fixture-dir $env:ENGINE_MODEL_DIR --accept-terms-sha256 $env:ENGINE_ACCEPT_TERMS_SHA256 --tokens $env:ENGINE_PROBE_TOKENS
@@ -79,6 +85,7 @@ jobs:
           }
           Write-Host "Windows loader rejection and translation smoke passed."
       - name: Remove downloaded test weights, complete terms and card
+        id: fixture-cleanup
         if: always()
         shell: pwsh
         run: |
@@ -86,6 +93,7 @@ jobs:
             Remove-Item -LiteralPath $env:ENGINE_MODEL_DIR -Recurse -Force -ErrorAction Stop
           }
       - name: Record selected actual compiler reads for review
+        id: compiler-reads
         if: always()
         shell: pwsh
         run: |
@@ -109,6 +117,7 @@ jobs:
             exit $LASTEXITCODE
           }
       - name: Capture Windows SIMD preprocessing evidence
+        id: windows-simd
         if: always()
         shell: pwsh
         run: |
@@ -121,6 +130,7 @@ jobs:
             exit $LASTEXITCODE
           }
       - name: Record executable linkage for review
+        id: linkage
         if: always()
         shell: pwsh
         run: |
@@ -137,6 +147,7 @@ jobs:
             (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash | Set-Content -LiteralPath build/engine-probe/executable-sha256.txt -Encoding ascii
           }
       - name: Capture loader-resolved runtime providers (pre-entrypoint, no model)
+        id: runtime-providers
         if: always()
         shell: pwsh
         run: |
@@ -157,6 +168,7 @@ jobs:
             if (Test-Path -LiteralPath $linkage) { Remove-Item -LiteralPath $linkage -Force }
           }
       - name: Retain Windows probe summaries and selected metadata
+        id: probe-upload
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -175,6 +187,38 @@ jobs:
             build/engine-probe/runtime-summary.txt
             build/engine-probe/_deps/llama_cpp-build/src/llama-version.h
             build/engine-probe/_deps/llama_cpp-build/ggml/src/ggml-version.h
+      - name: Write sanitized Windows probe stage summary
+        id: stage-summary
+        if: always()
+        continue-on-error: true
+        env:
+          KOTOHA_GITHUB_RUN_ID: ${{ github.run_id }}
+          KOTOHA_GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
+          KOTOHA_GITHUB_SHA: ${{ github.sha }}
+          KOTOHA_WINDOWS_PROBE_JOB_STATUS: ${{ job.status }}
+          KOTOHA_WINDOWS_PROBE_STAGE_CHECKOUT: ${{ steps.checkout.outcome }}
+          KOTOHA_WINDOWS_PROBE_STAGE_VALIDATION: ${{ steps.validation.outcome }}
+          KOTOHA_WINDOWS_PROBE_STAGE_CONFIGURE: ${{ steps.configure.outcome }}
+          KOTOHA_WINDOWS_PROBE_STAGE_BUILD: ${{ steps.build.outcome }}
+          KOTOHA_WINDOWS_PROBE_STAGE_FIXTURE_ACQUISITION: ${{ steps.fixture-acquisition.outcome }}
+          KOTOHA_WINDOWS_PROBE_STAGE_SMOKE: ${{ steps.smoke.outcome }}
+          KOTOHA_WINDOWS_PROBE_STAGE_FIXTURE_CLEANUP: ${{ steps.fixture-cleanup.outcome }}
+          KOTOHA_WINDOWS_PROBE_STAGE_COMPILER_READS: ${{ steps.compiler-reads.outcome }}
+          KOTOHA_WINDOWS_PROBE_STAGE_WINDOWS_SIMD: ${{ steps.windows-simd.outcome }}
+          KOTOHA_WINDOWS_PROBE_STAGE_LINKAGE: ${{ steps.linkage.outcome }}
+          KOTOHA_WINDOWS_PROBE_STAGE_RUNTIME_PROVIDERS: ${{ steps.runtime-providers.outcome }}
+          KOTOHA_WINDOWS_PROBE_STAGE_PROBE_UPLOAD: ${{ steps.probe-upload.outcome }}
+        shell: pwsh
+        run: python -m tools.engine_probe.windows_stage_summary --output "$env:RUNNER_TEMP/windows-x64-engine-probe-stage-summary.json"
+      - name: Retain sanitized Windows probe stage summary
+        if: ${{ always() && steps.stage-summary.outcome == 'success' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-x64-engine-probe-stage-summary-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/windows-x64-engine-probe-stage-summary.json
+          if-no-files-found: error
+          retention-days: 7
 
   android-cpu:
     name: Android API 35 x86_64 CPU feasibility
