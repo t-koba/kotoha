@@ -78,45 +78,54 @@ support claim follows from it.
 
 ## Open gates
 
-- **Unsigned artifacts:** The latest exact branch CI run `47073418644` on
-  publication `456ec2e1d88fde0be7f4472e8496d802fb28268524855f8c20eeed495a9d744f`
-  / SHA `5bbc49c5beb9ef054a51b92981467b2890728364` completed. Receipt-pinned
-  status (`vcs-read/1258e0e12b114bfb8949b6b48e54b411`) shows shared checks,
-  Windows debug, both macOS export-permissions jobs, iOS XCUI, and the Windows
-  unsigned-artifact job passed; Android debug, iOS debug/native tests, and
-  macOS debug/native export checks failed; release-tag validation was skipped.
-  No failure cause is established. The Android stage summary
-  (`vcs-read/ae52a3e795114951abf668c89e0c531d`) reports build failure after
-  setup and skipped emulator/instrumentation. The macOS summaries
-  (`vcs-read/e8cf4975e5184bc2b98ea8b0016bc4a7`,
-  `vcs-read/7f5fd9566f8d4ddaa78c75ada627bf8f`) report validation build and
-  native export compile success, keychain-test failure with no cause, and
-  native export UI skipped. The iOS summary (`vcs-read/8c3046a733614f9fbecb940d389060ba`)
-  reports debug-build success and native-test failure; the XCTest summary
-  (`vcs-read/6374aa9e7c5645c2a2e7084e83c550bc`) reports one failed case and no
-  cause, while the separate XCUI summary (`vcs-read/afddabed7071422f85d8b78e407768d5`)
-  passes. These bounded outcomes do not explain the failures.
+- **Unsigned artifacts:** The latest completed exact branch CI run
+  `47083657166` on publication
+  `953ea6f1a313bc8bed78a658b8ff207222a6556c465a82065e6389d4930b2037` / SHA
+  `15bcdbaedd120cac1bf121a178e9a8f073321f84` completed. Receipt-pinned status
+  (`vcs-read/03a6ea445f0e415a91b055cb21db48b2`) records design contracts,
+  Flutter format/analysis/tests, the Linux portal probe, Windows debug, and
+  both macOS export-permissions checks as passing; Android debug, iOS debug and
+  simulator tests, macOS debug/native export UI, and iOS language-field XCUI
+  failed. Release-tag validation was skipped. No failure cause follows from
+  those statuses. The Android stage summary (`vcs-read/890d77c43f5743efafc9927b9197cc78`)
+  reports build failure after setup and skipped emulator/protected-key
+  instrumentation. The iOS and macOS XCTest summaries
+  (`vcs-read/007b21e0a2024222be1b06394348a60c`,
+  `vcs-read/e6efba0bd02744ed82815fcaf6e3a3b1`) report Keychain round-trip
+  failure with all eight operation outcomes `unknown`; the unexpected-results
+  check passed. The iOS stage summary (`vcs-read/f215c3b72c964b1ca97899b8a7dcbb32`)
+  reports other listed native cases passed, while its XCUI stage summary
+  (`vcs-read/78fccc06458d46b7b291adc16e2f848c`) reports runtime failure. The
+  macOS stage summary (`vcs-read/9f8e525842544e61881c7a9f2488728b`) reports
+  export UI skipped. These bounded records do not attribute the Keychain
+  failure to an operation or establish its cause.
 
-  The Windows stage summary (`vcs-read/49684bc6707f4ee99b7d719ca3ed7b72`)
-  reports release-build and runtime-provider-capture success. Its import sidecar
-  (`vcs-read/e7ced0a563064229aafa8534c9917f59`) records a `kotoha.exe` hash
-  `7017e132112e954db176b53f4e925bd9a843eddf63a2ae1913d173eca8269d53`, size
-  90,624 bytes, and direct PE imports only; this is not complete runtime
-  closure. The unsigned Windows job's manifest, `SHA256SUMS` and disclosure
-  (`vcs-read/b6fd5c532fa042f889b538e52d575632`,
-  `vcs-read/4f744feefd3a4401adf70be302e05802`,
-  `vcs-read/cef6c176afd548479309a01927af063b`) agree on package SHA-256
-  `e2e930c75cc99f89deff06f10a181876287fe3cf69f3f021c8acf36415ee22dd` and
-  size 12,257,450 bytes. The manifest binds it to source SHA
-  `5bbc49c5beb9ef054a51b92981467b2890728364`, run attempt 1, and 90-day
+  The Windows stage summary (`vcs-read/9126c83f903f499f8e0745eb0bcf5aa8`)
+  reports release-build and runtime-provider-capture success. Its import
+  sidecar (`vcs-read/d7c90705f27a4b4ab74cc5d0c6ea9b50`) records a
+  `kotoha.exe` hash `8b7ac9aaad54c4e0b839341d6c87141f20751f844a827d79ffb655cbbbcefc89`,
+  size 90,624 bytes, and direct PE imports only. The bounded runtime report
+  (`vcs-read/33ae8bf55c4b4c58955d2da3768390aa`) observes 42 loader-resolved
+  providers at a debug initial breakpoint; it excludes model-fixture reads,
+  copied DLLs, Windows 11 behavior, and redistribution/licensing approval, so
+  it is not complete runtime closure.
+
+  The unsigned Windows job's manifest, `SHA256SUMS` and disclosure
+  (`vcs-read/dd6673e5f1a145b39cf774d5ebee043a`,
+  `vcs-read/2e6efaa70ef0496299621f738a72a27039ac6c9b73ac826c028c8e5764f80cd4`,
+  `vcs-read/e82716525fe6446e917a4c8cb7c14276`) agree on package SHA-256
+  `f91fecc3b9200d2ac9681f738a72a27039ac6c9b73ac826c028c8e5764f80cd4` and
+  size 12,257,448 bytes. The manifest binds it to source SHA
+  `15bcdbaedd120cac1bf121a178e9a8f073321f84`, run attempt 1, and 90-day
   retention; it marks `unsigned_ci_evidence_only`, signing identity `none`,
   installability `not_verified`, platform support and product acceptance
   `not_established`, and notarisation `not_applicable`. Its validation set
   contains only design contracts, Flutter tests, Linux portal probe and Windows
   checks; it does not attest to Android, iOS or macOS. The complete artifact
-  inventory (`vcs-read/104d1459e2a346a6a58f5eefbcd02a61`) lists this Windows ZIP
-  and sidecars, with no package sidecars for other platforms. The ZIP was not
-  inspected; no installability, runtime-closure or acceptance claim follows.
+  inventory (`vcs-read/d05c8bb6c43d4357824d1eeacdc65646`) lists only the Windows
+  package and sidecars; no Android, iOS or macOS package sidecars were retained
+  for this run. The ZIP was not inspected; no installability, runtime-closure or
+  acceptance claim follows.
   Exact prior branch run `46630025853` on
   publication `3d0248539e455833a9009832b8d0a800d3de55e8e9f1f1ddf75ff743ae8aaf81`
   and SHA `4493ced6a0b9d1da012aacd38e7d502e38f516b8` retained Android, iOS and
@@ -222,10 +231,10 @@ support claim follows from it.
   `test/text_workspace_test.dart`, `test/workspace_export_test.dart`,
   `test/workspace_restore_test.dart`, and `test/structured_json_panel_test.dart`)
   cover manual-field/copy behaviour, workspace export/restore, and JSON editing;
-  the exact published CI run `47073418644` on
-  publication `456ec2e1d88fde0be7f4472e8496d802fb28268524855f8c20eeed495a9d744f`
-  / SHA `5bbc49c5beb9ef054a51b92981467b2890728364` passed its `CI / Flutter
-  format, analysis, and tests` check (`vcs-read/0a3dd8bfa0134049bf10ce54d652add3`).
+  the exact published CI run `47083657166` on publication
+  `953ea6f1a313bc8bed78a658b8ff207222a6556c465a82065e6389d4930b2037` / SHA
+  `15bcdbaedd120cac1bf121a178e9a8f073321f84` passed its `CI / Flutter format,
+  analysis, and tests` check (`vcs-read/03a6ea445f0e415a91b055cb21db48b2`).
   This is source/test evidence for the development workspace, not F38 acceptance:
   manual entry is not F01 automatic translation, file import is not F02 OS
   share intake, v2 file restore is not F24 persistent-library recovery, and
