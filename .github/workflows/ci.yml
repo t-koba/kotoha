@@ -346,6 +346,7 @@ jobs:
         run: kill "$KOTOHA_EMULATOR_PID" 2>/dev/null || true
       - name: Write sanitized Android CI stage summary
         if: ${{ always() && steps.android-checkout.outcome == 'success' }}
+        continue-on-error: true
         env:
           KOTOHA_ANDROID_JOB_STATUS: ${{ job.status }}
           KOTOHA_GITHUB_RUN_ID: ${{ github.run_id }}
@@ -369,6 +370,7 @@ jobs:
         run: python3 tools/android_ci_summary.py --output "$RUNNER_TEMP/android-ci-stage-summary.json"
       - name: Retain sanitized Android CI stage summary
         if: ${{ always() && steps.android-checkout.outcome == 'success' }}
+        continue-on-error: true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: android-ci-stage-summary-${{ github.run_attempt }}
@@ -431,6 +433,7 @@ jobs:
             KOTOHA_AX_TIMEOUT_SECONDS="$IOS_AX_TIMEOUT_SECONDS" CODE_SIGNING_ALLOWED=NO
       - name: Write sanitized iOS CI stage summary
         if: ${{ always() && steps.ios-checkout.outcome == 'success' }}
+        continue-on-error: true
         env:
           KOTOHA_GITHUB_RUN_ID: ${{ github.run_id }}
           KOTOHA_GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
@@ -444,6 +447,7 @@ jobs:
         run: python3 tools/ios_ci_summary.py --output "$RUNNER_TEMP/ios-ci-stage-summary.json"
       - name: Retain sanitized iOS CI stage summary
         if: ${{ always() && steps.ios-checkout.outcome == 'success' }}
+        continue-on-error: true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ios-ci-stage-summary-${{ github.run_attempt }}
@@ -535,6 +539,7 @@ jobs:
               KOTOHA_AX_TIMEOUT_SECONDS="$IOS_AX_TIMEOUT_SECONDS" CODE_SIGNING_ALLOWED=NO
       - name: Write sanitized iOS XCUI CI stage summary
         if: ${{ always() && steps.ios-xcui-checkout.outcome == 'success' }}
+        continue-on-error: true
         env:
           KOTOHA_GITHUB_RUN_ID: ${{ github.run_id }}
           KOTOHA_GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
@@ -548,6 +553,7 @@ jobs:
         run: python3 tools/ios_xcui_ci_summary.py --output "$RUNNER_TEMP/ios-xcui-ci-stage-summary.json"
       - name: Retain sanitized iOS XCUI CI stage summary
         if: ${{ always() && steps.ios-xcui-checkout.outcome == 'success' }}
+        continue-on-error: true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ios-xcui-ci-stage-summary-${{ github.run_attempt }}
@@ -599,6 +605,7 @@ jobs:
           flutter test --no-pub test/text_export_test.dart --reporter expanded
       - name: Write sanitized macOS permissions CI stage summary
         if: ${{ always() && steps.macos-permissions-checkout.outcome == 'success' }}
+        continue-on-error: true
         env:
           KOTOHA_GITHUB_RUN_ID: ${{ github.run_id }}
           KOTOHA_GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
@@ -612,6 +619,7 @@ jobs:
         run: python3 tools/macos_permissions_ci_summary.py --output "$RUNNER_TEMP/macos-permissions-ci-stage-summary-${{ matrix.arch }}.json"
       - name: Retain sanitized macOS permissions CI stage summary
         if: ${{ always() && steps.macos-permissions-checkout.outcome == 'success' }}
+        continue-on-error: true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: macos-permissions-ci-stage-summary-${{ matrix.arch }}-${{ github.run_attempt }}
@@ -732,6 +740,7 @@ jobs:
             CODE_SIGN_IDENTITY="-"
       - name: Write sanitized macOS CI stage summary
         if: ${{ always() && steps.macos-checkout.outcome == 'success' }}
+        continue-on-error: true
         env:
           KOTOHA_GITHUB_RUN_ID: ${{ github.run_id }}
           KOTOHA_GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
@@ -751,6 +760,7 @@ jobs:
         run: python3 tools/macos_ci_summary.py --output "$RUNNER_TEMP/macos-ci-stage-summary.json"
       - name: Retain sanitized macOS CI stage summary
         if: ${{ always() && steps.macos-checkout.outcome == 'success' }}
+        continue-on-error: true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: macos-ci-stage-summary-${{ github.run_attempt }}
@@ -890,6 +900,7 @@ jobs:
           if-no-files-found: error
       - name: Write sanitized Windows CI stage summary
         if: ${{ always() && steps.windows-checkout.outcome == 'success' }}
+        continue-on-error: true
         env:
           KOTOHA_GITHUB_RUN_ID: ${{ github.run_id }}
           KOTOHA_GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
@@ -916,6 +927,7 @@ jobs:
         run: python tools/windows_ci_summary.py --output "$env:RUNNER_TEMP/windows-ci-stage-summary.json"
       - name: Retain sanitized Windows CI stage summary
         if: ${{ always() && steps.windows-checkout.outcome == 'success' }}
+        continue-on-error: true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: windows-ci-stage-summary-${{ github.run_attempt }}

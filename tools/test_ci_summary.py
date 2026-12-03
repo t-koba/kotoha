@@ -25,6 +25,37 @@ CONFIG = {
     "stage_prefix": "SAMPLE_STAGE_",
     "job_status_env": "SAMPLE_JOB_STATUS",
 }
+REQUIRED_VALIDATION_STEP_KEYS = {
+    "android": ("build", "existing_instrumentation", "protected_key_instrumentation"),
+    "ios": ("debug_build", "native_tests"),
+    "ios_xcui": ("debug_build", "xcui_runtime"),
+    "macos": ("validation_build", "native_export_compile", "native_export_ui_test", "native_keychain_test"),
+    "macos_permissions": ("permissions_test",),
+    "windows": (
+        "dpapi_test", "key_initializer_test", "draft_aead_test",
+        "draft_file_backend_test", "text_export_test", "import_summary_test",
+        "debug_build", "release_build",
+    ),
+}
+
+
+def _step_block_by_id(workflow, step_id):
+    lines = workflow.splitlines()
+    id_line = f"        id: {step_id}"
+    for index, line in enumerate(lines):
+        if line == id_line:
+            start = index
+            while start and not lines[start].startswith("      - name: "):
+                start -= 1
+            if not lines[start].startswith("      - name: "):
+                break
+            end = next(
+                (position for position in range(index + 1, len(lines))
+                 if lines[position].startswith("      - name: ")),
+                len(lines),
+            )
+            return "\n".join(lines[start:end])
+    raise AssertionError(f"workflow step {step_id!r} not found")
 
 
 def run_platform_summary(platform, env):
@@ -65,6 +96,13 @@ def assert_summary_steps(test, platform, stage_steps, writer, uploader, command)
     guard = f"${{{{ always() && steps.{checkout}.outcome == 'success' }}}}"
     for step in (writer, uploader):
         test.assertEqual(re.findall(r"^        if: (.+)$", step, re.M), [guard])
+        test.assertEqual(
+            re.findall(r"^        continue-on-error: (.+)$", step, re.M), ["true"],
+        )
+    workflow_text = WORKFLOW.read_text(encoding="utf-8")
+    for key in REQUIRED_VALIDATION_STEP_KEYS[platform]:
+        validation_step = _step_block_by_id(workflow_text, stage_steps[key])
+        test.assertNotRegex(validation_step, r"(?m)^        continue-on-error: true$")
     test.assertIn(f"run: {command}", writer)
     test.assertIn(
         "uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02",
