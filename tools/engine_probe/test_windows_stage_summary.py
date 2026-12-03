@@ -149,8 +149,11 @@ class WindowsStageSummaryWorkflowTests(unittest.TestCase):
                 self.assertEqual(len(re.findall(rf'(?m)^        id: {step_id}$', job)), 1)
                 expected_env[f'{PREFIX}STAGE_{stage.upper()}'] = f'steps.{step_id}.outcome'
                 self.assertNotRegex(block, r'(?m)^        continue-on-error:')
-                self.assertEqual(re.findall(r'(?m)^        if: (.+)$', block),
-                                 [] if index < 6 else ['always()'])
+                conditions = [] if index < 6 else ['always()']
+                if stage == 'linkage':
+                    # Keep capture eligible even after smoke fails, but only after a successful build.
+                    conditions = ["${{ always() && steps.build.outcome == 'success' }}"]
+                self.assertEqual(re.findall(r'(?m)^        if: (.+)$', block), conditions)
                 if stage not in ('checkout', 'fixture_cleanup', 'probe_upload'):
                     self.assertIn('exit $LASTEXITCODE', block)
         self.assertIn('          name: windows-x64-engine-probe\n', probe_steps[-1])
@@ -173,3 +176,24 @@ class WindowsStageSummaryWorkflowTests(unittest.TestCase):
         self.assertEqual(re.findall(r'(?m)^          path: (.+)$', uploader),
                          [f'${{{{ runner.temp }}}}/{ARTIFACT}.json'])
         self.assertIn('          if-no-files-found: error\n', uploader)
+
+    def test_linkage_fails_when_build_executable_is_missing_or_a_directory(self):
+        pwsh = shutil.which('pwsh')
+        if pwsh is None and os.name != 'nt':
+            self.skipTest('pwsh is not installed on this non-Windows host')
+        self.assertIsNotNone(pwsh, 'pwsh is required to test linkage on Windows')
+        linkage = windows_job().split('        id: linkage\n', 1)[1].split('\n      - name: ', 1)[0]
+        with tempfile.TemporaryDirectory() as directory:
+            directory = Path(directory)
+            script = directory / 'linkage.ps1'
+            script.write_text(dedent(linkage.split('\n        run: |\n', 1)[1]), encoding='utf-8')
+            for executable_is_directory in (False, True):
+                with self.subTest(executable_is_directory=executable_is_directory):
+                    if executable_is_directory:
+                        (directory / 'build/engine-probe/bin/Release/llama-simple.exe').mkdir(parents=True)
+                    result = subprocess.run(
+                        [pwsh, '-NoLogo', '-NoProfile', '-NonInteractive', '-File', str(script)],
+                        cwd=directory, capture_output=True, timeout=30,
+                    )
+                    self.assertNotEqual(result.returncode, 0, result.stdout)
+                    self.assertIn(b'Linkage capture requires a regular llama-simple.exe file', result.stderr)

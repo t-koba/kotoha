@@ -135,20 +135,32 @@ jobs:
           }
       - name: Record executable linkage for review
         id: linkage
-        if: always()
+        if: ${{ always() && steps.build.outcome == 'success' }}
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
           $exe = 'build/engine-probe/bin/Release/llama-simple.exe'
-          if (Test-Path $exe) {
-            $vswhere = "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe"
-            $dumpbin = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -find 'VC/Tools/MSVC/**/bin/Hostx64/x64/dumpbin.exe' 2>$null | Select-Object -First 1
-            if (-not $dumpbin) { throw 'dumpbin not found; linkage evidence missing' }
-            & $dumpbin /HEADERS /DEPENDENTS $exe > build/engine-probe/linkage.log 2>&1
-            if ($LASTEXITCODE -ne 0) {
-              Write-Host "Windows linkage capture failed (exit $LASTEXITCODE)."
-              exit $LASTEXITCODE
-            }
-            (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash | Set-Content -LiteralPath build/engine-probe/executable-sha256.txt -Encoding ascii
+          $executable = Get-Item -LiteralPath $exe -Force -ErrorAction SilentlyContinue
+          if ($executable -isnot [System.IO.FileInfo] -or ($executable.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) {
+            throw 'Linkage capture requires a regular llama-simple.exe file'
+          }
+          $linkage = 'build/engine-probe/linkage.log'
+          $shaSidecar = 'build/engine-probe/executable-sha256.txt'
+          $vswhere = "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe"
+          $dumpbin = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -find 'VC/Tools/MSVC/**/bin/Hostx64/x64/dumpbin.exe' 2>$null | Select-Object -First 1
+          if (-not $dumpbin) { throw 'dumpbin not found; linkage evidence missing' }
+          & $dumpbin /HEADERS /DEPENDENTS $exe > $linkage 2>&1
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "Windows linkage capture failed (exit $LASTEXITCODE)."
+            exit $LASTEXITCODE
+          }
+          $capture = Get-Item -LiteralPath $linkage -ErrorAction SilentlyContinue
+          if ($capture -isnot [System.IO.FileInfo] -or $capture.Length -eq 0) {
+            throw 'Linkage capture output is missing or empty'
+          }
+          (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash | Set-Content -LiteralPath $shaSidecar -Encoding ascii
+          if ((Get-Content -LiteralPath $shaSidecar -Raw) -notmatch '\A[0-9a-f]{64}(?:\r?\n)?\z') {
+            throw 'Executable SHA-256 sidecar does not contain a valid digest'
           }
       - name: Capture loader-resolved runtime providers (pre-entrypoint, no model)
         id: runtime-providers
