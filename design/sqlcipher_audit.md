@@ -23,11 +23,9 @@ a gated source-level Keychain adapter in `lib/apple_protected_key_store.dart` an
 in each `Info.plist`; the only alternate allowlisted value is
 `afterFirstUnlockThisDeviceOnly` for an explicitly required background-access
 policy, and accessibility changes apply only to new items. macOS explicitly selects
-the Data Protection Keychain. The Apple adapter is not connected to `DraftStore`,
-app startup or the workspace UI. The e264 iOS simulator checks and macOS validation
-build passed but did not test native Keychain semantics
-(`vcs-read/d401a5cf7b2b4e5682883a3449346e6d`). Android also has a gated, unwired
-protected-key provider. See
+the Data Protection Keychain. The Apple adapter is not connected to
+`DraftStore`, app startup or the workspace UI; native Keychain semantics remain
+unverified. Android also has a gated, unwired protected-key provider. See
 [Selected storage direction](#selected-storage-direction) and the
 [Completion gate](#completion-gate).
 
@@ -501,12 +499,22 @@ model and key lifecycle, and completion tests pass. Those tests must cover
 missing-key and interrupted-save behavior, data retention and recovery, encrypted
 backup/restore, and the end-to-end save, edit and reopen path.
 
-CI is configured to run shared native tests on the iOS simulator and hosted macOS
-for Keychain absence, create, read, duplicate rejection without replacement, and
-fixed error mapping. They use synthetic items and the same item store as
-`DraftKeychainPlugin`, with no production items or data. Only a passing result on
-the exact tested revision is native-behavior evidence; these tests do not cover
-physical iOS devices.
+CI runs shared native Keychain XCTest on the iOS simulator and hosted macOS for
+not-found, create/read, duplicate preservation, and fixed-error mapping, using
+synthetic identities and the same Security.framework item store as the plugin.
+On publication `82ffb8c90b0bde26e2fe6bc7f2056b214605528bf55c7802ddf3084adc46e4d2`
+/ SHA `9e2fedd565fa3fa24a24f5ec2dcc51f73b6c66c5` (run `47009954492`), the iOS
+summary `vcs-read/5908560ec69a49ea837f847b2c994819` reports `native_tests` failure
+after setup and debug build succeeded; that aggregate step does not isolate
+`DraftKeychainTests`. The macOS summary `vcs-read/9b18bfac20774c5c936963808c7f68ff`
+reports `native_keychain_test` failure; status receipt
+`vcs-read/570b88aa65794fdf8cba5c2978173c45` confirms both debug checks failed.
+The separate iOS XCUI summary `vcs-read/a72dfa8303ba4a678883e9d1d75cdde2` and
+macOS permission summaries (`vcs-read/3f4e345529b5412a8dff66f16bee46e6`,
+`vcs-read/387c0a83543241559eae5a77f6073116`) passed but do not exercise Keychain
+operations. These summaries identify no test method or Security.framework
+operation, so no native Keychain semantics or physical-device behavior is
+established; a passing result on the exact tested revision is still required.
 The Android provider still needs native build and runtime evidence, per-target
 review, and integration validation. No production draft writes are enabled on
 any target.
