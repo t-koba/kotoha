@@ -288,7 +288,6 @@ def capture_command(command: list[str], *, max_bytes: int) -> tuple[int, bytes, 
 def _write_summary(path: Path, summary: Mapping[str, object]) -> None:
     """Atomically write only the fixed diagnostic object."""
     temporary = path.with_name(path.name + ".tmp")
-    path.unlink(missing_ok=True)
     try:
         encoded = json.dumps(summary, sort_keys=True, separators=(",", ":")) + "\n"
         temporary.write_bytes(encoded.encode("utf-8"))
@@ -311,11 +310,6 @@ def run_build_command(
     max_log_bytes: int = _MAX_LOG_BYTES,
 ) -> int:
     """Run a build silently, writing a sanitized summary only when it fails."""
-    try:
-        summary_output.unlink(missing_ok=True)
-    except OSError:
-        print("android_gradle_429: summary_remove_failure", file=sys.stderr)
-        return 2
     status, captured, unavailable_reason = capture_command(
         command, max_bytes=max_log_bytes
     )

@@ -200,9 +200,8 @@ jobs:
         run: |
           set +e
           status=1
-          diagnostic="$RUNNER_TEMP/android-build-diagnostic.json"
           for attempt in 1 2 3; do
-            rm -f -- "$diagnostic"
+            diagnostic="$RUNNER_TEMP/android-build-diagnostic-$KOTOHA_GITHUB_RUN_ID-$KOTOHA_GITHUB_RUN_ATTEMPT-$attempt.json"
             python3 tools/android_gradle_429.py run \
               --summary-output "$diagnostic" \
               --build-attempt "$attempt" \
@@ -228,8 +227,11 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: android-build-failure-summary-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/android-build-diagnostic.json
-          if-no-files-found: error
+          # The glob also matches directories; never upload their contents.
+          path: |
+            ${{ runner.temp }}/android-build-diagnostic-${{ github.run_id }}-${{ github.run_attempt }}-[123].json
+            !${{ runner.temp }}/android-build-diagnostic-${{ github.run_id }}-${{ github.run_attempt }}-[123].json/**/*
+          if-no-files-found: ignore
           retention-days: 7
       - name: Save Gradle dependency cache
         id: save-gradle-deps-cache

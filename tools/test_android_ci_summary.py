@@ -56,8 +56,19 @@ class AndroidCiSummaryTests(unittest.TestCase):
         build = next(step for step in steps if step.startswith("Build Android debug APK\n"))
         upload = next(step for step in steps if step.startswith("Retain sanitized Android build failure classification\n"))
         job_config = job.split("\n    steps:\n", 1)[0]
-        self.assertIn('diagnostic="$RUNNER_TEMP/android-build-diagnostic.json"', build)
+        self.assertIn(
+            'for attempt in 1 2 3; do\n'
+            '            diagnostic="$RUNNER_TEMP/android-build-diagnostic-'
+            '$KOTOHA_GITHUB_RUN_ID-$KOTOHA_GITHUB_RUN_ATTEMPT-$attempt.json"\n',
+            build,
+        )
+        self.assertNotRegex(build, r"(?m)^\s*rm\b")
         self.assertIn('--summary-output "$diagnostic"', build)
+        self.assertIn(
+            'if ! python3 tools/android_gradle_429.py retryable '
+            '--build-attempt "$attempt" "$diagnostic"; then\n',
+            build,
+        )
         self.assertIn('--build-attempt "$attempt"', build)
         self.assertIn('--max-log-bytes "$KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES"', build)
         self.assertIn("KOTOHA_GITHUB_RUN_ID: ${{ github.run_id }}", build)
@@ -65,7 +76,15 @@ class AndroidCiSummaryTests(unittest.TestCase):
         self.assertIn("KOTOHA_GITHUB_SHA: ${{ github.sha }}", build)
         self.assertIn("KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES: '4194304'", job_config)
         self.assertIn("if: ${{ always() && steps.android-build.outcome == 'failure' }}", upload)
-        self.assertIn("path: ${{ runner.temp }}/android-build-diagnostic.json", upload)
+        diagnostic_glob = (
+            "${{ runner.temp }}/android-build-diagnostic-"
+            "${{ github.run_id }}-${{ github.run_attempt }}-[123].json"
+        )
+        self.assertIn(
+            f"          path: |\n            {diagnostic_glob}\n"
+            f"            !{diagnostic_glob}/**/*\n          if-no-files-found: ignore\n",
+            upload,
+        )
         self.assertIn("retention-days: 7", upload)
         self.assertIn("continue-on-error: true", upload)
         self.assertNotIn(".log", upload)

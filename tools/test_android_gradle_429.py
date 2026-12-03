@@ -592,6 +592,46 @@ BUILD FAILED in 1s
                     "--build-attempt", "2", str(output_path),
                 ]), 1)
 
+    def test_run_cli_preserves_child_status_when_summary_path_is_a_directory(self):
+        for child_status in (0, 17):
+            with self.subTest(child_status=child_status), TemporaryDirectory() as directory:
+                root = Path(directory)
+                output_path = root / "android-build-diagnostic-123456-2-1.json"
+                output_path.mkdir()
+                stale_path = output_path / "stale.json"
+                stale = json.dumps(build_diagnostic_summary(VALID_ENV, log=PURE_429, build_attempt=1))
+                stale_path.write_text(stale, encoding="utf-8")
+                marker = root / "child-ran"
+                command = (
+                    "from pathlib import Path; import sys; "
+                    "Path(sys.argv[1]).touch(); "
+                    f"sys.stdout.write({PURE_429!r}); sys.exit({child_status})"
+                )
+                stdout, stderr = StringIO(), StringIO()
+                with (
+                    patch.dict(os.environ, VALID_ENV, clear=True),
+                    redirect_stdout(stdout),
+                    redirect_stderr(stderr),
+                ):
+                    result = main([
+                        "android_gradle_429.py", "run", "--summary-output", str(output_path),
+                        "--build-attempt", "1", "--", sys.executable, "-c", command, str(marker),
+                    ])
+                    retryable = main([
+                        "android_gradle_429.py", "retryable", "--build-attempt", "1", str(output_path),
+                    ])
+                self.assertTrue(marker.is_file())
+                self.assertEqual(result, child_status)
+                self.assertEqual(retryable, 1)
+                self.assertEqual(set(root.iterdir()), {marker, output_path})
+                self.assertEqual(list(output_path.iterdir()), [stale_path])
+                self.assertEqual(stale_path.read_text(encoding="utf-8"), stale)
+                self.assertEqual(stdout.getvalue(), "")
+                self.assertEqual(
+                    stderr.getvalue(),
+                    "android_gradle_429: summary_write_failure\n" if child_status else "",
+                )
+
     def test_retryable_command_fails_closed_for_unavailable_summary(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "missing.json"
