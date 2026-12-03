@@ -229,6 +229,10 @@ def _read_bounded_log(path: Path, *, max_bytes: int = _MAX_LOG_BYTES) -> tuple[s
         return None, "invalid_encoding"
 
 
+def _normalize_exit_status(status: int) -> int:
+    return min(255, 128 - status) if status < 0 else status
+
+
 def capture_command(command: list[str], *, max_bytes: int) -> tuple[int, bytes, str | None]:
     """Drain a child without forwarding output and retain no more than max_bytes."""
     if max_bytes < 1 or not command:
@@ -250,19 +254,25 @@ def capture_command(command: list[str], *, max_bytes: int) -> tuple[int, bytes, 
                 captured.extend(chunk[:remaining])
             overflow |= len(chunk) > remaining
     except OSError:
-        try:
-            process.kill()
-        except OSError:
-            pass
-        process.wait()
-        return 2, b"", "capture_failure"
+        status = process.poll()
+        if status is None:
+            killed = False
+            try:
+                process.kill()
+                killed = True
+            except OSError:
+                pass
+            waited_status = process.wait()
+            status = 2 if killed and waited_status < 0 else waited_status
+        # Capture loss cannot be reported as a successful build.
+        if status is None or status == 0:
+            status = 2
+        return _normalize_exit_status(status), b"", "capture_failure"
     finally:
         if process.stdout is not None:
             process.stdout.close()
 
-    status = process.wait()
-    if status < 0:
-        status = min(255, 128 - status)
+    status = _normalize_exit_status(process.wait())
     return status, bytes(captured), "log_too_large" if overflow else None
 
 

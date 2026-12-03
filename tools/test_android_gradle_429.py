@@ -16,6 +16,7 @@ from tools.android_gradle_429 import (
     classify_dependency_resolution_429,
     is_dependency_resolution_429,
     main,
+    run_build_command,
 )
 from tools.test_ci_summary import VALID_ENV
 
@@ -350,6 +351,38 @@ BUILD FAILED in 1s
             self.assertEqual(_read_bounded_log(path.with_name("missing.log"), max_bytes=16),
                              (None, "log_read_failure"))
 
+    def test_capture_failure_summary_is_unknown_non_retryable_and_sanitized(self):
+        with TemporaryDirectory() as directory:
+            output_path = Path(directory) / "diagnostic.json"
+            stdout, stderr = StringIO(), StringIO()
+            with (
+                patch.dict(os.environ, VALID_ENV, clear=True),
+                patch(
+                    "tools.android_gradle_429.capture_command",
+                    return_value=(17, b"SECRET_SENTINEL", "capture_failure"),
+                ),
+                redirect_stdout(stdout),
+                redirect_stderr(stderr),
+            ):
+                result = run_build_command(
+                    VALID_ENV,
+                    ["synthetic-build"],
+                    summary_output=output_path,
+                    build_attempt=1,
+                )
+
+            encoded = output_path.read_text(encoding="utf-8")
+
+        report = json.loads(encoded)
+        self.assertEqual(result, 17)
+        self.assertEqual(stdout.getvalue(), "")
+        self.assertEqual(stderr.getvalue(), "")
+        self.assertEqual(report["availability"], "unavailable")
+        self.assertEqual(report["reason"], "capture_failure")
+        self.assertEqual(report["failure_class"], "unknown")
+        self.assertFalse(report["retryable_http_429"])
+        self.assertNotIn("SECRET_SENTINEL", encoded)
+
     def test_cli_writes_bounded_summary_and_preserves_build_failure(self):
         private_detail = "SYNTHETIC_PRIVATE_PATH/SECRET_SENTINEL"
         log = (
@@ -428,6 +461,50 @@ BUILD FAILED in 1s
         self.assertEqual(status, 17)
         self.assertEqual(len(captured), 16)
         self.assertEqual(unavailable, "log_too_large")
+
+    def test_capture_command_read_error_preserves_only_observed_child_failure(self):
+        for child_status, expected_status in ((17, 17), (0, 2), (-15, 143), (None, 2)):
+            with self.subTest(child_status=child_status), patch(
+                "tools.android_gradle_429.subprocess.Popen"
+            ) as popen:
+                process = popen.return_value
+                process.poll.return_value = child_status
+                process.wait.return_value = -9 if child_status is None else child_status
+                process.stdout.read.side_effect = [b"SENTINEL", OSError("read failed")]
+
+                result = capture_command(["synthetic-build"], max_bytes=16)
+
+                self.assertEqual(result, (expected_status, b"", "capture_failure"))
+                if child_status is None:
+                    process.kill.assert_called_once_with()
+                    process.wait.assert_called_once_with()
+                else:
+                    process.kill.assert_not_called()
+
+        with patch("tools.android_gradle_429.subprocess.Popen") as popen:
+            process = popen.return_value
+            process.poll.return_value = None
+            process.kill.side_effect = ProcessLookupError
+            process.wait.return_value = 17
+            process.stdout.read.side_effect = [b"SENTINEL", OSError("read failed")]
+
+            result = capture_command(["synthetic-build"], max_bytes=16)
+
+        self.assertEqual(result, (17, b"", "capture_failure"))
+        process.kill.assert_called_once_with()
+        process.wait.assert_called_once_with()
+
+        with patch("tools.android_gradle_429.subprocess.Popen") as popen:
+            process = popen.return_value
+            process.poll.return_value = None
+            process.wait.return_value = 17
+            process.stdout.read.side_effect = [b"SENTINEL", OSError("read failed")]
+
+            result = capture_command(["synthetic-build"], max_bytes=16)
+
+        self.assertEqual(result, (17, b"", "capture_failure"))
+        process.kill.assert_called_once_with()
+        process.wait.assert_called_once_with()
 
     def test_run_cli_suppresses_raw_output_and_preserves_build_status(self):
         private_detail = "SYNTHETIC_PRIVATE_SENTINEL"
