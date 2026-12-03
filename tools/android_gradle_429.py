@@ -24,6 +24,11 @@ _HTTP_STATUS = re.compile(r"Received status code (\d{3}) from server:")
 _TASK_FAILURE = re.compile(r"^> Task (\S+) FAILED$")
 _BUILD_FAILURE = re.compile(r"^BUILD FAILED in \d+(?:m \d+)?s$")
 _EXECUTION_FAILURE = re.compile(r"^Execution failed for task '([^']+)'\.$")
+# A partial marker signals a malformed summary, not valid task or retry evidence.
+_FAILURE_SUMMARY_MARKER = re.compile(
+    r"^(?:FAILURE:|\* What went wrong\b|\* Try:|BUILD FAILED\b|"
+    r"Execution failed for task\b|> Task\b.*\sFAILED\b)"
+)
 _GRADLE_RUN_SUGGESTION = re.compile(r"^> Run with \S.*$")
 _GRADLE_HELP_SUGGESTION = re.compile(r"^> Get more help at https?://\S+\.?$")
 _GRADLE_9_3_1_DEPRECATION_NOTICE = (
@@ -165,49 +170,43 @@ def classify_dependency_resolution_429(log: str) -> tuple[bool, str]:
     return True, "dependency_resolution_http_429"
 
 
-def _failure_summary(log: str) -> tuple[str, list[str]] | None:
-    """Return only the failed task and its bounded Gradle failure section."""
+def classify_build_failure(log: str) -> tuple[str, str]:
+    """Report a fixed failed-task family or the structure that prevented classification."""
     lines = [_TIMESTAMP.sub("", line).strip() for line in _ANSI.sub("", log).splitlines()]
     sections = [index for index, line in enumerate(lines) if line == "* What went wrong:"]
     build_failures = [index for index, line in enumerate(lines) if _BUILD_FAILURE.fullmatch(line)]
+    mismatch = "unknown", "task_summary_mismatch"
     if len(sections) != 1 or len(build_failures) != 1:
-        return None
+        if any(_FAILURE_SUMMARY_MARKER.match(line) for line in lines):
+            return mismatch
+        return "unknown", "no_failure_summary"
     start, end = sections[0] + 1, build_failures[0]
     if end <= start:
-        return None
+        return mismatch
     try_headers = [index for index in range(start, end) if lines[index] == "* Try:"]
     if len(try_headers) > 1:
-        return None
+        return mismatch
     if try_headers:
         end = try_headers[0]
     failure = [line for line in lines[start:end] if line]
-    if not failure or _EXECUTION_FAILURE.fullmatch(failure[0]) is None:
-        return None
-    if sum(_EXECUTION_FAILURE.fullmatch(line) is not None for line in failure) != 1:
-        return None
-    task = _EXECUTION_FAILURE.fullmatch(failure[0]).group(1)
+    if not failure or (execution := _EXECUTION_FAILURE.fullmatch(failure[0])) is None:
+        return mismatch
+    if any(_EXECUTION_FAILURE.fullmatch(line) for line in failure[1:]):
+        return mismatch
+    task = execution.group(1)
     failed_tasks = [
         match.group(1)
         for line in lines
         if (match := _TASK_FAILURE.fullmatch(line)) is not None
     ]
     if failed_tasks != [task]:
-        return None
-    return task, failure
-
-
-def classify_build_failure(log: str) -> tuple[str, str]:
-    """Report a bounded failed-task family, not an underlying root cause."""
-    summary = _failure_summary(log)
-    if summary is None:
-        return "unknown", "unclassified"
-    task, failure = summary
+        return mismatch
     if len(failure) > 1 and failure[1].startswith(_DEPENDENCY_CAUSES):
         return "dependency_resolution", "dependency_error_tree"
     for pattern, failure_class in _TASK_FAMILIES:
         if pattern.fullmatch(task):
             return failure_class, "failed_task_family"
-    return "unknown", "unclassified"
+    return "unknown", "unsupported_task_family"
 
 
 def _read_bounded_log(path: Path, *, max_bytes: int = _MAX_LOG_BYTES) -> tuple[str | None, str | None]:

@@ -196,6 +196,10 @@ Here are the highlights of this release:
         )
         self.assertFalse(is_dependency_resolution_429(mixed))
 
+    def test_assertion_error_marker_is_not_retryable(self):
+        mixed = PURE_429 + "\njava.lang.AssertionError: secure flag was not asserted\n"
+        self.assertFalse(is_dependency_resolution_429(mixed))
+
     def test_ordinary_gradle_failure_is_not_retryable(self):
         ordinary = """\
 > Task :app:connectedDebugAndroidTest FAILED
@@ -207,10 +211,6 @@ Execution failed for task ':app:connectedDebugAndroidTest'.
 BUILD FAILED in 1s
 """
         self.assertFalse(is_dependency_resolution_429(ordinary))
-
-    def test_assertion_error_marker_is_not_retryable(self):
-        mixed = PURE_429 + "\njava.lang.AssertionError: secure flag was not asserted\n"
-        self.assertFalse(is_dependency_resolution_429(mixed))
 
     def test_unclassified_gradle_cause_is_not_retryable(self):
         mixed = PURE_429.replace(
@@ -230,30 +230,68 @@ BUILD FAILED in 1s
         self.assertTrue(is_dependency_resolution_429(timestamped))
 
 
-    def test_build_failure_classes_are_fixed_and_fail_closed(self):
-        def failure(task, detail):
-            return (
-                f"> Task {task} FAILED\n"
-                "FAILURE: Build failed with an exception.\n\n"
-                "* What went wrong:\n"
-                f"Execution failed for task '{task}'.\n"
-                f"> {detail}\n"
-                "BUILD FAILED in 5s\n"
-            )
+    def test_known_build_failure_classes_keep_their_bases(self):
+        for task, failure_class in (
+            (":app:compileDebugKotlin", "compile_task"),
+            (":app:processDebugResources", "resource_task"),
+            (":app:packageDebug", "packaging_task"),
+        ):
+            with self.subTest(failure_class=failure_class):
+                log = (
+                    f"> Task {task} FAILED\n"
+                    "* What went wrong:\n"
+                    f"Execution failed for task '{task}'.\n"
+                    "> Compilation or build step failed.\n"
+                    "BUILD FAILED in 5s\n"
+                )
+                self.assertEqual(classify_build_failure(log), (failure_class, "failed_task_family"))
 
-        cases = (
-            (failure(":app:compileDebugKotlin", "Compilation failed."), ("compile_task", "failed_task_family")),
-            (failure(":app:processDebugResources", "Resource processing failed."), ("resource_task", "failed_task_family")),
-            (failure(":app:packageDebug", "Packaging failed."), ("packaging_task", "failed_task_family")),
-            (PURE_429, ("dependency_resolution", "dependency_error_tree")),
-            (failure(":app:unknownTask", "Unrecognized private detail."), ("unknown", "unclassified")),
-            (failure(":app:compileDebugKotlin", "Compilation failed.")
-             + "> Task :app:packageDebug FAILED\n", ("unknown", "unclassified")),
-            ("SYNTHETIC_PRIVATE_PATH: build output unavailable", ("unknown", "unclassified")),
+    def test_structural_unknowns_have_only_fixed_diagnostic_fields(self):
+        task = ":app:syntheticPrivateTask"
+        failed_task = f"> Task {task} FAILED\n"
+        header = "* What went wrong:\n"
+        execution = f"Execution failed for task '{task}'.\n"
+        detail = (
+            "> Could not GET 'https://example.invalid/SYNTHETIC_PRIVATE_PATH/SECRET_SENTINEL'. "
+            "Received status code 429 from server: Too Many Requests\n"
         )
-        for log, expected in cases:
-            with self.subTest(expected=expected):
-                self.assertEqual(classify_build_failure(log), expected)
+        footer = "BUILD FAILED in 5s\n"
+        summary = failed_task + header + execution + detail + footer
+        no_summary = "no_failure_summary"
+        mismatch = "task_summary_mismatch"
+        for case, log, basis in (
+            ("empty", "", no_summary),
+            ("unstructured output with 429", f"> Task {task} UP-TO-DATE\n{detail}", no_summary),
+            ("banner only", "FAILURE: Build failed with an exception.\n", mismatch),
+            ("failed task only", f"2026-12-01T00:00:00Z \x1b[31m{failed_task.rstrip()}\x1b[0m\n", mismatch),
+            ("malformed task marker only", "> Task FAILED\n", mismatch),
+            ("malformed header only", "* What went wrong\n", mismatch),
+            ("malformed build footer only", "BUILD FAILED in 5\n", mismatch),
+            ("missing build footer with 429", PURE_429.split("BUILD FAILED in")[0], mismatch),
+            ("missing task marker", summary.replace(failed_task, ""), mismatch),
+            ("malformed execution", summary.replace(execution, execution.replace(".", "")), mismatch),
+            ("mismatched task names with 429", PURE_429.replace(":app:connectedDebugAndroidTest", task, 1), mismatch),
+            ("duplicate task marker", failed_task + summary, mismatch),
+            ("duplicate execution", summary.replace(execution, execution * 2), mismatch),
+            ("duplicate header", header + summary, mismatch),
+            ("duplicate build footer", summary + footer, mismatch),
+            ("unsupported task with 429", summary, "unsupported_task_family"),
+        ):
+            with self.subTest(case=case):
+                # Exact schema and values exclude all task names, paths, and failure text.
+                self.assertEqual(build_diagnostic_summary(VALID_ENV, log=log, build_attempt=2), {
+                    "schema_version": 1,
+                    "run_id": 123456,
+                    "attempt": 2,
+                    "sha": "a" * 40,
+                    "build_attempt": 2,
+                    "input_limit_bytes": 4 * 1024 * 1024,
+                    "availability": "available",
+                    "reason": "unclassified_failure",
+                    "failure_class": "unknown",
+                    "classification_basis": basis,
+                    "retryable_http_429": False,
+                })
 
     def test_diagnostic_summary_exposes_no_task_path_or_failure_text(self):
         private_detail = "SYNTHETIC_PRIVATE_PATH/SECRET_SENTINEL"
