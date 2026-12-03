@@ -24,7 +24,7 @@ enum ModelUseGateFailure {
   /// The declared manifest digest is not installed in the registry.
   notInstalled,
 
-  /// The installed binding was accepted under different terms.
+  /// The installed binding has a different model identity or terms digest.
   bindingMismatch,
 
   /// The request does not match the model's declared capabilities.
@@ -60,9 +60,12 @@ class ModelUseGateDecision {
 /// [authorization] is the digest binding from an accepted review; its
 /// capabilities are manifest declarations, not verified runtime support. Its
 /// reviewed model id is the only id used for the consent query: no separate
-/// caller-supplied id can disagree with it. Ambiguous consent fails closed:
-/// consent is used only when [consents] returns one unique active receipt for
-/// that exact model id.
+/// caller-supplied id can disagree with it. The installed registry snapshot,
+/// when present, is authoritative for identity and declaration eligibility;
+/// the authorization's declarations are used only when no install exists, so
+/// independent refusal reasons can still be reported. Ambiguous consent fails
+/// closed: consent is used only when [consents] returns one unique active
+/// receipt for that exact model id.
 ModelUseGateDecision evaluateModelUse({
   required ConsentStore consents,
   required ModelRegistry registry,
@@ -88,13 +91,16 @@ ModelUseGateDecision evaluateModelUse({
   final installed = registry.lookup(authorization.manifestDigest);
   if (installed == null) {
     failures.add(ModelUseGateFailure.notInstalled);
-  } else if (installed.termsDigest != authorization.termsDigest) {
+  } else if (installed.modelId != authorization.modelId ||
+      installed.termsDigest != authorization.termsDigest) {
     failures.add(ModelUseGateFailure.bindingMismatch);
   }
 
+  // An installed record freezes the accepted declarations; never let a
+  // caller-owned authorization object widen its routes or resource budget.
   final eligibility = evaluateDeclaredEligibility(
     request,
-    authorization.capabilities,
+    installed?.declaredCapabilities ?? authorization.capabilities,
     capabilityId,
   );
   if (!eligibility.eligible) {

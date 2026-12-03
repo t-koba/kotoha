@@ -37,12 +37,13 @@ PlanRequest _request({
 );
 
 DeclaredModelCapabilities _capabilities({
+  String modelId = _modelId,
   String capabilityId = _capabilityId,
   List<String> inputTypes = const ['text'],
   List<String> outputTypes = const ['translations'],
   int storageBytes = 32,
 }) => DeclaredModelCapabilities(
-  modelId: _modelId,
+  modelId: modelId,
   engineId: 'synthetic-engine',
   adapterId: 'synthetic-adapter',
   tasks: [
@@ -100,7 +101,7 @@ EphemeralModelAuthorization _authorization({
   termsDigest,
   modelId,
   const <DeclaredModelFile>[],
-  capabilities ?? _capabilities(),
+  capabilities ?? _capabilities(modelId: modelId),
 );
 
 ConsentStore _consentsWith(List<ConsentReceipt> receipts) {
@@ -275,6 +276,73 @@ void main() {
       authorization: authorization,
     );
     expect(decision.failures, {ModelUseGateFailure.bindingMismatch});
+  });
+
+  test('installed binding for another model id fails closed', () {
+    final authorization = _authorization(modelId: _otherModelId);
+    final registry = _registryWith(_authorization());
+    final consents = _consentsWith([_receipt(modelId: _otherModelId)]);
+
+    final decision = _evaluate(
+      consents: consents,
+      registry: registry,
+      authorization: authorization,
+    );
+    expect(decision.failures, {ModelUseGateFailure.bindingMismatch});
+  });
+
+  test('eligibility uses the frozen installed capability snapshot', () {
+    final routes = <DeclaredRoute>[
+      const DeclaredRoute(
+        source: 'de',
+        target: 'ar',
+        evidence: DeclaredRouteEvidence.user,
+      ),
+    ];
+    final capabilities = DeclaredModelCapabilities(
+      modelId: _modelId,
+      engineId: 'synthetic-engine',
+      adapterId: 'synthetic-adapter',
+      tasks: [
+        DeclaredTaskCapability(
+          id: _capabilityId,
+          inputTypes: const ['text'],
+          outputTypes: const ['translations'],
+          sourceLanguages: const ['de'],
+          targetLanguages: const ['ar'],
+          scripts: const ['Latn', 'Arab'],
+          routes: routes,
+        ),
+      ],
+      requiredCapabilities: const [_capabilityId],
+      resources: DeclaredResourceNeeds(
+        storageBytes: 32,
+        peakHostBytes: 0,
+        peakAcceleratorBytes: 0,
+        basis: 'declared',
+        conditions: 'synthetic declaration',
+      ),
+    );
+    final authorization = _authorization(capabilities: capabilities);
+    final registry = _registryWith(authorization);
+
+    // The registry owns a frozen copy at install time; a later mutation of
+    // this caller-owned declaration cannot widen the installed route set.
+    routes.add(
+      const DeclaredRoute(
+        source: 'fr',
+        target: 'ja',
+        evidence: DeclaredRouteEvidence.user,
+      ),
+    );
+    final decision = _evaluate(
+      registry: registry,
+      authorization: authorization,
+      request: _request(sourceLanguage: 'fr', targetLanguage: 'ja'),
+    );
+
+    expect(decision.failures, {ModelUseGateFailure.declarationIneligible});
+    expect(decision.planReasons, {PlanIneligibility.route});
   });
 
   test('unknown capability preserves the unknownTask plan reason', () {
