@@ -28,7 +28,6 @@ _KEYCHAIN_MARKERS = {f"{_KEYCHAIN_MARKER_PREFIX}{operation}]": operation for ope
     "create-item", "delete-test-item", "read-after-duplicate-create", "read-after-invalid-configuration",
     "read-created-item", "read-initial-absence", "reject-duplicate-create", "reject-invalid-configuration",
 )}
-_CANARY_MARKER = f"{_KEYCHAIN_MARKER_PREFIX}{_CANARY_OPERATION}]"
 _CASE_RUN_NODES = frozenset({"Device", "Test Plan Configuration", "Repetition", "Test Case Run"})
 _ASSERTION_FAILURES = frozenset({
     "failed", "XCTFail failed", "XCTAssertEqual failed", "XCTAssertNil failed", "XCTAssertTrue failed",
@@ -125,10 +124,6 @@ def _keychain_failure(name: str) -> str | None:
     return None
 
 
-def _is_canary_failure(name: str) -> bool:
-    return _keychain_failure(name) == _CANARY_OPERATION
-
-
 def _cases(
     raw: bytearray, allowlist: Mapping[str, str],
 ) -> tuple[list[dict[str, object]], bool, str]:
@@ -145,7 +140,7 @@ def _cases(
     pending = [(node, None) for node in root["testNodes"]]
     cases: dict[str, dict[str, object]] = {}
     failed_operations: set[str] = set()
-    canary_marker_seen = False
+    canary_marker_mismatch = False
     while pending:
         node, context = pending.pop()
         if not isinstance(node, dict):
@@ -176,8 +171,8 @@ def _cases(
                 if (operation := _keychain_failure(name)) is not None:
                     failed_operations.add(operation)
             elif (kind == "Failure Message" and context == _KEYCHAIN_MARKER_CANARY
-                    and _is_canary_failure(name)):
-                canary_marker_seen = True
+                    and _keychain_failure(name) != _CANARY_OPERATION):
+                canary_marker_mismatch = True
             context = None
         pending.extend((child, context) for child in children)
     if not cases:
@@ -189,6 +184,8 @@ def _cases(
             {"id": operation, "outcome": "failed" if operation in failed_operations else default}
             for operation in sorted(_KEYCHAIN_MARKERS.values())
         ]
+    # This checkout's strict issue matcher makes Expected Failure evidence even
+    # without a message. A contradictory Failure Message vetoes that evidence.
     canary = cases.get(_KEYCHAIN_MARKER_CANARY)
     if canary is None:
         marker_canary = "unknown"
@@ -196,7 +193,7 @@ def _cases(
         marker_canary = "skipped"
     elif canary["outcome"] == "failed":
         marker_canary = "unexpected"
-    elif canary_marker_seen:
+    elif canary["outcome"] == "expected_failure" and not canary_marker_mismatch:
         marker_canary = "observed"
     else:
         marker_canary = "unobserved"

@@ -67,9 +67,12 @@ final class DraftKeychainTests: XCTestCase {
   }
 
   func testOperationMarkerCanary() {
-    // Expected failure calibrates marker visibility without touching Keychain state.
+    // Expected Failure proves the marker matched even if XCTest omits the message.
+    let marker = "[kotoha-keychain-op:create-item]"
     XCTExpectFailure("Fixed XCTest operation-marker reporting canary", strict: true) {
-      XCTAssertTrue(false, "[kotoha-keychain-op:create-item]")
+      XCTAssertTrue(false, marker)
+    } issueMatcher: { issue in
+      issue.compactDescription.contains(marker)
     }
   }
 

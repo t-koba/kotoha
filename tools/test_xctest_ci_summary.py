@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from textwrap import dedent
 from unittest.mock import patch
 
 from tools import xctest_ci_summary as summary
@@ -17,7 +18,6 @@ PRIVACY_ID = "RunnerTests/testPrivacyCoverIsIdempotentAndLeavesContentAttached()
 KEYCHAIN_ID = "DraftKeychainTests/testCreateOnlyItemRoundTrip()"
 UNEXPECTED_ID = "DraftKeychainTests/testUnexpectedKeychainResultsUseFixedErrors()"
 CANARY_ID = "DraftKeychainTests/testOperationMarkerCanary()"
-CANARY_MARKER = "[kotoha-keychain-op:create-item]"
 OPERATION_IDS = (
     "create-item", "delete-test-item", "read-after-duplicate-create", "read-after-invalid-configuration",
     "read-created-item", "read-initial-absence", "reject-duplicate-create", "reject-invalid-configuration",
@@ -44,7 +44,9 @@ def case(identifier=KEYCHAIN_ID, result="Passed", **fields):
     return node("Test Case", nodeIdentifier=identifier, result=result, **fields)
 
 
-def canary_case(marker=CANARY_MARKER, result="Expected Failure"):
+def canary_case(marker=None, result="Expected Failure"):
+    if marker is None:
+        return case(CANARY_ID, result)
     failure = f'XCTAssertTrue failed: ("false") is not equal to ("true") - {marker}'
     return case(CANARY_ID, result, children=[node("Failure Message", name=failure)])
 
@@ -220,25 +222,41 @@ class XCTestCiSummaryTests(unittest.TestCase):
     def test_marker_canary_states_are_fixed_and_never_echo_the_marker(self):
         cases = (
             (canary_case(), "observed"),
+            (canary_case(marker=CREATE_MARKER), "observed"),
             (canary_case(marker=PRIVATE_MARKER), "unobserved"),
-            (canary_case(result="Failed"), "unexpected"),
-            (canary_case(result="Skipped"), "skipped"),
+            (canary_case(marker=DELETE_MARKER), "unobserved"),
+            (canary_case(marker=CREATE_MARKER, result="Passed"), "unobserved"),
+            (canary_case(marker=CREATE_MARKER, result="Failed"), "unexpected"),
+            (canary_case(marker=CREATE_MARKER, result="Skipped"), "skipped"),
         )
         for canary, expected in cases:
             with self.subTest(expected=expected):
                 fixture = tree(case(), case(UNEXPECTED_ID), canary)
                 encoded = json.dumps(self.from_payload(json.dumps(fixture).encode()), sort_keys=True)
                 self.assertIn(f'"marker_canary": "{expected}"', encoded)
-                for value in (CANARY_MARKER, PRIVATE_MARKER, PRIVATE_MESSAGE):
+                for value in ("kotoha-keychain-op:", PRIVATE_MARKER, PRIVATE_MESSAGE):
                     self.assertNotIn(value, encoded)
         missing = tree(case(), case(UNEXPECTED_ID), include_canary=False)
         report = self.from_payload(json.dumps(missing).encode(), "macos-keychain")
         self.assertEqual(report["availability"], "incomplete")
         self.assertEqual(report["marker_canary"], "unknown")
 
+    def test_swift_canary_requires_the_fixed_marker_in_the_expected_issue(self):
+        path = Path(__file__).resolve().parents[1] / "apple/DraftKeychainTests.swift"
+        source = path.read_text(encoding="utf-8")
+        body = source.partition("  func testOperationMarkerCanary() {\n")[2].partition("\n  }")[0]
+        statements = dedent("\n".join(line for line in body.splitlines() if not line.strip().startswith("//")))
+        self.assertEqual(statements, dedent(f'''\
+            let marker = "{CREATE_MARKER}"
+            XCTExpectFailure("Fixed XCTest operation-marker reporting canary", strict: true) {{
+              XCTAssertTrue(false, marker)
+            }} issueMatcher: {{ issue in
+              issue.compactDescription.contains(marker)
+            }}'''))
+
     def test_canary_marker_in_another_case_does_not_calibrate(self):
         round_trip_case = case(result="Failed", children=[
-            node("Failure Message", name=CANARY_MARKER),
+            node("Failure Message", name=CREATE_MARKER),
         ])
         fixture = tree(round_trip_case, case(UNEXPECTED_ID), canary_case(marker=PRIVATE_MARKER))
         report = self.from_payload(json.dumps(fixture).encode(), "macos-keychain")
