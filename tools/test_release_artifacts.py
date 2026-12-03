@@ -17,6 +17,49 @@ from tools.release_artifacts import (
 )
 
 
+SHARED_JOBS = {"design-contracts", "flutter-tests", "linux-portal-runtime-probe"}
+ANDROID_JOBS = SHARED_JOBS | {"android"}
+WINDOWS_JOBS = SHARED_JOBS | {"windows"}
+IOS_JOBS = SHARED_JOBS | {"ios", "ios-xcui-runtime"}
+MACOS_JOBS = SHARED_JOBS | {"macos", "macos-export-permissions"}
+PLATFORM_JOBS = {
+    "android": ANDROID_JOBS,
+    "ios": IOS_JOBS,
+    "macos": MACOS_JOBS,
+    "windows": WINDOWS_JOBS,
+}
+EXPECTED_RUNNERS = {
+    "android": "ubuntu-latest",
+    "ios": "macos-latest",
+    "macos": "macos-latest",
+    "windows": "windows-latest",
+}
+TAG_JOBS = WINDOWS_JOBS | IOS_JOBS | {
+    "android", "macos", "macos-export-permissions", "release-tag",
+}
+BRANCH_REF = "refs/heads/feature/f38"
+TAG_REF = "refs/tags/v0.1.0"
+
+
+def all_green_branch_needs():
+    return successful_needs(TAG_JOBS - {"release-tag"}) | {
+        "release-tag": {"result": "skipped"},
+    }
+
+
+def successful_needs(jobs):
+    return {job: {"result": "success", "outputs": {}} for job in jobs}
+
+
+def mixed_branch_needs():
+    return successful_needs(TAG_JOBS) | {
+        "android": {"result": "failure"},
+        "ios-xcui-runtime": {"result": "failure"},
+        "macos-export-permissions": {"result": "failure"},
+        "release-tag": {"result": "skipped"},
+    }
+
+
 class ReleaseArtifactTests(unittest.TestCase):
     def test_release_tag_matches_pubspec_and_main_ancestry(self):
         self.assertEqual(
@@ -32,48 +75,158 @@ class ReleaseArtifactTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     validate_release_tag(tag, revision, version, on_main)
 
-    def test_package_version_and_validation_results_are_bound(self):
+    def test_reads_package_version(self):
         with tempfile.TemporaryDirectory() as temporary:
             version_file = Path(temporary) / "pubspec.yaml"
             version_file.write_text("name: kotoha\nversion: '1.2.3-beta.1+7'\n", encoding="utf-8")
             self.assertEqual(read_package_version(version_file), "1.2.3-beta.1+7")
-        self.assertEqual(
-            read_validation_jobs('{"design":{"result":"success"},"tests":{"result":"success"}}'),
-            {"design": "success", "tests": "success"},
-        )
-        for results in (
-            '{}', '{"tests":{"result":"failure"}}',
-            '{"release-tag":{"result":"skipped"}}', "not-json",
+
+    def test_rejects_malformed_validation_payloads(self):
+        for raw in (
+            'not-json', '[]', '{"windows": {}, "windows": {"result": "success"}}',
+            '{"windows": {"result": "failure", "result": "success"}}',
         ):
-            with self.subTest(results=results):
-                with self.assertRaises(ValueError):
-                    read_validation_jobs(results)
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                read_validation_jobs(raw)
+
+    def planned_rows(self, source_ref, event_name, needs):
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary) / "output"
+            env = {
+                "GITHUB_REF": source_ref,
+                "GITHUB_EVENT_NAME": event_name,
+                "GITHUB_OUTPUT": str(output),
+                "VALIDATION_RESULTS": json.dumps(needs),
+            }
+            with mock.patch.dict(os.environ, env), mock.patch("sys.stdout"), mock.patch(
+                "sys.argv", ["release_artifacts.py", "plan"]
+            ):
+                self.assertEqual(main(), 0)
+            if not output.exists():
+                return []
+            key, matrix = output.read_text(encoding="utf-8").split("=", 1)
+            self.assertEqual(key, "matrix")
+            rows = json.loads(matrix)["include"]
+            self.assertTrue(rows, "no eligible targets must not emit a matrix")
+            return rows
+
+    def planned_targets(self, source_ref, event_name, needs):
+        rows = self.planned_rows(source_ref, event_name, needs)
+        if not rows:
+            return {}
+        for row in rows:
+            self.assertEqual(set(row), {"platform", "runner", "validation_results"})
+            self.assertIn(row["platform"], EXPECTED_RUNNERS)
+            self.assertEqual(row["runner"], EXPECTED_RUNNERS[row["platform"]])
+        self.assertEqual(len({row["platform"] for row in rows}), len(rows))
+        return {row["platform"]: json.loads(row["validation_results"]) for row in rows}
+
+    def test_branch_plan_includes_all_platforms_when_all_green(self):
+        needs = all_green_branch_needs()
+        self.assertEqual(self.planned_targets(BRANCH_REF, "workflow_dispatch", needs), {
+            platform: {job: {"result": "success"} for job in jobs}
+            for platform, jobs in PLATFORM_JOBS.items()
+        })
+        self.assertEqual(
+            {row["platform"]: row["runner"] for row in self.planned_rows(
+                BRANCH_REF, "workflow_dispatch", needs,
+            )},
+            EXPECTED_RUNNERS,
+        )
+
+    def test_branch_plan_emits_only_eligible_platforms(self):
+        needs = mixed_branch_needs()
+        self.assertEqual(self.planned_targets(BRANCH_REF, "workflow_dispatch", needs), {
+            "windows": {job: {"result": "success"} for job in WINDOWS_JOBS},
+        })
+        for failed_job in ("windows", "linux-portal-runtime-probe"):
+            with self.subTest(failed_job=failed_job):
+                self.assertEqual(self.planned_targets(
+                    BRANCH_REF, "workflow_dispatch", needs | {failed_job: {"result": "failure"}},
+                ), {})
+
+    def test_branch_and_tag_plans_fail_closed_on_missing_or_unknown_status(self):
+        branch_base = all_green_branch_needs()
+        with self.subTest(case="missing shared job"):
+            missing_shared = {job: result for job, result in branch_base.items()
+                              if job != "flutter-tests"}
+            self.assertEqual(self.planned_targets(
+                BRANCH_REF, "workflow_dispatch", missing_shared,
+            ), {})
+        with self.subTest(case="unknown job"):
+            self.assertEqual(self.planned_targets(
+                BRANCH_REF, "workflow_dispatch",
+                branch_base | {"mystery-job": {"result": "success"}},
+            ), {})
+        for bad_result in (
+            {"result": "failure"},
+            {"result": "skipped"},
+            {"result": "cancelled"},
+            {"result": "unknown"},
+            {},
+            {"result": None},
+            "success",
+        ):
+            with self.subTest(case="bad windows status", bad_result=bad_result):
+                needs = branch_base | {"windows": bad_result}
+                targets = self.planned_targets(BRANCH_REF, "workflow_dispatch", needs)
+                self.assertNotIn("windows", targets)
+                self.assertIn("android", targets)
+        with self.subTest(case="missing platform job"):
+            missing_runtime = {job: result for job, result in branch_base.items()
+                               if job != "ios-xcui-runtime"}
+            targets = self.planned_targets(BRANCH_REF, "workflow_dispatch", missing_runtime)
+            self.assertNotIn("ios", targets)
+            self.assertIn("windows", targets)
+        tag_base = successful_needs(TAG_JOBS)
+        with self.subTest(case="tag missing job"):
+            self.assertEqual(self.planned_targets(
+                TAG_REF, "push",
+                {job: result for job, result in tag_base.items() if job != "android"},
+            ), {})
+        with self.subTest(case="tag unknown job"):
+            self.assertEqual(self.planned_targets(
+                TAG_REF, "push", tag_base | {"mystery-job": {"result": "success"}},
+            ), {})
+        with self.subTest(case="tag unknown status"):
+            self.assertEqual(self.planned_targets(
+                TAG_REF, "push", tag_base | {"android": {"result": "unknown"}},
+            ), {})
+
+    def test_tag_plan_requires_all_checks_for_every_platform(self):
+        needs = successful_needs(TAG_JOBS)
+        full_results = {job: {"result": "success"} for job in TAG_JOBS}
+        self.assertEqual(self.planned_targets(TAG_REF, "push", needs), {
+            platform: full_results for platform in ("android", "ios", "macos", "windows")
+        })
+        for failed_job in ("android", "release-tag"):
+            with self.subTest(failed_job=failed_job):
+                self.assertEqual(self.planned_targets(
+                    TAG_REF, "push", needs | {failed_job: {"result": "failure"}},
+                ), {})
 
     def test_manifest_command_records_branch_and_tag_evidence_without_acceptance_claim(self):
         revision = "a" * 40
         payload = b"bounded package bytes"
         sha256 = hashlib.sha256(payload).hexdigest()
         repository = "example/kotoha"
-        for source_ref, platform, architecture, extension, notarization, tag_pushed in (
-            ("refs/heads/feature/f38", "android", "arm64-v8a,x86_64", "apk", "not_applicable", False),
-            ("refs/tags/v0.1.0", "macos", "arm64", "zip", "not_notarized", True),
+        for source_ref, event_name, platform, architecture, notarization, needs, expected_jobs in (
+            (BRANCH_REF, "workflow_dispatch", "windows", "x86_64", "not_applicable",
+             mixed_branch_needs(), WINDOWS_JOBS),
+            (TAG_REF, "push", "macos", "arm64", "not_notarized", successful_needs(TAG_JOBS), TAG_JOBS),
         ):
             with self.subTest(source_ref=source_ref), tempfile.TemporaryDirectory() as temporary:
                 output = Path(temporary)
-                package = output / f"kotoha-{platform}-{revision}-unsigned.{extension}"
+                package = output / f"kotoha-{platform}-{revision}-unsigned.zip"
                 package.write_bytes(payload)
-                validation_jobs = {"design-contracts": "success", "android": "success"}
-                if tag_pushed:
-                    validation_jobs["release-tag"] = "success"
                 env = {
                     "GITHUB_REF": source_ref,
+                    "GITHUB_EVENT_NAME": event_name,
                     "GITHUB_SHA": revision,
                     "GITHUB_SERVER_URL": "https://github.com",
                     "GITHUB_REPOSITORY": repository,
                     "GITHUB_RUN_ID": "12345",
-                    "VALIDATION_RESULTS": json.dumps({
-                        job: {"result": result} for job, result in validation_jobs.items()
-                    }),
+                    "VALIDATION_RESULTS": json.dumps(needs),
                 }
                 argv = [
                     "release_artifacts.py", "manifest", "--artifact", str(package),
@@ -100,7 +253,7 @@ class ReleaseArtifactTests(unittest.TestCase):
                     "filename": package.name, "sha256": sha256, "size_bytes": len(payload),
                 })
                 self.assertEqual(manifest["ci"], {
-                    "validation_jobs": validation_jobs,
+                    "validation_jobs": dict.fromkeys(expected_jobs, "success"),
                     "run_id": 12345,
                     "run_url": f"https://github.com/{repository}/actions/runs/12345",
                     "artifact_retention_days": 90,
@@ -124,13 +277,14 @@ class ReleaseArtifactTests(unittest.TestCase):
                 artifact=package,
                 platform="ios",
                 architecture="arm64",
-                source_ref="refs/heads/feature/f38",
+                source_ref=BRANCH_REF,
+                event_name="workflow_dispatch",
                 source_revision="a" * 40,
                 run_id="1",
                 run_url="https://github.com/example/kotoha/actions/runs/1",
                 retention_days=90,
                 builder_architecture="arm64",
-                validation_jobs={"flutter-tests": "success"},
+                validation_jobs=successful_needs(IOS_JOBS),
             )
             for source_ref in (
                 "dev", "refs/pull/1/merge", "refs/tags/0.1.0", "refs/heads/",
@@ -142,16 +296,36 @@ class ReleaseArtifactTests(unittest.TestCase):
             for overrides in (
                 {"platform": "linux"},
                 {"source_revision": "abc123"},
-                {"validation_jobs": {"flutter-tests": "failure"}},
-                {"validation_jobs": {}},
-                {"source_ref": "refs/tags/v0.1.0"},  # release-tag is missing
-                {"source_ref": "refs/tags/v0.1.0", "validation_jobs": {
-                    "flutter-tests": "success", "release-tag": "failure",
-                }},
+                {"event_name": "push"},
+                {"source_ref": TAG_REF, "validation_jobs": successful_needs(TAG_JOBS)},
             ):
                 with self.subTest(overrides=overrides):
                     with self.assertRaises(ValueError):
                         build_manifest(**(common | overrides))
+
+            ios_needs = common["validation_jobs"]
+            for needs in (
+                successful_needs(IOS_JOBS - {"ios-xcui-runtime"}),
+                ios_needs | {"ios-xcui-runtime": {"result": "failure"}},
+                ios_needs | {"ios-xcui-runtime": "success"},
+                ios_needs | {"ios-xcui-runtime": {"result": "unknown"}},
+            ):
+                with self.subTest(needs=needs):
+                    with self.assertRaisesRegex(ValueError, "ios-xcui-runtime"):
+                        build_manifest(**(common | {"validation_jobs": needs}))
+            unknown_needs = ios_needs | successful_needs({"ios-extra"})
+            with self.assertRaisesRegex(ValueError, "unknown job"):
+                build_manifest(**(common | {"validation_jobs": unknown_needs}))
+
+            tag = common | {"source_ref": TAG_REF, "event_name": "push"}
+            for job in ("android", "release-tag"):
+                for needs in (
+                    successful_needs(TAG_JOBS - {job}),
+                    successful_needs(TAG_JOBS) | {job: {"result": "failure"}},
+                ):
+                    with self.subTest(job=job, needs=needs):
+                        with self.assertRaisesRegex(ValueError, job):
+                            build_manifest(**(tag | {"validation_jobs": needs}))
 
     def test_apple_bundle_scan_includes_nested_code_and_executable(self):
         with tempfile.TemporaryDirectory() as temporary:

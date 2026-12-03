@@ -18,7 +18,22 @@ VERSION_RE = re.compile(
     r"(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?\Z"
 )
 GIT_SHA_RE = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})\Z")
-PLATFORMS = {"android", "ios", "macos", "windows"}
+SHARED_VALIDATION_JOBS = {"design-contracts", "flutter-tests", "linux-portal-runtime-probe"}
+PLATFORM_VALIDATION_JOBS = {
+    "android": {"android"},
+    "ios": {"ios", "ios-xcui-runtime"},
+    "macos": {"macos", "macos-export-permissions"},
+    "windows": {"windows"},
+}
+PLATFORM_RUNNERS = {
+    "android": "ubuntu-latest",
+    "ios": "macos-latest",
+    "macos": "macos-latest",
+    "windows": "windows-latest",
+}
+TAG_VALIDATION_JOBS = SHARED_VALIDATION_JOBS.union(
+    *PLATFORM_VALIDATION_JOBS.values(), {"release-tag"}
+)
 DISCLOSURES = {
     "android": (
         "Unsigned Android APK; installation is not verified and requires signing "
@@ -66,21 +81,50 @@ def read_package_version(path: Path = Path("pubspec.yaml")) -> str:
     raise ValueError("pubspec.yaml has no top-level version field")
 
 
-def read_validation_jobs(raw: str) -> dict[str, str]:
+def tag_evidence_route(source_ref: str, event_name: str) -> bool:
+    is_tag = source_ref.startswith("refs/tags/v")
+    if not (is_tag or source_ref.startswith("refs/heads/")) or subprocess.run(
+        ["git", "check-ref-format", source_ref], check=False
+    ).returncode:
+        raise ValueError("source ref must be a full branch or v* tag ref")
+    if event_name != ("push" if is_tag else "workflow_dispatch"):
+        raise ValueError("unsigned evidence requires a v* tag push or manual branch dispatch")
+    return is_tag
+
+
+def read_validation_jobs(raw: str) -> dict[str, object]:
+    def unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
+        result = dict(pairs)
+        if len(result) != len(pairs):
+            raise ValueError("validation job results contain duplicate JSON keys")
+        return result
+
     try:
-        values = json.loads(raw)
+        values = json.loads(raw, object_pairs_hook=unique_object)
     except json.JSONDecodeError as error:
         raise ValueError("validation job results are not valid JSON") from error
-    if not isinstance(values, dict) or not values:
-        raise ValueError("validation job results are missing")
-    results: dict[str, str] = {}
-    for name, value in sorted(values.items()):
-        if not isinstance(name, str) or not isinstance(value, dict):
-            raise ValueError("validation job result has an invalid shape")
-        result = value.get("result")
-        if result != "success":
-            raise ValueError(f"validation job did not pass: {name}")
-        results[name] = result
+    if not isinstance(values, dict):
+        raise ValueError("validation job results must be a JSON object")
+    return values
+
+
+def passed_validation_jobs(
+    values: dict[str, object], platform: str, is_tag: bool
+) -> dict[str, str]:
+    if platform not in PLATFORM_VALIDATION_JOBS:
+        raise ValueError(f"unsupported artifact platform: {platform}")
+    if values.keys() - TAG_VALIDATION_JOBS:
+        raise ValueError("validation job results contain an unknown job")
+    required = (
+        TAG_VALIDATION_JOBS if is_tag
+        else SHARED_VALIDATION_JOBS | PLATFORM_VALIDATION_JOBS[platform]
+    )
+    results = {}
+    for name in sorted(required):
+        value = values.get(name)
+        if not isinstance(value, dict) or value.get("result") != "success":
+            raise ValueError(f"required validation job has no successful result: {name}")
+        results[name] = "success"
     return results
 
 
@@ -90,20 +134,15 @@ def build_manifest(
     platform: str,
     architecture: str,
     source_ref: str,
+    event_name: str,
     source_revision: str,
     run_id: str,
     run_url: str,
     retention_days: int,
-    validation_jobs: dict[str, str],
+    validation_jobs: dict[str, object],
     builder_architecture: str,
 ) -> dict[str, object]:
-    if platform not in PLATFORMS:
-        raise ValueError(f"unsupported artifact platform: {platform}")
-    is_tag = source_ref.startswith("refs/tags/v")
-    if not (is_tag or source_ref.startswith("refs/heads/")) or subprocess.run(
-        ["git", "check-ref-format", source_ref], check=False
-    ).returncode:
-        raise ValueError("source ref must be a full branch or v* tag ref")
+    is_tag = tag_evidence_route(source_ref, event_name)
     if not GIT_SHA_RE.fullmatch(source_revision):
         raise ValueError("source revision must be a full lowercase Git object ID")
     if not artifact.is_file() or artifact.is_symlink() or artifact.stat().st_size == 0:
@@ -128,10 +167,7 @@ def build_manifest(
         raise ValueError("CI run URL must be an HTTPS URL")
     if retention_days < 1:
         raise ValueError("artifact retention must be a positive number of days")
-    if not validation_jobs or any(result != "success" for result in validation_jobs.values()):
-        raise ValueError("all required validation jobs must pass before recording an artifact")
-    if is_tag and "release-tag" not in validation_jobs:
-        raise ValueError("tag artifact requires passed release-tag validation")
+    results = passed_validation_jobs(validation_jobs, platform, is_tag)
 
     digest = hashlib.sha256()
     size_bytes = 0
@@ -158,7 +194,7 @@ def build_manifest(
         "ci": {
             "run_id": int(run_id),
             "run_url": run_url,
-            "validation_jobs": validation_jobs,
+            "validation_jobs": results,
             "artifact_retention_days": retention_days,
         },
         "signing_status": "unsigned",
@@ -219,6 +255,29 @@ def validate_tag_command() -> None:
     print(f"Validated release tag {tag} against pubspec.yaml and origin/main")
 
 
+def plan_command() -> None:
+    is_tag = tag_evidence_route(os.environ["GITHUB_REF"], os.environ["GITHUB_EVENT_NAME"])
+    validation_jobs = read_validation_jobs(os.environ["VALIDATION_RESULTS"])
+    include = []
+    for platform in PLATFORM_VALIDATION_JOBS:
+        try:
+            passed = passed_validation_jobs(validation_jobs, platform, is_tag)
+        except ValueError as error:
+            print(f"Skipping unsigned {platform} CI evidence: {error}")
+        else:
+            include.append({
+                "platform": platform,
+                "runner": PLATFORM_RUNNERS[platform],
+                "validation_results": json.dumps({
+                    name: {"result": result} for name, result in passed.items()
+                }),
+            })
+    # No output means no build jobs, not a successful no-op artifact job.
+    if include:
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+            output.write("matrix=" + json.dumps({"include": include}) + "\n")
+
+
 def manifest_command(args: argparse.Namespace) -> None:
     server_url = os.environ["GITHUB_SERVER_URL"].rstrip("/")
     repository = os.environ["GITHUB_REPOSITORY"]
@@ -235,6 +294,7 @@ def manifest_command(args: argparse.Namespace) -> None:
         platform=args.platform,
         architecture=args.architecture,
         source_ref=os.environ["GITHUB_REF"],
+        event_name=os.environ["GITHUB_EVENT_NAME"],
         source_revision=os.environ["GITHUB_SHA"],
         run_id=run_id,
         run_url=run_url,
@@ -249,9 +309,10 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     subparsers = parser.add_subparsers(dest="command", required=True)
     subparsers.add_parser("validate-tag", help="check a tag's version and main ancestry")
+    subparsers.add_parser("plan", help="emit a matrix of eligible unsigned CI artifact builds")
     manifest_parser = subparsers.add_parser("manifest", help="write artifact hash and disclosure records")
     manifest_parser.add_argument("--artifact", required=True)
-    manifest_parser.add_argument("--platform", choices=sorted(PLATFORMS), required=True)
+    manifest_parser.add_argument("--platform", choices=sorted(PLATFORM_VALIDATION_JOBS), required=True)
     manifest_parser.add_argument("--architecture", required=True)
     manifest_parser.add_argument("--output-dir", required=True)
     manifest_parser.add_argument("--retention-days", type=int, required=True)
@@ -259,6 +320,8 @@ def main() -> int:
     try:
         if args.command == "validate-tag":
             validate_tag_command()
+        elif args.command == "plan":
+            plan_command()
         else:
             manifest_command(args)
     except (OSError, ValueError, KeyError) as error:

@@ -1085,20 +1085,12 @@ jobs:
       - name: Validate tag version and main ancestry
         run: python3 tools/release_artifacts.py validate-tag
 
-  unsigned-ci-artifacts:
-    name: Unsigned ${{ matrix.platform }} CI artifact
-    # Override implicit success(): release-tag is deliberately skipped on dispatch.
+  unsigned-ci-plan:
+    name: Plan unsigned CI evidence
+    # Failed or skipped checks are inputs to eligibility, not a blanket gate.
+    # always() overrides the implicit success() gate so failed needs are visible.
     if: >-
       ${{ always() && !cancelled() &&
-          needs.design-contracts.result == 'success' &&
-          needs.flutter-tests.result == 'success' &&
-          needs.android.result == 'success' &&
-          needs.ios.result == 'success' &&
-          needs.ios-xcui-runtime.result == 'success' &&
-          needs.macos-export-permissions.result == 'success' &&
-          needs.macos.result == 'success' &&
-          needs.windows.result == 'success' &&
-          needs.linux-portal-runtime-probe.result == 'success' &&
           ((github.event_name == 'workflow_dispatch' && github.ref_type == 'branch') ||
            (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') &&
             needs.release-tag.result == 'success')) }}
@@ -1113,37 +1105,38 @@ jobs:
       - windows
       - linux-portal-runtime-probe
       - release-tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Select eligible platforms and validation results
+        id: plan
+        env:
+          VALIDATION_RESULTS: ${{ toJSON(needs) }}
+        run: python3 tools/release_artifacts.py plan
+
+  unsigned-ci-artifacts:
+    name: Unsigned ${{ matrix.platform }} CI artifact
+    needs: unsigned-ci-plan
+    # The job guard runs before matrix expansion. No eligible targets means skip.
+    if: >-
+      ${{ !cancelled() && needs.unsigned-ci-plan.result == 'success' &&
+          needs.unsigned-ci-plan.outputs.matrix != '' }}
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - platform: android
-            runner: ubuntu-latest
-          - platform: ios
-            runner: macos-latest
-          - platform: macos
-            runner: macos-latest
-          - platform: windows
-            runner: windows-latest
+      matrix: ${{ fromJSON(needs.unsigned-ci-plan.outputs.matrix) }}
     timeout-minutes: 60
     env:
       ARTIFACT_NAME: kotoha-${{ matrix.platform }}-${{ github.sha }}-unsigned
       ARTIFACT_RETENTION_DAYS: '90'
+      VALIDATION_RESULTS: ${{ matrix.validation_results }}
     steps:
-      - name: Record validation results for this route
-        shell: python
-        env:
-          CI_NEEDS: ${{ toJSON(needs) }}
-        run: |
-          import json
-          import os
-
-          results = json.loads(os.environ["CI_NEEDS"])
-          if os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch":
-              results.pop("release-tag", None)
-          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
-              env.write("VALIDATION_RESULTS=" + json.dumps(results) + "\n")
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
