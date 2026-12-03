@@ -129,6 +129,7 @@ jobs:
         run: >-
           python3 -m unittest tools/test_ci_summary.py
           tools/test_android_ci_summary.py tools/test_windows_ci_summary.py
+          tools/test_apple_ci_summary.py
       - name: Run Flutter tests
         run: flutter test --no-pub
       - name: Test configured Replace All budget
@@ -384,10 +385,12 @@ jobs:
     timeout-minutes: 45
     steps:
       - name: Check out source
+        id: ios-checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Set up Flutter
+        id: ios-flutter-setup
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           channel: stable
@@ -395,11 +398,14 @@ jobs:
           cache: true
           pub-cache: true
       - name: Resolve locked dependencies
+        id: ios-dependencies
         run: flutter pub get --enforce-lockfile
       - name: Build unsigned iOS app
+        id: ios-debug-build
         run: flutter build ios --debug --no-codesign --no-pub
       # The language-field XCUI runtime gate runs in its own job below.
       - name: Test iOS native callbacks and Keychain on Simulator
+        id: ios-native-tests
         timeout-minutes: 15
         env:
           IOS_SIMULATOR_OS: '26.2'
@@ -422,6 +428,27 @@ jobs:
             -default-test-execution-time-allowance "$IOS_TEST_TIMEOUT_SECONDS" \
             -maximum-test-execution-time-allowance "$IOS_TEST_TIMEOUT_SECONDS" \
             KOTOHA_AX_TIMEOUT_SECONDS="$IOS_AX_TIMEOUT_SECONDS" CODE_SIGNING_ALLOWED=NO
+      - name: Write sanitized iOS CI stage summary
+        if: ${{ always() && steps.ios-checkout.outcome == 'success' }}
+        env:
+          KOTOHA_GITHUB_RUN_ID: ${{ github.run_id }}
+          KOTOHA_GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
+          KOTOHA_GITHUB_SHA: ${{ github.sha }}
+          KOTOHA_IOS_JOB_STATUS: ${{ job.status }}
+          KOTOHA_IOS_STAGE_CHECKOUT: ${{ steps.ios-checkout.outcome }}
+          KOTOHA_IOS_STAGE_FLUTTER_SETUP: ${{ steps.ios-flutter-setup.outcome }}
+          KOTOHA_IOS_STAGE_DEPENDENCIES: ${{ steps.ios-dependencies.outcome }}
+          KOTOHA_IOS_STAGE_DEBUG_BUILD: ${{ steps.ios-debug-build.outcome }}
+          KOTOHA_IOS_STAGE_NATIVE_TESTS: ${{ steps.ios-native-tests.outcome }}
+        run: python3 tools/ios_ci_summary.py --output "$RUNNER_TEMP/ios-ci-stage-summary.json"
+      - name: Retain sanitized iOS CI stage summary
+        if: ${{ always() && steps.ios-checkout.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ios-ci-stage-summary-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ios-ci-stage-summary.json
+          if-no-files-found: error
+          retention-days: 7
 
   ios-xcui-runtime:
     name: iOS language-field XCUI runtime
@@ -430,10 +457,12 @@ jobs:
     timeout-minutes: 45
     steps:
       - name: Check out source
+        id: ios-xcui-checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Set up Flutter
+        id: ios-xcui-flutter-setup
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           channel: stable
@@ -441,12 +470,15 @@ jobs:
           cache: true
           pub-cache: true
       - name: Resolve locked dependencies
+        id: ios-xcui-dependencies
         run: flutter pub get --enforce-lockfile
       - name: Build unsigned iOS app
+        id: ios-xcui-debug-build
         run: flutter build ios --debug --no-codesign --no-pub
       # Execute the XCUI target as a runtime gate. The keyboard-existence waits in
       # this target were replaced by focus/value assertions on native fields.
       - name: Run language-field accessibility XCUI tests on Simulator
+        id: ios-xcui-runtime
         timeout-minutes: 30
         env:
           IOS_SIMULATOR_OS: '26.2'
@@ -473,6 +505,27 @@ jobs:
               -default-test-execution-time-allowance "$IOS_TEST_TIMEOUT_SECONDS" \
               -maximum-test-execution-time-allowance "$IOS_TEST_MAX_TIMEOUT_SECONDS" \
               KOTOHA_AX_TIMEOUT_SECONDS="$IOS_AX_TIMEOUT_SECONDS" CODE_SIGNING_ALLOWED=NO
+      - name: Write sanitized iOS XCUI CI stage summary
+        if: ${{ always() && steps.ios-xcui-checkout.outcome == 'success' }}
+        env:
+          KOTOHA_GITHUB_RUN_ID: ${{ github.run_id }}
+          KOTOHA_GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
+          KOTOHA_GITHUB_SHA: ${{ github.sha }}
+          KOTOHA_IOS_XCUI_JOB_STATUS: ${{ job.status }}
+          KOTOHA_IOS_XCUI_STAGE_CHECKOUT: ${{ steps.ios-xcui-checkout.outcome }}
+          KOTOHA_IOS_XCUI_STAGE_FLUTTER_SETUP: ${{ steps.ios-xcui-flutter-setup.outcome }}
+          KOTOHA_IOS_XCUI_STAGE_DEPENDENCIES: ${{ steps.ios-xcui-dependencies.outcome }}
+          KOTOHA_IOS_XCUI_STAGE_DEBUG_BUILD: ${{ steps.ios-xcui-debug-build.outcome }}
+          KOTOHA_IOS_XCUI_STAGE_XCUI_RUNTIME: ${{ steps.ios-xcui-runtime.outcome }}
+        run: python3 tools/ios_xcui_ci_summary.py --output "$RUNNER_TEMP/ios-xcui-ci-stage-summary.json"
+      - name: Retain sanitized iOS XCUI CI stage summary
+        if: ${{ always() && steps.ios-xcui-checkout.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ios-xcui-ci-stage-summary-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ios-xcui-ci-stage-summary.json
+          if-no-files-found: error
+          retention-days: 7
 
   macos-export-permissions:
     name: macOS text export permissions (${{ matrix.arch }})
@@ -489,10 +542,12 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Check out source
+        id: macos-permissions-checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Set up Flutter
+        id: macos-permissions-flutter-setup
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           channel: stable
@@ -500,10 +555,13 @@ jobs:
           cache: true
           pub-cache: true
       - name: Enable macOS desktop target
+        id: macos-permissions-enable-macos
         run: flutter config --enable-macos-desktop
       - name: Resolve locked dependencies
+        id: macos-permissions-dependencies
         run: flutter pub get --enforce-lockfile
       - name: Verify runner architecture and export permissions
+        id: macos-permissions-test
         timeout-minutes: 5
         env:
           EXPECTED_ARCH: ${{ matrix.arch }}
@@ -511,6 +569,27 @@ jobs:
           set -euo pipefail
           test "$(uname -m)" = "$EXPECTED_ARCH"
           flutter test --no-pub test/text_export_test.dart --reporter expanded
+      - name: Write sanitized macOS permissions CI stage summary
+        if: ${{ always() && steps.macos-permissions-checkout.outcome == 'success' }}
+        env:
+          KOTOHA_GITHUB_RUN_ID: ${{ github.run_id }}
+          KOTOHA_GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
+          KOTOHA_GITHUB_SHA: ${{ github.sha }}
+          KOTOHA_MACOS_PERMISSIONS_JOB_STATUS: ${{ job.status }}
+          KOTOHA_MACOS_PERMISSIONS_STAGE_CHECKOUT: ${{ steps.macos-permissions-checkout.outcome }}
+          KOTOHA_MACOS_PERMISSIONS_STAGE_FLUTTER_SETUP: ${{ steps.macos-permissions-flutter-setup.outcome }}
+          KOTOHA_MACOS_PERMISSIONS_STAGE_ENABLE_MACOS: ${{ steps.macos-permissions-enable-macos.outcome }}
+          KOTOHA_MACOS_PERMISSIONS_STAGE_DEPENDENCIES: ${{ steps.macos-permissions-dependencies.outcome }}
+          KOTOHA_MACOS_PERMISSIONS_STAGE_PERMISSIONS_TEST: ${{ steps.macos-permissions-test.outcome }}
+        run: python3 tools/macos_permissions_ci_summary.py --output "$RUNNER_TEMP/macos-permissions-ci-stage-summary-${{ matrix.arch }}.json"
+      - name: Retain sanitized macOS permissions CI stage summary
+        if: ${{ always() && steps.macos-permissions-checkout.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: macos-permissions-ci-stage-summary-${{ matrix.arch }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/macos-permissions-ci-stage-summary-${{ matrix.arch }}.json
+          if-no-files-found: error
+          retention-days: 7
 
   macos:
     name: macOS debug build and VoiceOver-gated native export UI test
@@ -519,10 +598,12 @@ jobs:
     timeout-minutes: 45
     steps:
       - name: Check out source
+        id: macos-checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Set up Flutter
+        id: macos-flutter-setup
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           channel: stable
@@ -530,16 +611,20 @@ jobs:
           cache: true
           pub-cache: true
       - name: Enable macOS desktop target
+        id: macos-enable-macos
         run: flutter config --enable-macos-desktop
       - name: Resolve locked dependencies
+        id: macos-dependencies
         run: flutter pub get --enforce-lockfile
       - name: Profile desktop disk read and strict decode
+        id: macos-profile-decode
         if: github.event_name == 'workflow_dispatch' && inputs.profile_bytes != ''
         timeout-minutes: 5
         env:
           PROFILE_BYTES: ${{ inputs.profile_bytes }}
         run: flutter test --no-pub tools/profile_text_import_test.dart --dart-define=PROFILE_BYTES="$PROFILE_BYTES" --dart-define=PROFILE_STAGE=decode
       - name: Profile macOS debug editor with external watchdog
+        id: macos-profile-editor
         if: github.event_name == 'workflow_dispatch' && inputs.profile_bytes != '' && inputs.profile_editor
         timeout-minutes: 5
         env:
@@ -556,6 +641,7 @@ jobs:
         id: validation-build
         run: flutter build macos --debug --no-pub
       - name: Compile macOS native export panel XCTest
+        id: macos-native-export-compile
         run: |
           set -euo pipefail
           xcodebuild build-for-testing -workspace macos/Runner.xcworkspace -scheme Runner \
@@ -582,6 +668,7 @@ jobs:
           esac
           printf 'enabled=%s\n' "$enabled" >> "$GITHUB_OUTPUT"
       - name: Probe macOS native export panel through XCUI
+        id: macos-native-export-ui-test
         if: steps.voiceover.outputs.enabled == 'true'
         timeout-minutes: 5
         env:
@@ -601,6 +688,7 @@ jobs:
             CODE_SIGN_IDENTITY="-"
       # Run even if the VoiceOver-dependent steps skip or fail.
       - name: Test macOS native Keychain
+        id: macos-native-keychain-test
         if: ${{ !cancelled() && steps.validation-build.outcome == 'success' }}
         timeout-minutes: 5
         run: |
@@ -613,6 +701,33 @@ jobs:
             -default-test-execution-time-allowance 30 \
             -maximum-test-execution-time-allowance 30 \
             CODE_SIGN_IDENTITY="-"
+      - name: Write sanitized macOS CI stage summary
+        if: ${{ always() && steps.macos-checkout.outcome == 'success' }}
+        env:
+          KOTOHA_GITHUB_RUN_ID: ${{ github.run_id }}
+          KOTOHA_GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
+          KOTOHA_GITHUB_SHA: ${{ github.sha }}
+          KOTOHA_MACOS_JOB_STATUS: ${{ job.status }}
+          KOTOHA_MACOS_STAGE_CHECKOUT: ${{ steps.macos-checkout.outcome }}
+          KOTOHA_MACOS_STAGE_FLUTTER_SETUP: ${{ steps.macos-flutter-setup.outcome }}
+          KOTOHA_MACOS_STAGE_ENABLE_MACOS: ${{ steps.macos-enable-macos.outcome }}
+          KOTOHA_MACOS_STAGE_DEPENDENCIES: ${{ steps.macos-dependencies.outcome }}
+          KOTOHA_MACOS_STAGE_PROFILE_DECODE: ${{ steps.macos-profile-decode.outcome }}
+          KOTOHA_MACOS_STAGE_PROFILE_EDITOR: ${{ steps.macos-profile-editor.outcome }}
+          KOTOHA_MACOS_STAGE_VALIDATION_BUILD: ${{ steps.validation-build.outcome }}
+          KOTOHA_MACOS_STAGE_NATIVE_EXPORT_COMPILE: ${{ steps.macos-native-export-compile.outcome }}
+          KOTOHA_MACOS_STAGE_VOICEOVER_PROBE: ${{ steps.voiceover.outcome }}
+          KOTOHA_MACOS_STAGE_NATIVE_EXPORT_UI_TEST: ${{ steps.macos-native-export-ui-test.outcome }}
+          KOTOHA_MACOS_STAGE_NATIVE_KEYCHAIN_TEST: ${{ steps.macos-native-keychain-test.outcome }}
+        run: python3 tools/macos_ci_summary.py --output "$RUNNER_TEMP/macos-ci-stage-summary.json"
+      - name: Retain sanitized macOS CI stage summary
+        if: ${{ always() && steps.macos-checkout.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: macos-ci-stage-summary-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/macos-ci-stage-summary.json
+          if-no-files-found: error
+          retention-days: 7
 
   windows:
     name: Windows debug build

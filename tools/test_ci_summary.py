@@ -70,8 +70,17 @@ def assert_summary_steps(test, platform, stage_steps, writer, uploader, command)
         "uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02",
         uploader,
     )
-    test.assertIn(f"name: {platform}-ci-stage-summary-${{{{ github.run_attempt }}}}", uploader)
-    test.assertIn(f"path: ${{{{ runner.temp }}}}/{platform}-ci-stage-summary.json", uploader)
+    slug = platform.replace("_", "-")
+    if platform == "macos_permissions":
+        test.assertIn(
+            f"name: {slug}-ci-stage-summary-${{{{ matrix.arch }}}}-${{{{ github.run_attempt }}}}", uploader,
+        )
+        test.assertIn(
+            f"path: ${{{{ runner.temp }}}}/{slug}-ci-stage-summary-${{{{ matrix.arch }}}}.json", uploader,
+        )
+    else:
+        test.assertIn(f"name: {slug}-ci-stage-summary-${{{{ github.run_attempt }}}}", uploader)
+        test.assertIn(f"path: ${{{{ runner.temp }}}}/{slug}-ci-stage-summary.json", uploader)
     test.assertIn("if-no-files-found: error", uploader)
     test.assertIn("retention-days: 7", uploader)
 
