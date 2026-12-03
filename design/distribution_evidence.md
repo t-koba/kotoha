@@ -78,33 +78,46 @@ support claim follows from it.
 
 ## Open gates
 
-- **Unsigned artifacts:** The newest exact branch CI run `47073418644` on
+- **Unsigned artifacts:** The latest exact branch CI run `47073418644` on
   publication `456ec2e1d88fde0be7f4472e8496d802fb28268524855f8c20eeed495a9d744f`
-  / SHA `5bbc49c5beb9ef054a51b92981467b2890728364` remains in progress. Its
-  shared checks, Windows debug build, and both architecture-specific macOS
-  export-permissions checks pass; Android debug and macOS debug/native-export
-  checks fail. The iOS debug/native-test check failed after its debug build
-  passed; its XCTest summary reports one failed case and no cause
-  (`vcs-read/8c3046a733614f9fbecb940d389060ba`,
-  `vcs-read/6374aa9e7c5645c2a2e7084e83c550bc`). The separate iOS XCUI check
-  passed (`vcs-read/afddabed7071422f85d8b78e407768d5`). The Windows unsigned
-  artifact check remains in progress and release-tag validation was skipped
-  (`vcs-read/d7fb9d20372d462f917331b103ba98c1`). The Android stage
-  summary (`vcs-read/ae52a3e795114951abf668c89e0c531d`) gives no cause and shows
-  emulator/instrumentation skipped. The macOS summaries
+  / SHA `5bbc49c5beb9ef054a51b92981467b2890728364` completed. Receipt-pinned
+  status (`vcs-read/1258e0e12b114bfb8949b6b48e54b411`) shows shared checks,
+  Windows debug, both macOS export-permissions jobs, iOS XCUI, and the Windows
+  unsigned-artifact job passed; Android debug, iOS debug/native tests, and
+  macOS debug/native export checks failed; release-tag validation was skipped.
+  No failure cause is established. The Android stage summary
+  (`vcs-read/ae52a3e795114951abf668c89e0c531d`) reports build failure after
+  setup and skipped emulator/instrumentation. The macOS summaries
   (`vcs-read/e8cf4975e5184bc2b98ea8b0016bc4a7`,
   `vcs-read/7f5fd9566f8d4ddaa78c75ada627bf8f`) report validation build and
-  native export compile success, a failed keychain test with no cause, and
-  native export UI skipped. The Windows stage summary
-  (`vcs-read/49684bc6707f4ee99b7d719ca3ed7b72`) reports release-build and
-  runtime-provider-capture success; its import sidecar (`vcs-read/e7ced0a563064229aafa8534c9917f59`)
-  gives a `kotoha.exe` hash `7017e132112e954db176b53f4e925bd9a843eddf63a2ae1913d173eca8269d53`
-  and size 90,624 bytes with direct PE imports only, not full runtime closure.
-  The complete current artifact inventory (`vcs-read/c426627e9b1448168f91574c375ff073`)
-  contains no unsigned package manifest, checksum, or disclosure for this run
-  while its Windows artifact check is still running; no package bytes were
-  inspected and no installability or acceptance claim
-  follows. Exact prior branch run `46630025853` on
+  native export compile success, keychain-test failure with no cause, and
+  native export UI skipped. The iOS summary (`vcs-read/8c3046a733614f9fbecb940d389060ba`)
+  reports debug-build success and native-test failure; the XCTest summary
+  (`vcs-read/6374aa9e7c5645c2a2e7084e83c550bc`) reports one failed case and no
+  cause, while the separate XCUI summary (`vcs-read/afddabed7071422f85d8b78e407768d5`)
+  passes. These bounded outcomes do not explain the failures.
+
+  The Windows stage summary (`vcs-read/49684bc6707f4ee99b7d719ca3ed7b72`)
+  reports release-build and runtime-provider-capture success. Its import sidecar
+  (`vcs-read/e7ced0a563064229aafa8534c9917f59`) records a `kotoha.exe` hash
+  `7017e132112e954db176b53f4e925bd9a843eddf63a2ae1913d173eca8269d53`, size
+  90,624 bytes, and direct PE imports only; this is not complete runtime
+  closure. The unsigned Windows job's manifest, `SHA256SUMS` and disclosure
+  (`vcs-read/b6fd5c532fa042f889b538e52d575632`,
+  `vcs-read/4f744feefd3a4401adf70be302e05802`,
+  `vcs-read/cef6c176afd548479309a01927af063b`) agree on package SHA-256
+  `e2e930c75cc99f89deff06f10a181876287fe3cf69f3f021c8acf36415ee22dd` and
+  size 12,257,450 bytes. The manifest binds it to source SHA
+  `5bbc49c5beb9ef054a51b92981467b2890728364`, run attempt 1, and 90-day
+  retention; it marks `unsigned_ci_evidence_only`, signing identity `none`,
+  installability `not_verified`, platform support and product acceptance
+  `not_established`, and notarisation `not_applicable`. Its validation set
+  contains only design contracts, Flutter tests, Linux portal probe and Windows
+  checks; it does not attest to Android, iOS or macOS. The complete artifact
+  inventory (`vcs-read/104d1459e2a346a6a58f5eefbcd02a61`) lists this Windows ZIP
+  and sidecars, with no package sidecars for other platforms. The ZIP was not
+  inspected; no installability, runtime-closure or acceptance claim follows.
+  Exact prior branch run `46630025853` on
   publication `3d0248539e455833a9009832b8d0a800d3de55e8e9f1f1ddf75ff743ae8aaf81`
   and SHA `4493ced6a0b9d1da012aacd38e7d502e38f516b8` retained Android, iOS and
   Windows packages with manifests, `SHA256SUMS` and disclosures. The Android
