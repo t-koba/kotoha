@@ -24,54 +24,52 @@ identity and no ambiguous signature may be stripped or relabelled.
 
 ## Latest exact branch evidence
 
-Publication `0d1416b06a8e916a0e1e55129a59cc9899b54b98802b42b69242438f81a22036`
-(SHA `e2319b25b488c5da7f537a2cab487b0f852dc4a7`) completed CI run
-`47099203322`. Receipt-pinned status (`vcs-read/1e12e1285a454367977b75f68297af74`)
-records Design contracts, Flutter format/analysis/tests, Linux portal probe,
-Windows debug, iOS language-field XCUI, and both macOS export-permission checks
-as successful. Android debug, iOS debug/simulator tests, and macOS debug/native
-export UI failed; release-tag validation was skipped. The unsigned-plan check
-succeeded, and the only emitted package check was `CI / Unsigned windows CI
-artifact` (run `144239678942`); it succeeded. The plan result and exact check
-inventory establish one Windows CI artifact, not an all-platform package
-matrix.
+Publication `801c6102e060be480f3e5aac891eb8035497dae00e30b8b1dfce5a9c901c096c`
+(SHA `edbceefcfa70415a779ffe0c782d329e4924b095`) completed CI run
+`47109455884`; receipt-pinned status is `vcs-read/71665b0bc43f4dfab88cc891711ea94e`.
+Design contracts, Flutter format/analysis/tests, the Linux portal probe, Windows
+debug build, iOS language-field XCUI, and both macOS export-permission checks
+succeeded. Android debug build, iOS native tests, and macOS native Keychain tests
+failed; the macOS native export UI test was skipped. The unsigned plan and the
+only emitted package check, `CI / Unsigned windows CI artifact`, succeeded. These
+checks establish bounded CI results, not platform acceptance or a release.
 
-The Windows artifact's manifest, checksum and unsigned disclosure
-(`vcs-read/ca55385639f04875ab25ebbc173ee9e6`,
-`vcs-read/5131e0c10c3b443c92e1d33f127b8e08`,
-`vcs-read/79916410d7ad4edbba0a162be294e071`) agree on SHA-256
-`eae99a35e52ac979c76996e9fa03b96adb8d86f07ebf551f1c66300e220ff29d` and size
-12,257,448 bytes. The manifest binds the package to source revision
-`e2319b25b488c5da7f537a2cab487b0f852dc4a7`, run attempt 1 and 90-day
-retention; it states `unsigned_ci_evidence_only`, signing identity `none`,
-installability `not_verified`, platform support and product acceptance
-`not_established`, and notarisation `not_applicable`. The disclosure says
-installation and execution outside CI are not verified. The ZIP was not
-inspected and no consumer-release claim follows.
+The Windows manifest, checksum and unsigned disclosure
+(`vcs-read/4af84a49882d47ab9e764837929a6d01`,
+`vcs-read/d9daf4465acf4c2aacff1da481706762`,
+`vcs-read/9d456d8fc3514aadac0cdbe9964c4d8c`) agree on SHA-256
+`89f7a1e4760bab2c4499f8fbb045648e65586d2ee3614a6503e4601e4cddd2c2`; the
+manifest records size 12,257,450 bytes and binds it to source SHA
+`edbceefcfa70415a779ffe0c782d329e4924b095`, run attempt 1, 90-day retention
+and builder architecture AMD64. It identifies
+`unsigned_ci_evidence_only`, signing identity `none`, installability
+`not_verified`, platform support and product acceptance `not_established`, and
+notarisation `not_applicable`. The disclosure says installation and execution
+outside CI are not verified. The ZIP was not inspected; no consumer-release,
+installability or platform-support claim follows.
 
-The Windows stage sidecar (`vcs-read/ed8e864bce8c4d8d96467003207359f5`) records
-successful build and import-capture stages. Its import summary
-(`vcs-read/c711e3ed8c9d485cbca734ff8986271f`) records an x64 `kotoha.exe` hash
-and direct imports; this is not a complete runtime-closure, installability or
-platform-support result. The complete artifact inventory
-(`vcs-read/88712007f9494781bdc2456a838b9cc7`) lists the Windows package only;
-no Android, iOS or macOS package sidecars were retained for this run.
+The Windows stage summary (`vcs-read/4a5c8280e0bc4acea306360c67da9830`) records
+all captured stages as successful. Its import summary
+(`vcs-read/da75e92ad0b54d29bea44020cd17b3a3`) records an x64 `kotoha.exe`
+(90,624 bytes; SHA-256 `3ff8eba84a3f6172c83fe7010035529e9e5a50cda9c4cca67dbc00b60756712c`)
+and direct imports; this is not complete runtime closure or installability. The
+complete inventory (`vcs-read/7f66b32690d5405086c08f21b9978378`) lists one
+Windows package artifact and no Android, iOS or macOS package artifacts.
 
-The Android build sidecars (`vcs-read/a7b100a43db94fc698eecfcc54b55b79`,
-`vcs-read/19e5e0807a004455a1b6bc8efa48809f`) report build failure with
-`failure_class=unknown`; setup, dependency resolution and cache restore
-succeeded, while emulator and protected-key instrumentation were skipped.
-They do not establish the build cause or Keystore behavior. The iOS and macOS
-XCTest summaries (`vcs-read/50f4b7bc89084e11babe5215eddd43db`,
-`vcs-read/b49c7125d1594bb3976caf2a7b9e2239`) report a failed Keychain
-round-trip, all eight operation outcomes unknown, and `marker_canary=unobserved`.
-The actual Keychain failure cause remains unknown. No raw CI logs, screenshots,
-linker maps, `.xcresult` bundles or package ZIPs were inspected.
-
-The separate Windows x64 and Android API-35 x86_64 engine feasibility probes
-succeeded on this SHA. They establish bounded probe results only—not packaged
-source identity, complete runtime closure, licensing/redistribution rights,
-platform support, engine adoption or product acceptance.
+The Android diagnostic and stage summaries (`vcs-read/86c9ba8a3988415b802a403a518ad4a2`,
+`vcs-read/8fc73437dd0f4487a43f8b6c7fe1de75`) report an available 4 MiB-bounded
+capture with unclassified basis, `failure_class=unknown`, and retry disabled;
+the APK build failed after setup/dependency/cache restore, while emulator and
+protected-key instrumentation were skipped. They establish neither build cause
+nor Keystore behavior. The iOS and macOS schema-v4 XCTest summaries
+(`vcs-read/fc1aff38d04d49198725cb2c8fbbceb6`,
+`vcs-read/34aea192cc404c7a9240382779619cd1`) show failed create-only Keychain
+round-trips with all eight operation outcomes unknown and `marker_canary=unobserved`;
+the actual failure cause remains unknown. iOS debug build succeeded before native
+tests failed; macOS native export compilation succeeded, Keychain tests failed,
+and the export UI test was skipped. The iOS XCUI stage and both macOS permission
+stages succeeded. No raw CI logs, screenshots, linker maps, `.xcresult` bundles or
+package ZIPs were inspected.
 
 ## Current product limits and open gates
 
