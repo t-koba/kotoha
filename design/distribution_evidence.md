@@ -172,9 +172,29 @@ support claim follows from it.
   remain unproven under `design/specs/dependency_policy.json`. Candidate probes in
   `design/archive/engine_probe.md` and
   `design/translation_route_audit.md` are not selected builds.
-- **Capability/acceptance correspondence:** the matrix in
-  `design/appendices/acceptance_matrix.md` describes what must be checked; the
-  quality/distribution row has no artifact-bound acceptance record.
+- **Capability/acceptance correspondence:** `README.md` is explicitly a
+  development-build guide, not release documentation. It describes the current
+  manual text workspace; text/Markdown import; copy; desktop export of one
+  translation as UTF-8 and v2 workspace-file export; v2 file restore;
+  JSON-string editing; and Android-only, session-only model-package review. It
+  also disclaims automatic translation, model
+  installation/runtime adoption, durable drafts, and release readiness. The
+  matching implementation and tests (`lib/main.dart`,
+  `test/text_workspace_test.dart`, `test/workspace_export_test.dart`,
+  `test/workspace_restore_test.dart`, and `test/structured_json_panel_test.dart`)
+  cover manual-field/copy behaviour, workspace export/restore, and JSON editing;
+  the exact published CI run `47073418644` on
+  publication `456ec2e1d88fde0be7f4472e8496d802fb28268524855f8c20eeed495a9d744f`
+  / SHA `5bbc49c5beb9ef054a51b92981467b2890728364` passed its `CI / Flutter
+  format, analysis, and tests` check (`vcs-read/0a3dd8bfa0134049bf10ce54d652add3`).
+  This is source/test evidence for the development workspace, not F38 acceptance:
+  manual entry is not F01 automatic translation, file import is not F02 OS
+  share intake, v2 file restore is not F24 persistent-library recovery, and
+  term review is not F32 model adoption or license approval. No
+  retained artifact has an acceptance record tying its actual capabilities,
+  engine/model identity, and platform outcomes together; the design validator
+  checks matrix structure and traceability, not feature execution. Artifact-bound
+  acceptance remains open.
 - **Save, update and restore:** encrypted save/reopen and update/restore are not
   implemented or verified. The existing v2 text-format tests do not substitute
   for persistent-storage evidence.
