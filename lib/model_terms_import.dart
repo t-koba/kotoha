@@ -71,18 +71,19 @@ class TermsDocument {
   final List<String> usageRequirements, attributions;
 }
 
-/// Exists only in memory after explicit acceptance. It does not authorize an
-/// engine: this increment has no runtime or weight-file reader. Callers must
-/// hold only this digest binding in volatile state, clear it on a new,
-/// declined, or failed review, and never persist it.
-class EphemeralModelAuthorization {
-  EphemeralModelAuthorization(
-    this.manifestDigest,
-    this.termsDigest,
-    String modelId, [
-    this.declaredFiles = const <DeclaredModelFile>[],
-    this.capabilities = DeclaredModelCapabilities.empty,
-  ]) : modelId = requireLowercaseId(modelId, 'modelId');
+/// Issued only by [ModelTermsImport.run] after explicit acceptance. It does
+/// not authorize an engine: this review has no runtime or weight-file reader.
+/// Callers must hold it only in volatile state, clear it on a new, declined,
+/// or failed review, and never persist it.
+final class EphemeralModelAuthorization {
+  // The importer builds the entire declaration snapshot from the validated
+  // manifest and freezes it before showing it to the reviewer.
+  EphemeralModelAuthorization._(VerifiedTerms acceptedReview)
+    : manifestDigest = acceptedReview.manifestDigest,
+      termsDigest = acceptedReview.termsDigest,
+      modelId = acceptedReview.modelId,
+      declaredFiles = acceptedReview.declaredFiles,
+      capabilities = acceptedReview.capabilities;
 
   final String manifestDigest, termsDigest;
 
@@ -233,13 +234,7 @@ class ModelTermsImport {
       capabilities: capabilities,
     );
     if (!await reviewer(review)) return null;
-    return EphemeralModelAuthorization(
-      review.manifestDigest,
-      review.termsDigest,
-      review.modelId,
-      review.declaredFiles,
-      review.capabilities,
-    );
+    return EphemeralModelAuthorization._(review);
   }
 }
 

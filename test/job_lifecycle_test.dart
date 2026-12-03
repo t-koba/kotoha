@@ -3,15 +3,7 @@ import 'package:kotoha/job_lifecycle.dart';
 import 'package:kotoha/model_registry.dart';
 import 'package:kotoha/model_terms_import.dart';
 
-String digest(String digit) => digit * 64;
-
-const String _modelId = 'synthetic-model';
-
-ModelRegistry registryWith(String id) {
-  final registry = ModelRegistry();
-  registry.install(EphemeralModelAuthorization(id, digest('1'), _modelId));
-  return registry;
-}
+import 'support/synthetic_model_package.dart';
 
 void expectInvalidTransition(
   JobLifecycleFailure failure,
@@ -31,20 +23,32 @@ void expectInvalidTransition(
 // dart:io, dart:ffi, networking, persistence, timers, isolates or engine calls).
 // The registry's lease is the real reference counted here.
 void main() {
+  late EphemeralModelAuthorization primary, secondary;
+  late String primaryDigest, secondaryDigest;
+
+  setUpAll(() async {
+    primary = await acceptSyntheticModel();
+    secondary = await acceptSyntheticModel(terms: 'Updated synthetic license');
+    primaryDigest = primary.manifestDigest;
+    secondaryDigest = secondary.manifestDigest;
+  });
+
+  ModelRegistry registryWithPrimary() => ModelRegistry()..install(primary);
+
   test('construction pins installed content and starts preparing', () {
-    final registry = registryWith(digest('a'));
-    final job = JobLifecycle(registry, digest('a'));
+    final registry = registryWithPrimary();
+    final job = JobLifecycle(registry, primaryDigest);
     expect(job.state, JobState.preparing);
     expect(job.isTerminal, isFalse);
     expect(job.holdsLease, isTrue);
-    expect(job.pinnedDigest, digest('a'));
-    expect(registry.leaseCount(digest('a')), 1);
+    expect(job.pinnedDigest, primaryDigest);
+    expect(registry.leaseCount(primaryDigest), 1);
   });
 
   test('construction fails closed for an uninstalled digest', () {
-    final registry = registryWith(digest('a'));
+    final registry = registryWithPrimary();
     expect(
-      () => JobLifecycle(registry, digest('b')),
+      () => JobLifecycle(registry, secondaryDigest),
       throwsA(
         isA<ModelRegistryException>().having(
           (e) => e.failure,
@@ -53,50 +57,50 @@ void main() {
         ),
       ),
     );
-    expect(registry.leaseCount(digest('a')), 0);
+    expect(registry.leaseCount(primaryDigest), 0);
   });
 
   test('happy path releases the lease exactly once at success', () {
-    final registry = registryWith(digest('a'));
-    final job = JobLifecycle(registry, digest('a'));
+    final registry = registryWithPrimary();
+    final job = JobLifecycle(registry, primaryDigest);
     job.toWaiting();
-    expect(registry.leaseCount(digest('a')), 1);
+    expect(registry.leaseCount(primaryDigest), 1);
     job.toRunning();
-    expect(registry.leaseCount(digest('a')), 1);
+    expect(registry.leaseCount(primaryDigest), 1);
     job.succeed();
     expect(job.state, JobState.succeeded);
     expect(job.isTerminal, isTrue);
     expect(job.holdsLease, isFalse);
-    expect(registry.leaseCount(digest('a')), 0);
+    expect(registry.leaseCount(primaryDigest), 0);
   });
 
   test('pause and resume keep the same pin', () {
-    final registry = registryWith(digest('a'));
-    final job = JobLifecycle(registry, digest('a'))
+    final registry = registryWithPrimary();
+    final job = JobLifecycle(registry, primaryDigest)
       ..toWaiting()
       ..toRunning()
       ..toPaused();
     expect(job.state, JobState.paused);
     expect(job.holdsLease, isTrue);
-    expect(registry.leaseCount(digest('a')), 1);
+    expect(registry.leaseCount(primaryDigest), 1);
     job.toRunning();
     expect(job.state, JobState.running);
-    expect(registry.leaseCount(digest('a')), 1);
+    expect(registry.leaseCount(primaryDigest), 1);
   });
 
   test('cooperative cancellation keeps the pin until confirmed', () {
-    final registry = registryWith(digest('a'));
-    final job = JobLifecycle(registry, digest('a'))
+    final registry = registryWithPrimary();
+    final job = JobLifecycle(registry, primaryDigest)
       ..toWaiting()
       ..toRunning()
       ..requestCancel();
     expect(job.state, JobState.cancelRequested);
     expect(job.isTerminal, isFalse);
     expect(job.holdsLease, isTrue);
-    expect(registry.leaseCount(digest('a')), 1);
+    expect(registry.leaseCount(primaryDigest), 1);
     // A model in use is still not removable while cancellation is pending.
     expect(
-      () => registry.remove(digest('a')),
+      () => registry.remove(primaryDigest),
       throwsA(
         isA<ModelRegistryException>().having(
           (e) => e.failure,
@@ -108,20 +112,20 @@ void main() {
     job.confirmCancelled();
     expect(job.state, JobState.cancelled);
     expect(job.holdsLease, isFalse);
-    expect(registry.leaseCount(digest('a')), 0);
-    registry.remove(digest('a'));
+    expect(registry.leaseCount(primaryDigest), 0);
+    registry.remove(primaryDigest);
   });
 
   test(
     'cancellation can be requested before running and can fail in teardown',
     () {
-      final registry = registryWith(digest('a'));
-      final job = JobLifecycle(registry, digest('a'))..requestCancel();
+      final registry = registryWithPrimary();
+      final job = JobLifecycle(registry, primaryDigest)..requestCancel();
       expect(job.state, JobState.cancelRequested);
       job.fail();
       expect(job.state, JobState.failed);
       expect(job.holdsLease, isFalse);
-      expect(registry.leaseCount(digest('a')), 0);
+      expect(registry.leaseCount(primaryDigest), 0);
     },
   );
 
@@ -139,19 +143,19 @@ void main() {
         job.toPaused();
       },
     ]) {
-      final registry = registryWith(digest('a'));
-      final job = JobLifecycle(registry, digest('a'));
+      final registry = registryWithPrimary();
+      final job = JobLifecycle(registry, primaryDigest);
       prepare(job);
       job.fail();
       expect(job.state, JobState.failed);
       expect(job.holdsLease, isFalse);
-      expect(registry.leaseCount(digest('a')), 0);
+      expect(registry.leaseCount(primaryDigest), 0);
     }
   });
 
   test('out-of-order transitions fail closed without changing state', () {
-    final registry = registryWith(digest('a'));
-    final job = JobLifecycle(registry, digest('a'));
+    final registry = registryWithPrimary();
+    final job = JobLifecycle(registry, primaryDigest);
     expectInvalidTransition(
       JobLifecycleFailure.invalidTransition,
       job.toRunning,
@@ -166,12 +170,12 @@ void main() {
       job.confirmCancelled,
     );
     expect(job.state, JobState.preparing);
-    expect(registry.leaseCount(digest('a')), 1);
+    expect(registry.leaseCount(primaryDigest), 1);
   });
 
   test('leaving a terminal state fails closed and never re-releases', () {
-    final registry = registryWith(digest('a'));
-    final job = JobLifecycle(registry, digest('a'))
+    final registry = registryWithPrimary();
+    final job = JobLifecycle(registry, primaryDigest)
       ..toWaiting()
       ..toRunning()
       ..succeed();
@@ -190,43 +194,41 @@ void main() {
     expectInvalidTransition(JobLifecycleFailure.invalidTransition, job.fail);
     expect(job.state, JobState.succeeded);
     expect(job.holdsLease, isFalse);
-    expect(registry.leaseCount(digest('a')), 0);
+    expect(registry.leaseCount(primaryDigest), 0);
   });
 
   test('multiple jobs pin the same digest independently', () {
-    final registry = registryWith(digest('a'));
-    final first = JobLifecycle(registry, digest('a'));
-    final second = JobLifecycle(registry, digest('a'))..toWaiting();
-    expect(registry.leaseCount(digest('a')), 2);
+    final registry = registryWithPrimary();
+    final first = JobLifecycle(registry, primaryDigest);
+    final second = JobLifecycle(registry, primaryDigest)..toWaiting();
+    expect(registry.leaseCount(primaryDigest), 2);
     first
       ..toWaiting()
       ..toRunning()
       ..succeed();
-    expect(registry.leaseCount(digest('a')), 1);
-    expect(() => registry.remove(digest('a')), throwsA(isA<Exception>()));
+    expect(registry.leaseCount(primaryDigest), 1);
+    expect(() => registry.remove(primaryDigest), throwsA(isA<Exception>()));
     second
       ..toRunning()
       ..fail();
-    expect(registry.leaseCount(digest('a')), 0);
-    registry.remove(digest('a'));
+    expect(registry.leaseCount(primaryDigest), 0);
+    registry.remove(primaryDigest);
   });
 
   test('a later registry switch does not change what a job pinned', () {
-    final registry = registryWith(digest('a'));
-    final job = JobLifecycle(registry, digest('a'));
-    registry.install(
-      EphemeralModelAuthorization(digest('b'), digest('1'), _modelId),
-    );
-    registry.activate(digest('b'));
-    expect(registry.activeId, digest('b'));
-    expect(job.pinnedDigest, digest('a'));
-    expect(registry.leaseCount(digest('a')), 1);
-    expect(registry.leaseCount(digest('b')), 0);
+    final registry = registryWithPrimary();
+    final job = JobLifecycle(registry, primaryDigest);
+    registry.install(secondary);
+    registry.activate(secondaryDigest);
+    expect(registry.activeId, secondaryDigest);
+    expect(job.pinnedDigest, primaryDigest);
+    expect(registry.leaseCount(primaryDigest), 1);
+    expect(registry.leaseCount(secondaryDigest), 0);
   });
 
   test('exception classification names only states and the operation', () {
-    final registry = registryWith(digest('a'));
-    final job = JobLifecycle(registry, digest('a'));
+    final registry = registryWithPrimary();
+    final job = JobLifecycle(registry, primaryDigest);
     try {
       job.succeed();
       fail('expected a refusal');
@@ -238,7 +240,7 @@ void main() {
         e.toString(),
         'JobLifecycleException(invalidTransition: succeed from preparing)',
       );
-      expect(e.toString(), isNot(contains(digest('a'))));
+      expect(e.toString(), isNot(contains(primaryDigest)));
     }
   });
 }

@@ -1,29 +1,20 @@
-import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kotoha/execution_plan.dart';
 import 'package:kotoha/model_capabilities.dart';
 import 'package:kotoha/model_terms_import.dart';
 
-class _Reader implements PackageReader {
-  _Reader(this.files);
-  final Map<String, Uint8List> files;
-
-  @override
-  Future<Uint8List?> readDirectoryFile(String path, int maxBytes) async =>
-      files[path];
-}
+import 'support/synthetic_model_package.dart';
 
 Future<EphemeralModelAuthorization> _acceptExampleManifest() async {
-  final reader = _Reader({
+  final package = MemoryReader({
     'model_manifest.json': File('design/examples/model_manifest.json')
         .readAsBytesSync(),
-    'terms.txt': Uint8List.fromList(utf8.encode('synthetic-terms')),
+    'terms.txt': bytes('synthetic-terms'),
   });
   final authorization = await const ModelTermsImport().run(
-    reader,
+    package,
     (review) async => true,
   );
   expect(authorization, isNotNull);
@@ -91,22 +82,21 @@ void main() {
     expect(unknown.unknownTask, isTrue);
   });
 
-  test(
-    'authorization without capabilities fails closed as empty declarations',
-    () {
-      final authorization = EphemeralModelAuthorization(
-        'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
-        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
-        'synthetic-translation',
-      );
-      expect(authorization.capabilities.tasks, isEmpty);
-      final result = evaluateDeclaredEligibility(
-        _request('de', 'ar'),
-        authorization.capabilities,
-        'translation.text',
-      );
-      expect(result.unknownTask, isTrue);
-      expect(result.eligible, isFalse);
-    },
-  );
+  test('missing task declarations cannot authorize a session', () async {
+    const terms = 'Synthetic license';
+    final manifest = fullManifest(terms, mutate: (m) => {...m, 'tasks': []});
+    await expectLater(
+      const ModelTermsImport().run(
+        reader(manifest, {'license/terms.txt': terms}),
+        (_) async => throw StateError('invalid manifest reached review'),
+      ),
+      throwsA(
+        isA<FormatException>().having(
+          (e) => e.message,
+          'message',
+          'Invalid tasks',
+        ),
+      ),
+    );
+  });
 }

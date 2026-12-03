@@ -3,14 +3,14 @@ import 'package:kotoha/acquisition_broker.dart';
 import 'package:kotoha/consent_store.dart';
 import 'package:kotoha/model_terms_import.dart';
 
-const String _manifestDigest =
-    'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
-const String _termsDigest =
-    'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+import 'support/synthetic_model_package.dart';
+
+late final EphemeralModelAuthorization _reviewed;
+String get _manifestDigest => _reviewed.manifestDigest;
+String get _termsDigest => _reviewed.termsDigest;
+
 const String _otherDigest =
     'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc';
-const String _redactedDigest =
-    'deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef';
 const String _modelId = 'synthetic-model';
 const String _otherModelId = 'other-model';
 const String _capabilityId = 'translation.text';
@@ -21,28 +21,10 @@ final DateTime _requestedAt = DateTime.utc(2026, 1, 1);
 final DateTime _expiresAt = _requestedAt.add(const Duration(minutes: 5));
 final DateTime _now = _requestedAt.add(const Duration(seconds: 1));
 
-DeclaredModelFile _declaredFile([String path = _filePath]) => DeclaredModelFile(
-  path: path,
-  role: 'weights',
-  sizeBytes: 128,
-  sha256: _manifestDigest,
-);
-
-EphemeralModelAuthorization _authorization({
-  String manifestDigest = _manifestDigest,
-  String termsDigest = _termsDigest,
-  String modelId = _modelId,
-  List<DeclaredModelFile>? declaredFiles,
-}) => EphemeralModelAuthorization(
-  manifestDigest,
-  termsDigest,
-  modelId,
-  declaredFiles ?? <DeclaredModelFile>[_declaredFile()],
-);
-
 AcquisitionRequest _request({
-  String manifestDigest = _manifestDigest,
-  String termsDigest = _termsDigest,
+  EphemeralModelAuthorization? binding,
+  String? manifestDigest,
+  String? termsDigest,
   ConsentPurpose purpose = ConsentPurpose.translation,
   String capabilityId = _capabilityId,
   String destinationId = _destinationId,
@@ -50,8 +32,8 @@ AcquisitionRequest _request({
   DateTime? requestedAt,
   DateTime? expiresAt,
 }) => AcquisitionRequest(
-  manifestDigest: manifestDigest,
-  termsDigest: termsDigest,
+  manifestDigest: manifestDigest ?? (binding ?? _reviewed).manifestDigest,
+  termsDigest: termsDigest ?? (binding ?? _reviewed).termsDigest,
   purpose: purpose,
   capabilityId: capabilityId,
   destinationId: destinationId,
@@ -67,20 +49,21 @@ ConsentScope _scope([Set<String>? capabilityIds, String modelId = _modelId]) =>
     );
 
 ConsentReceipt _receipt({
+  EphemeralModelAuthorization? binding,
   String id = 'receipt-1',
-  String manifestDigest = _manifestDigest,
-  String termsDigest = _termsDigest,
+  String? manifestDigest,
+  String? termsDigest,
   ConsentPurpose purpose = ConsentPurpose.translation,
-  String modelId = _modelId,
+  String? modelId,
   Set<String>? capabilityIds,
   DateTime? grantedAt,
   bool revoked = false,
 }) => ConsentReceipt(
   id: id,
-  manifestDigest: manifestDigest,
-  termsDigest: termsDigest,
+  manifestDigest: manifestDigest ?? (binding ?? _reviewed).manifestDigest,
+  termsDigest: termsDigest ?? (binding ?? _reviewed).termsDigest,
   purpose: purpose,
-  scope: _scope(capabilityIds, modelId),
+  scope: _scope(capabilityIds, modelId ?? (binding ?? _reviewed).modelId),
   grantedAt: grantedAt ?? _requestedAt,
   revoked: revoked,
 );
@@ -118,6 +101,13 @@ void expectRefusal(
 // imports only the consent and model-terms contracts. These tests exercise the
 // authorization decision and its fail-closed ordering (design §4.1, §18).
 void main() {
+  setUpAll(() async {
+    _reviewed = await acceptSyntheticModel(
+      modelId: _modelId,
+      weightsPath: _filePath,
+    );
+  });
+
   test('validation errors do not echo rejected caller content', () {
     const rejected = '/private/user/secret\u202E';
     String errorFrom(void Function() body) {
@@ -163,7 +153,7 @@ void main() {
     () {
       final permission = _broker().authorize(
         request: _request(),
-        authorization: _authorization(),
+        authorization: _reviewed,
         consents: _consented(),
         now: _now,
       );
@@ -197,7 +187,7 @@ void main() {
       expectRefusal(
         AcquisitionFailure.expired,
         request: _request(),
-        authorization: _authorization(),
+        authorization: _reviewed,
         consents: _consented(),
         now: now,
       );
@@ -209,7 +199,7 @@ void main() {
     try {
       permission = _broker().authorize(
         request: _request(requestedAt: _now.add(const Duration(minutes: 1))),
-        authorization: _authorization(),
+        authorization: _reviewed,
         consents: _consented(),
         now: _now,
       );
@@ -229,7 +219,7 @@ void main() {
     try {
       permission = _broker().authorize(
         request: _request(),
-        authorization: _authorization(),
+        authorization: _reviewed,
         consents: consents,
         now: _now,
       );
@@ -245,7 +235,7 @@ void main() {
   test('requestedAt and grantedAt equal to now remain valid', () {
     final permission = _broker().authorize(
       request: _request(requestedAt: _now),
-      authorization: _authorization(),
+      authorization: _reviewed,
       consents: ConsentStore()..grant(_receipt(grantedAt: _now)),
       now: _now,
     );
@@ -267,7 +257,7 @@ void main() {
       expectRefusal(
         AcquisitionFailure.invertedLifetime,
         request: _request(expiresAt: expiresAt),
-        authorization: _authorization(),
+        authorization: _reviewed,
         consents: _consented(),
         now: _now,
       );
@@ -278,14 +268,14 @@ void main() {
     expectRefusal(
       AcquisitionFailure.identityMismatch,
       request: _request(manifestDigest: _otherDigest),
-      authorization: _authorization(),
+      authorization: _reviewed,
       consents: _consented(),
       now: _now,
     );
     expectRefusal(
       AcquisitionFailure.identityMismatch,
       request: _request(termsDigest: _otherDigest),
-      authorization: _authorization(),
+      authorization: _reviewed,
       consents: _consented(),
       now: _now,
     );
@@ -295,7 +285,7 @@ void main() {
     expectRefusal(
       AcquisitionFailure.destinationNotAllowed,
       request: _request(destinationId: 'other.example'),
-      authorization: _authorization(),
+      authorization: _reviewed,
       consents: _consented(),
       now: _now,
     );
@@ -307,7 +297,7 @@ void main() {
     expectRefusal(
       AcquisitionFailure.emptyFileSet,
       request: request,
-      authorization: _authorization(),
+      authorization: _reviewed,
       consents: _consented(),
       now: _now,
     );
@@ -317,7 +307,7 @@ void main() {
     expectRefusal(
       AcquisitionFailure.undeclaredFile,
       request: _request(filePaths: <String>{_filePath, 'model/extra.bin'}),
-      authorization: _authorization(),
+      authorization: _reviewed,
       consents: _consented(),
       now: _now,
     );
@@ -327,21 +317,21 @@ void main() {
     expectRefusal(
       AcquisitionFailure.noActiveConsent,
       request: _request(),
-      authorization: _authorization(),
+      authorization: _reviewed,
       consents: ConsentStore(),
       now: _now,
     );
     expectRefusal(
       AcquisitionFailure.noActiveConsent,
       request: _request(purpose: ConsentPurpose.ocr),
-      authorization: _authorization(),
+      authorization: _reviewed,
       consents: _consented(),
       now: _now,
     );
     expectRefusal(
       AcquisitionFailure.noActiveConsent,
       request: _request(capabilityId: 'ocr.text'),
-      authorization: _authorization(),
+      authorization: _reviewed,
       consents: _consented(),
       now: _now,
     );
@@ -353,7 +343,7 @@ void main() {
       expectRefusal(
         AcquisitionFailure.noActiveConsent,
         request: _request(),
-        authorization: _authorization(),
+        authorization: _reviewed,
         consents: ConsentStore()
           ..grant(_receipt(id: 'other-model-receipt', modelId: _otherModelId)),
         now: _now,
@@ -361,17 +351,21 @@ void main() {
     },
   );
 
-  test('the exact reviewed model id authorizes the broker', () {
+  test('the exact reviewed model id authorizes the broker', () async {
     const reviewedId = 'reviewed.acquisition-1';
+    final authorization = await acceptSyntheticModel(
+      modelId: reviewedId,
+      weightsPath: _filePath,
+    );
     final permission = _broker().authorize(
-      request: _request(),
-      authorization: _authorization(modelId: reviewedId),
+      request: _request(binding: authorization),
+      authorization: authorization,
       consents: ConsentStore()
-        ..grant(_receipt(id: 'reviewed-receipt', modelId: reviewedId)),
+        ..grant(_receipt(binding: authorization, modelId: reviewedId)),
       now: _now,
     );
 
-    expect(permission.manifestDigest, _manifestDigest);
+    expect(permission.manifestDigest, authorization.manifestDigest);
     expect(permission.isActiveAt(_now), isTrue);
   });
 
@@ -381,7 +375,7 @@ void main() {
     expectRefusal(
       AcquisitionFailure.noActiveConsent,
       request: _request(),
-      authorization: _authorization(),
+      authorization: _reviewed,
       consents: consents,
       now: _now,
     );
@@ -410,7 +404,7 @@ void main() {
     expectRefusal(
       AcquisitionFailure.noActiveConsent,
       request: _request(),
-      authorization: _authorization(),
+      authorization: _reviewed,
       consents: consents,
       now: _now,
     );
@@ -421,7 +415,7 @@ void main() {
       AcquisitionFailure.destinationNotAllowed,
       broker: AcquisitionBroker(),
       request: _request(),
-      authorization: _authorization(),
+      authorization: _reviewed,
       consents: _consented(),
       now: _now,
     );
@@ -434,12 +428,11 @@ void main() {
     try {
       _broker().authorize(
         request: _request(
-          manifestDigest: _redactedDigest,
           destinationId: sentinelDestination,
           capabilityId: sentinelCapability,
           filePaths: <String>{sentinelPath},
         ),
-        authorization: _authorization(manifestDigest: _redactedDigest),
+        authorization: _reviewed,
         consents: ConsentStore(),
         now: _now,
       );
@@ -452,7 +445,8 @@ void main() {
         'AcquisitionException(destinationNotAllowed: authorize)',
       );
       for (final sentinel in <String>[
-        _redactedDigest,
+        _manifestDigest,
+        _termsDigest,
         sentinelDestination,
         sentinelCapability,
         sentinelPath,
@@ -489,7 +483,7 @@ void main() {
       AcquisitionFailure.destinationNotAllowed,
       broker: broker,
       request: _request(destinationId: 'other.example'),
-      authorization: _authorization(),
+      authorization: _reviewed,
       consents: _consented(),
       now: _now,
     );
@@ -506,7 +500,7 @@ void main() {
     expect(
       () => broker.authorize(
         request: _request(),
-        authorization: _authorization(),
+        authorization: _reviewed,
         consents: _consented(),
         now: _now,
       ),

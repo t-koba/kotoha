@@ -1,15 +1,16 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kotoha/consent_store.dart';
 import 'package:kotoha/execution_plan.dart';
-import 'package:kotoha/model_capabilities.dart';
 import 'package:kotoha/model_registry.dart';
 import 'package:kotoha/model_terms_import.dart';
 import 'package:kotoha/model_use_gate.dart';
 
-const String _manifestDigest =
-    'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
-const String _termsDigest =
-    'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+import 'support/synthetic_model_package.dart';
+
+late final EphemeralModelAuthorization _reviewed;
+String get _manifestDigest => _reviewed.manifestDigest;
+String get _termsDigest => _reviewed.termsDigest;
+
 const String _otherDigest =
     'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc';
 const String _modelId = 'synthetic-translation';
@@ -36,72 +37,23 @@ PlanRequest _request({
   acceleratorBudgetBytes: acceleratorBudgetBytes,
 );
 
-DeclaredModelCapabilities _capabilities({
-  String modelId = _modelId,
-  String capabilityId = _capabilityId,
-  List<String> inputTypes = const ['text'],
-  List<String> outputTypes = const ['translations'],
-  int storageBytes = 32,
-}) => DeclaredModelCapabilities(
-  modelId: modelId,
-  engineId: 'synthetic-engine',
-  adapterId: 'synthetic-adapter',
-  tasks: [
-    DeclaredTaskCapability(
-      id: capabilityId,
-      inputTypes: inputTypes,
-      outputTypes: outputTypes,
-      sourceLanguages: const ['de'],
-      targetLanguages: const ['ar'],
-      scripts: const ['Latn', 'Arab'],
-      routes: const [
-        DeclaredRoute(
-          source: 'de',
-          target: 'ar',
-          evidence: DeclaredRouteEvidence.user,
-        ),
-      ],
-    ),
-  ],
-  requiredCapabilities: const [_capabilityId],
-  resources: DeclaredResourceNeeds(
-    storageBytes: storageBytes,
-    peakHostBytes: 0,
-    peakAcceleratorBytes: 0,
-    basis: 'declared',
-    conditions: 'synthetic declaration',
-  ),
-);
-
 ConsentReceipt _receipt({
+  EphemeralModelAuthorization? binding,
   String id = 'receipt-1',
-  String manifestDigest = _manifestDigest,
-  String termsDigest = _termsDigest,
+  String? manifestDigest,
+  String? termsDigest,
   ConsentPurpose purpose = ConsentPurpose.translation,
   String modelId = _modelId,
   Set<String> capabilityIds = const {_capabilityId},
   bool revoked = false,
 }) => ConsentReceipt(
   id: id,
-  manifestDigest: manifestDigest,
-  termsDigest: termsDigest,
+  manifestDigest: manifestDigest ?? (binding ?? _reviewed).manifestDigest,
+  termsDigest: termsDigest ?? (binding ?? _reviewed).termsDigest,
   purpose: purpose,
   scope: ConsentScope(modelId: modelId, capabilityIds: capabilityIds),
   grantedAt: _grantedAt,
   revoked: revoked,
-);
-
-EphemeralModelAuthorization _authorization({
-  String manifestDigest = _manifestDigest,
-  String termsDigest = _termsDigest,
-  String modelId = _modelId,
-  DeclaredModelCapabilities? capabilities,
-}) => EphemeralModelAuthorization(
-  manifestDigest,
-  termsDigest,
-  modelId,
-  const <DeclaredModelFile>[],
-  capabilities ?? _capabilities(modelId: modelId),
 );
 
 ConsentStore _consentsWith(List<ConsentReceipt> receipts) {
@@ -126,9 +78,10 @@ ModelUseGateDecision _evaluate({
   String capabilityId = _capabilityId,
   PlanRequest? request,
 }) {
-  final effectiveAuthorization = authorization ?? _authorization();
+  final effectiveAuthorization = authorization ?? _reviewed;
   return evaluateModelUse(
-    consents: consents ?? _consentsWith([_receipt()]),
+    consents:
+        consents ?? _consentsWith([_receipt(binding: effectiveAuthorization)]),
     registry: registry ?? _registryWith(effectiveAuthorization),
     authorization: effectiveAuthorization,
     purpose: purpose,
@@ -142,6 +95,10 @@ ModelUseGateDecision _evaluate({
 // imports only the four declaration/consent/registry libraries, and the state
 // snapshots below cover every mutable object the gate receives.
 void main() {
+  setUpAll(() async {
+    _reviewed = await acceptSyntheticModel(modelId: _modelId);
+  });
+
   test('eligible when consent, binding and declarations agree', () {
     final decision = _evaluate();
 
@@ -212,11 +169,11 @@ void main() {
     expect(decision.failures, {ModelUseGateFailure.consentMissing});
   });
 
-  test('the exact reviewed model id is used by the gate', () {
+  test('the exact reviewed model id is used by the gate', () async {
     const reviewedId = 'reviewed.translation-1';
-    final authorization = _authorization(modelId: reviewedId);
+    final authorization = await acceptSyntheticModel(modelId: reviewedId);
     final consents = _consentsWith([
-      _receipt(id: 'reviewed-receipt', modelId: reviewedId),
+      _receipt(binding: authorization, modelId: reviewedId),
     ]);
 
     final decision = _evaluate(
@@ -243,10 +200,16 @@ void main() {
     }
   });
 
-  test('authorization digests that consent does not cover fail closed', () {
-    final authorization = _authorization(termsDigest: _otherDigest);
+  test('consent for an older review does not cover changed terms', () async {
+    final authorization = await acceptSyntheticModel(
+      modelId: _modelId,
+      terms: 'Updated synthetic license',
+    );
 
-    final decision = _evaluate(authorization: authorization);
+    final decision = _evaluate(
+      consents: _consentsWith([_receipt()]),
+      authorization: authorization,
+    );
     expect(decision.failures, {ModelUseGateFailure.consentMissing});
   });
 
@@ -267,77 +230,21 @@ void main() {
     expect(decision.failures, {ModelUseGateFailure.notInstalled});
   });
 
-  test('installed binding accepted under other terms fails closed', () {
-    final authorization = _authorization();
-    final registry = _registryWith(_authorization(termsDigest: _otherDigest));
-
-    final decision = _evaluate(
-      registry: registry,
-      authorization: authorization,
-    );
-    expect(decision.failures, {ModelUseGateFailure.bindingMismatch});
-  });
-
-  test('installed binding for another model id fails closed', () {
-    final authorization = _authorization(modelId: _otherModelId);
-    final registry = _registryWith(_authorization());
-    final consents = _consentsWith([_receipt(modelId: _otherModelId)]);
-
-    final decision = _evaluate(
-      consents: consents,
-      registry: registry,
-      authorization: authorization,
-    );
-    expect(decision.failures, {ModelUseGateFailure.bindingMismatch});
-  });
-
-  test('eligibility uses the frozen installed capability snapshot', () {
-    final routes = <DeclaredRoute>[
-      const DeclaredRoute(
-        source: 'de',
-        target: 'ar',
-        evidence: DeclaredRouteEvidence.user,
-      ),
-    ];
-    final capabilities = DeclaredModelCapabilities(
+  test('an older installed review does not cover changed terms', () async {
+    final authorization = await acceptSyntheticModel(
       modelId: _modelId,
-      engineId: 'synthetic-engine',
-      adapterId: 'synthetic-adapter',
-      tasks: [
-        DeclaredTaskCapability(
-          id: _capabilityId,
-          inputTypes: const ['text'],
-          outputTypes: const ['translations'],
-          sourceLanguages: const ['de'],
-          targetLanguages: const ['ar'],
-          scripts: const ['Latn', 'Arab'],
-          routes: routes,
-        ),
-      ],
-      requiredCapabilities: const [_capabilityId],
-      resources: DeclaredResourceNeeds(
-        storageBytes: 32,
-        peakHostBytes: 0,
-        peakAcceleratorBytes: 0,
-        basis: 'declared',
-        conditions: 'synthetic declaration',
-      ),
+      terms: 'Updated synthetic license',
     );
-    final authorization = _authorization(capabilities: capabilities);
-    final registry = _registryWith(authorization);
 
-    // The registry owns a frozen copy at install time; a later mutation of
-    // this caller-owned declaration cannot widen the installed route set.
-    routes.add(
-      const DeclaredRoute(
-        source: 'fr',
-        target: 'ja',
-        evidence: DeclaredRouteEvidence.user,
-      ),
-    );
     final decision = _evaluate(
-      registry: registry,
+      registry: _registryWith(_reviewed),
       authorization: authorization,
+    );
+    expect(decision.failures, {ModelUseGateFailure.notInstalled});
+  });
+
+  test('eligibility does not infer undeclared routes', () {
+    final decision = _evaluate(
       request: _request(sourceLanguage: 'fr', targetLanguage: 'ja'),
     );
 
@@ -407,7 +314,7 @@ void main() {
         _receipt(id: 'old-receipt', purpose: ConsentPurpose.ocr),
       ]);
       consents.revoke('old-receipt');
-      final registry = _registryWith(_authorization());
+      final registry = _registryWith(_reviewed);
       registry.activate(_manifestDigest);
       final lease = registry.pin(_manifestDigest);
 

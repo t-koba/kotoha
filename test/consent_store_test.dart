@@ -2,10 +2,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kotoha/consent_store.dart';
 import 'package:kotoha/model_terms_import.dart';
 
-const String _manifestDigest =
-    'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
-const String _termsDigest =
-    'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+import 'support/synthetic_model_package.dart';
+
+late final EphemeralModelAuthorization _reviewed;
+String get _manifestDigest => _reviewed.manifestDigest;
+String get _termsDigest => _reviewed.termsDigest;
+
 const String _otherDigest =
     'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc';
 const String _modelId = 'synthetic-translation';
@@ -20,8 +22,8 @@ ConsentScope _scope([Set<String>? capabilityIds, String modelId = _modelId]) =>
 
 ConsentReceipt _receipt({
   String id = 'receipt-1',
-  String manifestDigest = _manifestDigest,
-  String termsDigest = _termsDigest,
+  String? manifestDigest,
+  String? termsDigest,
   ConsentPurpose purpose = ConsentPurpose.translation,
   String modelId = _modelId,
   Set<String>? capabilityIds,
@@ -29,8 +31,8 @@ ConsentReceipt _receipt({
   bool revoked = false,
 }) => ConsentReceipt(
   id: id,
-  manifestDigest: manifestDigest,
-  termsDigest: termsDigest,
+  manifestDigest: manifestDigest ?? _manifestDigest,
+  termsDigest: termsDigest ?? _termsDigest,
   purpose: purpose,
   scope: _scope(capabilityIds, modelId),
   grantedAt: grantedAt ?? _grantedAt,
@@ -57,6 +59,10 @@ ConsentChangeReport _classify({
 }
 
 void main() {
+  setUpAll(() async {
+    _reviewed = await acceptSyntheticModel(modelId: _modelId);
+  });
+
   test(
     'grant exposes a scoped active receipt and authorizes a digest binding',
     () {
@@ -82,7 +88,7 @@ void main() {
       );
       expect(
         store.isAuthorized(
-          EphemeralModelAuthorization(_manifestDigest, _termsDigest, _modelId),
+          _reviewed,
           ConsentPurpose.translation,
           'translation.text',
         ),
@@ -179,28 +185,22 @@ void main() {
       ),
       isNull,
     );
+    for (final receipt in [
+      _receipt(manifestDigest: _otherDigest),
+      _receipt(termsDigest: _otherDigest),
+    ]) {
+      final mismatched = ConsentStore()..grant(receipt);
+      expect(
+        mismatched.isAuthorized(
+          _reviewed,
+          ConsentPurpose.translation,
+          'translation.text',
+        ),
+        isFalse,
+      );
+    }
     expect(
-      store.isAuthorized(
-        EphemeralModelAuthorization(_otherDigest, _termsDigest, _modelId),
-        ConsentPurpose.translation,
-        'translation.text',
-      ),
-      isFalse,
-    );
-    expect(
-      store.isAuthorized(
-        EphemeralModelAuthorization(_manifestDigest, _otherDigest, _modelId),
-        ConsentPurpose.translation,
-        'translation.text',
-      ),
-      isFalse,
-    );
-    expect(
-      store.isAuthorized(
-        EphemeralModelAuthorization(_manifestDigest, _termsDigest, _modelId),
-        ConsentPurpose.ocr,
-        'translation.text',
-      ),
+      store.isAuthorized(_reviewed, ConsentPurpose.ocr, 'translation.text'),
       isFalse,
     );
 
@@ -217,7 +217,7 @@ void main() {
     );
     expect(
       store.isAuthorized(
-        EphemeralModelAuthorization(_manifestDigest, _termsDigest, _modelId),
+        _reviewed,
         ConsentPurpose.translation,
         'translation.text',
       ),
@@ -228,11 +228,6 @@ void main() {
   test('a receipt for another model is rejected even when all else matches', () {
     final store = ConsentStore()
       ..grant(_receipt(id: 'other-model-receipt', modelId: 'other-model'));
-    final authorization = EphemeralModelAuthorization(
-      _manifestDigest,
-      _termsDigest,
-      _modelId,
-    );
 
     // Digests, purpose and capability are identical: only the model id differs.
     expect(
@@ -247,7 +242,7 @@ void main() {
     );
     expect(
       store.isAuthorized(
-        authorization,
+        _reviewed,
         ConsentPurpose.translation,
         'translation.text',
       ),
@@ -441,13 +436,13 @@ void main() {
     final scope = _scope();
     ConsentReceipt build({
       String id = 'receipt-1',
-      String manifestDigest = _manifestDigest,
-      String termsDigest = _termsDigest,
+      String? manifestDigest,
+      String? termsDigest,
       DateTime? grantedAt,
     }) => ConsentReceipt(
       id: id,
-      manifestDigest: manifestDigest,
-      termsDigest: termsDigest,
+      manifestDigest: manifestDigest ?? _manifestDigest,
+      termsDigest: termsDigest ?? _termsDigest,
       purpose: ConsentPurpose.translation,
       scope: scope,
       grantedAt: grantedAt ?? _grantedAt,
@@ -753,7 +748,7 @@ void main() {
       );
       expect(
         store.isAuthorized(
-          EphemeralModelAuthorization(_manifestDigest, _termsDigest, _modelId),
+          _reviewed,
           ConsentPurpose.translation,
           'translation.text',
         ),
