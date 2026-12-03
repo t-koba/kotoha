@@ -39,6 +39,9 @@ TAG_JOBS = WINDOWS_JOBS | IOS_JOBS | {
 }
 BRANCH_REF = "refs/heads/feature/f38"
 TAG_REF = "refs/tags/v0.1.0"
+WORKFLOW = (
+    Path(__file__).resolve().parents[1] / ".github" / "workflows" / "ci.yml"
+)
 
 
 def all_green_branch_needs():
@@ -210,14 +213,20 @@ class ReleaseArtifactTests(unittest.TestCase):
         payload = b"bounded package bytes"
         sha256 = hashlib.sha256(payload).hexdigest()
         repository = "example/kotoha"
-        for source_ref, event_name, platform, architecture, notarization, needs, expected_jobs in (
+        for (
+            source_ref, event_name, platform, architecture, notarization, needs,
+            expected_jobs, run_attempt,
+        ) in (
             (BRANCH_REF, "workflow_dispatch", "windows", "x86_64", "not_applicable",
-             mixed_branch_needs(), WINDOWS_JOBS),
-            (TAG_REF, "push", "macos", "arm64", "not_notarized", successful_needs(TAG_JOBS), TAG_JOBS),
+             mixed_branch_needs(), WINDOWS_JOBS, "2"),
+            (TAG_REF, "push", "macos", "arm64", "not_notarized",
+             successful_needs(TAG_JOBS), TAG_JOBS, "1"),
         ):
             with self.subTest(source_ref=source_ref), tempfile.TemporaryDirectory() as temporary:
                 output = Path(temporary)
-                package = output / f"kotoha-{platform}-{revision}-unsigned.zip"
+                package = output / (
+                    f"kotoha-{platform}-{revision}-attempt-{run_attempt}-unsigned.zip"
+                )
                 package.write_bytes(payload)
                 env = {
                     "GITHUB_REF": source_ref,
@@ -226,6 +235,7 @@ class ReleaseArtifactTests(unittest.TestCase):
                     "GITHUB_SERVER_URL": "https://github.com",
                     "GITHUB_REPOSITORY": repository,
                     "GITHUB_RUN_ID": "12345",
+                    "GITHUB_RUN_ATTEMPT": run_attempt,
                     "VALIDATION_RESULTS": json.dumps(needs),
                 }
                 argv = [
@@ -241,7 +251,7 @@ class ReleaseArtifactTests(unittest.TestCase):
                     {package.name, "ci-artifact-manifest.json", "SHA256SUMS", "UNSIGNED-DISCLOSURE.txt"},
                 )
                 manifest = json.loads((output / "ci-artifact-manifest.json").read_text(encoding="utf-8"))
-                self.assertEqual(manifest["schema_version"], 2)
+                self.assertEqual(manifest["schema_version"], 3)
                 self.assertEqual(manifest["artifact_kind"], "unsigned_ci_evidence_only")
                 self.assertNotIn("tag", manifest)
                 self.assertEqual(manifest["source_ref"], source_ref)
@@ -255,6 +265,7 @@ class ReleaseArtifactTests(unittest.TestCase):
                 self.assertEqual(manifest["ci"], {
                     "validation_jobs": dict.fromkeys(expected_jobs, "success"),
                     "run_id": 12345,
+                    "run_attempt": int(run_attempt),
                     "run_url": f"https://github.com/{repository}/actions/runs/12345",
                     "artifact_retention_days": 90,
                 })
@@ -269,6 +280,45 @@ class ReleaseArtifactTests(unittest.TestCase):
                 self.assertIn(f"Source ref: {source_ref}\n", disclosure)
                 self.assertEqual((output / "SHA256SUMS").read_text(), f"{sha256}  {package.name}\n")
 
+    def test_manifest_distinguishes_attempt_identity_and_artifact_name(self):
+        revision = "b" * 40
+        payload = b"same package bytes across attempts"
+        common = dict(
+            platform="windows",
+            architecture="x86_64",
+            source_ref=BRANCH_REF,
+            event_name="workflow_dispatch",
+            source_revision=revision,
+            run_id="12345",
+            run_url="https://github.com/example/kotoha/actions/runs/12345",
+            retention_days=90,
+            validation_jobs=successful_needs(WINDOWS_JOBS),
+            builder_architecture="x86_64",
+        )
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary)
+            manifests = []
+            for attempt in ("1", "2"):
+                attempt_output = output / attempt
+                attempt_output.mkdir()
+                package = attempt_output / f"kotoha-windows-{revision}-unsigned.zip"
+                package.write_bytes(payload)
+                manifests.append(build_manifest(
+                    artifact=package, run_attempt=attempt, **common,
+                ))
+            first, second = manifests
+            self.assertEqual(first["artifact"], second["artifact"])
+            self.assertNotEqual(first, second)
+            self.assertEqual(first["ci"]["run_attempt"], 1)
+            self.assertEqual(second["ci"]["run_attempt"], 2)
+
+        workflow = WORKFLOW.read_text(encoding="utf-8")
+        expected_name = (
+            "ARTIFACT_NAME: kotoha-${{ matrix.platform }}-${{ github.sha }}-"
+            "attempt-${{ github.run_attempt }}-unsigned"
+        )
+        self.assertIn(expected_name, workflow)
+
     def test_manifest_refuses_invalid_provenance(self):
         with tempfile.TemporaryDirectory() as temporary:
             package = Path(temporary) / "package.zip"
@@ -281,6 +331,7 @@ class ReleaseArtifactTests(unittest.TestCase):
                 event_name="workflow_dispatch",
                 source_revision="a" * 40,
                 run_id="1",
+                run_attempt="1",
                 run_url="https://github.com/example/kotoha/actions/runs/1",
                 retention_days=90,
                 builder_architecture="arm64",
@@ -293,6 +344,11 @@ class ReleaseArtifactTests(unittest.TestCase):
                 with self.subTest(source_ref=source_ref):
                     with self.assertRaisesRegex(ValueError, "source ref"):
                         build_manifest(**dict(common, source_ref=source_ref))
+            for attempt in ("", "0", "-1", "+1", "01", "1\n", "１", "1" * 21, None):
+                with self.subTest(run_attempt=attempt):
+                    with self.assertRaisesRegex(ValueError, "CI run attempt"):
+                        build_manifest(**(common | {"run_attempt": attempt}))
+
             for overrides in (
                 {"platform": "linux"},
                 {"source_revision": "abc123"},

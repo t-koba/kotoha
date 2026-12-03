@@ -63,11 +63,14 @@ target: shared checks (`design-contracts`, `flutter-tests`, and
 iOS plus iOS XCUI; macOS plus both architecture variants of macOS export
 permissions; or Windows). Branch provenance records only the successful checks
 required for that target. Other platform results are omitted, so a branch
-artifact does not attest that the full matrix passed. A `v*` tag push retains
-the full gate: all shared and platform checks plus release-tag validation must
-succeed, and tag provenance records that full set. Both routes retain unsigned
-CI evidence only and never publish a consumer release; source changes or
-workflow success alone do not prove a hosted artifact or package readiness. The
+artifact does not attest that the full matrix passed. Unsigned artifact names
+and schema-version-3 manifests bind the package to its validated positive CI
+run attempt; a rerun identity does not imply that prerequisite jobs reran. A
+`v*` tag push retains the full gate: all shared and platform checks plus
+release-tag validation must succeed, and tag provenance records that full set.
+Both routes retain unsigned CI evidence only and never publish a consumer
+release; source changes or workflow success alone do not prove a hosted artifact
+or package readiness. The
 operator has stated that no release tag will be published to produce evidence.
 The repository has no Linux application runner; the Linux portal probe is an
 isolated contract test, not a Linux Kotoha app build, so no Linux artifact or

@@ -18,6 +18,7 @@ VERSION_RE = re.compile(
     r"(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?\Z"
 )
 GIT_SHA_RE = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})\Z")
+CI_INTEGER_RE = re.compile(r"[1-9][0-9]{0,19}\Z")
 SHARED_VALIDATION_JOBS = {"design-contracts", "flutter-tests", "linux-portal-runtime-probe"}
 PLATFORM_VALIDATION_JOBS = {
     "android": {"android"},
@@ -108,6 +109,12 @@ def read_validation_jobs(raw: str) -> dict[str, object]:
     return values
 
 
+def parse_ci_integer(value: str, name: str) -> int:
+    if not isinstance(value, str) or not CI_INTEGER_RE.fullmatch(value):
+        raise ValueError(f"{name} must be a positive integer")
+    return int(value)
+
+
 def passed_validation_jobs(
     values: dict[str, object], platform: str, is_tag: bool
 ) -> dict[str, str]:
@@ -137,6 +144,7 @@ def build_manifest(
     event_name: str,
     source_revision: str,
     run_id: str,
+    run_attempt: str,
     run_url: str,
     retention_days: int,
     validation_jobs: dict[str, object],
@@ -155,8 +163,8 @@ def build_manifest(
         or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._,+ -]{0,63}", builder_architecture)
     ):
         raise ValueError("builder architecture is missing or invalid")
-    if not run_id.isdigit() or int(run_id) < 1:
-        raise ValueError("CI run ID must be a positive integer")
+    run_id_number = parse_ci_integer(run_id, "CI run ID")
+    run_attempt_number = parse_ci_integer(run_attempt, "CI run attempt")
     parsed_url = urlsplit(run_url)
     if (
         parsed_url.scheme != "https"
@@ -178,7 +186,7 @@ def build_manifest(
 
     notarization_status = "not_notarized" if platform == "macos" else "not_applicable"
     return {
-        "schema_version": 2,
+        "schema_version": 3,
         "product": "Kotoha",
         "artifact_kind": "unsigned_ci_evidence_only",
         "source_ref": source_ref,
@@ -192,7 +200,8 @@ def build_manifest(
             "size_bytes": size_bytes,
         },
         "ci": {
-            "run_id": int(run_id),
+            "run_id": run_id_number,
+            "run_attempt": run_attempt_number,
             "run_url": run_url,
             "validation_jobs": results,
             "artifact_retention_days": retention_days,
@@ -282,6 +291,7 @@ def manifest_command(args: argparse.Namespace) -> None:
     server_url = os.environ["GITHUB_SERVER_URL"].rstrip("/")
     repository = os.environ["GITHUB_REPOSITORY"]
     run_id = os.environ["GITHUB_RUN_ID"]
+    run_attempt = os.environ["GITHUB_RUN_ATTEMPT"]
     run_url = f"{server_url}/{repository}/actions/runs/{run_id}"
     validation_jobs = read_validation_jobs(os.environ["VALIDATION_RESULTS"])
     builder_architecture = (
@@ -297,6 +307,7 @@ def manifest_command(args: argparse.Namespace) -> None:
         event_name=os.environ["GITHUB_EVENT_NAME"],
         source_revision=os.environ["GITHUB_SHA"],
         run_id=run_id,
+        run_attempt=run_attempt,
         run_url=run_url,
         retention_days=args.retention_days,
         validation_jobs=validation_jobs,

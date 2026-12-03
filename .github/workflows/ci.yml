@@ -1201,7 +1201,7 @@ jobs:
       matrix: ${{ fromJSON(needs.unsigned-ci-plan.outputs.matrix) }}
     timeout-minutes: 60
     env:
-      ARTIFACT_NAME: kotoha-${{ matrix.platform }}-${{ github.sha }}-unsigned
+      ARTIFACT_NAME: kotoha-${{ matrix.platform }}-${{ github.sha }}-attempt-${{ github.run_attempt }}-unsigned
       ARTIFACT_RETENTION_DAYS: '90'
       VALIDATION_RESULTS: ${{ matrix.validation_results }}
     steps:
