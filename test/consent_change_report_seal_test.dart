@@ -3,8 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 final _publicConstructor = RegExp(
-  r'^\s*(?:(?:external\s+)?factory\s+|(?:external|const)\s+)?ConsentChangeReport(?:\s*\.\s*(?!_)[A-Za-z]\w*)?\s*\(',
-  multiLine: true,
+  r'\b(?:(?:external\s+)?factory\s+|(?:external|const)\s+)?ConsentChangeReport(?:\s*\.\s*(?!_)[A-Za-z]\w*)?\s*\(',
 );
 
 bool _hasPublicConstructor(String source) =>
@@ -54,6 +53,32 @@ final class ConsentChangeReport {
 final class ConsentChangeReport {
   ConsentChangeReport._();
   ConsentChangeReport() : this._();
+}
+''',
+      '''
+final class ConsentChangeReport {
+  ConsentChangeReport._();
+  @Deprecated('unsafe') factory ConsentChangeReport.forge() =>
+      ConsentChangeReport._();
+}
+''',
+      '''
+final class ConsentChangeReport {
+  ConsentChangeReport._();
+  @Deprecated('unsafe') factory ConsentChangeReport() =>
+      ConsentChangeReport._();
+}
+''',
+      '''
+final class ConsentChangeReport {
+  ConsentChangeReport._();
+  @Deprecated('unsafe') ConsentChangeReport.forge() : this._();
+}
+''',
+      '''
+final class ConsentChangeReport {
+  ConsentChangeReport._();
+  @Deprecated('unsafe') ConsentChangeReport() : this._();
 }
 ''',
     ];
