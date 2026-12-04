@@ -21,6 +21,7 @@ dependencies:
   file_selector_platform_interface: 2.7.0
 
 dev_dependencies:
+  analyzer: ^14.7.0
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
