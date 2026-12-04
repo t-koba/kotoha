@@ -1,9 +1,15 @@
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+
+# The filesystem fixtures validate the Linux NDK path contract and run in the
+# Ubuntu Android-probe suite; Windows has a separate native probe.
+LINUX_NDK_FILESYSTEM_ONLY = unittest.skipIf(
+    os.name == 'nt', 'Linux NDK filesystem fixtures run in the Ubuntu validation job')
 
 from thin_archive_paths import is_build_member_path, normalize_member_path
 from thin_archive_selftest import (
@@ -51,6 +57,7 @@ class ThinArchivePathTests(unittest.TestCase):
         self.assertTrue(all(not isinstance(value, str) or '/' not in value
                             for value in summary.values()))
 
+    @LINUX_NDK_FILESYSTEM_ONLY
     def test_early_toolchain_failures_write_fixed_substage_summaries(self):
         def metadata(ndk, revision='28.2.13676358'):
             ndk.mkdir()
@@ -116,6 +123,7 @@ class ThinArchivePathTests(unittest.TestCase):
                 self.assertTrue(all(not isinstance(value, str) or '/' not in value
                                     for value in summary.values()))
 
+    @LINUX_NDK_FILESYSTEM_ONLY
     def test_in_root_tool_symlinks_are_verified_canonically(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -154,6 +162,7 @@ class ThinArchivePathTests(unittest.TestCase):
                 f'CMAKE_CXX_COMPILER={llvm / "clang++"}\n', encoding='utf-8')
             _check_selected_toolchain(build, ndk, 4096)
 
+    @LINUX_NDK_FILESYSTEM_ONLY
     def test_unsafe_tool_symlinks_fail_with_path_free_codes(self):
         cases = (
             ('clang', 'outside', 'ndk_clang_symlink_unverified'),
@@ -216,6 +225,7 @@ class ThinArchivePathTests(unittest.TestCase):
                 self.assertFalse(is_build_member_path(member))
 
 
+@LINUX_NDK_FILESYSTEM_ONLY
 class ToolchainSelectionTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
