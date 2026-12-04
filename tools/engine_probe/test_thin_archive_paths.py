@@ -60,11 +60,15 @@ class ThinArchivePathTests(unittest.TestCase):
             (ndk / 'toolchains' / 'llvm' / 'prebuilt' / 'linux-x86_64' / 'bin').mkdir(
                 parents=True)
 
-        def llvm_tools(ndk):
+        def llvm_ar_only(ndk):
             llvm_directory(ndk)
             llvm = ndk / 'toolchains' / 'llvm' / 'prebuilt' / 'linux-x86_64' / 'bin'
-            for name in ('llvm-ar', 'clang'):
-                (llvm / name).write_text('', encoding='ascii')
+            (llvm / 'llvm-ar').write_text('', encoding='ascii')
+
+        def llvm_tools(ndk):
+            llvm_ar_only(ndk)
+            llvm = ndk / 'toolchains' / 'llvm' / 'prebuilt' / 'linux-x86_64' / 'bin'
+            (llvm / 'clang').write_text('', encoding='ascii')
 
         cases = (
             ('ndk_root', lambda ndk: None, 'ndk_root', 'ndk_root_unverified'),
@@ -74,7 +78,10 @@ class ThinArchivePathTests(unittest.TestCase):
              'ndk_revision_unverified'),
             ('ndk_llvm_bin', metadata, 'ndk_llvm_bin',
              'ndk_llvm_directory_unverified'),
-            ('ndk_tools', llvm_directory, 'ndk_tools', 'ndk_tool_files_unverified'),
+            ('ndk_llvm_ar_missing', llvm_directory, 'ndk_llvm_ar_not_file',
+             'ndk_tool_not_regular_file'),
+            ('ndk_clang_missing', llvm_ar_only, 'ndk_clang_not_file',
+             'ndk_tool_not_regular_file'),
             ('ndk_cmake_toolchain', llvm_tools, 'ndk_cmake_toolchain',
              'ndk_cmake_toolchain_unverified'),
         )
@@ -106,6 +113,41 @@ class ThinArchivePathTests(unittest.TestCase):
                 self.assertFalse(summary['raw_output_retained'])
                 self.assertTrue(all(not isinstance(value, str) or '/' not in value
                                     for value in summary.values()))
+
+    def test_tool_symlink_failure_summary_is_path_free(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            build = root / 'build'
+            build.mkdir()
+            ndk = root / 'ndk'
+            ndk.mkdir()
+            (ndk / 'source.properties').write_text(
+                'Pkg.Revision = 28.2.13676358\n', encoding='ascii')
+            llvm = ndk / 'toolchains' / 'llvm' / 'prebuilt' / 'linux-x86_64' / 'bin'
+            llvm.mkdir(parents=True)
+            (llvm / 'target').write_text('', encoding='ascii')
+            try:
+                (llvm / 'llvm-ar').symlink_to('target')
+            except (NotImplementedError, OSError):
+                self.skipTest('symlink creation is unavailable')
+            output = build / 'ndk_llvm_ar_symlink.json'
+            old_argv = sys.argv
+            try:
+                sys.argv = [
+                    'thin_archive_selftest.py', '--ndk', str(ndk), '--temp-root', str(root),
+                    '--output', str(output), '--max-bytes', '4096', '--timeout-seconds', '5',
+                ]
+                with self.assertRaises(SystemExit):
+                    main()
+            finally:
+                sys.argv = old_argv
+            summary = json.loads(output.read_text(encoding='ascii'))
+            self.assertEqual(summary['stage'], 'ndk_llvm_ar_symlink')
+            self.assertEqual(summary['reason'], 'ndk_tool_symlink')
+            self.assertFalse(summary['raw_input_retained'])
+            self.assertFalse(summary['raw_output_retained'])
+            self.assertTrue(all(not isinstance(value, str) or '/' not in value
+                                for value in summary.values()))
 
     def test_selftest_requires_the_pinned_ndk_archiver_and_compilers(self):
         with tempfile.TemporaryDirectory() as temporary:

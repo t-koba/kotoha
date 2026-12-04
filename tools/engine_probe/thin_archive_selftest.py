@@ -33,6 +33,10 @@ _FAILURE_REASONS = {
     'ndk_version': 'ndk_revision_unverified',
     'ndk_llvm_bin': 'ndk_llvm_directory_unverified',
     'ndk_tools': 'ndk_tool_files_unverified',
+    'ndk_llvm_ar_symlink': 'ndk_tool_symlink',
+    'ndk_llvm_ar_not_file': 'ndk_tool_not_regular_file',
+    'ndk_clang_symlink': 'ndk_tool_symlink',
+    'ndk_clang_not_file': 'ndk_tool_not_regular_file',
     'ndk_cmake_toolchain': 'ndk_cmake_toolchain_unverified',
     'configure': 'synthetic_configure_failed',
     'build': 'thin_archive_build_failed',
@@ -76,7 +80,12 @@ def _check_ndk(ndk, mark_stage):
     mark_stage('ndk_tools')
     for name in ('llvm-ar', 'clang'):
         tool = llvm / name
-        if tool.is_symlink() or not tool.is_file():
+        label = name.replace('-', '_')
+        if tool.is_symlink():
+            mark_stage('ndk_' + label + '_symlink')
+            _fail('NDK tool is unavailable')
+        if not tool.is_file():
+            mark_stage('ndk_' + label + '_not_file')
             _fail('NDK tool is unavailable')
     mark_stage('ndk_cmake_toolchain')
     toolchain = ndk / 'build' / 'cmake' / 'android.toolchain.cmake'
