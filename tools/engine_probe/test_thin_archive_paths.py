@@ -197,6 +197,102 @@ class ThinArchivePathTests(unittest.TestCase):
                 self.assertTrue(all(not isinstance(value, str) or '/' not in value
                                     for value in summary.values()))
 
+    def test_toolchain_selection_failures_have_path_free_substages(self):
+        entry_stages = {
+            'toolchain_ar_entry': 0,
+            'toolchain_c_entry': 1,
+            'toolchain_cxx_entry': 2,
+        }
+        path_stages = {
+            'toolchain_ar_path': 0,
+            'toolchain_c_path': 1,
+            'toolchain_cxx_path': 2,
+        }
+        reasons = (
+            ('toolchain_cache', 'cmake_cache_unavailable'),
+            ('toolchain_ar_entry', 'cmake_archiver_entry_unverified'),
+            ('toolchain_c_entry', 'cmake_c_compiler_entry_unverified'),
+            ('toolchain_cxx_entry', 'cmake_cxx_compiler_entry_unverified'),
+            ('toolchain_ar_path', 'cmake_archiver_path_unverified'),
+            ('toolchain_c_path', 'cmake_c_compiler_path_unverified'),
+            ('toolchain_cxx_path', 'cmake_cxx_compiler_path_unverified'),
+            ('toolchain_llvm_bin', 'ndk_llvm_directory_unverified'),
+            ('toolchain_expected_ar', 'ndk_archiver_unverified'),
+            ('toolchain_ar_selected', 'ndk_archiver_not_selected'),
+            ('toolchain_compilers_selected', 'ndk_compilers_not_selected'),
+        )
+        keys = ('CMAKE_AR', 'CMAKE_C_COMPILER', 'CMAKE_CXX_COMPILER')
+
+        def write_cache(build, root, stop_index, *, missing_path=False):
+            values = []
+            for index, key in enumerate(keys):
+                if index > stop_index or (not missing_path and index == stop_index):
+                    break
+                if missing_path and index == stop_index:
+                    tool = root / f'missing-{index}'
+                else:
+                    tool = root / f'tool-{index}'
+                    tool.write_text('', encoding='ascii')
+                values.append(f'{key}:FILEPATH={tool}\n')
+            (build / 'CMakeCache.txt').write_text(''.join(values), encoding='utf-8')
+
+        def summary_for_failure(build, ndk):
+            stages = []
+            with self.assertRaises(SystemExit):
+                _check_selected_toolchain(build, ndk, 4096, stages.append)
+            self.assertTrue(stages)
+            return _summary(stages[-1])
+
+        for expected_stage, expected_reason in reasons:
+            with self.subTest(stage=expected_stage), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                build = root / 'build'
+                build.mkdir()
+                ndk = root / 'ndk'
+                if expected_stage in entry_stages:
+                    write_cache(build, root, entry_stages[expected_stage])
+                elif expected_stage in path_stages:
+                    write_cache(build, root, path_stages[expected_stage], missing_path=True)
+                elif expected_stage == 'toolchain_cache':
+                    pass
+                elif expected_stage == 'toolchain_llvm_bin':
+                    tools = []
+                    for index in range(3):
+                        tool = root / f'tool-{index}'
+                        tool.write_text('', encoding='ascii')
+                        tools.append(tool)
+                    (build / 'CMakeCache.txt').write_text(''.join(
+                        f'{key}:FILEPATH={tool}\n' for key, tool in zip(keys, tools)),
+                        encoding='utf-8')
+                else:
+                    llvm = ndk / 'toolchains' / 'llvm' / 'prebuilt' / 'linux-x86_64' / 'bin'
+                    llvm.mkdir(parents=True)
+                    tool_names = ('clang', 'clang++', 'wrong-ar')
+                    if expected_stage != 'toolchain_expected_ar':
+                        tool_names = ('llvm-ar',) + tool_names
+                    for name in tool_names:
+                        (llvm / name).write_text('', encoding='ascii')
+                    ar = llvm / ('wrong-ar' if expected_stage in
+                                 ('toolchain_expected_ar', 'toolchain_ar_selected') else
+                                 'llvm-ar')
+                    c = (root / 'outside-compiler' if expected_stage ==
+                         'toolchain_compilers_selected' else llvm / 'clang')
+                    if c.parent == root:
+                        c.write_text('', encoding='ascii')
+                    cache = build / 'CMakeCache.txt'
+                    cache.write_text(
+                        f'CMAKE_AR:FILEPATH={ar}\n'
+                        f'CMAKE_C_COMPILER:FILEPATH={c}\n'
+                        f'CMAKE_CXX_COMPILER:FILEPATH={llvm / "clang++"}\n',
+                        encoding='utf-8')
+                summary = summary_for_failure(build, ndk)
+                self.assertEqual(summary['stage'], expected_stage)
+                self.assertEqual(summary['reason'], expected_reason)
+                self.assertFalse(summary['raw_input_retained'])
+                self.assertFalse(summary['raw_output_retained'])
+                self.assertTrue(all(not isinstance(value, str) or '/' not in value
+                                    for value in summary.values()))
+
     def test_selftest_requires_the_pinned_ndk_archiver_and_compilers(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

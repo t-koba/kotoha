@@ -28,6 +28,17 @@ _MAX_SUMMARY_BYTES = 1024
 _FAILURE_REASONS = {
     'environment': 'configuration_unavailable',
     'toolchain': 'pinned_toolchain_unverified',
+    'toolchain_cache': 'cmake_cache_unavailable',
+    'toolchain_ar_entry': 'cmake_archiver_entry_unverified',
+    'toolchain_c_entry': 'cmake_c_compiler_entry_unverified',
+    'toolchain_cxx_entry': 'cmake_cxx_compiler_entry_unverified',
+    'toolchain_ar_path': 'cmake_archiver_path_unverified',
+    'toolchain_c_path': 'cmake_c_compiler_path_unverified',
+    'toolchain_cxx_path': 'cmake_cxx_compiler_path_unverified',
+    'toolchain_llvm_bin': 'ndk_llvm_directory_unverified',
+    'toolchain_expected_ar': 'ndk_archiver_unverified',
+    'toolchain_ar_selected': 'ndk_archiver_not_selected',
+    'toolchain_compilers_selected': 'ndk_compilers_not_selected',
     'ndk_root': 'ndk_root_unverified',
     'ndk_metadata': 'ndk_metadata_unavailable',
     'ndk_version': 'ndk_revision_unverified',
@@ -107,7 +118,10 @@ def _check_ndk(ndk, mark_stage):
     return ndk, toolchain
 
 
-def _check_selected_toolchain(build, ndk, max_bytes):
+def _check_selected_toolchain(build, ndk, max_bytes, mark_stage=None):
+    if mark_stage is None:
+        mark_stage = lambda _name: None
+    mark_stage('toolchain_cache')
     cache = build / 'CMakeCache.txt'
     try:
         if cache.is_symlink() or not cache.is_file() or cache.stat().st_size > max_bytes:
@@ -116,24 +130,38 @@ def _check_selected_toolchain(build, ndk, max_bytes):
     except (OSError, UnicodeError):
         _fail('synthetic CMake cache is unavailable')
     values = {}
-    for key in ('CMAKE_AR', 'CMAKE_C_COMPILER', 'CMAKE_CXX_COMPILER'):
+    labels = {
+        'CMAKE_AR': 'ar',
+        'CMAKE_C_COMPILER': 'c',
+        'CMAKE_CXX_COMPILER': 'cxx',
+    }
+    for key, label in labels.items():
+        mark_stage('toolchain_' + label + '_entry')
         matches = [line.split('=', 1)[1] for line in lines if line.startswith(key + ':')
                    and '=' in line]
         if len(matches) != 1:
             _fail('pinned NDK toolchain selection is incomplete')
+        mark_stage('toolchain_' + label + '_path')
         try:
             values[key] = Path(matches[0]).resolve(strict=True)
         except (OSError, RuntimeError):
             _fail('pinned NDK toolchain selection is unavailable')
+    mark_stage('toolchain_llvm_bin')
     llvm_bin = (ndk / 'toolchains' / 'llvm' / 'prebuilt' / 'linux-x86_64' / 'bin')
-    llvm_bin = llvm_bin.resolve(strict=True)
+    try:
+        llvm_bin = llvm_bin.resolve(strict=True)
+    except (OSError, RuntimeError):
+        _fail('pinned NDK LLVM directory is unavailable')
+    mark_stage('toolchain_expected_ar')
     try:
         expected_ar = (llvm_bin / 'llvm-ar').resolve(strict=True)
         expected_ar.relative_to(llvm_bin)
     except (OSError, RuntimeError, ValueError):
         _fail('pinned NDK archiver is unavailable')
+    mark_stage('toolchain_ar_selected')
     if not expected_ar.is_file() or values['CMAKE_AR'] != expected_ar:
         _fail('pinned NDK archiver was not selected')
+    mark_stage('toolchain_compilers_selected')
     if any(not values[key].is_relative_to(llvm_bin)
            for key in ('CMAKE_C_COMPILER', 'CMAKE_CXX_COMPILER')):
         _fail('pinned NDK compiler was not selected')
@@ -317,7 +345,7 @@ def main():
                  deadline, args.max_bytes, 'thin self-test configure',
                  capture_stderr=True, max_diagnostic_bytes=8192)
             stage = 'toolchain'
-            _check_selected_toolchain(build, ndk, args.max_bytes)
+            _check_selected_toolchain(build, ndk, args.max_bytes, mark_stage)
             stage = 'build'
             _run(['cmake', '--build', str(build)], deadline, args.max_bytes,
                  'thin self-test build', capture_stderr=True, max_diagnostic_bytes=8192)
