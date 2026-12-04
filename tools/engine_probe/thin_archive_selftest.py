@@ -286,7 +286,7 @@ def main():
                 _fail('thin linker map is unavailable')
             if maps[0].stat().st_size == 0 or maps[0].stat().st_size > args.max_bytes:
                 _fail('thin linker map exceeds its byte bound')
-            validated = work / 'validated'
+            validated = build / build_member_sources.VALIDATED_MAP_DIRECTORY
             linker_map.record(maps[0], args.max_bytes, validated, build, ndk)
             try:
                 manifest = json.loads((validated / 'llama-simple.map.archives.json').read_text(

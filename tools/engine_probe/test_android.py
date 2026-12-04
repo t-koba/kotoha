@@ -25,6 +25,8 @@ class LinkerMapWorkflowTest(unittest.TestCase):
         workflow = (root / '.github/workflows/engine-probe.yml').read_text(encoding='utf-8')
         script = (root / 'tools/engine_probe/android_ci.sh').read_text(encoding='utf-8')
         cmake = (root / 'tools/engine_probe/CMakeLists.txt').read_text(encoding='utf-8')
+        thin_selftest = (root / 'tools/engine_probe/thin_archive_selftest.py').read_text(encoding='utf-8')
+        self.assertIn('build / build_member_sources.VALIDATED_MAP_DIRECTORY', thin_selftest)
         self.assertIn('llama-simple.map.pending', cmake)
         self.assertIn('--build-root "$build" --ndk-root "$ndk"', script)
         self.assertIn('build/engine-probe-android/validated-linker-map/llama-simple.map', workflow)

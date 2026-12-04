@@ -13,6 +13,7 @@ from thin_archive_paths import is_build_member_path as _is_build_member, normali
 
 
 OUTPUT = 'android-build-member-sources.json'
+VALIDATED_MAP_DIRECTORY = 'validated-linker-map'
 SOURCE_HASH_SCOPE = (
     'primary compile-command source path; SHA-256 of file bytes at post-build capture time, '
     'not a compiler-time byte attestation'
@@ -228,7 +229,7 @@ def _archive_objects(query, path, selected, build):
 
 
 def capture(build, object_sources, compiled, max_bytes, query):
-    normalized = build / 'validated-linker-map'
+    normalized = build / VALIDATED_MAP_DIRECTORY
     try:
         map_id = _map_identity(
             _decode(_read(normalized / 'llama-simple.map.sha256.json', max_bytes)), max_bytes)
