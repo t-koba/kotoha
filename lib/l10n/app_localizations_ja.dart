@@ -342,6 +342,72 @@ class AppLocalizationsJa extends AppLocalizations {
   String get modelReleaseFailure => '一時フォルダーのアクセスを解除できませんでした。セッションの同意を解除しました。';
 
   @override
+  String get copyModelPackage => 'モデルパッケージをコピー';
+
+  @override
+  String get modelCopyConsentTitle => 'このモデルパッケージをアプリにコピーしますか？';
+
+  @override
+  String get modelCopyConsent =>
+      '同じフォルダーをもう一度選んでください。ことははマニフェスト、署名、利用条件を再確認し、パッケージ全体を検証して端末上のアプリ専用ストレージにコピーします。コピーはセッション終了後も残りますが、同意は保持されません。エンジンは有効になりません。';
+
+  @override
+  String get modelCopyChanged =>
+      '選択したパッケージは、このセッションで同意したものと異なります。コピーは行われませんでした。';
+
+  @override
+  String get modelCopyFailure => 'モデルパッケージをコピーできませんでした。';
+
+  @override
+  String get modelCopySuccess => 'モデルパッケージをアプリ専用ストレージにコピーしました。エンジンは有効になっていません。';
+
+  @override
+  String get modelCopyReleaseFailure =>
+      'パッケージはコピーされましたが、フォルダーへの一時アクセスを解除できませんでした。';
+
+  @override
+  String get storedModelPackages => '保存済みモデルパッケージ';
+
+  @override
+  String get modelStoredListFailure => '保存済みモデルパッケージの一覧を表示できませんでした。';
+
+  @override
+  String get modelStoredEmpty => '保存済みのモデルパッケージはありません。';
+
+  @override
+  String get modelStoredEnd => 'これ以上、保存済みのモデルパッケージはありません。';
+
+  @override
+  String get modelStoredFirstPage => '最初のページ';
+
+  @override
+  String get modelStoredNextPage => '次のページ';
+
+  @override
+  String get reviewStoredModel => '利用条件をオフラインで確認';
+
+  @override
+  String get deleteStoredModel => 'コピーを削除';
+
+  @override
+  String get modelDeleteTitle => '保存済みモデルパッケージを削除しますか？';
+
+  @override
+  String modelDeleteConfirmation(String id) {
+    return '$id のアプリ内のコピーを削除しますか？元のフォルダーには影響しません。';
+  }
+
+  @override
+  String get modelDeleteFailure => '保存済みモデルパッケージを削除できませんでした。';
+
+  @override
+  String get modelDeleteSuccess => '保存済みモデルパッケージを削除しました。';
+
+  @override
+  String get modelDeleteInUse =>
+      'このモデルパッケージは使用中、またはジョブから参照されています。保存済みのコピーは削除されませんでした。';
+
+  @override
   String get verifyModelFiles => 'モデルファイルを検証';
 
   @override

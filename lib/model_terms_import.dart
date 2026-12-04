@@ -22,9 +22,9 @@ abstract interface class PackageReader {
 
 typedef TermsReviewer = Future<bool> Function(VerifiedTerms review);
 
-/// A non-terms file declared in the manifest. Only metadata crosses the
+/// A file declared in the manifest. Only metadata crosses the
 /// platform boundary; the native side streams the bytes in place when asked.
-class DeclaredModelFile {
+final class DeclaredModelFile {
   const DeclaredModelFile({
     required this.path,
     required this.role,
@@ -41,8 +41,16 @@ class DeclaredModelFile {
   };
 }
 
-class VerifiedTerms {
-  const VerifiedTerms({
+/// Exact content identity shared by a verified review and Android storage.
+typedef ModelPackageIdentity = ({
+  String manifestDigest,
+  String termsDigest,
+  String signatureSha256,
+  String modelId,
+});
+
+final class VerifiedTerms {
+  const VerifiedTerms._({
     required this.modelId,
     required this.modelName,
     required this.publisher,
@@ -50,14 +58,26 @@ class VerifiedTerms {
     required this.verifiedTermsFileCount,
     required this.manifestDigest,
     required this.termsDigest,
+    required this.signatureSha256,
     required this.declaredFiles,
+    required this.allDeclaredFiles,
     this.capabilities = DeclaredModelCapabilities.empty,
   });
   final String modelId, modelName, publisher;
   final List<TermsDocument> documents;
   final List<DeclaredModelFile> declaredFiles;
+
+  /// Includes terms, in manifest order. The manifest and sidecar are implicit.
+  final List<DeclaredModelFile> allDeclaredFiles;
   final int verifiedTermsFileCount;
-  final String manifestDigest, termsDigest;
+  final String manifestDigest, termsDigest, signatureSha256;
+
+  ModelPackageIdentity get identity => (
+    manifestDigest: manifestDigest,
+    termsDigest: termsDigest,
+    signatureSha256: signatureSha256,
+    modelId: modelId,
+  );
 
   /// Manifest-DECLARED capability snapshot from the reviewed manifest: not
   /// verified support, availability or quality. A matching digest or declared
@@ -84,21 +104,26 @@ final class EphemeralModelAuthorization {
   // The importer builds the entire declaration snapshot from the validated
   // manifest and freezes it before showing it to the reviewer.
   EphemeralModelAuthorization._(VerifiedTerms acceptedReview)
-    : manifestDigest = acceptedReview.manifestDigest,
-      termsDigest = acceptedReview.termsDigest,
-      modelId = acceptedReview.modelId,
+    : identity = acceptedReview.identity,
       declaredFiles = acceptedReview.declaredFiles,
+      allDeclaredFiles = acceptedReview.allDeclaredFiles,
       capabilities = acceptedReview.capabilities;
 
-  final String manifestDigest, termsDigest;
+  final ModelPackageIdentity identity;
+  String get manifestDigest => identity.manifestDigest;
+  String get termsDigest => identity.termsDigest;
+  String get signatureSha256 => identity.signatureSha256;
 
   /// Exact id of the reviewed manifest. Consent is bound to this id, so a
   /// receipt scoped to another model can never cover this authorization.
-  final String modelId;
+  String get modelId => identity.modelId;
 
   /// Declared non-terms files, in manifest order. An integrity check is a
   /// separate explicit action; acceptance alone never opens these files.
   final List<DeclaredModelFile> declaredFiles;
+
+  /// All declared files, including terms, in manifest order.
+  final List<DeclaredModelFile> allDeclaredFiles;
 
   /// Manifest-DECLARED capabilities carried over from the accepted review.
   /// Declaration-only: never verified support, availability, licensing or
@@ -134,6 +159,13 @@ class ModelTermsImport {
     PackageReader reader,
     TermsReviewer reviewer,
   ) async {
+    final review = await verify(reader);
+    if (!await reviewer(review)) return null;
+    return EphemeralModelAuthorization._(review);
+  }
+
+  /// Checks the bounded metadata without asking for or recording acceptance.
+  Future<VerifiedTerms> verify(PackageReader reader) async {
     final trustedKeys = _parseTrustedKeys(trustedKeysJson);
     final manifestBytes = await reader.readDirectoryFile(
       'model_manifest.json',
@@ -148,7 +180,7 @@ class ModelTermsImport {
     // PackageReader may lend a mutable buffer. Own the reviewed bytes before
     // the first later await so a reused buffer cannot change the binding.
     final ownedManifestBytes = Uint8List.fromList(manifestBytes);
-    final signer = await _verifyManifestSignature(
+    final (signer, signatureSha256) = await _verifyManifestSignature(
       reader,
       ownedManifestBytes,
       trustedKeys,
@@ -226,19 +258,17 @@ class ModelTermsImport {
       final digest = files[path]!['sha256'] as String;
       return '$path:$digest:${sha256.convert(utf8.encode(verifiedText[path]!))}';
     });
-    final declaredFiles = <DeclaredModelFile>[];
-    for (final entry in files.entries) {
-      if (entry.value['role'] == 'terms') continue;
-      declaredFiles.add(
-        DeclaredModelFile(
+    final allDeclaredFiles = List<DeclaredModelFile>.unmodifiable(
+      files.entries.map(
+        (entry) => DeclaredModelFile(
           path: entry.key,
           role: entry.value['role'] as String,
           sizeBytes: entry.value['size_bytes'] as int,
           sha256: entry.value['sha256'] as String,
         ),
-      );
-    }
-    final review = VerifiedTerms(
+      ),
+    );
+    return VerifiedTerms._(
       modelId: decoded['id'] as String,
       modelName: decoded['display_name'] as String,
       publisher: signer,
@@ -248,11 +278,13 @@ class ModelTermsImport {
       termsDigest: sha256
           .convert(utf8.encode(digestEntries.join('\n')))
           .toString(),
-      declaredFiles: List.unmodifiable(declaredFiles),
+      signatureSha256: signatureSha256,
+      declaredFiles: List.unmodifiable(
+        allDeclaredFiles.where((file) => file.role != 'terms'),
+      ),
+      allDeclaredFiles: allDeclaredFiles,
       capabilities: capabilities,
     );
-    if (!await reviewer(review)) return null;
-    return EphemeralModelAuthorization._(review);
   }
 }
 
@@ -295,7 +327,7 @@ List<_TrustedKey> _parseTrustedKeys(String text) {
   return keys;
 }
 
-Future<String> _verifyManifestSignature(
+Future<(String, String)> _verifyManifestSignature(
   PackageReader reader,
   Uint8List manifest,
   List<_TrustedKey> trustedKeys,
@@ -334,7 +366,10 @@ Future<String> _verifyManifestSignature(
     // leak platform or input details, and never proceed to decode on failure.
     throw invalid;
   }
-  return publisher ?? (throw invalid);
+  return (
+    publisher ?? (throw invalid),
+    sha256.convert(ownedSignature).toString(),
+  );
 }
 
 /// Rejects repeated member names in JSON text that `jsonDecode` already

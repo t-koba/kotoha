@@ -249,6 +249,33 @@
   "clearModelConsent": "セッションの同意を解除",
   "modelConsentCleared": "セッションの同意を解除しました。承認は保持されていません。",
   "modelReleaseFailure": "一時フォルダーのアクセスを解除できませんでした。セッションの同意を解除しました。",
+  "copyModelPackage": "モデルパッケージをコピー",
+  "modelCopyConsentTitle": "このモデルパッケージをアプリにコピーしますか？",
+  "modelCopyConsent": "同じフォルダーをもう一度選んでください。ことははマニフェスト、署名、利用条件を再確認し、パッケージ全体を検証して端末上のアプリ専用ストレージにコピーします。コピーはセッション終了後も残りますが、同意は保持されません。エンジンは有効になりません。",
+  "modelCopyChanged": "選択したパッケージは、このセッションで同意したものと異なります。コピーは行われませんでした。",
+  "modelCopyFailure": "モデルパッケージをコピーできませんでした。",
+  "modelCopySuccess": "モデルパッケージをアプリ専用ストレージにコピーしました。エンジンは有効になっていません。",
+  "modelCopyReleaseFailure": "パッケージはコピーされましたが、フォルダーへの一時アクセスを解除できませんでした。",
+  "storedModelPackages": "保存済みモデルパッケージ",
+  "modelStoredListFailure": "保存済みモデルパッケージの一覧を表示できませんでした。",
+  "modelStoredEmpty": "保存済みのモデルパッケージはありません。",
+  "modelStoredEnd": "これ以上、保存済みのモデルパッケージはありません。",
+  "modelStoredFirstPage": "最初のページ",
+  "modelStoredNextPage": "次のページ",
+  "reviewStoredModel": "利用条件をオフラインで確認",
+  "deleteStoredModel": "コピーを削除",
+  "modelDeleteTitle": "保存済みモデルパッケージを削除しますか？",
+  "modelDeleteConfirmation": "{id} のアプリ内のコピーを削除しますか？元のフォルダーには影響しません。",
+  "modelDeleteFailure": "保存済みモデルパッケージを削除できませんでした。",
+  "modelDeleteSuccess": "保存済みモデルパッケージを削除しました。",
+  "modelDeleteInUse": "このモデルパッケージは使用中、またはジョブから参照されています。保存済みのコピーは削除されませんでした。",
+  "@modelDeleteConfirmation": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
   "verifyModelFiles": "モデルファイルを検証",
   "modelIntegrityConsentTitle": "宣言されたモデルファイルを読み取ってハッシュ化しますか？",
   "modelIntegrityConsent": "パッケージのフォルダーをもう一度選択していただき、宣言されたファイルをその場でストリーム読み取りしてSHA-256ハッシュを計算します。ファイルのバイトやテキストはアプリへコピーされず、保存もされません。実行機能は有効になりません。ハッシュの一致は出所・真正性・ライセンス上の権利を証明するものではありません。",

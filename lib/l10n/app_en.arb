@@ -257,6 +257,33 @@
   "clearModelConsent": "Clear session consent",
   "modelConsentCleared": "Session acceptance cleared. No approval is retained.",
   "modelReleaseFailure": "Temporary folder access could not be released. Session acceptance was cleared.",
+  "copyModelPackage": "Copy model package",
+  "modelCopyConsentTitle": "Copy this model package to this app?",
+  "modelCopyConsent": "Select the same folder again. Kotoha will recheck the manifest, signature, and terms, then copy the entire verified package into private app storage on this device. The copy remains after this session, but acceptance does not. No engine is enabled.",
+  "modelCopyChanged": "The selected package differs from the one accepted for this session. Nothing was copied.",
+  "modelCopyFailure": "Could not copy the model package.",
+  "modelCopySuccess": "Model package copied to private app storage. No engine was enabled.",
+  "modelCopyReleaseFailure": "The package was copied, but temporary folder access could not be released.",
+  "storedModelPackages": "Stored model packages",
+  "modelStoredListFailure": "Could not list stored model packages.",
+  "modelStoredEmpty": "No model packages are stored.",
+  "modelStoredEnd": "No more stored model packages.",
+  "modelStoredFirstPage": "First page",
+  "modelStoredNextPage": "Next page",
+  "reviewStoredModel": "Review terms offline",
+  "deleteStoredModel": "Delete copy",
+  "modelDeleteTitle": "Delete stored model package?",
+  "modelDeleteConfirmation": "Delete the private copy of {id}? The original folder is not affected.",
+  "modelDeleteFailure": "Could not delete the stored model package.",
+  "modelDeleteSuccess": "Stored model package deleted.",
+  "modelDeleteInUse": "This model package is active or referenced by a job. Its stored copy was not deleted.",
+  "@modelDeleteConfirmation": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
   "verifyModelFiles": "Verify model files",
   "modelIntegrityConsentTitle": "Stream and hash declared model files?",
   "modelIntegrityConsent": "Kotoha will ask you to select the package folder again, then stream the declared files in place and compute SHA-256 hashes. No file bytes or text are copied into the app or stored. No engine is enabled. Matching hashes do not prove origin, authenticity, or licensing rights.",

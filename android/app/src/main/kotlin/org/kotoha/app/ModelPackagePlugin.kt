@@ -7,22 +7,31 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.provider.DocumentsContract
+import android.system.ErrnoException
+import android.system.Os
+import android.system.OsConstants
+import android.util.JsonReader
+import android.util.JsonToken
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.PluginRegistry.ActivityResultListener
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileOutputStream
 import java.io.InputStream
+import java.io.InputStreamReader
+import java.io.OutputStream
+import java.nio.charset.CodingErrorAction
+import java.security.DigestInputStream
 import java.security.MessageDigest
+import java.util.ArrayDeque
 
-/**
- * Temporary SAF directory grant: bounded metadata reads plus an explicit,
- * fail-closed streaming SHA-256 check of declared non-terms files. Picks share
- * the activity-result pool with text import, and released or detached picks leave
- * late-result tombstones. This plugin never requests or takes persistable
- * grants, copies file bytes into Dart, persists URIs, or starts an engine.
+/** Temporary read-only SAF access and explicit app-private package storage.
+ * No persistable grants, stored provider URIs, consent, or engine authorization.
  */
 class ModelPackagePlugin :
     FlutterPlugin,
@@ -32,7 +41,7 @@ class ModelPackagePlugin :
     private var channel: MethodChannel? = null
     private var binding: ActivityPluginBinding? = null
     private var pendingSelection: SelectRequest? = null
-    // One volatile slot shared by metadata reads and explicit integrity checks.
+    // One slot shared by all reads, checks and storage operations.
     private var pendingOperation: PendingOperation? = null
     // Only a volatile reference to the current non-persistable SAF selection.
     private var root: Uri? = null
@@ -42,8 +51,26 @@ class ModelPackagePlugin :
 
     private class PendingOperation(val result: MethodChannel.Result) {
         @Volatile var cancelled = false
+            private set
         @Volatile var stream: InputStream? = null
         var replied = false
+        private var committed = false
+
+        fun checkActive() = check(!cancelled) { "cancelled" }
+
+        // Cancellation and the atomic rename have one ordering, even if the
+        // result has not reached the main thread yet.
+        @Synchronized fun commit(move: () -> Unit) {
+            checkActive()
+            move()
+            committed = true
+        }
+
+        @Synchronized fun cancel(): Boolean {
+            if (committed) return false
+            cancelled = true
+            return true
+        }
     }
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
@@ -120,6 +147,7 @@ class ModelPackagePlugin :
             "selectDirectory" -> selectDirectory(result)
             "readFile" -> readFile(call, result)
             "verifyFiles" -> verifyFiles(call, result)
+            "storePackage", "listStored", "readStoredFile", "deleteStored" -> stored(call, result)
             else -> result.notImplemented()
         }
     }
@@ -156,8 +184,9 @@ class ModelPackagePlugin :
     }
 
     private fun readFile(call: MethodCall, result: MethodChannel.Result) {
-        val path = call.argument<String>("path") ?: ""
-        val maxBytes = call.argument<Int>("maxBytes") ?: 0
+        val args = call.arguments as? Map<*, *>
+        val path = args?.get("path") as? String ?: ""
+        val maxBytes = args?.get("maxBytes") as? Int ?: 0
         val selectedRoot = root
         val activity = binding?.activity
         if (selectedRoot == null || activity == null ||
@@ -166,57 +195,23 @@ class ModelPackagePlugin :
             return
         }
         val resolver = activity.contentResolver
-        if (pendingOperation != null || pendingSelection != null) {
-            result.error("busy", "A model-package operation is already active.", null)
-            return
-        }
-
-        val request = PendingOperation(result)
-        pendingOperation = request
-        Thread({
-            var bytes: ByteArray? = null
-            var error: String? = null
-            try {
-                val file = resolveDocument(resolver, selectedRoot, path) { request.cancelled }
-                if (request.cancelled) throw IllegalStateException("cancelled")
-                val opened = resolver.openInputStream(file)
-                request.stream = opened
-                if (request.cancelled) {
-                    try { opened?.close() } catch (_: Exception) { }
-                    throw IllegalStateException("cancelled")
+        runOperation(result, "read_failed") { request ->
+            fun read(name: String, limit: Int) =
+                withSafStream(resolver, selectedRoot, name, request) { input ->
+                    boundedBytes(input, limit, request)
                 }
-                bytes = opened?.use { input ->
-                    val output = ByteArrayOutputStream(minOf(maxBytes, BUFFER_BYTES))
-                    val buffer = ByteArray(BUFFER_BYTES)
-                    var total = 0
-                    while (true) {
-                        if (request.cancelled) throw IllegalStateException("cancelled")
-                        val requestBytes = minOf(buffer.size, maxBytes - total + 1)
-                        val count = input.read(buffer, 0, requestBytes)
-                        if (count < 0) break
-                        if (count == 0) {
-                            val single = input.read()
-                            if (single < 0) break
-                            if (++total > maxBytes) throw IllegalArgumentException("size limit")
-                            output.write(single)
-                        } else {
-                            total += count
-                            if (total > maxBytes) throw IllegalArgumentException("size limit")
-                            output.write(buffer, 0, count)
-                        }
-                    }
-                    output.toByteArray()
-                } ?: throw IllegalArgumentException("missing stream")
-            } catch (_: Exception) {
-                error = "read_failed"
-            } finally {
-                request.stream = null
-                main.post { completeOperation(request, value = bytes, error = error) }
+            if (path == MANIFEST || path == SIGNATURE) {
+                read(path, if (path == SIGNATURE) minOf(maxBytes, SIGNATURE_BYTES) else maxBytes)
+            } else {
+                // Terms are the only other bytes a SAF review can request.
+                val file = requireNotNull(manifestFiles(read(MANIFEST, MAX_REQUEST_BYTES)).terms[path])
+                require(file.size <= maxBytes)
+                read(path, file.size.toInt()).also { checkBytes(it, file.sha256, file.size) }
             }
-        }, "kotoha-model-metadata-read").start()
+        }
     }
 
-    private class Declaration(val path: String, val size: Long, val sha256: String)
+    private data class Declaration(val path: String, val size: Long, val sha256: String)
 
     /** Resource policy supplied by the application for one explicit check. */
     private class VerificationPolicy(
@@ -231,10 +226,10 @@ class ModelPackagePlugin :
         else -> null
     }
 
-    private fun parseVerificationPolicy(call: MethodCall): VerificationPolicy? {
-        val maxFiles = integralLong(call.argument<Any>("maxFiles")) ?: return null
-        val maxFileBytes = integralLong(call.argument<Any>("maxFileBytes")) ?: return null
-        val maxTotalBytes = integralLong(call.argument<Any>("maxTotalBytes")) ?: return null
+    private fun parseVerificationPolicy(args: Map<*, *>): VerificationPolicy? {
+        val maxFiles = integralLong(args["maxFiles"]) ?: return null
+        val maxFileBytes = integralLong(args["maxFileBytes"]) ?: return null
+        val maxTotalBytes = integralLong(args["maxTotalBytes"]) ?: return null
         if (maxFiles !in 1L..Int.MAX_VALUE.toLong() ||
             maxFileBytes <= 0 || maxTotalBytes <= 0
         ) {
@@ -248,22 +243,28 @@ class ModelPackagePlugin :
 
     /** Metadata-only argument validation; no file bytes cross this boundary. */
     private fun parseDeclarations(
-        call: MethodCall,
+        args: Map<*, *>,
         policy: VerificationPolicy,
+        exactKeys: Boolean = false,
     ): List<Declaration>? {
-        val entries = call.argument<List<*>>("files") ?: return null
+        val entries = args["files"] as? List<*> ?: return null
         if (entries.isEmpty() || entries.size > policy.maxFiles) return null
         val declarations = mutableListOf<Declaration>()
+        val paths = mutableSetOf<String>()
         var total = 0L
+        var metadataRemaining = MAX_REQUEST_BYTES
         for (item in entries) {
-            if (item !is Map<*, *>) return null
+            if (item !is Map<*, *> || (exactKeys && item.keys != DECLARATION_KEYS)) return null
             val path = item["path"] as? String ?: return null
-            val sizeValue = item["sizeBytes"] as? Number ?: return null
+            val size = integralLong(item["sizeBytes"]) ?: return null
             val sha256 = item["sha256"] as? String ?: return null
-            if (sizeValue is Float || sizeValue is Double) return null
-            val size = sizeValue.toLong()
+            if (exactKeys) {
+                // These strings alone must fit in the bounded manifest.
+                if (path.length > metadataRemaining - 64) return null
+                metadataRemaining -= path.length + 64
+            }
             if (!isSafePath(path) || size < 1 || size > policy.maxFileBytes ||
-                !HEX_SHA256.matches(sha256) || declarations.any { it.path == path }) return null
+                !HEX_SHA256.matches(sha256) || !paths.add(path)) return null
             if (total > policy.maxTotalBytes - size) return null
             total += size
             declarations.add(Declaration(path, size, sha256))
@@ -290,82 +291,573 @@ class ModelPackagePlugin :
             result.error("busy", "A model-package operation is already active.", null)
             return
         }
-        val policy = parseVerificationPolicy(call)
-        val declarations = policy?.let { parseDeclarations(call, it) }
+        val args = call.arguments as? Map<*, *>
+        val policy = args?.let(::parseVerificationPolicy)
+        val declarations = if (args != null && policy != null) parseDeclarations(args, policy) else null
         if (declarations == null) {
             result.error("invalid", "Invalid model-file declarations or resource policy.", null)
             return
         }
         val resolver = activity.contentResolver
+        runOperation(result, "verify_failed") { request ->
+            try {
+                declarations.all { declaration ->
+                    withSafStream(resolver, selectedRoot, declaration.path, request) { input ->
+                        hashCopy(input, null, declaration.size, declaration.size, request) ==
+                            declaration.sha256
+                    }
+                }
+            } catch (_: IntegrityMismatch) {
+                false
+            }
+        }
+    }
+
+    private fun <T> withSafStream(
+        resolver: ContentResolver,
+        tree: Uri,
+        path: String,
+        request: PendingOperation,
+        operation: (InputStream) -> T,
+    ): T {
+        val document = resolveDocument(resolver, tree, path) { request.cancelled }
+        request.checkActive()
+        val stream = requireNotNull(resolver.openInputStream(document))
+        request.stream = stream
+        try {
+            return stream.use {
+                request.checkActive()
+                operation(it)
+            }
+        } finally {
+            request.stream = null
+        }
+    }
+
+    private fun transfer(
+        input: InputStream,
+        limit: Long,
+        request: PendingOperation,
+        consume: (ByteArray, Int) -> Unit,
+    ): Long {
+        val buffer = ByteArray(BUFFER_BYTES)
+        var total = 0L
+        while (true) {
+            request.checkActive()
+            val remaining = limit - total
+            // Read at most one sentinel byte beyond the limit, without overflow.
+            val wanted = if (remaining >= buffer.size) buffer.size else remaining.toInt() + 1
+            var count = input.read(buffer, 0, wanted)
+            if (count == 0) {
+                request.checkActive()
+                val single = input.read()
+                if (single < 0) break
+                buffer[0] = single.toByte()
+                count = 1
+            }
+            if (count < 0) break
+            if (count > remaining) throw IntegrityMismatch()
+            request.checkActive()
+            consume(buffer, count)
+            total += count
+        }
+        return total
+    }
+
+    private fun boundedBytes(input: InputStream, limit: Int, request: PendingOperation): ByteArray {
+        val output = ByteArrayOutputStream(minOf(limit, BUFFER_BYTES))
+        transfer(input, limit.toLong(), request) { buffer, count -> output.write(buffer, 0, count) }
+        return output.toByteArray()
+    }
+
+    private fun hashCopy(
+        input: InputStream,
+        output: OutputStream?,
+        limit: Long,
+        exactSize: Long?,
+        request: PendingOperation,
+    ): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val size = transfer(input, limit, request) { buffer, count ->
+            digest.update(buffer, 0, count)
+            output?.write(buffer, 0, count)
+        }
+        if (exactSize != null && size != exactSize) throw IntegrityMismatch()
+        return hex(digest.digest())
+    }
+
+    private fun runOperation(
+        result: MethodChannel.Result,
+        failure: String,
+        operation: (PendingOperation) -> Any?,
+    ) {
+        if (pendingOperation != null || pendingSelection != null) {
+            result.error("busy", "A model-package operation is already active.", null)
+            return
+        }
         val request = PendingOperation(result)
         pendingOperation = request
         Thread({
-            var matched = false
-            var error: String? = null
             try {
-                matched = declarations.all { declaration ->
-                    if (request.cancelled) throw IllegalStateException("cancelled")
-                    verifyOne(resolver, selectedRoot, declaration, request)
-                }
-            } catch (_: IntegrityMismatch) {
-                // A length mismatch is a normal false result, not a platform error.
-                matched = false
-            } catch (e: IllegalStateException) {
-                error = if (e.message == "cancelled") "cancelled" else "verify_failed"
+                val value = operation(request)
+                main.post { completeOperation(request, value = value) }
             } catch (_: Exception) {
-                error = "verify_failed"
-            } finally {
-                request.stream = null
-                main.post { completeOperation(request, value = matched, error = error) }
+                main.post { completeOperation(request, error = failure) }
             }
-        }, "kotoha-model-integrity").start()
+        }, "kotoha-model-package").start()
     }
 
-    private fun verifyOne(
-        resolver: ContentResolver,
-        root: Uri,
-        declaration: Declaration,
-        request: PendingOperation,
-    ): Boolean {
-        val file = resolveDocument(resolver, root, declaration.path) { request.cancelled }
-        if (request.cancelled) throw IllegalStateException("cancelled")
-        val opened = resolver.openInputStream(file)
-            ?: throw IllegalArgumentException("missing stream")
-        request.stream = opened
-        try {
-            if (request.cancelled) throw IllegalStateException("cancelled")
-            val digest = MessageDigest.getInstance("SHA-256")
-            val buffer = ByteArray(BUFFER_BYTES)
-            var total = 0L
-            opened.use { input ->
-                while (total < declaration.size) {
-                    if (request.cancelled) throw IllegalStateException("cancelled")
-                    // Include one sentinel byte in the last read to detect extra data.
-                    val wanted = minOf(buffer.size.toLong(), declaration.size - total + 1).toInt()
-                    val count = input.read(buffer, 0, wanted)
-                    if (count < 0) throw IntegrityMismatch()
-                    if (count == 0) {
-                        val single = input.read()
-                        if (single < 0) throw IntegrityMismatch()
-                        digest.update(single.toByte())
-                        total++
-                    } else {
-                        digest.update(buffer, 0, count)
-                        total += count
-                    }
-                    if (total > declaration.size) throw IntegrityMismatch()
-                }
-                if (request.cancelled) throw IllegalStateException("cancelled")
-                if (input.read() >= 0) throw IntegrityMismatch()
-            }
-            val hex = digest.digest().joinToString("") {
-                (it.toInt() and 0xff).toString(16).padStart(2, '0')
-            }
-            return total == declaration.size && hex == declaration.sha256
-        } finally {
-            request.stream = null
-            try { opened.close() } catch (_: Exception) { }
+    private data class StoredMetadata(
+        val manifestDigest: String,
+        val modelId: String,
+        val signatureSha256: String,
+        val termsDigest: String,
+    ) {
+        fun record() = mapOf(
+            "manifestDigest" to manifestDigest,
+            "modelId" to modelId,
+            "signatureSha256" to signatureSha256,
+            "termsDigest" to termsDigest,
+        )
+
+        fun encode() = "$modelId\n$signatureSha256\n$termsDigest"
+    }
+
+    private fun invalid(result: MethodChannel.Result) =
+        result.error("invalid", "Invalid model-package storage request.", null)
+
+    // storePackage uses the verifyFiles policy and exact declarations, including
+    // terms. listStored returns a digest-ordered page; to continue, pass its last
+    // manifestDigest as afterManifestDigest. Read/delete require manifestDigest.
+    private fun stored(call: MethodCall, result: MethodChannel.Result) {
+        val activity = binding?.activity ?: run {
+            result.error("detached", "No active activity.", null)
+            return
         }
+        val args = when (val value = call.arguments) {
+            null -> emptyMap<String, Any>()
+            is Map<*, *> -> value
+            else -> return invalid(result)
+        }
+        val digest = args["manifestDigest"] as? String
+        if (call.method != "listStored" && (digest == null || !HEX_SHA256.matches(digest))) {
+            return invalid(result)
+        }
+        when (call.method) {
+            "storePackage" -> {
+                val selected = root ?: run {
+                    result.error("cancelled", "No model package is selected for this session.", null)
+                    return
+                }
+                val modelId = args["modelId"] as? String ?: return invalid(result)
+                val signature = args["signatureSha256"] as? String ?: return invalid(result)
+                val terms = args["termsDigest"] as? String ?: return invalid(result)
+                if (args.keys != STORE_KEYS || modelId.length > MAX_REQUEST_BYTES ||
+                    !MODEL_ID.matches(modelId) || !HEX_SHA256.matches(signature) || !HEX_SHA256.matches(terms)
+                ) return invalid(result)
+                val policy = parseVerificationPolicy(args) ?: return invalid(result)
+                val declarations = parseDeclarations(args, policy, exactKeys = true) ?: return invalid(result)
+                if (!uniqueStoragePaths(declarations)) return invalid(result)
+                val metadata = StoredMetadata(requireNotNull(digest), modelId, signature, terms)
+                val resolver = activity.contentResolver
+                runStorage(result, "store_failed", activity) { directory, request ->
+                    store(directory, metadata, declarations, resolver, selected, request)
+                    true
+                }
+            }
+            "listStored" -> {
+                val after = args["afterManifestDigest"] as? String
+                if (args.isNotEmpty() && (args.keys != setOf("afterManifestDigest") ||
+                        after == null || !HEX_SHA256.matches(after))) return invalid(result)
+                runStorage(result, "list_failed", activity) { directory, request ->
+                    list(directory, after.orEmpty(), request)
+                }
+            }
+            "readStoredFile" -> {
+                val path = args["path"] as? String ?: return invalid(result)
+                val limit = integralLong(args["maxBytes"]) ?: return invalid(result)
+                if (args.keys != setOf("manifestDigest", "path", "maxBytes") ||
+                    !isSafePath(path) || limit !in 1L..MAX_REQUEST_BYTES.toLong()
+                ) return invalid(result)
+                runStorage(result, "read_failed", activity) { directory, request ->
+                    readStored(File(directory, requireNotNull(digest)), path, limit.toInt(), request)
+                }
+            }
+            "deleteStored" -> {
+                if (args.keys != setOf("manifestDigest")) return invalid(result)
+                runStorage(result, "delete_failed", activity) { directory, request ->
+                    delete(directory, requireNotNull(digest), request)
+                }
+            }
+        }
+    }
+
+    private fun runStorage(
+        result: MethodChannel.Result,
+        failure: String,
+        activity: Activity,
+        action: (File, PendingOperation) -> Any?,
+    ) = runOperation(result, failure) { request ->
+        synchronized(STORAGE_LOCK) {
+            request.checkActive()
+            val directory = prepareDirectory(File(activity.noBackupFilesDir, STORE_DIRECTORY), request)
+            action(directory, request)
+        }
+    }
+
+    // Common recovery for every storage operation: the first list, read or
+    // delete after a restart also removes an abandoned staging or tombstone
+    // directory. Committed digest directories are never touched. A symlink or
+    // non-directory store root fails closed.
+    private fun prepareDirectory(directory: File, request: PendingOperation): File {
+        check(isDirectory(directory) || directory.mkdir())
+        check(isDirectory(directory))
+        request.checkActive()
+        removeAbandoned(File(directory, STAGING))
+        request.checkActive()
+        removeAbandoned(File(directory, TOMBSTONE))
+        request.checkActive()
+        return directory
+    }
+
+    private class PathNode(val name: String, val file: Boolean) {
+        val children = mutableMapOf<String, PathNode>()
+    }
+
+    private fun uniqueStoragePaths(files: List<Declaration>): Boolean {
+        val tree = PathNode("", false)
+        for (path in sequenceOf(MANIFEST, SIGNATURE) + files.asSequence().map { it.path }) {
+            if (path.any { it.code > 0x7e }) return false // Package paths are ASCII by format.
+            var node = tree
+            val parts = path.split('/')
+            for ((index, part) in parts.withIndex()) {
+                val leaf = index == parts.lastIndex
+                val key = part.lowercase()
+                val existing = node.children[key]
+                if (existing != null && (leaf || existing.file || existing.name != part)) return false
+                node = existing ?: PathNode(part, leaf).also { node.children[key] = it }
+            }
+        }
+        return true
+    }
+
+    private data class ManifestFiles(
+        val modelId: String,
+        val declarations: Map<String, Declaration>,
+        val terms: Map<String, Declaration>,
+    )
+
+    // Parse the storage bindings from the exact manifest bytes. Publisher trust,
+    // the rest of schema validation and consent remain the reviewer's responsibility.
+    // A single leading UTF-8 BOM is stripped before JSON parsing, matching Dart's
+    // utf8.decode; the raw bytes (including any BOM) stay the digest identity.
+    private fun manifestFiles(bytes: ByteArray): ManifestFiles {
+        val content = if (bytes.size >= 3 && bytes[0] == 0xEF.toByte() &&
+            bytes[1] == 0xBB.toByte() && bytes[2] == 0xBF.toByte()
+        ) bytes.copyOfRange(3, bytes.size) else bytes
+        val utf8 = Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
+        val manifest = JsonReader(InputStreamReader(ByteArrayInputStream(content), utf8)).use {
+            val value = it.value() as? Map<*, *> ?: throw IllegalArgumentException()
+            require(it.peek() == JsonToken.END_DOCUMENT)
+            value
+        }
+        val id = manifest["id"] as? String ?: throw IllegalArgumentException()
+        require(MODEL_ID.matches(id))
+        val declarations = mutableMapOf<String, Declaration>()
+        val roles = mutableMapOf<String, String>()
+        var total = 0L
+        for (value in manifest.array("files")) {
+            val entry = value as? Map<*, *> ?: throw IllegalArgumentException()
+            require(entry.keys == setOf("path", "role", "size_bytes", "sha256"))
+            val path = entry["path"] as? String ?: throw IllegalArgumentException()
+            val role = entry["role"] as? String ?: throw IllegalArgumentException()
+            val size = entry["size_bytes"] as? Long ?: throw IllegalArgumentException()
+            val sha = entry["sha256"] as? String ?: throw IllegalArgumentException()
+            require(isSafePath(path) && role in FILE_ROLES && size > 0 && HEX_SHA256.matches(sha))
+            require(total <= Long.MAX_VALUE - size)
+            total += size
+            require(declarations.put(path, Declaration(path, size, sha)) == null)
+            roles[path] = role
+        }
+        require(declarations.isNotEmpty() && uniqueStoragePaths(declarations.values.toList()))
+        require((manifest["resources"] as? Map<*, *>)?.get("storage_bytes") == total)
+        val terms = mutableMapOf<String, Declaration>()
+        for (value in manifest.array("terms")) {
+            val entry = value as? Map<*, *> ?: throw IllegalArgumentException()
+            val path = entry["text_file"] as? String ?: throw IllegalArgumentException()
+            val file = requireNotNull(declarations[path])
+            require(roles[path] == "terms" && entry["text_sha256"] == file.sha256)
+            terms[path] = file
+        }
+        require(terms.isNotEmpty() && terms.size == roles.values.count { it == "terms" })
+        return ManifestFiles(id, declarations, terms)
+    }
+
+    private fun Map<*, *>.array(key: String) = this[key] as? List<*> ?: throw IllegalArgumentException()
+
+    private fun JsonReader.value(depth: Int = 0): Any? = when (peek()) {
+        JsonToken.BEGIN_OBJECT -> {
+            require(depth < MANIFEST_CONTAINER_DEPTH)
+            beginObject()
+            val members = mutableMapOf<String, Any?>()
+            while (hasNext()) {
+                val name = nextName()
+                require(!members.containsKey(name))
+                members[name] = value(depth + 1)
+            }
+            endObject()
+            members
+        }
+        JsonToken.BEGIN_ARRAY -> {
+            require(depth < MANIFEST_CONTAINER_DEPTH)
+            beginArray()
+            val items = mutableListOf<Any?>()
+            while (hasNext()) items.add(value(depth + 1))
+            endArray()
+            items
+        }
+        JsonToken.STRING -> nextString()
+        JsonToken.NUMBER -> nextString().toLongOrNull()
+        JsonToken.BOOLEAN -> nextBoolean()
+        JsonToken.NULL -> { nextNull(); null }
+        else -> throw IllegalArgumentException()
+    }
+
+    private fun store(
+        directory: File,
+        metadata: StoredMetadata,
+        files: List<Declaration>,
+        resolver: ContentResolver,
+        selected: Uri,
+        request: PendingOperation,
+    ) {
+        // The store root is validated and recovered by the common storage path.
+        val staging = File(directory, STAGING)
+        val target = File(directory, metadata.manifestDigest)
+        check(mode(target) == null) // Includes empty directories and dangling links.
+        request.checkActive()
+        check(staging.mkdir())
+        try {
+            val payload = File(staging, PAYLOAD)
+            check(payload.mkdir())
+            fun copy(path: String, max: Long, exact: Long?, expected: String) {
+                val destination = File(payload, path)
+                val parent = requireNotNull(destination.parentFile)
+                check(parent.isDirectory || parent.mkdirs())
+                check(destination.createNewFile())
+                withSafStream(resolver, selected, path, request) { input ->
+                    destination.outputStream().use { output ->
+                        if (hashCopy(input, output, max, exact, request) != expected) {
+                            throw IntegrityMismatch()
+                        }
+                    }
+                }
+                request.checkActive()
+                syncFile(destination)
+                request.checkActive()
+                syncDirectoryChain(parent, payload)
+                request.checkActive()
+            }
+            // The manifest has no independent declared length; its hash binds
+            // the whole stream and EOF, subject to the metadata protocol limit.
+            copy(MANIFEST, MAX_REQUEST_BYTES.toLong(), null, metadata.manifestDigest)
+            val parsed = manifestFiles(readBounded(File(payload, MANIFEST), MAX_REQUEST_BYTES, request))
+            require(parsed.modelId == metadata.modelId)
+            require(parsed.declarations == files.associateBy { it.path })
+            copy(SIGNATURE, SIGNATURE_BYTES.toLong(), SIGNATURE_BYTES.toLong(), metadata.signatureSha256)
+            // Terms must fit the review read protocol. Dart's UTF-8 decoder
+            // strips an initial BOM before hashing the reviewed text.
+            val termsEntries = parsed.terms.toSortedMap().values.map { file ->
+                require(file.size <= MAX_REQUEST_BYTES)
+                copy(file.path, file.size, file.size, file.sha256)
+                "${file.path}:${file.sha256}:${termsTextHash(File(payload, file.path), request)}"
+            }
+            require(digest(termsEntries.joinToString("\n").toByteArray(Charsets.UTF_8)) == metadata.termsDigest)
+            for (file in files) if (file.path !in parsed.terms) {
+                copy(file.path, file.size, file.size, file.sha256)
+            }
+            val metadataFile = File(staging, METADATA)
+            metadataFile.writeText(metadata.encode())
+            syncFile(metadataFile)
+            request.checkActive()
+            // Persist the staging hierarchy before publishing. fsync only
+            // reduces the crash window on app-private storage; it promises no
+            // media durability.
+            syncDirectory(payload)
+            request.checkActive()
+            syncDirectory(staging)
+            request.checkActive()
+            request.commit {
+                // All writers in this app process hold STORAGE_LOCK. Both
+                // names are under the same parent, so the rename is atomic on
+                // one volume; syncing that parent makes the publish point as
+                // durable as the app-private filesystem can provide.
+                check(mode(target) == null)
+                Os.rename(staging.path, target.path)
+                syncDirectory(directory)
+            }
+            request.checkActive()
+        } finally {
+            // On interruption the next storage operation retries the same
+            // cleanup. The live digest directory is never touched.
+            discardAbandoned(staging)
+        }
+    }
+
+    private fun syncFile(file: File) {
+        FileOutputStream(file, true).use { it.fd.sync() }
+    }
+
+    private fun syncDirectoryChain(directory: File, root: File) {
+        val rootPath = root.path
+        var current = directory
+        while (true) {
+            check(
+                current.path == rootPath ||
+                    current.path.startsWith(rootPath + File.separator),
+            )
+            syncDirectory(current)
+            if (current.path == rootPath) return
+            current = requireNotNull(current.parentFile)
+        }
+    }
+
+    private fun syncDirectory(directory: File) {
+        val fd = Os.open(directory.path, OsConstants.O_RDONLY or OsConstants.O_DIRECTORY, 0)
+        try {
+            Os.fsync(fd)
+        } finally {
+            Os.close(fd)
+        }
+    }
+
+    private fun termsTextHash(file: File, request: PendingOperation): String {
+        val hash = MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered(BUFFER_BYTES).use { input ->
+            input.mark(3)
+            if (input.read() != 0xef || input.read() != 0xbb || input.read() != 0xbf) input.reset()
+            // For strict UTF-8, decode/re-encode preserves all remaining bytes.
+            val decoder = Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
+            InputStreamReader(DigestInputStream(input, hash), decoder).use { reader ->
+                val chars = CharArray(BUFFER_BYTES / 2)
+                while (true) {
+                    request.checkActive()
+                    if (reader.read(chars) < 0) break
+                }
+            }
+        }
+        return hex(hash.digest())
+    }
+
+    private fun list(directory: File, after: String, request: PendingOperation): List<Map<String, String>> {
+        if (mode(directory) == null) return emptyList()
+        val entries = sortedSetOf<String>()
+        for (name in checkNotNull(directory.list())) {
+            request.checkActive()
+            if (name > after && HEX_SHA256.matches(name)) {
+                entries.add(name)
+                if (entries.size > LIST_PAGE_ENTRIES) entries.remove(entries.last())
+            }
+        }
+        val page = mutableListOf<Map<String, String>>()
+        var remaining = MAX_REQUEST_BYTES
+        for (name in entries) {
+            val target = File(directory, name)
+            check(isDirectory(target))
+            val metadata = readMetadata(target, request)
+            if (metadata.modelId.length > remaining) break
+            page.add(metadata.record())
+            remaining -= metadata.modelId.length
+        }
+        return page
+    }
+
+    private fun readStored(target: File, path: String, limit: Int, request: PendingOperation): ByteArray {
+        check(isDirectory(target))
+        val payload = File(target, PAYLOAD)
+        val manifest = File(payload, MANIFEST)
+        if (path == MANIFEST) return readChecked(manifest, limit, target.name, null, request)
+        if (path == SIGNATURE) {
+            val metadata = readMetadata(target, request)
+            return readChecked(File(payload, SIGNATURE), limit, metadata.signatureSha256,
+                SIGNATURE_BYTES.toLong(), request)
+        }
+        val parsed = manifestFiles(readChecked(manifest, MAX_REQUEST_BYTES, target.name, null, request))
+        val terms = requireNotNull(parsed.terms[path])
+        require(terms.size <= limit)
+        return readChecked(File(payload, path), limit, terms.sha256, terms.size, request)
+    }
+
+    private fun readBounded(file: File, limit: Int, request: PendingOperation): ByteArray {
+        check(mode(file)?.let(OsConstants::S_ISREG) == true)
+        return file.inputStream().use { boundedBytes(it, limit, request) }
+    }
+
+    private fun readChecked(
+        file: File, limit: Int, expected: String, exact: Long?, request: PendingOperation,
+    ): ByteArray = readBounded(file, limit, request).also { checkBytes(it, expected, exact) }
+
+    private fun checkBytes(bytes: ByteArray, expected: String, exact: Long?) {
+        if ((exact != null && bytes.size.toLong() != exact) || digest(bytes) != expected) {
+            throw IntegrityMismatch()
+        }
+    }
+
+    private fun readMetadata(target: File, request: PendingOperation): StoredMetadata {
+        val fields = readBounded(File(target, METADATA), MAX_REQUEST_BYTES, request)
+            .toString(Charsets.UTF_8).split('\n', limit = 4)
+        require(fields.size == 3 && MODEL_ID.matches(fields[0]) &&
+            HEX_SHA256.matches(fields[1]) && HEX_SHA256.matches(fields[2]))
+        return StoredMetadata(target.name, fields[0], fields[1], fields[2])
+    }
+
+    private fun delete(directory: File, digest: String, request: PendingOperation): Boolean {
+        // The store root is validated and recovered by the common storage path.
+        val target = File(directory, digest)
+        if (mode(target) == null) return false
+        check(isDirectory(target))
+        val tombstone = File(directory, TOMBSTONE)
+        request.commit {
+            check(mode(tombstone) == null)
+            Os.rename(target.path, tombstone.path)
+            // Make the logical deletion visible before removing bytes, so a
+            // crash leaves a recoverable tombstone rather than a live entry.
+            syncDirectory(directory)
+        }
+        // Once moved, the package is logically deleted even if physical cleanup
+        // is interrupted; the next storage operation removes the tombstone.
+        discardAbandoned(tombstone)
+        syncDirectory(directory)
+        return true
+    }
+
+    private fun mode(file: File): Int? = try {
+        Os.lstat(file.path).st_mode
+    } catch (e: ErrnoException) {
+        if (e.errno == OsConstants.ENOENT) null else throw e
+    }
+
+    private fun isDirectory(file: File) = mode(file)?.let(OsConstants::S_ISDIR) == true
+
+    private fun removeAbandoned(file: File) {
+        val pending = ArrayDeque<File>()
+        pending.push(file)
+        while (!pending.isEmpty()) {
+            val entry = pending.element()
+            // lstat never follows a link while removing abandoned data.
+            val mode = mode(entry)
+            val children = if (mode != null && OsConstants.S_ISDIR(mode)) {
+                checkNotNull(entry.listFiles())
+            } else emptyArray()
+            if (children.isEmpty()) {
+                if (mode != null) check(entry.delete())
+                pending.pop()
+            } else children.forEach(pending::push)
+        }
+    }
+
+    private fun discardAbandoned(file: File) {
+        try { removeAbandoned(file) } catch (_: Exception) { /* Retry before reuse. */ }
     }
 
     private fun completeOperation(
@@ -384,7 +876,7 @@ class ModelPackagePlugin :
 
     private fun cancelOperation(error: String) {
         val request = pendingOperation ?: return
-        request.cancelled = true
+        if (!request.cancel()) return
         try {
             request.stream?.close()
         } catch (_: Exception) {
@@ -417,7 +909,30 @@ class ModelPackagePlugin :
         const val MAX_REQUEST_BYTES = 4 * 1024 * 1024
         private val HEX_SHA256 = Regex("^[0-9a-f]{64}$")
         private const val BUFFER_BYTES = 8192
+        private val MODEL_ID = Regex("^[a-z][a-z0-9._-]*$")
+        private val DECLARATION_KEYS = setOf("path", "sizeBytes", "sha256")
+        private val STORE_KEYS = setOf("manifestDigest", "modelId", "signatureSha256", "termsDigest",
+            "files", "maxFiles", "maxFileBytes", "maxTotalBytes")
+        private val FILE_ROLES = setOf("weights", "tokenizer", "vocabulary", "configuration",
+            "terms", "auxiliary")
+        private val STORAGE_LOCK = Any()
+        private const val STORE_DIRECTORY = "model-packages"
+        private const val STAGING = ".staging"
+        private const val TOMBSTONE = ".tombstone"
+        private const val PAYLOAD = "package"
+        private const val METADATA = "metadata"
+        private const val MANIFEST = "model_manifest.json"
+        private const val SIGNATURE = "model_manifest.sig"
+        private const val SIGNATURE_BYTES = 64 // Raw Ed25519 detached signature.
+        private const val MANIFEST_CONTAINER_DEPTH = 6 // Deepest container: tasks[].languages.routes[].
+        private const val LIST_PAGE_ENTRIES = 64 // Bound the channel reply, not installed package count.
         private const val CHANNEL = "org.kotoha/model_package"
+
+        private fun digest(bytes: ByteArray) = hex(MessageDigest.getInstance("SHA-256").digest(bytes))
+
+        private fun hex(bytes: ByteArray) = bytes.joinToString("") {
+            (it.toInt() and 0xff).toString(16).padStart(2, '0')
+        }
 
         @JvmStatic
         fun isSafePath(path: String): Boolean {
@@ -452,7 +967,7 @@ class ModelPackagePlugin :
                     tree,
                     DocumentsContract.getDocumentId(parent),
                 )
-                val found = mutableListOf<Pair<String, Boolean>>()
+                var found: Pair<String, Boolean>? = null
                 check(!cancelled()) { "cancelled" }
                 val cursorResult = resolver.query(
                     children,
@@ -480,13 +995,11 @@ class ModelPackagePlugin :
                         "incomplete document metadata"
                     }
                     while (cursor.moveToNext()) {
-                        if (!cursor.isNull(nameColumn) &&
-                            cursor.getString(nameColumn) == part) {
-                            found.add(
-                                cursor.getString(idColumn) to
-                                    (cursor.getString(mimeColumn) ==
-                                        DocumentsContract.Document.MIME_TYPE_DIR),
-                            )
+                        check(!cancelled()) { "cancelled" }
+                        if (!cursor.isNull(nameColumn) && cursor.getString(nameColumn) == part) {
+                            require(found == null) { "ambiguous path" }
+                            found = cursor.getString(idColumn) to
+                                (cursor.getString(mimeColumn) == DocumentsContract.Document.MIME_TYPE_DIR)
                         }
                     }
                 } ?: run {
@@ -494,13 +1007,12 @@ class ModelPackagePlugin :
                     throw IllegalArgumentException("missing child listing")
                 }
 
-                if (found.size != 1) throw IllegalArgumentException("ambiguous path")
-                val isDirectory = found.single().second
+                val (id, isDirectory) = requireNotNull(found) { "missing path" }
                 val isFinalPart = index == parts.lastIndex
                 if (isDirectory == isFinalPart) {
                     throw IllegalArgumentException("unexpected directory/file node")
                 }
-                parent = DocumentsContract.buildDocumentUriUsingTree(tree, found.single().first)
+                parent = DocumentsContract.buildDocumentUriUsingTree(tree, id)
             }
             return parent
         }

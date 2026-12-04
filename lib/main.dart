@@ -46,6 +46,14 @@ const ValueKey<String> _modelBindingFailureKey = ValueKey(
   'model-binding-failure',
 );
 const ValueKey<String> _modelBindingInUseKey = ValueKey('model-binding-in-use');
+const ValueKey<String> _modelStorageStatusKey = ValueKey(
+  'model-storage-status',
+);
+final _modelFilePolicy = ModelFileIntegrityPolicy(
+  maxFiles: modelVerificationMaxFiles,
+  maxFileBytes: modelVerificationMaxFileBytes,
+  maxTotalBytes: modelVerificationMaxTotalBytes,
+);
 
 // Model feedback is a typed screen-owned status: its key keeps the identity
 // of the reported outcome without putting it in the shared notice queue.
@@ -151,6 +159,107 @@ class TextWorkspacePage extends StatefulWidget {
   State<TextWorkspacePage> createState() => _TextWorkspacePageState();
 }
 
+typedef _StoredModelAction = (ModelPackageIdentity, bool delete);
+
+class _StoredModelsDialog extends StatefulWidget {
+  const _StoredModelsDialog();
+
+  @override
+  State<_StoredModelsDialog> createState() => _StoredModelsDialogState();
+}
+
+class _StoredModelsDialogState extends State<_StoredModelsDialog> {
+  String? _after;
+  late Future<List<ModelPackageIdentity>> _page =
+      AndroidPackageReader.listStored();
+
+  void _list(String? after) {
+    setState(() {
+      _after = after;
+      _page = AndroidPackageReader.listStored(afterManifestDigest: after);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context)!;
+    return FutureBuilder<List<ModelPackageIdentity>>(
+      future: _page,
+      builder: (context, snapshot) {
+        final page = snapshot.connectionState == ConnectionState.done
+            ? snapshot.data
+            : null;
+        return AlertDialog(
+          title: Text(strings.storedModelPackages),
+          content: SizedBox(
+            width: 480,
+            child: page == null
+                ? snapshot.hasError
+                      ? Text(strings.modelStoredListFailure)
+                      : const LinearProgressIndicator()
+                : page.isEmpty
+                ? Text(
+                    _after == null
+                        ? strings.modelStoredEmpty
+                        : strings.modelStoredEnd,
+                  )
+                : SizedBox(
+                    height: 320,
+                    child: ListView.separated(
+                      key: ValueKey(_after),
+                      shrinkWrap: true,
+                      itemCount: page.length,
+                      separatorBuilder: (_, _) => const Divider(),
+                      itemBuilder: (context, index) {
+                        final package = page[index];
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(package.modelId),
+                            Wrap(
+                              children: [
+                                TextButton(
+                                  onPressed: () =>
+                                      Navigator.pop(context, (package, false)),
+                                  child: Text(strings.reviewStoredModel),
+                                ),
+                                TextButton(
+                                  onPressed: () =>
+                                      Navigator.pop(context, (package, true)),
+                                  child: Text(strings.deleteStoredModel),
+                                ),
+                              ],
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+          ),
+          actions: [
+            if (_after != null)
+              TextButton(
+                onPressed: page != null || snapshot.hasError
+                    ? () => _list(null)
+                    : null,
+                child: Text(strings.modelStoredFirstPage),
+              ),
+            if (page != null && page.isNotEmpty)
+              TextButton(
+                onPressed: () => _list(page.last.manifestDigest),
+                child: Text(strings.modelStoredNextPage),
+              ),
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(MaterialLocalizations.of(context).closeButtonLabel),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
 class _TextWorkspacePageState extends State<TextWorkspacePage>
     with WidgetsBindingObserver {
   late final _sourceLanguage = _DraftController(() => _appResumed);
@@ -209,8 +318,10 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
   // ScaffoldMessenger queue behind another visible notice.
   String? _sourceImportNotice;
   Timer? _sourceImportNoticeTimer;
-  bool _reviewingModel = false;
-  bool _verifyingModel = false;
+  bool _modelBusy = false;
+  bool get _modelActionsDisabled => _modelBusy || _importing;
+  ModelTermsImport get _modelTermsImporter =>
+      ModelTermsImport(trustedKeysJson: widget.trustedModelManifestKeysJson);
   // Volatile session-only digest binding; never persisted. Cleared on a new,
   // declined, failed, or released review and on dispose.
   EphemeralModelAuthorization? _sessionModelAuthorization;
@@ -306,7 +417,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
   }
 
   Future<void> _importSource() async {
-    if (_importing || _reviewingModel || _verifyingModel) {
+    if (_modelActionsDisabled) {
       return;
     }
     _clearSourceImportNotice();
@@ -383,7 +494,10 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
     }
   }
 
-  Future<bool> _reviewModelTerms(VerifiedTerms review) async {
+  Future<bool> _reviewModelTerms(
+    VerifiedTerms review, {
+    bool inspectOnly = false,
+  }) async {
     final strings = AppLocalizations.of(context)!;
     return await showDialog<bool>(
           context: context,
@@ -447,18 +561,27 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
                 ],
               ),
             ),
-            actions: [
-              TextButton(
-                key: const ValueKey('decline-model-terms'),
-                onPressed: () => Navigator.pop(context, false),
-                child: Text(strings.modelDecline),
-              ),
-              FilledButton(
-                key: const ValueKey('accept-model-terms'),
-                onPressed: () => Navigator.pop(context, true),
-                child: Text(strings.modelAccept),
-              ),
-            ],
+            actions: inspectOnly
+                ? [
+                    TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: Text(
+                        MaterialLocalizations.of(context).closeButtonLabel,
+                      ),
+                    ),
+                  ]
+                : [
+                    TextButton(
+                      key: const ValueKey('decline-model-terms'),
+                      onPressed: () => Navigator.pop(context, false),
+                      child: Text(strings.modelDecline),
+                    ),
+                    FilledButton(
+                      key: const ValueKey('accept-model-terms'),
+                      onPressed: () => Navigator.pop(context, true),
+                      child: Text(strings.modelAccept),
+                    ),
+                  ],
           ),
         ) ??
         false;
@@ -535,7 +658,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
   }
 
   Future<void> _importModelTerms() async {
-    if (_reviewingModel || _importing || _verifyingModel) {
+    if (_modelActionsDisabled) {
       return;
     }
     if (!_forgetModelBinding()) {
@@ -549,7 +672,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
     // The old binding's status no longer applies as soon as a new review starts.
     _removeCurrentModelStatus();
     setState(() {
-      _reviewingModel = true;
+      _modelBusy = true;
       // A new review invalidates any prior session binding.
       _sessionModelAuthorization = null;
     });
@@ -560,9 +683,10 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
     try {
       if (!await AndroidPackageReader.select() || !mounted) return;
       reviewed = true;
-      final authorization = await ModelTermsImport(
-        trustedKeysJson: widget.trustedModelManifestKeysJson,
-      ).run(AndroidPackageReader(), _reviewModelTerms);
+      final authorization = await _modelTermsImporter.run(
+        const AndroidPackageReader(),
+        _reviewModelTerms,
+      );
       if (!mounted) return;
       // Hold only the digest binding in volatile state; never persist it.
       accepted = authorization != null;
@@ -592,7 +716,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
         }
       }
       if (mounted) {
-        setState(() => _reviewingModel = false);
+        setState(() => _modelBusy = false);
         if (reviewed && !failed) {
           final strings = AppLocalizations.of(context)!;
           final message = releaseFailed && accepted
@@ -610,7 +734,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
   /// in-memory session state changes; no engine, file, network or persisted
   /// authorization is involved.
   void _clearModelConsent() {
-    if (_reviewingModel || _verifyingModel || _importing) return;
+    if (_modelActionsDisabled) return;
     if (!_forgetModelBinding()) {
       // The registry kept its binding, so the session authorization must stay
       // too. Only fixed text reports the refusal; no exception detail leaks.
@@ -626,6 +750,166 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
       AppLocalizations.of(context)!.modelConsentCleared,
     );
   }
+
+  Future<void> _copyModelPackage() async {
+    final accepted = _sessionModelAuthorization;
+    if (accepted == null || _modelActionsDisabled) return;
+    final strings = AppLocalizations.of(context)!;
+    setState(() => _modelBusy = true);
+    var copied = false;
+    var selectionRequested = false;
+    String? message;
+    try {
+      if (!await _confirmModelAction(
+            key: 'model-copy-consent',
+            title: strings.modelCopyConsentTitle,
+            description: strings.modelCopyConsent,
+            confirm: strings.copyModelPackage,
+          ) ||
+          !mounted) {
+        return;
+      }
+      selectionRequested = true;
+      if (!await AndroidPackageReader.select() || !mounted) return;
+      final verified = await _modelTermsImporter.verify(
+        const AndroidPackageReader(),
+      );
+      if (!mounted || !identical(accepted, _sessionModelAuthorization)) return;
+      if (verified.identity != accepted.identity) {
+        message = strings.modelCopyChanged;
+        return;
+      }
+      copied = await AndroidPackageReader.store(accepted, _modelFilePolicy);
+      message = copied ? strings.modelCopySuccess : strings.modelCopyFailure;
+    } catch (_) {
+      message = strings.modelCopyFailure;
+    } finally {
+      if (selectionRequested) {
+        try {
+          await AndroidPackageReader.release();
+        } catch (_) {
+          message = copied
+              ? strings.modelCopyReleaseFailure
+              : strings.modelCopyFailure;
+        }
+      }
+      if (mounted) {
+        setState(() => _modelBusy = false);
+        if (message != null) _showModelStatus(_modelStorageStatusKey, message);
+      }
+    }
+  }
+
+  Future<void> _manageStoredModels() async {
+    if (_modelActionsDisabled) return;
+    final strings = AppLocalizations.of(context)!;
+    setState(() => _modelBusy = true);
+    try {
+      final choice = await showDialog<_StoredModelAction>(
+        context: context,
+        builder: (_) => const _StoredModelsDialog(),
+      );
+      if (!mounted || choice == null) return;
+      final (package, delete) = choice;
+      if (!delete) {
+        try {
+          final verified = await _modelTermsImporter.verify(
+            AndroidPackageReader(storedManifestDigest: package.manifestDigest),
+          );
+          if (verified.identity != package) {
+            throw const FormatException('Stored package identity changed');
+          }
+          if (mounted) await _reviewModelTerms(verified, inspectOnly: true);
+        } catch (_) {
+          if (mounted) {
+            _showModelStatus(
+              _modelStorageStatusKey,
+              strings.modelPackageFailure,
+            );
+          }
+        }
+        return;
+      }
+      try {
+        if (!await _confirmModelAction(
+              key: 'delete-stored-model',
+              title: strings.modelDeleteTitle,
+              description: strings.modelDeleteConfirmation(package.modelId),
+              confirm: strings.deleteStoredModel,
+            ) ||
+            !mounted) {
+          return;
+        }
+        // All model actions on this screen share one busy guard. Do not
+        // deactivate or release a binding to make deletion possible.
+        // Reserve the digest so a new lease cannot race the async delete.
+        final reservation = _modelRegistry.reserveRemoval(
+          package.manifestDigest,
+        );
+        bool deleted = false;
+        try {
+          deleted = await AndroidPackageReader.deleteStored(
+            package.manifestDigest,
+          );
+        } catch (_) {
+          _modelRegistry.abortRemoval(reservation);
+          rethrow;
+        }
+        if (!deleted) {
+          _modelRegistry.abortRemoval(reservation);
+          if (mounted) {
+            _showModelStatus(
+              _modelStorageStatusKey,
+              strings.modelDeleteFailure,
+            );
+          }
+          return;
+        }
+        _modelRegistry.finalizeRemoval(reservation);
+        if (mounted) {
+          _showModelStatus(_modelStorageStatusKey, strings.modelDeleteSuccess);
+        }
+      } on ModelRegistryException {
+        if (mounted) {
+          _showModelStatus(_modelBindingInUseKey, strings.modelDeleteInUse);
+        }
+      } catch (_) {
+        if (mounted) {
+          _showModelStatus(_modelStorageStatusKey, strings.modelDeleteFailure);
+        }
+      }
+    } finally {
+      if (mounted) setState(() => _modelBusy = false);
+    }
+  }
+
+  Future<bool> _confirmModelAction({
+    required String key,
+    required String title,
+    required String description,
+    required String confirm,
+  }) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          scrollable: true,
+          title: Text(title),
+          content: Text(description),
+          actions: [
+            TextButton(
+              key: ValueKey('decline-$key'),
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
+            ),
+            FilledButton(
+              key: ValueKey('confirm-$key'),
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(confirm),
+            ),
+          ],
+        ),
+      ) ??
+      false;
 
   Future<bool> _confirmModelFileIntegrity() async {
     final strings = AppLocalizations.of(context)!;
@@ -679,14 +963,11 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
 
   Future<void> _verifyModelFiles() async {
     final authorization = _sessionModelAuthorization;
-    if (authorization == null ||
-        _verifyingModel ||
-        _reviewingModel ||
-        _importing) {
+    if (authorization == null || _modelActionsDisabled) {
       return;
     }
     if (!await _confirmModelFileIntegrity() || !mounted) return;
-    setState(() => _verifyingModel = true);
+    setState(() => _modelBusy = true);
 
     var selected = false;
     var matched = false;
@@ -698,13 +979,8 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
         // non-persistable selection for this one streaming check.
         selected = await AndroidPackageReader.select();
         if (selected) {
-          matched = await ModelFileIntegrity(
-            policy: ModelFileIntegrityPolicy(
-              maxFiles: modelVerificationMaxFiles,
-              maxFileBytes: modelVerificationMaxFileBytes,
-              maxTotalBytes: modelVerificationMaxTotalBytes,
-            ),
-          ).verify(authorization.declaredFiles);
+          matched = await ModelFileIntegrity(policy: _modelFilePolicy)
+              .verify(authorization.declaredFiles);
         }
       } on Exception {
         checkFailed = true;
@@ -718,7 +994,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
         }
       }
     } finally {
-      if (mounted) setState(() => _verifyingModel = false);
+      if (mounted) setState(() => _modelBusy = false);
     }
     if (!mounted) return;
 
@@ -865,7 +1141,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
       );
 
   Future<void> _restoreWorkspace() async {
-    if (_importing || _reviewingModel || _verifyingModel) return;
+    if (_modelActionsDisabled) return;
     final generation = ++_restoreNoticeGeneration;
     _clearRestoreNotice(generation);
     final strings = AppLocalizations.of(context)!;
@@ -1404,10 +1680,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
                             alignment: Alignment.centerLeft,
                             child: OutlinedButton.icon(
                               key: const ValueKey('import-source'),
-                              onPressed:
-                                  _importing ||
-                                      _reviewingModel ||
-                                      _verifyingModel
+                              onPressed: _modelActionsDisabled
                                   ? null
                                   : _importSource,
                               icon: const Icon(Icons.file_open_outlined),
@@ -1428,16 +1701,14 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
                               ),
                             ),
                           ),
-                        if (defaultTargetPlatform ==
-                            TargetPlatform.android) ...[
+                        if (!kIsWeb &&
+                            defaultTargetPlatform ==
+                                TargetPlatform.android) ...[
                           Align(
                             alignment: Alignment.centerLeft,
                             child: OutlinedButton.icon(
                               key: const ValueKey('review-model-terms'),
-                              onPressed:
-                                  _reviewingModel ||
-                                      _importing ||
-                                      _verifyingModel
+                              onPressed: _modelActionsDisabled
                                   ? null
                                   : _importModelTerms,
                               icon: const Icon(Icons.policy_outlined),
@@ -1467,10 +1738,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
                                 alignment: Alignment.centerLeft,
                                 child: OutlinedButton.icon(
                                   key: const ValueKey('clear-model-consent'),
-                                  onPressed:
-                                      _reviewingModel ||
-                                          _verifyingModel ||
-                                          _importing
+                                  onPressed: _modelActionsDisabled
                                       ? null
                                       : _clearModelConsent,
                                   icon: const Icon(Icons.delete_outline),
@@ -1485,10 +1753,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
                                 alignment: Alignment.centerLeft,
                                 child: OutlinedButton.icon(
                                   key: const ValueKey('verify-model-files'),
-                                  onPressed:
-                                      _verifyingModel ||
-                                          _reviewingModel ||
-                                          _importing
+                                  onPressed: _modelActionsDisabled
                                       ? null
                                       : _verifyModelFiles,
                                   icon: const Icon(Icons.fingerprint_outlined),
@@ -1496,6 +1761,29 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
                                 ),
                               ),
                             ),
+                          if (_sessionModelAuthorization != null)
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: OutlinedButton.icon(
+                                key: const ValueKey('copy-model-package'),
+                                onPressed: _modelActionsDisabled
+                                    ? null
+                                    : _copyModelPackage,
+                                icon: const Icon(Icons.copy_outlined),
+                                label: Text(strings.copyModelPackage),
+                              ),
+                            ),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: OutlinedButton.icon(
+                              key: const ValueKey('stored-model-packages'),
+                              onPressed: _modelActionsDisabled
+                                  ? null
+                                  : _manageStoredModels,
+                              icon: const Icon(Icons.folder_outlined),
+                              label: Text(strings.storedModelPackages),
+                            ),
+                          ),
                           if (_modelStatus != null)
                             Padding(
                               key: _modelStatusVisibilityKey,
@@ -1575,8 +1863,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
                           alignment: Alignment.centerLeft,
                           child: OutlinedButton.icon(
                             key: const ValueKey('restore-workspace'),
-                            onPressed:
-                                _importing || _reviewingModel || _verifyingModel
+                            onPressed: _modelActionsDisabled
                                 ? null
                                 : _restoreWorkspace,
                             icon: const Icon(Icons.restore_outlined),

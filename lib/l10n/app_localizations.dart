@@ -674,6 +674,126 @@ abstract class AppLocalizations {
   /// **'一時フォルダーのアクセスを解除できませんでした。セッションの同意を解除しました。'**
   String get modelReleaseFailure;
 
+  /// No description provided for @copyModelPackage.
+  ///
+  /// In ja, this message translates to:
+  /// **'モデルパッケージをコピー'**
+  String get copyModelPackage;
+
+  /// No description provided for @modelCopyConsentTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'このモデルパッケージをアプリにコピーしますか？'**
+  String get modelCopyConsentTitle;
+
+  /// No description provided for @modelCopyConsent.
+  ///
+  /// In ja, this message translates to:
+  /// **'同じフォルダーをもう一度選んでください。ことははマニフェスト、署名、利用条件を再確認し、パッケージ全体を検証して端末上のアプリ専用ストレージにコピーします。コピーはセッション終了後も残りますが、同意は保持されません。エンジンは有効になりません。'**
+  String get modelCopyConsent;
+
+  /// No description provided for @modelCopyChanged.
+  ///
+  /// In ja, this message translates to:
+  /// **'選択したパッケージは、このセッションで同意したものと異なります。コピーは行われませんでした。'**
+  String get modelCopyChanged;
+
+  /// No description provided for @modelCopyFailure.
+  ///
+  /// In ja, this message translates to:
+  /// **'モデルパッケージをコピーできませんでした。'**
+  String get modelCopyFailure;
+
+  /// No description provided for @modelCopySuccess.
+  ///
+  /// In ja, this message translates to:
+  /// **'モデルパッケージをアプリ専用ストレージにコピーしました。エンジンは有効になっていません。'**
+  String get modelCopySuccess;
+
+  /// No description provided for @modelCopyReleaseFailure.
+  ///
+  /// In ja, this message translates to:
+  /// **'パッケージはコピーされましたが、フォルダーへの一時アクセスを解除できませんでした。'**
+  String get modelCopyReleaseFailure;
+
+  /// No description provided for @storedModelPackages.
+  ///
+  /// In ja, this message translates to:
+  /// **'保存済みモデルパッケージ'**
+  String get storedModelPackages;
+
+  /// No description provided for @modelStoredListFailure.
+  ///
+  /// In ja, this message translates to:
+  /// **'保存済みモデルパッケージの一覧を表示できませんでした。'**
+  String get modelStoredListFailure;
+
+  /// No description provided for @modelStoredEmpty.
+  ///
+  /// In ja, this message translates to:
+  /// **'保存済みのモデルパッケージはありません。'**
+  String get modelStoredEmpty;
+
+  /// No description provided for @modelStoredEnd.
+  ///
+  /// In ja, this message translates to:
+  /// **'これ以上、保存済みのモデルパッケージはありません。'**
+  String get modelStoredEnd;
+
+  /// No description provided for @modelStoredFirstPage.
+  ///
+  /// In ja, this message translates to:
+  /// **'最初のページ'**
+  String get modelStoredFirstPage;
+
+  /// No description provided for @modelStoredNextPage.
+  ///
+  /// In ja, this message translates to:
+  /// **'次のページ'**
+  String get modelStoredNextPage;
+
+  /// No description provided for @reviewStoredModel.
+  ///
+  /// In ja, this message translates to:
+  /// **'利用条件をオフラインで確認'**
+  String get reviewStoredModel;
+
+  /// No description provided for @deleteStoredModel.
+  ///
+  /// In ja, this message translates to:
+  /// **'コピーを削除'**
+  String get deleteStoredModel;
+
+  /// No description provided for @modelDeleteTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'保存済みモデルパッケージを削除しますか？'**
+  String get modelDeleteTitle;
+
+  /// No description provided for @modelDeleteConfirmation.
+  ///
+  /// In ja, this message translates to:
+  /// **'{id} のアプリ内のコピーを削除しますか？元のフォルダーには影響しません。'**
+  String modelDeleteConfirmation(String id);
+
+  /// No description provided for @modelDeleteFailure.
+  ///
+  /// In ja, this message translates to:
+  /// **'保存済みモデルパッケージを削除できませんでした。'**
+  String get modelDeleteFailure;
+
+  /// No description provided for @modelDeleteSuccess.
+  ///
+  /// In ja, this message translates to:
+  /// **'保存済みモデルパッケージを削除しました。'**
+  String get modelDeleteSuccess;
+
+  /// No description provided for @modelDeleteInUse.
+  ///
+  /// In ja, this message translates to:
+  /// **'このモデルパッケージは使用中、またはジョブから参照されています。保存済みのコピーは削除されませんでした。'**
+  String get modelDeleteInUse;
+
   /// No description provided for @verifyModelFiles.
   ///
   /// In ja, this message translates to:

@@ -78,6 +78,25 @@ final class ModelLease {
   final String manifestDigest;
 }
 
+/// A pending native-deletion guard for one manifest digest.
+///
+/// Created only by [ModelRegistry.reserveRemoval], bound to its issuing
+/// registry and to the manifest digest at reservation time. While pending,
+/// [ModelRegistry.install], [ModelRegistry.activate] and [ModelRegistry.pin]
+/// refuse that digest so a new lease cannot race the async native deletion.
+/// [ModelRegistry.finalizeRemoval] clears the guard and forgets any inactive
+/// installed binding; [ModelRegistry.abortRemoval] clears the guard leaving
+/// registry state unchanged.
+final class ModelRemovalReservation {
+  ModelRemovalReservation._(this._owner, this.manifestDigest, this._token);
+
+  final ModelRegistry _owner;
+  final Object _token;
+
+  /// The exact content identity reserved at reservation time.
+  final String manifestDigest;
+}
+
 /// In-memory retention and switching of digest bindings from accepted reviews.
 ///
 /// Installing, activating, pinning and removing only change this registry's
@@ -92,6 +111,7 @@ final class ModelRegistry {
 
   final Map<String, InstalledModel> _installed = <String, InstalledModel>{};
   final Map<String, Set<Object>> _leases = <String, Set<Object>>{};
+  final Map<String, Object> _removalReservations = <String, Object>{};
   String? _activeId;
 
   /// Installed manifest digests in deterministic (sorted) order.
@@ -112,6 +132,9 @@ final class ModelRegistry {
         !_digestPattern.hasMatch(termsDigest)) {
       throw const ModelRegistryException(ModelRegistryFailure.invalidBinding);
     }
+    if (_removalReservations.containsKey(manifestDigest)) {
+      throw const ModelRegistryException(ModelRegistryFailure.inUse);
+    }
     if (_installed.containsKey(manifestDigest)) {
       throw const ModelRegistryException(ModelRegistryFailure.duplicate);
     }
@@ -130,6 +153,9 @@ final class ModelRegistry {
   /// Makes an already-installed binding active; the previous one remains
   /// installed for re-runs and comparison.
   void activate(String id) {
+    if (_removalReservations.containsKey(id)) {
+      throw const ModelRegistryException(ModelRegistryFailure.inUse);
+    }
     if (!_installed.containsKey(id)) {
       throw const ModelRegistryException(ModelRegistryFailure.notInstalled);
     }
@@ -138,6 +164,9 @@ final class ModelRegistry {
 
   /// Pins the exact installed content for a job, independently of [activeId].
   ModelLease pin(String id) {
+    if (_removalReservations.containsKey(id)) {
+      throw const ModelRegistryException(ModelRegistryFailure.inUse);
+    }
     if (!_installed.containsKey(id)) {
       throw const ModelRegistryException(ModelRegistryFailure.notInstalled);
     }
@@ -173,14 +202,79 @@ final class ModelRegistry {
     _activeId = null;
   }
 
+  /// Refuses an operation on active or leased content, even if the caller
+  /// manages copies whose digests have never been installed in this registry.
+  void requireUnused(String id) {
+    if (_removalReservations.containsKey(id) ||
+        id == _activeId ||
+        leaseCount(id) > 0) {
+      throw const ModelRegistryException(ModelRegistryFailure.inUse);
+    }
+  }
+
+  /// Reserves native deletion for [id] without changing any binding.
+  ///
+  /// Succeeds even when nothing is installed: a stored copy need not be
+  /// installed. Refuses active or leased digests and an already-reserved
+  /// digest. While pending, [install], [activate] and [pin] refuse the same
+  /// digest so a new lease cannot race the async native deletion.
+  ModelRemovalReservation reserveRemoval(String id) {
+    if (!_digestPattern.hasMatch(id)) {
+      throw const ModelRegistryException(ModelRegistryFailure.invalidBinding);
+    }
+    if (id == _activeId || leaseCount(id) > 0) {
+      throw const ModelRegistryException(ModelRegistryFailure.inUse);
+    }
+    if (_removalReservations.containsKey(id)) {
+      throw const ModelRegistryException(ModelRegistryFailure.inUse);
+    }
+    final token = Object();
+    _removalReservations[id] = token;
+    return ModelRemovalReservation._(this, id, token);
+  }
+
+  /// Finalizes a pending reservation after successful native deletion.
+  ///
+  /// Clears the guard and forgets any installed binding that is still
+  /// inactive and unleased. Foreign or already-settled reservations fail
+  /// closed without changing any binding.
+  void finalizeRemoval(ModelRemovalReservation reservation) {
+    if (!identical(reservation._owner, this)) {
+      throw const ModelRegistryException(ModelRegistryFailure.invalidLease);
+    }
+    final pending = _removalReservations[reservation.manifestDigest];
+    if (pending == null || !identical(pending, reservation._token)) {
+      throw const ModelRegistryException(ModelRegistryFailure.invalidLease);
+    }
+    _removalReservations.remove(reservation.manifestDigest);
+    final id = reservation.manifestDigest;
+    if (_installed.containsKey(id) && id != _activeId && leaseCount(id) == 0) {
+      _installed.remove(id);
+    }
+  }
+
+  /// Aborts a pending reservation after a failed native deletion.
+  ///
+  /// Clears the guard with registry state otherwise unchanged: any installed
+  /// binding stays installed. Foreign or already-settled reservations fail
+  /// closed.
+  void abortRemoval(ModelRemovalReservation reservation) {
+    if (!identical(reservation._owner, this)) {
+      throw const ModelRegistryException(ModelRegistryFailure.invalidLease);
+    }
+    final pending = _removalReservations[reservation.manifestDigest];
+    if (pending == null || !identical(pending, reservation._token)) {
+      throw const ModelRegistryException(ModelRegistryFailure.invalidLease);
+    }
+    _removalReservations.remove(reservation.manifestDigest);
+  }
+
   /// Forgets an unused binding. No content is deleted here.
   void remove(String id) {
     if (!_installed.containsKey(id)) {
       throw const ModelRegistryException(ModelRegistryFailure.notInstalled);
     }
-    if (id == _activeId || leaseCount(id) > 0) {
-      throw const ModelRegistryException(ModelRegistryFailure.inUse);
-    }
+    requireUnused(id);
     _installed.remove(id);
   }
 }

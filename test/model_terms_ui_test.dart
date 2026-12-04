@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,6 +9,7 @@ import 'package:kotoha/editor_config.dart';
 import 'package:kotoha/l10n/app_localizations.dart';
 import 'package:kotoha/l10n/app_localizations_en.dart';
 import 'package:kotoha/main.dart';
+import 'package:kotoha/model_terms_import.dart';
 
 import 'support/synthetic_model_package.dart';
 
@@ -24,6 +26,24 @@ void main() {
   late bool releaseThrows;
   late List<Map<String, Object?>> verifyRequests;
   Completer<Object?>? verifyGate;
+  late List<Map<Object?, Object?>> storeRequests, deleteRequests;
+  late List<Object?> listRequests;
+  Map<String, String>? storedIdentity;
+  late bool deleteSucceeds;
+  late bool deleteThrows;
+
+  String hash(List<int> data) => sha256.convert(data).toString();
+
+  Map<String, String> fixtureIdentity() {
+    const path = 'license/terms.txt';
+    final termsHash = hash(package[path]!);
+    return {
+      'modelId': 'test-model',
+      'manifestDigest': hash(package['model_manifest.json']!),
+      'signatureSha256': hash(package['model_manifest.sig']!),
+      'termsDigest': hash(bytes('$path:$termsHash:$termsHash')),
+    };
+  }
 
   Future<void> tapVisible(WidgetTester tester, Finder finder) async {
     await tester.ensureVisible(finder);
@@ -53,6 +73,12 @@ void main() {
     selectReplies = select;
     releaseThrows = releaseFails;
     verifyRequests = [];
+    storeRequests = [];
+    listRequests = [];
+    deleteRequests = [];
+    storedIdentity = null;
+    deleteSucceeds = true;
+    deleteThrows = false;
     final manifest = fullManifest(
       terms,
       mutate: (m) => {...m, 'display_name': displayName},
@@ -72,8 +98,32 @@ void main() {
           final gate = verifyGate;
           if (gate != null) return gate.future;
           return verifyReplies;
+        case 'storePackage':
+          storeRequests.add(call.arguments as Map<Object?, Object?>);
+          return true;
+        case 'listStored':
+          listRequests.add(call.arguments);
+          return [
+            if (storedIdentity != null && call.arguments == null)
+              storedIdentity,
+          ];
+        case 'deleteStored':
+          deleteRequests.add(call.arguments as Map<Object?, Object?>);
+          if (deleteThrows) {
+            throw PlatformException(
+              code: 'delete-failed',
+              message: 'synthetic failure',
+            );
+          }
+          if (!deleteSucceeds) return false;
+          storedIdentity = null;
+          return true;
+        case 'readStoredFile':
         case 'readFile':
           final args = (call.arguments as Map).cast<String, Object?>();
+          if (call.method == 'readStoredFile') {
+            expect(args['manifestDigest'], storedIdentity!['manifestDigest']);
+          }
           final path = args['path'] as String;
           requests.add(path);
           return package[path];
@@ -102,9 +152,7 @@ void main() {
 
   Future<void> verifyModelFiles(WidgetTester tester) async {
     final button = find.byKey(const ValueKey('verify-model-files'));
-    await tester.ensureVisible(button);
-    await tester.tap(button);
-    await tester.pumpAndSettle();
+    await tapVisible(tester, button);
     await tester.tap(find.byKey(const ValueKey('confirm-model-integrity')));
     await tester.pumpAndSettle();
   }
@@ -133,6 +181,186 @@ void main() {
       await tester.pumpAndSettle();
     }
   }
+
+  Future<void> confirmCopy(WidgetTester tester) async {
+    await tapVisible(tester, find.byKey(const ValueKey('copy-model-package')));
+    await tester.tap(find.byKey(const ValueKey('confirm-model-copy-consent')));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> openStored(WidgetTester tester) =>
+      tapVisible(tester, find.byKey(const ValueKey('stored-model-packages')));
+
+  Future<void> confirmDelete(WidgetTester tester) async {
+    await openStored(tester);
+    await tester.tap(find.text(AppLocalizationsEn().deleteStoredModel));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('confirm-delete-stored-model')));
+    await tester.pumpAndSettle();
+  }
+
+  void testAndroid(String description, WidgetTesterCallback test) =>
+      testWidgets(
+        description,
+        test,
+        variant: const TargetPlatformVariant({TargetPlatform.android}),
+      );
+
+  testAndroid('copy consent denial does not select, read, or store', (
+    tester,
+  ) async {
+    installFixture('Synthetic license');
+    await openAndroid(tester);
+    expect(find.byKey(const ValueKey('copy-model-package')), findsNothing);
+    await acceptTerms(tester);
+    methods.clear();
+
+    await tapVisible(tester, find.byKey(const ValueKey('copy-model-package')));
+    expect(find.text(AppLocalizationsEn().modelCopyConsent), findsOneWidget);
+    expect(methods, isEmpty);
+    await tester.tap(find.byKey(const ValueKey('decline-model-copy-consent')));
+    await tester.pumpAndSettle();
+    expect(methods, isEmpty);
+    expect(find.byKey(const ValueKey('model-session-active')), findsOneWidget);
+  });
+
+  testAndroid('copy refuses a different, validly signed folder', (
+    tester,
+  ) async {
+    installFixture('Synthetic license');
+    await openAndroid(tester);
+    await acceptTerms(tester);
+    package = reader(fullManifest('Different license'), {
+      'license/terms.txt': 'Different license',
+    }).files;
+    methods.clear();
+
+    await confirmCopy(tester);
+
+    expect(methods, [
+      'selectDirectory',
+      'readFile',
+      'readFile',
+      'readFile',
+      'release',
+    ]);
+    expect(find.text(AppLocalizationsEn().modelCopyChanged), findsOneWidget);
+    expect(find.byKey(const ValueKey('accept-model-terms')), findsNothing);
+    expect(find.byKey(const ValueKey('model-session-active')), findsOneWidget);
+  });
+
+  testAndroid('copy sends all signed declarations and configured limits', (
+    tester,
+  ) async {
+    const terms = 'Synthetic license';
+    installFixture(terms);
+    await openAndroid(tester);
+    await acceptTerms(tester);
+    methods.clear();
+    requests.clear();
+
+    await confirmCopy(tester);
+
+    expect(methods, [
+      'selectDirectory',
+      'readFile',
+      'readFile',
+      'readFile',
+      'storePackage',
+      'release',
+    ]);
+    expect(requests, [...manifestRequests, 'license/terms.txt']);
+    expect(storeRequests, [
+      {
+        ...fixtureIdentity(),
+        'files': [
+          {'path': 'weights.bin', 'sizeBytes': 8, 'sha256': 'a' * 64},
+          {
+            'path': 'license/terms.txt',
+            'sizeBytes': bytes(terms).length,
+            'sha256': hash(bytes(terms)),
+          },
+        ],
+        'maxFiles': modelVerificationMaxFiles,
+        'maxFileBytes': modelVerificationMaxFileBytes,
+        'maxTotalBytes': modelVerificationMaxTotalBytes,
+      },
+    ]);
+    expect(find.text(AppLocalizationsEn().modelCopySuccess), findsOneWidget);
+    expect(find.byKey(const ValueKey('model-binding-active')), findsNothing);
+  });
+
+  testAndroid('stored terms are verified offline without recording consent', (
+    tester,
+  ) async {
+    const terms = 'Stored synthetic license';
+    installFixture(terms, select: false);
+    storedIdentity = fixtureIdentity();
+    await openAndroid(tester);
+    expect(methods, isEmpty);
+    final strings = AppLocalizationsEn();
+    await openStored(tester);
+    expect(find.text('test-model'), findsOneWidget);
+    await tester.tap(find.text(strings.modelStoredNextPage));
+    await tester.pumpAndSettle();
+    expect(find.text(strings.modelStoredEnd), findsOneWidget);
+    await tester.tap(find.text(strings.modelStoredFirstPage));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(strings.reviewStoredModel));
+    await tester.pumpAndSettle();
+
+    expect(find.text(terms), findsOneWidget);
+    expect(find.byKey(const ValueKey('accept-model-terms')), findsNothing);
+    expect(listRequests, [
+      null,
+      {'afterManifestDigest': storedIdentity!['manifestDigest']},
+      null,
+    ]);
+    expect(methods, [
+      'listStored',
+      'listStored',
+      'listStored',
+      'readStoredFile',
+      'readStoredFile',
+      'readStoredFile',
+    ]);
+    expect(requests, [...manifestRequests, 'license/terms.txt']);
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('model-session-active')), findsNothing);
+    expect(find.byKey(const ValueKey('model-binding-active')), findsNothing);
+  });
+
+  testAndroid('deletion refuses active digest and sends only unused digest', (
+    tester,
+  ) async {
+    installFixture('Synthetic license');
+    storedIdentity = fixtureIdentity();
+    await openAndroid(tester);
+    await acceptTerms(tester);
+    await verifyModelFiles(tester);
+    final active = find.byKey(const ValueKey('model-binding-active'));
+    expect(active, findsOneWidget);
+    methods.clear();
+    final strings = AppLocalizationsEn();
+
+    await confirmDelete(tester);
+
+    expect(methods, ['listStored']);
+    expect(find.text(strings.modelDeleteInUse), findsOneWidget);
+    expect(active, findsOneWidget);
+    final clear = find.byKey(const ValueKey('clear-model-consent'));
+    await tapVisible(tester, clear);
+    await confirmDelete(tester);
+
+    expect(methods, ['listStored', 'listStored', 'deleteStored']);
+    expect(deleteRequests, [
+      {'manifestDigest': fixtureIdentity()['manifestDigest']},
+    ]);
+    expect(find.text(strings.modelDeleteSuccess), findsOneWidget);
+    await openStored(tester);
+    expect(find.text(strings.modelStoredEmpty), findsOneWidget);
+  });
 
   testWidgets(
     'invalid signature never opens review and releases the selection',
@@ -1070,4 +1298,86 @@ void main() {
       }
     },
   );
+
+  test(
+    'store seals acceptance: a verified review is not an authorization',
+    () async {
+      final manifest = fullManifest(
+        'Synthetic license',
+        mutate: (m) => {...m, 'display_name': 'Test model'},
+      );
+      final files = reader(manifest, {
+        'license/terms.txt': 'Synthetic license',
+      }).files;
+      final verified = await fixtureImporter.verify(MemoryReader(files));
+      // A merely verified review carries no acceptance and is not the
+      // sealed authorization type the wrapper requires.
+      expect(verified, isA<VerifiedTerms>());
+      expect(verified, isNot(isA<EphemeralModelAuthorization>()));
+      final accepted = await fixtureImporter.run(
+        MemoryReader(files),
+        (_) async => true,
+      );
+      expect(accepted, isNotNull);
+      expect(accepted!.identity, verified.identity);
+      expect(accepted.manifestDigest, verified.manifestDigest);
+      expect(accepted.termsDigest, verified.termsDigest);
+      // Fixed diagnostics only: no paths or digests are exposed.
+      expect(accepted.modelId, 'test-model');
+    },
+  );
+
+  testAndroid('failed deletion preserves the stored copy for retry', (
+    tester,
+  ) async {
+    installFixture('Synthetic license');
+    storedIdentity = fixtureIdentity();
+    await openAndroid(tester);
+    await acceptTerms(tester);
+    await verifyModelFiles(tester);
+    expect(find.byKey(const ValueKey('model-binding-active')), findsOneWidget);
+    // An active binding cannot be reserved for deletion.
+    methods.clear();
+    await confirmDelete(tester);
+    expect(methods, ['listStored']);
+    expect(find.text(AppLocalizationsEn().modelDeleteInUse), findsOneWidget);
+    // Withdraw to an inactive binding, then fail the native deletion.
+    final clear = find.byKey(const ValueKey('clear-model-consent'));
+    await tapVisible(tester, clear);
+    // Re-establish an inactive installed binding: a second accepted review
+    // keeps the first binding installed but inactive.
+    deleteSucceeds = false;
+    methods.clear();
+    await confirmDelete(tester);
+    expect(deleteRequests, hasLength(1));
+    expect(find.text(AppLocalizationsEn().modelDeleteFailure), findsOneWidget);
+    // The failed delete aborted the reservation: the stored copy is still
+    // listed and a retry is allowed.
+    await openStored(tester);
+    expect(find.text('test-model'), findsOneWidget);
+    deleteSucceeds = true;
+    await tester.tap(find.text(AppLocalizationsEn().deleteStoredModel));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('confirm-delete-stored-model')));
+    await tester.pumpAndSettle();
+    expect(find.text(AppLocalizationsEn().modelDeleteSuccess), findsOneWidget);
+    await openStored(tester);
+    expect(find.text(AppLocalizationsEn().modelStoredEmpty), findsOneWidget);
+  });
+
+  testAndroid('deletion error preserves the stored copy', (tester) async {
+    installFixture('Synthetic license');
+    storedIdentity = fixtureIdentity();
+    await openAndroid(tester);
+    await acceptTerms(tester);
+    await verifyModelFiles(tester);
+    final clear = find.byKey(const ValueKey('clear-model-consent'));
+    await tapVisible(tester, clear);
+    deleteThrows = true;
+    await confirmDelete(tester);
+    expect(find.text(AppLocalizationsEn().modelDeleteFailure), findsOneWidget);
+    // The error aborted the reservation without forgetting state.
+    await openStored(tester);
+    expect(find.text('test-model'), findsOneWidget);
+  });
 }

@@ -1,4 +1,4 @@
-# Android model-package terms review
+# Android model-package review, integrity and storage
 
 ## Package and deployment trust
 
@@ -57,9 +57,10 @@ bytes. The native metadata-read ceiling is 4 MiB; reads consume at most one
 sentinel byte beyond the supplied bound to detect an oversized file.
 
 Explicit acceptance holds only an in-memory `EphemeralModelAuthorization`
-with the signed manifest's ID and digest, the terms digest, and immutable
-snapshots of the declared non-terms files and capabilities. No model file
-is opened. Declining or failing review, starting a new review, or disposal
+with the model ID, the digests of the exact manifest and signature bytes,
+the terms digest, and immutable file and capability declarations. The file
+snapshot includes terms and retains a separate non-terms view for in-place
+verification. Review does not open non-terms files. Declining or failing review, starting a new review, or disposal
 clears an unreferenced binding. Review releases the temporary tree handle;
 acceptance is for this session only and does not authorize runtime use.
 
@@ -72,8 +73,8 @@ verify lengths and SHA-256. The build-time settings
 signed 64-bit. These limits are not measures of device capacity. Native
 streaming uses an 8 KiB buffer and one sentinel byte, returning only a status.
 Metadata reads and integrity verification share one native busy slot; release,
-detach, or reselection stops an in-flight operation. No model bytes are copied
-into Dart, cached, bundled, downloaded, or passed to an engine.
+detach, or reselection stops an in-flight operation. The in-place check does
+not make a copy.
 
 A successful integrity check and release can activate the digest binding in a
 volatile `ModelRegistry`. Failed or canceled checks, including failure to
@@ -85,12 +86,40 @@ checks the exact accepted digest binding, declared capability and file subset,
 configured destination, active purpose-scoped consent, and live request window;
 it does not transfer data, open files, or enable an engine.
 
+## App-private copies
+
+After session acceptance, **Copy model package** asks for separate copy
+consent. Declining does not open a picker or request a copy. On confirmation,
+Kotoha asks for a fresh temporary SAF selection and silently rechecks the
+signature and terms. The manifest, terms and exact signature digests and
+model ID must all match the accepted session binding. The copy action releases
+its temporary tree handle after the attempt and does not activate a binding.
+
+Android streams the manifest, sidecar and all declared files (including
+terms) into its app-private, no-backup directory. It checks the digests and
+declared lengths during copying and publishes the copy only after successful
+verification. The same configured file limits apply to all declared files
+for the copy; the manifest and sidecar have their own metadata bounds. Only
+bounded review metadata enters Dart. No engine reads or uses the stored files.
+
+**Stored model packages** lists copies from Android storage by model ID,
+with one digest-ordered page at a time. **Review terms offline** rereads only
+the manifest, signature and declared terms from a copy, without opening SAF.
+It checks the signature against current deployment trust and verifies the
+terms and listed identity before showing the same terms text. This is a
+read-only review: it does not record or restore acceptance. A confirmed
+**Delete copy** removes only the app-private copy, not the original folder.
+The volatile registry refuses deletion of an active or leased digest. Copies
+outlast session acceptance; no consent is persisted by storage, review or
+deletion.
+
 ## Verification library and notices
 
 Dart uses `sodium` **4.0.3** via `SodiumInit.init()` and
 `crypto.sign.verifyDetached`. Its native build hook uses the supplied
 libsodium 1.0.21 stable source archive; no `sodium_libs` package is used. SHA-256
-uses Dart `crypto` 3.0.8 and Android `MessageDigest` for in-place streaming.
+uses Dart `crypto` 3.0.8 and Android `MessageDigest` for in-place streaming
+and copying.
 Local native tests are not Android or Apple build, distribution, or runtime
 readiness evidence. Changed-source Android and Apple CI and release bundles
 have not been verified here.

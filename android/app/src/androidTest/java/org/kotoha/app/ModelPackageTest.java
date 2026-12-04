@@ -19,12 +19,17 @@ import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding;
 import io.flutter.plugin.common.MethodCall;
 import io.flutter.plugin.common.MethodChannel;
 import io.flutter.plugin.common.StandardMethodCodec;
+import java.io.DataInputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.lang.reflect.Proxy;
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -34,8 +39,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Synthetic SAF selection, lifecycle, path, and cancellation checks for terms review.
- * It does not exercise live DocumentsUI/provider behavior or read model weights.
+ * Synthetic SAF selection, integrity, lifecycle, and app-private storage checks.
+ * These fixtures do not exercise live DocumentsUI or use real model packages.
  */
 @SuppressWarnings("deprecation")
 public final class ModelPackageTest extends ActivityInstrumentationTestCase2<MainActivity> {
@@ -80,6 +85,12 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
         int requestCode = -1;
         int revocationCalls;
         ContentResolver testResolver;
+        File testNoBackup;
+
+        @Override
+        public File getNoBackupFilesDir() {
+            return testNoBackup != null ? testNoBackup : super.getNoBackupFilesDir();
+        }
 
         @Override
         public ContentResolver getContentResolver() {
@@ -606,6 +617,7 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
         final AtomicInteger opens = new AtomicInteger();
         final AtomicReference<ParcelFileDescriptor> lastDescriptor =
                 new AtomicReference<>();
+        volatile String blockPath;
         volatile CountDownLatch openEntered;
         volatile CountDownLatch releaseOpen;
 
@@ -672,8 +684,10 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
         @Override
         public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
             opens.incrementAndGet();
+            String id = DocumentsContract.getDocumentId(uri);
+            String name = id.startsWith("root/") ? id.substring("root/".length()) : "";
             CountDownLatch entered = openEntered;
-            if (entered != null) {
+            if (entered != null && (blockPath == null || blockPath.equals(name))) {
                 entered.countDown();
                 CountDownLatch release = releaseOpen;
                 if (release != null) {
@@ -685,24 +699,22 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
                     }
                 }
             }
-            String id = DocumentsContract.getDocumentId(uri);
-            String name = id.startsWith("root/") ? id.substring("root/".length()) : "";
             byte[] data = contents.get(name);
             if (data == null) throw new FileNotFoundException("synthetic file missing");
             try {
                 File file = File.createTempFile("kotoha-integrity", ".bin",
                         getContext().getCacheDir());
-                file.deleteOnExit();
-                FileOutputStream out = new FileOutputStream(file);
                 try {
-                    out.write(data);
+                    try (FileOutputStream out = new FileOutputStream(file)) {
+                        out.write(data);
+                    }
+                    ParcelFileDescriptor descriptor =
+                            ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY);
+                    lastDescriptor.set(descriptor);
+                    return descriptor;
                 } finally {
-                    out.close();
+                    file.delete(); // The open descriptor owns the anonymous file now.
                 }
-                ParcelFileDescriptor descriptor =
-                        ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY);
-                lastDescriptor.set(descriptor);
-                return descriptor;
             } catch (Exception e) {
                 throw new FileNotFoundException("synthetic fixture: " + e);
             }
@@ -1050,6 +1062,335 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
             } finally {
                 provider.releaseOpen.countDown();
                 runTestOnUiThread(plugin::onDetachedFromActivity);
+            }
+        }
+    }
+    private static final String MODEL_ID = "synthetic-model";
+    private static final String MANIFEST_PATH = "model_manifest.json";
+    private static final String SIGNATURE_PATH = "model_manifest.sig";
+    private static final String TERMS_PATH = "license/terms.txt";
+    private static final String WEIGHTS_PATH = "weights/model.bin";
+
+    private final class StorageFixture {
+        final IntegrityPackageProvider provider = installIntegrityProvider();
+        final CapturingActivity activity = new CapturingActivity();
+        final File privateRoot;
+        final File store;
+        final Map<String, Object> args;
+        final List<Map<String, Object>> files;
+        final ModelPackagePlugin plugin;
+
+        StorageFixture() throws Throwable {
+            byte[] signature = knownBytes(64);
+            byte[] weights = knownBytes(16501); // Multiple 8 KiB reads plus a tail.
+            byte[] terms = "\ufeffSynthetic review terms.\n".getBytes(StandardCharsets.UTF_8);
+            String termsSha = digest(terms);
+            String weightsSha = digest(weights);
+            byte[] manifest = ("{\"id\":\"" + MODEL_ID + "\",\"files\":["
+                    + manifestFile(TERMS_PATH, "terms", terms.length, termsSha) + ","
+                    + manifestFile(WEIGHTS_PATH, "weights", weights.length, weightsSha) + "],"
+                    + "\"resources\":{\"storage_bytes\":" + (terms.length + weights.length) + "},"
+                    + "\"terms\":[{\"text_file\":\"" + TERMS_PATH + "\",\"text_sha256\":\""
+                    + termsSha + "\"}]}").getBytes(StandardCharsets.UTF_8);
+            provider.contents.put(MANIFEST_PATH, manifest);
+            provider.contents.put(SIGNATURE_PATH, signature);
+            provider.contents.put(TERMS_PATH, terms);
+            provider.contents.put(WEIGHTS_PATH, weights);
+            files = Arrays.asList(declaration(WEIGHTS_PATH, weights), declaration(TERMS_PATH, terms));
+            args = verifyArgs(files, 2, weights.length, terms.length + weights.length);
+            args.put("manifestDigest", digest(manifest));
+            args.put("signatureSha256", digest(signature));
+            args.put("modelId", MODEL_ID);
+            args.put("termsDigest", digest((TERMS_PATH + ":" + termsSha + ":"
+                    + digest(Arrays.copyOfRange(terms, 3, terms.length)))
+                    .getBytes(StandardCharsets.UTF_8)));
+            privateRoot = File.createTempFile("storage-test-", ".tmp",
+                    getInstrumentation().getTargetContext().getNoBackupFilesDir());
+            assertTrue(privateRoot.delete() && privateRoot.mkdir());
+            activity.testNoBackup = privateRoot;
+            store = new File(privateRoot, "model-packages");
+            plugin = selectedPlugin(activity, ContentResolver.wrap(provider));
+        }
+
+        Map<String, Object> key() {
+            return Collections.singletonMap("manifestDigest", args.get("manifestDigest"));
+        }
+
+        Map<String, Object> readArgs(String path, int limit) {
+            Map<String, Object> request = new HashMap<>(key());
+            request.put("path", path);
+            request.put("maxBytes", limit);
+            return request;
+        }
+
+        void assertUncommitted() throws Throwable {
+            assertFalse(new File(store, ".staging").exists());
+            assertFalse(new File(store, (String) args.get("manifestDigest")).exists());
+            assertEquals(Collections.emptyList(), succeeded(plugin, "listStored", null));
+        }
+
+        void close() throws Throwable {
+            runTestOnUiThread(plugin::onDetachedFromActivity);
+            removeFixture(privateRoot);
+        }
+    }
+
+    private static String manifestFile(String path, String role, int size, String hash) {
+        return "{\"path\":\"" + path + "\",\"role\":\"" + role + "\",\"size_bytes\":" + size
+                + ",\"sha256\":\"" + hash + "\"}";
+    }
+
+    private static void removeFixture(File dir) {
+        File[] children = dir.listFiles();
+        if (children != null) for (File child : children) removeFixture(child);
+        assertTrue(!dir.exists() || dir.delete());
+    }
+
+    private Reply request(ModelPackagePlugin plugin, String method, Map<String, Object> args)
+            throws Throwable {
+        Reply reply = new Reply();
+        call(plugin, method, args, reply);
+        await(reply);
+        return reply;
+    }
+
+    private Object succeeded(ModelPackagePlugin plugin, String method, Map<String, Object> args)
+            throws Throwable {
+        Reply reply = request(plugin, method, args);
+        assertNull(reply.error);
+        return reply.value;
+    }
+
+    public void testStorePackageRecoverListReadAndDeleteWithoutSaf() throws Throwable {
+        StorageFixture f = new StorageFixture();
+        try {
+            byte[] terms = f.provider.contents.get(TERMS_PATH);
+            Map<String, Object> safRead = new HashMap<>();
+            safRead.put("maxBytes", 20000);
+            safRead.put("path", WEIGHTS_PATH);
+            assertEquals("read_failed", request(f.plugin, "readFile", safRead).error);
+            assertEquals("only the manifest was opened to check the terms role", 1, f.provider.opens.get());
+            safRead.put("path", TERMS_PATH);
+            assertTrue(Arrays.equals(terms, (byte[]) succeeded(f.plugin, "readFile", safRead)));
+            // Simulate interrupted copy and interrupted deletion from a previous instance.
+            for (String name : new String[] {".staging", ".tombstone"}) {
+                File abandoned = new File(f.store, name + "/package");
+                assertTrue(abandoned.mkdirs());
+                assertTrue(new File(abandoned, MANIFEST_PATH).createNewFile());
+            }
+            assertEquals(Collections.emptyList(), succeeded(f.plugin, "listStored", null));
+            assertEquals(Boolean.TRUE, succeeded(f.plugin, "storePackage", f.args));
+            assertFalse(new File(f.store, ".staging").exists());
+            assertFalse(new File(f.store, ".tombstone").exists());
+
+            int opens = f.provider.opens.get();
+            succeeded(f.plugin, "release", null);
+            runTestOnUiThread(f.plugin::onDetachedFromActivity);
+            ModelPackagePlugin restored = new ModelPackagePlugin();
+            runTestOnUiThread(() -> restored.onAttachedToActivity(binding(f.activity)));
+            try {
+                Map<String, Object> metadata = new HashMap<>(f.key());
+                for (String key : new String[] {"modelId", "signatureSha256", "termsDigest"}) {
+                    metadata.put(key, f.args.get(key));
+                }
+                assertEquals(Collections.singletonList(metadata), succeeded(restored, "listStored", null));
+                assertEquals(Collections.emptyList(), succeeded(restored, "listStored",
+                        Collections.singletonMap("afterManifestDigest", f.args.get("manifestDigest"))));
+                for (String path : new String[] {MANIFEST_PATH, SIGNATURE_PATH, TERMS_PATH}) {
+                    byte[] expected = f.provider.contents.get(path);
+                    assertTrue("bounded review metadata matches", Arrays.equals(expected,
+                            (byte[]) succeeded(restored, "readStoredFile", f.readArgs(path, expected.length))));
+                }
+                assertEquals("read_failed", request(restored, "readStoredFile",
+                        f.readArgs(TERMS_PATH, 1)).error);
+                assertEquals("read_failed", request(restored, "readStoredFile",
+                        f.readArgs(WEIGHTS_PATH, 16501)).error);
+                assertEquals("invalid", request(restored, "readStoredFile", f.readArgs("../metadata", 64)).error);
+                assertEquals("invalid", request(restored, "readStoredFile", f.readArgs(MANIFEST_PATH,
+                        ModelPackagePlugin.MAX_REQUEST_BYTES + 1)).error);
+                assertEquals(Boolean.TRUE, succeeded(restored, "deleteStored", f.key()));
+                assertFalse(new File(f.store, ".tombstone").exists());
+                assertEquals(Collections.emptyList(), succeeded(restored, "listStored", null));
+                assertEquals("read_failed", request(restored, "readStoredFile",
+                        f.readArgs(MANIFEST_PATH, 4096)).error);
+                assertEquals(Boolean.FALSE, succeeded(restored, "deleteStored", f.key()));
+                assertEquals("stored operations do not open SAF", opens, f.provider.opens.get());
+            } finally {
+                runTestOnUiThread(restored::onDetachedFromActivity);
+            }
+        } finally {
+            f.close();
+        }
+    }
+
+    public void testStorePackageRejectsInvalidRequestsBeforeOpeningProvider() throws Throwable {
+        StorageFixture f = new StorageFixture();
+        try {
+            for (Object[] mutation : new Object[][] {
+                    {"manifestDigest", "../package"}, {"signatureSha256", 1},
+                    {"termsDigest", "A" + f.args.get("termsDigest").toString().substring(1)},
+                    {"modelId", "Bad id"}, {"maxFiles", 1}, {"maxFileBytes", 32},
+                    {"maxTotalBytes", 16501}, {"files", "not a list"}, {"consent", true},
+                    {"files", Arrays.asList(f.files.get(0), f.files.get(0))},
+                    {"files", Arrays.asList(f.files.get(0), declaration("WEIGHTS/model.bin", knownBytes(1)))},
+                    {"files", Arrays.asList(f.files.get(0), declaration("weights", knownBytes(1)))},
+                    {"files", Arrays.asList(f.files.get(0), declaration("model_manifest.sig/x", knownBytes(1)))},
+                    {"files", Arrays.asList(f.files.get(0), declaration("MODEL_MANIFEST.JSON", knownBytes(1)))},
+            }) {
+                Map<String, Object> invalid = new HashMap<>(f.args);
+                invalid.put((String) mutation[0], mutation[1]);
+                assertEquals("invalid", request(f.plugin, "storePackage", invalid).error);
+            }
+            assertEquals(0, f.provider.opens.get());
+            f.assertUncommitted();
+        } finally {
+            f.close();
+        }
+    }
+
+    public void testStorePackageRejectsMismatchesAndDoesNotOverwrite() throws Throwable {
+        StorageFixture f = new StorageFixture();
+        try {
+            for (Object[] mutation : new Object[][] {
+                    {"manifestDigest", digest(knownBytes(1))}, {"signatureSha256", digest(knownBytes(1))},
+                    {"termsDigest", digest(knownBytes(1))}, {"modelId", "other-model"},
+                    {"files", Collections.singletonList(f.files.get(0))},
+            }) {
+                Map<String, Object> invalid = new HashMap<>(f.args);
+                invalid.put((String) mutation[0], mutation[1]);
+                assertEquals("store_failed", request(f.plugin, "storePackage", invalid).error);
+                f.assertUncommitted();
+            }
+            byte[] manifest = f.provider.contents.get(MANIFEST_PATH);
+            byte[] duplicate = ("{\"id\":\"" + MODEL_ID + "\"," +
+                    new String(manifest, StandardCharsets.UTF_8).substring(1))
+                    .getBytes(StandardCharsets.UTF_8);
+            f.provider.contents.put(MANIFEST_PATH, duplicate);
+            Map<String, Object> duplicateManifest = new HashMap<>(f.args);
+            duplicateManifest.put("manifestDigest", digest(duplicate));
+            assertEquals("store_failed", request(f.plugin, "storePackage", duplicateManifest).error);
+            f.assertUncommitted();
+            f.provider.contents.put(MANIFEST_PATH, manifest);
+            byte[] signature = f.provider.contents.put(SIGNATURE_PATH, knownBytes(65));
+            Map<String, Object> longSignature = new HashMap<>(f.args);
+            longSignature.put("signatureSha256", digest(knownBytes(65)));
+            assertEquals("store_failed", request(f.plugin, "storePackage", longSignature).error);
+            f.assertUncommitted();
+            f.provider.contents.put(SIGNATURE_PATH, signature);
+            byte[] weights = f.provider.contents.remove(WEIGHTS_PATH);
+            assertEquals("store_failed", request(f.plugin, "storePackage", f.args).error);
+            f.assertUncommitted();
+            for (byte[] wrong : new byte[][] {new byte[weights.length], knownBytes(weights.length - 1),
+                    knownBytes(weights.length + 1)}) {
+                f.provider.contents.put(WEIGHTS_PATH, wrong);
+                assertEquals("store_failed", request(f.plugin, "storePackage", f.args).error);
+                f.assertUncommitted();
+            }
+            f.provider.contents.put(WEIGHTS_PATH, weights);
+            File target = new File(f.store, (String) f.args.get("manifestDigest"));
+            assertTrue(target.mkdir());
+            int before = f.provider.opens.get();
+            assertEquals("store_failed", request(f.plugin, "storePackage", f.args).error);
+            assertEquals(before, f.provider.opens.get());
+            assertTrue(target.delete());
+            assertEquals(Boolean.TRUE, succeeded(f.plugin, "storePackage", f.args));
+            before = f.provider.opens.get();
+            assertEquals("store_failed", request(f.plugin, "storePackage", f.args).error);
+            assertEquals(before, f.provider.opens.get());
+            try (DataInputStream input = new DataInputStream(
+                    new FileInputStream(new File(target, "package/" + WEIGHTS_PATH)))) {
+                byte[] copied = new byte[weights.length];
+                input.readFully(copied);
+                assertTrue(Arrays.equals(weights, copied));
+                assertEquals(-1, input.read());
+            }
+        } finally {
+            f.close();
+        }
+    }
+
+    public void testStorePackageAcceptsSingleLeadingBomManifest() throws Throwable {
+        StorageFixture f = new StorageFixture();
+        try {
+            byte[] plain = f.provider.contents.get(MANIFEST_PATH);
+            byte[] bomManifest = new byte[plain.length + 3];
+            bomManifest[0] = (byte) 0xEF;
+            bomManifest[1] = (byte) 0xBB;
+            bomManifest[2] = (byte) 0xBF;
+            System.arraycopy(plain, 0, bomManifest, 3, plain.length);
+            f.provider.contents.put(MANIFEST_PATH, bomManifest);
+            Map<String, Object> bomArgs = new HashMap<>(f.args);
+            bomArgs.put("manifestDigest", digest(bomManifest));
+            assertEquals(Boolean.TRUE, succeeded(f.plugin, "storePackage", bomArgs));
+            assertFalse(new File(f.store, ".staging").exists());
+            Map<String, Object> key =
+                    Collections.singletonMap("manifestDigest", digest(bomManifest));
+            Map<String, Object> manifestRead = new HashMap<>(key);
+            manifestRead.put("path", MANIFEST_PATH);
+            manifestRead.put("maxBytes", bomManifest.length);
+            assertTrue("raw manifest bytes stay the digest identity", Arrays.equals(bomManifest,
+                    (byte[]) succeeded(f.plugin, "readStoredFile", manifestRead)));
+            assertEquals(Boolean.TRUE, succeeded(f.plugin, "deleteStored", key));
+            assertEquals(Collections.emptyList(), succeeded(f.plugin, "listStored", null));
+        } finally {
+            f.close();
+        }
+    }
+
+    public void testAbandonedRecoveryOnListPreservesCommitted() throws Throwable {
+        StorageFixture f = new StorageFixture();
+        try {
+            assertEquals(Boolean.TRUE, succeeded(f.plugin, "storePackage", f.args));
+            File committed = new File(f.store, (String) f.args.get("manifestDigest"));
+            assertTrue(committed.isDirectory());
+            for (String name : new String[] {".staging", ".tombstone"}) {
+                File abandoned = new File(f.store, name + "/package");
+                assertTrue(abandoned.mkdirs());
+                assertTrue(new File(abandoned, MANIFEST_PATH).createNewFile());
+            }
+            assertEquals(1, ((List<?>) succeeded(f.plugin, "listStored", null)).size());
+            assertFalse(new File(f.store, ".staging").exists());
+            assertFalse(new File(f.store, ".tombstone").exists());
+            assertTrue("committed digest is never touched", committed.isDirectory());
+            byte[] manifest = f.provider.contents.get(MANIFEST_PATH);
+            assertTrue(Arrays.equals(manifest,
+                    (byte[]) succeeded(f.plugin, "readStoredFile",
+                            f.readArgs(MANIFEST_PATH, manifest.length))));
+        } finally {
+            f.close();
+        }
+    }
+
+    public void testReleaseCancelsStoreAndRemovesPrivateStaging() throws Throwable {
+        StorageFixture f = new StorageFixture();
+        f.provider.blockPath = WEIGHTS_PATH;
+        f.provider.openEntered = new CountDownLatch(1);
+        f.provider.releaseOpen = new CountDownLatch(1);
+        Reply store = new Reply();
+        try {
+            call(f.plugin, "storePackage", f.args, store);
+            assertTrue("provider reached final copy", f.provider.openEntered.await(10, TimeUnit.SECONDS));
+            assertTrue(new File(f.store, ".staging/package/" + TERMS_PATH).isFile());
+            succeeded(f.plugin, "release", null);
+            await(store);
+            assertEquals("released", store.error);
+            assertEquals("busy", request(f.plugin, "listStored", null).error);
+        } finally {
+            f.provider.releaseOpen.countDown();
+            try {
+                long deadline = SystemClock.uptimeMillis() + 10000;
+                Reply list;
+                do {
+                    list = request(f.plugin, "listStored", null);
+                    if (!"busy".equals(list.error)) break;
+                    Thread.sleep(20);
+                } while (SystemClock.uptimeMillis() < deadline);
+                assertNull(list.error);
+                assertEquals(1, store.completions.get());
+                assertTrue(descriptorClosed(f.provider.lastDescriptor.get()));
+                f.assertUncommitted();
+            } finally {
+                f.close();
             }
         }
     }

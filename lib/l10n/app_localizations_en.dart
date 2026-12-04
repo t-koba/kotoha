@@ -355,6 +355,73 @@ class AppLocalizationsEn extends AppLocalizations {
       'Temporary folder access could not be released. Session acceptance was cleared.';
 
   @override
+  String get copyModelPackage => 'Copy model package';
+
+  @override
+  String get modelCopyConsentTitle => 'Copy this model package to this app?';
+
+  @override
+  String get modelCopyConsent =>
+      'Select the same folder again. Kotoha will recheck the manifest, signature, and terms, then copy the entire verified package into private app storage on this device. The copy remains after this session, but acceptance does not. No engine is enabled.';
+
+  @override
+  String get modelCopyChanged =>
+      'The selected package differs from the one accepted for this session. Nothing was copied.';
+
+  @override
+  String get modelCopyFailure => 'Could not copy the model package.';
+
+  @override
+  String get modelCopySuccess =>
+      'Model package copied to private app storage. No engine was enabled.';
+
+  @override
+  String get modelCopyReleaseFailure =>
+      'The package was copied, but temporary folder access could not be released.';
+
+  @override
+  String get storedModelPackages => 'Stored model packages';
+
+  @override
+  String get modelStoredListFailure => 'Could not list stored model packages.';
+
+  @override
+  String get modelStoredEmpty => 'No model packages are stored.';
+
+  @override
+  String get modelStoredEnd => 'No more stored model packages.';
+
+  @override
+  String get modelStoredFirstPage => 'First page';
+
+  @override
+  String get modelStoredNextPage => 'Next page';
+
+  @override
+  String get reviewStoredModel => 'Review terms offline';
+
+  @override
+  String get deleteStoredModel => 'Delete copy';
+
+  @override
+  String get modelDeleteTitle => 'Delete stored model package?';
+
+  @override
+  String modelDeleteConfirmation(String id) {
+    return 'Delete the private copy of $id? The original folder is not affected.';
+  }
+
+  @override
+  String get modelDeleteFailure => 'Could not delete the stored model package.';
+
+  @override
+  String get modelDeleteSuccess => 'Stored model package deleted.';
+
+  @override
+  String get modelDeleteInUse =>
+      'This model package is active or referenced by a job. Its stored copy was not deleted.';
+
+  @override
   String get verifyModelFiles => 'Verify model files';
 
   @override
