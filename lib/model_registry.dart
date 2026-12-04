@@ -85,8 +85,9 @@ final class ModelLease {
 /// network or persistence is used, and no runtime is authorized. A switch
 /// target is acceptable only because it was already installed through its own
 /// accepted review; no new verification happens here. The previously active
-/// binding stays installed so jobs and comparisons can be re-run.
-class ModelRegistry {
+/// binding stays installed so jobs and comparisons can be re-run. This final
+/// boundary keeps the lease and removal invariants from being overridden.
+final class ModelRegistry {
   static final RegExp _digestPattern = RegExp(r'^[a-f0-9]{64}$');
 
   final Map<String, InstalledModel> _installed = <String, InstalledModel>{};

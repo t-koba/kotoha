@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kotoha/model_registry.dart';
 import 'package:kotoha/model_terms_import.dart';
@@ -23,6 +25,15 @@ void expectFailure(ModelRegistryFailure failure, void Function() action) {
 // model_terms_import.dart — no dart:io, dart:ffi, networking, persistence,
 // timers, isolates or engine/plugin calls.
 void main() {
+  test('registry lease and removal invariants cannot be overridden', () {
+    final source = File('lib/model_registry.dart').readAsStringSync();
+    expect(
+      source,
+      matches(RegExp(r'^final class ModelRegistry\s*\{', multiLine: true)),
+      reason: 'jobs and model-use checks rely on the registry implementation',
+    );
+  });
+
   late EphemeralModelAuthorization primary, secondary;
   late String a, b;
 
