@@ -198,7 +198,8 @@ capture_status=0
 run_diagnostic ninja_evidence ninja_reads python3 tools/engine_probe/ninja_reads.py \
   --build "$build" --source "$build/_deps/llama_cpp-src" \
   --ndk "$ndk" --probe "$PWD/tools/engine_probe" --max-bytes "$ENGINE_LINKER_MAP_MAX_BYTES" \
-  --query-timeout-seconds "$ENGINE_BUILD_MEMBER_QUERY_SECONDS" || capture_status=$?
+  --query-timeout-seconds "$ENGINE_BUILD_MEMBER_QUERY_SECONDS" \
+  --failure-output "$build/failure-ninja_reads-detail.json" || capture_status=$?
 stage="ELF linkage capture"
 "$llvm/llvm-readelf" -h -l -d "$build/bin/llama-simple" 2>/dev/null |
   python3 tools/engine_probe/android_linkage.py --executable "$build/bin/llama-simple" \

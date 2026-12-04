@@ -168,19 +168,35 @@ class _Parser(argparse.ArgumentParser):
         raise SystemExit('Android compiler-read capture failed: invalid arguments')
 
 
+def _write_failure(path, stage, reason):
+    try:
+        build_member_sources.write_failure_report(path, stage, reason)
+    except (AuditError, OSError, TypeError, ValueError):
+        # The outer safe-command wrapper retains only its bounded status summary.
+        pass
+
+
 def main():
     parser = _Parser(description=__doc__)
     for name in ('build', 'source', 'ndk', 'probe'):
         parser.add_argument('--' + name, required=True, type=Path)
     parser.add_argument('--max-bytes', required=True, type=int)
     parser.add_argument('--query-timeout-seconds', required=True, type=float)
+    parser.add_argument('--failure-output', required=True, type=Path)
     args = parser.parse_args()
     try:
         build = args.build.resolve(strict=True)
+        if (args.failure_output.name != 'failure-ninja_reads-detail.json' or
+                args.failure_output.parent.resolve(strict=True) != build or
+                args.failure_output.exists() or args.failure_output.is_symlink()):
+            raise build_member_sources.CaptureFailure(
+                'input_validation', 'invalid_or_unavailable', 'invalid diagnostic destination')
         for name in (*OUTPUTS, build_member_sources.OUTPUT):
             (build / name).unlink(missing_ok=True)
-        _require(args.max_bytes > 0 and math.isfinite(args.query_timeout_seconds) and
-                 args.query_timeout_seconds > 0, 'invalid build member evidence bounds')
+        if not (args.max_bytes > 0 and math.isfinite(args.query_timeout_seconds) and
+                args.query_timeout_seconds > 0):
+            raise build_member_sources.CaptureFailure(
+                'input_validation', 'invalid_or_unavailable', 'invalid build evidence bounds')
         outputs, objects, compiled = capture(build, args.source, args.ndk, args.probe,
                                              max_bytes=args.max_bytes)
         for name, text in outputs.items():
@@ -194,10 +210,12 @@ def main():
 
         report = build_member_sources.capture(build, objects, compiled, args.max_bytes, query)
         build_member_sources.write_report(build, report, args.max_bytes)
-    except AuditError as error:
-        raise SystemExit(f'Android build evidence capture failed: {error}') from None
-    except (OSError, ValueError, KeyError, IndexError, TypeError, RuntimeError):
-        raise SystemExit('Android build evidence capture failed: invalid or unavailable inputs') from None
+    except build_member_sources.CaptureFailure as error:
+        _write_failure(args.failure_output, error.stage, error.reason)
+        raise SystemExit('Android build evidence capture failed') from None
+    except (AuditError, OSError, ValueError, KeyError, IndexError, TypeError, RuntimeError):
+        _write_failure(args.failure_output, 'input_validation', 'invalid_or_unavailable')
+        raise SystemExit('Android build evidence capture failed') from None
 
 
 if __name__ == '__main__':

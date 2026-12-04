@@ -182,11 +182,12 @@ class NinjaReadsTest(unittest.TestCase):
         self.archive_inventory(b'!<arch>\n' + ar_member('/', b'symbol index') +
                                ar_member('//', table) + ar_member('unused.o/', b'odd') +
                                ar_member('/' + str(table.index(name.encode('ascii'))), data), name)
-        query = (f'libtest.a:\n  input: CXX_STATIC_LIBRARY_LINKER__test_Release\n'
+        query = (f'libtest.a:\n  input: C_STATIC_LIBRARY_LINKER__test_Release\n'
                  f'    {name}\n    unused.o\n    || other/{name}\n  outputs:\n').encode('ascii')
+        failure_output = self.build / 'failure-ninja_reads-detail.json'
         argv = ['ninja_reads.py', '--build', str(self.build), '--source', str(self.source),
                 '--ndk', str(self.ndk), '--probe', str(self.probe), '--max-bytes', '4096',
-                '--query-timeout-seconds', '5']
+                '--query-timeout-seconds', '5', '--failure-output', str(failure_output)]
         with patch.object(sys, 'argv', argv), patch.object(ninja_reads, '_run', return_value=query) as run:
             ninja_reads.main()
             run.assert_called_once()
@@ -214,9 +215,21 @@ class NinjaReadsTest(unittest.TestCase):
             self.assertNotIn(str(self.root), payload)
             self.assertNotIn(data.decode('ascii'), payload)
             (self.build / name).write_bytes(b'different object')
-            with self.assertRaisesRegex(SystemExit, 'member and object digest mismatch'):
+            with self.assertRaisesRegex(SystemExit, 'Android build evidence capture failed'):
                 ninja_reads.main()
             self.assertFalse(output.exists())
+            failure_bytes = failure_output.read_bytes()
+            self.assertEqual(json.loads(failure_bytes), {
+                'schema_version': 1,
+                'command_id': 'ninja_reads',
+                'stage': 'source_join',
+                'reason': 'member_object_digest_mismatch',
+                'exit_code': 1,
+                'raw_input_retained': False,
+                'raw_output_retained': False,
+            })
+            self.assertNotIn(str(self.root).encode(), failure_bytes)
+            self.assertNotIn(b'different object', failure_bytes)
 
     def test_build_member_rejects_ambiguous_or_missing_matches(self):
         obj = self.build / 'selected.o'
@@ -224,38 +237,72 @@ class NinjaReadsTest(unittest.TestCase):
         self.write_records()
         _, objects, compiled = ninja_reads.capture(self.build, self.source, self.ndk, self.probe, max_bytes=4096)
         cases = (
-            ('    selected.o\n    other/selected.o\n', objects, 'ambiguous build archive object'),
-            ('    selected.o\n    selected.o\n', objects, 'ambiguous build archive object'),
-            ('    | selected.o\n', objects, 'missing from Ninja inputs'),
-            ('    selected.o\n', {}, 'missing a compiled source'),
+            ('    selected.o\n    other/selected.o\n', objects, 'ambiguous build archive object',
+             'ninja_query', 'ambiguous_object_match'),
+            ('    selected.o\n    selected.o\n', objects, 'ambiguous build archive object',
+             'ninja_query', 'ambiguous_object_match'),
+            ('    | selected.o\n', objects, 'missing from Ninja inputs',
+             'ninja_query', 'object_missing'),
+            ('    selected.o\n', {}, 'missing a compiled source',
+             'source_join', 'source_binding_missing'),
         )
-        for entries, mapping, message in cases:
+        for entries, mapping, message, stage, reason in cases:
             query = f'libtest.a:\n  input: C_STATIC_LIBRARY_LINKER__test_Release\n{entries}  outputs:\n'
-            with self.subTest(entries=entries, message=message), self.assertRaisesRegex(AuditError, message):
+            with self.subTest(entries=entries, message=message), self.assertRaisesRegex(AuditError, message) as raised:
                 build_member_sources.capture(self.build, mapping, compiled, 4096, lambda _: query.encode('ascii'))
+            self.assertEqual((raised.exception.stage, raised.exception.reason), (stage, reason))
 
     def test_build_member_rejects_malformed_missing_duplicate_or_oversize_archive(self):
         magic = b'!<arch>\n'
         member = ar_member('selected.o/', b'object')
         cases = (
-            (b'!<thin>\n', 'unsupported build archive signature'),
-            (magic + member[:-1], 'malformed build archive member extent'),
-            (magic + ar_member('/1', b'object'), 'unsupported build archive name reference'),
-            (magic + ar_member('different.o/', b'object'), 'archive member is missing'),
-            (magic + member + member, 'duplicate build archive member'),
-            (magic + ar_member('selected.o/', b'x' * 4096), 'input exceeds configured byte bound'),
+            (b'!<thin>\n', 'unsupported build archive signature', 'archive_parse',
+             'unsupported_archive_format'),
+            (magic + member[:-1], 'malformed build archive member extent', 'archive_parse',
+             'malformed_archive'),
+            (magic + ar_member('/1', b'object'), 'unsupported build archive name reference',
+             'archive_parse', 'unsupported_archive_format'),
+            (magic + ar_member('different.o/', b'object'), 'archive member is missing',
+             'archive_selection', 'member_missing'),
+            (magic + member + member, 'duplicate build archive member', 'archive_parse',
+             'duplicate_member'),
+            (magic + ar_member('selected.o/', b'x' * 4096), 'outside bounds', 'archive_read',
+             'input_unavailable'),
         )
-        for data, message in cases:
+        for data, message, stage, reason in cases:
             self.archive_inventory(data)
-            with self.subTest(message=message), self.assertRaisesRegex(AuditError, message):
+            with self.subTest(message=message), self.assertRaisesRegex(AuditError, message) as raised:
                 build_member_sources.capture(self.build, {}, {}, 4096, self.fail)
+            self.assertEqual((raised.exception.stage, raised.exception.reason), (stage, reason))
         self.archive_inventory(magic + member)
         (self.build / 'libtest.a').write_bytes(magic + ar_member('selected.o/', b'Object'))
-        with self.assertRaisesRegex(AuditError, 'archive identity mismatch'):
+        with self.assertRaisesRegex(AuditError, 'archive identity mismatch') as raised:
             build_member_sources.capture(self.build, {}, {}, 4096, self.fail)
-        with self.assertRaisesRegex(AuditError, 'metadata exceeds configured byte bound'):
+        self.assertEqual((raised.exception.stage, raised.exception.reason),
+                         ('archive_identity', 'identity_mismatch'))
+        with self.assertRaisesRegex(AuditError, 'metadata exceeds configured byte bound') as raised:
             build_member_sources.write_report(self.build, {'schema': 1}, 12)
+        self.assertEqual((raised.exception.stage, raised.exception.reason),
+                         ('report_write', 'metadata_too_large'))
         self.assertFalse((self.build / build_member_sources.OUTPUT).exists())
+
+    def test_main_sanitizes_broad_input_failures(self):
+        failure_output = self.build / 'failure-ninja_reads-detail.json'
+        secret = str(self.root / 'private-input')
+        argv = ['ninja_reads.py', '--build', str(self.build), '--source', str(self.source),
+                '--ndk', str(self.ndk), '--probe', str(self.probe), '--max-bytes', '4096',
+                '--query-timeout-seconds', '5', '--failure-output', str(failure_output)]
+        with patch.object(sys, 'argv', argv), \
+             patch.object(ninja_reads, 'capture', side_effect=ValueError(secret)):
+            with self.assertRaisesRegex(SystemExit, 'Android build evidence capture failed'):
+                ninja_reads.main()
+        report_bytes = failure_output.read_bytes()
+        report = json.loads(report_bytes)
+        self.assertEqual(report['stage'], 'input_validation')
+        self.assertEqual(report['reason'], 'invalid_or_unavailable')
+        self.assertFalse(report['raw_input_retained'])
+        self.assertFalse(report['raw_output_retained'])
+        self.assertNotIn(secret.encode(), report_bytes)
 
     def test_compile_database_rejects_conflicting_output_and_duplicate_fields(self):
         self.commands[0]['output'] = 'other.o'
