@@ -28,6 +28,12 @@ _MAX_SUMMARY_BYTES = 1024
 _FAILURE_REASONS = {
     'environment': 'configuration_unavailable',
     'toolchain': 'pinned_toolchain_unverified',
+    'ndk_root': 'ndk_root_unverified',
+    'ndk_metadata': 'ndk_metadata_unavailable',
+    'ndk_version': 'ndk_revision_unverified',
+    'ndk_llvm_bin': 'ndk_llvm_directory_unverified',
+    'ndk_tools': 'ndk_tool_files_unverified',
+    'ndk_cmake_toolchain': 'ndk_cmake_toolchain_unverified',
     'configure': 'synthetic_configure_failed',
     'build': 'thin_archive_build_failed',
     'linker_map': 'member_path_normalization_unverified',
@@ -50,8 +56,10 @@ def _require_dir(path, label):
     return resolved
 
 
-def _check_ndk(ndk):
+def _check_ndk(ndk, mark_stage):
+    mark_stage('ndk_root')
     ndk = _require_dir(ndk, 'NDK root')
+    mark_stage('ndk_metadata')
     props = ndk / 'source.properties'
     try:
         if props.is_symlink() or not props.is_file() or props.stat().st_size > 4096:
@@ -59,14 +67,18 @@ def _check_ndk(ndk):
         content = props.read_text(encoding='utf-8', errors='strict')
     except (OSError, UnicodeError):
         _fail('NDK source.properties is unavailable')
+    mark_stage('ndk_version')
     if 'Pkg.Revision = ' + _EXPECTED_NDK_VERSION not in content:
         _fail('unreviewed native toolchain')
+    mark_stage('ndk_llvm_bin')
     llvm = _require_dir(ndk / 'toolchains' / 'llvm' / 'prebuilt' / 'linux-x86_64' / 'bin',
                         'NDK LLVM bin')
+    mark_stage('ndk_tools')
     for name in ('llvm-ar', 'clang'):
         tool = llvm / name
         if tool.is_symlink() or not tool.is_file():
             _fail('NDK tool is unavailable')
+    mark_stage('ndk_cmake_toolchain')
     toolchain = ndk / 'build' / 'cmake' / 'android.toolchain.cmake'
     try:
         resolved_toolchain = toolchain.resolve(strict=True)
@@ -260,7 +272,11 @@ def main():
         # checks so their failure stage can be retained without raw output.
         output = output_candidate
         stage = 'toolchain'
-        ndk, toolchain = _check_ndk(args.ndk)
+
+        def mark_stage(name):
+            nonlocal stage
+            stage = name
+        ndk, toolchain = _check_ndk(args.ndk, mark_stage)
         stage = 'environment'
         temp_root = _require_dir(args.temp_root, 'temp root')
         deadline = time.monotonic() + args.timeout_seconds

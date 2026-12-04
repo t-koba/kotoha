@@ -49,33 +49,63 @@ class ThinArchivePathTests(unittest.TestCase):
         self.assertTrue(all(not isinstance(value, str) or '/' not in value
                             for value in summary.values()))
 
-    def test_early_toolchain_failure_writes_only_a_fixed_schema_summary(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            build = root / 'build'
-            build.mkdir()
-            ndk = root / 'ndk'
+    def test_early_toolchain_failures_write_fixed_substage_summaries(self):
+        def metadata(ndk, revision='28.2.13676358'):
             ndk.mkdir()
-            output = build / 'thin-selftest.json'
-            argv = [
-                'thin_archive_selftest.py', '--ndk', str(ndk), '--temp-root', str(root),
-                '--output', str(output), '--max-bytes', '4096', '--timeout-seconds', '5',
-            ]
-            old_argv = sys.argv
-            try:
-                sys.argv = argv
-                with self.assertRaises(SystemExit):
-                    main()
-            finally:
-                sys.argv = old_argv
-            summary = json.loads(output.read_text(encoding='ascii'))
-            self.assertEqual(summary['result'], 'failed')
-            self.assertEqual(summary['stage'], 'toolchain')
-            self.assertEqual(summary['reason'], 'pinned_toolchain_unverified')
-            self.assertFalse(summary['raw_input_retained'])
-            self.assertFalse(summary['raw_output_retained'])
-            self.assertTrue(all(not isinstance(value, str) or '/' not in value
-                                for value in summary.values()))
+            (ndk / 'source.properties').write_text(
+                f'Pkg.Revision = {revision}\n', encoding='ascii')
+
+        def llvm_directory(ndk):
+            metadata(ndk)
+            (ndk / 'toolchains' / 'llvm' / 'prebuilt' / 'linux-x86_64' / 'bin').mkdir(
+                parents=True)
+
+        def llvm_tools(ndk):
+            llvm_directory(ndk)
+            llvm = ndk / 'toolchains' / 'llvm' / 'prebuilt' / 'linux-x86_64' / 'bin'
+            for name in ('llvm-ar', 'clang'):
+                (llvm / name).write_text('', encoding='ascii')
+
+        cases = (
+            ('ndk_root', lambda ndk: None, 'ndk_root', 'ndk_root_unverified'),
+            ('ndk_metadata', lambda ndk: ndk.mkdir(), 'ndk_metadata',
+             'ndk_metadata_unavailable'),
+            ('ndk_version', lambda ndk: metadata(ndk, '0.0.0'), 'ndk_version',
+             'ndk_revision_unverified'),
+            ('ndk_llvm_bin', metadata, 'ndk_llvm_bin',
+             'ndk_llvm_directory_unverified'),
+            ('ndk_tools', llvm_directory, 'ndk_tools', 'ndk_tool_files_unverified'),
+            ('ndk_cmake_toolchain', llvm_tools, 'ndk_cmake_toolchain',
+             'ndk_cmake_toolchain_unverified'),
+        )
+        for name, setup_ndk, expected_stage, expected_reason in cases:
+            with self.subTest(stage=expected_stage), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                build = root / 'build'
+                build.mkdir()
+                ndk = root / 'ndk'
+                setup_ndk(ndk)
+                output = build / f'{name}.json'
+                argv = [
+                    'thin_archive_selftest.py', '--ndk', str(ndk), '--temp-root', str(root),
+                    '--output', str(output), '--max-bytes', '4096', '--timeout-seconds', '5',
+                ]
+                old_argv = sys.argv
+                try:
+                    sys.argv = argv
+                    with self.assertRaises(SystemExit):
+                        main()
+                finally:
+                    sys.argv = old_argv
+                summary = json.loads(output.read_text(encoding='ascii'))
+                self.assertEqual(summary['schema_version'], 1)
+                self.assertEqual(summary['result'], 'failed')
+                self.assertEqual(summary['stage'], expected_stage)
+                self.assertEqual(summary['reason'], expected_reason)
+                self.assertFalse(summary['raw_input_retained'])
+                self.assertFalse(summary['raw_output_retained'])
+                self.assertTrue(all(not isinstance(value, str) or '/' not in value
+                                    for value in summary.values()))
 
     def test_selftest_requires_the_pinned_ndk_archiver_and_compilers(self):
         with tempfile.TemporaryDirectory() as temporary:
