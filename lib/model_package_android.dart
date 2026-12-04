@@ -5,6 +5,13 @@ import 'model_terms_import.dart';
 
 /// Bounded review metadata from a temporary read-only SAF selection or an
 /// app-private copy. Stored reads do not use SAF. Model files never enter Dart.
+final class StoredModelPage {
+  const StoredModelPage({required this.items, required this.hasMore});
+
+  final List<ModelPackageIdentity> items;
+  final bool hasMore;
+}
+
 class AndroidPackageReader implements PackageReader {
   const AndroidPackageReader({this.storedManifestDigest});
 
@@ -48,23 +55,48 @@ class AndroidPackageReader implements PackageReader {
         false;
   }
 
-  // Native listStored sorts by digest and returns up to this many rows.
+  // Native keyset pagination returns at most this many metadata rows and an
+  // explicit hasMore flag from one indexed look-ahead query.
   static const storedPageSize = 64;
 
-  static Future<List<ModelPackageIdentity>> listStored({
+  static Future<StoredModelPage> listStored({
     String? afterManifestDigest,
   }) async {
     const invalid = FormatException('Invalid stored package list');
-    final rows = await _channel.invokeListMethod<Map<Object?, Object?>>(
+    if (afterManifestDigest != null && !_digest.hasMatch(afterManifestDigest)) {
+      throw invalid;
+    }
+    final response = await _channel.invokeMapMethod<String, Object?>(
       'listStored',
       afterManifestDigest == null
           ? null
           : {'afterManifestDigest': afterManifestDigest},
     );
-    if (rows == null || rows.length > storedPageSize) throw invalid;
+    final rows = response?['items'];
+    final hasMore = response?['hasMore'];
+    if (response == null ||
+        response.keys.toSet().difference({'items', 'hasMore'}).isNotEmpty ||
+        response.length != 2 ||
+        rows is! List ||
+        rows.length > storedPageSize ||
+        hasMore is! bool ||
+        (hasMore && rows.isEmpty)) {
+      throw invalid;
+    }
     final page = <ModelPackageIdentity>[];
     var lastDigest = afterManifestDigest ?? '';
-    for (final row in rows) {
+    for (final value in rows) {
+      if (value is! Map<Object?, Object?> ||
+          value.length != 4 ||
+          value.keys.toSet().difference({
+            'manifestDigest',
+            'signatureSha256',
+            'termsDigest',
+            'modelId',
+          }).isNotEmpty) {
+        throw invalid;
+      }
+      final row = value;
       final manifest = row['manifestDigest'];
       final signature = row['signatureSha256'];
       final terms = row['termsDigest'];
@@ -88,7 +120,7 @@ class AndroidPackageReader implements PackageReader {
       ));
       lastDigest = manifest;
     }
-    return List.unmodifiable(page);
+    return StoredModelPage(items: List.unmodifiable(page), hasMore: hasMore);
   }
 
   static final _digest = RegExp(r'^[a-f0-9]{64}$');

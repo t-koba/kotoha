@@ -103,10 +103,11 @@ void main() {
           return true;
         case 'listStored':
           listRequests.add(call.arguments);
-          return [
+          final items = <Map<Object?, Object?>>[
             if (storedIdentity != null && call.arguments == null)
-              storedIdentity,
+              storedIdentity!,
           ];
+          return {'items': items, 'hasMore': items.isNotEmpty};
         case 'deleteStored':
           deleteRequests.add(call.arguments as Map<Object?, Object?>);
           if (deleteThrows) {

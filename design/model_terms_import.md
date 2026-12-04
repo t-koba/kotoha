@@ -103,8 +103,13 @@ for the copy; the manifest and sidecar have their own metadata bounds. Only
 bounded review metadata enters Dart. No engine reads or uses the stored files.
 
 **Stored model packages** lists copies from Android storage by model ID,
-with one digest-ordered page at a time. **Review terms offline** rereads only
-the manifest, signature and declared terms from a copy, without opening SAF.
+with digest-keyset pages from an app-private SQLite index that contains only
+package identity and review metadata, never model bytes. The index is updated
+with a durable one-operation journal beside the package directories; an
+interrupted rename/index update is reconciled before the next storage read.
+A first-use migration indexes valid existing package metadata once.
+**Review terms offline** rereads only the manifest, signature and declared
+terms from a copy, without opening SAF.
 It checks the signature against current deployment trust and verifies the
 terms and listed identity before showing the same terms text. This is a
 read-only review: it does not record or restore acceptance. A confirmed

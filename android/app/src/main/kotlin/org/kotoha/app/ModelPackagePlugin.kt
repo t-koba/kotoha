@@ -2,7 +2,9 @@ package org.kotoha.app
 
 import android.app.Activity
 import android.content.ContentResolver
+import android.content.ContentValues
 import android.content.Intent
+import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -407,6 +409,13 @@ class ModelPackagePlugin :
         }, "kotoha-model-package").start()
     }
 
+    private data class StoredPage(
+        val rows: List<Map<String, String>>,
+        val hasMore: Boolean,
+    ) {
+        fun record(): Map<String, Any> = mapOf("items" to rows, "hasMore" to hasMore)
+    }
+
     private data class StoredMetadata(
         val manifestDigest: String,
         val modelId: String,
@@ -460,8 +469,8 @@ class ModelPackagePlugin :
                 if (!uniqueStoragePaths(declarations)) return invalid(result)
                 val metadata = StoredMetadata(requireNotNull(digest), modelId, signature, terms)
                 val resolver = activity.contentResolver
-                runStorage(result, "store_failed", activity) { directory, request ->
-                    store(directory, metadata, declarations, resolver, selected, request)
+                runStorage(result, "store_failed", activity) { directory, database, request ->
+                    store(directory, database, metadata, declarations, resolver, selected, request)
                     true
                 }
             }
@@ -469,8 +478,8 @@ class ModelPackagePlugin :
                 val after = args["afterManifestDigest"] as? String
                 if (args.isNotEmpty() && (args.keys != setOf("afterManifestDigest") ||
                         after == null || !HEX_SHA256.matches(after))) return invalid(result)
-                runStorage(result, "list_failed", activity) { directory, request ->
-                    list(directory, after.orEmpty(), request)
+                runStorage(result, "list_failed", activity) { directory, database, request ->
+                    list(database, after.orEmpty(), request).record()
                 }
             }
             "readStoredFile" -> {
@@ -479,14 +488,14 @@ class ModelPackagePlugin :
                 if (args.keys != setOf("manifestDigest", "path", "maxBytes") ||
                     !isSafePath(path) || limit !in 1L..MAX_REQUEST_BYTES.toLong()
                 ) return invalid(result)
-                runStorage(result, "read_failed", activity) { directory, request ->
+                runStorage(result, "read_failed", activity) { directory, _, request ->
                     readStored(File(directory, requireNotNull(digest)), path, limit.toInt(), request)
                 }
             }
             "deleteStored" -> {
                 if (args.keys != setOf("manifestDigest")) return invalid(result)
-                runStorage(result, "delete_failed", activity) { directory, request ->
-                    delete(directory, requireNotNull(digest), request)
+                runStorage(result, "delete_failed", activity) { directory, database, request ->
+                    delete(directory, database, requireNotNull(digest), request)
                 }
             }
         }
@@ -496,28 +505,180 @@ class ModelPackagePlugin :
         result: MethodChannel.Result,
         failure: String,
         activity: Activity,
-        action: (File, PendingOperation) -> Any?,
+        action: (File, SQLiteDatabase, PendingOperation) -> Any?,
     ) = runOperation(result, failure) { request ->
         synchronized(STORAGE_LOCK) {
+            // Reconcile the durable filesystem/index journal before every read
+            // or mutation; normal listing then uses only the SQLite index.
             request.checkActive()
-            val directory = prepareDirectory(File(activity.noBackupFilesDir, STORE_DIRECTORY), request)
-            action(directory, request)
+            val directory = prepareDirectory(File(activity.noBackupFilesDir, STORE_DIRECTORY))
+            val database = openIndex(directory, request)
+            try {
+                recoverIndexOperation(directory, database, request)
+                removeAbandoned(File(directory, STAGING))
+                removeAbandoned(File(directory, TOMBSTONE))
+                val journalTemp = File(directory, JOURNAL_TEMP)
+                if (mode(journalTemp) != null) check(journalTemp.delete())
+                request.checkActive()
+                action(directory, database, request)
+            } finally {
+                database.close()
+            }
         }
     }
 
-    // Common recovery for every storage operation: the first list, read or
-    // delete after a restart also removes an abandoned staging or tombstone
-    // directory. Committed digest directories are never touched. A symlink or
-    // non-directory store root fails closed.
-    private fun prepareDirectory(directory: File, request: PendingOperation): File {
+    private fun prepareDirectory(directory: File): File {
         check(isDirectory(directory) || directory.mkdir())
         check(isDirectory(directory))
-        request.checkActive()
-        removeAbandoned(File(directory, STAGING))
-        request.checkActive()
-        removeAbandoned(File(directory, TOMBSTONE))
-        request.checkActive()
         return directory
+    }
+
+    private fun openIndex(directory: File, request: PendingOperation): SQLiteDatabase {
+        val file = File(directory, INDEX_DATABASE)
+        if (mode(file) != null) check(isRegularFile(file))
+        val database = SQLiteDatabase.openOrCreateDatabase(file, null)
+        try {
+            initializeIndex(directory, database, request)
+            return database
+        } catch (error: Exception) {
+            database.close()
+            throw error
+        }
+    }
+
+    private fun initializeIndex(
+        directory: File,
+        database: SQLiteDatabase,
+        request: PendingOperation,
+    ) {
+        when (database.version) {
+            INDEX_SCHEMA_VERSION -> return
+            0 -> Unit
+            else -> throw IllegalStateException("Unsupported package index version")
+        }
+        database.beginTransaction()
+        try {
+            database.execSQL(
+                "CREATE TABLE IF NOT EXISTS $INDEX_TABLE (" +
+                    "manifest_digest TEXT PRIMARY KEY NOT NULL, " +
+                    "model_id TEXT NOT NULL, " +
+                    "signature_sha256 TEXT NOT NULL, " +
+                    "terms_digest TEXT NOT NULL)",
+            )
+            // One-time migration for packages written before the index existed.
+            // Normal page reads never enumerate the package directory.
+            val names = checkNotNull(directory.list())
+            for (name in names) {
+                request.checkActive()
+                if (!HEX_SHA256.matches(name)) continue
+                val target = File(directory, name)
+                check(isDirectory(target))
+                insertIndexRow(database, readMetadata(target, request))
+            }
+            database.version = INDEX_SCHEMA_VERSION
+            database.setTransactionSuccessful()
+        } finally {
+            database.endTransaction()
+        }
+    }
+
+    private fun recoverIndexOperation(
+        directory: File,
+        database: SQLiteDatabase,
+        request: PendingOperation,
+    ) {
+        val journal = File(directory, JOURNAL)
+        if (mode(journal) == null) return
+        check(mode(journal)?.let(OsConstants::S_ISREG) == true)
+        val text = readBounded(journal, JOURNAL_BYTES, request).toString(Charsets.UTF_8)
+        val firstBreak = text.indexOf('\n')
+        val secondBreak = text.indexOf('\n', firstBreak + 1)
+        require(firstBreak > 0 && secondBreak == text.lastIndex &&
+            text.indexOf('\n', secondBreak + 1) < 0)
+        val operation = text.substring(0, firstBreak)
+        val digest = text.substring(firstBreak + 1, secondBreak)
+        require(HEX_SHA256.matches(digest))
+        val target = File(directory, digest)
+        val tombstone = File(directory, TOMBSTONE)
+        when (operation) {
+            JOURNAL_STORE -> {
+                if (mode(target) == null) {
+                    deleteIndexRow(database, digest)
+                } else {
+                    check(isDirectory(target))
+                    insertIndexRow(database, readMetadata(target, request))
+                }
+            }
+            JOURNAL_DELETE -> {
+                val targetExists = mode(target) != null
+                val tombstoneExists = mode(tombstone) != null
+                require(!(targetExists && tombstoneExists))
+                when {
+                    tombstoneExists -> {
+                        check(isDirectory(tombstone))
+                        deleteIndexRow(database, digest)
+                        removeAbandoned(tombstone)
+                        syncDirectory(directory)
+                    }
+                    targetExists -> {
+                        check(isDirectory(target))
+                        insertIndexRow(database, readMetadata(target, request))
+                    }
+                    else -> deleteIndexRow(database, digest)
+                }
+            }
+            else -> throw IllegalArgumentException("Invalid package journal")
+        }
+        check(journal.delete())
+        syncDirectory(directory)
+    }
+
+    private fun writeJournal(
+        directory: File,
+        operation: String,
+        digest: String,
+        request: PendingOperation,
+    ) {
+        require(operation == JOURNAL_STORE || operation == JOURNAL_DELETE)
+        require(HEX_SHA256.matches(digest))
+        val temp = File(directory, JOURNAL_TEMP)
+        val journal = File(directory, JOURNAL)
+        check(mode(temp) == null && mode(journal) == null)
+        request.checkActive()
+        check(temp.createNewFile())
+        temp.writeText("$operation\n$digest\n")
+        syncFile(temp)
+        request.checkActive()
+        Os.rename(temp.path, journal.path)
+        syncDirectory(directory)
+        request.checkActive()
+    }
+
+    private fun finishJournal(directory: File) {
+        val journal = File(directory, JOURNAL)
+        check(mode(journal)?.let(OsConstants::S_ISREG) == true && journal.delete())
+        syncDirectory(directory)
+    }
+
+    private fun insertIndexRow(database: SQLiteDatabase, metadata: StoredMetadata) {
+        val values = ContentValues().apply {
+            put("manifest_digest", metadata.manifestDigest)
+            put("model_id", metadata.modelId)
+            put("signature_sha256", metadata.signatureSha256)
+            put("terms_digest", metadata.termsDigest)
+        }
+        check(
+            database.insertWithOnConflict(
+                INDEX_TABLE,
+                null,
+                values,
+                SQLiteDatabase.CONFLICT_REPLACE,
+            ) >= 0,
+        )
+    }
+
+    private fun deleteIndexRow(database: SQLiteDatabase, digest: String) {
+        database.delete(INDEX_TABLE, "manifest_digest = ?", arrayOf(digest))
     }
 
     private class PathNode(val name: String, val file: Boolean) {
@@ -625,6 +786,7 @@ class ModelPackagePlugin :
 
     private fun store(
         directory: File,
+        database: SQLiteDatabase,
         metadata: StoredMetadata,
         files: List<Declaration>,
         resolver: ContentResolver,
@@ -687,6 +849,7 @@ class ModelPackagePlugin :
             request.checkActive()
             syncDirectory(staging)
             request.checkActive()
+            writeJournal(directory, JOURNAL_STORE, metadata.manifestDigest, request)
             request.commit {
                 // All writers in this app process hold STORAGE_LOCK. Both
                 // names are under the same parent, so the rename is atomic on
@@ -697,6 +860,8 @@ class ModelPackagePlugin :
                 syncDirectory(directory)
             }
             request.checkActive()
+            insertIndexRow(database, metadata)
+            finishJournal(directory)
         } finally {
             // On interruption the next storage operation retries the same
             // cleanup. The live digest directory is never touched.
@@ -749,27 +914,45 @@ class ModelPackagePlugin :
         return hex(hash.digest())
     }
 
-    private fun list(directory: File, after: String, request: PendingOperation): List<Map<String, String>> {
-        if (mode(directory) == null) return emptyList()
-        val entries = sortedSetOf<String>()
-        for (name in checkNotNull(directory.list())) {
-            request.checkActive()
-            if (name > after && HEX_SHA256.matches(name)) {
-                entries.add(name)
-                if (entries.size > LIST_PAGE_ENTRIES) entries.remove(entries.last())
+    private fun list(
+        database: SQLiteDatabase,
+        after: String,
+        request: PendingOperation,
+    ): StoredPage {
+        val rows = mutableListOf<Map<String, String>>()
+        var replyBytes = 0L
+        var hasMore = false
+        val query = "SELECT manifest_digest, model_id, signature_sha256, terms_digest " +
+            "FROM $INDEX_TABLE WHERE manifest_digest > ? " +
+            "ORDER BY manifest_digest LIMIT ${LIST_PAGE_ENTRIES + 1}"
+        database.rawQuery(query, arrayOf(after)).use { cursor ->
+            while (cursor.moveToNext()) {
+                request.checkActive()
+                if (rows.size == LIST_PAGE_ENTRIES) {
+                    hasMore = true
+                    break
+                }
+                val metadata = StoredMetadata(
+                    cursor.getString(0),
+                    cursor.getString(1),
+                    cursor.getString(2),
+                    cursor.getString(3),
+                )
+                require(HEX_SHA256.matches(metadata.manifestDigest) &&
+                    HEX_SHA256.matches(metadata.signatureSha256) &&
+                    HEX_SHA256.matches(metadata.termsDigest) &&
+                    MODEL_ID.matches(metadata.modelId))
+                val rowBytes = metadata.modelId.length.toLong() + LIST_ROW_OVERHEAD_BYTES
+                require(rowBytes <= MAX_LIST_REPLY_BYTES.toLong())
+                if (replyBytes + rowBytes > MAX_LIST_REPLY_BYTES.toLong()) {
+                    hasMore = true
+                    break
+                }
+                rows.add(metadata.record())
+                replyBytes += rowBytes
             }
         }
-        val page = mutableListOf<Map<String, String>>()
-        var remaining = MAX_REQUEST_BYTES
-        for (name in entries) {
-            val target = File(directory, name)
-            check(isDirectory(target))
-            val metadata = readMetadata(target, request)
-            if (metadata.modelId.length > remaining) break
-            page.add(metadata.record())
-            remaining -= metadata.modelId.length
-        }
-        return page
+        return StoredPage(rows, hasMore)
     }
 
     private fun readStored(target: File, path: String, limit: Int, request: PendingOperation): ByteArray {
@@ -811,12 +994,20 @@ class ModelPackagePlugin :
         return StoredMetadata(target.name, fields[0], fields[1], fields[2])
     }
 
-    private fun delete(directory: File, digest: String, request: PendingOperation): Boolean {
-        // The store root is validated and recovered by the common storage path.
+    private fun delete(
+        directory: File,
+        database: SQLiteDatabase,
+        digest: String,
+        request: PendingOperation,
+    ): Boolean {
         val target = File(directory, digest)
-        if (mode(target) == null) return false
+        if (mode(target) == null) {
+            deleteIndexRow(database, digest)
+            return false
+        }
         check(isDirectory(target))
         val tombstone = File(directory, TOMBSTONE)
+        writeJournal(directory, JOURNAL_DELETE, digest, request)
         request.commit {
             check(mode(tombstone) == null)
             Os.rename(target.path, tombstone.path)
@@ -824,10 +1015,11 @@ class ModelPackagePlugin :
             // crash leaves a recoverable tombstone rather than a live entry.
             syncDirectory(directory)
         }
-        // Once moved, the package is logically deleted even if physical cleanup
-        // is interrupted; the next storage operation removes the tombstone.
+        request.checkActive()
+        deleteIndexRow(database, digest)
         discardAbandoned(tombstone)
         syncDirectory(directory)
+        finishJournal(directory)
         return true
     }
 
@@ -838,6 +1030,8 @@ class ModelPackagePlugin :
     }
 
     private fun isDirectory(file: File) = mode(file)?.let(OsConstants::S_ISDIR) == true
+
+    private fun isRegularFile(file: File) = mode(file)?.let(OsConstants::S_ISREG) == true
 
     private fun removeAbandoned(file: File) {
         val pending = ArrayDeque<File>()
@@ -919,13 +1113,24 @@ class ModelPackagePlugin :
         private const val STORE_DIRECTORY = "model-packages"
         private const val STAGING = ".staging"
         private const val TOMBSTONE = ".tombstone"
+        private const val INDEX_DATABASE = "packages.db"
+        private const val INDEX_TABLE = "stored_packages"
+        private const val INDEX_SCHEMA_VERSION = 1
+        private const val JOURNAL = ".index-operation"
+        private const val JOURNAL_TEMP = ".index-operation.tmp"
+        private const val JOURNAL_STORE = "store"
+        private const val JOURNAL_DELETE = "delete"
+        private const val JOURNAL_BYTES = 128
         private const val PAYLOAD = "package"
         private const val METADATA = "metadata"
         private const val MANIFEST = "model_manifest.json"
         private const val SIGNATURE = "model_manifest.sig"
         private const val SIGNATURE_BYTES = 64 // Raw Ed25519 detached signature.
         private const val MANIFEST_CONTAINER_DEPTH = 6 // Deepest container: tasks[].languages.routes[].
-        private const val LIST_PAGE_ENTRIES = 64 // Bound the channel reply, not installed package count.
+        private const val LIST_PAGE_ENTRIES = 64
+        private const val LIST_ROW_OVERHEAD_BYTES = 256
+        private const val MAX_LIST_REPLY_BYTES =
+            MAX_REQUEST_BYTES + LIST_PAGE_ENTRIES * LIST_ROW_OVERHEAD_BYTES
         private const val CHANNEL = "org.kotoha/model_package"
 
         private fun digest(bytes: ByteArray) = hex(MessageDigest.getInstance("SHA-256").digest(bytes))

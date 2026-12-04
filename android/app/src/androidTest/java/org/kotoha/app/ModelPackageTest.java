@@ -5,6 +5,7 @@ import android.content.ContentProvider;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Intent;
+import android.database.sqlite.SQLiteDatabase;
 import android.content.pm.ProviderInfo;
 import android.content.res.AssetFileDescriptor;
 import android.database.Cursor;
@@ -32,6 +33,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.CountDownLatch;
@@ -1126,7 +1128,7 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
         void assertUncommitted() throws Throwable {
             assertFalse(new File(store, ".staging").exists());
             assertFalse(new File(store, (String) args.get("manifestDigest")).exists());
-            assertEquals(Collections.emptyList(), succeeded(plugin, "listStored", null));
+            assertEquals(Collections.emptyList(), pageItems(succeeded(plugin, "listStored", null)));
         }
 
         void close() throws Throwable {
@@ -1161,6 +1163,75 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
         return reply.value;
     }
 
+    private List<?> pageItems(Object value) {
+        assertTrue(value instanceof Map);
+        Object items = ((Map<?, ?>) value).get("items");
+        assertTrue(items instanceof List);
+        return (List<?>) items;
+    }
+
+    private boolean pageHasMore(Object value) {
+        assertTrue(value instanceof Map);
+        Object hasMore = ((Map<?, ?>) value).get("hasMore");
+        assertTrue(hasMore instanceof Boolean);
+        return (Boolean) hasMore;
+    }
+
+    private String testDigest(int value) {
+        return String.format(Locale.ROOT, "%064x", value);
+    }
+
+    private void createPackageMetadata(File store, String digest, String modelId,
+            String signature, String terms) throws Exception {
+        File target = new File(store, digest);
+        assertTrue(target.mkdir());
+        try (FileOutputStream output = new FileOutputStream(new File(target, "metadata"))) {
+            output.write((modelId + "\n" + signature + "\n" + terms)
+                    .getBytes(StandardCharsets.UTF_8));
+        }
+    }
+
+    private void writeOperationJournal(File store, String operation, String digest)
+            throws Exception {
+        try (FileOutputStream output = new FileOutputStream(new File(store, ".index-operation"))) {
+            output.write((operation + "\n" + digest + "\n").getBytes(StandardCharsets.UTF_8));
+            output.getFD().sync();
+        }
+    }
+
+    private void insertIndexRow(File store, String digest, String modelId,
+            String signature, String terms) {
+        SQLiteDatabase database = SQLiteDatabase.openOrCreateDatabase(
+                new File(store, "packages.db"), null);
+        try {
+            ContentValues values = new ContentValues();
+            values.put("manifest_digest", digest);
+            values.put("model_id", modelId);
+            values.put("signature_sha256", signature);
+            values.put("terms_digest", terms);
+            database.insertOrThrow("stored_packages", null, values);
+        } finally {
+            database.close();
+        }
+    }
+
+    private void deleteIndexRow(File store, String digest) {
+        SQLiteDatabase database = SQLiteDatabase.openOrCreateDatabase(
+                new File(store, "packages.db"), null);
+        try {
+            database.delete("stored_packages", "manifest_digest = ?", new String[] {digest});
+        } finally {
+            database.close();
+        }
+    }
+
+    private boolean hasDigest(List<?> rows, String digest) {
+        for (Object row : rows) {
+            if (digest.equals(((Map<?, ?>) row).get("manifestDigest"))) return true;
+        }
+        return false;
+    }
+
     public void testStorePackageRecoverListReadAndDeleteWithoutSaf() throws Throwable {
         StorageFixture f = new StorageFixture();
         try {
@@ -1178,7 +1249,7 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
                 assertTrue(abandoned.mkdirs());
                 assertTrue(new File(abandoned, MANIFEST_PATH).createNewFile());
             }
-            assertEquals(Collections.emptyList(), succeeded(f.plugin, "listStored", null));
+            assertEquals(Collections.emptyList(), pageItems(succeeded(f.plugin, "listStored", null)));
             assertEquals(Boolean.TRUE, succeeded(f.plugin, "storePackage", f.args));
             assertFalse(new File(f.store, ".staging").exists());
             assertFalse(new File(f.store, ".tombstone").exists());
@@ -1193,9 +1264,13 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
                 for (String key : new String[] {"modelId", "signatureSha256", "termsDigest"}) {
                     metadata.put(key, f.args.get(key));
                 }
-                assertEquals(Collections.singletonList(metadata), succeeded(restored, "listStored", null));
-                assertEquals(Collections.emptyList(), succeeded(restored, "listStored",
-                        Collections.singletonMap("afterManifestDigest", f.args.get("manifestDigest"))));
+                Object firstPage = succeeded(restored, "listStored", null);
+                assertEquals(Collections.singletonList(metadata), pageItems(firstPage));
+                assertFalse(pageHasMore(firstPage));
+                Object endPage = succeeded(restored, "listStored",
+                        Collections.singletonMap("afterManifestDigest", f.args.get("manifestDigest")));
+                assertEquals(Collections.emptyList(), pageItems(endPage));
+                assertFalse(pageHasMore(endPage));
                 for (String path : new String[] {MANIFEST_PATH, SIGNATURE_PATH, TERMS_PATH}) {
                     byte[] expected = f.provider.contents.get(path);
                     assertTrue("bounded review metadata matches", Arrays.equals(expected,
@@ -1210,7 +1285,7 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
                         ModelPackagePlugin.MAX_REQUEST_BYTES + 1)).error);
                 assertEquals(Boolean.TRUE, succeeded(restored, "deleteStored", f.key()));
                 assertFalse(new File(f.store, ".tombstone").exists());
-                assertEquals(Collections.emptyList(), succeeded(restored, "listStored", null));
+                assertEquals(Collections.emptyList(), pageItems(succeeded(restored, "listStored", null)));
                 assertEquals("read_failed", request(restored, "readStoredFile",
                         f.readArgs(MANIFEST_PATH, 4096)).error);
                 assertEquals(Boolean.FALSE, succeeded(restored, "deleteStored", f.key()));
@@ -1218,6 +1293,141 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
             } finally {
                 runTestOnUiThread(restored::onDetachedFromActivity);
             }
+        } finally {
+            f.close();
+        }
+    }
+
+    public void testIndexedListUsesBoundedKeysetPagesAndDeletesRows() throws Throwable {
+        StorageFixture f = new StorageFixture();
+        try {
+            assertTrue(pageItems(succeeded(f.plugin, "listStored", null)).isEmpty());
+            String signature = (String) f.args.get("signatureSha256");
+            String terms = (String) f.args.get("termsDigest");
+            SQLiteDatabase database = SQLiteDatabase.openOrCreateDatabase(
+                    new File(f.store, "packages.db"), null);
+            try {
+                for (int i = 66; i >= 1; i--) {
+                    String digest = testDigest(i);
+                    String modelId = "page-model-" + i;
+                    createPackageMetadata(f.store, digest, modelId, signature, terms);
+                    ContentValues values = new ContentValues();
+                    values.put("manifest_digest", digest);
+                    values.put("model_id", modelId);
+                    values.put("signature_sha256", signature);
+                    values.put("terms_digest", terms);
+                    database.insertOrThrow("stored_packages", null, values);
+                }
+            } finally {
+                database.close();
+            }
+
+            Map<?, ?> first = (Map<?, ?>) succeeded(f.plugin, "listStored", null);
+            List<?> firstItems = pageItems(first);
+            assertEquals(64, firstItems.size());
+            assertTrue(pageHasMore(first));
+            for (int i = 0; i < firstItems.size(); i++) {
+                assertEquals(testDigest(i + 1),
+                        ((Map<?, ?>) firstItems.get(i)).get("manifestDigest"));
+            }
+            String after = (String) ((Map<?, ?>) firstItems.get(63)).get("manifestDigest");
+            Map<?, ?> second = (Map<?, ?>) succeeded(f.plugin, "listStored",
+                    Collections.singletonMap("afterManifestDigest", after));
+            assertEquals(2, pageItems(second).size());
+            assertFalse(pageHasMore(second));
+            assertEquals(testDigest(65),
+                    ((Map<?, ?>) pageItems(second).get(0)).get("manifestDigest"));
+            assertEquals(testDigest(66),
+                    ((Map<?, ?>) pageItems(second).get(1)).get("manifestDigest"));
+
+            Map<String, Object> delete = Collections.singletonMap("manifestDigest", testDigest(65));
+            assertEquals(Boolean.TRUE, succeeded(f.plugin, "deleteStored", delete));
+            Map<?, ?> afterDelete = (Map<?, ?>) succeeded(f.plugin, "listStored",
+                    Collections.singletonMap("afterManifestDigest", after));
+            assertEquals(Collections.singletonList(
+                    ((Map<?, ?>) pageItems(second).get(1))), pageItems(afterDelete));
+            assertFalse(pageHasMore(afterDelete));
+        } finally {
+            f.close();
+        }
+    }
+
+    public void testIndexMigrationAndJournalRecovery() throws Throwable {
+        StorageFixture f = new StorageFixture();
+        try {
+            String signature = (String) f.args.get("signatureSha256");
+            String terms = (String) f.args.get("termsDigest");
+            String legacy = testDigest(101);
+            createPackageMetadata(f.store, legacy, "legacy-model", signature, terms);
+            Map<?, ?> migrated = (Map<?, ?>) succeeded(f.plugin, "listStored", null);
+            assertEquals(1, pageItems(migrated).size());
+            assertEquals("legacy-model", ((Map<?, ?>) pageItems(migrated).get(0)).get("modelId"));
+
+            // Store: journal written before rename. No target or index row exists.
+            String pendingStore = testDigest(102);
+            writeOperationJournal(f.store, "store", pendingStore);
+            Map<?, ?> beforeRenameStore = (Map<?, ?>) succeeded(f.plugin, "listStored", null);
+            assertEquals(1, pageItems(beforeRenameStore).size());
+            assertFalse(new File(f.store, ".index-operation").exists());
+
+            // Store: target renamed, but its index row has not yet been inserted.
+            String renamedStore = testDigest(103);
+            createPackageMetadata(f.store, renamedStore, "renamed-model", signature, terms);
+            writeOperationJournal(f.store, "store", renamedStore);
+            Map<?, ?> afterRenameStore = (Map<?, ?>) succeeded(f.plugin, "listStored", null);
+            assertEquals(2, pageItems(afterRenameStore).size());
+            assertTrue(hasDigest(pageItems(afterRenameStore), renamedStore));
+
+            // Store: index insert committed, but the journal has not been removed.
+            String indexedStore = testDigest(104);
+            createPackageMetadata(f.store, indexedStore, "indexed-model", signature, terms);
+            insertIndexRow(f.store, indexedStore, "indexed-model", signature, terms);
+            writeOperationJournal(f.store, "store", indexedStore);
+            Map<?, ?> afterIndexStore = (Map<?, ?>) succeeded(f.plugin, "listStored", null);
+            assertEquals(3, pageItems(afterIndexStore).size());
+            assertTrue(hasDigest(pageItems(afterIndexStore), indexedStore));
+
+            // Delete: journal written before rename; the original target remains.
+            writeOperationJournal(f.store, "delete", legacy);
+            Map<?, ?> beforeRenameDelete = (Map<?, ?>) succeeded(f.plugin, "listStored", null);
+            assertEquals(3, pageItems(beforeRenameDelete).size());
+            assertTrue(hasDigest(pageItems(beforeRenameDelete), legacy));
+
+            // Delete: target moved to tombstone, but its index row is still present.
+            assertTrue(new File(f.store, renamedStore).renameTo(new File(f.store, ".tombstone")));
+            writeOperationJournal(f.store, "delete", renamedStore);
+            Map<?, ?> afterRenameDelete = (Map<?, ?>) succeeded(f.plugin, "listStored", null);
+            assertEquals(2, pageItems(afterRenameDelete).size());
+            assertFalse(hasDigest(pageItems(afterRenameDelete), renamedStore));
+            assertFalse(new File(f.store, ".tombstone").exists());
+
+            // Delete: row removed and tombstone remains while the journal is pending.
+            assertTrue(new File(f.store, indexedStore).renameTo(new File(f.store, ".tombstone")));
+            deleteIndexRow(f.store, indexedStore);
+            writeOperationJournal(f.store, "delete", indexedStore);
+            Map<?, ?> afterIndexDelete = (Map<?, ?>) succeeded(f.plugin, "listStored", null);
+            assertEquals(1, pageItems(afterIndexDelete).size());
+            assertFalse(hasDigest(pageItems(afterIndexDelete), indexedStore));
+            assertFalse(new File(f.store, ".tombstone").exists());
+
+            // Delete: physical cleanup completed before the journal was removed.
+            writeOperationJournal(f.store, "delete", renamedStore);
+            Map<?, ?> afterCleanupDelete = (Map<?, ?>) succeeded(f.plugin, "listStored", null);
+            assertEquals(1, pageItems(afterCleanupDelete).size());
+            assertFalse(new File(f.store, ".index-operation").exists());
+
+            // A crash while writing the temporary marker/copy leaves only disposable state.
+            File abandoned = new File(f.store, ".staging/package/partial");
+            assertTrue(abandoned.getParentFile().mkdirs());
+            assertTrue(abandoned.createNewFile());
+            try (FileOutputStream output = new FileOutputStream(
+                    new File(f.store, ".index-operation.tmp"))) {
+                output.write("partial".getBytes(StandardCharsets.UTF_8));
+            }
+            Map<?, ?> afterTempRecovery = (Map<?, ?>) succeeded(f.plugin, "listStored", null);
+            assertEquals(1, pageItems(afterTempRecovery).size());
+            assertFalse(new File(f.store, ".staging").exists());
+            assertFalse(new File(f.store, ".index-operation.tmp").exists());
         } finally {
             f.close();
         }
@@ -1331,7 +1541,7 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
             assertTrue("raw manifest bytes stay the digest identity", Arrays.equals(bomManifest,
                     (byte[]) succeeded(f.plugin, "readStoredFile", manifestRead)));
             assertEquals(Boolean.TRUE, succeeded(f.plugin, "deleteStored", key));
-            assertEquals(Collections.emptyList(), succeeded(f.plugin, "listStored", null));
+            assertEquals(Collections.emptyList(), pageItems(succeeded(f.plugin, "listStored", null)));
         } finally {
             f.close();
         }
@@ -1348,7 +1558,7 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
                 assertTrue(abandoned.mkdirs());
                 assertTrue(new File(abandoned, MANIFEST_PATH).createNewFile());
             }
-            assertEquals(1, ((List<?>) succeeded(f.plugin, "listStored", null)).size());
+            assertEquals(1, pageItems(succeeded(f.plugin, "listStored", null)).size());
             assertFalse(new File(f.store, ".staging").exists());
             assertFalse(new File(f.store, ".tombstone").exists());
             assertTrue("committed digest is never touched", committed.isDirectory());

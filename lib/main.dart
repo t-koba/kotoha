@@ -170,8 +170,7 @@ class _StoredModelsDialog extends StatefulWidget {
 
 class _StoredModelsDialogState extends State<_StoredModelsDialog> {
   String? _after;
-  late Future<List<ModelPackageIdentity>> _page =
-      AndroidPackageReader.listStored();
+  late Future<StoredModelPage> _page = AndroidPackageReader.listStored();
 
   void _list(String? after) {
     setState(() {
@@ -183,7 +182,7 @@ class _StoredModelsDialogState extends State<_StoredModelsDialog> {
   @override
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context)!;
-    return FutureBuilder<List<ModelPackageIdentity>>(
+    return FutureBuilder<StoredModelPage>(
       future: _page,
       builder: (context, snapshot) {
         final page = snapshot.connectionState == ConnectionState.done
@@ -197,7 +196,7 @@ class _StoredModelsDialogState extends State<_StoredModelsDialog> {
                 ? snapshot.hasError
                       ? Text(strings.modelStoredListFailure)
                       : const LinearProgressIndicator()
-                : page.isEmpty
+                : page.items.isEmpty
                 ? Text(
                     _after == null
                         ? strings.modelStoredEmpty
@@ -208,10 +207,10 @@ class _StoredModelsDialogState extends State<_StoredModelsDialog> {
                     child: ListView.separated(
                       key: ValueKey(_after),
                       shrinkWrap: true,
-                      itemCount: page.length,
+                      itemCount: page.items.length,
                       separatorBuilder: (_, _) => const Divider(),
                       itemBuilder: (context, index) {
-                        final package = page[index];
+                        final package = page.items[index];
                         return Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -244,9 +243,9 @@ class _StoredModelsDialogState extends State<_StoredModelsDialog> {
                     : null,
                 child: Text(strings.modelStoredFirstPage),
               ),
-            if (page != null && page.isNotEmpty)
+            if (page != null && page.hasMore && page.items.isNotEmpty)
               TextButton(
-                onPressed: () => _list(page.last.manifestDigest),
+                onPressed: () => _list(page.items.last.manifestDigest),
                 child: Text(strings.modelStoredNextPage),
               ),
             TextButton(
