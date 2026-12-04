@@ -282,6 +282,18 @@ class NinjaReadsTest(unittest.TestCase):
         self.assertEqual(objects, {left: left, right: right})
         self.assertEqual(Path(left).name, Path(right).name)
 
+    def test_thin_archive_selection_allows_unselected_ninja_inputs(self):
+        selected = 'CMakeFiles/test.dir/a/selected.o'
+        unselected = 'CMakeFiles/test.dir/b/unselected.o'
+        query = (f'archives/libtest.a:\n'
+                 f'  input: CXX_STATIC_LIBRARY_LINKER__test_Release\n'
+                 f'    {selected}\n'
+                 f'    {unselected}\n'
+                 '  outputs:\n')
+        objects = build_member_sources._archive_objects(
+            query.encode('ascii'), 'archives/libtest.a', {selected}, self.build)
+        self.assertEqual(objects, {selected: selected})
+
     def test_build_member_matches_duplicate_basenames_by_exact_path(self):
         member = self.object_rel
         self.archive_inventory(thin_archive([(member, self.object.read_bytes())]), member)
