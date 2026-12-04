@@ -111,15 +111,26 @@ sections apply together (BSD-3-Clause **AND** ISC).
 | `json_annotation` 4.12.0 | BSD-3-Clause | Dart binding annotation dependency | `143839f62c9b7f88143ea9f688361c27050888acde7696b34e04414bd254fafc` |
 | `posix` 6.5.4 | MIT | Native tooling and binding dependency | `aaf6271abd048deb3125828613f1797b7556472de6c7acd7103bd43e9cb6a84b` |
 
-`archive` also carries MIT (zlib.js), BSD-3-Clause (JZlib and Zstandard/xxHash),
-bzip2-1.0.6, and Zlib terms (all permissive) for derived code in
-`LICENSE-other.md` (`b8861b258b8eedd1605f5203b0f51e8022c5c156cb97da1c465e4e355672738b`).
-That source notice stays with the build dependency; the hook ships the built
-libsodium library, not the Dart extraction tool. Web updater tooling and its
-test fixtures are not part of the native import path.
+`archive` 4.7.1 also publishes `LICENSE-other.md` at tag `v4.7.1`, commit
+`e97951d48d2d19309be87b17d4ef4d2d74994d7d`; the complete source file has
+SHA-256 `b8861b258b8eedd1605f5203b0f51e8022c5c156cb97da1c465e4e355672738b`.
+It names derived-code notices for zlib.js, JZLib, bzip2, zlib-ng CRC32, and
+Zstandard/xxhash. Flutter's generated `NOTICES.Z` contains the package's
+primary `LICENSE` section, but not this additional file. The app therefore
+bundles a full text copy (line endings normalized) as `archive 4.7.1 additional
+upstream notices` in the user-visible license page and verifies its normalized
+hash in `test/licenses_test.dart`. The tag-pinned text is not a byte-for-byte
+join to the Pub archive, and this does not establish which derived components
+are selected or redistributed. The
+native hook ships the built libsodium library, not the Dart extraction tool;
+web updater tooling and its test fixtures are not part of the native import
+path.
 
 Flutter collects root package license sections into `NOTICES.Z` and makes
-those entries user-accessible through `LicenseRegistry` and the license
-page. The local notice test checks the complete BSD-3-Clause `sodium` and ISC
-`libsodium` entries in the generated test bundle. The separate custom Unicode
-Bidi Data notice remains unchanged.
+them user-accessible through `LicenseRegistry` and the license page.
+`test/licenses_test.dart` hashes the complete normalized generated notices for
+`sodium`, `libsodium`, `archive`, `csslib`, `freezed_annotation`, `html`,
+`json_annotation`, and `posix`, in addition to the custom Unicode Bidi Data
+notice. These package-level texts do not close source-to-member selection,
+complete redistribution, or legal-clearance questions; platform readiness
+remains unestablished.

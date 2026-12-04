@@ -61,6 +61,12 @@ void main() {
     yield LicenseEntryWithLineBreaks([
       'Unicode Bidi Data',
     ], await rootBundle.loadString('assets/licenses/Unicode-3.0.txt'));
+    yield LicenseEntryWithLineBreaks(
+      ['archive 4.7.1 additional upstream notices'],
+      await rootBundle.loadString(
+        'assets/licenses/archive-4.7.1-LICENSE-other.md',
+      ),
+    );
   });
   runApp(const KotohaApp());
 }

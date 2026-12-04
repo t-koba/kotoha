@@ -58,9 +58,33 @@ void main() {
       contains('Copyright 2015, the Dart project authors.'),
     );
 
-    // SHA-256 of each complete upstream sodium 4.0.3 LICENSE section (body
-    // after its package header), ignoring only whitespace reflow by Flutter.
+    // Full version-pinned package notice bodies, normalized only for Flutter's
+    // whitespace reflow. Lockfile updates must revalidate these source texts.
     for (final (package, digest) in [
+      (
+        'archive',
+        '4057c4680873fcbc3c8ee1db86257827614f1e70c49ed4947e6f5c102a27985d',
+      ), // 4.7.1 primary LICENSE
+      (
+        'csslib',
+        'df29899a60d13da8bf380129e741ef1a239cb7ee3a3fe5a802d2a1fea7670b00',
+      ), // 1.0.2
+      (
+        'freezed_annotation',
+        '4c09a7b01e2de5ff612e9d998aa41ffb86ada529bc6782191d693b52d27d158d',
+      ), // 3.1.0
+      (
+        'html',
+        '2d6973164e1bcd2d588bfd097d74f3bcea67b61e2efa6b8f6053abc6e7233393',
+      ), // 0.15.7
+      (
+        'json_annotation',
+        'fdb0a6ccce252b05d3ebb85cf41f9356322d5e8ddb37ed0e1f111d5872a4473b',
+      ), // 4.12.0
+      (
+        'posix',
+        '7758ad1f6f776fe0494ae469b3457be83994c6dcd4e88b212aaee1ac9107ab9f',
+      ), // 6.5.4
       (
         'sodium',
         '39fde6d7eb35c160ba246b797e0f9fc75afb53fef8bb8035b043aa155df06367',
@@ -76,6 +100,18 @@ void main() {
         reason: 'complete $package notice',
       );
     }
+
+    expect(
+      sha256
+          .convert(
+            utf8.encode(
+              await notice('archive 4.7.1 additional upstream notices'),
+            ),
+          )
+          .toString(),
+      '3bcabfba13d4c7c77952fb56a6af53f266f5b85b5f831cf33bceab971d87a58c',
+      reason: 'complete archive 4.7.1 LICENSE-other.md notice',
+    );
 
     await tester.tap(find.byKey(const ValueKey('show-licenses')));
     await tester.pumpAndSettle();

@@ -516,9 +516,13 @@ and the no-endorsement term is retained. Each term is classified as
 license branch remains. In particular, pub.dev marks `cross_file` 0.3.5+2's
 license metadata as unknown, but its exact-version page includes the complete
 BSD 3-Clause text; the classification is based on those terms, not the metadata
-label. License notices remain in the package sources. The app keeps Flutter's
-License page as the user-accessible delivery surface; the existing license test
-covers the bundled Unicode notice, not a package-by-package registry assertion.
+label. The app keeps Flutter's License page as the user-accessible delivery
+surface. `test/licenses_test.dart` now checks full normalized notices for the selected
+`sodium`/`libsodium` packages and six newly resolved packages, plus the custom
+Unicode notice; the file-selector packages above still lack package-by-package
+registry assertions. This test coverage
+change does not alter the exact source, redistribution, runtime, or support
+evidence described for this desktop package graph.
 
 The relevant package source was also inspected, with source-file SHA-256 values
 below. The package archive hashes above bind these files to the selected
