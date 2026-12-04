@@ -112,8 +112,12 @@ def _members(data, selected):
             _capture_require(name.endswith(b'/'), 'archive_parse', 'unsupported_archive_format',
                              'unsupported build archive member name')
             name = _member_name(name[:-1])
-        _capture_require(name not in seen, 'archive_parse', 'duplicate_member',
-                         'duplicate build archive member')
+        # The linker map identifies selected members by basename; duplicates
+        # outside that set cannot affect this report, while selected duplicates
+        # remain ambiguous and fail closed.
+        if name in seen and name in selected:
+            _capture_require(False, 'archive_parse', 'duplicate_member',
+                             'duplicate selected build archive member')
         seen.add(name)
         if name in selected:
             _capture_require(end > start, 'archive_selection', 'member_empty',

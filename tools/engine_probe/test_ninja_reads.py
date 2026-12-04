@@ -252,6 +252,15 @@ class NinjaReadsTest(unittest.TestCase):
                 build_member_sources.capture(self.build, mapping, compiled, 4096, lambda _: query.encode('ascii'))
             self.assertEqual((raised.exception.stage, raised.exception.reason), (stage, reason))
 
+    def test_build_member_ignores_duplicate_unselected_archive_names(self):
+        magic = b'!<arch>\n'
+        selected = ar_member('selected.o/', b'object')
+        unused_a = ar_member('unused.o/', b'first duplicate')
+        unused_b = ar_member('unused.o/', b'second duplicate')
+        hashes = build_member_sources._members(magic + selected + unused_a + unused_b,
+                                               {'selected.o'})
+        self.assertEqual(hashes, {'selected.o': hashlib.sha256(b'object').hexdigest()})
+
     def test_build_member_rejects_malformed_missing_duplicate_or_oversize_archive(self):
         magic = b'!<arch>\n'
         member = ar_member('selected.o/', b'object')
@@ -264,7 +273,7 @@ class NinjaReadsTest(unittest.TestCase):
              'archive_parse', 'unsupported_archive_format'),
             (magic + ar_member('different.o/', b'object'), 'archive member is missing',
              'archive_selection', 'member_missing'),
-            (magic + member + member, 'duplicate build archive member', 'archive_parse',
+            (magic + member + member, 'duplicate selected build archive member', 'archive_parse',
              'duplicate_member'),
             (magic + ar_member('selected.o/', b'x' * 4096), 'outside bounds', 'archive_read',
              'input_unavailable'),
