@@ -3,11 +3,11 @@
 ## Current Kotoha state
 
 Kotoha has no adopted speech-recognition route or sherpa-onnx dependency. The
-current text workspace remains manual; the audio and recognition requirements
-are described in the design and acceptance matrix, not delivered by this
-candidate audit.
+text workspace remains manual; audio, recognition and caption requirements are
+defined in the design and acceptance matrix, not delivered by this candidate
+audit.
 
-## sherpa-onnx candidate (evidence only, not adopted)
+## Runtime binding candidate: sherpa-onnx (evidence only)
 
 At upstream commit
 [`97b519abf0695ce5a25720bdaa3373fe2d065fa3`](https://github.com/k2-fsa/sherpa-onnx/tree/97b519abf0695ce5a25720bdaa3373fe2d065fa3),
@@ -20,36 +20,91 @@ bytes are bound by fetch receipt `d8de49c37c511d448eac76ae6a7b6e91213454fe72f429
 the commit identity was read from the upstream GitHub API (receipt
 `0ef62ba7ea6215684f924c3505f957b4bc91320f30dca46321e4bdfd7385c57a`).
 
-The root `LICENSE` at that same revision begins with the Apache License 2.0
-text (receipt `8bf839d9e28606f2a32f62c27000876847595798b6ecc86b2396078f3dd1626c`,
+The root `LICENSE` at that revision begins with Apache License 2.0 text
+(receipt `8bf839d9e28606f2a32f62c27000876847595798b6ecc86b2396078f3dd1626c`,
 SHA-256 `cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30`).
-This identifies only the upstream root licence text; it does not clear any
+This identifies only the upstream root licence text; it does not clear the
 selected Flutter binding, native library, provider, toolchain or model.
 
-## Gates before any adoption
+## Model candidate: Paxa PoopeyASR (evidence only, not adopted)
 
-- Pin and inspect the exact Dart/Flutter binding source and version, build
-  graph, linked native artefacts, ABI coverage, transitive dependency terms and
-  notice obligations under `design/specs/dependency_policy.json`.
-- Select a separately user-managed model and resolve its own terms, language
-  coverage and consent flow; do not bundle weights or fetch them automatically.
-- Demonstrate real inference, offline load/reload, cancellation, lifecycle and
-  resource-control integration, accessibility, and failure behavior on the
-  selected target. Upstream matrices do not establish any of these for Kotoha.
-- Measure recognition quality with rights-cleared speech data, declared
-  language/noise conditions, fixed decoding and normalization, and raw plus
-  versioned normalized metrics before making any quality claim.
-- For tonal or diacritic-sensitive orthographies, make the distinction-
-  preserving WER/CER the primary score; label any tone-stripped score as a
-  separate diagnostic, never the only quality score. FonBench (arXiv:
-  [2612.04743v1](https://arxiv.org/html/2612.04743v1); fetched HTML receipt
+Paxa PoopeyASR is a 50.5M-parameter Thai/English recognizer using a frame-rate
+phone/boundary stage and a deeper syllable-rate encoder. Its author-reported
+paper (`arXiv:2612.05198v1`, fetch receipt
+`255f57b07b8c65e540232830839fb7c6fd918e0160023035f8c61e3b3b990f4c`,
+SHA-256 `89609b74efecee843cd4970d58781147fec259a08b8e58dcf66e54457a680c5d`)
+reports 640 ms chunks, final syllable text 640–1,280 ms after the syllable's
+audio ends, and 5.1 GFLOP/s for streaming. The benchmark reports weighted Thai
+CER 13.33 for whole clips and 13.84 for streaming, but these are benchmark
+results, not Kotoha quality or device measurements.
+
+The results are uneven: VISAI OpenSpeech wins five of six Thai test groups;
+Paxa's advantage is close-microphone meetings, which account for 25% of the
+index, while its far-microphone CER is 45.5 versus 43.1. Five of the six Thai
+test groups draw from corpora represented in Paxa's training data, and those
+groups supply 82.5% of the weighted index; TVSpeech is the one group with no
+training split, where Paxa ranks second. The paper reports 41,753 hours of
+public and proprietary training speech, says benchmark test/development clips
+and matching transcripts were removed, and notes that the authors maintain
+the benchmark and include an author of VISAI OpenSpeech. It evaluates clips up
+to 30 seconds, not long recordings. Ablation intervals resample test clips and
+do not measure variation between training runs.
+
+Under the paper's Whisper normalization, English WER is 18.6 on FLEURS,
+10.4/19.7 on LibriSpeech clean/other, and 14.6 on VoxPopuli. On 4,298 Thai
+test lines containing English words, code-switch CER is 5.9 on TVSpeech, 12.6
+on FLEURS, and 20.8/51.0 on close/far meetings, each above the corresponding
+all-line score. Keep these conditions separate from weighted Thai CER and
+preserve Thai tone/orthographic distinctions; audit the benchmark's
+spoken-form normalization against Kotoha's raw and versioned normalized metrics.
+The model card limits its English evidence to read speech and parliament;
+conversational English is unmeasured, and output is limited to Thai and Latin
+scripts.
+
+The model page (fetch receipt
+`f95903445a6d40acaabb1f8d09bb144897359bd7d7876f9b58e8ce5a2fd2436d`,
+SHA-256 `6025598877cd3d21281caf465286beaa18990c64d7a0f90934fe86f532f727bf`)
+displays CC BY-SA 4.0 for the model and requires agreeing to share Hugging
+Face information before file access. The paper states that the weights are CC
+BY-SA 4.0 and inference code is Apache 2.0; the paper page's CC BY 4.0 applies
+to the article, not the model. No gated files or weights were accessed, and
+exact selected code, dependencies and distribution conditions remain
+unverified. The model page lists fp32/bf16/int8 weights at 202/101/57 MB. Its
+example uses PyTorch, NumPy and safetensors, plus soundfile and Hugging Face Hub for
+download; that PyTorch loader expands int8 weights back to float32, so the
+smaller file does not establish a low-memory or fast inference path. The paper's
+faster int8 result is from a separate author CPU engine; its implementation and
+target-device behavior were not verified. The reported 161x whole-clip CPU and
+50x streaming figures are on 8 threads of an Intel Core i9-12900K, not a
+mobile-device result.
+
+This is a potentially useful Thai/English research candidate, not a general
+multilingual route, runtime binding, rights clearance or adoption decision.
+Access gating, model and code terms, selected dependency closure, benchmark
+bias, normalization, memory, energy, latency and device behavior remain open.
+
+## Adoption gates
+
+- Pin and inspect the exact runtime binding, model/inference source, build
+  graph, linked artefacts, ABI coverage, transitive dependency terms and
+  notices under `design/specs/dependency_policy.json`; distinguish code from
+  weights and article licences.
+- Select only a separately user-managed model with verified terms, language
+  coverage and consent flow; do not bundle weights or accept gated access on a
+  user's behalf.
+- Demonstrate real offline inference, load/reload, cancellation, lifecycle,
+  resource control, accessibility and failure behavior on the chosen target.
+- Measure quality on rights-cleared speech with declared language, noise and
+  recording conditions, fixed decoding and normalization, and raw plus
+  versioned normalized metrics. For tonal or diacritic-sensitive orthographies,
+  keep distinction-preserving WER/CER primary and report tone-stripped scores
+  only as separate diagnostics. FonBench (arXiv:
+  [2612.04743v1](https://arxiv.org/html/2612.04743v1); HTML receipt
   `b43c8b25cd51da316a2bb8cd7190ac0c16a67c3129d9b1d57381721bc214552b`,
   SHA-256 `424d4629c3e034eaade57b8d1ce3a9b08818a908d29254f74b7f818c029b3971`)
-  reports its tone-free-trained control at 59.70% WER with tone and 12.29%
-  after tone stripping on a private Fongbe test. This illustrates metric
-  sensitivity on one corpus only; it is not Kotoha quality, device evidence,
-  or clearance to use the underlying data.
-
-Until those gates are met, sherpa-onnx remains a research candidate only: no
-plugin pin, model acquisition, engine adoption, quality claim or platform claim
-follows from this audit.
+  reports its tone-free-trained control at 59.70% WER with tone and 12.29% after
+  tone stripping on a private Fongbe test; this illustrates metric sensitivity
+  on one corpus only and is neither Kotoha quality nor clearance to use the data.
+Until these gates are met, sherpa-onnx and Paxa PoopeyASR remain research
+candidates only: no plugin pin, model acquisition, engine adoption, quality
+claim or platform claim follows from this audit.
