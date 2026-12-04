@@ -66,9 +66,9 @@ final class DraftKeychainTests: XCTestCase {
                    RoundTripOperation.readAfterDuplicateCreate.marker)
   }
 
-  func testOperationMarkerCanary() {
-    // The strict matcher checks the in-process issue only. The summary parser
-    // separately checks whether xcresulttool emitted the marker in a Failure Message.
+  func testCreateItemOperationIdCanary() {
+    // The allowlisted test-case ID is the operation canary. The summary's
+    // marker_canary field separately reports Failure Message visibility.
     let marker = "[kotoha-keychain-op:create-item]"
     XCTExpectFailure("Fixed XCTest operation-marker reporting canary", strict: true) {
       XCTAssertTrue(false, marker)

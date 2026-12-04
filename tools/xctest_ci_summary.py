@@ -15,10 +15,10 @@ from pathlib import Path
 from tools.ci_summary import run_metadata
 
 _KEYCHAIN_ROUND_TRIP = "keychain-create-only-round-trip"
-_KEYCHAIN_MARKER_CANARY = "keychain-operation-marker-canary"
+_KEYCHAIN_OPERATION_ID_CANARY = "keychain-operation-create-item-id-canary"
 _CANARY_OPERATION = "create-item"
 _KEYCHAIN_CASES = {
-    "DraftKeychainTests/testOperationMarkerCanary()": _KEYCHAIN_MARKER_CANARY,
+    "DraftKeychainTests/testCreateItemOperationIdCanary()": _KEYCHAIN_OPERATION_ID_CANARY,
     "DraftKeychainTests/testCreateOnlyItemRoundTrip()": _KEYCHAIN_ROUND_TRIP,
     "DraftKeychainTests/testUnexpectedKeychainResultsUseFixedErrors()": "keychain-unexpected-results",
 }
@@ -162,15 +162,15 @@ def _cases(
             cases[slug] = {"id": slug, "outcome": OUTCOMES[result]}
             if slug == _KEYCHAIN_ROUND_TRIP and result == "Failed":
                 context = _KEYCHAIN_ROUND_TRIP
-            elif slug == _KEYCHAIN_MARKER_CANARY:
-                context = _KEYCHAIN_MARKER_CANARY
+            elif slug == _KEYCHAIN_OPERATION_ID_CANARY:
+                context = _KEYCHAIN_OPERATION_ID_CANARY
             else:
                 context = None
         elif kind not in _CASE_RUN_NODES:
             if kind == "Failure Message" and context == _KEYCHAIN_ROUND_TRIP:
                 if (operation := _keychain_failure(name)) is not None:
                     failed_operations.add(operation)
-            elif kind == "Failure Message" and context == _KEYCHAIN_MARKER_CANARY:
+            elif kind == "Failure Message" and context == _KEYCHAIN_OPERATION_ID_CANARY:
                 canary_operations.add(_keychain_failure(name))
             context = None
         pending.extend((child, context) for child in children)
@@ -185,7 +185,7 @@ def _cases(
         ]
     # The in-process matcher does not prove xcresulttool emitted the marker.
     # Require a matching Failure Message with no unrecognized or conflicting messages.
-    canary = cases.get(_KEYCHAIN_MARKER_CANARY)
+    canary = cases.get(_KEYCHAIN_OPERATION_ID_CANARY)
     if canary is None:
         marker_canary = "unknown"
     elif canary["outcome"] == "skipped":
