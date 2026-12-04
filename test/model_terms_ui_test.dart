@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kotoha/editor_config.dart';
 import 'package:kotoha/l10n/app_localizations.dart';
 import 'package:kotoha/l10n/app_localizations_en.dart';
 import 'package:kotoha/main.dart';
@@ -368,6 +369,15 @@ void main() {
         'sizeBytes': 8,
         'sha256': 'a' * 64,
       });
+      expect(verifyRequests.single['maxFiles'], modelVerificationMaxFiles);
+      expect(
+        verifyRequests.single['maxFileBytes'],
+        modelVerificationMaxFileBytes,
+      );
+      expect(
+        verifyRequests.single['maxTotalBytes'],
+        modelVerificationMaxTotalBytes,
+      );
       expect(
         find.byKey(const ValueKey('model-integrity-success')),
         findsOneWidget,

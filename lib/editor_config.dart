@@ -62,3 +62,36 @@ const String resourceQualityPolicy = String.fromEnvironment(
   'KOTOHA_RESOURCE_QUALITY_POLICY',
   defaultValue: 'balanced-v1',
 );
+
+/// Model-file integrity limits for the explicit Android in-place verification.
+///
+/// These are deployment resource policy, not format limits, storage capacity,
+/// runtime support or readiness evidence. Defaults preserve current behavior;
+/// deployments may override them at build time. Empty, malformed, non-positive
+/// or unrepresentable numeric values become invalid policy and fail closed.
+///
+/// - `--dart-define=KOTOHA_MODEL_VERIFY_MAX_FILES=<count>` (default 64)
+/// - `--dart-define=KOTOHA_MODEL_VERIFY_MAX_FILE_BYTES=<bytes>` (default 2 GiB)
+/// - `--dart-define=KOTOHA_MODEL_VERIFY_MAX_TOTAL_BYTES=<bytes>` (default 4 GiB)
+int _modelLimit(String value) => int.tryParse(value) ?? 0;
+
+final int modelVerificationMaxFiles = _modelLimit(
+  const String.fromEnvironment(
+    'KOTOHA_MODEL_VERIFY_MAX_FILES',
+    defaultValue: '64',
+  ),
+);
+
+final int modelVerificationMaxFileBytes = _modelLimit(
+  const String.fromEnvironment(
+    'KOTOHA_MODEL_VERIFY_MAX_FILE_BYTES',
+    defaultValue: '2147483648',
+  ),
+);
+
+final int modelVerificationMaxTotalBytes = _modelLimit(
+  const String.fromEnvironment(
+    'KOTOHA_MODEL_VERIFY_MAX_TOTAL_BYTES',
+    defaultValue: '4294967296',
+  ),
+);

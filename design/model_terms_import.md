@@ -51,10 +51,14 @@ files**. A distinct session-only dialog explains that declared non-terms files
 will be streamed and hashed in place. The user is asked for a fresh temporary
 (read-only, non-persistable) directory selection for that one check; no URI is
 kept past the operation. `ModelFileIntegrityPolicy` supplies the resource policy
-to both Dart and the native boundary; defaults remain 2 GiB per file, 4 GiB
-total and 64 files, and the app may inject different positive bounds: file
-count must fit signed 32-bit and byte counts signed 64-bit. A missing,
-malformed, or invalid policy fails closed. The 8 KiB buffer
+to both Dart and the native boundary. `lib/editor_config.dart` exposes the
+build-time deployment inputs `KOTOHA_MODEL_VERIFY_MAX_FILES`,
+`KOTOHA_MODEL_VERIFY_MAX_FILE_BYTES` and `KOTOHA_MODEL_VERIFY_MAX_TOTAL_BYTES`;
+the defaults remain 64 files, 2 GiB per file and 4 GiB total. A missing value
+uses its documented default, while malformed, non-positive or unrepresentable
+numeric values fail closed. File count must fit signed 32-bit and byte counts
+signed 64-bit. These are build configuration, not a runtime preference or
+claim about device capacity. The 8 KiB buffer
 and one sentinel byte after the declared length are mechanism details, not
 policy; the 4 MiB SAF metadata-read ceiling is a separate protocol bound. The
 native plugin validates each declared path, positive length and lowercase

@@ -684,9 +684,13 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
         // non-persistable selection for this one streaming check.
         selected = await AndroidPackageReader.select();
         if (selected) {
-          matched = await const ModelFileIntegrity().verify(
-            authorization.declaredFiles,
-          );
+          matched = await ModelFileIntegrity(
+            policy: ModelFileIntegrityPolicy(
+              maxFiles: modelVerificationMaxFiles,
+              maxFileBytes: modelVerificationMaxFileBytes,
+              maxTotalBytes: modelVerificationMaxTotalBytes,
+            ),
+          ).verify(authorization.declaredFiles);
         }
       } on Exception {
         checkFailed = true;

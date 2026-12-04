@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kotoha/editor_config.dart';
 import 'package:kotoha/model_file_integrity.dart';
 import 'package:kotoha/model_terms_import.dart';
 
@@ -47,6 +48,12 @@ void main() {
     verifier = ModelFileIntegrity(
       channel: MethodChannel('org.kotoha/model_package', codec, messenger),
     );
+  });
+
+  test('deployment defaults preserve model verification bounds', () {
+    expect(modelVerificationMaxFiles, 64);
+    expect(modelVerificationMaxFileBytes, 2 * 1024 * 1024 * 1024);
+    expect(modelVerificationMaxTotalBytes, 4 * 1024 * 1024 * 1024);
   });
 
   test('matching native reply verifies and sends metadata only', () async {
