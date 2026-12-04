@@ -34,14 +34,14 @@ class LinkerMapTests(unittest.TestCase):
             archive = self.build_archive_rel
             content = (
                 '  62d18 62d18 10 4 .text\n'
-                f'  62d18 62d18 4 4 {archive}(llama.cpp.o):(.text.llama)\n'
-                f'  62d1c 62d1c 4 4 .text {archive}(llama-context.cpp.o):(.text)\n'
+                f'  62d18 62d18 4 4 {archive}(../../CMakeFiles/llama.dir/llama.cpp.o):(.text.llama)\n'
+                f'  62d1c 62d1c 4 4 .text {archive}(../../CMakeFiles/llama.dir/llama-context.cpp.o):(.text)\n'
                 f'  62d20 62d20 8 4 {self.ndk_archive}(string.cpp.o):(.text)\n'
                 '  0 0 0 1 .unused\n'
                 '  62d28 72d28 8 2 .rodata\n'
                 f'  62d28 72d28 4 4 .rodata {self.ndk_archive}(locale.cpp.o):(.rodata)\n'
                 f'  62d2c 72d2c 2 2 {self.ndk_archive}(wchar.cpp.o):(.rodata)\n'
-                f'  62d2e 72d2e 2 2 {archive}(llama.cpp.o):(.rodata.llama)\n'
+                f'  62d2e 72d2e 2 2 {archive}(../../CMakeFiles/llama.dir/llama.cpp.o):(.rodata.llama)\n'
             )
         self.map_path.write_text(content, encoding='utf-8')
 
@@ -60,7 +60,7 @@ class LinkerMapTests(unittest.TestCase):
         self.assertEqual(result, {'size': len(map_bytes), 'sha256': hashlib.sha256(map_bytes).hexdigest()})
         self.assertEqual(json.loads((self.output_dir / 'llama-simple.map.sha256.json').read_text()), result)
         self.assertEqual(manifest['link_map'], result)
-        self.assertEqual(manifest['schema'], 1)
+        self.assertEqual(manifest['schema'], 2)
         self.assertFalse(self.map_path.exists())
         self.assertEqual(manifest['archives'], [
             {
@@ -68,7 +68,7 @@ class LinkerMapTests(unittest.TestCase):
                 'path': '_deps/llama/libllama.a',
                 'size': self.build_archive.stat().st_size,
                 'sha256': hashlib.sha256(self.build_archive.read_bytes()).hexdigest(),
-                'members': ['llama-context.cpp.o', 'llama.cpp.o'],
+                'members': ['CMakeFiles/llama.dir/llama-context.cpp.o', 'CMakeFiles/llama.dir/llama.cpp.o'],
             },
             {
                 'root': 'ndk',
@@ -81,7 +81,7 @@ class LinkerMapTests(unittest.TestCase):
         ])
         contributions = json.loads(
             (self.output_dir / 'llama-simple.map.contributions.json').read_text())
-        self.assertEqual(contributions['schema'], 3)
+        self.assertEqual(contributions['schema'], 4)
         self.assertEqual(contributions['link_map'], result)
         self.assertEqual(contributions['output_sections'], [
             {'line': 1, 'name': '.text', 'vma_start': 0x62d18, 'vma_end': 0x62d28,
@@ -100,19 +100,19 @@ class LinkerMapTests(unittest.TestCase):
         self.assertEqual(ndk['counts'], {'members': 3, 'contributions': 3})
         self.assertEqual(build['contributions'], [
             {
-                'line': 2, 'section_line': 1, 'member': 'llama.cpp.o',
+                'line': 2, 'section_line': 1, 'member': 'CMakeFiles/llama.dir/llama.cpp.o',
                 'output_section': '.text', 'input_section': '.text.llama',
                 'vma': '0x62d18', 'lma': '0x62d18',
                 'size_bytes': 4, 'align_bytes': 4,
             },
             {
-                'line': 3, 'section_line': 1, 'member': 'llama-context.cpp.o',
+                'line': 3, 'section_line': 1, 'member': 'CMakeFiles/llama.dir/llama-context.cpp.o',
                 'output_section': '.text', 'input_section': '.text',
                 'vma': '0x62d1c', 'lma': '0x62d1c',
                 'size_bytes': 4, 'align_bytes': 4,
             },
             {
-                'line': 9, 'section_line': 6, 'member': 'llama.cpp.o',
+                'line': 9, 'section_line': 6, 'member': 'CMakeFiles/llama.dir/llama.cpp.o',
                 'output_section': '.rodata', 'input_section': '.rodata.llama',
                 'vma': '0x62d2e', 'lma': '0x72d2e',
                 'size_bytes': 2, 'align_bytes': 2,
@@ -142,10 +142,10 @@ class LinkerMapTests(unittest.TestCase):
     def test_retains_unused_output_sections_and_points_to_immediate_header(self):
         self.write_map(
             '  100 100 20 4 .text\n'
-            f'  104 104 4 4 {self.build_archive_rel}(text.o):(.text)\n'
+            f'  104 104 4 4 {self.build_archive_rel}(../../CMakeFiles/test.dir/text.o):(.text)\n'
             '  0 0 0 1 .unused\n'
             '  200 200 8 4 .other\n'
-            f'  200 200 4 4 {self.build_archive_rel}(other.o):(.other)\n'
+            f'  200 200 4 4 {self.build_archive_rel}(../../CMakeFiles/test.dir/other.o):(.other)\n'
         )
         self.capture()
 
@@ -181,7 +181,7 @@ class LinkerMapTests(unittest.TestCase):
     def test_captures_elf_identifier_input_section_name(self):
         self.write_map(
             '  100 100 20 4 .text\n'
-            f'  100 100 4 4 {self.build_archive_rel}(member.o):(__lcxx_override)\n'
+            f'  100 100 4 4 {self.build_archive_rel}(../../CMakeFiles/test.dir/member.o):(__lcxx_override)\n'
         )
         self.capture()
 
@@ -196,9 +196,9 @@ class LinkerMapTests(unittest.TestCase):
         self.write_map(
             '  100 100 20 4 .text\n'
             '  104 104 0 1                 _global_symbol\n'
-            f'  108 108 4 4         {self.build_archive_rel}(text.o):(.text)\n'
+            f'  108 108 4 4         {self.build_archive_rel}(../../CMakeFiles/test.dir/text.o):(.text)\n'
             '  200 200 8 4 __lcxx_override\n'
-            f'  200 200 4 4         {self.build_archive_rel}(override.o):(__lcxx_override)\n'
+            f'  200 200 4 4         {self.build_archive_rel}(../../CMakeFiles/test.dir/override.o):(__lcxx_override)\n'
         )
         self.capture()
 
@@ -215,7 +215,7 @@ class LinkerMapTests(unittest.TestCase):
         self.write_map(
             '  100 100 20 4 .text\n'
             '  200 200 8 4 __lcxx_override\n'
-            f'  208 208 4 4         {self.build_archive_rel}(override.o):(__lcxx_override)\n'
+            f'  208 208 4 4         {self.build_archive_rel}(../../CMakeFiles/test.dir/override.o):(__lcxx_override)\n'
         )
         with self.assertRaisesRegex(
                 RuntimeError, 'outside enclosing output section range') as raised:
@@ -231,7 +231,7 @@ class LinkerMapTests(unittest.TestCase):
         self.write_map(
             'VMA LMA Size Align Out     In      Symbol\n'
             '  100 100 20 4 .text\n'
-            f'  104 104 4 4 {self.build_archive_rel}(member.o):(.text)\n'
+            f'  104 104 4 4 {self.build_archive_rel}(../../CMakeFiles/test.dir/member.o):(.text)\n'
         )
         self.capture()
 
@@ -245,7 +245,7 @@ class LinkerMapTests(unittest.TestCase):
         self.write_map(
             '  100 100 20 4 .text\n'
             '  100 100 20 x __other extra\n'
-            f'  104 104 4 4 {self.build_archive_rel}(member.o):(.text)\n'
+            f'  104 104 4 4 {self.build_archive_rel}(../../CMakeFiles/test.dir/member.o):(.text)\n'
         )
         with self.assertRaisesRegex(RuntimeError, 'malformed output section header'):
             self.capture()
@@ -255,7 +255,7 @@ class LinkerMapTests(unittest.TestCase):
         content = (
             '  100 100 20 4 .text\r\n'
             '  100 100 20 .data\r\n'
-            f'  104 104 4 4 {self.build_archive_rel}(member.o):(.text)\r\n'
+            f'  104 104 4 4 {self.build_archive_rel}(../../CMakeFiles/test.dir/member.o):(.text)\r\n'
         )
         self.map_path.write_bytes(content.encode('utf-8'))
         with self.assertRaisesRegex(RuntimeError, 'output section header'):
@@ -269,18 +269,19 @@ class LinkerMapTests(unittest.TestCase):
             ('_deps/missing.a', 'archive is missing'),
             (outside, 'archive escapes configured roots'),
         )
-        for reference, message in cases:
-            with self.subTest(reference=reference):
+        for index, (reference, message) in enumerate(cases):
+            with self.subTest(case=index):
                 self.map_path.unlink(missing_ok=True)
                 self.write_map('  1000 1000 4 4 .text\n'
-                               f'  1000 1000 4 4 {reference}(member.o):(.text)\n')
-                with self.assertRaisesRegex(RuntimeError, message):
+                               f'  1000 1000 4 4 {reference}(../../CMakeFiles/test.dir/member.o):(.text)\n')
+                with self.assertRaisesRegex(RuntimeError, message) as raised:
                     self.capture()
+                self.assertNotIn(str(outside), str(raised.exception))
                 self.assertFalse(self.output_dir.exists())
 
     def test_rejects_parent_traversal_and_maps_without_archive_rows(self):
         self.write_map('  1000 1000 4 4 .text\n'
-                       '  1000 1000 4 4 ../outside.a(member.o):(.text)\n')
+                       '  1000 1000 4 4 ../outside.a(../../CMakeFiles/test.dir/member.o):(.text)\n')
         with self.assertRaisesRegex(RuntimeError, 'parent traversal'):
             self.capture()
         self.assertFalse(self.output_dir.exists())
@@ -297,19 +298,19 @@ class LinkerMapTests(unittest.TestCase):
             (f'  62d20 62d20 8 4 {self.ndk_archive}(string.cpp.o):(.text)\n',
              'missing enclosing output section'),
             ('  62d20 62d20 10 4 .text\n'
-             f'  62d20 62d20 4 4 .rodata {build}(llama.cpp.o):(.text)\n',
+             f'  62d20 62d20 4 4 .rodata {build}(../../CMakeFiles/llama.dir/llama.cpp.o):(.text)\n',
              'explicit output section disagrees with enclosing section'),
             ('  62d20 62d20 10 4 .text\n'
-             f'  62d20 62d20 4 4 {build}(llama.cpp.o):(bad/name)\n',
+             f'  62d20 62d20 4 4 {build}(../../CMakeFiles/llama.dir/llama.cpp.o):(bad/name)\n',
              'malformed archive input section'),
             ('  62d20 62d20 10 4 .text\n'
-             f'  62d20 62d20 4 4 {build}(llama.cpp.o):(.text) junk\n',
+             f'  62d20 62d20 4 4 {build}(../../CMakeFiles/llama.dir/llama.cpp.o):(.text) junk\n',
              'malformed archive input section'),
             ('  62d20 62d20 10 4 .text\n'
-             f'  62d20 62d20 4 nope {build}(llama.cpp.o):(.text)\n',
+             f'  62d20 62d20 4 nope {build}(../../CMakeFiles/llama.dir/llama.cpp.o):(.text)\n',
              'malformed archive contribution address/size/alignment'),
             ('  62d20 62d20 10 4 .text\n'
-             f'  62d20 62d20 4 4 {build}(subdir/llama.cpp.o):(.text)\n',
+             f'  62d20 62d20 4 4 {build}(../../../escape.o):(.text)\n',
              'malformed archive member'),
         )
         for content, message in cases:
@@ -323,7 +324,7 @@ class LinkerMapTests(unittest.TestCase):
         name = '.bad/name' + ('x' * 80)
         self.write_map(
             '  100 100 20 4 .text\n'
-            f'  104 104 4 4 {self.build_archive_rel}(member.o):({name})\n'
+            f'  104 104 4 4 {self.build_archive_rel}(../../CMakeFiles/test.dir/member.o):({name})\n'
         )
         with self.assertRaisesRegex(RuntimeError, 'malformed archive input section') as raised:
             self.capture()
@@ -337,7 +338,7 @@ class LinkerMapTests(unittest.TestCase):
 
         self.write_map(
             '  100 100 20 4 .text\n'
-            f'  104 104 4 4 {self.build_archive_rel}(member.o): .text\n'
+            f'  104 104 4 4 {self.build_archive_rel}(../../CMakeFiles/test.dir/member.o): .text\n'
         )
         with self.assertRaisesRegex(RuntimeError, "shape=': .AAAA'"):
             self.capture()
@@ -353,7 +354,7 @@ class LinkerMapTests(unittest.TestCase):
                 self.write_map(
                     '  100 100 20 4 .text\n'
                     f'  {header}\n'
-                    f'  104 104 4 4 {self.build_archive_rel}(member.o):(.text)\n'
+                    f'  104 104 4 4 {self.build_archive_rel}(../../CMakeFiles/test.dir/member.o):(.text)\n'
                 )
                 with self.assertRaisesRegex(RuntimeError, 'output section header'):
                     self.capture()
@@ -363,7 +364,7 @@ class LinkerMapTests(unittest.TestCase):
         self.write_map(
             '.text\n'
             '  100 100 20 4 .text\n'
-            f'  104 104 4 4 {self.build_archive_rel}(member.o):(.text)\n'
+            f'  104 104 4 4 {self.build_archive_rel}(../../CMakeFiles/test.dir/member.o):(.text)\n'
         )
         self.capture()
 
@@ -372,7 +373,7 @@ class LinkerMapTests(unittest.TestCase):
         [mapped] = contributions['archives']
         self.assertEqual((mapped['root'], mapped['path']),
                          ('build', self.build_archive_rel.as_posix()))
-        self.assertEqual([row['member'] for row in mapped['contributions']], ['member.o'])
+        self.assertEqual([row['member'] for row in mapped['contributions']], ['CMakeFiles/test.dir/member.o'])
         self.assertEqual(mapped['contributions'][0]['line'], 3)
         self.assertEqual(mapped['contributions'][0]['output_section'], '.text')
 
@@ -387,7 +388,7 @@ class LinkerMapTests(unittest.TestCase):
         for vma, lma, size, vma_position, lma_position in cases:
             with self.subTest(vma=vma, lma=lma, size=size):
                 self.write_map('  100 200 10 4 .text\n'
-                               f'  {vma} {lma} {size} 4 {self.build_archive_rel}(member.o):(.text)\n')
+                               f'  {vma} {lma} {size} 4 {self.build_archive_rel}(../../CMakeFiles/test.dir/member.o):(.text)\n')
                 with self.assertRaisesRegex(RuntimeError, 'outside enclosing output section range') as raised:
                     self.capture()
                 message = str(raised.exception)
@@ -406,7 +407,7 @@ class LinkerMapTests(unittest.TestCase):
         input_section = 'input' * 20
         self.write_map(
             f'  100 200 10 4 {output_section}\n'
-            f'  100 1ff 4 4 {self.build_archive_rel}(member.o):({input_section})\n'
+            f'  100 1ff 4 4 {self.build_archive_rel}(../../CMakeFiles/test.dir/member.o):({input_section})\n'
         )
         with self.assertRaisesRegex(RuntimeError, 'outside enclosing output section range') as raised:
             self.capture()
@@ -421,7 +422,7 @@ class LinkerMapTests(unittest.TestCase):
         self.assertFalse(self.output_dir.exists())
 
     def test_rejects_incomplete_build_mapping_even_with_other_valid_contributions(self):
-        for member in ('llama.cpp.o', 'unmapped.cpp.o'):
+        for member in ('../../CMakeFiles/llama.dir/llama.cpp.o', '../../CMakeFiles/test.dir/unmapped.cpp.o'):
             with self.subTest(member=member):
                 self.write_map()
                 with self.map_path.open('a', encoding='utf-8') as stream:

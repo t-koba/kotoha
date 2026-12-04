@@ -125,7 +125,7 @@ class CaptureMemberDebugTest(unittest.TestCase):
     def write_manifest(self, *, path=None):
         record_path = path or 'sysroot/usr/lib/x86_64-linux-android/libc++_static.a'
         data = {
-            'schema': 1,
+            'schema': 2,
             'link_map': {'size': self.map.stat().st_size, 'sha256': digest(self.map.read_bytes())},
             'archives': [{
                 'root': 'ndk', 'path': record_path, 'size': len(self.archive_bytes),

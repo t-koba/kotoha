@@ -49,18 +49,19 @@ class LinkerContributionAuditTests(unittest.TestCase):
             {'line': 8, 'name': '.text', 'vma_start': (1 << 64) - 1, 'vma_end': 1 << 64,
              'lma_start': 0, 'lma_end': 1},
         ]
-        row = {'line': 4, 'section_line': 2, 'member': 'simple.cpp.o', 'output_section': '.text',
+        row = {'line': 4, 'section_line': 2, 'member': 'CMakeFiles/engine.dir/simple.cpp.o', 'output_section': '.text',
                'input_section': '.text.simple', 'vma': '0x102', 'lma': '0x202',
                'size_bytes': 3, 'align_bytes': 1}
         self.records = {
             'sha256': deepcopy(map_id),
-            'archives': {'schema': 1, 'link_map': deepcopy(map_id), 'archives': [
-                {**engine, 'members': ['simple.cpp.o']}, {**ndk, 'members': ['string.cpp.o']},
+            'archives': {'schema': 2, 'link_map': deepcopy(map_id), 'archives': [
+                {**engine, 'members': ['CMakeFiles/engine.dir/simple.cpp.o']}, {**ndk, 'members': ['string.cpp.o']},
             ]},
             'contributions': {
-                'schema': 3,
+                'schema': 4,
                 'scope': 'link-map input-section contributions for all selected build and NDK archives; '
-                         'archive members identified by name only',
+                         'build thin-archive members identified by unique relative object paths, '
+                         'NDK members by name only',
                 'link_map': deepcopy(map_id),
                 'output_sections': sections,
                 'archives': [
@@ -111,7 +112,7 @@ class LinkerContributionAuditTests(unittest.TestCase):
             # The only path is the safe relative archive identity; raw map/source paths are excluded.
             'members': [
                 dict(root='build', path=_BUILD_PATH, archive_size=4096, archive_sha256='b' * 64,
-                     member='simple.cpp.o', contributions=2, nonzero_contributions=1,
+                     member='CMakeFiles/engine.dir/simple.cpp.o', contributions=2, nonzero_contributions=1,
                      output_sections=['.text']),
                 dict(root='ndk', path='toolchains/libc++_static.a', archive_size=12000,
                      archive_sha256='c' * 64, member='string.cpp.o', contributions=1,
@@ -136,13 +137,14 @@ class LinkerContributionAuditTests(unittest.TestCase):
             dict(nonzero, line=6),
             dict(nonzero, line=11, section_line=10, output_section='.data'),
             dict(zero, line=13, section_line=12, output_section='.unused'),
-            dict(zero, line=14, section_line=12, output_section='.unused', member='first.o'),
+            dict(zero, line=14, section_line=12, output_section='.unused',
+                 member='CMakeFiles/engine.dir/first.o'),
         ]
-        engine['members'].append('first.o')
+        engine['members'].append('CMakeFiles/engine.dir/first.o')
         build_rows['counts'] = dict(members=2, contributions=6)
 
         # A common member name does not merge entries from different paths or roots.
-        manifest['archives'].append(dict(engine, path='libunused.a', members=['simple.cpp.o']))
+        manifest['archives'].append(dict(engine, path='libunused.a', members=['CMakeFiles/engine.dir/simple.cpp.o']))
         record['archives'].append(dict(build_rows, path='libunused.a',
                                        counts=dict(members=1, contributions=1),
                                        contributions=[dict(nonzero, line=7)]))
@@ -152,12 +154,12 @@ class LinkerContributionAuditTests(unittest.TestCase):
 
         expected = [
             dict(root='build', path=_BUILD_PATH, archive_size=4096, archive_sha256='b' * 64,
-                 member='first.o', contributions=1, nonzero_contributions=0, output_sections=[]),
+                 member='CMakeFiles/engine.dir/first.o', contributions=1, nonzero_contributions=0, output_sections=[]),
             dict(root='build', path=_BUILD_PATH, archive_size=4096, archive_sha256='b' * 64,
-                 member='simple.cpp.o', contributions=5, nonzero_contributions=3,
+                 member='CMakeFiles/engine.dir/simple.cpp.o', contributions=5, nonzero_contributions=3,
                  output_sections=['.data', '.text']),
             dict(root='build', path='libunused.a', archive_size=4096, archive_sha256='b' * 64,
-                 member='simple.cpp.o', contributions=1, nonzero_contributions=1,
+                 member='CMakeFiles/engine.dir/simple.cpp.o', contributions=1, nonzero_contributions=1,
                  output_sections=['.text']),
             dict(root='ndk', path=_BUILD_PATH, archive_size=12000, archive_sha256='c' * 64,
                  member='simple.cpp.o', contributions=1, nonzero_contributions=1,
@@ -186,8 +188,8 @@ class LinkerContributionAuditTests(unittest.TestCase):
             ('archives', ('archives',), archives[:1], 'archive inventory or identity mismatch'),
             ('contributions', ('archives',), self.records['contributions']['archives'][:1],
              'archive inventory or identity mismatch'),
-            ('archives', ('archives', 0, 'members'), ['simple.cpp.o', 'simple.cpp.o'], 'duplicate archive member'),
-            ('archives', ('archives', 0, 'members'), ['unexpected.o'], 'archive member coverage mismatch'),
+            ('archives', ('archives', 0, 'members'), ['CMakeFiles/engine.dir/simple.cpp.o', 'CMakeFiles/engine.dir/simple.cpp.o'], 'duplicate archive member'),
+            ('archives', ('archives', 0, 'members'), ['CMakeFiles/engine.dir/unexpected.o'], 'archive member coverage mismatch'),
         ):
             with self.subTest(name=name, path=path, value=value):
                 self.reject_change(name, path, value, message)

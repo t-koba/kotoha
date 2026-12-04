@@ -18,6 +18,7 @@ class WorkflowRetentionTests(unittest.TestCase):
         [audit_entry] = [entry for entry in entries if 'linker-contribution-audit' in entry]
         self.assertEqual(audit_entry, 'build/engine-probe-android/linker-contribution-audit.json')
         self.assertIn('build/engine-probe-android/android-build-member-sources.json', entries)
+        self.assertIn('build/engine-probe-android/thin-selftest.json', entries)
         self.assertIn('build/engine-probe-android/validated-linker-map/llama-simple.map.sha256.json', entries)
         self.assertIn('build/engine-probe-android/validated-linker-map/llama-simple.map.archives.json', entries)
         self.assertIn('build/engine-probe-android/validated-linker-map/llama-simple.map.contributions.json', entries)
@@ -40,6 +41,10 @@ class WorkflowRetentionTests(unittest.TestCase):
                          r'--max-output-bytes \$env:ENGINE_DIAGNOSTIC_SCAN_BYTES -- cmake -S ')
 
         android = (ROOT / 'tools/engine_probe/android_ci.sh').read_text(encoding='utf-8')
+        self.assertLess(android.index('stage=\"thin archive self-test\"'),
+                        android.index('stage=configure\n'))
+        self.assertIn('run_diagnostic thin_selftest thin_selftest', android)
+        self.assertIn('--output \"$build/thin-selftest.json\"', android)
         self.assertNotIn('tail -c', android)
         self.assertNotRegex(android, r'(?m)^\s*cat\s+')
         self.assertIn('"$build/validated-linker-map/llama-simple.map"', android)

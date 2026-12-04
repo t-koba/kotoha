@@ -128,6 +128,10 @@ run_diagnostic ndk_patch_capture capture_patch_sources \
   python3 tools/engine_probe/capture_android_patch_sources.py \
   --ndk "$ndk" --output "$build/ndk-patch-sources" --max-bytes "$ENGINE_NDK_PATCH_MAX_BYTES" \
   --fetch-timeout-seconds "$ENGINE_NDK_PATCH_FETCH_SECONDS" || patch_capture_status=$?
+stage="thin archive self-test"
+run_diagnostic thin_selftest thin_selftest python3 tools/engine_probe/thin_archive_selftest.py \
+  --ndk "$ndk" --temp-root "$owner" --output "$build/thin-selftest.json" \
+  --max-bytes "$ENGINE_LINKER_MAP_MAX_BYTES" --timeout-seconds "$ENGINE_NDK_MEMBER_SECONDS"
 stage=configure
 python3 tools/engine_probe/capture_configure_revision.py \
   --output "$build/ggml-configure-revision.json" --failure-output "$build/failure-cmake-configure.json" \

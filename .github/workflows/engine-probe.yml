@@ -366,6 +366,7 @@ jobs:
             build/engine-probe-android/android-linkage.json
             build/engine-probe-android/android-runtime-providers.json
             build/engine-probe-android/failure-*.json
+            build/engine-probe-android/thin-selftest.json
             build/engine-probe-android/ggml-configure-revision.json
             build/engine-probe-android/link-inputs.txt
             build/engine-probe-android/linker-contribution-audit.json

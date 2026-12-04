@@ -9,10 +9,13 @@ from pathlib import Path
 import re
 import stat
 
+from thin_archive_paths import is_build_member_path as _is_build_member
+
 
 _ADDRESS_SPACE = 1 << 64  # ELF64; a half-open range may end at this value.
 _SCOPE = ('link-map input-section contributions for all selected build and NDK archives; '
-          'archive members identified by name only')
+          'build thin-archive members identified by unique relative object paths, '
+          'NDK members by name only')
 _SHA256 = re.compile(r'[0-9a-f]{64}')
 _SHA1 = re.compile(r'[0-9a-f]{40}')
 _ADDRESS = re.compile(r'0x(?:0|[1-9a-f][0-9a-f]{0,15})')
@@ -105,6 +108,16 @@ def _relative_archive(path):
             all(part not in ('', '.', '..') for part in path.split('/')))
 
 
+
+def _require_members(root, members):
+    if root == 'ndk':
+        _require(all(_matches(_MEMBER, m) and '/' not in m for m in members),
+                 'invalid member name')
+    else:
+        _require(all(_is_build_member(m) and '/' in m for m in members),
+                 'invalid member name')
+
+
 def _query_inputs(data, expected_target):
     try:
         target, rule, *entries = data.decode('utf-8').split('\n')
@@ -150,14 +163,14 @@ def _archive_identity(value, extra_fields):
 
 def _inventory(manifest, map_id, max_bytes):
     _fields(manifest, {'schema', 'link_map', 'archives'}, 'invalid archive inventory fields')
-    _require(_integer(manifest['schema'], 1, 1), 'invalid archive inventory schema')
+    _require(_integer(manifest['schema'], 2, 2), 'invalid archive inventory schema')
     _require(_map_identity(manifest['link_map'], max_bytes) == map_id, 'link-map identity mismatch')
     records = {}
     for archive in _rows(manifest['archives'], 'invalid archive inventory'):
         key, identity = _archive_identity(archive, {'members'})
         _require(key not in records, 'duplicate archive in inventory')
         members = _rows(archive['members'], 'invalid member inventory')
-        _require(all(_matches(_MEMBER, member) for member in members), 'invalid member name')
+        _require_members(key[0], members)
         member_set = set(members)
         _require(len(members) == len(member_set), 'duplicate archive member')
         records[key] = identity, member_set
@@ -187,7 +200,7 @@ def _sections(table, map_size):
     return sections
 
 
-def _check_rows(rows, sections, lines, map_size):
+def _check_rows(rows, sections, lines, map_size, root='ndk'):
     members = defaultdict(lambda: dict(contributions=0, nonzero_contributions=0,
                                        output_sections=set()))
     previous = 0
@@ -207,8 +220,14 @@ def _check_rows(rows, sections, lines, map_size):
         _require(section_line == predecessor and line < next_section and
                  row['output_section'] == section['name'],
                  'contribution does not match enclosing output section')
-        _require(_matches(_SECTION, row['input_section']) and _matches(_MEMBER, row['member']),
-                 'invalid contribution section or member name')
+        if root == 'ndk':
+            _require(_matches(_SECTION, row['input_section']) and _matches(_MEMBER, row['member'])
+                     and '/' not in row['member'],
+                     'invalid contribution section or member name')
+        else:
+            _require(_matches(_SECTION, row['input_section']) and _is_build_member(row['member'])
+                     and '/' in row['member'],
+                     'invalid contribution section or member name')
         size = row['size_bytes']
         _require(_integer(size, 0, _ADDRESS_SPACE - 1) and
                  _integer(row['align_bytes'], 0, _ADDRESS_SPACE - 1), 'invalid contribution size or alignment')
@@ -242,7 +261,7 @@ def audit(build, max_bytes):
     del data
     _fields(record, {'schema', 'scope', 'link_map', 'archives', 'output_sections'},
             'invalid contribution manifest fields')
-    _require(_integer(record['schema'], 3, 3) and record['scope'] == _SCOPE,
+    _require(_integer(record['schema'], 4, 4) and record['scope'] == _SCOPE,
              'invalid contribution schema or scope')
     _require(_map_identity(record['link_map'], max_bytes) == map_id, 'link-map identity mismatch')
     sections = _sections(record['output_sections'], map_id['size'])
@@ -257,7 +276,7 @@ def audit(build, max_bytes):
         root, path = key
         _require(root != 'build' or path in link_inputs, 'build archive missing from link-inputs')
         rows = _rows(archive['contributions'], 'invalid contribution rows')
-        members = _check_rows(rows, sections, lines, map_id['size'])
+        members = _check_rows(rows, sections, lines, map_id['size'], root)
         _require(members.keys() == expected[1], 'archive member coverage mismatch')
         declared = archive['counts']
         _fields(declared, {'members', 'contributions'}, 'invalid archive count fields')

@@ -70,7 +70,7 @@ def _safe_archive_manifest(path, linker_map, ndk_root, max_members,
         manifest = json.loads(raw)
     except (UnicodeDecodeError, json.JSONDecodeError) as error:
         raise ValueError('Archive manifest is not valid JSON; capture incomplete') from error
-    if not isinstance(manifest, dict) or manifest.get('schema') != 1:
+    if not isinstance(manifest, dict) or manifest.get('schema') != 2:
         raise ValueError('Archive manifest schema is unsupported; capture incomplete')
     map_record = manifest.get('link_map')
     if (not isinstance(map_record, dict) or

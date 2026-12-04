@@ -9,6 +9,8 @@ import shutil
 import stat
 import tempfile
 
+from thin_archive_paths import normalize_member_path
+
 
 _ARCHIVE_MEMBER = re.compile(r'(?P<archive>[^()\r\n]*\.a)\((?P<member>[^)\r\n]+)\)')
 _MAP_ROW = re.compile(r'^\s*\S+\s+\S+\s+\S+\s+\S+(?P<separator>\s+)(?P<rest>.*)$')
@@ -64,7 +66,7 @@ def _archive_location(raw_path, build_root, ndk_root):
     try:
         resolved = path.resolve(strict=True)
     except (OSError, RuntimeError) as exc:
-        raise RuntimeError(f'linker map archive is missing: {raw_path}') from exc
+        raise RuntimeError('linker map archive is missing') from None
     for root_name, root in (('build', build_root), ('ndk', ndk_root)):
         try:
             relative = resolved.relative_to(root)
@@ -73,7 +75,20 @@ def _archive_location(raw_path, build_root, ndk_root):
         if not relative.parts:
             break
         return root_name, relative.as_posix()
-    raise RuntimeError(f'linker map archive escapes configured roots: {raw_path}')
+    raise RuntimeError('linker map archive escapes configured roots')
+
+
+def _validate_member(member, root_name, archive_path, line_number):
+    if root_name == 'ndk':
+        if not _MEMBER_NAME.fullmatch(member):
+            raise RuntimeError(f'malformed archive member on map line {line_number}')
+        return member
+    if root_name == 'build':
+        try:
+            return normalize_member_path(member, archive_path)
+        except ValueError:
+            raise RuntimeError(f'malformed archive member on map line {line_number}') from None
+    raise RuntimeError(f'malformed archive member on map line {line_number}')
 
 
 def _map_integer(value, base, description, line_number):
@@ -221,9 +236,12 @@ def _parse_contributions(stream, build_root, ndk_root, max_bytes):
         match = _ARCHIVE_MEMBER.match(archive_text)
         if match is None:
             raise RuntimeError(f'unrecognized archive row on map line {line_number}')
-        member = match.group('member')
-        if not _MEMBER_NAME.fullmatch(member):
-            raise RuntimeError(f'malformed archive member on map line {line_number}')
+        raw_member = match.group('member')
+        # Resolve the archive first so member rules stay scoped: NDK vendor
+        # archives remain name-only, while build thin archives carry unique
+        # relative object paths. Keep NDK excluded from thin handling.
+        key = _archive_location(match.group('archive').strip(), build_root, ndk_root)
+        member = _validate_member(raw_member, key[0], key[1], line_number)
         if not (_MAP_HEX.fullmatch(vma_value) and _MAP_HEX.fullmatch(lma_value) and
                 _MAP_HEX.fullmatch(size_value) and _MAP_ALIGN.fullmatch(align_value)):
             raise RuntimeError(f'malformed archive contribution address/size/alignment on map line {line_number}')
@@ -255,7 +273,6 @@ def _parse_contributions(stream, build_root, ndk_root, max_bytes):
             raise RuntimeError(
                 f'archive contribution is outside enclosing output section range '
                 f'on map line {line_number} ({detail})')
-        key = _archive_location(match.group('archive').strip(), build_root, ndk_root)
         contributions_by_archive.setdefault(key, []).append({
             'line': line_number,
             'section_line': section['line'],
@@ -292,11 +309,12 @@ def _archive_records(contributions_by_archive, sections, build_root, ndk_root, m
             'contributions': contributions,
         })
     return (
-        {'schema': 1, 'link_map': map_record, 'archives': inventory},
+        {'schema': 2, 'link_map': map_record, 'archives': inventory},
         {
-            'schema': 3,
+            'schema': 4,
             'scope': 'link-map input-section contributions for all selected build and NDK archives; '
-                     'archive members identified by name only',
+                     'build thin-archive members identified by unique relative object paths, '
+                     'NDK members by name only',
             'link_map': map_record,
             'output_sections': sections,
             'archives': mapped_archives,

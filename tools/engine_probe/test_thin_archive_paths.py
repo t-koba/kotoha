@@ -1,0 +1,87 @@
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+from thin_archive_paths import is_build_member_path, normalize_member_path
+from thin_archive_selftest import _check_selected_toolchain, _summary
+
+
+class ThinArchivePathTests(unittest.TestCase):
+    def test_normalizes_only_in_build_relative_parent_references(self):
+        self.assertEqual(
+            normalize_member_path('../CMakeFiles/lib.dir/a/same.o', 'archives/libx.a'),
+            'CMakeFiles/lib.dir/a/same.o')
+        self.assertEqual(
+            normalize_member_path('../../CMakeFiles/lib.dir/a/same.o',
+                                  'third_party/archives/libx.a'),
+            'CMakeFiles/lib.dir/a/same.o')
+        with self.assertRaises(ValueError):
+            normalize_member_path('same.o', 'libx.a')
+
+    def test_rejects_paths_that_are_unsafe_or_not_unique_object_paths(self):
+        for member in (
+            '', '/CMakeFiles/lib.dir/a.o', r'C:\build\a.o', 'CMakeFiles\\lib.dir\\a.o',
+            '../../../outside/a.o', '../a.o', 'CMakeFiles/lib.dir/a.c',
+            'CMakeFiles//lib.dir/a.o', 'CMakeFiles/./lib.dir/a.o',
+            'CMakeFiles/ümlaut/a.o', 'CMakeFiles/lib.dir/a.o/../b.o',
+        ):
+            with self.subTest(member=member), self.assertRaises(ValueError):
+                normalize_member_path(member, 'archives/libx.a')
+
+    def test_rejects_unsafe_archive_paths(self):
+        for archive in ('', '/tmp/lib.a', '../lib.a', 'dir/../lib.a', r'dir\lib.a',
+                        'dir/lib.so', 'dir//lib.a'):
+            with self.subTest(archive=archive), self.assertRaises(ValueError):
+                normalize_member_path('objects/a.o', archive)
+
+    def test_selftest_failure_summary_records_only_the_unverified_boundary(self):
+        summary = _summary('linker_map')
+        self.assertEqual(summary['result'], 'failed')
+        self.assertEqual(summary['stage'], 'linker_map')
+        self.assertEqual(summary['reason'], 'member_path_normalization_unverified')
+        self.assertIsNone(summary['thin_supported'])
+        self.assertIsNone(summary['duplicate_basename_preserved'])
+        self.assertFalse(summary['raw_input_retained'])
+        self.assertFalse(summary['raw_output_retained'])
+        self.assertTrue(all(not isinstance(value, str) or '/' not in value
+                            for value in summary.values()))
+
+    def test_selftest_requires_the_pinned_ndk_archiver_and_compilers(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            build = root / 'build'
+            ndk = root / 'ndk'
+            llvm_bin = ndk / 'toolchains' / 'llvm' / 'prebuilt' / 'linux-x86_64' / 'bin'
+            build.mkdir()
+            llvm_bin.mkdir(parents=True)
+            tools = {name: llvm_bin / name for name in ('llvm-ar', 'clang', 'clang++')}
+            for tool in tools.values():
+                tool.write_text('', encoding='ascii')
+            cache = build / 'CMakeCache.txt'
+            cache.write_text(''.join(f'{key}:FILEPATH={tools[name]}\n' for key, name in (
+                ('CMAKE_AR', 'llvm-ar'), ('CMAKE_C_COMPILER', 'clang'),
+                ('CMAKE_CXX_COMPILER', 'clang++'))), encoding='utf-8')
+            _check_selected_toolchain(build, ndk, 4096)
+            cache.write_text(cache.read_text().replace(str(tools['llvm-ar']), str(tools['clang'])),
+                             encoding='utf-8')
+            with self.assertRaises(SystemExit):
+                _check_selected_toolchain(build, ndk, 4096)
+
+    def test_ndk_selftest_cli_imports_without_a_toolchain(self):
+        script = Path(__file__).with_name('thin_archive_selftest.py')
+        result = subprocess.run([sys.executable, str(script), '--help'],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0)
+
+    def test_canonical_build_member_validation(self):
+        self.assertTrue(is_build_member_path('CMakeFiles/lib.dir/a/same.o'))
+        for member in ('same.o', '../same.o', '/same.o', 'CMakeFiles//same.o',
+                       'CMakeFiles/./same.o', 'CMakeFiles/lib.dir/a.c', 'CMakeFiles/é/same.o'):
+            with self.subTest(member=member):
+                self.assertFalse(is_build_member_path(member))
+
+
+if __name__ == '__main__':
+    unittest.main()

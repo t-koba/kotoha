@@ -9,6 +9,7 @@ import tempfile
 from linker_contribution_audit import (
     AuditError, _MEMBER, _decode, _inventory, _map_identity, _query_inputs, _read,
 )
+from thin_archive_paths import is_build_member_path as _is_build_member, normalize_member_path
 
 
 OUTPUT = 'android-build-member-sources.json'
@@ -17,6 +18,10 @@ SOURCE_HASH_SCOPE = (
     'not a compiler-time byte attestation'
 )
 DEPENDENCY_SCOPE = 'Ninja dependency records are not attributed per archive member'
+MEMBER_HASH_SCOPE = (
+    'thin archives store external object paths, not member bytes; hashes are from the matched build object '
+    'at capture time, not link-time attestation'
+)
 _PATH_PART = re.compile(r'[A-Za-z0-9_.+-]+')
 _FAILURE_CODES = {
     'archive_parse': frozenset({'unsupported_archive_format', 'malformed_archive', 'duplicate_member'}),
@@ -55,98 +60,169 @@ def _relative(path):
                for part in path.split('/'))
 
 
-def _member_name(raw):
-    name = raw.decode('ascii', errors='replace')
-    _capture_require(_MEMBER.fullmatch(name), 'archive_parse', 'unsupported_archive_format',
-                     'unsupported build archive member name')
-    return name
+def _thin_member_name(raw, archive_path):
+    try:
+        name = raw.decode('ascii')
+        return normalize_member_path(name, archive_path)
+    except (UnicodeDecodeError, ValueError):
+        raise CaptureFailure('archive_parse', 'unsupported_archive_format',
+                             'unsupported build archive member name') from None
 
 
-def _members(data, selected):
-    # CMake/NDK writes regular GNU ar. Thin archives have no member bytes to
-    # bind; BSD inline names and other variants are not supported here.
-    _capture_require(data.startswith(b'!<arch>\n'), 'archive_parse', 'unsupported_archive_format',
-                     'unsupported build archive signature')
+def _members(data, selected, archive_path, build_root, max_bytes):
+    # Probe build archives are thin-only: regular GNU ar embeds duplicate
+    # basenames ambiguously, while thin archives preserve distinct same-basename
+    # object paths. NDK vendor archives stay excluded (never parsed here).
+    # Thin members carry no bytes; references are normalized to the build root
+    # before any object file is read.
+    _capture_require(data.startswith(b'!<thin>\n'), 'archive_parse', 'unsupported_archive_format',
+                     'unsupported build archive signature (thin only)')
+    for entry in selected:
+        _capture_require(isinstance(entry, str) and '/' in entry and _is_build_member(entry),
+                         'archive_parse', 'unsupported_archive_format',
+                         'unsupported build archive member name')
     names, hashes, seen = {}, {}, set()
+    try:
+        archive_relative = archive_path.relative_to(build_root).as_posix()
+    except ValueError:
+        raise CaptureFailure('archive_read', 'input_unavailable',
+                             'unsupported build archive path') from None
     offset = 8
     symbol_table = long_names = False
-    view = memoryview(data)
     while offset < len(data):
         header = data[offset:offset + 60]
         _capture_require(len(header) == 60 and header[58:] == b'`\n',
                          'archive_parse', 'malformed_archive', 'malformed build archive header')
-        name, size = header[:16].rstrip(b' '), header[48:58].rstrip(b' ')
-        _capture_require(size.isdigit(), 'archive_parse', 'malformed_archive',
+        name_field, size_field = header[:16].rstrip(b' '), header[48:58].rstrip(b' ')
+        _capture_require(size_field.isdigit(), 'archive_parse', 'malformed_archive',
                          'malformed build archive member size')
-        start = offset + 60
-        end = start + int(size)
-        offset = end + (end % 2)
-        _capture_require(offset <= len(data) and (end == offset or data[end:offset] == b'\n'),
-                         'archive_parse', 'malformed_archive', 'malformed build archive member extent')
-        if name in (b'/', b'/SYM64/'):
+        size = int(size_field)
+        if name_field in (b'/', b'/SYM64/'):
             _capture_require(not symbol_table, 'archive_parse', 'malformed_archive',
                              'duplicate build archive symbol table')
             symbol_table = True
+            start = offset + 60
+            end = start + size
+            offset = end + (end % 2)
+            _capture_require(offset <= len(data) and (end == offset or data[end:offset] == b'\n'),
+                             'archive_parse', 'malformed_archive',
+                             'malformed build archive member extent')
             continue
-        if name == b'//':
+        if name_field == b'//':
             _capture_require(not long_names, 'archive_parse', 'malformed_archive',
                              'duplicate build archive name table')
             long_names = True
+            start = offset + 60
+            end = start + size
+            _capture_require(end <= len(data), 'archive_parse', 'malformed_archive',
+                             'malformed build archive member extent')
             table_start = start
-            while start < end:
-                if start + 1 == end and data[start:end] == b'\n':
-                    break  # GNU ar may include padding in the table size.
-                stop = data.find(b'/\n', start, end)
+            cursor = start
+            while cursor < end:
+                if cursor + 1 == end and data[cursor:end] == b'\n':
+                    break
+                stop = data.find(b'/\n', cursor, end)
                 _capture_require(stop != -1, 'archive_parse', 'malformed_archive',
                                  'malformed build archive name table')
-                names[start - table_start] = _member_name(data[start:stop])
-                start = stop + 2
+                names[cursor - table_start] = _thin_member_name(data[cursor:stop], archive_relative)
+                cursor = stop + 2
+            offset = end + (end % 2)
+            _capture_require(offset <= len(data) and (end == offset or data[end:offset] == b'\n'),
+                             'archive_parse', 'malformed_archive',
+                             'malformed build archive member extent')
             continue
-        if name.startswith(b'/'):
-            index = name[1:]
-            _capture_require(index.isdigit() and int(index) in names,
-                             'archive_parse', 'unsupported_archive_format',
-                             'unsupported build archive name reference')
-            name = names[int(index)]
-        else:
-            _capture_require(name.endswith(b'/'), 'archive_parse', 'unsupported_archive_format',
-                             'unsupported build archive member name')
-            name = _member_name(name[:-1])
-        # The linker map identifies selected members by basename; duplicates
-        # outside that set cannot affect this report, while selected duplicates
-        # remain ambiguous and fail closed.
-        if name in seen and name in selected:
+        # Thin object reference: `/offset` into the `//` table, no embedded bytes.
+        _capture_require(name_field.startswith(b'/'), 'archive_parse', 'unsupported_archive_format',
+                         'unsupported build archive member name')
+        index_raw = name_field[1:]
+        _capture_require(index_raw.isdigit() and int(index_raw) in names,
+                         'archive_parse', 'unsupported_archive_format',
+                         'unsupported build archive name reference')
+        member_path = names[int(index_raw)]
+        _capture_require(offset + 60 <= len(data), 'archive_parse', 'malformed_archive',
+                         'malformed build archive header')
+        offset = offset + 60
+        if member_path in seen and member_path in selected:
             _capture_require(False, 'archive_parse', 'duplicate_member',
                              'duplicate selected build archive member')
-        seen.add(name)
-        if name in selected:
-            _capture_require(end > start, 'archive_selection', 'member_empty',
+        seen.add(member_path)
+        if member_path in selected:
+            _capture_require(size > 0, 'archive_selection', 'member_empty',
                              'empty selected build archive member')
-            hashes[name] = hashlib.sha256(view[start:end]).hexdigest()
+            candidate = build_root / member_path
+            try:
+                candidate.relative_to(build_root)
+            except ValueError:
+                raise CaptureFailure('archive_parse', 'malformed_archive',
+                                     'malformed build archive member extent') from None
+            _capture_require(not candidate.is_symlink(), 'archive_read', 'input_unavailable',
+                             'build archive member is unavailable')
+            try:
+                resolved_candidate = candidate.resolve(strict=True)
+            except (OSError, RuntimeError):
+                raise CaptureFailure('archive_read', 'input_unavailable',
+                                     'build archive member is unavailable') from None
+            _capture_require(resolved_candidate == candidate, 'archive_read', 'input_unavailable',
+                             'noncanonical build archive member path')
+            try:
+                member_bytes = _read(candidate, max_bytes)
+            except (AuditError, OSError, ValueError):
+                raise CaptureFailure('archive_read', 'input_unavailable',
+                                     'build archive member is unavailable') from None
+            _capture_require(len(member_bytes) == size and len(member_bytes) > 0,
+                             'archive_parse', 'malformed_archive',
+                             'malformed build archive member extent')
+            hashes[member_path] = hashlib.sha256(member_bytes).hexdigest()
     _capture_require(hashes.keys() == selected, 'archive_selection', 'member_missing',
                      'selected build archive member is missing')
     return hashes
 
 
-def _archive_objects(query, path, selected):
+def _archive_objects(query, path, selected, build):
+    # Thin-only: selected paths are canonical build-relative object paths.
+    # Match exact Ninja inputs so duplicate basenames in distinct directories
+    # stay distinct.
+    # Reject absolute/drive/backslash/out-of-root/ambiguous/duplicate/symlink.
     try:
         rule, inputs = _query_inputs(query, path)
     except (AuditError, OSError, ValueError, TypeError):
         raise CaptureFailure('ninja_query', 'query_invalid', 'invalid build archive Ninja query') from None
     _capture_require(_STATIC_RULE.fullmatch(rule), 'ninja_query', 'unsupported_rule',
                      'unsupported build archive Ninja rule')
-    objects = {}
+    for entry in selected:
+        _capture_require(isinstance(entry, str) and '/' in entry and _is_build_member(entry),
+                         'ninja_query', 'invalid_object_path',
+                         'unsupported build archive object path')
+    abs_to_entry = {}
     for entry in inputs:
         if entry.startswith(('|| ', '| ')):
             continue  # Not passed to the CMake archiver as objects.
-        name = entry.rsplit('/', 1)[-1]
-        _capture_require(_relative(entry) and _MEMBER.fullmatch(name),
+        basename = entry.rsplit('/', 1)[-1]
+        _capture_require(_relative(entry) and _MEMBER.fullmatch(basename),
                          'ninja_query', 'invalid_object_path', 'unsupported build archive object path')
-        if name in selected:
-            _capture_require(name not in objects, 'ninja_query', 'ambiguous_object_match',
-                             'ambiguous build archive object')
-            objects[name] = entry
-    _capture_require(objects.keys() == selected, 'ninja_query', 'object_missing',
+        abs_obj = build / entry
+        try:
+            abs_obj.relative_to(build)
+        except ValueError:
+            raise CaptureFailure('ninja_query', 'invalid_object_path',
+                                 'unsupported build archive object path') from None
+        _capture_require(abs_obj not in abs_to_entry, 'ninja_query', 'ambiguous_object_match',
+                         'ambiguous build archive object')
+        abs_to_entry[abs_obj] = entry
+    objects = {}
+    for thin_path in selected:
+        candidate_abs = build / thin_path
+        try:
+            candidate_abs.relative_to(build)
+        except ValueError:
+            raise CaptureFailure('ninja_query', 'invalid_object_path',
+                                 'unsupported build archive object path') from None
+        _capture_require(candidate_abs in abs_to_entry, 'ninja_query', 'object_missing',
+                         'selected build archive object is missing from Ninja inputs')
+        _capture_require(thin_path not in objects, 'ninja_query', 'ambiguous_object_match',
+                         'ambiguous build archive object')
+        objects[thin_path] = abs_to_entry[candidate_abs]
+    _capture_require(set(objects.keys()) == set(selected), 'ninja_query', 'object_missing',
                      'selected build archive object is missing from Ninja inputs')
     return objects
 
@@ -184,24 +260,36 @@ def capture(build, object_sources, compiled, max_bytes, query):
         _capture_require(len(data) == identity['size'] and
                          hashlib.sha256(data).hexdigest() == identity['sha256'],
                          'archive_identity', 'identity_mismatch', 'build archive identity mismatch')
-        hashes = _members(data, selected)
+        hashes = _members(data, selected, archive, build, max_bytes)
         del data
         try:
             query_output = query(path)
         except (OSError, ValueError, RuntimeError):
             raise CaptureFailure('ninja_query', 'query_invalid',
                                  'build archive Ninja query is unavailable') from None
-        objects = _archive_objects(query_output, path, selected)
+        objects = _archive_objects(query_output, path, selected, build)
         members = []
         for name, object_path in sorted(objects.items()):
             obj = build / object_path
+            candidate = build / name
+            # Resolve once to reject symlinks and prove the build-relative
+            # member path is the exact Ninja object path.
+            _capture_require(not candidate.is_symlink(), 'source_join', 'object_unavailable',
+                             'selected build object is unavailable')
             try:
-                resolved_object = obj.resolve(strict=True)
+                resolved_candidate = candidate.resolve(strict=True)
             except (OSError, RuntimeError):
                 raise CaptureFailure('source_join', 'object_unavailable',
                                      'selected build object is unavailable') from None
-            _capture_require(resolved_object == obj, 'source_join', 'object_unavailable',
+            _capture_require(resolved_candidate == candidate, 'source_join', 'object_unavailable',
                              'noncanonical build archive object path')
+            try:
+                candidate.relative_to(build)
+            except ValueError:
+                raise CaptureFailure('source_join', 'object_unavailable',
+                                     'selected build object is unavailable') from None
+            _capture_require(candidate == obj, 'source_join', 'object_unavailable',
+                             'selected build object is unavailable')
             source_key = object_sources.get(obj)
             _capture_require(isinstance(source_key, str) and source_key in compiled,
                              'source_join', 'source_binding_missing',
@@ -228,8 +316,9 @@ def capture(build, object_sources, compiled, max_bytes, query):
     _capture_require(archives, 'input_validation', 'invalid_or_unavailable',
                      'no selected build archives')
     return {
-        'schema': 1,
+        'schema': 2,
         'source_hash_scope': SOURCE_HASH_SCOPE,
+        'member_hash_scope': MEMBER_HASH_SCOPE,
         'dependency_scope': DEPENDENCY_SCOPE,
         'link_map': map_id,
         'archives': archives,

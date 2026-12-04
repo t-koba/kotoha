@@ -35,6 +35,17 @@ set(GGML_CPU ON CACHE BOOL "Selected probe backend" FORCE)
 # The separately added example does not inherit upstream directory variables.
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 
+if(ANDROID)
+    # Only generated diagnostic archives are thin; prebuilt NDK vendor
+    # archives are untouched. The synthetic pinned-NDK self-test runs before
+    # configure and must prove linker-map path normalization and exact Ninja
+    # object joins; otherwise the Android probe stops before its main build.
+    set(CMAKE_C_ARCHIVE_CREATE "<CMAKE_AR> qcT <TARGET> <LINK_FLAGS> <OBJECTS>")
+    set(CMAKE_CXX_ARCHIVE_CREATE "<CMAKE_AR> qcT <TARGET> <LINK_FLAGS> <OBJECTS>")
+    set(CMAKE_C_ARCHIVE_APPEND "<CMAKE_AR> qT <TARGET> <LINK_FLAGS> <OBJECTS>")
+    set(CMAKE_CXX_ARCHIVE_APPEND "<CMAKE_AR> qT <TARGET> <LINK_FLAGS> <OBJECTS>")
+endif()
+
 include(FetchContent)
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/fixtures.json" fixture_manifest)
 string(JSON source_url GET "${fixture_manifest}" files 0 url)
