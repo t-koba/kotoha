@@ -67,8 +67,10 @@ class AcquisitionException implements Exception {
 /// Immutable request for a time-limited acquisition decision.
 ///
 /// Identifier and digest formats are checked here; an empty [filePaths] is not
-/// rejected until [AcquisitionBroker.authorize], which owns that refusal.
-class AcquisitionRequest {
+/// rejected until [AcquisitionBroker.authorize], which owns that refusal. The
+/// final class prevents external overrides from changing validated values
+/// between declaration, consent and permission checks.
+final class AcquisitionRequest {
   AcquisitionRequest({
     required String manifestDigest,
     required String termsDigest,
