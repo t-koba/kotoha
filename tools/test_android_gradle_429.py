@@ -227,6 +227,34 @@ BUILD FAILED in 1s
     def test_duplicate_failure_summary_is_not_retryable(self):
         self.assertFalse(is_dependency_resolution_429(PURE_429 + "* What went wrong:\n"))
 
+    def test_summary_banner_and_task_marker_order_is_strict(self):
+        marker = "> Task :app:connectedDebugAndroidTest FAILED\n"
+        banner = "FAILURE: Build failed with an exception.\n"
+        malformed = {
+            "duplicate banner": PURE_429 + banner,
+            "banner after build footer": PURE_429.replace(banner, "") + banner,
+            "task marker after banner": PURE_429.replace(marker + banner, banner + marker),
+        }
+        for name, log in malformed.items():
+            with self.subTest(name=name):
+                self.assertEqual(
+                    classify_dependency_resolution_429(log),
+                    (False, "invalid_failure_summary"),
+                )
+                self.assertEqual(
+                    classify_build_failure(log),
+                    ("unknown", "task_summary_malformed"),
+                )
+
+    def test_valid_429_without_generic_banner_remains_retryable(self):
+        banner = "FAILURE: Build failed with an exception.\n"
+        log = PURE_429.replace(banner, "", 1)
+        self.assertTrue(is_dependency_resolution_429(log))
+        self.assertEqual(
+            classify_build_failure(log),
+            ("dependency_resolution", "dependency_error_tree"),
+        )
+
     def test_timestamped_gradle_output_is_retryable(self):
         timestamped = "\n".join(
             f"2026-12-01T05:19:15.7566758Z {line}" for line in PURE_429.splitlines()
@@ -326,15 +354,17 @@ BUILD FAILED in 1s
                     "retryable_http_429": False,
                 })
 
-    def test_malformed_diagnostic_summary_does_not_change_the_retry_gate(self):
-        # The diagnostic parser checks banner order; the retry gate does not.
+    def test_malformed_failure_banner_closes_the_retry_gate(self):
         banner = "FAILURE: Build failed with an exception.\n"
         log = PURE_429.replace(banner, "") + banner
         summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=1)
         self.assertEqual(summary["failure_class"], "unknown")
         self.assertEqual(summary["classification_basis"], "task_summary_malformed")
-        self.assertTrue(summary["retryable_http_429"])
-        self.assertEqual(classify_dependency_resolution_429(log), (True, "dependency_resolution_http_429"))
+        self.assertFalse(summary["retryable_http_429"])
+        self.assertEqual(
+            classify_dependency_resolution_429(log),
+            (False, "invalid_failure_summary"),
+        )
 
     def test_diagnostic_summary_exposes_no_task_path_or_failure_text(self):
         private_detail = "SYNTHETIC_PRIVATE_PATH/SECRET_SENTINEL"

@@ -78,6 +78,21 @@ _TASK_FAMILIES = (
 )
 
 
+def _task_failure_precedes_summary(
+    lines: list[str], task_index: int, section_index: int
+) -> bool:
+    """Require the failed-task marker before the optional, unique summary banner."""
+    banners = [
+        index
+        for index, line in enumerate(lines)
+        if line == "FAILURE: Build failed with an exception."
+    ]
+    if len(banners) > 1:
+        return False
+    summary_start = banners[0] if banners else section_index
+    return task_index < summary_start and (not banners or banners[0] < section_index)
+
+
 def classify_dependency_resolution_429(log: str) -> tuple[bool, str]:
     """Return a retry decision and fixed, non-sensitive reason code."""
     text = _ANSI.sub("", log)
@@ -90,6 +105,15 @@ def classify_dependency_resolution_429(log: str) -> tuple[bool, str]:
     if len(sections) != 1 or len(build_failures) != 1:
         return False, "invalid_failure_summary"
     section = sections[0]
+    task_failures = [
+        (index, match.group(1))
+        for index, line in enumerate(lines)
+        if (match := _TASK_FAILURE.fullmatch(line)) is not None
+    ]
+    if len(task_failures) != 1:
+        return False, "task_failure_mismatch"
+    if not _task_failure_precedes_summary(lines, task_failures[0][0], section):
+        return False, "invalid_failure_summary"
     start = section + 1
     end = build_failures[0]
     if end <= start:
@@ -147,16 +171,7 @@ def classify_dependency_resolution_429(log: str) -> tuple[bool, str]:
     if not retryable_leaf:
         return False, "missing_429_cause"
 
-    task_failures = [
-        (index, match.group(1))
-        for index, line in enumerate(lines)
-        if (match := _TASK_FAILURE.fullmatch(line)) is not None
-    ]
-    if (
-        len(task_failures) != 1
-        or task_failures[0][0] >= section
-        or task_failures[0][1] != execution.group(1)
-    ):
+    if task_failures[0][1] != execution.group(1):
         return False, "task_failure_mismatch"
 
     # A test-result failure can coexist with a dependency 429 in the same log.
@@ -199,7 +214,7 @@ def classify_build_failure(log: str) -> tuple[str, str]:
     task_index, failed_task = failed_tasks[0]
     (header, section), (record_index, record), *footer = markers
     if (
-        task_index >= header
+        not _task_failure_precedes_summary(lines, task_index, header)
         or section != "* What went wrong:"
         or (execution := _EXECUTION_FAILURE.fullmatch(record)) is None
         or any(lines[header + 1 : record_index])
