@@ -465,7 +465,7 @@ jobs:
           retention-days: 7
       - name: Write sanitized iOS native XCTest outcomes
         id: ios-native-xctest-summary
-        if: ${{ always() && steps.ios-native-tests.outcome == 'failure' }}
+        if: ${{ always() && (steps.ios-native-tests.outcome == 'success' || steps.ios-native-tests.outcome == 'failure') }}
         continue-on-error: true
         env:
           KOTOHA_GITHUB_RUN_ID: ${{ github.run_id }}
@@ -778,7 +778,7 @@ jobs:
           retention-days: 7
       - name: Write sanitized macOS Keychain XCTest outcomes
         id: macos-keychain-xctest-summary
-        if: ${{ always() && steps.macos-native-keychain-test.outcome == 'failure' }}
+        if: ${{ always() && (steps.macos-native-keychain-test.outcome == 'success' || steps.macos-native-keychain-test.outcome == 'failure') }}
         continue-on-error: true
         env:
           KOTOHA_GITHUB_RUN_ID: ${{ github.run_id }}

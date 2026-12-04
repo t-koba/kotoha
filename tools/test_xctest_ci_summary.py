@@ -242,7 +242,7 @@ class XCTestCiSummaryTests(unittest.TestCase):
                     self.fake_tool(prefix + "time.sleep(2)")
                     self.assert_unavailable(self.capture(timeout=0.2), "tool_timeout")
 
-    def test_workflow_only_collects_from_the_two_failed_steps(self):
+    def test_workflow_only_collects_completed_native_tests(self):
         workflow = WORKFLOW.read_text(encoding="utf-8")
         steps = workflow.split("\n      - name: ")
         self.assertIn("tools/test_xctest_ci_summary.py", workflow)
@@ -257,7 +257,12 @@ class XCTestCiSummaryTests(unittest.TestCase):
                 f"name: {slug}-${{{{ github.run_attempt }}}}",
             )]
             self.assertIn(f'-resultBundlePath "$RUNNER_TEMP/{bundle}"', native)
-            self.assertIn(f"always() && steps.{test_id}.outcome == 'failure'", writer)
+            # Pin the whole gate: success and failure only, not skipped or cancelled.
+            outcome = f"steps.{test_id}.outcome"
+            self.assertIn(
+                f"        if: ${{{{ always() && ({outcome} == 'success' || {outcome} == 'failure') }}}}",
+                writer.splitlines(),
+            )
             self.assertIn(f'--suite {suite} --bundle "$bundle"', writer)
             self.assertIn(f'bundle="${{RUNNER_TEMP:?}}/{bundle}"', writer)
             self.assertIn('trap \'rm -rf -- "$bundle" 2>/dev/null\' EXIT', writer)
