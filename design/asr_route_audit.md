@@ -39,6 +39,16 @@ selected Flutter binding, native library, provider, toolchain or model.
 - Measure recognition quality with rights-cleared speech data, declared
   language/noise conditions, fixed decoding and normalization, and raw plus
   versioned normalized metrics before making any quality claim.
+- For tonal or diacritic-sensitive orthographies, make the distinction-
+  preserving WER/CER the primary score; label any tone-stripped score as a
+  separate diagnostic, never the only quality score. FonBench (arXiv:
+  [2612.04743v1](https://arxiv.org/html/2612.04743v1); fetched HTML receipt
+  `b43c8b25cd51da316a2bb8cd7190ac0c16a67c3129d9b1d57381721bc214552b`,
+  SHA-256 `424d4629c3e034eaade57b8d1ce3a9b08818a908d29254f74b7f818c029b3971`)
+  reports its tone-free-trained control at 59.70% WER with tone and 12.29%
+  after tone stripping on a private Fongbe test. This illustrates metric
+  sensitivity on one corpus only; it is not Kotoha quality, device evidence,
+  or clearance to use the underlying data.
 
 Until those gates are met, sherpa-onnx remains a research candidate only: no
 plugin pin, model acquisition, engine adoption, quality claim or platform claim
