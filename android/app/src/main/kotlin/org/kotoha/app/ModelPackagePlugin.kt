@@ -218,13 +218,41 @@ class ModelPackagePlugin :
 
     private class Declaration(val path: String, val size: Long, val sha256: String)
 
+    /** Resource policy supplied by the application for one explicit check. */
+    private class VerificationPolicy(
+        val maxFiles: Int,
+        val maxFileBytes: Long,
+        val maxTotalBytes: Long,
+    )
+
+    private fun integralLong(value: Any?): Long? = when (value) {
+        is Int -> value.toLong()
+        is Long -> value
+        else -> null
+    }
+
+    private fun parseVerificationPolicy(call: MethodCall): VerificationPolicy? {
+        val maxFiles = integralLong(call.argument<Any>("maxFiles")) ?: return null
+        val maxFileBytes = integralLong(call.argument<Any>("maxFileBytes")) ?: return null
+        val maxTotalBytes = integralLong(call.argument<Any>("maxTotalBytes")) ?: return null
+        if (maxFiles !in 1L..Int.MAX_VALUE.toLong() ||
+            maxFileBytes <= 0 || maxTotalBytes <= 0
+        ) {
+            return null
+        }
+        return VerificationPolicy(maxFiles.toInt(), maxFileBytes, maxTotalBytes)
+    }
+
     /** Declared length differs from the stream: reported as success(false). */
     private class IntegrityMismatch : IllegalArgumentException("integrity mismatch")
 
     /** Metadata-only argument validation; no file bytes cross this boundary. */
-    private fun parseDeclarations(call: MethodCall): List<Declaration>? {
+    private fun parseDeclarations(
+        call: MethodCall,
+        policy: VerificationPolicy,
+    ): List<Declaration>? {
         val entries = call.argument<List<*>>("files") ?: return null
-        if (entries.isEmpty() || entries.size > MAX_VERIFY_FILES) return null
+        if (entries.isEmpty() || entries.size > policy.maxFiles) return null
         val declarations = mutableListOf<Declaration>()
         var total = 0L
         for (item in entries) {
@@ -234,9 +262,9 @@ class ModelPackagePlugin :
             val sha256 = item["sha256"] as? String ?: return null
             if (sizeValue is Float || sizeValue is Double) return null
             val size = sizeValue.toLong()
-            if (!isSafePath(path) || size < 1 || size > MAX_VERIFY_FILE_BYTES ||
+            if (!isSafePath(path) || size < 1 || size > policy.maxFileBytes ||
                 !HEX_SHA256.matches(sha256) || declarations.any { it.path == path }) return null
-            if (total > MAX_VERIFY_TOTAL_BYTES - size) return null
+            if (total > policy.maxTotalBytes - size) return null
             total += size
             declarations.add(Declaration(path, size, sha256))
         }
@@ -262,9 +290,10 @@ class ModelPackagePlugin :
             result.error("busy", "A model-package operation is already active.", null)
             return
         }
-        val declarations = parseDeclarations(call)
+        val policy = parseVerificationPolicy(call)
+        val declarations = policy?.let { parseDeclarations(call, it) }
         if (declarations == null) {
-            result.error("invalid", "Invalid model-file declarations.", null)
+            result.error("invalid", "Invalid model-file declarations or resource policy.", null)
             return
         }
         val resolver = activity.contentResolver
@@ -386,11 +415,6 @@ class ModelPackagePlugin :
 
     companion object {
         const val MAX_REQUEST_BYTES = 4 * 1024 * 1024
-        // Bounds for the explicit integrity check: large enough for a ~1.2 GiB
-        // GGUF while keeping a single request finite.
-        const val MAX_VERIFY_FILE_BYTES = 2L * 1024 * 1024 * 1024
-        const val MAX_VERIFY_TOTAL_BYTES = 4L * 1024 * 1024 * 1024
-        const val MAX_VERIFY_FILES = 64
         private val HEX_SHA256 = Regex("^[0-9a-f]{64}$")
         private const val BUFFER_BYTES = 8192
         private const val CHANNEL = "org.kotoha/model_package"

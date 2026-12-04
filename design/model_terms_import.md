@@ -50,14 +50,19 @@ After acceptance, the user can separately and explicitly choose **Verify model
 files**. A distinct session-only dialog explains that declared non-terms files
 will be streamed and hashed in place. The user is asked for a fresh temporary
 (read-only, non-persistable) directory selection for that one check; no URI is
-kept past the operation. The native plugin validates each declared path,
-positive length and lowercase SHA-256, then streams the file through a fixed
-8 KiB buffer with one sentinel byte after the declared length to catch extra
-data. Per-file and total bounds are 2 GiB and 4 GiB, with at most 64 files.
-Only a boolean reply crosses back to Dart: no weight bytes are copied into
-Dart, stored, cached, bundled, downloaded, or handed to an engine. A hash
-matching the manifest is not proof of origin, authenticity, or licensing, and
-this check adds no runtime, platform-support, quality, or adoption claim.
+kept past the operation. `ModelFileIntegrityPolicy` supplies the resource policy
+to both Dart and the native boundary; defaults remain 2 GiB per file, 4 GiB
+total and 64 files, and the app may inject different positive bounds: file
+count must fit signed 32-bit and byte counts signed 64-bit. A missing,
+malformed, or invalid policy fails closed. The 8 KiB buffer
+and one sentinel byte after the declared length are mechanism details, not
+policy; the 4 MiB SAF metadata-read ceiling is a separate protocol bound. The
+native plugin validates each declared path, positive length and lowercase
+SHA-256, then streams the file. Only a boolean reply crosses back to Dart: no
+weight bytes are copied into Dart, stored, cached, bundled, downloaded, or
+handed to an engine. A hash matching the manifest is not proof of origin,
+authenticity, or licensing, and this check adds no runtime, platform-support,
+quality, or adoption claim.
 
 Consent is session-only: acceptance returns an in-memory
 `EphemeralModelAuthorization` held in volatile widget state, cleared on a new,

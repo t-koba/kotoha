@@ -759,8 +759,18 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
     }
 
     private static Map<String, Object> verifyArgs(List<Map<String, Object>> files) {
+        return verifyArgs(files, 64, 2L * 1024 * 1024 * 1024,
+                4L * 1024 * 1024 * 1024);
+    }
+
+    private static Map<String, Object> verifyArgs(
+            List<Map<String, Object>> files, long maxFiles,
+            long maxFileBytes, long maxTotalBytes) {
         Map<String, Object> args = new HashMap<>();
         args.put("files", files);
+        args.put("maxFiles", maxFiles);
+        args.put("maxFileBytes", maxFileBytes);
+        args.put("maxTotalBytes", maxTotalBytes);
         return args;
     }
 
@@ -890,7 +900,7 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
                     declaration("weights/model.gguf", 16, "A".repeat(64)),
                     declaration("weights/model.gguf", 16, "abc"),
                     declaration("weights/model.gguf",
-                            ModelPackagePlugin.MAX_VERIFY_FILE_BYTES + 1,
+                            2L * 1024 * 1024 * 1024 + 1,
                             digest(knownBytes(16))),
             }) {
                 List<Map<String, Object>> invalid = new ArrayList<>();
@@ -911,6 +921,64 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
         call(selected, "verifyFiles", verifyArgs(files), afterDetach);
         await(afterDetach);
         assertEquals("detached", afterDetach.error);
+    }
+
+    /** Caller policy defaults preserve behavior and larger configured bounds are honored. */
+    public void testVerifyFilesUsesCallerSuppliedResourcePolicy() throws Throwable {
+        IntegrityPackageProvider provider = installIntegrityProvider();
+        byte[] small = knownBytes(16);
+        provider.contents.put("weights/model.gguf", small);
+        provider.contents.put("config.json", knownBytes(8));
+        ContentResolver resolver = ContentResolver.wrap(provider);
+        CapturingActivity activity = new CapturingActivity();
+        ModelPackagePlugin plugin = selectedPlugin(activity, resolver);
+        try {
+            List<Map<String, Object>> largeDeclaration = new ArrayList<>();
+            long aboveDefault = 2L * 1024 * 1024 * 1024 + 1;
+            largeDeclaration.add(declaration("weights/model.gguf", aboveDefault, digest(small)));
+            Reply configured = new Reply();
+            call(plugin, "verifyFiles", verifyArgs(largeDeclaration, 1,
+                    aboveDefault, aboveDefault), configured);
+            await(configured);
+            assertNull("configured limit accepts the declared policy bound", configured.error);
+            assertEquals("actual stream still must match declared length", Boolean.FALSE, configured.value);
+
+            List<Map<String, Object>> twoFiles = new ArrayList<>();
+            twoFiles.add(declaration("weights/model.gguf", small));
+            twoFiles.add(declaration("config.json", knownBytes(8)));
+            Reply countLimited = new Reply();
+            call(plugin, "verifyFiles", verifyArgs(twoFiles, 1, 16, 24), countLimited);
+            await(countLimited);
+            assertEquals("file-count policy fails closed", "invalid", countLimited.error);
+        } finally {
+            runTestOnUiThread(plugin::onDetachedFromActivity);
+        }
+    }
+
+    /** Missing, malformed, and non-positive policies are rejected. */
+    public void testVerifyFilesRejectsInvalidResourcePolicy() throws Throwable {
+        IntegrityPackageProvider provider = installIntegrityProvider();
+        provider.contents.put("weights/model.gguf", knownBytes(16));
+        ContentResolver resolver = ContentResolver.wrap(provider);
+        CapturingActivity activity = new CapturingActivity();
+        ModelPackagePlugin plugin = selectedPlugin(activity, resolver);
+        try {
+            List<Map<String, Object>> files = new ArrayList<>();
+            files.add(declaration("weights/model.gguf", 16, digest(knownBytes(16))));
+            Map<String, Object> missing = new HashMap<>();
+            missing.put("files", files);
+            Map<String, Object> nonPositive = verifyArgs(files, 1, 0, 16);
+            Map<String, Object> floating = verifyArgs(files, 1, 16, 16);
+            floating.put("maxFileBytes", 16.0);
+            for (Map<String, Object> args : new Map[] {missing, nonPositive, floating}) {
+                Reply reply = new Reply();
+                call(plugin, "verifyFiles", args, reply);
+                await(reply);
+                assertEquals("invalid policy fails closed", "invalid", reply.error);
+            }
+        } finally {
+            runTestOnUiThread(plugin::onDetachedFromActivity);
+        }
     }
 
     /**

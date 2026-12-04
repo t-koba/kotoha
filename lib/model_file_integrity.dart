@@ -2,25 +2,70 @@ import 'package:flutter/services.dart';
 
 import 'model_terms_import.dart';
 
+/// Caller-selected resource policy for one model-file integrity check.
+///
+/// Defaults preserve the initial Android increment: at most 64 files, 2 GiB
+/// per file and 4 GiB total. These are policy defaults, not format limits; a
+/// product configuration may choose other positive bounds representable by
+/// the channel (signed 32-bit file count and signed 64-bit byte counts).
+final class ModelFileIntegrityPolicy {
+  const ModelFileIntegrityPolicy({
+    this.maxFiles = 64,
+    this.maxFileBytes = 2 * 1024 * 1024 * 1024,
+    this.maxTotalBytes = 4 * 1024 * 1024 * 1024,
+  });
+
+  final int maxFiles;
+  final int maxFileBytes;
+  final int maxTotalBytes;
+
+  /// Whether this policy can be represented by the native channel contract.
+  bool get isValid =>
+      maxFiles > 0 &&
+      maxFiles <= 0x7fffffff &&
+      maxFileBytes > 0 &&
+      maxFileBytes <= 0x7fffffffffffffff &&
+      maxTotalBytes > 0 &&
+      maxTotalBytes <= 0x7fffffffffffffff;
+}
+
 /// Explicit, session-only integrity check for manifest-declared non-terms
 /// files. The native side streams each file in place through a fixed buffer
 /// and returns only a boolean; no bytes enter Dart, nothing is cached or
 /// persisted, and no engine is involved. A matching digest is not proof of
 /// origin, authenticity, or licensing.
 class ModelFileIntegrity {
-  const ModelFileIntegrity({MethodChannel? channel})
-    : _channel = channel ?? const MethodChannel(channelName);
+  const ModelFileIntegrity({
+    MethodChannel? channel,
+    this.policy = const ModelFileIntegrityPolicy(),
+  }) : _channel = channel ?? const MethodChannel(channelName);
 
   static const String channelName = 'org.kotoha/model_package';
   final MethodChannel _channel;
+  final ModelFileIntegrityPolicy policy;
 
   /// Returns true only when the native side confirms every declared file.
-  /// Any platform error, false, or unexpected reply fails closed.
+  /// Invalid or over-policy requests, platform errors, false, or unexpected
+  /// replies fail closed.
   Future<bool> verify(List<DeclaredModelFile> files) async {
-    if (files.isEmpty) return false;
+    if (files.isEmpty || !policy.isValid || files.length > policy.maxFiles) {
+      return false;
+    }
+    var total = 0;
+    for (final file in files) {
+      if (file.sizeBytes <= 0 ||
+          file.sizeBytes > policy.maxFileBytes ||
+          file.sizeBytes > policy.maxTotalBytes - total) {
+        return false;
+      }
+      total += file.sizeBytes;
+    }
     try {
       final reply = await _channel.invokeMethod<bool>('verifyFiles', {
         'files': files.map((file) => file.toPlatformArguments()).toList(),
+        'maxFiles': policy.maxFiles,
+        'maxFileBytes': policy.maxFileBytes,
+        'maxTotalBytes': policy.maxTotalBytes,
       });
       return reply == true;
     } catch (_) {

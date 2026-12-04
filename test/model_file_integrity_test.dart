@@ -62,8 +62,51 @@ void main() {
       'sizeBytes': 1288490188,
       'sha256': 'ab',
     });
+    expect(args['maxFiles'], 64);
+    expect(args['maxFileBytes'], 2 * 1024 * 1024 * 1024);
+    expect(args['maxTotalBytes'], 4 * 1024 * 1024 * 1024);
     // No bytes are included in the platform call.
     expect(declared.values.any((value) => value is Uint8List), isFalse);
+  });
+
+  test('configured policy is forwarded and constrains the request', () async {
+    const small = DeclaredModelFile(
+      path: 'weights/small.gguf',
+      role: 'weights',
+      sizeBytes: 16,
+      sha256: 'ab',
+    );
+    verifier = ModelFileIntegrity(
+      channel: MethodChannel('org.kotoha/model_package', codec, messenger),
+      policy: const ModelFileIntegrityPolicy(
+        maxFiles: 2,
+        maxFileBytes: 16,
+        maxTotalBytes: 16,
+      ),
+    );
+    messenger.onSend = (message) async => codec.encodeSuccessEnvelope(true);
+
+    expect(await verifier.verify(const [small]), isTrue);
+    final args = messenger.lastCall!.arguments as Map<dynamic, dynamic>;
+    expect(args['maxFiles'], 2);
+    expect(args['maxFileBytes'], 16);
+    expect(args['maxTotalBytes'], 16);
+
+    expect(await verifier.verify(const [small, small]), isFalse);
+    expect(messenger.calls, 1);
+  });
+
+  test('invalid policy fails closed without a platform call', () async {
+    verifier = ModelFileIntegrity(
+      channel: MethodChannel('org.kotoha/model_package', codec, messenger),
+      policy: const ModelFileIntegrityPolicy(
+        maxFiles: 0,
+        maxFileBytes: 16,
+        maxTotalBytes: 16,
+      ),
+    );
+    expect(await verifier.verify(const [file]), isFalse);
+    expect(messenger.calls, 0);
   });
 
   test('hash mismatch replies false', () async {
