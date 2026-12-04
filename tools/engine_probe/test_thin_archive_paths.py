@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -5,7 +6,7 @@ import tempfile
 import unittest
 
 from thin_archive_paths import is_build_member_path, normalize_member_path
-from thin_archive_selftest import _check_selected_toolchain, _summary
+from thin_archive_selftest import _check_selected_toolchain, _summary, main
 
 
 class ThinArchivePathTests(unittest.TestCase):
@@ -47,6 +48,34 @@ class ThinArchivePathTests(unittest.TestCase):
         self.assertFalse(summary['raw_output_retained'])
         self.assertTrue(all(not isinstance(value, str) or '/' not in value
                             for value in summary.values()))
+
+    def test_early_toolchain_failure_writes_only_a_fixed_schema_summary(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            build = root / 'build'
+            build.mkdir()
+            ndk = root / 'ndk'
+            ndk.mkdir()
+            output = build / 'thin-selftest.json'
+            argv = [
+                'thin_archive_selftest.py', '--ndk', str(ndk), '--temp-root', str(root),
+                '--output', str(output), '--max-bytes', '4096', '--timeout-seconds', '5',
+            ]
+            old_argv = sys.argv
+            try:
+                sys.argv = argv
+                with self.assertRaises(SystemExit):
+                    main()
+            finally:
+                sys.argv = old_argv
+            summary = json.loads(output.read_text(encoding='ascii'))
+            self.assertEqual(summary['result'], 'failed')
+            self.assertEqual(summary['stage'], 'toolchain')
+            self.assertEqual(summary['reason'], 'pinned_toolchain_unverified')
+            self.assertFalse(summary['raw_input_retained'])
+            self.assertFalse(summary['raw_output_retained'])
+            self.assertTrue(all(not isinstance(value, str) or '/' not in value
+                                for value in summary.values()))
 
     def test_selftest_requires_the_pinned_ndk_archiver_and_compilers(self):
         with tempfile.TemporaryDirectory() as temporary:

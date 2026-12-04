@@ -251,15 +251,18 @@ def main():
             _fail('invalid byte bound')
         if not math.isfinite(args.timeout_seconds) or args.timeout_seconds <= 0:
             _fail('invalid timeout')
-        stage = 'toolchain'
-        ndk, toolchain = _check_ndk(args.ndk)
         stage = 'environment'
-        temp_root = _require_dir(args.temp_root, 'temp root')
         output_candidate = args.output
         _require_dir(output_candidate.parent, 'output directory')
         if output_candidate.exists() or output_candidate.is_symlink():
             _fail('output already exists')
+        # Establish the validated fixed-schema destination before toolchain
+        # checks so their failure stage can be retained without raw output.
         output = output_candidate
+        stage = 'toolchain'
+        ndk, toolchain = _check_ndk(args.ndk)
+        stage = 'environment'
+        temp_root = _require_dir(args.temp_root, 'temp root')
         deadline = time.monotonic() + args.timeout_seconds
         work = Path(tempfile.mkdtemp(dir=str(temp_root), prefix='thin-selftest-'))
         try:
