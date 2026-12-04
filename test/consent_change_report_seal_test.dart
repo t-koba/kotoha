@@ -27,7 +27,7 @@ bool _hasPublicConstructor(String source) {
   if (body is! BlockClassBody) return true;
 
   return body.members.whereType<ConstructorDeclaration>().any(
-    (constructor) => constructor.name?.lexeme != '_',
+    (constructor) => !(constructor.name?.lexeme.startsWith('_') ?? false),
   );
 }
 
@@ -124,6 +124,19 @@ final class ConsentChangeReport {
       }
     },
   );
+
+  test('all underscore-prefixed named constructors are private', () {
+    const fixture = '''
+final class ConsentChangeReport {
+  ConsentChangeReport._();
+  ConsentChangeReport._internal();
+  factory ConsentChangeReport._internalFactory() => ConsentChangeReport._();
+}
+''';
+
+    expect(_consentChangeReportClass(fixture), isNotNull);
+    expect(_hasPublicConstructor(fixture), isFalse);
+  });
 
   test('comments and string literals are not constructor declarations', () {
     const fixture = '''
