@@ -30,8 +30,14 @@ _FAILURE_REASONS = {
     'toolchain': 'pinned_toolchain_unverified',
     'toolchain_cache': 'cmake_cache_unavailable',
     'toolchain_ar_entry': 'cmake_archiver_entry_unverified',
+    'toolchain_ar_entry_missing': 'cmake_archiver_entry_missing',
+    'toolchain_ar_entry_ambiguous': 'cmake_archiver_entry_ambiguous',
     'toolchain_c_entry': 'cmake_c_compiler_entry_unverified',
+    'toolchain_c_entry_missing': 'cmake_c_compiler_entry_missing',
+    'toolchain_c_entry_ambiguous': 'cmake_c_compiler_entry_ambiguous',
     'toolchain_cxx_entry': 'cmake_cxx_compiler_entry_unverified',
+    'toolchain_cxx_entry_missing': 'cmake_cxx_compiler_entry_missing',
+    'toolchain_cxx_entry_ambiguous': 'cmake_cxx_compiler_entry_ambiguous',
     'toolchain_ar_path': 'cmake_archiver_path_unverified',
     'toolchain_c_path': 'cmake_c_compiler_path_unverified',
     'toolchain_cxx_path': 'cmake_cxx_compiler_path_unverified',
@@ -139,8 +145,12 @@ def _check_selected_toolchain(build, ndk, max_bytes, mark_stage=None):
         mark_stage('toolchain_' + label + '_entry')
         matches = [line.split('=', 1)[1] for line in lines if line.startswith(key + ':')
                    and '=' in line]
-        if len(matches) != 1:
+        if not matches:
+            mark_stage('toolchain_' + label + '_entry_missing')
             _fail('pinned NDK toolchain selection is incomplete')
+        if len(matches) > 1:
+            mark_stage('toolchain_' + label + '_entry_ambiguous')
+            _fail('pinned NDK toolchain selection is ambiguous')
         mark_stage('toolchain_' + label + '_path')
         try:
             values[key] = Path(matches[0]).resolve(strict=True)

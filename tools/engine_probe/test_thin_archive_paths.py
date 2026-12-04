@@ -198,10 +198,15 @@ class ThinArchivePathTests(unittest.TestCase):
                                     for value in summary.values()))
 
     def test_toolchain_selection_failures_have_path_free_substages(self):
-        entry_stages = {
-            'toolchain_ar_entry': 0,
-            'toolchain_c_entry': 1,
-            'toolchain_cxx_entry': 2,
+        missing_stages = {
+            'toolchain_ar_entry_missing': 0,
+            'toolchain_c_entry_missing': 1,
+            'toolchain_cxx_entry_missing': 2,
+        }
+        ambiguous_stages = {
+            'toolchain_ar_entry_ambiguous': 0,
+            'toolchain_c_entry_ambiguous': 1,
+            'toolchain_cxx_entry_ambiguous': 2,
         }
         path_stages = {
             'toolchain_ar_path': 0,
@@ -210,9 +215,12 @@ class ThinArchivePathTests(unittest.TestCase):
         }
         reasons = (
             ('toolchain_cache', 'cmake_cache_unavailable'),
-            ('toolchain_ar_entry', 'cmake_archiver_entry_unverified'),
-            ('toolchain_c_entry', 'cmake_c_compiler_entry_unverified'),
-            ('toolchain_cxx_entry', 'cmake_cxx_compiler_entry_unverified'),
+            ('toolchain_ar_entry_missing', 'cmake_archiver_entry_missing'),
+            ('toolchain_c_entry_missing', 'cmake_c_compiler_entry_missing'),
+            ('toolchain_cxx_entry_missing', 'cmake_cxx_compiler_entry_missing'),
+            ('toolchain_ar_entry_ambiguous', 'cmake_archiver_entry_ambiguous'),
+            ('toolchain_c_entry_ambiguous', 'cmake_c_compiler_entry_ambiguous'),
+            ('toolchain_cxx_entry_ambiguous', 'cmake_cxx_compiler_entry_ambiguous'),
             ('toolchain_ar_path', 'cmake_archiver_path_unverified'),
             ('toolchain_c_path', 'cmake_c_compiler_path_unverified'),
             ('toolchain_cxx_path', 'cmake_cxx_compiler_path_unverified'),
@@ -223,18 +231,25 @@ class ThinArchivePathTests(unittest.TestCase):
         )
         keys = ('CMAKE_AR', 'CMAKE_C_COMPILER', 'CMAKE_CXX_COMPILER')
 
-        def write_cache(build, root, stop_index, *, missing_path=False):
-            values = []
+        def write_cache(build, root, *, target_index=None, mode=None):
+            lines = []
             for index, key in enumerate(keys):
-                if index > stop_index or (not missing_path and index == stop_index):
+                if mode == 'missing' and index == target_index:
                     break
-                if missing_path and index == stop_index:
+                if target_index is not None and index > target_index:
+                    break
+                tool = root / f'tool-{index}'
+                if mode == 'path' and index == target_index:
                     tool = root / f'missing-{index}'
                 else:
-                    tool = root / f'tool-{index}'
                     tool.write_text('', encoding='ascii')
-                values.append(f'{key}:FILEPATH={tool}\n')
-            (build / 'CMakeCache.txt').write_text(''.join(values), encoding='utf-8')
+                line = f'{key}:FILEPATH={tool}\n'
+                lines.append(line)
+                if mode == 'ambiguous' and index == target_index:
+                    lines.append(line)
+                if target_index is not None and index == target_index:
+                    break
+            (build / 'CMakeCache.txt').write_text(''.join(lines), encoding='utf-8')
 
         def summary_for_failure(build, ndk):
             stages = []
@@ -249,21 +264,19 @@ class ThinArchivePathTests(unittest.TestCase):
                 build = root / 'build'
                 build.mkdir()
                 ndk = root / 'ndk'
-                if expected_stage in entry_stages:
-                    write_cache(build, root, entry_stages[expected_stage])
-                elif expected_stage in path_stages:
-                    write_cache(build, root, path_stages[expected_stage], missing_path=True)
-                elif expected_stage == 'toolchain_cache':
+                if expected_stage == 'toolchain_cache':
                     pass
+                elif expected_stage in missing_stages:
+                    write_cache(build, root, target_index=missing_stages[expected_stage],
+                                mode='missing')
+                elif expected_stage in ambiguous_stages:
+                    write_cache(build, root, target_index=ambiguous_stages[expected_stage],
+                                mode='ambiguous')
+                elif expected_stage in path_stages:
+                    write_cache(build, root, target_index=path_stages[expected_stage],
+                                mode='path')
                 elif expected_stage == 'toolchain_llvm_bin':
-                    tools = []
-                    for index in range(3):
-                        tool = root / f'tool-{index}'
-                        tool.write_text('', encoding='ascii')
-                        tools.append(tool)
-                    (build / 'CMakeCache.txt').write_text(''.join(
-                        f'{key}:FILEPATH={tool}\n' for key, tool in zip(keys, tools)),
-                        encoding='utf-8')
+                    write_cache(build, root)
                 else:
                     llvm = ndk / 'toolchains' / 'llvm' / 'prebuilt' / 'linux-x86_64' / 'bin'
                     llvm.mkdir(parents=True)
