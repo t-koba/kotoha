@@ -426,6 +426,7 @@ jobs:
           PROFILE_BYTES: ${{ inputs.profile_bytes }}
         run: |
           set -euo pipefail
+          # The ad-hoc identity is for Simulator Keychain coverage, not distribution signing.
           # Xcode forwards TEST_RUNNER_* to XCTest with the prefix stripped.
           TEST_RUNNER_KOTOHA_IMPORT_PROFILE_BYTES="$PROFILE_BYTES" \
           xcodebuild test -workspace ios/Runner.xcworkspace -scheme Runner \
@@ -438,7 +439,7 @@ jobs:
             -parallel-testing-enabled NO -test-timeouts-enabled YES \
             -default-test-execution-time-allowance "$IOS_TEST_TIMEOUT_SECONDS" \
             -maximum-test-execution-time-allowance "$IOS_TEST_TIMEOUT_SECONDS" \
-            KOTOHA_AX_TIMEOUT_SECONDS="$IOS_AX_TIMEOUT_SECONDS" CODE_SIGNING_ALLOWED=NO
+            KOTOHA_AX_TIMEOUT_SECONDS="$IOS_AX_TIMEOUT_SECONDS" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY="-"
       - name: Write sanitized iOS CI stage summary
         if: ${{ always() && steps.ios-checkout.outcome == 'success' }}
         continue-on-error: true
