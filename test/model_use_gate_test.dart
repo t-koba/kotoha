@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kotoha/consent_store.dart';
 import 'package:kotoha/execution_plan.dart';
@@ -95,6 +97,17 @@ ModelUseGateDecision _evaluate({
 // imports only the four declaration/consent/registry libraries, and the state
 // snapshots below cover every mutable object the gate receives.
 void main() {
+  test('gate decisions cannot be externally implemented', () {
+    final source = File('lib/model_use_gate.dart').readAsStringSync();
+    expect(
+      source,
+      matches(
+        RegExp(r'^final class ModelUseGateDecision\s*\{', multiLine: true),
+      ),
+      reason: 'only the gate may produce its declaration-level decision',
+    );
+  });
+
   setUpAll(() async {
     _reviewed = await acceptSyntheticModel(modelId: _modelId);
   });

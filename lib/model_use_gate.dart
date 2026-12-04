@@ -35,7 +35,7 @@ enum ModelUseGateFailure {
 ///
 /// Exposes only failure categories and declaration-level plan reasons: never
 /// paths, digests, model ids, provider names, content or runtime state.
-class ModelUseGateDecision {
+final class ModelUseGateDecision {
   const ModelUseGateDecision._(this._failures, this._planReasons);
 
   final Set<ModelUseGateFailure> _failures;
