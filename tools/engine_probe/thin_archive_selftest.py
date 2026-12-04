@@ -1,8 +1,8 @@
 """Bounded pinned-NDK thin-archive and exact-object-join self-test.
 
 Uses synthetic duplicate-basename C and C++ sources in a nested archive output
-folder. Raw maps, archives, and object files remain in a temporary build tree
-and are deleted; only a fixed-schema capability summary is written.
+folder. The compiler witness, raw maps, archives, and object files remain in a
+temporary build tree and are deleted; only a fixed-schema summary is retained.
 """
 import argparse
 import hashlib
@@ -25,6 +25,11 @@ except ImportError as exc:
 
 _EXPECTED_NDK_VERSION = '28.2.13676358'
 _MAX_SUMMARY_BYTES = 1024
+_COMPILER_WITNESS = 'thin-selftest-compilers.txt'
+_COMPILER_TOOLS = (
+    ('CMAKE_C_COMPILER', 'c', 'clang'),
+    ('CMAKE_CXX_COMPILER', 'cxx', 'clang++'),
+)
 _FAILURE_REASONS = {
     'environment': 'configuration_unavailable',
     'toolchain': 'pinned_toolchain_unverified',
@@ -33,10 +38,8 @@ _FAILURE_REASONS = {
     'toolchain_ar_entry_missing': 'cmake_archiver_entry_missing',
     'toolchain_ar_entry_ambiguous': 'cmake_archiver_entry_ambiguous',
     'toolchain_c_entry': 'cmake_c_compiler_entry_unverified',
-    'toolchain_c_entry_missing': 'cmake_c_compiler_entry_missing',
     'toolchain_c_entry_ambiguous': 'cmake_c_compiler_entry_ambiguous',
     'toolchain_cxx_entry': 'cmake_cxx_compiler_entry_unverified',
-    'toolchain_cxx_entry_missing': 'cmake_cxx_compiler_entry_missing',
     'toolchain_cxx_entry_ambiguous': 'cmake_cxx_compiler_entry_ambiguous',
     'toolchain_ar_path': 'cmake_archiver_path_unverified',
     'toolchain_c_path': 'cmake_c_compiler_path_unverified',
@@ -44,7 +47,13 @@ _FAILURE_REASONS = {
     'toolchain_llvm_bin': 'ndk_llvm_directory_unverified',
     'toolchain_expected_ar': 'ndk_archiver_unverified',
     'toolchain_ar_selected': 'ndk_archiver_not_selected',
+    'toolchain_compiler_witness': 'cmake_compiler_witness_unavailable',
+    'toolchain_compiler_witness_format': 'cmake_compiler_witness_malformed',
+    'toolchain_compiler_witness_path': 'cmake_compiler_witness_path_unverified',
+    'toolchain_expected_compilers': 'ndk_compilers_unverified',
     'toolchain_compilers_selected': 'ndk_compilers_not_selected',
+    'toolchain_c_cache_conflict': 'cmake_c_compiler_cache_conflicts_with_witness',
+    'toolchain_cxx_cache_conflict': 'cmake_cxx_compiler_cache_conflicts_with_witness',
     'ndk_root': 'ndk_root_unverified',
     'ndk_metadata': 'ndk_metadata_unavailable',
     'ndk_version': 'ndk_revision_unverified',
@@ -124,57 +133,109 @@ def _check_ndk(ndk, mark_stage):
     return ndk, toolchain
 
 
+def _read_selection_file(path, max_bytes):
+    try:
+        if not path.is_symlink() and path.is_file():
+            size = path.stat().st_size
+            if size <= max_bytes:
+                with path.open('rb') as stream:
+                    data = stream.read(size + 1)
+                if len(data) == size:
+                    return data
+    except OSError:
+        pass
+    _fail('synthetic CMake selection file is unavailable')
+
+
+def _resolve_tool(path):
+    try:
+        path = Path(path)
+        if path.is_absolute():
+            resolved = path.resolve(strict=True)
+            if resolved.is_file():
+                return resolved
+    except (OSError, RuntimeError, ValueError):
+        pass
+    _fail('pinned NDK tool path is unavailable')
+
+
+def _cache_tool(lines, key, label, mark_stage, *, required=False):
+    stage = 'toolchain_' + label
+    mark_stage(stage + '_entry')
+    entries = []
+    for line in lines:
+        header, equals, value = line.lstrip(' \t').partition('=')
+        name, _, cache_type = header.partition(':')
+        if name in (key, f'"{key}"'):
+            entries.append((equals and cache_type, value))
+    if not entries:
+        if required:
+            mark_stage(stage + '_entry_missing')
+            _fail('pinned NDK toolchain selection is incomplete')
+        return None
+    if len(entries) != 1:
+        mark_stage(stage + '_entry_ambiguous')
+        _fail('pinned NDK toolchain selection is ambiguous')
+    valid, value = entries[0]
+    if not valid:
+        _fail('synthetic CMake cache entry is malformed')
+    mark_stage(stage + '_path')
+    return value, _resolve_tool(value)
+
+
 def _check_selected_toolchain(build, ndk, max_bytes, mark_stage=None):
     if mark_stage is None:
         mark_stage = lambda _name: None
     mark_stage('toolchain_cache')
-    cache = build / 'CMakeCache.txt'
+    _require_dir(build, 'synthetic build directory')
     try:
-        if cache.is_symlink() or not cache.is_file() or cache.stat().st_size > max_bytes:
-            _fail('synthetic CMake cache is unavailable')
-        lines = cache.read_text(encoding='utf-8', errors='strict').splitlines()
-    except (OSError, UnicodeError):
+        cache = _read_selection_file(build / 'CMakeCache.txt', max_bytes)
+        lines = cache.decode('utf-8').replace('\r\n', '\n').split('\n')
+    except UnicodeError:
         _fail('synthetic CMake cache is unavailable')
-    values = {}
-    labels = {
-        'CMAKE_AR': 'ar',
-        'CMAKE_C_COMPILER': 'c',
-        'CMAKE_CXX_COMPILER': 'cxx',
-    }
-    for key, label in labels.items():
-        mark_stage('toolchain_' + label + '_entry')
-        matches = [line.split('=', 1)[1] for line in lines if line.startswith(key + ':')
-                   and '=' in line]
-        if not matches:
-            mark_stage('toolchain_' + label + '_entry_missing')
-            _fail('pinned NDK toolchain selection is incomplete')
-        if len(matches) > 1:
-            mark_stage('toolchain_' + label + '_entry_ambiguous')
-            _fail('pinned NDK toolchain selection is ambiguous')
-        mark_stage('toolchain_' + label + '_path')
-        try:
-            values[key] = Path(matches[0]).resolve(strict=True)
-        except (OSError, RuntimeError):
-            _fail('pinned NDK toolchain selection is unavailable')
+    _, ar = _cache_tool(lines, 'CMAKE_AR', 'ar', mark_stage, required=True)
     mark_stage('toolchain_llvm_bin')
-    llvm_bin = (ndk / 'toolchains' / 'llvm' / 'prebuilt' / 'linux-x86_64' / 'bin')
-    try:
-        llvm_bin = llvm_bin.resolve(strict=True)
-    except (OSError, RuntimeError):
-        _fail('pinned NDK LLVM directory is unavailable')
+    llvm_bin = _require_dir(ndk / 'toolchains' / 'llvm' / 'prebuilt' / 'linux-x86_64' / 'bin',
+                            'NDK LLVM bin')
     mark_stage('toolchain_expected_ar')
-    try:
-        expected_ar = (llvm_bin / 'llvm-ar').resolve(strict=True)
-        expected_ar.relative_to(llvm_bin)
-    except (OSError, RuntimeError, ValueError):
+    expected_ar = _resolve_tool(llvm_bin / 'llvm-ar')
+    if not expected_ar.is_relative_to(llvm_bin):
         _fail('pinned NDK archiver is unavailable')
     mark_stage('toolchain_ar_selected')
-    if not expected_ar.is_file() or values['CMAKE_AR'] != expected_ar:
+    if ar != expected_ar:
         _fail('pinned NDK archiver was not selected')
-    mark_stage('toolchain_compilers_selected')
-    if any(not values[key].is_relative_to(llvm_bin)
-           for key in ('CMAKE_C_COMPILER', 'CMAKE_CXX_COMPILER')):
-        _fail('pinned NDK compiler was not selected')
+
+    mark_stage('toolchain_compiler_witness')
+    witness = _read_selection_file(build / _COMPILER_WITNESS, max_bytes)
+    mark_stage('toolchain_compiler_witness_format')
+    try:
+        records = witness.decode('utf-8').split('\n')
+    except UnicodeError:
+        _fail('synthetic CMake compiler witness is malformed')
+    if len(records) != len(_COMPILER_TOOLS) + 1 or records[-1]:
+        _fail('synthetic CMake compiler witness is malformed')
+    values = []
+    for record, (key, _, _) in zip(records[:-1], _COMPILER_TOOLS):
+        name, _, value = record.partition('=')
+        if name != key or not value or '\0' in value or '\r' in value:
+            _fail('synthetic CMake compiler witness is malformed')
+        values.append(value)
+
+    for value, (key, label, tool) in zip(values, _COMPILER_TOOLS):
+        # Linux NDK driver names have no executable suffix. Their spellings
+        # distinguish C and C++ even when both symlinks resolve to one binary.
+        mark_stage('toolchain_compilers_selected')
+        if value != str(llvm_bin / tool):
+            _fail('pinned NDK compiler was not selected')
+        mark_stage('toolchain_compiler_witness_path')
+        selected = _resolve_tool(value)
+        mark_stage('toolchain_expected_compilers')
+        if not selected.is_relative_to(llvm_bin):
+            _fail('pinned NDK compiler is unavailable')
+        cached = _cache_tool(lines, key, label, mark_stage)
+        if cached is not None and cached != (value, selected):
+            mark_stage('toolchain_' + label + '_cache_conflict')
+            _fail('CMake compiler cache conflicts with the selection witness')
 
 
 def _summary(stage, *, passed=False, member_count=None):
@@ -241,9 +302,12 @@ def _write_sources(src):
     }
     for name, content in files.items():
         (src / name).write_text(content, encoding='ascii', newline='\n')
+    compiler_records = ''.join(f'{key}=${{{key}}}\\n' for key, _, _ in _COMPILER_TOOLS)
     (src / 'CMakeLists.txt').write_text(
         'cmake_minimum_required(VERSION 3.24)\n'
         'project(thin_selftest LANGUAGES C CXX)\n'
+        # The legacy Android toolchain can set these as ordinary variables, not cache entries.
+        f'file(WRITE "${{CMAKE_BINARY_DIR}}/{_COMPILER_WITNESS}" "{compiler_records}")\n'
         'set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/archives")\n'
         'set(CMAKE_C_ARCHIVE_CREATE "<CMAKE_AR> qcT <TARGET> <LINK_FLAGS> <OBJECTS>")\n'
         'set(CMAKE_C_ARCHIVE_APPEND "<CMAKE_AR> qT <TARGET> <LINK_FLAGS> <OBJECTS>")\n'
