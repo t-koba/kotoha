@@ -33,9 +33,9 @@ _FAILURE_REASONS = {
     'ndk_version': 'ndk_revision_unverified',
     'ndk_llvm_bin': 'ndk_llvm_directory_unverified',
     'ndk_tools': 'ndk_tool_files_unverified',
-    'ndk_llvm_ar_symlink': 'ndk_tool_symlink',
+    'ndk_llvm_ar_symlink_unverified': 'ndk_tool_symlink_unverified',
     'ndk_llvm_ar_not_file': 'ndk_tool_not_regular_file',
-    'ndk_clang_symlink': 'ndk_tool_symlink',
+    'ndk_clang_symlink_unverified': 'ndk_tool_symlink_unverified',
     'ndk_clang_not_file': 'ndk_tool_not_regular_file',
     'ndk_cmake_toolchain': 'ndk_cmake_toolchain_unverified',
     'configure': 'synthetic_configure_failed',
@@ -60,6 +60,15 @@ def _require_dir(path, label):
     return resolved
 
 
+def _ndk_tool_is_regular_file(tool, ndk):
+    try:
+        resolved = tool.resolve(strict=True)
+        resolved.relative_to(ndk)
+    except (OSError, RuntimeError, ValueError):
+        return False
+    return resolved.is_file()
+
+
 def _check_ndk(ndk, mark_stage):
     mark_stage('ndk_root')
     ndk = _require_dir(ndk, 'NDK root')
@@ -81,11 +90,11 @@ def _check_ndk(ndk, mark_stage):
     for name in ('llvm-ar', 'clang'):
         tool = llvm / name
         label = name.replace('-', '_')
-        if tool.is_symlink():
-            mark_stage('ndk_' + label + '_symlink')
-            _fail('NDK tool is unavailable')
-        if not tool.is_file():
-            mark_stage('ndk_' + label + '_not_file')
+        if not _ndk_tool_is_regular_file(tool, ndk):
+            if tool.is_symlink():
+                mark_stage('ndk_' + label + '_symlink_unverified')
+            else:
+                mark_stage('ndk_' + label + '_not_file')
             _fail('NDK tool is unavailable')
     mark_stage('ndk_cmake_toolchain')
     toolchain = ndk / 'build' / 'cmake' / 'android.toolchain.cmake'
@@ -118,8 +127,12 @@ def _check_selected_toolchain(build, ndk, max_bytes):
             _fail('pinned NDK toolchain selection is unavailable')
     llvm_bin = (ndk / 'toolchains' / 'llvm' / 'prebuilt' / 'linux-x86_64' / 'bin')
     llvm_bin = llvm_bin.resolve(strict=True)
-    expected_ar = llvm_bin / 'llvm-ar'
-    if values['CMAKE_AR'] != expected_ar:
+    try:
+        expected_ar = (llvm_bin / 'llvm-ar').resolve(strict=True)
+        expected_ar.relative_to(llvm_bin)
+    except (OSError, RuntimeError, ValueError):
+        _fail('pinned NDK archiver is unavailable')
+    if not expected_ar.is_file() or values['CMAKE_AR'] != expected_ar:
         _fail('pinned NDK archiver was not selected')
     if any(not values[key].is_relative_to(llvm_bin)
            for key in ('CMAKE_C_COMPILER', 'CMAKE_CXX_COMPILER')):

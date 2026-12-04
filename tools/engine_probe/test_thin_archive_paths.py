@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 from thin_archive_paths import is_build_member_path, normalize_member_path
-from thin_archive_selftest import _check_selected_toolchain, _summary, main
+from thin_archive_selftest import _check_ndk, _check_selected_toolchain, _summary, main
 
 
 class ThinArchivePathTests(unittest.TestCase):
@@ -114,7 +114,7 @@ class ThinArchivePathTests(unittest.TestCase):
                 self.assertTrue(all(not isinstance(value, str) or '/' not in value
                                     for value in summary.values()))
 
-    def test_tool_symlink_failure_summary_is_path_free(self):
+    def test_in_root_tool_symlinks_are_verified_canonically(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             build = root / 'build'
@@ -125,29 +125,77 @@ class ThinArchivePathTests(unittest.TestCase):
                 'Pkg.Revision = 28.2.13676358\n', encoding='ascii')
             llvm = ndk / 'toolchains' / 'llvm' / 'prebuilt' / 'linux-x86_64' / 'bin'
             llvm.mkdir(parents=True)
-            (llvm / 'target').write_text('', encoding='ascii')
+            (llvm / 'llvm-ar-18').write_text('', encoding='ascii')
+            (llvm / 'clang-18').write_text('', encoding='ascii')
+            (llvm / 'clang++').write_text('', encoding='ascii')
             try:
-                (llvm / 'llvm-ar').symlink_to('target')
+                (llvm / 'llvm-ar').symlink_to('llvm-ar-18')
+                (llvm / 'clang').symlink_to('clang-18')
             except (NotImplementedError, OSError):
                 self.skipTest('symlink creation is unavailable')
-            output = build / 'ndk_llvm_ar_symlink.json'
-            old_argv = sys.argv
-            try:
-                sys.argv = [
-                    'thin_archive_selftest.py', '--ndk', str(ndk), '--temp-root', str(root),
-                    '--output', str(output), '--max-bytes', '4096', '--timeout-seconds', '5',
-                ]
-                with self.assertRaises(SystemExit):
-                    main()
-            finally:
-                sys.argv = old_argv
-            summary = json.loads(output.read_text(encoding='ascii'))
-            self.assertEqual(summary['stage'], 'ndk_llvm_ar_symlink')
-            self.assertEqual(summary['reason'], 'ndk_tool_symlink')
-            self.assertFalse(summary['raw_input_retained'])
-            self.assertFalse(summary['raw_output_retained'])
-            self.assertTrue(all(not isinstance(value, str) or '/' not in value
-                                for value in summary.values()))
+            toolchain = ndk / 'build' / 'cmake' / 'android.toolchain.cmake'
+            toolchain.parent.mkdir(parents=True)
+            toolchain.write_text('', encoding='ascii')
+            stages = []
+            checked_ndk, checked_toolchain = _check_ndk(ndk, stages.append)
+            self.assertEqual(checked_ndk, ndk)
+            self.assertEqual(checked_toolchain, toolchain)
+            self.assertIn('ndk_tools', stages)
+            cache = build / 'CMakeCache.txt'
+            cache.write_text(
+                f'CMAKE_AR:FILEPATH={llvm / "llvm-ar"}\n'
+                f'CMAKE_C_COMPILER:FILEPATH={llvm / "clang"}\n'
+                f'CMAKE_CXX_COMPILER:FILEPATH={llvm / "clang++"}\n',
+                encoding='utf-8')
+            _check_selected_toolchain(build, ndk, 4096)
+
+    def test_unsafe_tool_symlinks_fail_with_path_free_codes(self):
+        cases = (
+            ('clang', 'outside', 'ndk_clang_symlink_unverified'),
+            ('llvm-ar', 'missing', 'ndk_llvm_ar_symlink_unverified'),
+        )
+        for tool_name, target_kind, expected_stage in cases:
+            with self.subTest(tool=tool_name, target=target_kind), \
+                    tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                build = root / 'build'
+                build.mkdir()
+                ndk = root / 'ndk'
+                ndk.mkdir()
+                (ndk / 'source.properties').write_text(
+                    'Pkg.Revision = 28.2.13676358\n', encoding='ascii')
+                llvm = ndk / 'toolchains' / 'llvm' / 'prebuilt' / 'linux-x86_64' / 'bin'
+                llvm.mkdir(parents=True)
+                other_tool = 'llvm-ar' if tool_name == 'clang' else 'clang'
+                (llvm / other_tool).write_text('', encoding='ascii')
+                tool = llvm / tool_name
+                if target_kind == 'outside':
+                    target = root / 'outside-tool'
+                    target.write_text('', encoding='ascii')
+                else:
+                    target = Path('missing-tool')
+                try:
+                    tool.symlink_to(target)
+                except (NotImplementedError, OSError):
+                    self.skipTest('symlink creation is unavailable')
+                output = build / 'unsafe_tool_symlink.json'
+                old_argv = sys.argv
+                try:
+                    sys.argv = [
+                        'thin_archive_selftest.py', '--ndk', str(ndk), '--temp-root', str(root),
+                        '--output', str(output), '--max-bytes', '4096', '--timeout-seconds', '5',
+                    ]
+                    with self.assertRaises(SystemExit):
+                        main()
+                finally:
+                    sys.argv = old_argv
+                summary = json.loads(output.read_text(encoding='ascii'))
+                self.assertEqual(summary['stage'], expected_stage)
+                self.assertEqual(summary['reason'], 'ndk_tool_symlink_unverified')
+                self.assertFalse(summary['raw_input_retained'])
+                self.assertFalse(summary['raw_output_retained'])
+                self.assertTrue(all(not isinstance(value, str) or '/' not in value
+                                    for value in summary.values()))
 
     def test_selftest_requires_the_pinned_ndk_archiver_and_compilers(self):
         with tempfile.TemporaryDirectory() as temporary:
