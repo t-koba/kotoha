@@ -2,8 +2,10 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+// Recognize line-start constructor declarations, including metadata prefixes.
 final _publicConstructor = RegExp(
-  r'\b(?:(?:external\s+)?factory\s+|(?:external|const)\s+)?ConsentChangeReport(?:\s*\.\s*(?!_)[A-Za-z]\w*)?\s*\(',
+  r'^\s*(?:@[A-Za-z]\w*(?:\.[A-Za-z]\w*)*(?:\s*\([^);\n]*\))?\s+)*(?:(?:external\s+)?factory\s+|(?:external|const)\s+)?ConsentChangeReport(?:\s*\.\s*(?!_)[A-Za-z]\w*)?\s*\(',
+  multiLine: true,
 );
 
 bool _hasPublicConstructor(String source) =>
@@ -86,5 +88,17 @@ final class ConsentChangeReport {
     for (final fixture in fixtures) {
       expect(_hasPublicConstructor(fixture), isTrue, reason: fixture);
     }
+  });
+
+  test('ordinary comments and inline string mentions are not declarations', () {
+    const fixture = '''
+final class ConsentChangeReport {
+  ConsentChangeReport._();
+  // Never expose ConsentChangeReport() publicly.
+  final text = 'ConsentChangeReport()';
+}
+''';
+
+    expect(_hasPublicConstructor(fixture), isFalse);
   });
 }
