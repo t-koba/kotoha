@@ -9,7 +9,7 @@ for name in ENGINE_BUILD_ROOT ENGINE_TEMP_ROOT ENGINE_BUILD_JOBS ENGINE_NDK_VERS
   ENGINE_NDK_TERMS_MAX_BYTES ENGINE_NDK_PATCH_MAX_BYTES ENGINE_NDK_PATCH_FETCH_SECONDS \
   ENGINE_NDK_MEMBER_MAX_MEMBERS ENGINE_NDK_MEMBER_MAX_BYTES \
   ENGINE_NDK_MEMBER_MAX_TOOL_OUTPUT_BYTES ENGINE_NDK_MEMBER_LINE_OUTPUT_BYTES ENGINE_NDK_MEMBER_SECONDS \
-  ENGINE_ANDROID_EVIDENCE_MAX_BYTES ENGINE_DIAGNOSTIC_SCAN_BYTES; do
+  ENGINE_ANDROID_EVIDENCE_MAX_BYTES ENGINE_DIAGNOSTIC_SCAN_BYTES ENGINE_BUILD_MEMBER_QUERY_SECONDS; do
   test -n "${!name:?required probe configuration}"
 done
 python3 - <<'PY'
@@ -36,7 +36,7 @@ port = int(os.environ['ENGINE_EMULATOR_PORT'])
 if port % 2 or not 5554 <= port <= 5682:
     raise SystemExit('invalid emulator console port')
 for key in ('BOOT_SECONDS', 'BOOT_POLL_SECONDS', 'ADB_SECONDS', 'PROBE_SECONDS',
-            'DOWNLOAD_SECONDS', 'NDK_MEMBER_SECONDS'):
+            'DOWNLOAD_SECONDS', 'NDK_MEMBER_SECONDS', 'BUILD_MEMBER_QUERY_SECONDS'):
     value = float(os.environ['ENGINE_' + key])
     if not math.isfinite(value) or value <= 0:
         raise SystemExit('invalid finite positive timeout: ' + key)
@@ -197,7 +197,8 @@ ninja -C "$build" -t deps > "$build/ninja-deps.txt" 2>/dev/null
 capture_status=0
 run_diagnostic ninja_evidence ninja_reads python3 tools/engine_probe/ninja_reads.py \
   --build "$build" --source "$build/_deps/llama_cpp-src" \
-  --ndk "$ndk" --probe "$PWD/tools/engine_probe" || capture_status=$?
+  --ndk "$ndk" --probe "$PWD/tools/engine_probe" --max-bytes "$ENGINE_LINKER_MAP_MAX_BYTES" \
+  --query-timeout-seconds "$ENGINE_BUILD_MEMBER_QUERY_SECONDS" || capture_status=$?
 stage="ELF linkage capture"
 "$llvm/llvm-readelf" -h -l -d "$build/bin/llama-simple" 2>/dev/null |
   python3 tools/engine_probe/android_linkage.py --executable "$build/bin/llama-simple" \

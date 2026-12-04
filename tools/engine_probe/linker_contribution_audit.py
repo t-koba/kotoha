@@ -105,14 +105,14 @@ def _relative_archive(path):
             all(part not in ('', '.', '..') for part in path.split('/')))
 
 
-def _link_inputs(data):
+def _query_inputs(data, expected_target):
     try:
         target, rule, *entries = data.decode('utf-8').split('\n')
     except ValueError:
         raise AuditError('malformed link-inputs') from None
-    _require(target == 'bin/llama-simple:' and re.fullmatch(r'  input: \S+', rule),
+    _require(target == expected_target + ':' and re.fullmatch(r'  input: \S+', rule),
              'malformed link-inputs')
-    archives = set()
+    inputs = []
     phase = 0
     for entry in entries[:-1]:
         if entry == '  validations:' and phase == 0:
@@ -123,12 +123,16 @@ def _link_inputs(data):
             path = entry[4:]
             _require(entry.startswith('    ') and path and path == path.strip() and
                      path.isprintable(), 'malformed link-inputs')
-            if phase == 0 and not path.startswith('|| '):
-                path = path.removeprefix('| ')
-                if _relative_archive(path):
-                    archives.add(path)
+            if phase == 0:
+                inputs.append(path)
     _require(entries and entries[-1] == '' and phase == 2, 'malformed link-inputs')
-    return archives
+    return rule.removeprefix('  input: '), inputs
+
+
+def _link_inputs(data):
+    _, inputs = _query_inputs(data, 'bin/llama-simple')
+    paths = (entry.removeprefix('| ') for entry in inputs if not entry.startswith('|| '))
+    return {path for path in paths if _relative_archive(path)}
 
 
 def _archive_identity(value, extra_fields):

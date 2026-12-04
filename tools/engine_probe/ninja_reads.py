@@ -4,12 +4,17 @@ POSIX/Android only. No MSVC tlog assumptions; no claim that header reads survive
 linking. Unknown dependencies or unrepresented built objects fail closed.
 """
 import argparse
-import json
+import hashlib
+import math
 from pathlib import Path
 import re
 import shlex
+import time
 
-from compiler_reads import digest, manifest
+import build_member_sources
+from capture_ndk_member_debug import _run
+from compiler_reads import manifest
+from linker_contribution_audit import AuditError, _decode, _read, _require
 
 
 OUTPUTS = ('android-selected-sha256.txt', 'android-compiled-sha256.txt', 'android-compiler-summary.txt')
@@ -22,7 +27,7 @@ def absolute(raw, base):
     return path if path.is_absolute() else base / path
 
 
-def capture(build, source, ndk, probe):
+def capture(build, source, ndk, probe, *, max_bytes):
     roots = {name: path.resolve(strict=True) for name, path in
              (('source', source), ('generated', build), ('ndk', ndk), ('probe', probe))}
     if (len(set(roots.values())) != len(roots)
@@ -39,7 +44,7 @@ def capture(build, source, ndk, probe):
         for label, root in scopes:
             if path.is_relative_to(root):
                 key = label + '/' + path.relative_to(root).as_posix()
-                value = digest(path)
+                value = hashlib.sha256(_read(path, max_bytes)).hexdigest()
                 if key in selected and selected[key] != value:
                     raise ValueError('compiler identity collision')
                 selected[key] = value
@@ -47,24 +52,32 @@ def capture(build, source, ndk, probe):
         raise ValueError('compiler dependency outside configured roots')
 
     commands = {}
-    database = json.loads((build / 'compile_commands.json').read_text(encoding='utf-8'))
+    database = _decode(_read(build / 'compile_commands.json', max_bytes))
     if not isinstance(database, list) or not database:
         raise ValueError('missing configured compile commands')
     for row in database:
         directory = Path(row['directory'])
         if not directory.is_absolute() or '..' in directory.parts:
             raise ValueError('noncanonical compiler directory')
-        args = row.get('arguments') or shlex.split(row['command'])
-        if args.count('-o') != 1 or args.count('-c') != 1:
+        if 'arguments' in row and 'command' not in row:
+            args = row['arguments']
+        elif 'command' in row and 'arguments' not in row and isinstance(row['command'], str):
+            args = shlex.split(row['command'])
+        else:
+            raise ValueError('unknown compile command format')
+        if (not isinstance(args, list) or not all(isinstance(arg, str) for arg in args)
+                or args.count('-o') != 1 or args.count('-c') != 1
+                or args[-1] in ('-o', '-c')):
             raise ValueError('unknown compile command format')
         output = absolute(args[args.index('-o') + 1], directory).resolve()
         source_path = absolute(row['file'], directory).resolve(strict=True)
         if (absolute(args[args.index('-c') + 1], directory).resolve(strict=True) != source_path
-                or not output.is_relative_to(build) or output in commands):
+                or not output.is_relative_to(build) or output in commands
+                or ('output' in row and absolute(row['output'], directory).resolve() != output)):
             raise ValueError('escaping/colliding compiler object or source mismatch')
         commands[output] = source_path
 
-    log = (build / '.ninja_log').read_text(encoding='utf-8').splitlines()
+    log = _read(build / '.ninja_log', max_bytes).decode('utf-8').splitlines()
     # Ninja v7 keeps the same five tab-separated fields as v5. Accept only
     # these reviewed versions; unknown log formats remain fail-closed.
     if not log or log[0] not in ('# ninja log v5', '# ninja log v7'):
@@ -85,7 +98,7 @@ def capture(build, source, ndk, probe):
         elif output.suffix in ('.o', '.obj'):
             raise ValueError('unrepresented compiled object in build log')
 
-    objects, compiled = set(), {}
+    objects, compiled = {}, {}
     active = None
     expected = 0
     dependencies = []
@@ -120,10 +133,10 @@ def capture(build, source, ndk, probe):
         source_key = select(commands[active])
         if source_key not in keys:
             raise ValueError('compiled source absent from actual dependency record')
-        objects.add(active)
+        objects[active] = source_key
         compiled[source_key] = selected[source_key]
 
-    for line in (build / 'ninja-deps.txt').read_text(encoding='utf-8').splitlines():
+    for line in _read(build / 'ninja-deps.txt', max_bytes).decode('utf-8').splitlines():
         if not line:
             continue
         if line.startswith('    '):
@@ -139,26 +152,53 @@ def capture(build, source, ndk, probe):
             expected = int(match[2])
             dependencies = []
     finish()
-    if not objects or objects != built:
+    if not objects or objects.keys() != built:
         raise ValueError('missing actual Ninja dependencies for built compiler objects')
-    return dict(zip(OUTPUTS, (manifest(selected), manifest(compiled),
+    outputs = dict(zip(OUTPUTS, (manifest(selected), manifest(compiled),
                 f'Actual built objects represented: {len(objects)}\n'
                 f'Unique compiled source keys: {len(compiled)}\n'
                 f'Unique selected inputs: {len(selected)}\n'
                 'Selected compiler reads only; not surviving binary members or legal approval.\n')))
 
+    return outputs, objects, compiled
 
-if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description=__doc__)
+
+class _Parser(argparse.ArgumentParser):
+    def error(self, message):
+        raise SystemExit('Android compiler-read capture failed: invalid arguments')
+
+
+def main():
+    parser = _Parser(description=__doc__)
     for name in ('build', 'source', 'ndk', 'probe'):
         parser.add_argument('--' + name, required=True, type=Path)
+    parser.add_argument('--max-bytes', required=True, type=int)
+    parser.add_argument('--query-timeout-seconds', required=True, type=float)
     args = parser.parse_args()
-    for name in OUTPUTS:
-        (args.build / name).unlink(missing_ok=True)
     try:
-        outputs = capture(args.build, args.source, args.ndk, args.probe)
+        build = args.build.resolve(strict=True)
+        for name in (*OUTPUTS, build_member_sources.OUTPUT):
+            (build / name).unlink(missing_ok=True)
+        _require(args.max_bytes > 0 and math.isfinite(args.query_timeout_seconds) and
+                 args.query_timeout_seconds > 0, 'invalid build member evidence bounds')
+        outputs, objects, compiled = capture(build, args.source, args.ndk, args.probe,
+                                             max_bytes=args.max_bytes)
         for name, text in outputs.items():
-            (args.build / name).write_text(text, encoding='utf-8', newline='\n')
-    except (OSError, ValueError, KeyError, IndexError, TypeError) as error:
-        reason = str(error) if type(error) is ValueError else type(error).__name__
-        parser.exit(1, f'Android compiler-read capture failed: {reason}\n')
+            (build / name).write_text(text, encoding='utf-8', newline='\n')
+        deadline = time.monotonic() + args.query_timeout_seconds
+
+        def query(path):
+            # Prefix the target so no archive path can be parsed as a tool option.
+            return _run(['ninja', '-C', str(build), '-t', 'query', './' + path], deadline,
+                        args.max_bytes, 'Ninja build archive query')
+
+        report = build_member_sources.capture(build, objects, compiled, args.max_bytes, query)
+        build_member_sources.write_report(build, report, args.max_bytes)
+    except AuditError as error:
+        raise SystemExit(f'Android build evidence capture failed: {error}') from None
+    except (OSError, ValueError, KeyError, IndexError, TypeError, RuntimeError):
+        raise SystemExit('Android build evidence capture failed: invalid or unavailable inputs') from None
+
+
+if __name__ == '__main__':
+    main()

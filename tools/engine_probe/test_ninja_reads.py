@@ -1,11 +1,21 @@
 """Small POSIX Ninja records, not Android compilation or binary closure."""
+import hashlib
 import json
 import os
 from pathlib import Path
+import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
+import build_member_sources
 import ninja_reads
+from linker_contribution_audit import AuditError
+
+
+def ar_member(name, data):
+    return (f"{name:16}{0:12}{0:6}{0:6}{644:8}{len(data):<10}`\n".encode('ascii') +
+            data + (b'\n' if len(data) % 2 else b''))
 
 
 @unittest.skipIf(os.name == 'nt', 'Clang/Ninja POSIX records; MSVC has separate tests')
@@ -30,10 +40,14 @@ class NinjaReadsTest(unittest.TestCase):
         (self.build / '.ninja_log').write_text('# ninja log v5\n0\t1\t123\tselected.o\t0123456789abcdef\n')
         self.records = f'selected.o: #deps 2, deps mtime 123 (VALID)\n    {self.cpp}\n    {self.header}\n\n'
 
-    def capture(self):
+    def write_records(self):
         (self.build / 'compile_commands.json').write_text(json.dumps(self.commands))
         (self.build / 'ninja-deps.txt').write_text(self.records)
-        return ninja_reads.capture(self.build, self.source, self.ndk, self.probe)
+
+    def capture(self):
+        self.write_records()
+        outputs, _, _ = ninja_reads.capture(self.build, self.source, self.ndk, self.probe, max_bytes=4096)
+        return outputs
 
     def test_built_objects_only_and_selected_hashes_change(self):
         outputs = self.capture()
@@ -135,6 +149,122 @@ class NinjaReadsTest(unittest.TestCase):
         self.header.symlink_to(outside)
         with self.assertRaisesRegex(ValueError, 'outside'):
             self.capture()
+
+
+    def archive_inventory(self, data, member='selected.o'):
+        (self.build / 'libtest.a').write_bytes(data)
+        normalized = self.build / 'validated-linker-map'
+        normalized.mkdir(exist_ok=True)
+        map_id = {'size': 100, 'sha256': 'a' * 64}
+        (normalized / 'llama-simple.map.sha256.json').write_text(json.dumps(map_id))
+        (normalized / 'llama-simple.map.archives.json').write_text(json.dumps({
+            'schema': 1, 'link_map': map_id, 'archives': [
+                {'root': 'build', 'path': 'libtest.a', 'size': len(data),
+                 'sha256': hashlib.sha256(data).hexdigest(), 'members': [member]},
+                {'root': 'ndk', 'path': 'libignored.a', 'size': 1,
+                 'sha256': 'b' * 64, 'git_blob_sha1': 'c' * 40, 'members': ['selected.o']},
+            ],
+        }))
+
+    def test_build_member_report_from_compiled_source(self):
+        name = 'long_compiled_object.cpp.o'
+        data = b'bytes retained only in synthetic input'
+        (self.build / 'selected.o').rename(self.build / name)
+        (self.build / name).write_bytes(data)
+        self.commands[0]['command'] = self.commands[0]['command'].replace('selected.o', name)
+        self.commands[0]['output'] = name
+        self.records = self.records.replace('selected.o', name)
+        log = self.build / '.ninja_log'
+        log.write_text(log.read_text().replace('selected.o', name))
+        self.write_records()
+        table = b'unselected_object.cpp.o/\n' + (name + '/\n').encode('ascii')
+        # The selected long-name reference starts at the second table entry.
+        self.archive_inventory(b'!<arch>\n' + ar_member('/', b'symbol index') +
+                               ar_member('//', table) + ar_member('unused.o/', b'odd') +
+                               ar_member('/' + str(table.index(name.encode('ascii'))), data), name)
+        query = (f'libtest.a:\n  input: CXX_STATIC_LIBRARY_LINKER__test_Release\n'
+                 f'    {name}\n    unused.o\n    || other/{name}\n  outputs:\n').encode('ascii')
+        argv = ['ninja_reads.py', '--build', str(self.build), '--source', str(self.source),
+                '--ndk', str(self.ndk), '--probe', str(self.probe), '--max-bytes', '4096',
+                '--query-timeout-seconds', '5']
+        with patch.object(sys, 'argv', argv), patch.object(ninja_reads, '_run', return_value=query) as run:
+            ninja_reads.main()
+            run.assert_called_once()
+            self.assertEqual(run.call_args.args[0],
+                             ['ninja', '-C', str(self.build), '-t', 'query', './libtest.a'])
+            output = self.build / build_member_sources.OUTPUT
+            payload = output.read_text()
+            report = json.loads(payload)
+            [archive] = report['archives']
+            self.assertEqual(
+                report['source_hash_scope'],
+                'primary compile-command source path; SHA-256 of file bytes at post-build capture time, '
+                'not a compiler-time byte attestation')
+            self.assertEqual(report['dependency_scope'],
+                             'Ninja dependency records are not attributed per archive member')
+            self.assertEqual(archive['root'], 'build')
+            archive_hash = hashlib.sha256((self.build / 'libtest.a').read_bytes()).hexdigest()
+            self.assertEqual(archive['sha256'], archive_hash)
+            obj_hash = hashlib.sha256(data).hexdigest()
+            self.assertEqual(archive['members'], [{
+                'member': name, 'member_sha256': obj_hash, 'object_path': name, 'object_sha256': obj_hash,
+                'source_root': 'source', 'source_path': 'selected.cpp',
+                'source_sha256': hashlib.sha256(self.cpp.read_bytes()).hexdigest(),
+            }])
+            self.assertNotIn(str(self.root), payload)
+            self.assertNotIn(data.decode('ascii'), payload)
+            (self.build / name).write_bytes(b'different object')
+            with self.assertRaisesRegex(SystemExit, 'member and object digest mismatch'):
+                ninja_reads.main()
+            self.assertFalse(output.exists())
+
+    def test_build_member_rejects_ambiguous_or_missing_matches(self):
+        obj = self.build / 'selected.o'
+        self.archive_inventory(b'!<arch>\n' + ar_member('selected.o/', obj.read_bytes()))
+        self.write_records()
+        _, objects, compiled = ninja_reads.capture(self.build, self.source, self.ndk, self.probe, max_bytes=4096)
+        cases = (
+            ('    selected.o\n    other/selected.o\n', objects, 'ambiguous build archive object'),
+            ('    selected.o\n    selected.o\n', objects, 'ambiguous build archive object'),
+            ('    | selected.o\n', objects, 'missing from Ninja inputs'),
+            ('    selected.o\n', {}, 'missing a compiled source'),
+        )
+        for entries, mapping, message in cases:
+            query = f'libtest.a:\n  input: C_STATIC_LIBRARY_LINKER__test_Release\n{entries}  outputs:\n'
+            with self.subTest(entries=entries, message=message), self.assertRaisesRegex(AuditError, message):
+                build_member_sources.capture(self.build, mapping, compiled, 4096, lambda _: query.encode('ascii'))
+
+    def test_build_member_rejects_malformed_missing_duplicate_or_oversize_archive(self):
+        magic = b'!<arch>\n'
+        member = ar_member('selected.o/', b'object')
+        cases = (
+            (b'!<thin>\n', 'unsupported build archive signature'),
+            (magic + member[:-1], 'malformed build archive member extent'),
+            (magic + ar_member('/1', b'object'), 'unsupported build archive name reference'),
+            (magic + ar_member('different.o/', b'object'), 'archive member is missing'),
+            (magic + member + member, 'duplicate build archive member'),
+            (magic + ar_member('selected.o/', b'x' * 4096), 'input exceeds configured byte bound'),
+        )
+        for data, message in cases:
+            self.archive_inventory(data)
+            with self.subTest(message=message), self.assertRaisesRegex(AuditError, message):
+                build_member_sources.capture(self.build, {}, {}, 4096, self.fail)
+        self.archive_inventory(magic + member)
+        (self.build / 'libtest.a').write_bytes(magic + ar_member('selected.o/', b'Object'))
+        with self.assertRaisesRegex(AuditError, 'archive identity mismatch'):
+            build_member_sources.capture(self.build, {}, {}, 4096, self.fail)
+        with self.assertRaisesRegex(AuditError, 'metadata exceeds configured byte bound'):
+            build_member_sources.write_report(self.build, {'schema': 1}, 12)
+        self.assertFalse((self.build / build_member_sources.OUTPUT).exists())
+
+    def test_compile_database_rejects_conflicting_output_and_duplicate_fields(self):
+        self.commands[0]['output'] = 'other.o'
+        with self.assertRaisesRegex(ValueError, 'colliding'):
+            self.capture()
+        database = self.build / 'compile_commands.json'
+        database.write_text('[{"file": "one.cpp", "file": "two.cpp"}]')
+        with self.assertRaisesRegex(AuditError, 'duplicate JSON key'):
+            ninja_reads.capture(self.build, self.source, self.ndk, self.probe, max_bytes=4096)
 
 
 if __name__ == '__main__':

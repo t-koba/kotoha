@@ -10,11 +10,14 @@ ROOT = Path(__file__).resolve().parents[2]
 class WorkflowRetentionTests(unittest.TestCase):
     def test_probe_artifacts_allowlist_metadata_without_retaining_raw_logs_or_maps(self):
         workflow = (ROOT / '.github/workflows/engine-probe.yml').read_text(encoding='utf-8')
+        self.assertIn("ENGINE_BUILD_MEMBER_QUERY_SECONDS: '30'", workflow)
+        self.assertIn('per map, compiler input, archive, or evidence file', workflow)
         paths = re.findall(r'(?m)^ {10}path: \|\n((?: {12}[^\n]*\n)+)', workflow)
         self.assertEqual(len(paths), 2)
         entries = [line.strip() for block in paths for line in block.splitlines() if line.strip()]
         [audit_entry] = [entry for entry in entries if 'linker-contribution-audit' in entry]
         self.assertEqual(audit_entry, 'build/engine-probe-android/linker-contribution-audit.json')
+        self.assertIn('build/engine-probe-android/android-build-member-sources.json', entries)
         self.assertIn('build/engine-probe-android/validated-linker-map/llama-simple.map.sha256.json', entries)
         self.assertIn('build/engine-probe-android/validated-linker-map/llama-simple.map.archives.json', entries)
         self.assertIn('build/engine-probe-android/validated-linker-map/llama-simple.map.contributions.json', entries)
@@ -56,6 +59,10 @@ class WorkflowRetentionTests(unittest.TestCase):
         self.assertLess(query, audit)
         self.assertLess(audit, capture)
         self.assertIn('--max-bytes "$ENGINE_LINKER_MAP_MAX_BYTES")', android[audit:capture])
+        member_capture = android.index('run_diagnostic ninja_evidence')
+        linkage = android.index('stage="ELF linkage capture"')
+        self.assertIn('--query-timeout-seconds "$ENGINE_BUILD_MEMBER_QUERY_SECONDS"',
+                      android[member_capture:linkage])
         self.assertIn('> "$build/linker-contribution-audit.json"', android[audit:capture])
 
 
