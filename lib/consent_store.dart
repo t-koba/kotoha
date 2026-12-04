@@ -145,8 +145,9 @@ enum ConsentBindingChange { manifest, terms, purpose, model, capability }
 /// consent, authorizes no engine use, verifies no origin or licence, and has no
 /// UI, I/O or persistence. Empty [changedBindings] means every compared
 /// binding matched; it is not a claim that the model is safe, available or
-/// licensed.
-class ConsentChangeReport {
+/// licensed. The final, privately constructed type preserves its bound prior
+/// receipt at the store's mutation boundary.
+final class ConsentChangeReport {
   ConsentChangeReport._(Set<ConsentBindingChange> changed, this._priorReceipt)
     : changedBindings = Set<ConsentBindingChange>.unmodifiable(changed);
 
