@@ -290,6 +290,10 @@ BUILD FAILED in 1s
         footer = "BUILD FAILED in 5s\n"
         summary = failed_task + header + execution + detail + footer
         no_summary = "no_failure_summary"
+        no_task = "no_failed_task_marker"
+        malformed_task = "malformed_task_marker"
+        conflicting_tasks = "conflicting_task_markers"
+        bad_task_marker = "> Task FAILED\n"
         malformed = "task_summary_malformed"
         mismatch = "failed_task_marker_mismatch"
         bad_execution = execution.replace(".\n", "\n")
@@ -300,11 +304,11 @@ BUILD FAILED in 1s
         for case, log, basis in (
             ("empty", "", no_summary),
             ("unstructured output with 429", f"> Task {task} UP-TO-DATE\n{detail}", no_summary),
-            ("banner only", "FAILURE: Build failed with an exception.\n", malformed),
+            ("banner only", "FAILURE: Build failed with an exception.\n", no_task),
             ("failed task only", f"2026-12-01T00:00:00Z \x1b[31m{failed_task.rstrip()}\x1b[0m\n", malformed),
-            ("malformed task marker only", "> Task FAILED\n", malformed),
-            ("malformed header only", "* What went wrong\n", malformed),
-            ("malformed build footer only", "BUILD FAILED in 5\n", malformed),
+            ("malformed task marker only", bad_task_marker, malformed_task),
+            ("malformed header only", "* What went wrong\n", no_task),
+            ("malformed build footer only", "BUILD FAILED in 5\n", no_task),
             ("missing build footer with 429", PURE_429.split("BUILD FAILED in")[0], malformed),
             ("missing section header", summary.replace(header, ""), malformed),
             ("missing execution", summary.replace(execution, ""), malformed),
@@ -320,12 +324,14 @@ BUILD FAILED in 1s
             ("duplicate Try header", summary.replace(footer, try_header * 2 + footer), malformed),
             ("malformed Try header", summary.replace(footer, "* Try\n" + footer), malformed),
             ("Try header after build footer", summary + try_header, malformed),
-            ("absent task marker", dependency_summary, malformed),
+            ("absent task marker", dependency_summary, no_task),
             ("different task marker", PURE_429.replace(":app:connectedDebugAndroidTest", task, 1), mismatch),
-            ("extra task marker", failed_task + PURE_429, malformed),
-            ("duplicate task marker", dependency_marker + PURE_429, malformed),
-            ("malformed task marker", "> Task FAILED\n" + dependency_summary, malformed),
-            ("extra malformed task marker", "> Task FAILED\n" + PURE_429, malformed),
+            ("extra task marker", failed_task + PURE_429, conflicting_tasks),
+            ("duplicate task marker", dependency_marker + PURE_429, conflicting_tasks),
+            ("malformed task marker", bad_task_marker + dependency_summary, malformed_task),
+            ("duplicate malformed task markers", bad_task_marker * 2 + dependency_summary, conflicting_tasks),
+            ("malformed before valid task marker", bad_task_marker + PURE_429, conflicting_tasks),
+            ("malformed after valid task marker", PURE_429 + bad_task_marker, conflicting_tasks),
             ("task marker before execution", dependency_summary.replace(header, header + dependency_marker),
              malformed),
             ("task marker after cause tree", dependency_summary.replace(

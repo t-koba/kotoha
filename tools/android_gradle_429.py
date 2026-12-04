@@ -26,9 +26,10 @@ _TASK_FAILURE = re.compile(r"^> Task (\S+) FAILED$")
 _BUILD_FAILURE = re.compile(r"^BUILD FAILED in \d+(?:m \d+)?s$")
 _EXECUTION_FAILURE = re.compile(r"^Execution failed for task '([^']+)'\.$")
 # Recognize partial diagnostic markers as well as complete ones.
+_FAILED_TASK_MARKER = re.compile(r"^> Task\b.*\sFAILED\b")
 _FAILURE_SUMMARY_MARKER = re.compile(
     r"^(?:FAILURE:|\* What went wrong\b|\* Try\b|BUILD FAILED\b|"
-    r"Execution failed for task\b|> Task\b.*\sFAILED\b)"
+    r"Execution failed for task\b)"
 )
 _GRADLE_RUN_SUGGESTION = re.compile(r"^> Run with \S.*$")
 _GRADLE_HELP_SUGGESTION = re.compile(r"^> Get more help at https?://\S+\.?$")
@@ -195,23 +196,28 @@ def classify_build_failure(log: str) -> tuple[str, str]:
     """Report a fixed failed-task family or the structure that prevented classification."""
     lines = [_TIMESTAMP.sub("", line).strip() for line in _ANSI.sub("", log).splitlines()]
     markers = []
-    failed_tasks = []
+    task_markers = []
     for index, line in enumerate(lines):
-        if _FAILURE_SUMMARY_MARKER.match(line):
-            if match := _TASK_FAILURE.fullmatch(line):
-                failed_tasks.append((index, match.group(1)))
-            else:
-                markers.append((index, line))
-    if not markers and not failed_tasks:
+        if _FAILED_TASK_MARKER.match(line):
+            task_markers.append((index, line))
+        elif _FAILURE_SUMMARY_MARKER.match(line):
+            markers.append((index, line))
+    if not markers and not task_markers:
         return "unknown", "no_failure_summary"
+    if not task_markers:
+        return "unknown", "no_failed_task_marker"
+    if len(task_markers) > 1:
+        return "unknown", "conflicting_task_markers"
+    task_index, task_marker = task_markers[0]
+    if (failed_task := _TASK_FAILURE.fullmatch(task_marker)) is None:
+        return "unknown", "malformed_task_marker"
 
     # Validate the summary in order before comparing the task records.
     malformed = "unknown", "task_summary_malformed"
     if markers and markers[0][1] == "FAILURE: Build failed with an exception.":
         markers = markers[1:]
-    if len(failed_tasks) != 1 or not 3 <= len(markers) <= 4:
+    if not 3 <= len(markers) <= 4:
         return malformed
-    task_index, failed_task = failed_tasks[0]
     (header, section), (record_index, record), *footer = markers
     if (
         not _task_failure_precedes_summary(lines, task_index, header)
@@ -224,7 +230,7 @@ def classify_build_failure(log: str) -> tuple[str, str]:
         return malformed
 
     task = execution.group(1)
-    if failed_task != task:
+    if failed_task.group(1) != task:
         return "unknown", "failed_task_marker_mismatch"
     cause = next((line for line in lines[record_index + 1 : footer[0][0]] if line), "")
     if cause.startswith(_DEPENDENCY_CAUSES):
