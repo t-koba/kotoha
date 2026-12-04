@@ -96,9 +96,10 @@ final class AcquisitionRequest {
   final DateTime expiresAt;
 }
 
-/// Immutable record of a successful authorization decision.
-class AcquisitionPermission {
-  AcquisitionPermission({
+/// Immutable record of a successful authorization decision. Only the broker's
+/// authorization path can construct one; callers cannot forge a permission.
+final class AcquisitionPermission {
+  AcquisitionPermission._({
     required this.manifestDigest,
     required this.termsDigest,
     required this.purpose,
@@ -128,8 +129,9 @@ class AcquisitionPermission {
 /// The allow-list is policy supplied by configuration; the default empty set
 /// allows nothing. Its ids are checked before any decision, and consent is
 /// verified last, so no permission exists without an active matching receipt.
-/// A refusal throws before any permission is created.
-class AcquisitionBroker {
+/// A refusal throws before any permission is created. The broker is final so
+/// callers cannot override its ordered checks.
+final class AcquisitionBroker {
   AcquisitionBroker({Set<String> allowedDestinations = const <String>{}})
     : allowedDestinations = _snapshotDestinations(allowedDestinations);
 
@@ -227,7 +229,7 @@ class AcquisitionBroker {
         'authorize',
       );
     }
-    return AcquisitionPermission(
+    return AcquisitionPermission._(
       manifestDigest: request.manifestDigest,
       termsDigest: request.termsDigest,
       purpose: request.purpose,
