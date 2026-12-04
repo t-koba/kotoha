@@ -10,101 +10,147 @@ import Security
 import XCTest
 
 final class DraftKeychainTests: XCTestCase {
-  // Fixed assertion messages understood by tools/xctest_ci_summary.py.
-  private enum RoundTripOperation: String {
-    case readInitialAbsence = "read-initial-absence"
-    case rejectInvalidConfiguration = "reject-invalid-configuration"
-    case readAfterInvalidConfiguration = "read-after-invalid-configuration"
-    case createItem = "create-item"
-    case readCreatedItem = "read-created-item"
-    case rejectDuplicateCreate = "reject-duplicate-create"
-    case readAfterDuplicateCreate = "read-after-duplicate-create"
-    case deleteTestItem = "delete-test-item"
-
-    var marker: String { "[kotoha-keychain-op:\(rawValue)]" }
-  }
+  private typealias ExpectedError = (code: String, message: String)
+  private static let invalidConfiguration: ExpectedError =
+    ("configuration_failed", "Could not store the key.")
+  private static let duplicate: ExpectedError = ("already_exists", "A key is already stored.")
 
   func testCreateOnlyItemRoundTrip() {
-    let service = "org.kotoha.tests.keychain.\(UUID().uuidString)"
-    let account = UUID().uuidString
-    let store = DraftKeychainItemStore(service: service, account: account)
+    let item = TestItem()
     defer {
-      // Delete only this test's item, in the same keychain the store uses.
-      var query: [String: Any] = [
-        kSecClass as String: kSecClassGenericPassword,
-        kSecAttrService as String: service,
-        kSecAttrAccount as String: account,
-        kSecAttrSynchronizable as String: kCFBooleanFalse,
-      ]
-      #if os(macOS)
-      query[kSecUseDataProtectionKeychain as String] = kCFBooleanTrue
-      #endif
-      let status = SecItemDelete(query as CFDictionary)
-      XCTAssertTrue(
-        status == errSecSuccess || status == errSecItemNotFound,
-        RoundTripOperation.deleteTestItem.marker
-      )
+      let status = item.delete()
+      XCTAssertTrue(status == errSecSuccess || status == errSecItemNotFound)
     }
-    let original = Data([0x00, 0x11, 0xFF])
-    let accessibility = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
 
-    XCTAssertNil(store.read(), RoundTripOperation.readInitialAbsence.marker)
-    assertError(store.create(original, accessibility: nil),
-                code: "configuration_failed", message: "Could not store the key.",
-                operation: .rejectInvalidConfiguration)
-    XCTAssertNil(store.read(), RoundTripOperation.readAfterInvalidConfiguration.marker)
-    XCTAssertNil(
-      store.create(original, accessibility: accessibility),
-      RoundTripOperation.createItem.marker
-    )
-    XCTAssertEqual((store.read() as? FlutterStandardTypedData)?.data, original,
-                   RoundTripOperation.readCreatedItem.marker)
-    assertError(store.create(Data([0x22]), accessibility: accessibility),
-                code: "already_exists", message: "A key is already stored.",
-                operation: .rejectDuplicateCreate)
-    XCTAssertEqual((store.read() as? FlutterStandardTypedData)?.data, original,
-                   RoundTripOperation.readAfterDuplicateCreate.marker)
+    XCTAssertNil(item.store.read())
+    assertError(item.create(accessibility: nil), Self.invalidConfiguration)
+    XCTAssertNil(item.store.read())
+    XCTAssertNil(item.create())
+    assertOriginal(in: item)
+    assertError(item.createDuplicate(), Self.duplicate)
+    assertOriginal(in: item)
   }
 
-  func testCreateItemOperationIdCanary() {
-    // The allowlisted test-case ID is the operation canary. The summary's
-    // marker_canary field separately reports Failure Message visibility.
-    let marker = "[kotoha-keychain-op:create-item]"
-    XCTExpectFailure("Fixed XCTest operation-marker reporting canary", strict: true) {
-      XCTAssertTrue(false, marker)
-    } issueMatcher: { issue in
-      issue.compactDescription.contains(marker)
-    }
+  // These case IDs are allowlisted by tools/xctest_ci_summary.py. A failed
+  // prerequisite skips the case rather than failing an untested operation.
+  func testReadInitialAbsence() {
+    let item = TestItem()
+    XCTAssertNil(item.store.read())
+  }
+
+  func testRejectInvalidConfiguration() {
+    let item = makeItem()
+    assertError(item.create(accessibility: nil), Self.invalidConfiguration)
+  }
+
+  func testReadAfterInvalidConfiguration() throws {
+    let item = makeItem()
+    try requireError(item.create(accessibility: nil), Self.invalidConfiguration)
+    XCTAssertNil(item.store.read())
+  }
+
+  func testCreateItem() {
+    let item = makeItem()
+    XCTAssertNil(item.create())
+  }
+
+  func testReadCreatedItem() throws {
+    let item = try makeCreatedItem()
+    assertOriginal(in: item)
+  }
+
+  func testRejectDuplicateCreate() throws {
+    let item = try makeCreatedItem()
+    assertError(item.createDuplicate(), Self.duplicate)
+  }
+
+  func testReadAfterDuplicateCreate() throws {
+    let item = try makeCreatedItem()
+    try requireError(item.createDuplicate(), Self.duplicate)
+    assertOriginal(in: item)
+  }
+
+  func testDeleteTestItem() throws {
+    let item = try makeCreatedItem()
+    XCTAssertEqual(item.delete(), errSecSuccess)
   }
 
   func testUnexpectedKeychainResultsUseFixedErrors() {
     // Vary statuses without relying on device lock state or missing entitlements.
     for status in [errSecInteractionNotAllowed, errSecMissingEntitlement] {
       assertError(DraftKeychainItemStore.readResult(status, item: nil),
-                  code: "read_failed", message: "Could not load the key.")
+                  ("read_failed", "Could not load the key."))
       assertError(DraftKeychainItemStore.createResult(status),
-                  code: "create_failed", message: "Could not store the key.")
+                  ("create_failed", "Could not store the key."))
     }
     assertError(DraftKeychainItemStore.readResult(errSecSuccess, item: Data() as CFData),
-                code: "read_failed", message: "Could not load the key.")
+                ("read_failed", "Could not load the key."))
+  }
+
+  private func makeItem() -> TestItem {
+    let item = TestItem()
+    // Best-effort cleanup must not be attributed to the operation under test.
+    // Deletion is asserted in its own case and in the full round trip.
+    addTeardownBlock { _ = item.delete() }
+    return item
+  }
+
+  private func makeCreatedItem() throws -> TestItem {
+    let item = makeItem()
+    try XCTSkipUnless(item.create() == nil, "Create prerequisite was not met.")
+    return item
+  }
+
+  private func requireError(_ result: Any?, _ expected: ExpectedError) throws {
+    let error = result as? FlutterError
+    try XCTSkipUnless(
+      error?.code == expected.code && error?.message == expected.message && error?.details == nil,
+      "Error prerequisite was not met."
+    )
+  }
+
+  private func assertOriginal(in item: TestItem, file: StaticString = #filePath, line: UInt = #line) {
+    XCTAssertEqual((item.store.read() as? FlutterStandardTypedData)?.data, item.original,
+                   file: file, line: line)
   }
 
   private func assertError(
-    _ result: Any?, code: String, message: String, operation: RoundTripOperation? = nil,
-    file: StaticString = #filePath, line: UInt = #line
+    _ result: Any?, _ expected: ExpectedError, file: StaticString = #filePath, line: UInt = #line
   ) {
-    let marker = operation?.marker
     guard let error = result as? FlutterError else {
-      return XCTFail(marker ?? "Expected FlutterError with code \(code)", file: file, line: line)
+      return XCTFail("Expected FlutterError with code \(expected.code)", file: file, line: line)
     }
-    if let marker = operation?.marker {
-      XCTAssertEqual(error.code, code, marker, file: file, line: line)
-      XCTAssertEqual(error.message, message, marker, file: file, line: line)
-      XCTAssertNil(error.details, marker, file: file, line: line)
-    } else {
-      XCTAssertEqual(error.code, code, file: file, line: line)
-      XCTAssertEqual(error.message, message, file: file, line: line)
-      XCTAssertNil(error.details, file: file, line: line)
+    XCTAssertEqual(error.code, expected.code, file: file, line: line)
+    XCTAssertEqual(error.message, expected.message, file: file, line: line)
+    XCTAssertNil(error.details, file: file, line: line)
+  }
+
+  private struct TestItem {
+    let store = DraftKeychainItemStore(
+      service: "org.kotoha.tests.keychain.\(UUID().uuidString)", account: UUID().uuidString
+    )
+    let original = Data([0x00, 0x11, 0xFF])
+
+    func create(accessibility: CFString? = kSecAttrAccessibleWhenUnlockedThisDeviceOnly) -> Any? {
+      store.create(original, accessibility: accessibility)
+    }
+
+    func createDuplicate() -> Any? {
+      store.create(Data([0x22]), accessibility: kSecAttrAccessibleWhenUnlockedThisDeviceOnly)
+    }
+
+    func delete() -> OSStatus {
+      // Delete only this test's item, in the same keychain the store uses.
+      var query: [String: Any] = [
+        kSecClass as String: kSecClassGenericPassword,
+        kSecAttrService as String: store.service,
+        kSecAttrAccount as String: store.account,
+        kSecAttrSynchronizable as String: kCFBooleanFalse,
+      ]
+      #if os(macOS)
+      query[kSecUseDataProtectionKeychain as String] = kCFBooleanTrue
+      #endif
+      return SecItemDelete(query as CFDictionary)
     }
   }
 }

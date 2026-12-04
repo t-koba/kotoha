@@ -6,7 +6,6 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from textwrap import dedent
 from unittest.mock import patch
 
 from tools import xctest_ci_summary as summary
@@ -17,23 +16,18 @@ PRIVATE_MESSAGE = "Synthetic failure payload"
 PRIVACY_ID = "RunnerTests/testPrivacyCoverIsIdempotentAndLeavesContentAttached()"
 KEYCHAIN_ID = "DraftKeychainTests/testCreateOnlyItemRoundTrip()"
 UNEXPECTED_ID = "DraftKeychainTests/testUnexpectedKeychainResultsUseFixedErrors()"
-CANARY_ID = "DraftKeychainTests/testCreateItemOperationIdCanary()"
-OPERATION_IDS = (
-    "create-item", "delete-test-item", "read-after-duplicate-create", "read-after-invalid-configuration",
-    "read-created-item", "read-initial-absence", "reject-duplicate-create", "reject-invalid-configuration",
-)
-CREATE_MARKER = "[kotoha-keychain-op:create-item]"
-DELETE_MARKER = "[kotoha-keychain-op:delete-test-item]"
-
-
-def round_trip(outcome, operation_outcome, *, failed=()):
-    return {
-        "id": "keychain-create-only-round-trip", "outcome": outcome,
-        "operations": [
-            {"id": operation, "outcome": "failed" if operation in failed else operation_outcome}
-            for operation in OPERATION_IDS
-        ],
-    }
+OPERATION_CASES = {
+    "DraftKeychainTests/testCreateItem()": "keychain-operation-create-item",
+    "DraftKeychainTests/testDeleteTestItem()": "keychain-operation-delete-test-item",
+    "DraftKeychainTests/testReadAfterDuplicateCreate()": "keychain-operation-read-after-duplicate-create",
+    "DraftKeychainTests/testReadAfterInvalidConfiguration()": "keychain-operation-read-after-invalid-configuration",
+    "DraftKeychainTests/testReadCreatedItem()": "keychain-operation-read-created-item",
+    "DraftKeychainTests/testReadInitialAbsence()": "keychain-operation-read-initial-absence",
+    "DraftKeychainTests/testRejectDuplicateCreate()": "keychain-operation-reject-duplicate-create",
+    "DraftKeychainTests/testRejectInvalidConfiguration()": "keychain-operation-reject-invalid-configuration",
+}
+ROUND_TRIP = {"id": "keychain-create-only-round-trip", "outcome": "passed"}
+UNEXPECTED = {"id": "keychain-unexpected-results", "outcome": "passed"}
 
 
 def node(kind, **fields):
@@ -44,22 +38,10 @@ def case(identifier=KEYCHAIN_ID, result="Passed", **fields):
     return node("Test Case", nodeIdentifier=identifier, result=result, **fields)
 
 
-def canary_case(marker=None, result="Expected Failure"):
-    if marker is None:
-        return case(CANARY_ID, result)
-    failure = f'XCTAssertTrue failed: ("false") is not equal to ("true") - {marker}'
-    return case(CANARY_ID, result, children=[node("Failure Message", name=failure)])
-
-
-def tree(*cases, include_canary=True):
-    cases = list(cases)
-    if (include_canary and cases
-            and not any(isinstance(item, dict) and item.get("nodeIdentifier") == CANARY_ID
-                        for item in cases)):
-        cases.append(canary_case())
+def tree(*cases):
     return {
         "testNodes": [node("Test Plan", result="Failed", children=[
-            node("Unit test bundle", children=[node("Test Suite", children=cases)]),
+            node("Unit test bundle", children=[node("Test Suite", children=list(cases))]),
         ])],
         "testPlanConfigurations": [{"configurationName": PRIVATE_MESSAGE}],
         "devices": [{"deviceId": PRIVATE_MESSAGE}],
@@ -94,6 +76,9 @@ class XCTestCiSummaryTests(unittest.TestCase):
             env=os.environ | VALID_ENV | self.tool_env | metadata, capture_output=True, timeout=5,
         )
 
+    def from_tree(self, *cases, suite="macos-keychain"):
+        return self.from_payload(json.dumps(tree(*cases)).encode(), suite)
+
     def from_payload(self, payload, suite="ios-native"):
         with patch.object(summary, "_read_test_results", return_value=payload):
             return self.capture(suite=suite)
@@ -105,9 +90,9 @@ class XCTestCiSummaryTests(unittest.TestCase):
 
     def assert_unavailable(self, result, reason, suite="ios-native"):
         self.assertEqual(result, {
-            "schema_version": 4, "run_id": 123456, "attempt": 2, "sha": "a" * 40,
+            "schema_version": 5, "run_id": 123456, "attempt": 2, "sha": "a" * 40,
             "suite": suite, "availability": "unavailable", "reason": reason,
-            "marker_canary": "unknown", "cases": [],
+            "cases": [],
         })
 
     def test_ios_cli_emits_only_fixed_ids_and_outcomes(self):
@@ -125,170 +110,82 @@ class XCTestCiSummaryTests(unittest.TestCase):
             case("RunnerTests/testTextImportOpenRejectsMissingOrInvalidLimit()"),
             case("RunnerTests/testTextImportImplicitRegistrationScenePickerAndDelegates()"),
             case("RunnerTests/testTextImportPresentationFailureClearsPendingAndDelegates()"),
-            case(), case(UNEXPECTED_ID),
+            case(), case(UNEXPECTED_ID), *(case(identifier) for identifier in OPERATION_CASES),
         )
         self.fake_tool(f"print({json.dumps(fixture)!r})\nprint({PRIVATE_MARKER!r}, file=sys.stderr)")
         proc = self.run_writer("ios-native")
         self.assertEqual((proc.returncode, proc.stdout, proc.stderr), (0, b"", b""))
         self.assertEqual(json.loads(self.output.read_bytes()), {
-            "schema_version": 4, "run_id": 123456, "attempt": 2, "sha": "a" * 40,
+            "schema_version": 5, "run_id": 123456, "attempt": 2, "sha": "a" * 40,
             "suite": "ios-native", "availability": "available", "reason": None,
-            "marker_canary": "unobserved",
             "cases": [
                 {"id": "import-invalid-limit", "outcome": "passed"},
                 {"id": "import-presentation-failure", "outcome": "passed"},
                 {"id": "import-scene-picker", "outcome": "passed"},
                 {"id": "import-scope-and-read-failures", "outcome": "expected_failure"},
                 {"id": "import-size-enforcement", "outcome": "passed"},
-                round_trip("passed", "passed"),
-                {"id": "keychain-operation-create-item-id-canary", "outcome": "expected_failure"},
-                {"id": "keychain-unexpected-results", "outcome": "passed"},
+                ROUND_TRIP,
+                *({"id": slug, "outcome": "passed"} for slug in OPERATION_CASES.values()),
+                UNEXPECTED,
                 {"id": "native-read-memory-profile", "outcome": "skipped"},
                 {"id": "privacy-cover", "outcome": "failed"},
             ],
         })
 
-    def test_macos_accepts_keychain_but_not_ios_cases(self):
-        result = self.from_payload(json.dumps(tree(case(), case(UNEXPECTED_ID, "Failed"))).encode(), "macos-keychain")
+    def test_macos_reports_operation_outcomes_independently_of_round_trip(self):
+        overrides = {
+            "DraftKeychainTests/testCreateItem()": "Failed",
+            "DraftKeychainTests/testReadCreatedItem()": "Skipped",
+        }
+        result = self.from_tree(
+            case(result="Failed"), case(UNEXPECTED_ID),
+            *(case(identifier, overrides.get(identifier, "Passed")) for identifier in OPERATION_CASES),
+        )
+        self.assertEqual((result["availability"], result["reason"]), ("available", None))
         self.assertEqual(result["cases"], [
-            round_trip("passed", "passed"),
-            {"id": "keychain-operation-create-item-id-canary", "outcome": "expected_failure"},
-            {"id": "keychain-unexpected-results", "outcome": "failed"},
+            ROUND_TRIP | {"outcome": "failed"},
+            *({"id": slug, "outcome": overrides.get(identifier, "Passed").lower()}
+              for identifier, slug in OPERATION_CASES.items()),
+            UNEXPECTED,
         ])
-        self.assertEqual(result["marker_canary"], "unobserved")
-        result = self.from_payload(json.dumps(tree(case(PRIVACY_ID), case())).encode(), "macos-keychain")
-        self.assert_unavailable(result, "unsupported_result", "macos-keychain")
+        self.assert_unavailable(self.from_tree(case(PRIVACY_ID), case()), "unsupported_result", "macos-keychain")
 
-    def test_failed_round_trip_reports_only_marked_operations(self):
-        create = node("Failure Message", name=f'XCTAssertNil failed: "{PRIVATE_MESSAGE}" - {CREATE_MARKER}',
-                      children=[node("Source Code Reference", name=PRIVATE_MARKER)])
-        cleanup = node("Failure Message", name=f"XCTAssertTrue failed - {DELETE_MARKER}")
-        duplicate = node("Failure Message", name="failed - [kotoha-keychain-op:reject-duplicate-create]")
-        for children, failures in (
-            ([create], ("create-item",)),
-            ([create, node("Test Case Run", children=[node("Failure Message", name=CREATE_MARKER),
-                                                      cleanup, duplicate])],
-             ("create-item", "delete-test-item", "reject-duplicate-create")),
-        ):
-            with self.subTest(failures=failures):
-                fixture = tree(case(result="Failed", children=children), case(UNEXPECTED_ID))
-                self.fake_tool(f"print({json.dumps(fixture)!r})\nprint({PRIVATE_MARKER!r}, file=sys.stderr)")
-                proc = self.run_writer("macos-keychain")
-                self.assertEqual((proc.returncode, proc.stdout, proc.stderr), (0, b"", b""))
-                encoded = self.output.read_text(encoding="utf-8")
-                for sentinel in (PRIVATE_MARKER, PRIVATE_MESSAGE, "kotoha-keychain-op:"):
-                    self.assertNotIn(sentinel, encoded)
-                report = json.loads(encoded)
-                self.assertEqual(report["availability"], "available")
-                self.assertEqual(report["cases"], [
-                    round_trip("failed", "unknown", failed=failures),
-                    {"id": "keychain-operation-create-item-id-canary", "outcome": "expected_failure"},
-                    {"id": "keychain-unexpected-results", "outcome": "passed"},
-                ])
+    def test_individual_operation_ids_report_only_the_observed_outcome(self):
+        for identifier, slug in OPERATION_CASES.items():
+            for outcome in ("passed", "failed", "skipped"):
+                with self.subTest(identifier=identifier, outcome=outcome):
+                    result = self.from_tree(case(identifier, outcome.capitalize()))
+                    self.assertEqual((result["availability"], result["reason"]),
+                                     ("incomplete", "incomplete_case_set"))
+                    self.assertEqual(result["cases"], [{"id": slug, "outcome": outcome}])
 
-    def test_round_trip_ignores_unrecognized_malformed_and_out_of_scope_markers(self):
-        names = (
-            PRIVATE_MESSAGE, "[kotoha-keychain-op:unrecognized]", f"[kotoha-keychain-op:{PRIVATE_MARKER}]",
-            CREATE_MARKER[:-1], CREATE_MARKER.upper(), f"{CREATE_MARKER} {PRIVATE_MESSAGE}",
-            f"{PRIVATE_MESSAGE} - {CREATE_MARKER}", f'XCTAssertNil failed: "{CREATE_MARKER}"',
-            f'XCTAssertNil failed: "{PRIVATE_MESSAGE}" - extra - {CREATE_MARKER}',
-            f"{CREATE_MARKER} {CREATE_MARKER}", f"XCTAssertTrue failed - {CREATE_MARKER} - {DELETE_MARKER}",
+    def test_missing_operation_cannot_be_inferred_from_a_passed_round_trip(self):
+        missing = "DraftKeychainTests/testReadAfterDuplicateCreate()"
+        # Even a diagnostic node carrying an allowlisted ID is not a test case.
+        diagnostic = node("Failure Message", nodeIdentifier=missing, result="Passed")
+        result = self.from_tree(
+            case(children=[diagnostic]), case(UNEXPECTED_ID),
+            *(case(identifier) for identifier in OPERATION_CASES if identifier != missing),
         )
-        children = [node("Failure Message", name=name, nodeIdentifier=CREATE_MARKER) for name in names]
-        children.append(node("Attachment", name=CREATE_MARKER, children=[
-            node("Failure Message", name=CREATE_MARKER),
-        ]))
-        fixture = tree(case(result="Failed", children=children), case(UNEXPECTED_ID, "Failed", children=[
-            node("Failure Message", name=DELETE_MARKER),
-        ]))
-        report = self.from_payload(json.dumps(fixture).encode(), "macos-keychain")
-        self.assertEqual(report["availability"], "available")
-        self.assertEqual(report["cases"], [
-            round_trip("failed", "unknown"),
-            {"id": "keychain-operation-create-item-id-canary", "outcome": "expected_failure"},
-            {"id": "keychain-unexpected-results", "outcome": "failed"},
+        self.assertEqual((result["availability"], result["reason"]), ("incomplete", "incomplete_case_set"))
+        self.assertEqual(result["cases"], [
+            ROUND_TRIP,
+            *({"id": slug, "outcome": "passed"} for identifier, slug in OPERATION_CASES.items()
+              if identifier != missing),
+            UNEXPECTED,
         ])
-        self.assertEqual(report["marker_canary"], "unobserved")
 
-    def test_round_trip_skipped_or_expected_failure_does_not_infer_success(self):
-        for result, case_outcome, operation_outcome in (
-            ("Skipped", "skipped", "skipped"), ("Expected Failure", "expected_failure", "unknown"),
+    def test_unknown_duplicate_or_absent_operation_id_fails_closed(self):
+        valid = case("DraftKeychainTests/testCreateItem()")
+        for bad in (
+            case("DraftKeychainTests/testUnknownOperation()"),
+            case("DraftKeychainTests/testCreateItemOperationIdCanary()"),
+            case("DraftKeychainTests/testCreateItem()", "Failed"),
+            node("Test Case", result="Passed"),
+            node("Test Case", nodeIdentifier="DraftKeychainTests/testDeleteTestItem()"),
         ):
-            with self.subTest(result=result):
-                fixture = tree(case(result=result), case(UNEXPECTED_ID))
-                report = self.from_payload(json.dumps(fixture).encode(), "macos-keychain")
-                self.assertEqual(report["cases"][0], round_trip(case_outcome, operation_outcome))
-
-    def test_operation_id_canary_case_id_is_independent_of_failure_text(self):
-        for result, expected in (
-            ("Expected Failure", "expected_failure"),
-            ("Skipped", "skipped"),
-            ("Passed", "passed"),
-            ("Failed", "failed"),
-        ):
-            with self.subTest(result=result):
-                fixture = tree(case(), case(UNEXPECTED_ID), canary_case(result=result))
-                report = self.from_payload(json.dumps(fixture).encode())
-                canary = next(
-                    item for item in report["cases"]
-                    if item["id"] == "keychain-operation-create-item-id-canary"
-                )
-                self.assertEqual(canary, {
-                    "id": "keychain-operation-create-item-id-canary",
-                    "outcome": expected,
-                })
-                self.assertNotIn("kotoha-keychain-op:", json.dumps(report))
-
-    def test_marker_canary_requires_a_parsed_failure_message_and_never_echoes_it(self):
-        cases = (
-            (canary_case(), "unobserved"),
-            (case(CANARY_ID, "Expected Failure", name=CREATE_MARKER), "unobserved"),
-            (canary_case(marker=CREATE_MARKER), "observed"),
-            (canary_case(marker=PRIVATE_MARKER), "unobserved"),
-            (canary_case(marker=DELETE_MARKER), "unobserved"),
-            (canary_case(marker=CREATE_MARKER[:-1]), "unobserved"),
-            (case(CANARY_ID, "Expected Failure", children=[
-                node("Failure Message", name=DELETE_MARKER),
-                node("Failure Message", name=CREATE_MARKER),
-            ]), "unobserved"),
-            (canary_case(marker=CREATE_MARKER, result="Passed"), "unobserved"),
-            (canary_case(marker=CREATE_MARKER, result="Failed"), "unexpected"),
-            (canary_case(marker=CREATE_MARKER, result="Skipped"), "skipped"),
-        )
-        for canary, expected in cases:
-            with self.subTest(canary=canary):
-                fixture = tree(case(), case(UNEXPECTED_ID), canary)
-                report = self.from_payload(json.dumps(fixture).encode())
-                self.assertEqual(report["marker_canary"], expected)
-                encoded = json.dumps(report)
-                for value in ("kotoha-keychain-op:", PRIVATE_MARKER, PRIVATE_MESSAGE):
-                    self.assertNotIn(value, encoded)
-        missing = tree(case(), case(UNEXPECTED_ID), include_canary=False)
-        report = self.from_payload(json.dumps(missing).encode(), "macos-keychain")
-        self.assertEqual(report["availability"], "incomplete")
-        self.assertEqual(report["marker_canary"], "unknown")
-
-    def test_swift_operation_id_canary_keeps_marker_visibility_separate(self):
-        path = Path(__file__).resolve().parents[1] / "apple/DraftKeychainTests.swift"
-        source = path.read_text(encoding="utf-8")
-        body = source.partition("  func testCreateItemOperationIdCanary() {\n")[2].partition("\n  }")[0]
-        statements = dedent("\n".join(line for line in body.splitlines() if not line.strip().startswith("//")))
-        self.assertEqual(statements, dedent(f'''\
-            let marker = "{CREATE_MARKER}"
-            XCTExpectFailure("Fixed XCTest operation-marker reporting canary", strict: true) {{
-              XCTAssertTrue(false, marker)
-            }} issueMatcher: {{ issue in
-              issue.compactDescription.contains(marker)
-            }}'''))
-
-    def test_canary_marker_in_another_case_does_not_calibrate(self):
-        round_trip_case = case(result="Failed", children=[
-            node("Failure Message", name=CREATE_MARKER),
-        ])
-        fixture = tree(round_trip_case, case(UNEXPECTED_ID), canary_case(marker=PRIVATE_MARKER))
-        report = self.from_payload(json.dumps(fixture).encode(), "macos-keychain")
-        self.assertEqual(report["marker_canary"], "unobserved")
-        self.assertEqual(report["cases"][0], round_trip("failed", "unknown", failed=("create-item",)))
+            with self.subTest(bad=bad):
+                self.assert_unavailable(self.from_tree(valid, bad), "unsupported_result", "macos-keychain")
 
     def test_malformed_or_unsupported_results_never_return_partial_cases(self):
         fixtures = (
@@ -311,21 +208,6 @@ class XCTestCiSummaryTests(unittest.TestCase):
         for index, raw in enumerate(payloads):
             with self.subTest(fixture=index):
                 self.assert_unavailable(self.from_payload(raw), "unsupported_result")
-
-    def test_incomplete_case_set_preserves_canary_visibility_without_inferring_operations(self):
-        result = self.from_payload(
-            json.dumps(tree(case(result="Failed"), canary_case(marker=CREATE_MARKER))).encode(),
-            "macos-keychain",
-        )
-        self.assertEqual(result, {
-            "schema_version": 4, "run_id": 123456, "attempt": 2, "sha": "a" * 40,
-            "suite": "macos-keychain", "availability": "incomplete",
-            "reason": "incomplete_case_set", "marker_canary": "observed",
-            "cases": [
-                round_trip("failed", "unknown"),
-                {"id": "keychain-operation-create-item-id-canary", "outcome": "expected_failure"},
-            ],
-        })
 
     def test_missing_bundle_or_tool_failure_still_writes_unavailable(self):
         def assert_status(reason):

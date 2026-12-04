@@ -499,10 +499,19 @@ model and key lifecycle, and completion tests pass. Those tests must cover
 missing-key and interrupted-save behavior, data retention and recovery, encrypted
 backup/restore, and the end-to-end save, edit and reopen path.
 
-CI runs shared native Keychain XCTest on the iOS simulator and hosted macOS
-for not-found, create/read, duplicate preservation, and fixed-error mapping,
-using synthetic identities and the same Security.framework item store as the
-plugin. The latest exact-head evidence is run `47180421729`, publication
+The iOS simulator and hosted macOS Keychain XCTest suites use synthetic
+identities and the same Security.framework item store as the plugin. They keep
+the full create-only round trip and fixed-error mapping tests. Eight additional
+cases use separate, unique service/account pairs to report individual
+round-trip operations. In the schema-v5 CI summary, each operation has a fixed
+ID and its own case outcome: `failed` reports a failed case, while `skipped`
+reports no operation verdict, including when a prerequisite was not met. The
+round-trip result does not imply any individual operation outcome. The summary
+uses only allowlisted case IDs and fixed outcomes, not assertion messages;
+missing cases keep it incomplete and unknown or duplicate IDs make it
+unavailable. Synthetic parser tests pass (`commands/53b545a756584549b0ae96120e9423ab`); no native results are available for these changes.
+
+The exact-head evidence below is from run `47180421729`, publication
 `cb44ae5d13fca3fff5d805903fbe510c127abce9baa15354daeb9cd5deb64721`, published
 SHA `8796dec7857a261ec37de03029d7bdb037cbd7e6`, source commit
 `1e9220c3063d9522f5ec8665bfb4ace3b59aee9e`, code digest
