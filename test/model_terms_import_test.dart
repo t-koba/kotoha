@@ -8,18 +8,20 @@ import 'package:kotoha/model_terms_import.dart';
 
 import 'support/synthetic_model_package.dart';
 
-/// Lends a mutable manifest buffer and reuses it during the later terms read.
+/// Lends a mutable buffer and reuses it during the signature read.
 class ReusingManifestReader implements PackageReader {
-  ReusingManifestReader(this.manifest, this.terms);
+  ReusingManifestReader(this.manifest, this.terms)
+    : signature = signManifest(manifest);
 
   final Uint8List manifest;
-  final Uint8List terms;
+  final Uint8List terms, signature;
   final requests = <String>[];
 
   @override
   Future<Uint8List?> readDirectoryFile(String path, int maxBytes) async {
     requests.add(path);
     if (path == 'model_manifest.json') return manifest;
+    if (path != 'model_manifest.sig') return terms;
     final needle = utf8.encode('test-model');
     for (var i = 0; i + needle.length <= manifest.length; i++) {
       var matches = true;
@@ -34,11 +36,230 @@ class ReusingManifestReader implements PackageReader {
         break;
       }
     }
-    return terms;
+    return signature;
   }
 }
 
+class ErrorOnSignatureReader extends MemoryReader {
+  ErrorOnSignatureReader(super.files);
+
+  @override
+  Future<Uint8List?> readDirectoryFile(String path, int maxBytes) async {
+    if (path == 'model_manifest.sig') {
+      requests.add(path);
+      requestLimits.add(maxBytes);
+      throw StateError('synthetic reader failure');
+    }
+    return super.readDirectoryFile(path, maxBytes);
+  }
+}
+
+const _wrongPublicKey = // RFC 8032 section 7.1, TEST 2.
+    '3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c';
+
+Map<String, String> _key(String publisher, String hex) => {
+  'publisher': publisher,
+  'public_key_hex': hex,
+};
+
+const _invalidSignature = 'Invalid model manifest signature';
+const _invalidTrust = 'Invalid model manifest trust configuration';
+
+Future<void> _rejectBeforeReview(
+  ModelTermsImport importer,
+  MemoryReader reader,
+  String message, {
+  List<String> requests = manifestRequests,
+}) async {
+  await expectLater(
+    importer.run(reader, (_) async => fail('review must not be invoked')),
+    throwsA(
+      isA<FormatException>()
+          .having((e) => e.message, 'message', message)
+          .having((e) => e.source, 'source', isNull),
+    ),
+  );
+  expect(reader.requests, requests);
+}
+
 void main() {
+  test(
+    'RFC 8032 vector verifies; changed message and noncanonical S fail',
+    () async {
+      // TEST 1 has an empty message (not a manifest), so a successful signature
+      // check reaches JSON decoding and fails there, before any terms read.
+      const r =
+          'e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e06522490155';
+      const s =
+          '5fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b';
+      const sPlusL =
+          '4c8c7872aa064e049dbb3013fbf29380d25bf5f0595bbe24655141438e7a101b';
+      MemoryReader vector(Uint8List message, String scalar) => MemoryReader({
+        'model_manifest.json': message,
+        'model_manifest.sig': hexBytes('$r$scalar'),
+      });
+
+      final known = vector(Uint8List(0), s);
+      await expectLater(
+        fixtureImporter.run(
+          known,
+          (_) async => fail('empty manifest reached review'),
+        ),
+        throwsA(
+          isA<FormatException>().having((e) => e.source, 'JSON source', ''),
+        ),
+      );
+      expect(known.requests, manifestRequests);
+      await _rejectBeforeReview(
+        fixtureImporter,
+        vector(bytes('x'), s),
+        _invalidSignature,
+      );
+      // S + L still has its high three bits clear: a high-bit mask is insufficient.
+      expect(hexBytes(sPlusL).last & 0xe0, 0);
+      await _rejectBeforeReview(
+        fixtureImporter,
+        vector(Uint8List(0), sPlusL),
+        _invalidSignature,
+      );
+    },
+  );
+
+  test(
+    'non-ASCII manifest and trailing newline are verified as exact bytes',
+    () async {
+      const terms = 'Terms';
+      const name = 'ことは → العربية';
+      final json = jsonEncode(
+        fullManifest(terms, mutate: (m) => {...m, 'display_name': name}),
+      );
+      final package = rawReader('$json\n', {'license/terms.txt': terms});
+      final importer = ModelTermsImport(
+        trustedKeysJson: jsonEncode([
+          _key('fixture', _wrongPublicKey),
+          _key('fixture', rfcPublicKey),
+        ]),
+      );
+      final authorization = await importer.run(package, (review) async {
+        expect(review.modelName, name);
+        expect(review.publisher, 'fixture');
+        return true;
+      });
+      expect(
+        authorization!.manifestDigest,
+        sha256.convert(bytes('$json\n')).toString(),
+      );
+      expect(package.requests, [...manifestRequests, 'license/terms.txt']);
+
+      final changed = MemoryReader({
+        ...package.files,
+        'model_manifest.json': bytes(json),
+      });
+      await _rejectBeforeReview(importer, changed, _invalidSignature);
+    },
+  );
+
+  test(
+    'signature sidecar must have exactly 64 raw bytes within read bound',
+    () async {
+      for (final length in [null, 63, 65, 4096]) {
+        final package = MemoryReader({
+          'model_manifest.json': bytes('{}'),
+          if (length != null) 'model_manifest.sig': Uint8List(length),
+        });
+        await _rejectBeforeReview(fixtureImporter, package, _invalidSignature);
+        expect(package.requestLimits, [1024 * 1024, 64]);
+      }
+    },
+  );
+
+  test('empty and malformed deployment trust fail before package reads', () async {
+    final package = MemoryReader({});
+    await _rejectBeforeReview(
+      const ModelTermsImport(),
+      package,
+      _invalidTrust,
+      requests: [],
+    );
+    for (final config in [
+      '',
+      '{',
+      '{}',
+      '[null]',
+      '[{"publisher":"fixture"}]',
+      '[{"publisher":"","public_key_hex":"$rfcPublicKey"}]',
+      '[{"publisher":42,"public_key_hex":"$rfcPublicKey"}]',
+      '[{"publisher":"fixture","public_key_hex":"${rfcPublicKey.substring(2)}"}]',
+      '[{"publisher":"fixture","public_key_hex":"${rfcPublicKey.toUpperCase()}"}]',
+      '[{"publisher":"fixture","public_key_hex":"$rfcPublicKey","extra":true}]',
+      r'[{"publisher":"other","\u0070ublisher":"fixture","public_key_hex":"'
+          '$rfcPublicKey"}]',
+      jsonEncode([
+        _key('fixture', rfcPublicKey),
+        _key('fixture', rfcPublicKey),
+      ]),
+      jsonEncode([_key('fixture', rfcPublicKey), _key('other', rfcPublicKey)]),
+    ]) {
+      await _rejectBeforeReview(
+        ModelTermsImport(trustedKeysJson: config),
+        package,
+        _invalidTrust,
+        requests: [],
+      );
+    }
+  });
+
+  test(
+    'signed publisher must match the identity assigned to the verifying key',
+    () async {
+      const terms = 'Terms';
+      final package = reader(fullManifest(terms), {'license/terms.txt': terms});
+      final wrongKey = ModelTermsImport(
+        trustedKeysJson: jsonEncode([_key('fixture', _wrongPublicKey)]),
+      );
+      await _rejectBeforeReview(wrongKey, package, _invalidSignature);
+      final wrongPublisher = ModelTermsImport(
+        trustedKeysJson: jsonEncode([
+          _key('fixture', _wrongPublicKey),
+          _key('other', rfcPublicKey),
+        ]),
+      );
+      await _rejectBeforeReview(
+        wrongPublisher,
+        MemoryReader(package.files),
+        'Model manifest publisher does not match signer',
+      );
+    },
+  );
+
+  test(
+    'signature reader errors fail with a fixed error before review',
+    () async {
+      final valid = reader(fullManifest('Terms'), {
+        'license/terms.txt': 'Terms',
+      });
+      final package = ErrorOnSignatureReader(valid.files);
+      await _rejectBeforeReview(fixtureImporter, package, _invalidSignature);
+      expect(package.requestLimits, [1024 * 1024, 64]);
+    },
+  );
+
+  test('invalid signature blocks even decoding invalid UTF-8', () async {
+    final package = MemoryReader({
+      'model_manifest.json': Uint8List.fromList([0xff]),
+      'model_manifest.sig': Uint8List(64),
+    });
+    await _rejectBeforeReview(fixtureImporter, package, _invalidSignature);
+  });
+
+  test('the root signature is reserved, not a declared file', () async {
+    final package = reader(
+      fullManifest('Terms', weightsPath: 'MODEL_MANIFEST.SIG'),
+      {'license/terms.txt': 'Terms'},
+    );
+    await _rejectBeforeReview(fixtureImporter, package, 'Invalid file path');
+  });
+
   test('manifest language routes use the app structural parser', () async {
     const rejected = <String>[
       'en-u',
@@ -61,7 +282,7 @@ void main() {
         },
       );
       await expectLater(
-        const ModelTermsImport().run(
+        fixtureImporter.run(
           reader(manifest, {'license/terms.txt': 'Synthetic license'}),
           (terms) async {
             reviewed.add(terms);
@@ -100,7 +321,7 @@ void main() {
             return m;
           },
         );
-        final authorization = await const ModelTermsImport().run(
+        final authorization = await fixtureImporter.run(
           reader(manifest, {'license/terms.txt': 'Synthetic license'}),
           (terms) async {
             reviewed = terms;
@@ -138,7 +359,7 @@ void main() {
           return m;
         },
       );
-      final authorization = await const ModelTermsImport().run(
+      final authorization = await fixtureImporter.run(
         reader(manifest, {'license/terms.txt': 'Synthetic license'}),
         (terms) async {
           reviewed = terms;
@@ -160,12 +381,12 @@ void main() {
       const terms = 'Synthetic license';
       final r = reader(fullManifest(terms), {'license/terms.txt': terms});
       VerifiedTerms? seen;
-      final a = await const ModelTermsImport().run(r, (v) async {
+      final a = await fixtureImporter.run(r, (v) async {
         seen = v;
         return true;
       });
-      expect(r.requests, ['model_manifest.json', 'license/terms.txt']);
-      expect(r.requestLimits, [1024 * 1024, bytes(terms).length]);
+      expect(r.requests, [...manifestRequests, 'license/terms.txt']);
+      expect(r.requestLimits, [1024 * 1024, 64, bytes(terms).length]);
       // No weight path is ever requested.
       expect(r.requests.contains('weights.bin'), isFalse);
       expect(seen!.documents.single.text, terms);
@@ -186,7 +407,7 @@ void main() {
     const terms = 'Synthetic license';
     final r = reader(fullManifest(terms), {'license/terms.txt': terms});
     VerifiedTerms? seen;
-    final authorization = await const ModelTermsImport().run(r, (v) async {
+    final authorization = await fixtureImporter.run(r, (v) async {
       seen = v;
       return true;
     });
@@ -202,7 +423,7 @@ void main() {
       {'path': 'weights.bin', 'sizeBytes': 8, 'sha256': 'a' * 64},
     ]);
     // Declaring files never opens them during terms review.
-    expect(r.requests, ['model_manifest.json', 'license/terms.txt']);
+    expect(r.requests, [...manifestRequests, 'license/terms.txt']);
   });
 
   test(
@@ -252,11 +473,13 @@ void main() {
         'license/more.txt': second,
       });
       await expectLater(
-        const ModelTermsImport(maxTotalTermsBytes: 5)
-            .run(limitedReader, (_) async => true),
+        const ModelTermsImport(
+          trustedKeysJson: fixtureTrustJson,
+          maxTotalTermsBytes: 5,
+        ).run(limitedReader, (_) async => true),
         throwsA(isA<FormatException>()),
       );
-      expect(limitedReader.requests, ['model_manifest.json']);
+      expect(limitedReader.requests, manifestRequests);
       // covered_files must cover every file; union here covers all three.
       final r = reader(manifest, {
         'license/terms.txt': first,
@@ -264,7 +487,7 @@ void main() {
       });
       final seenRequestsAtReview = <List<String>>[];
       VerifiedTerms? seen;
-      final a = await const ModelTermsImport().run(r, (v) async {
+      final a = await fixtureImporter.run(r, (v) async {
         seen = v;
         seenRequestsAtReview.add(List.of(r.requests));
         return true;
@@ -274,7 +497,7 @@ void main() {
       expect(seen!.documents.map((d) => d.text), [first, second]);
       // Both terms files were read before the reviewer ran.
       expect(seenRequestsAtReview.single, [
-        'model_manifest.json',
+        ...manifestRequests,
         'license/terms.txt',
         'license/more.txt',
       ]);
@@ -327,11 +550,11 @@ void main() {
     final reverse = reader(manifest([secondEntry, firstEntry]), termsByPath);
     VerifiedTerms? forwardReview;
     VerifiedTerms? reverseReview;
-    await const ModelTermsImport().run(forward, (v) async {
+    await fixtureImporter.run(forward, (v) async {
       forwardReview = v;
       return true;
     });
-    await const ModelTermsImport().run(reverse, (v) async {
+    await fixtureImporter.run(reverse, (v) async {
       reverseReview = v;
       return true;
     });
@@ -353,12 +576,12 @@ void main() {
     expect(reverseTerms.documents.map((d) => d.text), [second, first]);
     // Read order is unchanged as well.
     expect(forward.requests, [
-      'model_manifest.json',
+      ...manifestRequests,
       'license/terms.txt',
       'license/more.txt',
     ]);
     expect(reverse.requests, [
-      'model_manifest.json',
+      ...manifestRequests,
       'license/more.txt',
       'license/terms.txt',
     ]);
@@ -391,13 +614,13 @@ void main() {
     );
     final r = reader(manifest, {'license/terms.txt': terms});
     VerifiedTerms? review;
-    final authorization = await const ModelTermsImport().run(r, (value) async {
+    final authorization = await fixtureImporter.run(r, (value) async {
       review = value;
       return true;
     });
 
     expect(authorization, isNotNull);
-    expect(r.requests, ['model_manifest.json', 'license/terms.txt']);
+    expect(r.requests, [...manifestRequests, 'license/terms.txt']);
     expect(review!.documents, hasLength(2));
     expect(review!.documents.map((document) => document.id), [
       'license-a',
@@ -418,14 +641,14 @@ void main() {
     final r = reader(manifest, {'license/terms.txt': terms});
     var called = false;
     await expectLater(
-      const ModelTermsImport().run(r, (_) async {
+      fixtureImporter.run(r, (_) async {
         called = true;
         return true;
       }),
       throwsA(isA<FormatException>()),
     );
     expect(called, isFalse);
-    expect(r.requests, ['model_manifest.json']);
+    expect(r.requests, manifestRequests);
   });
   test('byte counts require exact JSON integer syntax', () async {
     const terms = 'terms';
@@ -457,13 +680,10 @@ void main() {
             ? encoded.replaceAll('$marker', literal)
             : encoded;
         expect(raw.contains('"$key":$literal'), isTrue, reason: key);
-        final r = MemoryReader({
-          'model_manifest.json': bytes(raw),
-          'license/terms.txt': bytes(terms),
-        });
+        final r = rawReader(raw, {'license/terms.txt': terms});
         var called = false;
         await expectLater(
-          const ModelTermsImport().run(r, (_) async {
+          fixtureImporter.run(r, (_) async {
             called = true;
             return true;
           }),
@@ -471,7 +691,7 @@ void main() {
           reason: '$key rejects $literal',
         );
         expect(called, isFalse, reason: '$key rejects $literal');
-        expect(r.requests, ['model_manifest.json'], reason: key);
+        expect(r.requests, manifestRequests, reason: key);
       }
     }
     // Valid integers, including the signed-64-bit maximum for peak fields,
@@ -487,12 +707,12 @@ void main() {
       },
     );
     final r = reader(accepted, {'license/terms.txt': terms});
-    expect(await const ModelTermsImport().run(r, (_) async => true), isNotNull);
+    expect(await fixtureImporter.run(r, (_) async => true), isNotNull);
   });
   test('missing manifest is a verification failure, not a decline', () async {
     var called = false;
     await expectLater(
-      const ModelTermsImport().run(MemoryReader({}), (_) async {
+      fixtureImporter.run(MemoryReader({}), (_) async {
         called = true;
         return true;
       }),
@@ -500,17 +720,20 @@ void main() {
     );
     expect(called, isFalse);
   });
-  test('malformed manifest never invokes reviewer', () async {
-    final r = MemoryReader({'model_manifest.json': bytes('{')});
+  test('malformed signed JSON still never invokes reviewer', () async {
+    final r = rawReader('{', {});
     var called = false;
     await expectLater(
-      const ModelTermsImport().run(r, (_) async {
+      fixtureImporter.run(r, (_) async {
         called = true;
         return true;
       }),
-      throwsA(anything),
+      throwsA(
+        isA<FormatException>().having((e) => e.source, 'JSON source', '{'),
+      ),
     );
     expect(called, isFalse);
+    expect(r.requests, manifestRequests);
   });
   test('duplicate top-level JSON member never invokes reviewer', () async {
     const terms = 'terms';
@@ -521,7 +744,7 @@ void main() {
     final r = rawReader(raw, {'license/terms.txt': terms});
     var called = false;
     await expectLater(
-      const ModelTermsImport().run(r, (_) async {
+      fixtureImporter.run(r, (_) async {
         called = true;
         return true;
       }),
@@ -534,7 +757,7 @@ void main() {
       ),
     );
     expect(called, isFalse);
-    expect(r.requests, ['model_manifest.json']);
+    expect(r.requests, manifestRequests);
   });
   test('duplicate nested JSON member never invokes reviewer', () async {
     const terms = 'terms';
@@ -543,7 +766,7 @@ void main() {
     final r = rawReader(raw, {'license/terms.txt': terms});
     var called = false;
     await expectLater(
-      const ModelTermsImport().run(r, (_) async {
+      fixtureImporter.run(r, (_) async {
         called = true;
         return true;
       }),
@@ -556,7 +779,7 @@ void main() {
       ),
     );
     expect(called, isFalse);
-    expect(r.requests, ['model_manifest.json']);
+    expect(r.requests, manifestRequests);
   });
   test('escaped spelling of a JSON member name collides', () async {
     const terms = 'terms';
@@ -565,7 +788,7 @@ void main() {
     final r = rawReader(raw, {'license/terms.txt': terms});
     var called = false;
     await expectLater(
-      const ModelTermsImport().run(r, (_) async {
+      fixtureImporter.run(r, (_) async {
         called = true;
         return true;
       }),
@@ -578,7 +801,7 @@ void main() {
       ),
     );
     expect(called, isFalse);
-    expect(r.requests, ['model_manifest.json']);
+    expect(r.requests, manifestRequests);
   });
   test('repeated non-key JSON strings stay importable', () async {
     const terms = 'terms';
@@ -594,7 +817,10 @@ void main() {
     );
     final r = reader(manifest, {'license/terms.txt': terms});
     VerifiedTerms? reviewed;
-    final authorization = await const ModelTermsImport().run(r, (v) async {
+    const importer = ModelTermsImport(
+      trustedKeysJson: '[{"publisher":"id","public_key_hex":"$rfcPublicKey"}]',
+    );
+    final authorization = await importer.run(r, (v) async {
       reviewed = v;
       return true;
     });
@@ -619,13 +845,11 @@ void main() {
       final raw = rawReader(escaped, {'license/terms.txt': terms});
       VerifiedTerms? baselineReview;
       VerifiedTerms? escapedReview;
-      final baselineAuth = await const ModelTermsImport().run(baseline, (
-        v,
-      ) async {
+      final baselineAuth = await fixtureImporter.run(baseline, (v) async {
         baselineReview = v;
         return true;
       });
-      final escapedAuth = await const ModelTermsImport().run(raw, (v) async {
+      final escapedAuth = await fixtureImporter.run(raw, (v) async {
         escapedReview = v;
         return true;
       });
@@ -762,7 +986,7 @@ void main() {
       final r = reader(cases[i], {'license/terms.txt': terms});
       var called = false;
       await expectLater(
-        const ModelTermsImport().run(r, (_) async {
+        fixtureImporter.run(r, (_) async {
           called = true;
           return true;
         }),
@@ -781,7 +1005,7 @@ void main() {
         {'license/terms.txt': 'terms'},
       );
       await expectLater(
-        const ModelTermsImport().run(topLevel, (_) async => true),
+        fixtureImporter.run(topLevel, (_) async => true),
         throwsA(
           isA<FormatException>().having(
             (e) => e.message,
@@ -814,7 +1038,7 @@ void main() {
         {'license/terms.txt': 'terms'},
       );
       await expectLater(
-        const ModelTermsImport().run(route, (_) async => true),
+        fixtureImporter.run(route, (_) async => true),
         throwsA(
           isA<FormatException>().having(
             (e) => e.message,
@@ -836,7 +1060,7 @@ void main() {
       final r = reader(m, {'license/terms.txt': 'terms'});
       var called = false;
       await expectLater(
-        const ModelTermsImport().run(r, (_) async {
+        fixtureImporter.run(r, (_) async {
           called = true;
           return true;
         }),
@@ -875,7 +1099,7 @@ void main() {
       );
       final r = reader(manifest, {'license/terms.txt': terms});
       await expectLater(
-        const ModelTermsImport().run(r, (_) async => true),
+        fixtureImporter.run(r, (_) async => true),
         throwsA(
           isA<FormatException>().having(
             (e) => e.message,
@@ -884,7 +1108,7 @@ void main() {
           ),
         ),
       );
-      expect(r.requests, ['model_manifest.json']);
+      expect(r.requests, manifestRequests);
     },
   );
   test(
@@ -946,7 +1170,7 @@ void main() {
       );
       final r = reader(manifest, {nfc: terms, nfd: terms});
       await expectLater(
-        const ModelTermsImport().run(r, (_) async => true),
+        fixtureImporter.run(r, (_) async => true),
         throwsA(
           isA<FormatException>().having(
             (e) => e.message,
@@ -955,7 +1179,7 @@ void main() {
           ),
         ),
       );
-      expect(r.requests, ['model_manifest.json']);
+      expect(r.requests, manifestRequests);
     },
   );
   test('authorization carries the immutable reviewed declarations', () async {
@@ -987,7 +1211,7 @@ void main() {
     }
 
     late VerifiedTerms reviewed;
-    final authorization = (await const ModelTermsImport().run(
+    final authorization = (await fixtureImporter.run(
       reader(manifest, {'license/terms.txt': terms}),
       (review) async {
         reviewed = review;
@@ -1011,21 +1235,19 @@ void main() {
       const terms = 'terms';
       final r = reader(fullManifest(terms), {'license/terms.txt': terms});
       var reviews = 0;
-      final authorization = await const ModelTermsImport().run(r, (
-        review,
-      ) async {
+      final authorization = await fixtureImporter.run(r, (review) async {
         reviews++;
         expect(review.documents.single.text, terms);
         return false;
       });
       expect(reviews, 1);
       expect(authorization, isNull);
-      expect(r.requests, ['model_manifest.json', 'license/terms.txt']);
+      expect(r.requests, [...manifestRequests, 'license/terms.txt']);
     },
   );
 
   test(
-    'review and authorization bind owned manifest bytes before later reads',
+    'signature and review bind owned manifest bytes before later reads',
     () async {
       const terms = 'terms';
       final manifestBytes = bytes(jsonEncode(fullManifest(terms)));
@@ -1034,14 +1256,12 @@ void main() {
           .toString();
       final r = ReusingManifestReader(manifestBytes, bytes(terms));
       VerifiedTerms? seen;
-      final authorization = await const ModelTermsImport().run(r, (
-        review,
-      ) async {
+      final authorization = await fixtureImporter.run(r, (review) async {
         seen = review;
         return true;
       });
 
-      expect(r.requests, ['model_manifest.json', 'license/terms.txt']);
+      expect(r.requests, [...manifestRequests, 'license/terms.txt']);
       expect(
         sha256.convert(manifestBytes).toString(),
         isNot(expectedDigest),

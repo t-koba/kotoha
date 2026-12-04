@@ -83,7 +83,13 @@ bool _sameWorkspaceDraft(TextWorkspaceDraft a, TextWorkspaceDraft b) {
 }
 
 class KotohaApp extends StatefulWidget {
-  const KotohaApp({super.key, this.exportText = exportTextDocument});
+  const KotohaApp({
+    super.key,
+    this.exportText = exportTextDocument,
+    this.trustedModelManifestKeysJson = modelManifestTrustedKeysJson,
+  });
+
+  final String trustedModelManifestKeysJson;
 
   final Future<void> Function(String path, String text, bool replaceExisting)
   exportText;
@@ -109,6 +115,7 @@ class _KotohaAppState extends State<KotohaApp> {
     home: TextWorkspacePage(
       onLocaleChanged: (locale) => setState(() => _locale = locale),
       exportText: widget.exportText,
+      trustedModelManifestKeysJson: widget.trustedModelManifestKeysJson,
     ),
   );
 }
@@ -125,9 +132,11 @@ class TextWorkspacePage extends StatefulWidget {
   const TextWorkspacePage({
     super.key,
     required this.onLocaleChanged,
+    required this.trustedModelManifestKeysJson,
     this.exportText = exportTextDocument,
   });
 
+  final String trustedModelManifestKeysJson;
   final ValueChanged<Locale> onLocaleChanged;
   final Future<void> Function(String path, String text, bool replaceExisting)
   exportText;
@@ -545,10 +554,9 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
     try {
       if (!await AndroidPackageReader.select() || !mounted) return;
       reviewed = true;
-      final authorization = await const ModelTermsImport().run(
-        AndroidPackageReader(),
-        _reviewModelTerms,
-      );
+      final authorization = await ModelTermsImport(
+        trustedKeysJson: widget.trustedModelManifestKeysJson,
+      ).run(AndroidPackageReader(), _reviewModelTerms);
       if (!mounted) return;
       // Hold only the digest binding in volatile state; never persist it.
       accepted = authorization != null;

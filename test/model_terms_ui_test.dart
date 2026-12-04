@@ -1,7 +1,5 @@
 import 'dart:async';
-import 'dart:convert';
 
-import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -11,12 +9,12 @@ import 'package:kotoha/l10n/app_localizations.dart';
 import 'package:kotoha/l10n/app_localizations_en.dart';
 import 'package:kotoha/main.dart';
 
+import 'support/synthetic_model_package.dart';
+
 void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
 
   const channel = MethodChannel('org.kotoha/model_package');
-
-  Uint8List bytes(String s) => Uint8List.fromList(utf8.encode(s));
 
   late Map<String, Uint8List> package;
   late List<String> requests;
@@ -26,71 +24,6 @@ void main() {
   late bool releaseThrows;
   late List<Map<String, Object?>> verifyRequests;
   Completer<Object?>? verifyGate;
-
-  Map<String, Object?> fixtureManifest(
-    String terms, {
-    String displayName = 'Test model',
-  }) {
-    final h = sha256.convert(bytes(terms)).toString();
-    final size = bytes(terms).length;
-    return {
-      'id': 'test-model',
-      'display_name': displayName,
-      'publisher': 'fixture',
-      'files': [
-        {
-          'path': 'weights.bin',
-          'role': 'weights',
-          'sha256': 'a' * 64,
-          'size_bytes': 8,
-        },
-        {
-          'path': 'license/terms.txt',
-          'role': 'terms',
-          'sha256': h,
-          'size_bytes': size,
-        },
-      ],
-      'executor': {
-        'engine_id': 'local.engine',
-        'adapter_id': 'local.adapter',
-        'required_capabilities': ['translation.text'],
-      },
-      'tasks': [
-        {
-          'capability': 'translation.text',
-          'input_types': ['text'],
-          'output_types': ['translations'],
-          'languages': {
-            'source': ['de'],
-            'target': ['ar'],
-            'routes': [
-              {'source': 'de', 'target': 'ar', 'evidence': 'user'},
-            ],
-            'scripts': ['Latn'],
-          },
-        },
-      ],
-      'resources': {
-        'storage_bytes': 8 + size,
-        'peak_host_bytes': 0,
-        'peak_accelerator_bytes': 0,
-        'basis': 'declared',
-        'conditions': 'fixture',
-      },
-      'terms': [
-        {
-          'id': 'test-license',
-          'text_file': 'license/terms.txt',
-          'text_sha256': h,
-          'consent': 'explicit',
-          'usage_requirements': ['Use locally'],
-          'required_attributions': ['Attribution X'],
-          'covered_files': ['weights.bin', 'license/terms.txt'],
-        },
-      ],
-    };
-  }
 
   Future<void> tapVisible(WidgetTester tester, Finder finder) async {
     await tester.ensureVisible(finder);
@@ -120,11 +53,11 @@ void main() {
     selectReplies = select;
     releaseThrows = releaseFails;
     verifyRequests = [];
-    final manifest = fixtureManifest(terms, displayName: displayName);
-    package = {
-      'model_manifest.json': bytes(jsonEncode(manifest)),
-      'license/terms.txt': bytes(terms),
-    };
+    final manifest = fullManifest(
+      terms,
+      mutate: (m) => {...m, 'display_name': displayName},
+    );
+    package = reader(manifest, {'license/terms.txt': terms}).files;
     requests = [];
     methods = [];
     binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
@@ -177,7 +110,9 @@ void main() {
   }
 
   Future<void> openAndroid(WidgetTester tester) async {
-    await tester.pumpWidget(const KotohaApp());
+    await tester.pumpWidget(
+      const KotohaApp(trustedModelManifestKeysJson: fixtureTrustJson),
+    );
     await tester.pumpAndSettle();
   }
 
@@ -199,6 +134,30 @@ void main() {
     }
   }
 
+  testWidgets(
+    'invalid signature never opens review and releases the selection',
+    (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      try {
+        installFixture('Synthetic license');
+        package['model_manifest.sig'] = Uint8List(64);
+        await openAndroid(tester);
+        await tester.tap(reviewButton());
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const ValueKey('accept-model-terms')), findsNothing);
+        expect(
+          find.text(AppLocalizationsEn().modelPackageFailure),
+          findsOneWidget,
+        );
+        expect(requests, manifestRequests);
+        expect(methods, ['selectDirectory', 'readFile', 'readFile', 'release']);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    },
+  );
+
   testWidgets('terms review shows complete terms and session acceptance', (
     tester,
   ) async {
@@ -218,7 +177,7 @@ void main() {
       expect(find.text('Terms for Test model'), findsOneWidget);
       expect(find.text('Package ID: test-model'), findsOneWidget);
       expect(
-        find.text('Declared publisher (unverified): fixture'),
+        find.text('Manifest signer (deployment-trusted): fixture'),
         findsOneWidget,
       );
       expect(
@@ -256,7 +215,7 @@ void main() {
         findsOneWidget,
       );
       // Only manifest and declared terms were read; no weight path.
-      expect(requests, ['model_manifest.json', 'license/terms.txt']);
+      expect(requests, [...manifestRequests, 'license/terms.txt']);
       expect(requests.contains('weights.bin'), isFalse);
       expect(methods.contains('release'), isTrue);
     } finally {
@@ -286,7 +245,7 @@ void main() {
       );
       expect(find.text('Declared route (unverified): de → ar'), findsOneWidget);
       // Displaying declared routes does not read weights or enable runtime.
-      expect(requests, ['model_manifest.json', 'license/terms.txt']);
+      expect(requests, [...manifestRequests, 'license/terms.txt']);
       expect(requests.contains('weights.bin'), isFalse);
       expect(find.byKey(const ValueKey('model-session-active')), findsNothing);
     } finally {
@@ -387,7 +346,7 @@ void main() {
         findsOneWidget,
       );
       // Only metadata was requested from Dart; weight bytes never crossed.
-      expect(requests, ['model_manifest.json', 'license/terms.txt']);
+      expect(requests, [...manifestRequests, 'license/terms.txt']);
       expect(methods.where((method) => method == 'verifyFiles').length, 1);
     } finally {
       debugDefaultTargetPlatformOverride = null;
@@ -697,7 +656,7 @@ void main() {
 
       expect(find.textContaining('declined'), findsOneWidget);
       expect(find.byKey(const ValueKey('model-session-active')), findsNothing);
-      expect(requests, ['model_manifest.json', 'license/terms.txt']);
+      expect(requests, [...manifestRequests, 'license/terms.txt']);
       expect(requests.contains('weights.bin'), isFalse);
     } finally {
       debugDefaultTargetPlatformOverride = null;

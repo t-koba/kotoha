@@ -308,7 +308,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String modelDeclaredPublisher(String publisher) {
-    return '申告された発行者（未検証）: $publisher';
+    return 'マニフェストの署名者（配備時に信頼を設定）: $publisher';
   }
 
   @override

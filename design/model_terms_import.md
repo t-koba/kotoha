@@ -1,137 +1,125 @@
-# Android model-package terms review (initial increment)
+# Android model-package terms review
 
-Android uses the system SAF directory picker with a temporary read-only grant;
-Kotoha never requests or takes persistable URI permission. The plugin keeps the
-selected tree URI only in volatile state and drops that reference when released,
-replaced by a new selection, or detached. It does not call
-`Context.revokeUriPermission(Uri, int)`: Android 15 `Context.java` documents that
-overload as removing matching grants for any package and grant mechanism, so it
-could revoke another app's matching access. The target-package overload is not
-equivalent; its documented scope excludes activity-launch and other
-non-`grantUriPermission` mechanisms. Because the SAF result grant is temporary
-and no persistable flag is requested, Kotoha drops its own handle rather than
-causing cross-package revocation. The OS controls the grant's remaining lifetime;
-this implementation does not claim immediate platform-level revocation. A
-rejected `content:` result is not retained or read. Synthetic instrumentation
-verifies that release/reselection stop further plugin reads and that no global
-revoke call is made; it does not exercise live DocumentsUI/provider grant
-behavior. Source: Android 15
-[`Context.java`](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-15.0.0_r1/core/java/android/content/Context.java#6830).
+## Package and deployment trust
 
-It reads the
-package-root `model_manifest.json`, then only terms files declared in the
-manifest and bound to `files` rows with role `terms`. The directory pick uses
-the shared 16-bit `SharedActivityRequestCodes` pool with text import, so picks
-never collide; detached selections leave late-result tombstones.
+A package root contains `model_manifest.json` and `model_manifest.sig`. The
+sidecar is a detached Ed25519 signature: exactly 64 raw bytes, not hex, Base64,
+or JSON. Sign the complete manifest file as stored, including its UTF-8 bytes,
+whitespace, and any trailing newline. Do not list the sidecar in `files`; its
+root name is reserved, including case variants.
 
-`ModelTermsImport` rejects duplicate decoded JSON member names in any
-manifest object, including alternate escaped spellings of the same name
-(for example, `"id"` and `"\u0069d"`).
+Set the compile-time `--dart-define=KOTOHA_MODEL_MANIFEST_TRUSTED_KEYS_JSON=…`
+to a JSON array in this format (replace the placeholder with the actual key):
 
-`ModelTermsImport` strictly validates the full `model_manifest.schema.json`
-structure used here: required top-level keys with no extras, `id`/`engine_id`/
-`adapter_id`/capability/`terms.id` patterns, executor/tasks/resources shapes
-including the `storage_bytes` total, and exact complete terms coverage with
-unique term IDs, and unique covered paths per entry. Multiple term records may
-refer to the same terms file; each unique terms-role file must be represented by
-a review record. Safe relative paths, exact byte lengths and SHA-256 values, and
-strict UTF-8 are required before rendering. Every declared terms file is verified
-once before the reviewer runs; unreferenced terms-role files fail closed. Package
-ID, publisher, and every manifest-declared language route are shown as unverified
-manifest claims.
+```json
+[{"publisher":"Publisher name","public_key_hex":"<64 lowercase hex>"}]
+```
 
-Bounds are 1 MiB for the manifest, 1 MiB per terms file, and 4 MiB total
-unique terms bytes (configurable in `ModelTermsImport`). Native reads enforce
-the supplied per-file bound, consuming at most one sentinel byte to detect an
-over-limit stream; the protocol ceiling is 4 MiB. Terms review itself opens no
-weight file, and accepting terms enables nothing.
+Each row has exactly these two members: a nonempty, case-sensitive publisher
+identity and a 32-byte Ed25519 public key. A public key may occur only once,
+even if both rows assign it to the same publisher. Distinct keys can name the
+same publisher. No key or key ID from the package selects trust. The default
+is `[]`; an empty or malformed configuration rejects review before any package
+file read. Deployments supply public keys, not signing seeds, secrets, or
+model bytes.
 
-After acceptance, the user can separately and explicitly choose **Verify model
-files**. A distinct session-only dialog explains that declared non-terms files
-will be streamed and hashed in place. The user is asked for a fresh temporary
-(read-only, non-persistable) directory selection for that one check; no URI is
-kept past the operation. `ModelFileIntegrityPolicy` supplies the resource policy
-to both Dart and the native boundary. `lib/editor_config.dart` exposes the
-build-time deployment inputs `KOTOHA_MODEL_VERIFY_MAX_FILES`,
-`KOTOHA_MODEL_VERIFY_MAX_FILE_BYTES` and `KOTOHA_MODEL_VERIFY_MAX_TOTAL_BYTES`;
-the defaults remain 64 files, 2 GiB per file and 4 GiB total. A missing value
-uses its documented default, while malformed, non-positive or unrepresentable
-numeric values fail closed. File count must fit signed 32-bit and byte counts
-signed 64-bit. These are build configuration, not a runtime preference or
-claim about device capacity. The 8 KiB buffer
-and one sentinel byte after the declared length are mechanism details, not
-policy; the 4 MiB SAF metadata-read ceiling is a separate protocol bound. The
-native plugin validates each declared path, positive length and lowercase
-SHA-256, then streams the file. Only a boolean reply crosses back to Dart: no
-weight bytes are copied into Dart, stored, cached, bundled, downloaded, or
-handed to an engine. A hash matching the manifest is not proof of origin,
-authenticity, or licensing, and this check adds no runtime, platform-support,
-quality, or adoption claim.
+Kotoha owns a copy of the raw manifest bytes before reading the sidecar with a
+64-byte bound. It rejects absent, short, long, and over-limit sidecars. It tries
+the configured keys on those exact bytes before decoding; exactly one must
+verify. After strict UTF-8 and manifest validation, the signed `publisher`
+claim must exactly match the identity configured for that key. Invalid trust,
+missing or invalid signatures, verifier failures, and publisher mismatches do
+not open the reviewer or read terms. Verification establishes which
+**deployment-trusted key** signed the manifest, not the signer's legal
+identity, license approval, use or redistribution rights, runtime readiness,
+platform support, or quality. Model IDs, resources, capabilities, and language
+routes are still manifest declarations.
 
-Consent is session-only: acceptance returns an in-memory
-`EphemeralModelAuthorization` held in volatile widget state, cleared on a new,
-declined, or failed review and on disposal, and never persisted. It carries the
-reviewed manifest id, the SHA-256 manifest and terms digests, the read-only
-manifest-declared non-terms file metadata in manifest order, and a read-only
-snapshot of the manifest-DECLARED capabilities. The reviewed id, not a separate
-caller-supplied id, is the identity every consent query must match. That
-capability snapshot is declaration-only: never verified
-support, availability, licensing or runtime authorization; it exists so
-declaration-level eligibility queries can be made without re-reading the package.
-The temporary directory grant is released after review; that does not clear the
-binding for this app session. A successful
-“Verify model files” check also installs and activates that digest binding in a
-volatile in-memory `ModelRegistry`; no bytes are copied or persisted and no
-engine or runtime is enabled. A new review, consent withdrawal while the binding
-is unreferenced, or disposal forgets the in-memory binding; a referenced binding
-keeps its session consent and reports why. Any failed integrity recheck — a
-cancelled or unconfirmed selection, an exception, a hash mismatch, or a failed
-`release()` after a match — forgets an unreferenced binding, reports the integrity
-failure, and keeps session terms acceptance; a referenced binding stays active
-with its session consent and reports `modelBindingFailed` (the in-memory digest
-binding could not be recorded). Neither binding is runtime authorization.
+## Review and in-place integrity
 
-The review UI presents every verified document with its full text, usage
-requirements, and required attributions, plus the unique verified terms-file
-count, a runtime-disabled notice, and an integrity-only notice. When the manifest
-declares capabilities, it also shows a "Declared capabilities (unverified)" section
-with one "Declared route (unverified): <source> -> <target>" line per declared route
-and an explicit disclaimer that declared capabilities are manifest claims only, not
-verified support, availability, quality or runtime authorization. Hashes prove only that
-the bytes read match the manifest; they do not prove origin, authenticity,
-signature/provenance, or license approval. The engine remains disabled.
+Android uses the system SAF directory picker with a temporary read-only grant.
+Kotoha never requests or takes persistable permissions. Release, reselection,
+or detach drops the volatile tree handle; the OS controls grant expiry.
+Kotoha does not call the global revoke API, which can remove another app's
+matching grant. Picks share the 16-bit request-code pool with text import;
+detached requests keep late-result tombstones. Synthetic instrumentation does
+not establish live DocumentsUI/provider behavior.
 
-Model-status feedback uses fixed localized text only: package-supplied names, paths, digests, exceptions and caller text are never echoed. It is owned by the screen with a generation, so a newer status replaces the older one and an earlier status's expiry cannot clear it. Starting or cancelling a review, or invalidating an unreferenced binding, retires the stale model status; withdrawal and binding refusals still report their fixed text. Unrelated workspace notices remain in the `ScaffoldMessenger` queue: retiring model feedback never calls `clearSnackBars()`, so a queued ordinary notice survives.
+The importer rejects duplicate decoded member names (including escaped
+spellings) and validates the full manifest structure, including safe paths and
+case collisions, exact byte counts and storage totals, unique terms IDs, and
+complete terms coverage. It reads each declared terms file once, checks its
+exact length and SHA-256, and decodes it as strict UTF-8 before presenting full
+text, usage requirements, attributions, and the verified file count. Multiple
+terms records can refer to the same file; unreferenced terms files fail.
+Manifest and terms reads default to 1 MiB each, with 4 MiB total unique terms
+bytes. The native metadata-read ceiling is 4 MiB; reads consume at most one
+sentinel byte beyond the supplied bound to detect an oversized file.
 
-Native verification uses `MessageDigest.getInstance("SHA-256")`. Native reads
-and streaming hashes share the plugin's single busy slot: release, detach,
-reselect, and a missing selection stop the operation, close the stream, and
-reply with an error (`released`, `detached`, `busy`, or `cancelled`); mismatches
-reply false. There is no retry, cache, or persisted result.
+Explicit acceptance holds only an in-memory `EphemeralModelAuthorization`
+with the signed manifest's ID and digest, the terms digest, and immutable
+snapshots of the declared non-terms files and capabilities. No model file
+is opened. Declining or failing review, starting a new review, or disposal
+clears an unreferenced binding. Review releases the temporary tree handle;
+acceptance is for this session only and does not authorize runtime use.
 
-SHA-256 uses Dart `crypto` 3.0.8 (direct dependency). Pub archive
-`sha256:e3626ae6270383c9e3a549f34c9e4cd26c09ae6a9adaab2bf4737a00340efdc4`
-from `pubspec.lock`; upstream `LICENSE` at
-`dart-lang/core/crypto-v3.0.8/pkgs/crypto/LICENSE` has
-`SHA-256:ad6a71997da90924b2cfb1fb47ec46537f70faf469efe016168794ae45ed6888`
-with BSD-3-Clause terms (permissive). Flutter 3.47.9's [license registry](https://github.com/flutter/flutter/blob/3.47.9/packages/flutter/lib/src/foundation/licenses.dart)
-collects root package `LICENSE` files into `NOTICES.Z`, and
-[ServicesBinding](https://github.com/flutter/flutter/blob/3.47.9/packages/flutter/lib/src/services/binding.dart)
-registers a collector that exposes the generated file through
-`LicenseRegistry`/`showLicensePage`. Kotoha keeps the separate custom Unicode
-Bidi Data notice; it does not duplicate `crypto` in a manual asset. The local
-generated unit-test bundle contains the crypto package notice, but the exact
-retained distribution artifact's generated notice list remains uninspected.
+**Verify model files** is separate: after explicit confirmation, a fresh
+read-only selection is used to stream declared non-terms files in place and
+verify lengths and SHA-256. The build-time settings
+`KOTOHA_MODEL_VERIFY_MAX_FILES`, `KOTOHA_MODEL_VERIFY_MAX_FILE_BYTES`, and
+`KOTOHA_MODEL_VERIFY_MAX_TOTAL_BYTES` default to 64 files, 2 GiB per file, and
+4 GiB total. Invalid overrides fail closed. Count fits signed 32-bit and sizes
+signed 64-bit. These limits are not measures of device capacity. Native
+streaming uses an 8 KiB buffer and one sentinel byte, returning only a status.
+Metadata reads and integrity verification share one native busy slot; release,
+detach, or reselection stops an in-flight operation. No model bytes are copied
+into Dart, cached, bundled, downloaded, or passed to an engine.
 
-Instrumentation uses synthetic package providers only; it does not exercise
-live DocumentsUI/provider grant behavior. The only path that opens a declared
-weight file is the explicit integrity check above: it streams bytes in place
-and returns only a status, never the bytes or a stored artifact.
+A successful integrity check and release can activate the digest binding in a
+volatile `ModelRegistry`. Failed or canceled checks, including failure to
+release after a match, forget an unreferenced binding but keep session terms
+acceptance. A referenced binding retains session consent and reports why it
+cannot be forgotten. Model status uses fixed localized messages with no
+package paths, exception details, or digests. The separate `AcquisitionBroker`
+checks the exact accepted digest binding, declared capability and file subset,
+configured destination, active purpose-scoped consent, and live request window;
+it does not transfer data, open files, or enable an engine.
 
-The in-memory `AcquisitionBroker` is a separate authorization decision, not a
-transfer path. It requires the requested capability to be declared in the
-exact accepted manifest snapshot, alongside the matching model/manifest/terms
-binding, declared-file subset, configured destination, active purpose-scoped
-consent and live request window. An undeclared capability is refused even if a
-receipt names it. A permission is volatile and does not open files, transfer
-data, call an engine, or enable runtime use.
+## Verification library and notices
+
+Dart uses `sodium` **4.0.3** via `SodiumInit.init()` and
+`crypto.sign.verifyDetached`. Its native build hook uses the supplied
+libsodium 1.0.21 stable source archive; no `sodium_libs` package is used. SHA-256
+uses Dart `crypto` 3.0.8 and Android `MessageDigest` for in-place streaming.
+Local native tests are not Android or Apple build, distribution, or runtime
+readiness evidence. Changed-source Android and Apple CI and release bundles
+have not been verified here.
+
+The following are the selected terms for the added resolved packages under
+[`dependency_policy.json`](specs/dependency_policy.json). Each selected term
+is permissive. The source is the `LICENSE` in each versioned Pub package;
+`pubspec.lock` pins the Pub archive digests. The sodium package's two notice
+sections apply together (BSD-3-Clause **AND** ISC).
+
+| Source/version | Selected terms | Scope | `LICENSE` SHA-256 |
+| --- | --- | --- | --- |
+| `sodium` 4.0.3 | BSD-3-Clause AND ISC | Dart bindings and bundled native libsodium | `ac7e270595b522be76dc764fee6370fe0506a85fe06319be002d32b19482001d` |
+| `archive` 4.7.1 | MIT | Native build-hook extraction | `32f97d332eae7453ec4079858e6f1d74be85beeb6d3881068b47d02a379cccea` |
+| `csslib` 1.0.2 | BSD-3-Clause | Transitive web updater tooling | `dfb09c74e29386cd3e2719f32d4995d59526179753931d31840757c77fbf2791` |
+| `freezed_annotation` 3.1.0 | MIT | Dart binding annotations and helpers | `757d9c09a9a2a701144328c0fd596234ea287ff62952b39cd22f9ad4caed1171` |
+| `html` 0.15.7 | MIT | Web updater tooling | `6ed8a26ed0f30589422f86356eed53bb6dacffc3e2fd4feddc944c4331945151` |
+| `json_annotation` 4.12.0 | BSD-3-Clause | Dart binding annotation dependency | `143839f62c9b7f88143ea9f688361c27050888acde7696b34e04414bd254fafc` |
+| `posix` 6.5.4 | MIT | Native tooling and binding dependency | `aaf6271abd048deb3125828613f1797b7556472de6c7acd7103bd43e9cb6a84b` |
+
+`archive` also carries MIT (zlib.js), BSD-3-Clause (JZlib and Zstandard/xxHash),
+bzip2-1.0.6, and Zlib terms (all permissive) for derived code in
+`LICENSE-other.md` (`b8861b258b8eedd1605f5203b0f51e8022c5c156cb97da1c465e4e355672738b`).
+That source notice stays with the build dependency; the hook ships the built
+libsodium library, not the Dart extraction tool. Web updater tooling and its
+test fixtures are not part of the native import path.
+
+Flutter collects root package license sections into `NOTICES.Z` and makes
+those entries user-accessible through `LicenseRegistry` and the license
+page. The local notice test checks the complete BSD-3-Clause `sodium` and ISC
+`libsodium` entries in the generated test bundle. The separate custom Unicode
+Bidi Data notice remains unchanged.

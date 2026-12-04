@@ -1,22 +1,10 @@
-import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kotoha/model_capabilities.dart';
 import 'package:kotoha/model_terms_import.dart';
 
-class _ManifestReader implements PackageReader {
-  _ManifestReader(this.files);
-  final Map<String, Uint8List> files;
-  final requests = <String>[];
-
-  @override
-  Future<Uint8List?> readDirectoryFile(String path, int maxBytes) async {
-    requests.add(path);
-    return files[path];
-  }
-}
+import 'support/synthetic_model_package.dart';
 
 /// A resource-needs subclass whose reported basis can change after
 /// construction, so the resolver cannot rely on the caller's object staying
@@ -38,21 +26,20 @@ class _MutableBasisResources extends DeclaredResourceNeeds {
 }
 
 Future<VerifiedTerms> reviewExampleManifest() async {
-  final reader = _ManifestReader({
-    'model_manifest.json': File('design/examples/model_manifest.json')
-        .readAsBytesSync(),
-    // The example manifest binds this 15-byte terms text by SHA-256.
-    'terms.txt': Uint8List.fromList(utf8.encode('synthetic-terms')),
-  });
+  final reader = MemoryReader(
+    signedPackageFiles(
+      File('design/examples/model_manifest.json').readAsBytesSync(),
+      // The example manifest binds this 15-byte terms text by SHA-256.
+      {'terms.txt': 'synthetic-terms'},
+    ),
+  );
   VerifiedTerms? reviewed;
-  final authorization = await const ModelTermsImport().run(reader, (
-    value,
-  ) async {
+  final authorization = await fixtureImporter.run(reader, (value) async {
     reviewed = value;
     return true;
   });
   expect(authorization, isNotNull);
-  expect(reader.requests, ['model_manifest.json', 'terms.txt']);
+  expect(reader.requests, [...manifestRequests, 'terms.txt']);
   return reviewed!;
 }
 

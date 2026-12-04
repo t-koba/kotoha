@@ -95,3 +95,11 @@ final int modelVerificationMaxTotalBytes = _modelLimit(
     defaultValue: '4294967296',
   ),
 );
+
+/// Deployment-owned Ed25519 trust for model-manifest signatures. An empty
+/// list disables package review. See `design/model_terms_import.md` for the
+/// JSON format. This input contains public keys only.
+const String modelManifestTrustedKeysJson = String.fromEnvironment(
+  'KOTOHA_MODEL_MANIFEST_TRUSTED_KEYS_JSON',
+  defaultValue: '[]',
+);

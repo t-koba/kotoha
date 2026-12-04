@@ -318,7 +318,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String modelDeclaredPublisher(String publisher) {
-    return 'Declared publisher (unverified): $publisher';
+    return 'Manifest signer (deployment-trusted): $publisher';
   }
 
   @override

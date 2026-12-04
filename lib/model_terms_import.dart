@@ -2,12 +2,17 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:sodium/sodium.dart';
 
 import 'language_roles.dart';
 import 'model_capabilities.dart';
 
 /// Largest byte count representable by a signed 64-bit JSON integer.
 const int _maxByteCount = 0x7fffffffffffffff;
+
+const _manifestSignaturePath = 'model_manifest.sig';
+// Size of an Ed25519 detached signature, not a deployment policy.
+const _manifestSignatureBytes = 64;
 
 /// Metadata-only, read-in-place package access. Implementations must never follow
 /// paths outside the selected package root or persist provider permissions.
@@ -104,29 +109,32 @@ final class EphemeralModelAuthorization {
 
 /// Strict terms-review contract.
 ///
+/// Verifies the exact manifest bytes with deployment-owned Ed25519 keys,
+/// then binds the signed publisher to the matching configured identity.
 /// Validates the full `model_manifest.schema.json` structure used here
 /// (required top-level keys with no extras, identifier patterns, executor,
 /// tasks, resources including the storage total, and exact complete terms
 /// coverage with unique term IDs), then verifies every declared terms file
 /// by exact byte length and SHA-256 before invoking the reviewer.
 ///
-/// Hashes prove only that the bytes read match the manifest. They do not
-/// prove origin, authenticity, signature/provenance, or license approval,
-/// and acceptance never enables an engine. This review itself opens only the
-/// manifest and terms files; a separate, explicit integrity action is required
-/// before any declared non-terms file is streamed.
+/// Neither the signature nor the file hashes establish licensing or runtime
+/// readiness. Review opens only the manifest, its signature, and terms files;
+/// a separate explicit action is required to stream any declared non-terms file.
 class ModelTermsImport {
   const ModelTermsImport({
+    this.trustedKeysJson = '[]',
     this.maxManifestBytes = 1024 * 1024,
     this.maxTermsBytes = 1024 * 1024,
     this.maxTotalTermsBytes = 4 * 1024 * 1024,
   });
+  final String trustedKeysJson;
   final int maxManifestBytes, maxTermsBytes, maxTotalTermsBytes;
 
   Future<EphemeralModelAuthorization?> run(
     PackageReader reader,
     TermsReviewer reviewer,
   ) async {
+    final trustedKeys = _parseTrustedKeys(trustedKeysJson);
     final manifestBytes = await reader.readDirectoryFile(
       'model_manifest.json',
       maxManifestBytes,
@@ -140,6 +148,11 @@ class ModelTermsImport {
     // PackageReader may lend a mutable buffer. Own the reviewed bytes before
     // the first later await so a reused buffer cannot change the binding.
     final ownedManifestBytes = Uint8List.fromList(manifestBytes);
+    final signer = await _verifyManifestSignature(
+      reader,
+      ownedManifestBytes,
+      trustedKeys,
+    );
     final manifestText = utf8.decode(ownedManifestBytes, allowMalformed: false);
     final Object? decoded = jsonDecode(manifestText);
     _assertNoDuplicateJsonMembers(manifestText);
@@ -147,6 +160,11 @@ class ModelTermsImport {
       throw const FormatException('Invalid manifest');
     }
     final files = _validateManifest(decoded);
+    if (decoded['publisher'] != signer) {
+      throw const FormatException(
+        'Model manifest publisher does not match signer',
+      );
+    }
     // The validated declarations are reported as declared data only, never as
     // verified support or runtime capability.
     final capabilities = _buildDeclaredCapabilities(decoded);
@@ -223,7 +241,7 @@ class ModelTermsImport {
     final review = VerifiedTerms(
       modelId: decoded['id'] as String,
       modelName: decoded['display_name'] as String,
-      publisher: decoded['publisher'] as String,
+      publisher: signer,
       documents: List.unmodifiable(docs),
       verifiedTermsFileCount: verifiedText.length,
       manifestDigest: sha256.convert(ownedManifestBytes).toString(),
@@ -236,6 +254,87 @@ class ModelTermsImport {
     if (!await reviewer(review)) return null;
     return EphemeralModelAuthorization._(review);
   }
+}
+
+typedef _TrustedKey = ({String publisher, Uint8List publicKey});
+
+List<_TrustedKey> _parseTrustedKeys(String text) {
+  const invalid = FormatException('Invalid model manifest trust configuration');
+  final Object? decoded;
+  try {
+    decoded = jsonDecode(text);
+    _assertNoDuplicateJsonMembers(text);
+  } on FormatException {
+    throw invalid;
+  }
+  if (decoded is! List || decoded.isEmpty) throw invalid;
+  final seenKeys = <String>{};
+  final keys = <_TrustedKey>[];
+  for (final entry in decoded) {
+    if (entry is! Map || entry.length != 2) throw invalid;
+    final publisher = entry['publisher'];
+    final hex = entry['public_key_hex'];
+    if (publisher is! String ||
+        publisher.isEmpty ||
+        hex is! String ||
+        hex.length != 64 ||
+        !_shaPattern.hasMatch(hex) ||
+        !seenKeys.add(hex)) {
+      throw invalid;
+    }
+    keys.add((
+      publisher: publisher,
+      publicKey: Uint8List.fromList(
+        List.generate(
+          32,
+          (i) => int.parse(hex.substring(2 * i, 2 * i + 2), radix: 16),
+        ),
+      ),
+    ));
+  }
+  return keys;
+}
+
+Future<String> _verifyManifestSignature(
+  PackageReader reader,
+  Uint8List manifest,
+  List<_TrustedKey> trustedKeys,
+) async {
+  const invalid = FormatException('Invalid model manifest signature');
+  final Uint8List? signature;
+  try {
+    signature = await reader.readDirectoryFile(
+      _manifestSignaturePath,
+      _manifestSignatureBytes,
+    );
+  } catch (_) {
+    // Platform channel failures may be Error subclasses, not Exceptions.
+    throw invalid;
+  }
+  if (signature == null || signature.length != _manifestSignatureBytes) {
+    throw invalid;
+  }
+  final ownedSignature = Uint8List.fromList(signature);
+  String? publisher;
+  try {
+    final sodium = await SodiumInit.init();
+    final sign = sodium.crypto.sign;
+    for (final key in trustedKeys) {
+      if (sign.verifyDetached(
+        message: manifest,
+        signature: ownedSignature,
+        publicKey: key.publicKey,
+      )) {
+        if (publisher != null) throw invalid;
+        publisher = key.publisher;
+      }
+    }
+  } catch (_) {
+    // Native initialization or verification can also throw an Error. Do not
+    // leak platform or input details, and never proceed to decode on failure.
+    throw invalid;
+  }
+  return publisher ?? (throw invalid);
 }
 
 /// Rejects repeated member names in JSON text that `jsonDecode` already
@@ -506,7 +605,9 @@ Map<String, Map<String, dynamic>> _validateManifest(
     if (path is! String || !_safePath(path)) _invalid('Invalid file path');
     if (files.containsKey(path)) _invalid('Duplicate file path');
     // Reject case collisions that distinct OS filesystems would conflate.
-    if (!foldedPaths.add(path.toLowerCase())) {
+    final folded = path.toLowerCase();
+    if (folded == _manifestSignaturePath) _invalid('Invalid file path');
+    if (!foldedPaths.add(folded)) {
       _invalid('Duplicate file path');
     }
     if (item['role'] is! String || !_fileRoles.contains(item['role'])) {

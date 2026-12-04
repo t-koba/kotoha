@@ -8,15 +8,13 @@ import 'package:kotoha/model_terms_import.dart';
 import 'support/synthetic_model_package.dart';
 
 Future<EphemeralModelAuthorization> _acceptExampleManifest() async {
-  final package = MemoryReader({
-    'model_manifest.json': File('design/examples/model_manifest.json')
-        .readAsBytesSync(),
-    'terms.txt': bytes('synthetic-terms'),
-  });
-  final authorization = await const ModelTermsImport().run(
-    package,
-    (review) async => true,
+  final package = MemoryReader(
+    signedPackageFiles(
+      File('design/examples/model_manifest.json').readAsBytesSync(),
+      {'terms.txt': 'synthetic-terms'},
+    ),
   );
+  final authorization = await fixtureImporter.run(package, (_) async => true);
   expect(authorization, isNotNull);
   return authorization!;
 }
@@ -89,7 +87,7 @@ void main() {
     const terms = 'Synthetic license';
     final manifest = fullManifest(terms, mutate: (m) => {...m, 'tasks': []});
     await expectLater(
-      const ModelTermsImport().run(
+      fixtureImporter.run(
         reader(manifest, {'license/terms.txt': terms}),
         (_) async => throw StateError('invalid manifest reached review'),
       ),

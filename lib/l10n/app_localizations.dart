@@ -620,10 +620,10 @@ abstract class AppLocalizations {
   /// **'パッケージID: {id}'**
   String modelPackageId(String id);
 
-  /// 選択したパッケージに記載された未検証の発行者名。
+  /// 署名を検証した公開鍵に配備設定で対応付けられた発行者名。
   ///
   /// In ja, this message translates to:
-  /// **'申告された発行者（未検証）: {publisher}'**
+  /// **'マニフェストの署名者（配備時に信頼を設定）: {publisher}'**
   String modelDeclaredPublisher(String publisher);
 
   /// 表示前に宣言された利用条件ファイルをすべて検証した旨。

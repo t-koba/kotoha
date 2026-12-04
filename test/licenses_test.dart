@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -13,47 +14,68 @@ void main() {
     app.main();
     await tester.pumpAndSettle();
 
-    String normalizeWhitespace(String text) =>
-        text.replaceAll(RegExp(r'\s+'), ' ').trim();
-    Future<void> expectBundledNotice(String package, String asset) async {
-      final notice = await rootBundle.loadString(asset);
-      final entries = await LicenseRegistry.licenses
-          .where((entry) => entry.packages.contains(package))
-          .toList();
-      expect(entries, hasLength(1));
-      expect(
-        normalizeWhitespace(
-          entries.single.paragraphs.map((p) => p.text).join(' '),
-        ),
-        normalizeWhitespace(notice),
-      );
-    }
-
-    Future<void> expectGeneratedNotice(String package, String text) async {
+    // The widget-test binding disables the production NOTICES.Z collector.
+    // Expose the generated bundle with the same entry format in this registry.
+    LicenseRegistry.addLicense(() async* {
       final data = await rootBundle.load('NOTICES.Z');
       final bytes = data.buffer.asUint8List(
         data.offsetInBytes,
         data.lengthInBytes,
       );
       final generated = utf8.decode(gzip.decode(bytes));
-      final separator = '\n${List.filled(80, '-').join()}\n';
-      final entry = generated.split(separator).firstWhere((candidate) {
-        final headerEnd = candidate.indexOf('\n\n');
-        return headerEnd >= 0 &&
-            candidate.substring(0, headerEnd).split('\n').contains(package);
-      }, orElse: () => '');
-      expect(entry, isNotEmpty);
-      expect(entry, contains(text));
+      final separator = '\n${'-' * 80}\n';
+      for (final entry in generated.split(separator)) {
+        final split = entry.indexOf('\n\n');
+        if (split >= 0) {
+          yield LicenseEntryWithLineBreaks(
+            entry.substring(0, split).split('\n'),
+            entry.substring(split + 2),
+          );
+        }
+      }
+    });
+
+    String normalizeWhitespace(String text) =>
+        text.replaceAll(RegExp(r'\s+'), ' ').trim();
+    Future<String> notice(String package) async {
+      final entries = await LicenseRegistry.licenses
+          .where((entry) => entry.packages.contains(package))
+          .toList();
+      expect(entries, hasLength(1), reason: package);
+      return normalizeWhitespace(
+        entries.single.paragraphs.map((paragraph) => paragraph.text).join(' '),
+      );
     }
 
-    await expectBundledNotice(
-      'Unicode Bidi Data',
-      'assets/licenses/Unicode-3.0.txt',
+    expect(
+      await notice('Unicode Bidi Data'),
+      normalizeWhitespace(
+        await rootBundle.loadString('assets/licenses/Unicode-3.0.txt'),
+      ),
     );
-    await expectGeneratedNotice(
-      'crypto',
-      'Copyright 2015, the Dart project authors.',
+    expect(
+      await notice('crypto'),
+      contains('Copyright 2015, the Dart project authors.'),
     );
+
+    // SHA-256 of each complete upstream sodium 4.0.3 LICENSE section (body
+    // after its package header), ignoring only whitespace reflow by Flutter.
+    for (final (package, digest) in [
+      (
+        'sodium',
+        '39fde6d7eb35c160ba246b797e0f9fc75afb53fef8bb8035b043aa155df06367',
+      ), // BSD-3-Clause
+      (
+        'libsodium',
+        'c212b0372fbdacdd9447ea6e279570622ca01c28bf54bd116a738889e57efc4f',
+      ), // ISC
+    ]) {
+      expect(
+        sha256.convert(utf8.encode(await notice(package))).toString(),
+        digest,
+        reason: 'complete $package notice',
+      );
+    }
 
     await tester.tap(find.byKey(const ValueKey('show-licenses')));
     await tester.pumpAndSettle();

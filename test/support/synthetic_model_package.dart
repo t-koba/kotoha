@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:kotoha/model_terms_import.dart';
+import 'package:sodium/sodium.dart';
 
 class MemoryReader implements PackageReader {
   MemoryReader(this.files);
@@ -18,6 +19,49 @@ class MemoryReader implements PackageReader {
 }
 
 Uint8List bytes(String s) => Uint8List.fromList(utf8.encode(s));
+
+// RFC 8032 section 7.1, TEST 1. This public test seed is never deployed.
+const rfcPublicKey =
+    'd75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a';
+const fixtureTrustJson =
+    '[{"publisher":"fixture","public_key_hex":"$rfcPublicKey"}]';
+const fixtureImporter = ModelTermsImport(trustedKeysJson: fixtureTrustJson);
+const manifestRequests = ['model_manifest.json', 'model_manifest.sig'];
+
+Uint8List hexBytes(String hex) => Uint8List.fromList([
+  for (var i = 0; i < hex.length; i += 2)
+    int.parse(hex.substring(i, i + 2), radix: 16),
+]);
+
+Uint8List signManifest(Uint8List manifest) {
+  // Fixtures run in Flutter's native test VM, where initialization is synchronous.
+  final sodium = SodiumInit.init() as Sodium;
+  final sign = sodium.crypto.sign;
+  final seed = sodium.secureCopy(
+    hexBytes(
+      '9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60',
+    ),
+  );
+  try {
+    final keyPair = sign.seedKeyPair(seed);
+    try {
+      return sign.detached(message: manifest, secretKey: keyPair.secretKey);
+    } finally {
+      keyPair.dispose();
+    }
+  } finally {
+    seed.dispose();
+  }
+}
+
+Map<String, Uint8List> signedPackageFiles(
+  Uint8List manifest,
+  Map<String, String> termsByPath,
+) => {
+  for (final entry in termsByPath.entries) entry.key: bytes(entry.value),
+  'model_manifest.json': manifest,
+  'model_manifest.sig': signManifest(manifest),
+};
 
 Map<String, Object?> fullManifest(
   String terms, {
@@ -105,13 +149,8 @@ Map<String, Object?> fullManifest(
 MemoryReader reader(Map<String, Object?> m, Map<String, String> termsByPath) =>
     rawReader(jsonEncode(m), termsByPath);
 
-MemoryReader rawReader(String rawJson, Map<String, String> termsByPath) {
-  final files = <String, Uint8List>{'model_manifest.json': bytes(rawJson)};
-  for (final entry in termsByPath.entries) {
-    files[entry.key] = bytes(entry.value);
-  }
-  return MemoryReader(files);
-}
+MemoryReader rawReader(String rawJson, Map<String, String> termsByPath) =>
+    MemoryReader(signedPackageFiles(bytes(rawJson), termsByPath));
 
 /// Obtain a real, explicitly accepted review of a synthetic package. Only
 /// manifest and terms bytes exist; weights and capabilities are declarations.
@@ -125,7 +164,7 @@ Future<EphemeralModelAuthorization> acceptSyntheticModel({
     weightsPath: weightsPath,
     mutate: (m) => {...m, 'id': modelId},
   );
-  final authorization = await const ModelTermsImport().run(
+  final authorization = await fixtureImporter.run(
     reader(manifest, {'license/terms.txt': terms}),
     (_) async => true,
   );
