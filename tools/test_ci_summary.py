@@ -36,6 +36,10 @@ REQUIRED_VALIDATION_STEP_KEYS = {
         "draft_file_backend_test", "text_export_test", "import_summary_test",
         "debug_build", "release_build",
     ),
+    "flutter": (
+        "flutter_setup", "dependencies", "format", "analyze", "profile_watchdog_test",
+        "linux_portal_summary_tests", "ci_summary_tests", "flutter_tests", "replace_all_budget",
+    ),
 }
 
 
@@ -209,9 +213,12 @@ class CiSummaryTests(unittest.TestCase):
 class PlatformWrapperImportTests(unittest.TestCase):
     def test_platform_wrappers_importable_as_tools_package(self):
         import tools.android_ci_summary as android_summary
+        import tools.flutter_ci_summary as flutter_summary
         import tools.windows_ci_summary as windows_summary
         from tools import ci_summary
         self.assertIs(android_summary.main, ci_summary.main)
+        self.assertIs(flutter_summary.main, ci_summary.main)
         self.assertIs(windows_summary.main, ci_summary.main)
         self.assertTrue(android_summary.STAGES)
+        self.assertTrue(flutter_summary.STAGES)
         self.assertTrue(windows_summary.STAGES)
