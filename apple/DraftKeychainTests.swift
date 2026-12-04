@@ -51,8 +51,39 @@ final class DraftKeychainTests: XCTestCase {
 
   func testCreateItem() {
     let item = makeItem()
+    #if os(macOS)
+    if let path = ProcessInfo.processInfo.environment["KOTOHA_KEYCHAIN_CREATE_STATUS_PATH"],
+       !path.isEmpty {
+      XCTAssertNil(item.create(statusObserver: { Self.writeCreateStatus($0, to: path) }))
+      return
+    }
+    #endif
     XCTAssertNil(item.create())
   }
+
+  #if os(macOS)
+  private static func writeCreateStatus(_ status: OSStatus, to path: String) {
+    let category: String
+    switch status {
+    case errSecSuccess: category = "success"
+    case errSecDuplicateItem: category = "duplicate"
+    case errSecItemNotFound: category = "item_not_found"
+    case errSecInteractionNotAllowed: category = "interaction_not_allowed"
+    case errSecMissingEntitlement: category = "missing_entitlement"
+    case errSecParam: category = "invalid_parameter"
+    default: category = "other_failure"
+    }
+    // Match the independent sidecar schema in tools/xctest_ci_summary.py.
+    // A write failure must not affect or add diagnostics to the XCTest result.
+    let record: [String: Any] = [
+      "schema_version": 1,
+      "case_id": "keychain-operation-create-item",
+      "category": category,
+    ]
+    try? JSONSerialization.data(withJSONObject: record)
+      .write(to: URL(fileURLWithPath: path), options: .withoutOverwriting)
+  }
+  #endif
 
   func testReadCreatedItem() throws {
     let item = try makeCreatedItem()
@@ -131,8 +162,11 @@ final class DraftKeychainTests: XCTestCase {
     )
     let original = Data([0x00, 0x11, 0xFF])
 
-    func create(accessibility: CFString? = kSecAttrAccessibleWhenUnlockedThisDeviceOnly) -> Any? {
-      store.create(original, accessibility: accessibility)
+    func create(
+      accessibility: CFString? = kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
+      statusObserver: ((OSStatus) -> Void)? = nil
+    ) -> Any? {
+      store.create(original, accessibility: accessibility, statusObserver: statusObserver)
     }
 
     func createDuplicate() -> Any? {

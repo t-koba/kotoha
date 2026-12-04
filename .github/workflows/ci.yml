@@ -779,6 +779,9 @@ jobs:
         timeout-minutes: 5
         run: |
           set -euo pipefail
+          # The hosted XCTest writes inside the sandboxed Runner app's container.
+          # Xcode strips TEST_RUNNER_ when forwarding the path to XCTest.
+          TEST_RUNNER_KOTOHA_KEYCHAIN_CREATE_STATUS_PATH="${HOME:?}/Library/Containers/org.kotoha.app/Data/macos-keychain-create-status-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.json" \
           xcodebuild test -workspace macos/Runner.xcworkspace -scheme Runner \
             -configuration Debug -sdk macosx \
             -resultBundlePath "$RUNNER_TEMP/macos-keychain-tests.xcresult" \
@@ -827,14 +830,17 @@ jobs:
           KOTOHA_GITHUB_SHA: ${{ github.sha }}
         run: |
           bundle="${RUNNER_TEMP:?}/macos-keychain-tests.xcresult"
-          trap 'rm -rf -- "$bundle" 2>/dev/null' EXIT
+          sidecar="${HOME:?}/Library/Containers/org.kotoha.app/Data/macos-keychain-create-status-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.json"
+          trap 'rm -rf -- "$bundle" "$sidecar" 2>/dev/null' EXIT
           python3 -m tools.xctest_ci_summary --suite macos-keychain --bundle "$bundle" \
-            --timeout-seconds 15 --max-output-bytes 2097152 \
+            --create-status-sidecar "$sidecar" --timeout-seconds 15 --max-output-bytes 2097152 \
             --output "$RUNNER_TEMP/macos-keychain-xctest-summary.json"
-      - name: Clean up macOS Keychain XCTest result bundle
+      - name: Clean up raw macOS Keychain XCTest files
         if: ${{ always() }}
         continue-on-error: true
-        run: rm -rf -- "${RUNNER_TEMP:?}/macos-keychain-tests.xcresult" 2>/dev/null
+        run: |
+          rm -rf -- "${RUNNER_TEMP:?}/macos-keychain-tests.xcresult" \
+            "${HOME:?}/Library/Containers/org.kotoha.app/Data/macos-keychain-create-status-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.json" 2>/dev/null
       - name: Retain sanitized macOS Keychain XCTest outcomes
         if: ${{ always() && steps.macos-keychain-xctest-summary.outcome == 'success' }}
         continue-on-error: true

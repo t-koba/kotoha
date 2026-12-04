@@ -6,6 +6,7 @@ import json
 import os
 import selectors
 import signal
+import stat
 import subprocess
 import time
 from collections.abc import Mapping
@@ -15,13 +16,14 @@ from pathlib import Path
 from tools.ci_summary import run_metadata
 
 # Keep the case IDs in sync with apple/DraftKeychainTests.swift.
+_CREATE_CASE_ID = "keychain-operation-create-item"
 _KEYCHAIN_CASES = {
     "DraftKeychainTests/testCreateOnlyItemRoundTrip()": "keychain-create-only-round-trip",
     "DraftKeychainTests/testUnexpectedKeychainResultsUseFixedErrors()": "keychain-unexpected-results",
     "DraftKeychainTests/testReadInitialAbsence()": "keychain-operation-read-initial-absence",
     "DraftKeychainTests/testRejectInvalidConfiguration()": "keychain-operation-reject-invalid-configuration",
     "DraftKeychainTests/testReadAfterInvalidConfiguration()": "keychain-operation-read-after-invalid-configuration",
-    "DraftKeychainTests/testCreateItem()": "keychain-operation-create-item",
+    "DraftKeychainTests/testCreateItem()": _CREATE_CASE_ID,
     "DraftKeychainTests/testReadCreatedItem()": "keychain-operation-read-created-item",
     "DraftKeychainTests/testRejectDuplicateCreate()": "keychain-operation-reject-duplicate-create",
     "DraftKeychainTests/testReadAfterDuplicateCreate()": "keychain-operation-read-after-duplicate-create",
@@ -53,6 +55,12 @@ NODE_TYPES = frozenset({
     "Failure Message", "Source Code Reference", "Attachment", "Expression", "Test Value",
     "Runtime Warning",  # Added in Xcode 26.
 })
+
+_CREATE_STATUS_CATEGORIES = frozenset({
+    "success", "duplicate", "item_not_found", "interaction_not_allowed",
+    "missing_entitlement", "invalid_parameter", "other_failure",
+})
+_MAX_SIDECAR_BYTES = 256
 
 
 class _Unavailable(Exception):
@@ -109,6 +117,30 @@ def _unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
     return result
 
 
+def _create_status_category(path: Path | None) -> str:
+    if path is None:
+        return "unavailable"
+    try:
+        # Only read a real file, with no symlink following or FIFO blocking.
+        flags = os.O_NOFOLLOW | os.O_NONBLOCK
+        with open(path, "rb", buffering=0, opener=lambda name, mode: os.open(name, mode | flags)) as source:
+            if not stat.S_ISREG(os.fstat(source.fileno()).st_mode):
+                return "unavailable"
+            raw = source.read(_MAX_SIDECAR_BYTES + 1)
+            if len(raw) > _MAX_SIDECAR_BYTES or source.read(1):
+                return "unavailable"
+        record = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object, parse_constant=_reject_constant)
+        if (isinstance(record, dict) and record.keys() == {"schema_version", "case_id", "category"}
+                and type(record["schema_version"]) is int and record["schema_version"] == 1
+                and record["case_id"] == _CREATE_CASE_ID):
+            category = record["category"]
+            if isinstance(category, str) and category in _CREATE_STATUS_CATEGORIES:
+                return category
+    except (OSError, ValueError, RecursionError):
+        pass
+    return "unavailable"
+
+
 def _cases(raw: bytearray, allowlist: Mapping[str, str]) -> tuple[list[dict[str, str]], bool]:
     root = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object, parse_constant=_reject_constant)
     if not isinstance(root, dict):
@@ -145,6 +177,7 @@ def _cases(raw: bytearray, allowlist: Mapping[str, str]) -> tuple[list[dict[str,
 
 def build_summary(
     env: Mapping[str, str], suite: str, bundle: Path, *, timeout_seconds: float, max_output_bytes: int,
+    create_status_sidecar: Path | None = None,
 ) -> dict[str, object]:
     metadata = run_metadata(env)
     allowlist = SUITES.get(suite)
@@ -169,7 +202,7 @@ def build_summary(
                 reason = "incomplete_case_set"
         except (ValueError, RecursionError):
             reason = "unsupported_result"
-    return {
+    result = {
         "schema_version": 5,
         **metadata,
         "suite": suite,
@@ -177,6 +210,9 @@ def build_summary(
         "reason": reason,
         "cases": cases,
     }
+    if suite == "macos-keychain":
+        result.update(schema_version=6, create_item_status_category=_create_status_category(create_status_sidecar))
+    return result
 
 
 def main() -> int:
@@ -186,11 +222,13 @@ def main() -> int:
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--timeout-seconds", type=int, required=True, help="Positive tool deadline in seconds")
     parser.add_argument("--max-output-bytes", type=int, required=True, help="Positive bound on raw stdout bytes")
+    parser.add_argument("--create-status-sidecar", type=Path, help="Optional macOS Keychain test status input")
     args = parser.parse_args()
     try:
         summary = build_summary(
             os.environ, args.suite, args.bundle,
             timeout_seconds=args.timeout_seconds, max_output_bytes=args.max_output_bytes,
+            create_status_sidecar=args.create_status_sidecar,
         )
         encoded = json.dumps(summary, sort_keys=True, separators=(",", ":")) + "\n"
         args.output.write_bytes(encoded.encode("utf-8"))

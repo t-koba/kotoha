@@ -16,8 +16,9 @@ PRIVATE_MESSAGE = "Synthetic failure payload"
 PRIVACY_ID = "RunnerTests/testPrivacyCoverIsIdempotentAndLeavesContentAttached()"
 KEYCHAIN_ID = "DraftKeychainTests/testCreateOnlyItemRoundTrip()"
 UNEXPECTED_ID = "DraftKeychainTests/testUnexpectedKeychainResultsUseFixedErrors()"
+CREATE_ID = "DraftKeychainTests/testCreateItem()"
 OPERATION_CASES = {
-    "DraftKeychainTests/testCreateItem()": "keychain-operation-create-item",
+    CREATE_ID: "keychain-operation-create-item",
     "DraftKeychainTests/testDeleteTestItem()": "keychain-operation-delete-test-item",
     "DraftKeychainTests/testReadAfterDuplicateCreate()": "keychain-operation-read-after-duplicate-create",
     "DraftKeychainTests/testReadAfterInvalidConfiguration()": "keychain-operation-read-after-invalid-configuration",
@@ -28,6 +29,9 @@ OPERATION_CASES = {
 }
 ROUND_TRIP = {"id": "keychain-create-only-round-trip", "outcome": "passed"}
 UNEXPECTED = {"id": "keychain-unexpected-results", "outcome": "passed"}
+CREATE_STATUS = {
+    "schema_version": 1, "case_id": "keychain-operation-create-item", "category": "missing_entitlement",
+}
 
 
 def node(kind, **fields):
@@ -68,11 +72,11 @@ class XCTestCiSummaryTests(unittest.TestCase):
         )
         self.tool.chmod(0o700)
 
-    def run_writer(self, suite, **metadata):
+    def run_writer(self, suite, *options, **metadata):
         return subprocess.run(
             [sys.executable, "-B", "-m", "tools.xctest_ci_summary", "--suite", suite,
              "--bundle", str(self.bundle), "--output", str(self.output),
-             "--timeout-seconds", "2", "--max-output-bytes", "4096"],
+             "--timeout-seconds", "2", "--max-output-bytes", "4096", *options],
             env=os.environ | VALID_ENV | self.tool_env | metadata, capture_output=True, timeout=5,
         )
 
@@ -88,12 +92,15 @@ class XCTestCiSummaryTests(unittest.TestCase):
             VALID_ENV, suite, self.bundle, timeout_seconds=timeout, max_output_bytes=max_bytes,
         )
 
-    def assert_unavailable(self, result, reason, suite="ios-native"):
-        self.assertEqual(result, {
+    def assert_unavailable(self, result, reason, suite="ios-native", *, category="unavailable"):
+        expected = {
             "schema_version": 5, "run_id": 123456, "attempt": 2, "sha": "a" * 40,
             "suite": suite, "availability": "unavailable", "reason": reason,
             "cases": [],
-        })
+        }
+        if suite == "macos-keychain":
+            expected.update(schema_version=6, create_item_status_category=category)
+        self.assertEqual(result, expected)
 
     def test_ios_cli_emits_only_fixed_ids_and_outcomes(self):
         fixture = tree(
@@ -113,7 +120,9 @@ class XCTestCiSummaryTests(unittest.TestCase):
             case(), case(UNEXPECTED_ID), *(case(identifier) for identifier in OPERATION_CASES),
         )
         self.fake_tool(f"print({json.dumps(fixture)!r})\nprint({PRIVATE_MARKER!r}, file=sys.stderr)")
-        proc = self.run_writer("ios-native")
+        sidecar = self.tmp / "sidecar.json"
+        sidecar.write_text(json.dumps(CREATE_STATUS), encoding="utf-8")
+        proc = self.run_writer("ios-native", "--create-status-sidecar", str(sidecar))
         self.assertEqual((proc.returncode, proc.stdout, proc.stderr), (0, b"", b""))
         self.assertEqual(json.loads(self.output.read_bytes()), {
             "schema_version": 5, "run_id": 123456, "attempt": 2, "sha": "a" * 40,
@@ -134,7 +143,7 @@ class XCTestCiSummaryTests(unittest.TestCase):
 
     def test_macos_reports_operation_outcomes_independently_of_round_trip(self):
         overrides = {
-            "DraftKeychainTests/testCreateItem()": "Failed",
+            CREATE_ID: "Failed",
             "DraftKeychainTests/testReadCreatedItem()": "Skipped",
         }
         result = self.from_tree(
@@ -149,6 +158,65 @@ class XCTestCiSummaryTests(unittest.TestCase):
             UNEXPECTED,
         ])
         self.assert_unavailable(self.from_tree(case(PRIVACY_ID), case()), "unsupported_result", "macos-keychain")
+
+    def test_macos_sidecar_is_independent_of_xcresult(self):
+        sidecar = self.tmp / f"{PRIVATE_MARKER}.json"
+        sidecar.write_text(json.dumps(CREATE_STATUS), encoding="utf-8")
+        self.bundle.rmdir()
+        proc = self.run_writer("macos-keychain", "--create-status-sidecar", str(sidecar))
+        self.assertEqual((proc.returncode, proc.stdout, proc.stderr), (0, b"", b""))
+        self.assert_unavailable(json.loads(self.output.read_bytes()), "missing_bundle", "macos-keychain",
+                                category="missing_entitlement")
+
+    def test_macos_unsafe_or_missing_sidecar_does_not_leak_or_affect_cases(self):
+        sidecar = self.tmp / f"{PRIVATE_MARKER}.json"
+        fixture = json.dumps(tree(case(CREATE_ID, "Failed")))
+        expected = {
+            "schema_version": 6, "run_id": 123456, "attempt": 2, "sha": "a" * 40,
+            "suite": "macos-keychain", "availability": "incomplete", "reason": "incomplete_case_set",
+            "cases": [{"id": "keychain-operation-create-item", "outcome": "failed"}],
+            "create_item_status_category": "unavailable",
+        }
+
+        def assert_category(category):
+            with patch.object(summary, "_read_test_results", return_value=fixture.encode()):
+                result = summary.build_summary(
+                    VALID_ENV, "macos-keychain", self.bundle, timeout_seconds=2, max_output_bytes=4096,
+                    create_status_sidecar=sidecar,
+                )
+            self.assertEqual(result, expected | {"create_item_status_category": category})
+
+        assert_category("unavailable")  # File missing.
+        valid = json.dumps(CREATE_STATUS).encode()
+        sidecar.write_bytes(valid)
+        assert_category("missing_entitlement")
+        payloads = [
+            json.dumps(CREATE_STATUS | changes).encode() for changes in (
+                {"extra": f"/synthetic/{PRIVATE_MARKER}"},
+                {"category": PRIVATE_MARKER}, {"category": -34018}, {"category": "-34018"},
+                {"category": [PRIVATE_MARKER]}, {"case_id": PRIVATE_MARKER},
+                {"schema_version": 2}, {"schema_version": True}, {"schema_version": 1.0},
+            )
+        ] + [b'{"category": "success", ' + valid[1:], valid.ljust(257, b" "), valid[:-1], b"\xff", b"{}"]
+        for index, payload in enumerate(payloads):
+            with self.subTest(fixture=index):
+                sidecar.write_bytes(payload)
+                assert_category("unavailable")
+        sidecar.unlink()
+        target = self.tmp / "target.json"
+        target.write_bytes(valid)
+        sidecar.symlink_to(target)
+        assert_category("unavailable")
+        sidecar.unlink()
+        os.mkfifo(sidecar)
+        assert_category("unavailable")
+
+        sidecar.unlink()
+        sidecar.write_bytes(payloads[0])  # Check the CLI is also quiet with a marker in the input.
+        self.fake_tool(f"print({fixture!r})")
+        proc = self.run_writer("macos-keychain", "--create-status-sidecar", str(sidecar))
+        self.assertEqual((proc.returncode, proc.stdout, proc.stderr), (0, b"", b""))
+        self.assertEqual(json.loads(self.output.read_bytes()), expected)
 
     def test_individual_operation_ids_report_only_the_observed_outcome(self):
         for identifier, slug in OPERATION_CASES.items():
@@ -176,11 +244,11 @@ class XCTestCiSummaryTests(unittest.TestCase):
         ])
 
     def test_unknown_duplicate_or_absent_operation_id_fails_closed(self):
-        valid = case("DraftKeychainTests/testCreateItem()")
+        valid = case(CREATE_ID)
         for bad in (
             case("DraftKeychainTests/testUnknownOperation()"),
             case("DraftKeychainTests/testCreateItemOperationIdCanary()"),
-            case("DraftKeychainTests/testCreateItem()", "Failed"),
+            case(CREATE_ID, "Failed"),
             node("Test Case", result="Passed"),
             node("Test Case", nodeIdentifier="DraftKeychainTests/testDeleteTestItem()"),
         ):
@@ -247,13 +315,15 @@ class XCTestCiSummaryTests(unittest.TestCase):
         steps = workflow.split("\n      - name: ")
         self.assertIn("tools/test_xctest_ci_summary.py", workflow)
         self.assertEqual(workflow.count("-resultBundlePath"), 2)
+        self.assertEqual(workflow.count("TEST_RUNNER_KOTOHA_KEYCHAIN_CREATE_STATUS_PATH"), 1)
+        self.assertEqual(workflow.count("--create-status-sidecar"), 1)
         for test_id, suite in (("ios-native-tests", "ios-native"),
                                ("macos-native-keychain-test", "macos-keychain")):
             slug = f"{suite}-xctest-summary"
             bundle = f"{suite}-tests.xcresult"
             native, writer, cleanup, upload = [next(step for step in steps if match in step) for match in (
                 f"\n        id: {test_id}\n", f"\n        id: {slug}\n",
-                f'run: rm -rf -- "${{RUNNER_TEMP:?}}/{bundle}"',
+                f'rm -rf -- "${{RUNNER_TEMP:?}}/{bundle}"',
                 f"name: {slug}-${{{{ github.run_attempt }}}}",
             )]
             self.assertIn(f'-resultBundlePath "$RUNNER_TEMP/{bundle}"', native)
@@ -265,7 +335,17 @@ class XCTestCiSummaryTests(unittest.TestCase):
             )
             self.assertIn(f'--suite {suite} --bundle "$bundle"', writer)
             self.assertIn(f'bundle="${{RUNNER_TEMP:?}}/{bundle}"', writer)
-            self.assertIn('trap \'rm -rf -- "$bundle" 2>/dev/null\' EXIT', writer)
+            trap_paths = '"$bundle"'
+            if suite == "macos-keychain":
+                sidecar = ('${HOME:?}/Library/Containers/org.kotoha.app/Data/'
+                           'macos-keychain-create-status-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.json')
+                self.assertIn(f'TEST_RUNNER_KOTOHA_KEYCHAIN_CREATE_STATUS_PATH="{sidecar}"', native)
+                self.assertIn(f'sidecar="{sidecar}"', writer)
+                self.assertIn('--create-status-sidecar "$sidecar"', writer)
+                self.assertIn(f'"{sidecar}"', cleanup)
+                self.assertNotIn("macos-keychain-create-status", upload)
+                trap_paths += ' "$sidecar"'
+            self.assertIn(f"trap 'rm -rf -- {trap_paths} 2>/dev/null' EXIT", writer)
             self.assertIn(f'--output "$RUNNER_TEMP/{slug}.json"', writer)
             self.assertIn("if: ${{ always() }}", cleanup)
             self.assertIn(f"always() && steps.{slug}.outcome == 'success'", upload)

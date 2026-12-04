@@ -101,14 +101,18 @@ struct DraftKeychainItemStore {
     return FlutterStandardTypedData(bytes: data)
   }
 
-  func create(_ data: Data, accessibility: CFString?) -> Any? {
+  func create(
+    _ data: Data, accessibility: CFString?, statusObserver: ((OSStatus) -> Void)? = nil
+  ) -> Any? {
     guard let accessibility else {
       return Self.failure("configuration_failed", message: "Could not store the key.")
     }
     var attributes = baseQuery
     attributes[kSecValueData as String] = data
     attributes[kSecAttrAccessible as String] = accessibility
-    return Self.createResult(SecItemAdd(attributes as CFDictionary, nil))
+    let status = SecItemAdd(attributes as CFDictionary, nil)
+    statusObserver?(status)
+    return Self.createResult(status)
   }
 
   static func createResult(_ status: OSStatus) -> FlutterError? {
