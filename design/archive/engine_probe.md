@@ -2838,6 +2838,33 @@ author/attribution, “based on”, derived/adapted-from, contributor, Apache, a
 remains separate from source-file evidence and does not establish per-member
 notice applicability or legal clearance.
 
+##### `src/llama-chat.cpp`
+
+The fixed-schema Android API 35 x86_64 source/member manifest records source
+SHA-256 `0029616465e6d641c1e75a0e0e6e132f3ea6177593735d7f16c89e7edfbbe9a8`
+with member/object SHA-256
+`04b593d037f4e7e500ba5ec934435b97ff5e0b2e54a17b9bb67ae945826f0fe9` in
+`libllama.a` (`vcs-read/4d7cf5228e624bd48f712eb6f411ba30`). The immutable source
+at revision `31424b7cf14604ca65a9195123da1413f31c4472` matches the manifest
+hash (41,872 bytes; `mizu_fetch/e22418bcd1598d693f9daafa64364e0cf9588cbe2b5b392e9b1819f176991fde`,
+`experiments/e3710307cc7b40c79db2987bf44ab24f`). The normalized contribution
+summary associates this member with archive SHA-256
+`cbe214adfa35bd92442602d71164a6bf7723319de02b53571fdc17ab125120d7` and
+reports 31 nonzero contributions across `.bss`, `.data`, `.debug_abbrev`,
+`.debug_info`, `.debug_line`, `.debug_loc`, `.debug_ranges`, `.eh_frame`,
+`.gcc_except_table`, `.init_array`, and `.text`
+(`vcs-read/93ebe4ce01634ce986c067faf815eb18`). This is object/section-level
+evidence, not proof of function retention or Kotoha runtime use.
+
+The bounded scan for copyright/SPDX, license/notice/permission,
+author/attribution, “based on”, derived/adapted-from, contributor, Apache, and
+“all rights reserved” terms found one broad hit: an ordinary comment at line
+821, `// OpenAI MoE (based on Harmony chat template)`. No copyright, SPDX,
+license, notice, permission, author marker, or prose attribution block was
+found. The same-revision root `LICENSE` remains separate from source-file
+evidence and does not establish per-member notice applicability or legal
+clearance.
+
 ##### `src/llama-context.cpp`
 
 The fixed-schema Android API 35 x86_64 source/member manifest records source
