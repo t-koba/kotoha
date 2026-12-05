@@ -2637,6 +2637,29 @@ attribution-source, or author hits. The same-revision root `LICENSE` record
 above is separate from source-file evidence and does not establish per-member
 notice applicability or legal clearance.
 
+##### `ggml/src/ggml-cpu/ggml-cpu.c`
+
+The fixed-schema Android manifest records source SHA-256
+`a498026d9138c271de877e0f6b99805693c640e4c4c4c82f480e42578d3ab9b5`
+alongside `ggml-cpu.c.o` member/object SHA-256
+`a4959a235185fd246d794368d47079d1c239daee8ae222d6bbfe0a4c6f16b5d3` in
+`libggml-cpu.a` (archive SHA-256
+`b29da52065738fb5cac10e86c138824bbaa1094396d592b08bc98f21005439fd`;
+`vcs-read/e4bb1f83b9b94c3ab2fff2537c0ca212`). The immutable upstream source
+at commit `31424b7cf14604ca65a9195123da1413f31c4472` matches the recorded hash
+(133,583 bytes; `mizu_fetch/6444da3f00c58543a2145df41d2812800e3dfdc2ef0dca74f272229f4d43da9d`,
+`experiments/f8b74d35952b4599825874ec7bb2310e`). The normalized contribution
+summary records 72 nonzero contributions, including `.text`
+(`vcs-read/d4562b7f1f644c0d93272744e8c6d280`). These are source/member and
+object/section facts, not proof of function retention or Kotoha runtime use.
+
+The finite marker scan found no copyright, SPDX, license, permission,
+attribution-source, or author hits. Its three `based on` matches are ordinary
+comments about loop/work distribution and load (lines 1433, 1443, and 3231);
+they do not name an attribution source. The same-revision root `LICENSE`
+record above does not establish per-member notice applicability or legal
+clearance.
+
 ### Planned user-accessible notice delivery
 
 The app already registers its Unicode notice with Flutter's `LicenseRegistry` and
