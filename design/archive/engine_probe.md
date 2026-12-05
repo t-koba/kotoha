@@ -2448,6 +2448,16 @@ these guides are explanatory, not substitutes for the exact package records.
 
 #### Exact source/object/notice samples
 
+For all samples below, `source_hash_scope` hashes the primary compile-command source
+path at post-build capture, not as a compiler-time byte attestation;
+`member_hash_scope` hashes the matched build object at capture time, not as a
+link-time attestation. Archive names below denote recorded path associations;
+thin archives store external object paths, not member bytes. The separate
+contribution summary reports output-section contributions;
+neither hash joins nor section counts prove function retention or Kotoha runtime
+use (`vcs-read/1027e83589444ceb9b68bb3b890c976a`,
+`vcs-read/e4d49ccb959244f59a51eec9ba801daf`).
+
 ##### `ops.cpp`
 
 The fixed-schema `android-build-member-sources.json` for the Android API 35
@@ -2931,6 +2941,29 @@ The finite marker scan found no copyright, SPDX, license, notice, permission,
 attribution-source, or author hits. The same-revision root `LICENSE` remains
 separate from source-file evidence and does not establish per-member notice
 applicability or legal clearance.
+
+##### `src/llama-model-loader.cpp`
+
+The fixed-schema Android API 35 x86_64 manifest records source SHA-256
+`b856b513340e9e86ab81e2d8d110fedd07b60f508e0e4f8513690150f8efd7e1` with
+member/object SHA-256
+`5282bd041d79ff2c64669a10c9812b874f6a3f1c5a7e49ae91a2c4a9dfecafea` in
+`libllama.a` (manifest evidence `vcs-read/1027e83589444ceb9b68bb3b890c976a`).
+The immutable source at revision `31424b7cf14604ca65a9195123da1413f31c4472`
+matches the manifest hash (82,846 bytes; `mizu_fetch/e873b8d0141fbe9a97a583a3f360aca4c18f661913b992ea88a571404f3d7e40`,
+`experiments/5b657bcb2eb84ebc8c191fac2a696a4a`). The normalized contribution
+summary associates this member with archive SHA-256
+`cbe214adfa35bd92442602d71164a6bf7723319de02b53571fdc17ab125120d7` and
+records 571 nonzero contributions across `.bss`, `.data`, `.data.rel.ro`,
+`.debug_abbrev`, `.debug_info`, `.debug_line`, `.debug_loc`, `.debug_ranges`,
+`.eh_frame`, `.gcc_except_table`, `.rodata`, and `.text`
+(`vcs-read/e4d49ccb959244f59a51eec9ba801daf`). This is object/section-level
+evidence, not proof of function retention or Kotoha runtime use.
+
+The bounded case-insensitive scan for `copyright`, `license`, `licence`, `SPDX`,
+`attribution`, and `redistribution` found no matches. The same-revision root
+`LICENSE` remains separate from source-file evidence and does not establish
+per-member notice applicability or legal clearance.
 
 ### Planned user-accessible notice delivery
 
