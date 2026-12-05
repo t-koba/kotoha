@@ -2965,6 +2965,34 @@ The bounded case-insensitive scan for `copyright`, `license`, `licence`, `SPDX`,
 `LICENSE` remains separate from source-file evidence and does not establish
 per-member notice applicability or legal clearance.
 
+##### `src/llama-model.cpp`
+
+The fixed-schema Android API 35 x86_64 manifest records source SHA-256
+`9956da154d2a34fdb2ae627a4c70ef34f046b86c145039de754a7ad7a4b67667` with
+member/object SHA-256
+`abe9f1b278dd306edcbcbca255a1bd9c59d77603a7896bb89925037ceab5ca12` in
+`libllama.a` (manifest evidence `vcs-read/1027e83589444ceb9b68bb3b890c976a`).
+The immutable source at revision `31424b7cf14604ca65a9195123da1413f31c4472`
+matches the manifest hash (197,576 bytes; `mizu_fetch/fcc49ad7caa6f81166144253dab6b8e1b889d68268f97d75e77d640274a346a9`,
+`experiments/f16852b1dfdc4685b0ef0634bcf1e425`). The normalized contribution
+summary associates this member with archive SHA-256
+`cbe214adfa35bd92442602d71164a6bf7723319de02b53571fdc17ab125120d7` and
+records 1,101 nonzero contributions across `.bss`, `.data.rel.ro`,
+`.debug_abbrev`, `.debug_info`, `.debug_line`, `.debug_loc`, `.debug_ranges`,
+`.eh_frame`, `.gcc_except_table`, `.init_array`, `.rodata`, and `.text`
+(`vcs-read/e4d49ccb959244f59a51eec9ba801daf`). This is object/section-level
+evidence, not proof of function retention or Kotoha runtime use.
+
+The bounded case-insensitive scan for copyright/SPDX, license/licence,
+notice/permission, author/attribution, based-on, derived/adapted-from,
+contributor, Apache, all-rights-reserved, and redistribution terms found one
+broad hit: an ordinary comment at line 2902, “choose long/short freq factors
+based on the context size.” No copyright, SPDX, license/licence, notice/permission,
+author/attribution, derived/adapted-from, contributor, Apache, all-rights-reserved,
+or redistribution hit occurred. The same-revision
+root `LICENSE` remains separate from source-file evidence and does not establish
+per-member notice applicability or legal clearance.
+
 ### Planned user-accessible notice delivery
 
 The app already registers its Unicode notice with Flutter's `LicenseRegistry` and
