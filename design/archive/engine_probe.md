@@ -2498,6 +2498,23 @@ neither hash joins nor section counts prove function retention or Kotoha runtime
 use (`vcs-read/1027e83589444ceb9b68bb3b890c976a`,
 `vcs-read/e4d49ccb959244f59a51eec9ba801daf`).
 
+##### Unity-object source coverage gap
+
+The Android API 35 x86_64 probe at SHA
+`b7b3508b3c21a5e69d37d95b24b85abec46647b9` has 11 `libllama.a` Unity
+objects with nonzero `.text` contributions
+(`vcs-read/b6bb8df87ac444f38394765ebe858d8f`). The retained
+`android-build-member-sources.json` records generated `.cxx` units as the
+objects' primary compile sources (`vcs-read/dead712998c1476985ae01fb0d10c03d`);
+the exact artifact inventory retains no per-unit direct-include projection
+(`vcs-read/93fd933cfb444025888e023bc60e2ba7`). Consequently, the standalone
+`.cpp` source/member examples below do not establish which upstream source
+files are constituents of those Unity objects. No constituent-source hashes
+or per-file section contributions are established. This is a source-membership
+gap only: it does not establish header closure, function retention, runtime
+use, notice applicability or legal clearance. The historical probe was not
+rerun to fill the gap.
+
 ##### `ops.cpp`
 
 The fixed-schema `android-build-member-sources.json` for the Android API 35
