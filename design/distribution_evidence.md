@@ -124,17 +124,23 @@ The pinned llama.cpp Windows CPU candidate
 `193c5c46ac34555ff1e0eac5f6b751ea6a690255bd79e5c04dffffe3cc68619a`) is
 produced by `scripts/gen-unicode-data.py` (SHA-256
 `a3ac72675619833115058e33a03d0102205fb3b7c8e8e6d79e18ff2ec86dba55`, receipt
-`ca8304da1b2c656f52e06a0645d5315636a49246d29e977c89053f44ba5ebd2d`). The
-generator fetches `UnicodeData.txt` from the moving
-`/Public/UCD/latest/ucd/` URL without recording an input digest and uses Python
-`unicodedata` for normalization. The pinned generated file identifies its
-canonical-normalization tables as Unicode 16.0.0 at line 7035; this versions
-the Python normalization contribution, not the separately fetched UCD input
-(`experiments/bc72b99345324dc89bf52766a5af7b21`). A bounded scan of the complete
-generated file found no `copyright` or `license` text
-(`experiments/5c8a0f57a8a541cc93332ef19edac75b`); that observation does not
-establish whether or how terms for the UCD-derived tables apply. The historical
-UCD bytes, input digest and notice applicability remain unresolved.
+`ca8304da1b2c656f52e06a0645d5315636a49246d29e977c89053f44ba5ebd2d`; the
+pinned script body is also retained as `mizu_fetch/b71fdf67cd649a901d818a0c860c48f8e4dbeb46cc5fb54427bde6ba5150f791`,
+SHA-256 `a3ac72675619833115058e33a03d0102205fb3b7c8e8e6d79e18ff2ec86dba55`).
+The generator reads `UnicodeData.txt` from the moving `/Public/UCD/latest/ucd/`
+URL without recording an input digest; that file supplies category flags and
+lowercase/uppercase mappings. It also emits a hard-coded White_Space scalar set
+whose source comment points to moving `PropList.txt`, without fetching or hashing
+that input. Separately, Python `unicodedata` supplies NFD mappings and the
+canonical combining-class, decomposition and composition tables. The pinned
+generated file identifies the latter tables as Unicode 16.0.0 at line 7035;
+this versions the Python contribution, not the UCD-derived categories/case
+mappings or exact White_Space provenance (`experiments/bc72b99345324dc89bf52766a5af7b21`).
+A bounded scan of the complete generated file found no `copyright` or `license`
+text (`experiments/5c8a0f57a8a541cc93332ef19edac75b`); that does not establish
+whether or how Unicode terms apply. No historical UCD input bytes, digest or
+generation environment is retained, so the exact UCD version and notice
+applicability remain unresolved.
 
 GitHub file history records both generator and generated file last changed in
 upstream commit `10da8c463f735c7eaff904c6474e6cf38dccbe83` on 2026-10-14
