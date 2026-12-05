@@ -30,8 +30,10 @@ _FAILURE_CODES = {
     'vec.h or ops.cpp does not match its pinned digest': 'pinned_source_hash_mismatch',
     'invalid compile database': 'compile_database_invalid',
     'invalid compile database row': 'compile_database_invalid',
-    'invalid compile working directory': 'compile_input_path_invalid',
-    'invalid compile input path': 'compile_input_path_invalid',
+    'invalid compile working directory': 'compile_working_directory_invalid',
+    'empty compile input path': 'compile_input_path_missing',
+    'unsupported compile input path form': 'compile_input_path_unsupported',
+    'compile input path outside allowed roots': 'compile_input_path_outside_roots',
     'unsupported shell syntax in compile input': 'compile_command_unsupported',
     'invalid compile command representation': 'compile_command_invalid',
     'invalid compile arguments': 'compile_command_invalid',
@@ -73,10 +75,17 @@ def _text(value):
     return isinstance(value, str) and value.isprintable() and bool(value.strip())
 
 
-def _path(value, base):
-    if not _text(value) or value.startswith(('-', '@')) or '..' in Path(value).parts:
-        fail('invalid compile input path')
-    return base / value
+def _path(value, base, roots):
+    if not _text(value):
+        fail('empty compile input path')
+    if value.startswith(('-', '@')):
+        fail('unsupported compile input path form')
+    path = Path(value)
+    # Normalize parent segments and symlinks before enforcing the input-root boundary.
+    resolved = (path if path.is_absolute() else base / path).resolve()
+    if not any(resolved.is_relative_to(root) for root in roots):
+        fail('compile input path outside allowed roots')
+    return resolved
 
 
 def _args(row):
@@ -98,18 +107,22 @@ def _compile_input(rows, build, source, llvm, api):
     if not isinstance(rows, list):
         fail('invalid compile database')
     selected, objects = [], set()
+    allowed_roots = (build.resolve(), llvm.resolve())
     for row in rows:
         if not isinstance(row, dict) or not _text(row.get('directory')):
             fail('invalid compile database row')
         cwd = Path(row['directory'])
-        if not cwd.is_absolute() or '..' in cwd.parts:
+        if not cwd.is_absolute():
             fail('invalid compile working directory')
-        path = _path(row.get('file'), cwd)
+        cwd = cwd.resolve()
+        path = _path(row.get('file'), cwd, allowed_roots)
         args = _args(row)
-        if len(args) < 5 or args[-4::2] != ['-o', '-c'] or _path(args[-1], cwd) != path:
+        if (len(args) < 5 or args[-4::2] != ['-o', '-c']
+                or _path(args[-1], cwd, allowed_roots) != path):
             fail('incomplete or inconsistent CMake Ninja compile input')
-        obj = _path(args[-3], cwd)
-        if obj in objects or ('output' in row and _path(row['output'], cwd) != obj):
+        obj = _path(args[-3], cwd, allowed_roots)
+        if (obj in objects or ('output' in row
+                               and _path(row['output'], cwd, allowed_roots) != obj)):
             fail('ambiguous or inconsistent compile output')
         objects.add(obj)
         if path.resolve() == source:
@@ -150,7 +163,7 @@ def _compile_input(rows, build, source, llvm, api):
                     or name in _GUARDS or name.startswith('KOTOHA_WITNESS')):
                 fail('invalid or reserved compile macro argument')
         elif kind:
-            _path(value, cwd)
+            _path(value, cwd, allowed_roots)
         elif flag.startswith('--target='):
             match = _TRIPLE.fullmatch(flag)
             if target_seen or not match or int(match[1]) != api:

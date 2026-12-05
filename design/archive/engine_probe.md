@@ -1855,7 +1855,11 @@ digests, and replays the entry's flags with the installed NDK Clang on a fixed,
 header-free C++ macro witness. The report contains the ABI, API, normalized
 compiler and target, source digests, a digest of the working directory and
 argument vector, macro booleans and the selected `ggml_v_expf` branch. No raw
-paths, commands, source or compiler output are retained. Missing, ambiguous or
+paths, commands, source or compiler output are retained. The compile-database
+paths are canonicalized and accepted only when they resolve under the captured
+build or NDK roots; parent components are allowed only within those roots. The
+selected row must still match the pinned `ops.cpp`, expected `ggml-cpu` object,
+and captured build working directory. Escaping, missing, ambiguous or
 unsupported inputs stop the probe with the bounded wrapper
 `failure-android_simd.json` plus `failure-android_simd-reason.json`. The latter
 contains only fixed schema/version, stage, command id, an allowlisted reason

@@ -96,6 +96,28 @@ class AndroidSimdTest(unittest.TestCase):
         for raw in (str(self.root), 'PRIVATE_DEFINE', 'private source text', 'KOTOHA_WITNESS'):
             self.assertNotIn(raw, text)
 
+    def test_parent_segments_resolve_only_within_build_or_ndk_roots(self):
+        flags = self.flags.copy()
+        flags[4] = str(self.cpu / 'unused' / '..')
+        source = self.cpu / 'unused' / '..' / 'ops.cpp'
+        obj = 'unused/../' + self.object
+        row = self.row(flags=flags, source=source, obj=obj)
+        row['directory'] = str(self.build / 'unused' / '..')
+        self.database(row)
+        with patch.object(simd, '_run', return_value=(self.witness('__SSE2__'), 0)):
+            self.assertEqual(self.capture()['selected_branch'], 'sse2')
+        self.output.unlink()
+
+        flags[4] = str(self.root / 'outside')
+        self.database(self.row(flags=flags))
+        with patch.object(simd, '_run') as run:
+            with self.assertRaisesRegex(
+                    simd.CaptureError, 'outside allowed roots') as raised:
+                self.capture()
+            self.assertEqual(
+                simd._failure_code(raised.exception), 'compile_input_path_outside_roots')
+            run.assert_not_called()
+
     def test_branch_priority_and_complete_macro_witness(self):
         row = self.row()
         row['arguments'] = shlex.split(row.pop('command'))
@@ -151,7 +173,17 @@ class AndroidSimdTest(unittest.TestCase):
             simd._failure_code(simd.CaptureError('/private/unexpected detail')),
             'unclassified_capture_error',
         )
-        self.assertEqual(simd._failure_code(ValueError('/private/input')), 'malformed_or_unavailable_input')
+        for message, code in (
+            ('empty compile input path', 'compile_input_path_missing'),
+            ('unsupported compile input path form', 'compile_input_path_unsupported'),
+            ('compile input path outside allowed roots', 'compile_input_path_outside_roots'),
+        ):
+            with self.subTest(message=message):
+                self.assertEqual(simd._failure_code(simd.CaptureError(message)), code)
+        self.assertEqual(
+            simd._failure_code(ValueError('/private/input')),
+            'malformed_or_unavailable_input',
+        )
 
     def test_bounded_tool_and_cli_failure_do_not_disclose_raw_text(self):
         self.database(self.row())
