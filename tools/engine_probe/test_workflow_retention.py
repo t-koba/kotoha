@@ -58,7 +58,11 @@ class WorkflowRetentionTests(unittest.TestCase):
         self.assertIn('--max-output-bytes "$ENGINE_DIAGNOSTIC_SCAN_BYTES" -- cmake -S', configure)
         build = android.partition('stage=build\n')[2].partition('stage="linker map validation"')[0]
         self.assertIn('run_diagnostic android_simd_capture android_simd', build)
-        self.assertIn('--output "$build/android-simd.json"\n', build)
+        expected_command = (
+            '--output "$build/android-simd.json" \\\n'
+            '  --failure-output "$build/failure-android_simd-reason.json"\n'
+        )
+        self.assertIn(expected_command, build)
 
     def test_android_audits_link_inputs_before_capturing_ndk_members(self):
         android = (ROOT / 'tools/engine_probe/android_ci.sh').read_text(encoding='utf-8')
