@@ -58,11 +58,20 @@ class WorkflowRetentionTests(unittest.TestCase):
         self.assertIn('--max-output-bytes "$ENGINE_DIAGNOSTIC_SCAN_BYTES" -- cmake -S', configure)
         build = android.partition('stage=build\n')[2].partition('stage="linker map validation"')[0]
         self.assertIn('run_diagnostic android_simd_capture android_simd', build)
-        expected_command = (
-            '--output "$build/android-simd.json" \\\n'
-            '  --failure-output "$build/failure-android_simd-reason.json"\n'
-        )
-        self.assertIn(expected_command, build)
+        self.assertIn('--output "$build/android-simd.json"', build)
+        self.assertIn('--failure-output "$build/failure-android_simd-reason.json" || '
+                      'simd_capture_status=$?', build)
+        simd = android.index('run_diagnostic android_simd_capture android_simd')
+        members = android.index('run_diagnostic ninja_evidence')
+        identity = android.index('stage="executable and tool identity"')
+        simd_gate = android.index('if [[ "$simd_capture_status" != 0 ]]')
+        fixture = android.index('stage="fixture acquisition"')
+        self.assertIn('simd_capture_status=0', android)
+        self.assertIn('|| simd_capture_status=$?', android[simd:members])
+        self.assertLess(simd, members)
+        self.assertLess(members, identity)
+        self.assertLess(identity, simd_gate)
+        self.assertLess(simd_gate, fixture)
 
     def test_android_audits_link_inputs_before_capturing_ndk_members(self):
         android = (ROOT / 'tools/engine_probe/android_ci.sh').read_text(encoding='utf-8')

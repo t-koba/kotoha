@@ -144,11 +144,12 @@ stage=build
 run_diagnostic build cmake_build cmake --build "$build" --target llama-simple \
   --parallel "$ENGINE_BUILD_JOBS"
 stage="Android SIMD capture"
+simd_capture_status=0
 run_diagnostic android_simd_capture android_simd python3 tools/engine_probe/capture_android_simd.py \
   --build "$build" --ndk "$ndk" --ndk-version "$ENGINE_NDK_VERSION" --api "$ENGINE_API" \
   --max-bytes "$ENGINE_SIMD_INPUT_MAX_BYTES" --max-output-bytes "$ENGINE_OUTPUT_BYTES" \
   --timeout-seconds "$ENGINE_SIMD_SECONDS" --output "$build/android-simd.json" \
-  --failure-output "$build/failure-android_simd-reason.json"
+  --failure-output "$build/failure-android_simd-reason.json" || simd_capture_status=$?
 stage="linker map validation"
 map_diagnostic=''
 map_status=0
@@ -221,6 +222,11 @@ stage="executable and tool identity"
   (cd "$build" && sha256sum bin/llama-simple) &&
     (cd "$ndk" && sha256sum "$llvm_relative/clang" "$llvm_relative/llvm-readelf")
 } > "$build/executable-tool-sha256.txt" 2>/dev/null
+# SIMD witnessing is independent of the linker/member evidence. Retain all
+# bounded build evidence above, but do not acquire fixtures or run inference
+# after the witness fails closed.
+stage="Android SIMD capture"
+if [[ "$simd_capture_status" != 0 ]]; then exit "$simd_capture_status"; fi
 # Total download deadline in addition to per-network-I/O timeout. No retries.
 stage="fixture acquisition"
 run_diagnostic fixture_acquisition acquire_fixtures timeout "${ENGINE_DOWNLOAD_SECONDS}s" \
