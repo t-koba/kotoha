@@ -2744,6 +2744,28 @@ attribution-source, or author hits. The same-revision root `LICENSE` remains
 separate from source-file evidence and does not establish per-member notice
 applicability or legal clearance.
 
+##### `ggml/src/gguf.cpp`
+
+The fixed-schema Android API 35 x86_64 source/member manifest records source
+SHA-256 `51bd966ab0494aa20d4087975f17d8b9b8ed9c4b63d7cbffe9315ed45de5dd78`
+with member/object SHA-256
+`cb18da92605b5cdecab8cd1cc1abf3e68eb162a4610189cb5dec547509dd413c` in
+`libggml-base.a` (archive SHA-256
+`cc01e210ab7ad83c3f41e13459352e33f63856e8e57445ff3ef44ae6c5789611`;
+`vcs-read/848da7cdf92b4a12aef53d2cfce8706d`). The immutable source at
+revision `31424b7cf14604ca65a9195123da1413f31c4472` matches the manifest hash
+(60,086 bytes; `mizu_fetch/8494b5062bb03189eb08799a068faf5dd22a2548b5c8e6d9b58f36ce0054892e`,
+`experiments/ace31664591c48ad80e32fc844d472d4`). The normalized contribution
+summary records 250 nonzero contributions, including `.init_array`, `.rodata`,
+and `.text` (`vcs-read/c4ef3e9e5acc4023994d26d1ad73471a`). This is
+object/section-level evidence, not proof of function retention or Kotoha
+runtime use.
+
+The finite marker scan found no copyright, SPDX, license, notice, permission,
+attribution-source, or author hits. The same-revision root `LICENSE` remains
+separate from source-file evidence and does not establish per-member notice
+applicability or legal clearance.
+
 ### Planned user-accessible notice delivery
 
 The app already registers its Unicode notice with Flutter's `LicenseRegistry` and
