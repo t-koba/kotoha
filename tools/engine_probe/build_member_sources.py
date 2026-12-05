@@ -39,7 +39,9 @@ _FAILURE_CODES = {
                               'ambiguous_object_match', 'object_missing'}),
     'source_join': frozenset({'object_unavailable', 'source_binding_missing',
                               'unsupported_source_path', 'member_object_digest_mismatch'}),
-    'unity_projection': frozenset({'unsupported_wrapper', 'invalid_include',
+    'unity_projection': frozenset({'unsupported_wrapper', 'include_syntax_invalid',
+                                   'include_outside_source', 'include_path_invalid',
+                                   'include_suffix_unsupported', 'duplicate_include',
                                    'input_unavailable', 'wrapper_digest_mismatch'}),
     'input_validation': frozenset({'invalid_or_unavailable'}),
     'report_write': frozenset({'metadata_too_large', 'write_failure'}),
@@ -269,11 +271,17 @@ def _source_projection(build, source, source_root, source_path, source_hash, ali
         if not line.strip(b' \t'):
             continue
         match = _UNITY_INCLUDE.fullmatch(line)
-        _capture_require(match and match[1].startswith(prefix), stage, 'invalid_include',
-                         'unsupported CMake Unity source include')
+        _capture_require(match is not None, stage, 'include_syntax_invalid',
+                         'unsupported CMake Unity include syntax')
+        _capture_require(match[1].startswith(prefix), stage, 'include_outside_source',
+                         'CMake Unity include is outside the pinned source root')
         path = os.fsdecode(match[1][len(prefix):])
-        _capture_require(_relative(path) and Path(path).suffix.lower() in _C_SOURCES and path not in includes,
-                         stage, 'invalid_include', 'unsafe or duplicate CMake Unity source include')
+        _capture_require(_relative(path), stage, 'include_path_invalid',
+                         'unsafe CMake Unity source include path')
+        _capture_require(Path(path).suffix.lower() in _C_SOURCES, stage, 'include_suffix_unsupported',
+                         'CMake Unity include is not a supported source file')
+        _capture_require(path not in includes, stage, 'duplicate_include',
+                         'duplicate CMake Unity source include')
         includes[path] = hashlib.sha256(read(source / path)).hexdigest()
     _capture_require(includes, stage, 'unsupported_wrapper', 'CMake Unity wrapper has no source includes')
     return {
