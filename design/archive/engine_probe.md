@@ -2446,7 +2446,9 @@ the [Android Clang toolchain guide](https://android.googlesource.com/toolchain/l
 and the [NDK C++ library support guide](https://developer.android.com/ndk/guides/cpp-support);
 these guides are explanatory, not substitutes for the exact package records.
 
-#### Exact `ops.cpp` source/object/notice sample
+#### Exact source/object/notice samples
+
+##### `ops.cpp`
 
 The fixed-schema `android-build-member-sources.json` for the Android API 35
 x86_64 probe at source SHA `b7b3508b3c21a5e69d37d95b24b85abec46647b9` records
@@ -2477,6 +2479,33 @@ summary is not function-granular, it does not establish that the YaRN routine
 survives in the executable or that this notice is applicable to a selected
 product component. Component notices, complete selected terms, runtime closure,
 and distribution review remain open; engine adoption stays disabled.
+
+##### `repack.cpp`
+
+For the same Android probe, the fixed-schema `android-build-member-sources.json`
+records `ggml/src/ggml-cpu/repack.cpp` source SHA-256
+`159d4e6e863ca3d39e0ba0ab4fa3b10be7d0c778f6d59f2baea07dcab00c744a` alongside
+`repack.cpp.o` member/object SHA-256
+`9ddb4aacaa8cc75a31e1e7c45cada9a0c90f9ac1497d76dba6912ec8f862b6bf` in
+`libggml-cpu.a` (archive SHA-256
+`b29da52065738fb5cac10e86c138824bbaa1094396d592b08bc98f21005439fd`;
+`vcs-read/4444455d54324095bfc7eb342740d78d`). The immutable upstream source
+at commit `31424b7cf14604ca65a9195123da1413f31c4472` matches that source SHA
+(213,807 bytes; `mizu_fetch/7af5be974177975913392453385cc1f7f469388449ea62f47822d625d97cfac0`,
+`experiments/aa0ea1f455904561bb61a7a1dd88b33a`). The normalized contribution
+summary reports `.text` contributions from this member
+(`vcs-read/ee2f37c177ed42e09dc82b6fdfddd2be`); this is not function-level
+retention, Kotoha runtime integration, or distribution proof.
+
+The bounded source scan found no hits for its fixed copyright/SPDX/license/
+permission marker set. At the same immutable revision, root `LICENSE` is
+SHA-256 `94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d`
+and begins with “MIT License” and “Copyright (c) 2023-2026 The ggml authors”
+(`mizu_fetch/f435271d3a54c512f00b0befb452f1d797c5db6f72aa18e3aefaf411eec10ff8`).
+This root notice is separate from source-file marker evidence and does not by
+itself establish member-level notice applicability or legal clearance. Complete
+notice/rights mapping, runtime closure and distribution review remain open;
+engine adoption stays disabled.
 
 ### Planned user-accessible notice delivery
 
