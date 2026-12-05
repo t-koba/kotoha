@@ -23,6 +23,39 @@ _VERSION = r'[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}'
 _CLANG_MACROS = ('__clang_major__', '__clang_minor__', '__clang_patchlevel__')
 _GUARDS = ('__clang__', '__cplusplus', '__ANDROID__', '__x86_64__',
            '__ANDROID_MIN_SDK_VERSION__', *_CLANG_MACROS)
+_FAILURE_CODES = {
+    'invalid witness configuration': 'invalid_configuration',
+    'NDK toolchain directory or package revision mismatch': 'ndk_toolchain_mismatch',
+    'unexpected pinned source directory': 'pinned_source_path_mismatch',
+    'vec.h or ops.cpp does not match its pinned digest': 'pinned_source_hash_mismatch',
+    'invalid compile database': 'compile_database_invalid',
+    'invalid compile database row': 'compile_database_invalid',
+    'invalid compile working directory': 'compile_input_path_invalid',
+    'invalid compile input path': 'compile_input_path_invalid',
+    'unsupported shell syntax in compile input': 'compile_command_unsupported',
+    'invalid compile command representation': 'compile_command_invalid',
+    'invalid compile arguments': 'compile_command_invalid',
+    'incomplete or inconsistent CMake Ninja compile input': 'compile_input_mismatch',
+    'ambiguous or inconsistent compile output': 'compile_input_mismatch',
+    'ops.cpp compile input missing or ambiguous': 'compile_input_ambiguous',
+    'compile source or ggml-cpu object mismatch': 'compile_input_mismatch',
+    'compile command does not select the configured NDK Clang CXX driver': 'ndk_compiler_mismatch',
+    'invalid NDK Clang executable': 'ndk_compiler_mismatch',
+    'invalid or reserved compile macro argument': 'compile_macro_unsupported',
+    'compile target is not the expected Android x86_64 API': 'android_target_mismatch',
+    'invalid or ambiguous NDK sysroot': 'ndk_sysroot_mismatch',
+    'unsupported compile flag': 'compile_flag_unsupported',
+    'incomplete target flags': 'compile_target_flags_incomplete',
+    'NDK Clang preprocessing failed or exceeded its bounds': 'preprocessor_failed',
+    'invalid or incomplete compiler witness': 'compiler_witness_invalid',
+    'unexpected Android x86_64 compiler target or branch': 'compiler_target_or_branch_unexpected',
+    'ggml_v_expf definition missing or ambiguous': 'pinned_vec_branch_invalid',
+    'unbalanced vec.h conditional': 'pinned_vec_branch_invalid',
+    'ggml_v_expf definition is not on a preprocessor branch': 'pinned_vec_branch_invalid',
+    'pinned ggml_v_expf branch chain mismatch': 'pinned_vec_branch_invalid',
+    'unsupported vec.h condition': 'pinned_vec_branch_invalid',
+    'unknown ggml_v_expf branch': 'pinned_vec_branch_invalid',
+}
 # Only replay reviewed flag families. In particular no driver forwarding,
 # response/config files, forced headers, plugins, or additional inputs.
 _FLAG = re.compile(
@@ -194,9 +227,21 @@ def capture(build, ndk, api, ndk_version, output, *, max_bytes, max_output_bytes
     return report
 
 
+def _failure_code(error):
+    if isinstance(error, CaptureError):
+        return _FAILURE_CODES.get(str(error), 'unclassified_capture_error')
+    if isinstance(error, ValueError):
+        return 'malformed_or_unavailable_input'
+    if isinstance(error, OSError):
+        return 'io_or_tool_unavailable'
+    if isinstance(error, RuntimeError):
+        return 'runtime_tool_error'
+    return 'unexpected_internal_error'
+
+
 class _Parser(argparse.ArgumentParser):
     def error(self, _message):
-        self.exit(2, 'Android SIMD capture failed: invalid arguments\n')
+        self.exit(2, 'FAIL: Android SIMD capture failed: invalid arguments\n')
 
 
 def main():
@@ -205,19 +250,34 @@ def main():
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--api', type=positive_int, required=True)
     parser.add_argument('--ndk-version', required=True)
+    parser.add_argument('--failure-output', type=Path, required=True)
     for name in ('max-bytes', 'max-output-bytes'):
         parser.add_argument('--' + name, type=positive_int, required=True)
     parser.add_argument('--timeout-seconds', type=float, required=True)
     args = parser.parse_args()
+    success_path, failure_path = args.output.resolve(), args.failure_output.resolve()
+    if success_path == failure_path or success_path.parent != failure_path.parent:
+        parser.error('success and failure reports must be distinct files in one directory')
     try:
         args.output.unlink(missing_ok=True)
+        args.failure_output.unlink(missing_ok=True)
         capture(args.build, args.ndk, args.api, args.ndk_version, args.output,
                 max_bytes=args.max_bytes, max_output_bytes=args.max_output_bytes,
                 timeout=args.timeout_seconds)
-    except CaptureError as exc:
-        parser.exit(1, f'Android SIMD capture failed: {exc}\n')
-    except (ValueError, OSError, RuntimeError):
-        parser.exit(1, 'Android SIMD capture failed: malformed or unavailable input or tool\n')
+    except Exception as exc:
+        reason = _failure_code(exc)
+        try:
+            write_report(args.failure_output, {
+                'schema_version': 1,
+                'stage': 'android_simd_capture',
+                'command_id': 'android_simd',
+                'reason_code': reason,
+                'raw_input_retained': False,
+                'raw_output_retained': False,
+            })
+        except OSError:
+            pass
+        parser.exit(1, 'FAIL: Android SIMD capture failed\n')
 
 
 if __name__ == '__main__':

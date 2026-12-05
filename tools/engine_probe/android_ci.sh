@@ -147,7 +147,8 @@ stage="Android SIMD capture"
 run_diagnostic android_simd_capture android_simd python3 tools/engine_probe/capture_android_simd.py \
   --build "$build" --ndk "$ndk" --ndk-version "$ENGINE_NDK_VERSION" --api "$ENGINE_API" \
   --max-bytes "$ENGINE_SIMD_INPUT_MAX_BYTES" --max-output-bytes "$ENGINE_OUTPUT_BYTES" \
-  --timeout-seconds "$ENGINE_SIMD_SECONDS" --output "$build/android-simd.json"
+  --timeout-seconds "$ENGINE_SIMD_SECONDS" --output "$build/android-simd.json" \
+  --failure-output "$build/failure-android_simd-reason.json"
 stage="linker map validation"
 map_diagnostic=''
 map_status=0

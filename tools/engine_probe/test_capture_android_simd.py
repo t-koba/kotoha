@@ -142,6 +142,17 @@ class AndroidSimdTest(unittest.TestCase):
                 self.capture()
             run.assert_not_called()
 
+    def test_failure_codes_are_allowlisted_and_do_not_echo_unknown_errors(self):
+        self.assertEqual(
+            simd._failure_code(simd.CaptureError('unsupported compile flag')),
+            'compile_flag_unsupported',
+        )
+        self.assertEqual(
+            simd._failure_code(simd.CaptureError('/private/unexpected detail')),
+            'unclassified_capture_error',
+        )
+        self.assertEqual(simd._failure_code(ValueError('/private/input')), 'malformed_or_unavailable_input')
+
     def test_bounded_tool_and_cli_failure_do_not_disclose_raw_text(self):
         self.database(self.row())
         self.clang.write_text('#!/bin/sh\nprintf "%09000dPRIVATE_STDOUT" 0\n'
@@ -151,13 +162,24 @@ class AndroidSimdTest(unittest.TestCase):
         with patch.object(sys, 'argv', [
             'capture_android_simd.py', '--build', str(self.build), '--ndk', str(self.ndk),
             '--api', '35', '--ndk-version', '28.2.13676358', '--output', str(self.output),
+            '--failure-output', str(self.build / 'failure-reason.json'),
             '--max-bytes', '4096', '--max-output-bytes', '128', '--timeout-seconds', '10',
         ]), redirect_stderr(stderr), self.assertRaises(SystemExit) as exc:
             simd.main()
         self.assertEqual(exc.exception.code, 1)
         self.assertFalse(self.output.exists())
-        self.assertEqual(stderr.getvalue(),
-                         'Android SIMD capture failed: NDK Clang preprocessing failed or exceeded its bounds\n')
+        self.assertEqual(stderr.getvalue(), 'FAIL: Android SIMD capture failed\n')
+        failure = json.loads((self.build / 'failure-reason.json').read_text())
+        self.assertEqual(failure, {
+            'schema_version': 1,
+            'stage': 'android_simd_capture',
+            'command_id': 'android_simd',
+            'reason_code': 'preprocessor_failed',
+            'raw_input_retained': False,
+            'raw_output_retained': False,
+        })
+        for raw in (str(self.root), 'PRIVATE_STDOUT', 'PRIVATE_STDERR'):
+            self.assertNotIn(raw, json.dumps(failure))
 
 
 if __name__ == '__main__':
