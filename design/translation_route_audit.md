@@ -227,7 +227,7 @@ retain the Arm attribution and make the pinned full license text part of the
 bundled, user-accessible notice set; do not infer that no notice is due from the
 root ggml MIT license or unknown branch selection. This is neither a license
 selection nor legal clearance, and no engine component is currently adopted.
-The exact probe branch, object/member and retained sections are not established.
+The exact probe branch, object/member and retained sections are not established. On exact Windows probe publication `701c77c96ee05c7daaf5d69cf0ed0023655b09cc8468303fa21db241d51ff92a` / SHA `b7b3508b3c21a5e69d37d95b24b85abec46647b9`, run `47439942072`, the fixed stage summary reports `validation=failure`, `configure=skipped`, `build=skipped` and `windows_simd=failure` (`vcs-read/8930935073b046708bfd36d6892e28a1`); the complete artifact inventory contains no `windows-simd.json` (`vcs-read/a79d8414b0874f46af58f6893a612f7e`). Although the validation summary records the capture-tool unit tests as passing, it is not a successful target capture (`vcs-read/1839b4434ed14c4988897a09d985a436`). No raw failure details were inspected; this run establishes no Windows branch or retained-section selection.
 A separate SVE function is described as borrowed from OpenVINO's mutable `master` URL
 and guarded
 by `__ARM_FEATURE_SVE && __aarch64__`; its comment pins no source revision or
