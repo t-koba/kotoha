@@ -70,12 +70,16 @@ def capture(build, source, ndk, probe, *, max_bytes):
                 or args[-1] in ('-o', '-c')):
             raise ValueError('unknown compile command format')
         output = absolute(args[args.index('-o') + 1], directory).resolve()
-        source_path = absolute(row['file'], directory).resolve(strict=True)
-        if (absolute(args[args.index('-c') + 1], directory).resolve(strict=True) != source_path
+        source_file = absolute(row['file'], directory)
+        source_arg = absolute(args[args.index('-c') + 1], directory)
+        source_path = source_file.resolve(strict=True)
+        if (source_arg.resolve(strict=True) != source_path
                 or not output.is_relative_to(build) or output in commands
                 or ('output' in row and absolute(row['output'], directory).resolve() != output)):
             raise ValueError('escaping/colliding compiler object or source mismatch')
-        commands[output] = source_path
+        # Preserve noncanonical spellings for the selected-member Unity check,
+        # without changing the canonical primary source binding or manifests.
+        commands[output] = source_path, tuple(path for path in (source_file, source_arg) if path != source_path)
 
     log = _read(build / '.ninja_log', max_bytes).decode('utf-8').splitlines()
     # Ninja v7 keeps the same five tab-separated fields as v5. Accept only
@@ -130,10 +134,11 @@ def capture(build, source, ndk, probe, *, max_bytes):
         # represents the canonical set of files. Validate every spelling above;
         # duplicate or symlink-aliased paths to one real file add no new input.
         keys = {select(absolute(raw, build)) for raw in dependencies}
-        source_key = select(commands[active])
+        source_path, aliases = commands[active]
+        source_key = select(source_path)
         if source_key not in keys:
             raise ValueError('compiled source absent from actual dependency record')
-        objects[active] = source_key
+        objects[active] = source_key, aliases
         compiled[source_key] = selected[source_key]
 
     for line in _read(build / 'ninja-deps.txt', max_bytes).decode('utf-8').splitlines():
@@ -197,7 +202,8 @@ def main():
                 args.query_timeout_seconds > 0):
             raise build_member_sources.CaptureFailure(
                 'input_validation', 'invalid_or_unavailable', 'invalid build evidence bounds')
-        outputs, objects, compiled = capture(build, args.source, args.ndk, args.probe,
+        source = args.source.resolve(strict=True)
+        outputs, objects, compiled = capture(build, source, args.ndk, args.probe,
                                              max_bytes=args.max_bytes)
         for name, text in outputs.items():
             (build / name).write_text(text, encoding='utf-8', newline='\n')
@@ -208,7 +214,7 @@ def main():
             return _run(['ninja', '-C', str(build), '-t', 'query', './' + path], deadline,
                         args.max_bytes, 'Ninja build archive query')
 
-        report = build_member_sources.capture(build, objects, compiled, args.max_bytes, query)
+        report = build_member_sources.capture(build, source, objects, compiled, args.max_bytes, query)
         build_member_sources.write_report(build, report, args.max_bytes)
     except build_member_sources.CaptureFailure as error:
         _write_failure(args.failure_output, error.stage, error.reason)

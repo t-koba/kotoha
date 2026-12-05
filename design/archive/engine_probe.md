@@ -2512,8 +2512,10 @@ the exact artifact inventory retains no per-unit direct-include projection
 files are constituents of those Unity objects. No constituent-source hashes
 or per-file section contributions are established. This is a source-membership
 gap only: it does not establish header closure, function retention, runtime
-use, notice applicability or legal clearance. The historical probe was not
-rerun to fill the gap.
+use, notice applicability or legal clearance. The Android capture writer now
+emits a bounded schema-3 direct-source projection for generated CMake Unity
+units, joined to the wrapper and selected member/object identities. That applies
+only to a future capture; the historical probe was not rerun to fill the gap.
 
 ##### `ops.cpp`
 

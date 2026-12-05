@@ -354,10 +354,10 @@ def _validate_capture(build, src, manifest, args, deadline):
             source = src / source_key.removeprefix('probe/')
             if not source.is_file() or source.is_symlink():
                 _fail('synthetic source is unavailable')
-            object_sources[build / object_path] = source_key
+            object_sources[build / object_path] = source_key, ()
             compiled[source_key] = hashlib.sha256(source.read_bytes()).hexdigest()
     report = build_member_sources.capture(
-        build, object_sources, compiled, args.max_bytes,
+        build, src, object_sources, compiled, args.max_bytes,
         lambda path: query_outputs[path])
     if len(report.get('archives', [])) != 2:
         _fail('synthetic source join is incomplete')
