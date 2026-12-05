@@ -2787,6 +2787,27 @@ attribution-source, or author hits. The same-revision root `LICENSE` remains
 separate from source-file evidence and does not establish per-member notice
 applicability or legal clearance.
 
+##### `src/llama-context.cpp`
+
+The fixed-schema Android API 35 x86_64 source/member manifest records source
+SHA-256 `1dcd0f5f00cb9d0b030fa3450a89e58d98003040faf7f612f03b7d82b3683da1`
+with member/object SHA-256
+`7c1ae6fa071ce6d65939aa2c1bbeb7005f9c127aa3eb9dfb4b4152207e29bf85` in
+`libllama.a` (archive SHA-256
+`cbe214adfa35bd92442602d71164a6bf7723319de02b53571fdc17ab125120d7`;
+`vcs-read/b90da9fc73b543a08903f805d6573695`). The immutable source at
+revision `31424b7cf14604ca65a9195123da1413f31c4472` matches the manifest hash
+(180,992 bytes; `mizu_fetch/2e2064e6f0ec27194f8e337f678f681663641881119e66cfebfc40a16aa00dc1`,
+`experiments/4025e9be55f94ca0a25c8c4c843ff2d2`). The normalized contribution
+summary records 250 nonzero contributions, including `.rodata` and `.text`
+(`vcs-read/4dfd504330d94e07853b9bbef669179a`). This is object/section-level
+evidence, not proof of function retention or Kotoha runtime use.
+
+The finite marker scan found no copyright, SPDX, license, notice, permission,
+attribution-source, or author hits. The same-revision root `LICENSE` remains
+separate from source-file evidence and does not establish per-member notice
+applicability or legal clearance.
+
 ### Planned user-accessible notice delivery
 
 The app already registers its Unicode notice with Flutter's `LicenseRegistry` and
