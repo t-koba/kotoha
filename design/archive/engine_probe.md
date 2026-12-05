@@ -2446,6 +2446,38 @@ the [Android Clang toolchain guide](https://android.googlesource.com/toolchain/l
 and the [NDK C++ library support guide](https://developer.android.com/ndk/guides/cpp-support);
 these guides are explanatory, not substitutes for the exact package records.
 
+#### Exact `ops.cpp` source/object/notice sample
+
+The fixed-schema `android-build-member-sources.json` for the Android API 35
+x86_64 probe at source SHA `b7b3508b3c21a5e69d37d95b24b85abec46647b9` records
+`ggml/src/ggml-cpu/ops.cpp` SHA-256
+`071c64257e4b625abd22e7c4670290d8477e220c8e684871b8d9c16abf867a73` alongside
+member/object `ops.cpp.o` SHA-256
+`eb2e915f1d3a6065c462a2da08c4fcd69450a82a8b30d569d6668247af5a389e` in
+`libggml-cpu.a` (archive SHA-256
+`b29da52065738fb5cac10e86c138824bbaa1094396d592b08bc98f21005439fd`). The
+immutable upstream file at commit
+`31424b7cf14604ca65a9195123da1413f31c4472` was fetched and independently
+hash-matched to that source SHA (431,084 bytes; `mizu_fetch/3bddf445e1a6f483dd54c6a46be774a524ad5ef382485b4b2585b998e104c7bd`,
+`experiments/def596e70a8a431ba66d63ce828a70a4`). The normalized linker
+contribution summary for this probe records 147 nonzero contributions from
+that archive member, including `.text` (`vcs-read/ee2f37c177ed42e09dc82b6fdfddd2be`).
+This is object/member-level evidence, not function-level retention, a `ggml_v_expf`
+branch witness, or Kotoha runtime integration.
+
+A bounded marker scan of the exact source found one copyright/license statement:
+line 6170 comments that the YaRN algorithm is based on
+`LlamaYaRNScaledRotaryEmbedding.py` from `github.com/jquesnelle/yarn` and says
+“MIT licensed. Copyright (c) 2023 Jeffrey Quesnelle and Bowen Peng.” No other
+matches were found for the scan's fixed notice-marker set
+(`experiments/def596e70a8a431ba66d63ce828a70a4`,
+`experiments/73b37794cc634bbeb21c1702596079eb`). This is source-file text, not
+an independent license text or a legal conclusion. Because the retained link
+summary is not function-granular, it does not establish that the YaRN routine
+survives in the executable or that this notice is applicable to a selected
+product component. Component notices, complete selected terms, runtime closure,
+and distribution review remain open; engine adoption stays disabled.
+
 ### Planned user-accessible notice delivery
 
 The app already registers its Unicode notice with Flutter's `LicenseRegistry` and
