@@ -22,7 +22,7 @@ class UnsignedAppleBundleTest(unittest.TestCase):
     def _codesign_result(returncode: int, stdout: str) -> subprocess.CompletedProcess:
         return subprocess.CompletedProcess(args=["codesign"], returncode=returncode, stdout=stdout)
 
-    def _assert_check(self, category=None):
+    def _assert_check(self, category=None, component_role=None):
         diagnostics = self.bundle.parent / "verification.json"
         diagnostics.unlink(missing_ok=True)
         with (
@@ -34,6 +34,8 @@ class UnsignedAppleBundleTest(unittest.TestCase):
         expected = {"outcome": "success"}
         if category is not None:
             expected = {"category": category, "outcome": "failure"}
+            if component_role is not None:
+                expected["component_role"] = component_role
         self.assertEqual(diagnostics.read_text(encoding="utf-8"), json.dumps(expected, sort_keys=True) + "\n")
         return stderr.getvalue()
 
@@ -59,17 +61,23 @@ class UnsignedAppleBundleTest(unittest.TestCase):
             "Authority=Developer ID Application: Example\n",
         )
         with patch("subprocess.run", side_effect=[unsigned, signed]):
-            stderr = self._assert_check("unexpected_signature")
-        self.assertIn("unexpected code signature found: Runner.app/Frameworks/App.framework", stderr)
-        self.assertIn("Identifier=org.example.App", stderr)
-        self.assertIn("Signature=adhoc", stderr)
+            stderr = self._assert_check("unexpected_signature", "framework")
+        self.assertIn("unexpected code signature found (component_role=framework)", stderr)
+        self.assertNotIn("Runner.app", stderr)
+        self.assertNotIn("App.framework", stderr)
+        self.assertNotIn("Identifier=", stderr)
+        self.assertNotIn("Signature=", stderr)
+        self.assertNotIn("PRIVATE-TEAM-ID", stderr)
+        self.assertNotIn("Developer ID Application", stderr)
         self.assertNotIn("/private/runner", stderr)
 
     def test_unrecognized_codesign_failure_fails_closed(self):
         unknown = self._codesign_result(1, "codesign: resource could not be found: /private/app")
         with patch("subprocess.run", return_value=unknown):
-            stderr = self._assert_check("inspection_failed")
-        self.assertIn("could not establish signature state: Runner.app", stderr)
+            stderr = self._assert_check("inspection_failed", "app_bundle")
+        self.assertIn("could not establish signature state (component_role=app_bundle)", stderr)
+        self.assertNotIn("Runner.app", stderr)
+        self.assertNotIn("/private/app", stderr)
 
     def test_invalid_bundle_fails_before_codesign(self):
         self.bundle = self.bundle.with_suffix(".invalid")

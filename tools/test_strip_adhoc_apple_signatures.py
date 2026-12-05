@@ -33,7 +33,7 @@ class StripAdHocAppleSignaturesTest(unittest.TestCase):
     def _result(returncode: int, stdout: str) -> subprocess.CompletedProcess:
         return subprocess.CompletedProcess(args=["codesign"], returncode=returncode, stdout=stdout)
 
-    def _assert_cleanup(self, *, category=None, removed=0, signature_states=None):
+    def _assert_cleanup(self, *, category=None, removed=0, signature_states=None, component_role=None):
         diagnostics = self.bundle.parent / "cleanup.json"
         diagnostics.unlink(missing_ok=True)
         with (
@@ -46,6 +46,8 @@ class StripAdHocAppleSignaturesTest(unittest.TestCase):
         if category is not None:
             # Match the entire report so paths, identities, and raw codesign text cannot leak.
             expected = {"category": category, "outcome": "failure", **(signature_states or {})}
+            if component_role is not None:
+                expected["component_role"] = component_role
         self.assertEqual(diagnostics.read_text(encoding="utf-8"), json.dumps(expected, sort_keys=True) + "\n")
         return stderr.getvalue()
 
@@ -104,26 +106,48 @@ class StripAdHocAppleSignaturesTest(unittest.TestCase):
             signed = self._result(0, "Executable=/private/Runner\nIdentifier=org.example.App\n" + metadata)
             with self.subTest(metadata=metadata), patch("subprocess.run", return_value=signed) as run:
                 expected_states = dict(zip(fields, states, strict=True))
-                stderr = self._assert_cleanup(category=category, signature_states=expected_states)
+                stderr = self._assert_cleanup(
+                    category=category, signature_states=expected_states, component_role="app_bundle"
+                )
                 run.assert_called_once()
                 self.assertIn("--display", run.call_args.args[0])
                 self.assertIn(reason, stderr)
+                self.assertIn("component_role=app_bundle", stderr)
                 for field, state in expected_states.items():
                     self.assertIn(f"{field}={state}", stderr)
+                self.assertNotIn("Runner.app", stderr)
                 self.assertNotIn("PRIVATE-TEAM-ID", stderr)
                 self.assertNotIn("Developer ID Application", stderr)
+
+    def test_nested_rejection_reports_only_fixed_component_role(self):
+        signed = self._result(0, "Signature=cms\nTeamIdentifier=PRIVATE-TEAM-ID\n")
+        expected_states = {
+            "signature_field": "other",
+            "signature_size": "unreported",
+            "team_identity": "present",
+            "authority_metadata": "unreported",
+        }
+        with patch("subprocess.run", side_effect=[self.unsigned, signed]):
+            stderr = self._assert_cleanup(
+                category="not_explicitly_adhoc",
+                signature_states=expected_states,
+                component_role="framework",
+            )
+        self.assertIn("component_role=framework", stderr)
+        self.assertNotIn("App.framework", stderr)
+        self.assertNotIn("PRIVATE-TEAM-ID", stderr)
 
     def test_codesign_failures_and_post_removal_signatures_fail_closed(self):
         unknown = self._result(1, "codesign: resource unavailable: /private/Runner")
         removed = self._result(0, "")
-        for responses, category in (
-            ([unknown], "inspection_failed"),
-            ([self.adhoc, unknown], "removal_failed"),
-            ([self.adhoc, removed, self.adhoc], "signature_remains"),
-            ([self.adhoc, removed, self.unsigned, self.unsigned, self.adhoc], "unexpected_signature"),
+        for responses, category, role in (
+            ([unknown], "inspection_failed", "app_bundle"),
+            ([self.adhoc, unknown], "removal_failed", "app_bundle"),
+            ([self.adhoc, removed, self.adhoc], "signature_remains", "app_bundle"),
+            ([self.adhoc, removed, self.unsigned, self.unsigned, self.adhoc], "unexpected_signature", "app_bundle"),
         ):
             with self.subTest(category=category), patch("subprocess.run", side_effect=responses) as run:
-                self._assert_cleanup(category=category)
+                self._assert_cleanup(category=category, component_role=role)
                 self.assertEqual(run.call_count, len(responses))
 
     def test_reported_removal_count_is_bounded(self):

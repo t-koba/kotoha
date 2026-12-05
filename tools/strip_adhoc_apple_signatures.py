@@ -13,6 +13,7 @@ from tools.check_unsigned_apple_bundle import (
     SignatureFailure,
     check_unsigned,
     code_objects,
+    component_role,
     inspect_signature,
     run_with_diagnostics,
     validate_bundle,
@@ -53,6 +54,7 @@ def strip_adhoc_signatures(bundle: Path) -> int:
         details = inspect_signature(code)
         if details is None:
             continue
+        role = component_role(code)
         if details.get("Signature") != ("adhoc",):
             rejection = FailureCategory.NOT_EXPLICITLY_ADHOC, "signature is not explicitly ad hoc"
         elif details.get("TeamIdentifier") != ("not set",):
@@ -62,14 +64,14 @@ def strip_adhoc_signatures(bundle: Path) -> int:
         else:
             rejection = None
         if rejection is not None:
-            relative = code.relative_to(bundle.parent)
             states = _safe_signature_states(details)
             summary = ", ".join(f"{field}={state}" for field, state in states.items())
             category, reason = rejection
             raise SignatureFailure(
                 category,
-                f"refusing to remove signature ({reason}; {summary}): {relative}",
+                f"refusing to remove signature ({reason}; component_role={role}; {summary})",
                 signature_states=states,
+                component_role=role,
             )
         result = subprocess.run(
             ["/usr/bin/codesign", "--remove-signature", str(code)],
@@ -79,14 +81,16 @@ def strip_adhoc_signatures(bundle: Path) -> int:
             check=False,
         )
         if result.returncode != 0:
-            relative = code.relative_to(bundle.parent)
             raise SignatureFailure(
-                FailureCategory.REMOVAL_FAILED, f"could not remove ad-hoc signature: {relative}"
+                FailureCategory.REMOVAL_FAILED,
+                f"could not remove ad-hoc signature (component_role={role})",
+                component_role=role,
             )
         if inspect_signature(code) is not None:
-            relative = code.relative_to(bundle.parent)
             raise SignatureFailure(
-                FailureCategory.SIGNATURE_REMAINS, f"ad-hoc signature remains after removal: {relative}"
+                FailureCategory.SIGNATURE_REMAINS,
+                f"ad-hoc signature remains after removal (component_role={role})",
+                component_role=role,
             )
         removed += 1
     check_unsigned(bundle)

@@ -44,10 +44,12 @@ class SignatureFailure(ValueError):
         message: str,
         *,
         signature_states: dict[str, str] | None = None,
+        component_role: str | None = None,
     ):
         super().__init__(message)
         self.category = category
         self.signature_states = signature_states
+        self.component_role = component_role
 
 
 CheckResult = TypeVar("CheckResult", int, None)
@@ -70,6 +72,8 @@ def run_with_diagnostics(
         report["category"] = error.category.value
         if error.signature_states is not None:
             report.update(error.signature_states)
+        if error.component_role is not None:
+            report["component_role"] = error.component_role
         raise
     except OSError:
         report["category"] = FailureCategory.IO_ERROR.value
@@ -93,6 +97,23 @@ def code_objects(bundle: Path) -> list[Path]:
     return sorted(objects, key=lambda path: str(path))
 
 
+def component_role(code: Path) -> str:
+    """Map a code object to a fixed role without exposing its path or identity."""
+    roles = {
+        ".app": "app_bundle",
+        ".appex": "app_extension",
+        ".bundle": "plugin_bundle",
+        ".dylib": "dynamic_library",
+        ".framework": "framework",
+        ".xpc": "xpc_service",
+    }
+    if code.suffix in roles:
+        return roles[code.suffix]
+    if code.is_file() and os.access(code, os.X_OK):
+        return "executable"
+    return "other_code"
+
+
 def validate_bundle(bundle: Path) -> None:
     if not bundle.is_dir() or bundle.suffix != ".app":
         raise SignatureFailure(FailureCategory.INVALID_BUNDLE, "expected an Apple .app bundle")
@@ -111,8 +132,11 @@ def inspect_signature(code: Path) -> dict[str, tuple[str, ...]] | None:
     if result.returncode != 0:
         if "code object is not signed at all" in output.lower():
             return None
+        role = component_role(code)
         raise SignatureFailure(
-            FailureCategory.INSPECTION_FAILED, f"could not establish signature state: {code.name}"
+            FailureCategory.INSPECTION_FAILED,
+            f"could not establish signature state (component_role={role})",
+            component_role=role,
         )
     values: dict[str, list[str]] = {}
     for line in output.splitlines():
@@ -122,25 +146,17 @@ def inspect_signature(code: Path) -> dict[str, tuple[str, ...]] | None:
     return {key: tuple(items) for key, items in values.items()}
 
 
-def format_signature_details(details: dict[str, tuple[str, ...]]) -> str:
-    return "\n".join(
-        f"{key}={value}"
-        for key in DETAIL_KEYS
-        for value in details.get(key, ())
-    )
-
-
 def check_unsigned(bundle: Path) -> None:
     validate_bundle(bundle)
     for code in code_objects(bundle):
         details = inspect_signature(code)
         if details is not None:
-            relative = code.relative_to(bundle.parent)
-            message = f"unexpected code signature found: {relative}"
-            formatted = format_signature_details(details)
-            if formatted:
-                message += f"\n{formatted}"
-            raise SignatureFailure(FailureCategory.UNEXPECTED_SIGNATURE, message)
+            role = component_role(code)
+            raise SignatureFailure(
+                FailureCategory.UNEXPECTED_SIGNATURE,
+                f"unexpected code signature found (component_role={role})",
+                component_role=role,
+            )
 
 
 def main() -> int:
