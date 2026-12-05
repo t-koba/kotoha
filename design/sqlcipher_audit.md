@@ -495,21 +495,31 @@ revision; native Windows key generation, DPAPI reopen, no-replace publication,
 missing-key/interrupted-save behavior, retention/recovery, encrypted
 backup/restore and end-to-end save/edit/reopen must pass.
 
-Current exact native evidence is CI run `47483172433`, publication
-`343c071f973cc8b48a08691367cc77523257b4472f61c21e91dde054148d760c`, SHA
-`af9fc33b8f67270a962fe6fe7f15bd65804bdc9b`
-(`vcs-read/8e4bc509bce748ce8b7e28efe083ea50`). The iOS native XCTest summary
-reports all 17 listed cases passed (`vcs-read/20836864184447238cebf6437bbf8ba0`),
+Current exact native evidence is CI run `47488686290`, publication
+`d9dc35bbc8cdf956b8ae901b4bd86f4820adc4fef7a899de91fdc6e60ca13f6b`, SHA
+`7ef3211c814ac6c409109ebee6f6def9fbb78d5e`, code digest
+`d1461e79500bb9781255a558ec2c92f2ff05435b7fee95a2127298f8de1be09c`
+(`vcs-read/d7ec77924ddc4eefba6b846d19cc7b84`). The fixed iOS native XCTest
+summary lists all 17 cases passed (`vcs-read/94434ac0553342a3979e5336533fc7a8`),
 and receipt-bound status confirms the iOS Simulator and language-field XCUI
-jobs passed; this is simulator evidence, not physical-device or production
-persistence. The macOS fixed Keychain summary reports
+jobs passed. This remains Simulator evidence, not physical-device or
+production-persistence evidence.
+
+The macOS fixed Keychain summary reports
 `create_item_status_category=missing_entitlement`: six success-dependent cases
 were skipped and four absence/configuration/error cases passed
-(`vcs-read/efcbba42d31f4febbe6b21447649570b`). The macOS stage summary records
-the Keychain test command as successful but marks the native export UI test
-skipped (`vcs-read/d6298998169d4299a5c70a700ca2c59f`); command success does not
-mean Keychain operations succeeded. These results validate only the
-runner-limited skip policy, not successful macOS Keychain semantics. No macOS
-operation success, physical-device behavior, app integration, encrypted
-production save/reopen or consumer acceptance is established; the Apple adapter
-remains gated and unwired, and production Keychain semantics are unchanged.
+(`vcs-read/23d03d9c32f94157a167dd6f9a400cb2`). The macOS stage summary labels
+the Keychain test command successful but skips the native export UI test
+(`vcs-read/7f650b98e5a84bed9dafb3ce503012e9`); command success does not mean
+Keychain operations succeeded. These results validate only the runner-limited
+skip policy, not successful macOS Keychain semantics.
+
+Android debug in this exact run failed unclassified; the fixed failure and
+stage summaries show build failure after setup/dependency restore and skipped
+emulator, existing instrumentation and protected-key instrumentation
+(`vcs-read/2159e0920acb4ac3b82b1a5c68d40496`,
+`vcs-read/5fcd5b2213dc4dbca08c2e2a1a8cf848`). No failure cause or Android
+storage/provider/runtime behavior is established. No successful macOS
+operation, physical-device behavior, app integration, encrypted production
+save/reopen or consumer acceptance is established; the Apple adapter remains
+gated and unwired, and production Keychain semantics are unchanged.
