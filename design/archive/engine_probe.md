@@ -1844,9 +1844,25 @@ this publication.
 The `android-api35-x86_64-engine-probe` artifact allowlists the map sidecar,
 archive/contribution manifests, audit summary, selected `link-inputs.txt`,
 generated `llama-version.h` and `ggml-version.h` headers, executable/tool
-digests, selected compiler-read manifests and summary, and bounded NDK source,
-terms and member-debug evidence. Raw build inputs such as `compile_commands.json` and the
-Ninja dependency database remain internal. The smoke validates the on-device
+digests, selected compiler-read manifests and summary, the Android SIMD witness,
+and bounded NDK source, terms and member-debug evidence. Raw build inputs such as
+`compile_commands.json` and the Ninja dependency database remain internal.
+
+`android-simd.json` is a compile-input witness, not a runtime or licensing
+result. After the cross-build, the probe matches the exact `ggml-cpu` `ops.cpp`
+entry in CMake's compile database, checks the pinned `ops.cpp` and `vec.h`
+digests, and replays the entry's flags with the installed NDK Clang on a fixed,
+header-free C++ macro witness. The report contains the ABI, API, normalized
+compiler and target, source digests, a digest of the working directory and
+argument vector, macro booleans and the selected `ggml_v_expf` branch. No raw
+paths, commands, source or compiler output are retained. Missing, ambiguous or
+unsupported inputs stop the probe with a bounded `failure-android_simd.json`
+record; they do not establish a branch. Since the witness is header-free, the
+branch is the pinned `vec.h` conditional outcome under the exact compile-group
+macros, not proof that `ops.cpp` includes that header or that the function
+survives linking; function retention and runtime integration remain unresolved.
+
+The smoke validates the on-device
 linker `--list` output, the corresponding system/APEX provider hashes, and the
 runtime fingerprint without uploading or echoing raw runtime output. Pinned Android 15
 [`linker_main.cpp`](https://raw.githubusercontent.com/aosp-mirror/platform_bionic/android-15.0.0_r1/linker/linker_main.cpp)

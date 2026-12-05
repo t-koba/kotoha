@@ -313,6 +313,8 @@ jobs:
       ENGINE_OUTPUT_BYTES: '8192'
       ENGINE_DIAGNOSTIC_SCAN_BYTES: '32768'
       ENGINE_ANDROID_EVIDENCE_MAX_BYTES: '32768'
+      ENGINE_SIMD_INPUT_MAX_BYTES: '4194304' # 4 MiB per SIMD witness input
+      ENGINE_SIMD_SECONDS: '10'
       ENGINE_LINKER_MAP_MAX_BYTES: '134217728' # 128 MiB per map, compiler input, archive, or evidence file; reject rather than truncate
       ENGINE_BUILD_MEMBER_QUERY_SECONDS: '30' # total Ninja archive query deadline
       ENGINE_NDK_TERMS_MAX_FILES: '64'
@@ -361,6 +363,7 @@ jobs:
             build/engine-probe-android/android-selected-sha256.txt
             build/engine-probe-android/android-compiled-sha256.txt
             build/engine-probe-android/android-compiler-summary.txt
+            build/engine-probe-android/android-simd.json
             build/engine-probe-android/android-build-member-sources.json
             build/engine-probe-android/executable-tool-sha256.txt
             build/engine-probe-android/android-linkage.json

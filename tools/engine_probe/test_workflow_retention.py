@@ -18,6 +18,7 @@ class WorkflowRetentionTests(unittest.TestCase):
         [audit_entry] = [entry for entry in entries if 'linker-contribution-audit' in entry]
         self.assertEqual(audit_entry, 'build/engine-probe-android/linker-contribution-audit.json')
         self.assertIn('build/engine-probe-android/android-build-member-sources.json', entries)
+        self.assertIn('build/engine-probe-android/android-simd.json', entries)
         self.assertIn('build/engine-probe-android/thin-selftest.json', entries)
         self.assertIn('build/engine-probe-android/validated-linker-map/llama-simple.map.sha256.json', entries)
         self.assertIn('build/engine-probe-android/validated-linker-map/llama-simple.map.archives.json', entries)
@@ -55,6 +56,9 @@ class WorkflowRetentionTests(unittest.TestCase):
         self.assertIn('--output "$build/ggml-configure-revision.json"', configure)
         self.assertIn('--failure-output "$build/failure-cmake-configure.json"', configure)
         self.assertIn('--max-output-bytes "$ENGINE_DIAGNOSTIC_SCAN_BYTES" -- cmake -S', configure)
+        build = android.partition('stage=build\n')[2].partition('stage="linker map validation"')[0]
+        self.assertIn('run_diagnostic android_simd_capture android_simd', build)
+        self.assertIn('--output "$build/android-simd.json"\n', build)
 
     def test_android_audits_link_inputs_before_capturing_ndk_members(self):
         android = (ROOT / 'tools/engine_probe/android_ci.sh').read_text(encoding='utf-8')

@@ -9,7 +9,8 @@ for name in ENGINE_BUILD_ROOT ENGINE_TEMP_ROOT ENGINE_BUILD_JOBS ENGINE_NDK_VERS
   ENGINE_NDK_TERMS_MAX_BYTES ENGINE_NDK_PATCH_MAX_BYTES ENGINE_NDK_PATCH_FETCH_SECONDS \
   ENGINE_NDK_MEMBER_MAX_MEMBERS ENGINE_NDK_MEMBER_MAX_BYTES \
   ENGINE_NDK_MEMBER_MAX_TOOL_OUTPUT_BYTES ENGINE_NDK_MEMBER_LINE_OUTPUT_BYTES ENGINE_NDK_MEMBER_SECONDS \
-  ENGINE_ANDROID_EVIDENCE_MAX_BYTES ENGINE_DIAGNOSTIC_SCAN_BYTES ENGINE_BUILD_MEMBER_QUERY_SECONDS; do
+  ENGINE_ANDROID_EVIDENCE_MAX_BYTES ENGINE_DIAGNOSTIC_SCAN_BYTES ENGINE_BUILD_MEMBER_QUERY_SECONDS \
+  ENGINE_SIMD_INPUT_MAX_BYTES ENGINE_SIMD_SECONDS; do
   test -n "${!name:?required probe configuration}"
 done
 python3 - <<'PY'
@@ -27,7 +28,7 @@ for key in ('BUILD_JOBS', 'API', 'EMULATOR_PORT', 'OUTPUT_BYTES', 'TOKENS',
             'NDK_PATCH_MAX_BYTES', 'NDK_PATCH_FETCH_SECONDS', 'NDK_MEMBER_MAX_MEMBERS',
             'NDK_MEMBER_MAX_BYTES', 'NDK_MEMBER_MAX_TOOL_OUTPUT_BYTES',
             'NDK_MEMBER_LINE_OUTPUT_BYTES', 'ANDROID_EVIDENCE_MAX_BYTES',
-            'DIAGNOSTIC_SCAN_BYTES'):
+            'DIAGNOSTIC_SCAN_BYTES', 'SIMD_INPUT_MAX_BYTES'):
     value = os.environ['ENGINE_' + key]
     if not value.isascii() or not value.isdigit() or int(value) <= 0:
         raise SystemExit('invalid positive integer: ' + key)
@@ -36,7 +37,7 @@ port = int(os.environ['ENGINE_EMULATOR_PORT'])
 if port % 2 or not 5554 <= port <= 5682:
     raise SystemExit('invalid emulator console port')
 for key in ('BOOT_SECONDS', 'BOOT_POLL_SECONDS', 'ADB_SECONDS', 'PROBE_SECONDS',
-            'DOWNLOAD_SECONDS', 'NDK_MEMBER_SECONDS', 'BUILD_MEMBER_QUERY_SECONDS'):
+            'DOWNLOAD_SECONDS', 'NDK_MEMBER_SECONDS', 'BUILD_MEMBER_QUERY_SECONDS', 'SIMD_SECONDS'):
     value = float(os.environ['ENGINE_' + key])
     if not math.isfinite(value) or value <= 0:
         raise SystemExit('invalid finite positive timeout: ' + key)
@@ -142,6 +143,11 @@ python3 tools/engine_probe/capture_configure_revision.py \
 stage=build
 run_diagnostic build cmake_build cmake --build "$build" --target llama-simple \
   --parallel "$ENGINE_BUILD_JOBS"
+stage="Android SIMD capture"
+run_diagnostic android_simd_capture android_simd python3 tools/engine_probe/capture_android_simd.py \
+  --build "$build" --ndk "$ndk" --ndk-version "$ENGINE_NDK_VERSION" --api "$ENGINE_API" \
+  --max-bytes "$ENGINE_SIMD_INPUT_MAX_BYTES" --max-output-bytes "$ENGINE_OUTPUT_BYTES" \
+  --timeout-seconds "$ENGINE_SIMD_SECONDS" --output "$build/android-simd.json"
 stage="linker map validation"
 map_diagnostic=''
 map_status=0

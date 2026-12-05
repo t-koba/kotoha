@@ -255,7 +255,7 @@ def _safe_tool_diagnostic(data, max_bytes, truncated=False):
 
 
 def _run(argv, deadline, max_output_bytes, operation, *, capture_stderr=False,
-         max_diagnostic_bytes=0):
+         max_diagnostic_bytes=0, cwd=None, env=None):
     if max_output_bytes < 0:
         raise ValueError(operation + ' has no remaining output budget; capture incomplete')
     if capture_stderr and max_diagnostic_bytes < 1:
@@ -265,7 +265,7 @@ def _run(argv, deadline, max_output_bytes, operation, *, capture_stderr=False,
         raise ValueError(operation + ' exceeded its configured timeout')
     try:
         process = subprocess.Popen(
-            argv, stdout=subprocess.PIPE,
+            argv, stdout=subprocess.PIPE, cwd=cwd, env=env,
             stderr=subprocess.PIPE if capture_stderr else subprocess.DEVNULL)
     except OSError as error:
         raise ValueError(operation + ' invocation failed; capture incomplete') from error
