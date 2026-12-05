@@ -61,22 +61,27 @@ The model card limits its English evidence to read speech and parliament;
 conversational English is unmeasured, and output is limited to Thai and Latin
 scripts.
 
-The model page (fetch receipt
-`f95903445a6d40acaabb1f8d09bb144897359bd7d7876f9b58e8ce5a2fd2436d`,
-SHA-256 `6025598877cd3d21281caf465286beaa18990c64d7a0f90934fe86f532f727bf`)
-displays CC BY-SA 4.0 for the model and requires agreeing to share Hugging
-Face information before file access. The paper states that the weights are CC
-BY-SA 4.0 and inference code is Apache 2.0; the paper page's CC BY 4.0 applies
-to the article, not the model. No gated files or weights were accessed, and
-exact selected code, dependencies and distribution conditions remain
-unverified. The model page lists fp32/bf16/int8 weights at 202/101/57 MB. Its
-example uses PyTorch, NumPy and safetensors, plus soundfile and Hugging Face Hub for
-download; that PyTorch loader expands int8 weights back to float32, so the
-smaller file does not establish a low-memory or fast inference path. The paper's
-faster int8 result is from a separate author CPU engine; its implementation and
-target-device behavior were not verified. The reported 161x whole-clip CPU and
-50x streaming figures are on 8 threads of an Intel Core i9-12900K, not a
-mobile-device result.
+The model-card page (fetch receipt
+`f8023add18e3433f9d2288db2adfb57f2a1aa9825841938fe524a303e2654beb`,
+SHA-256 `a54a606b120f0604ce68cd46630c30ee9b7e8312f20f77b2be191ea9c5504a63`)
+labels the repository CC BY-SA 4.0 and says that file/content access requires
+accepting conditions and sharing Hugging Face information. It states that the
+weights are CC BY-SA 4.0 and `infer.py` is Apache 2.0 with attribution in
+`NOTICE`; these are publisher claims on the card, not an inspection of the
+gated license, notice, or source files. The paper's CC BY 4.0 license covers
+the article, not the model. Exact grant scope, selected code, and complete
+dependency terms remain unverified because the gate was not accepted. No gated
+files or weights were accessed. The public usage example uses PyTorch, NumPy,
+and safetensors; it additionally uses `soundfile` to read audio and Hugging
+Face Hub's `snapshot_download` to fetch the gated repository, then imports its
+Python `infer.py`. This reference path does not establish a Kotoha-ready mobile
+runtime, and the listed packages are not a complete transitive dependency
+closure. The page lists fp32/bf16/int8 weights at 202/101/57 MB, but says that
+`infer.py` expands int8 weights back to fp32; the smaller file reduces download
+size, not inference memory or compute. The paper's faster int8 result is from a
+separate author CPU engine; its implementation and target-device behavior were
+not verified. The reported 161x whole-clip CPU and 50x streaming figures are
+on 8 threads of an Intel Core i9-12900K, not a mobile-device result.
 
 This is a potentially useful Thai/English research candidate, not a general
 multilingual route, runtime binding, rights clearance or adoption decision.
