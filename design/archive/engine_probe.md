@@ -2960,6 +2960,33 @@ all-rights-reserved terms found no matches. The same-revision root `LICENSE`
 remains separate from source-file evidence and does not establish per-member
 notice applicability or legal clearance.
 
+##### `src/llama-graph.cpp`
+
+At upstream revision `31424b7cf14604ca65a9195123da1413f31c4472`, the
+receipt-bound source fetch returned 165,324 bytes with SHA-256
+`1d894cf90ed480bee189c171e6447fb23cbf2d53f369cf1678bf2d4353f6adc2`
+(`mizu_fetch/319859138d43a198fe87a50d0ffae9d8f6b1047aeafd18b544254d2baae0c540`;
+recomputed in `experiments/84902864386c4972b921e0226a1622fe`). The Android API 35
+x86_64 source/member manifest records the same source SHA and object/member SHA
+`8b9c91981e0f9d3f1778f8599c15df718dc4884c41e361b660ca033643c83eb9` for
+`llama-graph.cpp.o` (`vcs-read/229b6f3939e449b184e32935f5178fb5`). The normalized
+contribution summary associates it with `libllama.a` SHA-256
+`cbe214adfa35bd92442602d71164a6bf7723319de02b53571fdc17ab125120d7` and reports
+365 nonzero contributions across `.bss`, `.data.rel.ro`, `.debug_abbrev`,
+`.debug_info`, `.debug_line`, `.debug_loc`, `.debug_ranges`, `.eh_frame`,
+`.gcc_except_table`, `.rodata`, and `.text`
+(`vcs-read/308e39bd06964d22b42fcca0075978bf`). These are capture-time source/member
+joins and section contributions, not compiler-time identity, function retention
+or runtime-use evidence; the thin archive records external object paths, not
+member bytes.
+
+The bounded case-insensitive marker scan found zero copyright/©, SPDX, license,
+notice/permission/warranty, author/attribution/redistribution, Apache, or
+all-rights-reserved hits. Its only derived/adapted/based-on/contributor-group
+match was line 2778, the ordinary comment “select one of the 3 inputs, based on
+the batch contents.” The marker scan establishes neither complete provenance nor
+notice applicability or legal clearance (`experiments/84902864386c4972b921e0226a1622fe`).
+
 ##### `src/llama-io.cpp`
 
 The fixed-schema Android API 35 x86_64 source/member manifest records source
