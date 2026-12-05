@@ -24,61 +24,68 @@ identity and no ambiguous signature may be stripped or relabelled.
 
 ## Latest exact-head CI evidence
 
-Publication `4953494c88addfdf463bf22bff7e05728f36c2ad79b7e6ab8fe2168a68f30c71`
-(published SHA `6cc3364a836b34c5892243d5f1326dee0151ff30`, source commit
-`19483124694ebaeefbc504faf81d8516bed6ed59`, code digest
-`c1e0bfd98b6c9a2b3dc5b15e697c5ceffa625fa5106647f40a3ebed53235d813`) ran
-branch CI run `47458114229`. Receipt-bound status
-(`vcs-read/9fa58db3d01f4f579e2f6ec789934cc6`) records success for Design,
-Flutter, Linux portal, Windows debug, iOS debug/native tests, iOS language-field
-XCUI, macOS debug/native-export job, both macOS text-export permission checks,
-the unsigned-evidence plan, and unsigned Windows/iOS artifacts. Android debug
-failed. Release-tag validation was skipped because it is a version-tag-push
-check. The unsigned macOS artifact check failed; its fixed cleanup diagnostic
-(`vcs-read/9d4da57538444f36beed7f1381ce42b7`) classifies the failure as
-`not_explicitly_adhoc`. This category does not identify a compliant packaging
-alternative or establish signer provenance. These checks do not establish
-product acceptance or platform support.
+Publication `cad5ac430b210d09d74e9d533e2641e18ad315fe804079784ed36c03db54b918`
+(published SHA `8778036ab833216b1372a8f499cde0cedec46ebc`, source commit
+`55e426ae19e8c76962ceef788aea9f0d245b0a68`, code digest
+`5cdeadcddabd1fc45ca4be74638275c5a06c2509f2f297e37ad79f6d603e17af`) ran
+branch CI run `47463191411`; exact receipt-bound status is
+`vcs-read/5a59f2fe029345d6987a1506db3b884a`. Design, Flutter, Linux portal,
+iOS debug/native tests, iOS language-field XCUI, macOS debug/native-export
+job, both macOS text-export permission checks, unsigned-evidence planning and
+the unsigned iOS CI-evidence artifact passed. Android and Windows debug checks
+failed. The macOS unsigned-artifact check failed with fixed category
+`not_explicitly_adhoc` (`vcs-read/b03f4e5f2c5a428faef4b5465259194e`). Release-tag
+validation was skipped because it is a version-tag-push check. No result is a
+consumer release, product acceptance or platform-support claim.
 
-Android's fixed stage summary (`vcs-read/9347c315a5e946b88945b017e0bc692e`)
-records checkout, Flutter/Java setup, dependencies and cache restore success,
-build failure, and skipped emulator plus both instrumentation routes. The
-bounded diagnostic (`vcs-read/44df317636664dfebf9e77f2460a855b`) reports
-`failure_class=unknown`, `classification_basis=no_failed_task_marker`, and
-`reason=unclassified_failure`; neither the cause nor Android runtime behavior
-is established.
+Android's fixed build-failure record (`vcs-read/e8aa5318d17b4f2da124c4e0eafce835`)
+reports `failure_class=unknown`, `classification_basis=no_failed_task_marker`,
+`reason=unclassified_failure`. Its stage summary (`vcs-read/64b90f83e68b4223ba6f745cacc5e931`)
+records build failure after successful checkout, setup and dependency restore,
+with emulator boot and both instrumentation routes skipped. The cause and
+Android compilation/runtime behavior remain unknown.
 
-The iOS stage summary (`vcs-read/aa127308b5c24a688f2915418e9e270a`) records
+The Windows stage summary (`vcs-read/92bee291a2c4418b9f21ab0d37ad5475`)
+identifies `draft_file_backend_test` as failed; DPAPI, encrypted-draft AEAD and
+key-initializer tests passed, while Windows debug/release builds, text export,
+import summary and runtime-provider capture were skipped. No failing assertion
+or cause is available in the fixed record. No raw CI log was inspected.
+
+The iOS stage summary (`vcs-read/7fecb974eaec4f8c81b06e7bb3b70b28`) records
 successful debug build and native tests. Its fixed schema-v5 XCTest summary
-(`vcs-read/29836d44cb5a4f6d9d4d6a77e57702ff`) reports all listed cases passed,
-including the isolated native Keychain create/read/duplicate/delete and
-invalid-configuration cases. This is simulator XCTest evidence, not proof of
-production persistence or physical-device behavior. The iOS language-field
-XCUI check is separate UI evidence.
+(`vcs-read/840c2523123e4df6a15eb9c18d06e4e4`) reports all 17 cases passed,
+including native Keychain create/read/duplicate/delete and invalid-configuration
+cases. This is simulator XCTest evidence, not proof of production persistence
+or physical-device behavior. The iOS language-field XCUI check is separate UI
+evidence.
 
-The macOS stage summary (`vcs-read/9e1e9cc348704df1bdee749f779815cf`) records
-native Keychain test-step success and successful native-export compilation and
-VoiceOver probe, but the native export UI test was skipped. The fixed schema-v6
-Keychain summary (`vcs-read/d65d6f341fda44e583da7e6d8684bcaf`) reports the exact
-`missing_entitlement` category: success-dependent create/read/duplicate/delete
-cases were skipped, while absence, invalid-configuration and error-reporting
-cases passed. This validates the unsigned macOS skip policy only; successful
-macOS Keychain operations remain unverified. No production Keychain semantics
-were changed.
+The macOS stage summary (`vcs-read/28ee2d78fdef476e843c698d1700db12`) records
+native Keychain test-step success and native-export compilation, but the
+VoiceOver-gated native export UI test was skipped. Its fixed schema-v6 Keychain
+summary (`vcs-read/71e3b2d649a943189f7dd4a9d2e4701e`) reports exact category
+`missing_entitlement`: success-dependent create/read/duplicate/delete cases
+were skipped, while initial absence, invalid configuration and error-reporting
+cases passed. This validates only the unsigned macOS skip policy; successful
+macOS Keychain operations remain unverified. Production Keychain semantics
+were not changed. Both macOS text-export permission checks passed independently.
 
-The Windows stage summary (`vcs-read/2aedb0d040a04b01b0ed08f56b6d0b4e`)
-records successful debug/release builds and bounded DPAPI, encrypted-file,
-key-initializer, import and runtime-provider capture steps. The complete exact-SHA
-artifact inventory (`vcs-read/f177723f0d734c1894b5562169197ea0`) lists Windows
-and iOS unsigned CI-evidence ZIPs plus the fixed macOS signature-cleanup
-summary; no macOS package or Android package is present. Fixed summaries and
-control manifests were read; no raw log, `.xcresult`, ZIP or runtime-provider
-file was opened. The artifacts are not consumer releases and do not establish
-runtime closure, redistributability, installation, execution or support.
+The exact-SHA artifact inventory (`vcs-read/6be16136d4964f19859cf812d56cdce7`)
+contains an unsigned iOS CI-evidence ZIP and fixed summaries, but no Windows,
+Android or macOS app ZIP. The iOS control files bind that ZIP to SHA-256
+`0e62244e98899386513bfd9b07120b8a9dc0069e1ab8351577f2e9d52799d94f`, size
+7,331,733 bytes, architecture arm64 and source revision `8778036ab833216b1372a8f499cde0cedec46ebc` (`vcs-read/7dd169b690494c8e9211403e08d02b73`,
+`vcs-read/196a3c030d79428691cdd7a56744ff51`,
+`vcs-read/6c942cac9dfe4b589816ffea0fac04f2`). The manifest and disclosure mark
+it unsigned, without a provisioning profile; installability, platform support
+and product acceptance are not verified or established. The ZIP, raw logs,
+`.xcresult`, screenshots and runtime-provider files remain unopened.
 
 ## Latest Windows CI-evidence artifact
 
-The unsigned Windows artifact manifest
+The most recent Windows CI artifact remains from run `47458114229`; the newer
+run `47463191411` on SHA `8778036ab833216b1372a8f499cde0cedec46ebc` failed
+before Windows debug build and produced no Windows app artifact. The unsigned
+Windows artifact manifest
 (`vcs-read/d62acb9fae114249a8b43faeb0be0352`) identifies a 12,488,619-byte
 x86_64 ZIP with SHA-256
 `2971e2370eabccda821de232ffbf2dc01f1108302dc45292c05e69c54e3293b8`, source
@@ -96,10 +103,11 @@ notices or acceptance gates.
 
 ## Unresolved packaging and product gates
 
-The macOS packaging blocker remains unresolved. On exact run `47458114229` /
-SHA `6cc3364a836b34c5892243d5f1326dee0151ff30`, unsigned artifact CI failed;
-the fixed cleanup diagnostic (`vcs-read/9d4da57538444f36beed7f1381ce42b7`)
-reports `category=not_explicitly_adhoc`. Prior bounded evidence from run
+The macOS packaging blocker remains unresolved. On latest exact run
+`47463191411` / SHA `8778036ab833216b1372a8f499cde0cedec46ebc`, unsigned artifact CI
+failed; the fixed cleanup diagnostic
+(`vcs-read/b03f4e5f2c5a428faef4b5465259194e`) reports
+`category=not_explicitly_adhoc`. Prior bounded evidence from run
 `46819107878` records strict nested-signature validation refusing the stock
 `FlutterMacOS.framework` signature because it was not explicitly ad hoc and
 retained team/authority metadata (`vcs-read/2f3aaf441b464a0dbc029f53fd6302c3`).
