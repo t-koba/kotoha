@@ -18,6 +18,7 @@ except ImportError:
     from ci_summary import run_metadata
 
 
+_SUMMARY_SCHEMA_VERSION = 2
 _MAX_LOG_BYTES = 4 * 1024 * 1024
 _ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 _TIMESTAMP = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z\s*")
@@ -337,6 +338,9 @@ def run_build_command(
     if status == 0 or summary_output is None:
         return status
 
+    # Overflow still drains and waits for the child. Other capture errors may
+    # return wrapper-generated statuses rather than the child's own status.
+    normalized_exit_status = status if unavailable_reason in (None, "log_too_large") else None
     log: str | None = None
     if unavailable_reason is None:
         try:
@@ -350,6 +354,7 @@ def run_build_command(
             build_attempt=build_attempt,
             max_log_bytes=max_log_bytes,
             unavailable_reason=unavailable_reason,
+            normalized_exit_status=normalized_exit_status,
         )
         _write_summary(summary_output, summary)
     except (OSError, ValueError):
@@ -468,7 +473,7 @@ def _run_main(argv: list[str]) -> int:
 
 def build_diagnostic_summary(
     env: Mapping[str, str], *, log: str | None, build_attempt: int, max_log_bytes: int = _MAX_LOG_BYTES,
-    unavailable_reason: str | None = None,
+    unavailable_reason: str | None = None, normalized_exit_status: int | None = None,
 ) -> dict[str, object]:
     """Build a fixed-schema summary; never return task names or log text."""
     if (not isinstance(build_attempt, int) or build_attempt < 1
@@ -476,13 +481,18 @@ def build_diagnostic_summary(
         raise ValueError
     if unavailable_reason is not None and unavailable_reason not in _UNAVAILABLE_REASONS:
         raise ValueError
-    metadata = run_metadata(env)
+    if type(normalized_exit_status) is not int or not 0 <= normalized_exit_status <= 255:
+        normalized_exit_status = None
+    common = {
+        "schema_version": _SUMMARY_SCHEMA_VERSION,
+        **run_metadata(env),
+        "build_attempt": build_attempt,
+        "input_limit_bytes": max_log_bytes,
+        "normalized_exit_status": normalized_exit_status,
+    }
     if unavailable_reason is not None:
         return {
-            "schema_version": 1,
-            **metadata,
-            "build_attempt": build_attempt,
-            "input_limit_bytes": max_log_bytes,
+            **common,
             "availability": "unavailable",
             "reason": unavailable_reason,
             "failure_class": "unknown",
@@ -494,10 +504,7 @@ def build_diagnostic_summary(
     retryable, _ = classify_dependency_resolution_429(log)
     failure_class, basis = classify_build_failure(log)
     return {
-        "schema_version": 1,
-        **metadata,
-        "build_attempt": build_attempt,
-        "input_limit_bytes": max_log_bytes,
+        **common,
         "availability": "available",
         "reason": None if failure_class != "unknown" else "unclassified_failure",
         "failure_class": failure_class,
@@ -524,7 +531,7 @@ def _retryable_main(argv: list[str]) -> int:
     if not isinstance(report, dict):
         return 1
     return int(not (
-        report.get("schema_version") == 1
+        report.get("schema_version") == _SUMMARY_SCHEMA_VERSION
         and report.get("build_attempt") == args.build_attempt
         and all(report.get(key) == value for key, value in metadata.items())
         and report.get("availability") == "available"

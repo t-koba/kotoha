@@ -347,12 +347,13 @@ BUILD FAILED in 1s
             with self.subTest(case=case):
                 # Exact schema and values exclude all task names, paths, and failure text.
                 self.assertEqual(build_diagnostic_summary(VALID_ENV, log=log, build_attempt=2), {
-                    "schema_version": 1,
+                    "schema_version": 2,
                     "run_id": 123456,
                     "attempt": 2,
                     "sha": "a" * 40,
                     "build_attempt": 2,
                     "input_limit_bytes": 4 * 1024 * 1024,
+                    "normalized_exit_status": None,
                     "availability": "available",
                     "reason": "unclassified_failure",
                     "failure_class": "unknown",
@@ -382,7 +383,7 @@ BUILD FAILED in 1s
         )
         summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=2)
         encoded = json.dumps(summary, sort_keys=True)
-        self.assertEqual(summary["schema_version"], 1)
+        self.assertEqual(summary["schema_version"], 2)
         self.assertEqual(summary["availability"], "available")
         self.assertEqual(summary["failure_class"], "compile_task")
         self.assertEqual(summary["classification_basis"], "failed_task_family")
@@ -441,6 +442,7 @@ BUILD FAILED in 1s
                     report = json.loads(encoded)
                     self.assertEqual(report["availability"], "unavailable")
                     self.assertEqual(report["reason"], reason)
+                    self.assertIsNone(report["normalized_exit_status"])
                     self.assertEqual(report["failure_class"], "unknown")
                     self.assertEqual(report["classification_basis"], "unavailable")
                     self.assertIs(report["retryable_http_429"], False)
@@ -470,6 +472,7 @@ BUILD FAILED in 1s
             encoded = output_path.read_text(encoding="utf-8")
             report = json.loads(encoded)
             self.assertEqual(report["failure_class"], "compile_task")
+            self.assertIsNone(report["normalized_exit_status"])
             self.assertEqual(report["build_attempt"], 1)
             self.assertNotIn(private_detail, encoded)
             self.assertNotIn(str(input_path), encoded)
@@ -504,6 +507,7 @@ BUILD FAILED in 1s
             self.assertEqual(report["failure_class"], "unknown")
             self.assertEqual(report["reason"], "log_too_large")
             self.assertEqual(report["input_limit_bytes"], 16)
+            self.assertIsNone(report["normalized_exit_status"])
             self.assertNotIn(str(input_path), encoded)
 
 
@@ -565,36 +569,58 @@ BUILD FAILED in 1s
         process.wait.assert_called_once_with()
 
     def test_run_cli_suppresses_raw_output_and_preserves_build_status(self):
-        private_detail = "SYNTHETIC_PRIVATE_SENTINEL"
-        command = (
-            "import sys; sys.stdout.write(" + repr(private_detail) + "); "
-            "sys.exit(17)"
-        )
+        log = b"FAILURE: Build failed with an exception.\nSYNTHETIC_OUTPUT_SENTINEL"
+        env = {**VALID_ENV, "SYNTHETIC_ENV": "ENV_SENTINEL"}
+        for data, limit, availability, reason, basis in (
+            (log, 128, "available", "unclassified_failure", "no_failed_task_marker"),
+            (log, 8, "unavailable", "log_too_large", "unavailable"),
+            (log + b"\xff", 128, "unavailable", "invalid_encoding", "unavailable"),
+        ):
+            with self.subTest(reason=reason), TemporaryDirectory() as directory:
+                command = f"import sys; sys.stdout.buffer.write({data!r}); sys.exit(17)"
+                output_path = Path(directory) / "diagnostic.json"
+                stdout, stderr = StringIO(), StringIO()
+                with (
+                    patch.dict(os.environ, env, clear=True),
+                    redirect_stdout(stdout),
+                    redirect_stderr(stderr),
+                ):
+                    result = main([
+                        "android_gradle_429.py", "run",
+                        "--summary-output", str(output_path),
+                        "--build-attempt", "2",
+                        "--max-log-bytes", str(limit),
+                        "--", sys.executable, "-c", command, "ARG_SENTINEL",
+                    ])
+                self.assertEqual(result, 17)
+                self.assertEqual(stdout.getvalue(), "")
+                self.assertEqual(stderr.getvalue(), "")
+                encoded = output_path.read_text(encoding="utf-8")
+                report = json.loads(encoded)
+                self.assertEqual(report["schema_version"], 2)
+                self.assertEqual(report["normalized_exit_status"], 17)
+                self.assertEqual(report["availability"], availability)
+                self.assertEqual(report["reason"], reason)
+                self.assertEqual(report["failure_class"], "unknown")
+                self.assertEqual(report["classification_basis"], basis)
+                self.assertFalse(report["retryable_http_429"])
+                for value in ("SENTINEL", "Build failed with an exception", sys.executable, directory):
+                    self.assertNotIn(value, encoded)
+
+    def test_command_start_failure_does_not_report_fallback_status(self):
         with TemporaryDirectory() as directory:
             output_path = Path(directory) / "diagnostic.json"
-            stdout, stderr = StringIO(), StringIO()
-            with (
-                patch.dict(os.environ, VALID_ENV, clear=True),
-                redirect_stdout(stdout),
-                redirect_stderr(stderr),
-            ):
-                result = main([
-                    "android_gradle_429.py", "run",
-                    "--summary-output", str(output_path),
-                    "--build-attempt", "2",
-                    "--max-log-bytes", "8",
-                    "--", sys.executable, "-c", command,
-                ])
-            self.assertEqual(result, 17)
-            self.assertEqual(stdout.getvalue(), "")
-            self.assertEqual(stderr.getvalue(), "")
+            command = str(Path(directory) / "MISSING_COMMAND_SENTINEL")
+            result = run_build_command(
+                VALID_ENV, [command], summary_output=output_path, build_attempt=1,
+            )
+            self.assertEqual(result, 127)
             encoded = output_path.read_text(encoding="utf-8")
             report = json.loads(encoded)
-            self.assertEqual(report["availability"], "unavailable")
-            self.assertEqual(report["reason"], "log_too_large")
-            self.assertEqual(report["failure_class"], "unknown")
-            self.assertFalse(report["retryable_http_429"])
-            self.assertNotIn(private_detail, encoded)
+            self.assertEqual(report["reason"], "command_start_failure")
+            self.assertIsNone(report["normalized_exit_status"])
+            self.assertNotIn("SENTINEL", encoded)
+            self.assertNotIn(directory, encoded)
 
     def test_run_cli_preserves_retryable_429_without_forwarding_log(self):
         command = "import sys; sys.stdout.write(" + repr(PURE_429) + "); sys.exit(17)"
@@ -620,15 +646,23 @@ BUILD FAILED in 1s
             self.assertEqual(report["availability"], "available")
             self.assertEqual(report["failure_class"], "dependency_resolution")
             self.assertTrue(report["retryable_http_429"])
+            self.assertEqual(report["normalized_exit_status"], 17)
             with patch.dict(os.environ, VALID_ENV, clear=True):
-                self.assertEqual(main([
-                    "android_gradle_429.py", "retryable",
-                    "--build-attempt", "1", str(output_path),
-                ]), 0)
-                self.assertEqual(main([
-                    "android_gradle_429.py", "retryable",
-                    "--build-attempt", "2", str(output_path),
-                ]), 1)
+                argv = ["android_gradle_429.py", "retryable", "--build-attempt", "1", str(output_path)]
+                self.assertEqual(main(argv), 0)
+                for overrides, expected in (
+                    ({"schema_version": 1}, 1),
+                    ({"schema_version": 3}, 1),
+                    ({"schema_version": None}, 1),
+                    ({"build_attempt": 2}, 1),
+                    ({"run_id": report["run_id"] + 1}, 1),
+                    ({"availability": "unavailable"}, 1),
+                    ({"retryable_http_429": 1}, 1),
+                    ({"normalized_exit_status": None}, 0),
+                ):
+                    with self.subTest(overrides=overrides):
+                        output_path.write_text(json.dumps({**report, **overrides}), encoding="utf-8")
+                        self.assertEqual(main(argv), expected)
 
     def test_build_workflow_never_uses_stale_429_when_diagnostics_fail(self):
         step = _step_block_by_id(WORKFLOW.read_text(encoding="utf-8"), "android-build")
