@@ -220,10 +220,16 @@ That Arm file identifies copyright 2019–2023 Arm Limited and
 `650afbf29f214451e02241adc42534e82c9d6ae2b38e2444b92b5a1ffcaf9346`
 (receipt `mizu_fetch/05c2accc8862fe7709235f8dfbb53cf5935206d109d2cb7bce063c7ea0acb44d`).
 This strongly identifies the adapted routine's Arm provenance and a concrete
-license/notice lead, but the implementation is not byte-identical; required
-notice treatment and legal clearance are not determined, and the exact probe
-branch, object/member and retained sections are not established. A separate SVE
-function is described as borrowed from OpenVINO's mutable `master` URL and guarded
+license/notice lead, but the implementation is not byte-identical and this is
+not a legal determination. As a conservative project notice default, if this
+candidate source or derivative is included in a distributed engine artifact,
+retain the Arm attribution and make the pinned full license text part of the
+bundled, user-accessible notice set; do not infer that no notice is due from the
+root ggml MIT license or unknown branch selection. This is neither a license
+selection nor legal clearance, and no engine component is currently adopted.
+The exact probe branch, object/member and retained sections are not established.
+A separate SVE function is described as borrowed from OpenVINO's mutable `master` URL
+and guarded
 by `__ARM_FEATURE_SVE && __aarch64__`; its comment pins no source revision or
 terms. A retrieved upstream llama.cpp merge patch at commit
 `934266c0e0b2aa9781fdba2deb112c161ff038a9` says it upstreamed llamafile's vector
