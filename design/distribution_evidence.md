@@ -92,7 +92,10 @@ The macOS unsigned-artifact job failed closed with category
 `component_role=framework`, `authority_metadata=present`,
 `team_identity=present`, `signature_field=unreported`, and
 `signature_size=reported`; it does not establish signer provenance or a safe
-cleanup route. The inventory contains no macOS app. No signature was stripped or relabelled.
+cleanup route. The inventory contains no macOS app. The failure diagnostic omits the
+success-only removal count, so it establishes only that the rejected framework was
+not removed and no package was produced; whether earlier eligible signatures were
+removed before rejection is unknown.
 The workflow at source commit
 `f9964be` disables code signing for the macOS Flutter/Xcode build before
 fail-closed cleanup; a component role alone cannot establish the object's
