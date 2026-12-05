@@ -145,6 +145,18 @@ jobs:
       - name: Test configured Replace All budget
         id: flutter-replace-all-budget
         run: flutter test --no-pub tools/replace_all_budget_test.dart --dart-define=KOTOHA_REPLACE_ALL_OUTPUT_LIMIT=16 --reporter expanded
+      - name: Test configured model verification policy
+        id: flutter-model-verification-config
+        run: >-
+          flutter test --no-pub test/model_terms_ui_test.dart
+          --plain-name 'integrity check needs distinct consent and reports success'
+          --dart-define=KOTOHA_MODEL_VERIFY_MAX_FILES=2
+          --dart-define=KOTOHA_MODEL_VERIFY_MAX_FILE_BYTES=16
+          --dart-define=KOTOHA_MODEL_VERIFY_MAX_TOTAL_BYTES=24
+          --dart-define=KOTOHA_TEST_EXPECT_MODEL_VERIFY_MAX_FILES=2
+          --dart-define=KOTOHA_TEST_EXPECT_MODEL_VERIFY_MAX_FILE_BYTES=16
+          --dart-define=KOTOHA_TEST_EXPECT_MODEL_VERIFY_MAX_TOTAL_BYTES=24
+          --reporter expanded
       - name: Write sanitized Flutter CI stage summary
         id: flutter-ci-stage-summary
         if: ${{ always() && steps.flutter-checkout.outcome == 'success' }}
@@ -164,6 +176,7 @@ jobs:
           KOTOHA_FLUTTER_STAGE_CI_SUMMARY_TESTS: ${{ steps.flutter-ci-summary-tests.outcome }}
           KOTOHA_FLUTTER_STAGE_FLUTTER_TESTS: ${{ steps.flutter-tests.outcome }}
           KOTOHA_FLUTTER_STAGE_REPLACE_ALL_BUDGET: ${{ steps.flutter-replace-all-budget.outcome }}
+          KOTOHA_FLUTTER_STAGE_MODEL_VERIFICATION_CONFIG: ${{ steps.flutter-model-verification-config.outcome }}
         run: python3 tools/flutter_ci_summary.py --output "$RUNNER_TEMP/flutter-ci-stage-summary.json"
       - name: Retain sanitized Flutter CI stage summary
         id: flutter-ci-stage-summary-upload

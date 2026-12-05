@@ -15,6 +15,7 @@ STAGES = (
     "ci_summary_tests",
     "flutter_tests",
     "replace_all_budget",
+    "model_verification_config",
 )
 
 

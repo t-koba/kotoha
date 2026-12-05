@@ -551,6 +551,25 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(verifyRequests.length, 1);
+      const expectedFiles = int.fromEnvironment(
+        'KOTOHA_TEST_EXPECT_MODEL_VERIFY_MAX_FILES',
+      );
+      const expectedFileBytes = int.fromEnvironment(
+        'KOTOHA_TEST_EXPECT_MODEL_VERIFY_MAX_FILE_BYTES',
+      );
+      const expectedTotalBytes = int.fromEnvironment(
+        'KOTOHA_TEST_EXPECT_MODEL_VERIFY_MAX_TOTAL_BYTES',
+      );
+      if (expectedFiles != 0 ||
+          expectedFileBytes != 0 ||
+          expectedTotalBytes != 0) {
+        expect(expectedFiles, greaterThan(0));
+        expect(expectedFileBytes, greaterThan(0));
+        expect(expectedTotalBytes, greaterThan(0));
+        expect(modelVerificationMaxFiles, expectedFiles);
+        expect(modelVerificationMaxFileBytes, expectedFileBytes);
+        expect(modelVerificationMaxTotalBytes, expectedTotalBytes);
+      }
       final declared = (verifyRequests.single['files'] as List).single;
       expect(declared, {
         'path': 'weights.bin',

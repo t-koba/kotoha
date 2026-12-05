@@ -15,6 +15,7 @@ STAGE_STEPS = {
     "ci_summary_tests": "flutter-ci-summary-tests",
     "flutter_tests": "flutter-tests",
     "replace_all_budget": "flutter-replace-all-budget",
+    "model_verification_config": "flutter-model-verification-config",
 }
 
 
