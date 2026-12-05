@@ -2886,6 +2886,30 @@ attribution-source, or author hits. The same-revision root `LICENSE` remains
 separate from source-file evidence and does not establish per-member notice
 applicability or legal clearance.
 
+##### `src/llama-grammar.cpp`
+
+The fixed-schema Android API 35 x86_64 source/member manifest records source
+SHA-256 `f21bd5f6017c70d2ad7358f662fc105043b1188ebbd6a147bb1d0e9a124da8b5`
+with member/object SHA-256
+`b4a9b49d82944bd8091c8f056f349cb00f457d3726fa4287c40e2e352605c14a` in
+`libllama.a` (`vcs-read/4d7cf5228e624bd48f712eb6f411ba30`). The immutable source
+at revision `31424b7cf14604ca65a9195123da1413f31c4472` matches the manifest
+hash (59,608 bytes; `mizu_fetch/f2a3147a84e492147ba291b046a630aeb9b7b54fd38fca043b6f5e6246895e7f`,
+`experiments/41e28f1ce0014cbabebe44ee3886d6c6`). The normalized contribution
+summary associates this member with archive SHA-256
+`cbe214adfa35bd92442602d71164a6bf7723319de02b53571fdc17ab125120d7` and
+reports 97 nonzero contributions across `.data`, `.debug_abbrev`, `.debug_info`,
+`.debug_line`, `.debug_loc`, `.debug_ranges`, `.eh_frame`, `.gcc_except_table`,
+`.rodata`, and `.text` (`vcs-read/93ebe4ce01634ce986c067faf815eb18`). This is
+object/section-level evidence, not proof of function retention or Kotoha
+runtime use.
+
+The bounded marker scan for copyright/SPDX, license/notice/permission,
+author/attribution, based-on, derived/adapted-from, contributor, Apache, and
+all-rights-reserved terms found no matches. The same-revision root `LICENSE`
+remains separate from source-file evidence and does not establish per-member
+notice applicability or legal clearance.
+
 ##### `src/llama-io.cpp`
 
 The fixed-schema Android API 35 x86_64 source/member manifest records source
