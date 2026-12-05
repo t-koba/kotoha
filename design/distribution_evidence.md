@@ -24,84 +24,88 @@ identity and no ambiguous signature may be stripped or relabelled.
 
 ## Latest exact-head CI evidence
 
-Publication `4c241c3f0e7ef0a60e763325ec3476d2acdf9f5c0f88415841432cd60705fb63`
-(published SHA `368b21ac8718044a92116f6e969cfe31dbf80df6`, source commit
-`b3ee10d8abaf926ea02d657a321a0dd73848d5ba`, code digest
-`5a95da7bd41a71daaec5dc11e1f358c2e897c4747ed7ef7195c47d9f2de85ca6`)
-completed branch CI run `47195181592`. Receipt-bound status
-(`vcs-read/4b6949c3f59b47b2a23691fba0dc6a76`) records success for Design
-contracts, Flutter format/analysis/tests, the Linux portal runtime probe,
-Windows debug, iOS language-field XCUI runtime, both macOS text-export
-permission checks, the unsigned-evidence plan and the unsigned Windows artifact.
-Android debug, iOS debug/simulator tests and the macOS debug/VoiceOver-gated
-native-export check failed. Release-tag validation was skipped; it is a
-version-tag-push check, not a result for this branch run. None of these results
-establishes platform support or product acceptance.
+Publication `4953494c88addfdf463bf22bff7e05728f36c2ad79b7e6ab8fe2168a68f30c71`
+(published SHA `6cc3364a836b34c5892243d5f1326dee0151ff30`, source commit
+`19483124694ebaeefbc504faf81d8516bed6ed59`, code digest
+`c1e0bfd98b6c9a2b3dc5b15e697c5ceffa625fa5106647f40a3ebed53235d813`) ran
+branch CI run `47458114229`. Receipt-bound status
+(`vcs-read/9fa58db3d01f4f579e2f6ec789934cc6`) records success for Design,
+Flutter, Linux portal, Windows debug, iOS debug/native tests, iOS language-field
+XCUI, macOS debug/native-export job, both macOS text-export permission checks,
+the unsigned-evidence plan, and unsigned Windows/iOS artifacts. Android debug
+failed. Release-tag validation was skipped because it is a version-tag-push
+check. The unsigned macOS artifact check failed; its fixed cleanup diagnostic
+(`vcs-read/9d4da57538444f36beed7f1381ce42b7`) classifies the failure as
+`not_explicitly_adhoc`. This category does not identify a compliant packaging
+alternative or establish signer provenance. These checks do not establish
+product acceptance or platform support.
 
-The Android stage summary (`vcs-read/9cba2389783e48e4b1090c737b64c503`)
-records build failure before emulator boot or protected-key instrumentation.
-Its bounded diagnostic (`vcs-read/02c0a4fd2c3941058650d106982abd61`) reports
-`failure_class=unknown`, `classification_basis=task_summary_malformed`, a 4 MiB
-input bound and `retryable_http_429=false`. This establishes neither a build
-cause nor Keystore behavior.
+Android's fixed stage summary (`vcs-read/9347c315a5e946b88945b017e0bc692e`)
+records checkout, Flutter/Java setup, dependencies and cache restore success,
+build failure, and skipped emulator plus both instrumentation routes. The
+bounded diagnostic (`vcs-read/44df317636664dfebf9e77f2460a855b`) reports
+`failure_class=unknown`, `classification_basis=no_failed_task_marker`, and
+`reason=unclassified_failure`; neither the cause nor Android runtime behavior
+is established.
 
-The iOS stage summary (`vcs-read/f320c4b1f6e847fd8347c497f5df9d98`) records a
-successful debug build followed by native-test failure. Its schema-v4 XCTest
-summary (`vcs-read/332548c89341447d8423db2ee7e9d212`) records a failed Keychain
-create-only round-trip, eight `unknown` operation outcomes and
-`marker_canary=unobserved`. The separate iOS language-field XCUI stage summary
-(`vcs-read/12a822b30d1a40d3bdbab4c9c5e87a24`) records success. The Keychain
-summary does not identify the failing operation or cause.
+The iOS stage summary (`vcs-read/aa127308b5c24a688f2915418e9e270a`) records
+successful debug build and native tests. Its fixed schema-v5 XCTest summary
+(`vcs-read/29836d44cb5a4f6d9d4d6a77e57702ff`) reports all listed cases passed,
+including the isolated native Keychain create/read/duplicate/delete and
+invalid-configuration cases. This is simulator XCTest evidence, not proof of
+production persistence or physical-device behavior. The iOS language-field
+XCUI check is separate UI evidence.
 
-The macOS stage summary (`vcs-read/0af50dadea264e18a43f3ecd82a2e32a`) records
-successful native-export compilation and VoiceOver probe, a skipped native
-export UI test and a failed native Keychain test. Its schema-v4 Keychain summary
-(`vcs-read/19aa5e1b5a7e4d24948e570765c49c9e`) records a failed create-only
-round-trip, eight `unknown` operation outcomes and an unobserved canary; it does
-not identify an operation or cause. The text-export permission stage summaries
-(`vcs-read/dbd70a3ce1934e50b78005838c8e3e25` and
-`vcs-read/312ecbd8381744cc828dc61773f15df0`) record success on arm64 and
-x86_64. These bounded summaries do not establish hosted parser behavior beyond
-the explicit canary result.
+The macOS stage summary (`vcs-read/9e1e9cc348704df1bdee749f779815cf`) records
+native Keychain test-step success and successful native-export compilation and
+VoiceOver probe, but the native export UI test was skipped. The fixed schema-v6
+Keychain summary (`vcs-read/d65d6f341fda44e583da7e6d8684bcaf`) reports the exact
+`missing_entitlement` category: success-dependent create/read/duplicate/delete
+cases were skipped, while absence, invalid-configuration and error-reporting
+cases passed. This validates the unsigned macOS skip policy only; successful
+macOS Keychain operations remain unverified. No production Keychain semantics
+were changed.
 
-The Windows stage summary (`vcs-read/066dfdc74f8d4de88cdc54dd09471edb`)
-records successful build and import-capture stages. Its fixed PE import summary
-(`vcs-read/dca77449ac954ade871ac93dbb1c16e8`) identifies x64 `kotoha.exe`,
-SHA-256 `ffb144f04d1f6716e2d205f717254567cab1b25c315da3c7908ae8c170bf5f13`,
-size 90,624 bytes and no delay imports. This bounded import report does not
-establish complete runtime closure, dynamic loading, platform support or
-redistributability.
-
-The complete exact-SHA artifact inventory (`vcs-read/133c054cc0504afe8368c532f34d97db`)
-lists one Windows unsigned CI-evidence ZIP and no Android, iOS or macOS package
-artifact. No raw CI log, `.xcresult`, ZIP or runtime-provider file was opened.
+The Windows stage summary (`vcs-read/2aedb0d040a04b01b0ed08f56b6d0b4e`)
+records successful debug/release builds and bounded DPAPI, encrypted-file,
+key-initializer, import and runtime-provider capture steps. The complete exact-SHA
+artifact inventory (`vcs-read/f177723f0d734c1894b5562169197ea0`) lists Windows
+and iOS unsigned CI-evidence ZIPs plus the fixed macOS signature-cleanup
+summary; no macOS package or Android package is present. Fixed summaries and
+control manifests were read; no raw log, `.xcresult`, ZIP or runtime-provider
+file was opened. The artifacts are not consumer releases and do not establish
+runtime closure, redistributability, installation, execution or support.
 
 ## Latest Windows CI-evidence artifact
 
 The unsigned Windows artifact manifest
-(`vcs-read/060954924761468488c51ad0dcd5dae5`) identifies a 12,257,450-byte
+(`vcs-read/d62acb9fae114249a8b43faeb0be0352`) identifies a 12,488,619-byte
 x86_64 ZIP with SHA-256
-`61511eaae8478aa10203f564fa6e14e4919c5158b93eb057dbead50313f731e1`, source
-revision `368b21ac8718044a92116f6e969cfe31dbf80df6`, run `47195181592`, attempt
+`2971e2370eabccda821de232ffbf2dc01f1108302dc45292c05e69c54e3293b8`, source
+revision `6cc3364a836b34c5892243d5f1326dee0151ff30`, run `47458114229`, attempt
 1 and 90-day retention. It labels the file `unsigned_ci_evidence_only`, records
 signing identity `none`, `installability_status=not_verified`,
 `platform_support_status=not_established` and
 `product_acceptance_status=not_established`. The `SHA256SUMS` sidecar
-(`vcs-read/d5aa27e7d7864453b1bf534ddf5ba659`) repeats the digest; the disclosure
-(`vcs-read/8a9f600a174546dcae9908a5271e61a2`) repeats the source and hash and
-states that installation and execution outside CI are unverified. The ZIP was
-not opened or independently hashed. This CI artifact is not a consumer release
-and does not clear source, runtime, notices or acceptance gates.
+(`vcs-read/3a2bf5169a9b4e5ab5aabdb0a31334a6`) repeats the digest; the disclosure
+(`vcs-read/8085a036c24748869f18af2123d08184`) repeats the source and hash and
+states that installation and execution outside CI are unverified. These fixed
+control files were read; the ZIP was not opened or independently hashed. This
+CI artifact is not a consumer release and does not clear source, runtime,
+notices or acceptance gates.
 
 ## Unresolved packaging and product gates
 
-The macOS packaging blocker from run `46819107878` remains unresolved: strict
-nested-signature validation refused the stock `FlutterMacOS.framework`
-signature because it was not explicitly ad hoc and retained team/authority
-metadata (`vcs-read/2f3aaf441b464a0dbc029f53fd6302c3`). The available summary
-does not establish exact signer provenance or a compliant alternative
-packaging path. No signature was stripped, and the alternative unsigned-engine
-route remains unverified.
+The macOS packaging blocker remains unresolved. On exact run `47458114229` /
+SHA `6cc3364a836b34c5892243d5f1326dee0151ff30`, unsigned artifact CI failed;
+the fixed cleanup diagnostic (`vcs-read/9d4da57538444f36beed7f1381ce42b7`)
+reports `category=not_explicitly_adhoc`. Prior bounded evidence from run
+`46819107878` records strict nested-signature validation refusing the stock
+`FlutterMacOS.framework` signature because it was not explicitly ad hoc and
+retained team/authority metadata (`vcs-read/2f3aaf441b464a0dbc029f53fd6302c3`).
+These summaries do not establish exact signer provenance or a compliant
+packaging alternative. No signature was stripped; the alternative
+unsigned-engine route remains unverified.
 
 The current user-facing workspace is a manual text-editing flow, not automatic
 translation; no model/engine is adopted, and the development README is not a
@@ -112,6 +116,40 @@ together. Persistence is disabled: v2 export/restore is an in-memory workspace
 path, not encrypted saved storage, and save/reopen, backup/restore, format
 migration and update recovery remain unverified. Diagnostics and operating
 instructions still need artifact-specific validation.
+
+The pinned llama.cpp Windows CPU candidate
+(`31424b7cf14604ca65a9195123da1413f31c4472`) remains unadopted. Its generated
+`src/unicode-data.cpp` (SHA-256
+`5c80b44db0958e673a1940e2a602a5eea2725916ff67bbaeb48ecc7634f84f29`, receipt
+`193c5c46ac34555ff1e0eac5f6b751ea6a690255bd79e5c04dffffe3cc68619a`) is
+produced by `scripts/gen-unicode-data.py` (SHA-256
+`a3ac72675619833115058e33a03d0102205fb3b7c8e8e6d79e18ff2ec86dba55`, receipt
+`ca8304da1b2c656f52e06a0645d5315636a49246d29e977c89053f44ba5ebd2d`). The
+generator fetches `UnicodeData.txt` from the moving
+`/Public/UCD/latest/ucd/` URL without recording an input digest and uses Python
+`unicodedata` for normalization; its Unicode-version comment identifies
+Python's normalization database, not the fetched UCD input.
+
+GitHub file history records both generator and generated file last changed in
+upstream commit `10da8c463f735c7eaff904c6474e6cf38dccbe83` on 2026-10-14
+(receipts `cb8b9f28203f3d49ab24127a986ab27e61e3098800b7beafbfe10c4c0f6006ec`
+and `bd6ef93834d27f44f271a3827318d4c5971f52da0b168458dfbc975f00f9a545`), but
+no exact downloaded input or generation manifest is retained. The current
+official `UCD/latest/ReadMe.txt` identifies UCD 18.0.0 (receipt
+`1c7aeb56f4ee191c5d014cc0a157eb78a6838a4d37498a70beedf9fc2cb861fc`); this
+does not prove the historical generator input.
+
+Unicode's licensing policy says data files are generally under Unicode License
+v3 and distinguishes its coverage of data files from MIT (receipt
+`bf9ef875987f076aa0f2e25f429f613c21c11e74454d730d58fa86eefe966d4c`), while the
+pinned repository root `LICENSE` is MIT (receipt
+`9f22a2461fd8cbd6ff4451073c8a1aba653fff6f77da8b1902818f4e1d06667f`). Exact UCD
+provenance, applicable terms/copyright notice and delivery plan therefore
+remain unresolved; the separately bundled Unicode 17 `DerivedBidiClass.txt`
+notice in `design/unicode_bidi_audit.md` is not evidence for this generated
+table. Do not infer data clearance from the root MIT license or enable engine
+use until the exact input, notice obligations and selected runtime closure are
+established.
 
 Distribution, legal-clearance, signing, installability, persistence, consumer
 acceptance and platform-support claims remain fail-closed. The unsigned Windows
