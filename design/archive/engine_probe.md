@@ -3637,9 +3637,20 @@ A token-only scan (`experiments/86515ea4085e4d9593377e894fead9fa`) finds one
 `libc++abi` mention in a context containing a license/copyright marker, but no
 `libcxxabi`, `cxa_demangle.cpp` or `cxa_demangle.cpp.o` token. This proves
 notice-file identity and one component mention, not a source/member mapping or
-legal applicability. The separately hashed root `NOTICE`, `NOTICE.toolchain`
-and `sysroot/NOTICE` were not scanned for source names and remain candidate
-records only. A second bounded token scan of the same tagged host LLVM NOTICE
+legal applicability. The installed-package root `NOTICE` (516,438 bytes,
+SHA-256 `faf0dc52cf6ce9ab09a04b0c074a378dd2565ee1ed9bc1179d83793bcdba012e`)
+and `sysroot/NOTICE` (494,921 bytes, SHA-256
+`2905ac5c59628352af990c748a8f4c3675a04f36eca7914612e3068661d2c6a6`) are
+candidate artifacts in the exact terms manifest (`vcs-read/92b2c1d4ef5149deaf23610ba7009161`).
+A separate fetch of source-tree `NOTICE` at NDK tag `ndk-r28c` decodes to
+577 bytes, SHA-256 `c870d52f42a8f93023b99a85fe68d02637d6b04e5f35bbcd7f98759adb4e4d49`,
+and contains no `llama`, `ggml`, `regex.cpp` or `cxa_demangle` tokens
+(`mizu_fetch/c68013097444e8a160775d3611a3161059c6a48170521a746637913f452eb451`,
+`experiments/872c50a2a3e34a43aa3861a479a5e9fe`). It does not match the
+installed-package root `NOTICE` record and cannot characterize that captured
+file; the installed root and sysroot notices remain unscanned for these names.
+This source-tree token scan establishes no member mapping or legal
+applicability. A second bounded token scan of the same tagged host LLVM NOTICE
 (`mizu_fetch/6fe9293b24009044dbedc1e8afc5c359ba4ad7146cca9eaab6cedf2456039581`,
 `experiments/2434d094d3ac489a8df5d647a9f32b15`) finds two `libc++` occurrences
 but zero `regex`, `regex.cpp`, `regex.cpp.o`, `libcxx/src/regex.cpp` or
