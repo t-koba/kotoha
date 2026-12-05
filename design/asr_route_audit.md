@@ -71,12 +71,19 @@ weights are CC BY-SA 4.0 and `infer.py` is Apache 2.0 with attribution in
 gated license, notice, or source files. The paper's CC BY 4.0 license covers
 the article, not the model. Exact grant scope, selected code, and complete
 dependency terms remain unverified because the gate was not accepted. No gated
-files or weights were accessed. The public usage example uses PyTorch, NumPy,
-and safetensors; it additionally uses `soundfile` to read audio and Hugging
-Face Hub's `snapshot_download` to fetch the gated repository, then imports its
-Python `infer.py`. This reference path does not establish a Kotoha-ready mobile
-runtime, and the listed packages are not a complete transitive dependency
-closure. The page lists fp32/bf16/int8 weights at 202/101/57 MB, but says that
+files or weights were accessed. Bounded configured-feed searches (results
+`6750c510024c9a4e2a3e6646d43b83ac5f0ab7e7a06a4ca09c47d61d54ad7d85` and
+`3f4672249fa8d0e35ed1baed604cf91644dd7ac45b4faf12fd298b4ec778df7a`) found the
+official Hugging Face tree listing `LICENSE`, `LICENSE-APACHE`, `NOTICE`, and
+`infer.py` but marked the repository gated; they did not surface an accessible
+first-party inference-code mirror. This is an index observation, not inspection
+of file contents or proof that no mirror exists. The public usage example uses
+PyTorch, NumPy, and safetensors; it additionally uses `soundfile` to read audio
+and Hugging Face Hub's `snapshot_download` to fetch the gated repository, then
+imports its Python `infer.py`. This reference path does not establish a
+Kotoha-ready mobile runtime, and the listed packages are not a complete
+transitive dependency closure. The page lists fp32/bf16/int8 weights at
+202/101/57 MB, but says that
 `infer.py` expands int8 weights back to fp32; the smaller file reduces download
 size, not inference memory or compute. The paper's faster int8 result is from a
 separate author CPU engine; its implementation and target-device behavior were
