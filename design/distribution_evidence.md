@@ -127,8 +127,14 @@ produced by `scripts/gen-unicode-data.py` (SHA-256
 `ca8304da1b2c656f52e06a0645d5315636a49246d29e977c89053f44ba5ebd2d`). The
 generator fetches `UnicodeData.txt` from the moving
 `/Public/UCD/latest/ucd/` URL without recording an input digest and uses Python
-`unicodedata` for normalization; its Unicode-version comment identifies
-Python's normalization database, not the fetched UCD input.
+`unicodedata` for normalization. The pinned generated file identifies its
+canonical-normalization tables as Unicode 16.0.0 at line 7035; this versions
+the Python normalization contribution, not the separately fetched UCD input
+(`experiments/bc72b99345324dc89bf52766a5af7b21`). A bounded scan of the complete
+generated file found no `copyright` or `license` text
+(`experiments/5c8a0f57a8a541cc93332ef19edac75b`); that observation does not
+establish whether or how terms for the UCD-derived tables apply. The historical
+UCD bytes, input digest and notice applicability remain unresolved.
 
 GitHub file history records both generator and generated file last changed in
 upstream commit `10da8c463f735c7eaff904c6474e6cf38dccbe83` on 2026-10-14
