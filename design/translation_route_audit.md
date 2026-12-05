@@ -227,22 +227,28 @@ retain the Arm attribution and make the pinned full license text part of the
 bundled, user-accessible notice set; do not infer that no notice is due from the
 root ggml MIT license or unknown branch selection. This is neither a license
 selection nor legal clearance, and no engine component is currently adopted.
-The Android probe does not establish its exact `__SSE2__` branch, per-object/member selection or retained sections.
+The Android API 35 x86_64 probe now establishes selected `vec.h`, the capture-time `ops.cpp.o` source/member join, and an object-level nonzero `.text` contribution to standalone `llama-simple`; it still does not establish the actual `__SSE2__` branch or whether `ggml_v_expf` itself survives.
 
 A successful Windows x64 probe on publication `5f400fc1ac7a2bdf3e05a4f45b0c8e981e3fd0b5945d0d05482a968259478e41` / SHA `bc9211a82c053addedd5460612f0cbe8458b880b`, run `46818494053`, retained a fixed `windows-simd.json` report for pinned `vec.h` SHA-256 `6afaaa70b626987e15dc37594e434a0cec28437b02391e8f72367239654ec768` (report SHA-256 `538dbdf5eb13b139add284f897ae342e490f37a69260a8d765cb159623dfb1`; `vcs-read/74ca0877a4954c22a5b0e5f438b3a20b`); the exact status records the Windows x64 feasibility job succeeded (`vcs-read/d201088e67884c1bb80c9d1f2c195926`). The report binds MSVC 19.52.37029, Release `ggml-cpu`, `__SSE2__=false` and `selected_branch=none`. Its method is a CMake File API Release CXX compile-group preprocessing witness with only `vec.h` source identity: no listed vector branch was selected for that captured configuration, but this is not an `ops.cpp` object/source mapping, link-extraction or retained-code proof, or evidence for other Windows toolchains.
 
 A later Windows probe on publication `701c77c96ee05c7daaf5d69cf0ed0023655b09cc8468303fa21db241d51ff92a` / SHA `b7b3508b3c21a5e69d37d95b24b85abec46647b9`, run `47439942072`, reports `validation=failure`, `configure=skipped`, `build=skipped` and `windows_simd=failure` in its fixed stage summary (`vcs-read/8930935073b046708bfd36d6892e28a1`); its complete artifact inventory contains no `windows-simd.json` (`vcs-read/a79d8414b0874f46af58f6893a612f7e`). Although the validation summary records the capture-tool unit tests as passing, it is not a target capture (`vcs-read/1839b4434ed14c4988897a09d985a436`). No raw failure details were inspected, and this later run supplies no branch result.
 A separate SVE function is described as borrowed from OpenVINO's mutable `master` URL
-and guarded
-by `__ARM_FEATURE_SVE && __aarch64__`; its comment pins no source revision or
-terms. A retrieved upstream llama.cpp merge patch at commit
-`934266c0e0b2aa9781fdba2deb112c161ff038a9` says it upstreamed llamafile's vector
+and guarded by `__ARM_FEATURE_SVE && __aarch64__`; its comment pins no source revision or
+terms. The exact llama.cpp merge patch at commit
+`934266c0e0b2aa9781fdba2deb112c161ff038a9` says it upstreamed llamafile's vectorized
 `expf` functions (patch SHA-256
 `ff162c7d9f8de3719c1ce4e1822a0b109c8980b9593c971d7fd9e8ccd9d3c4d8`; receipt
-`mizu_fetch/57006f27a322b30c332fd56c2ad1499b18dee66379df92bcd66bf62fc26217bb`),
-providing an intermediate lineage lead but not the exact Arm revision or notice
-treatment. Preserve the provenance and license leads; selected-object membership,
-branch applicability and complete notice closure remain unresolved.
+`mizu_fetch/ebd47b1a3bc8eeb0d764d1db7704d24bbf0dfe658ba585dd240a596baaf21c59`).
+The contemporaneous llamafile commit `e2b3cb2cccdfa44e665eaf51e1740c6b3820c2cf`
+(2024-05-02) adds `llamafile/v_expf.c` (commit-patch receipt
+`mizu_fetch/b6f6f333d111b07187017d9fa1846dbd8383c077f38e0ab61e986046a4507968`); the
+immutable file has SHA-256
+`5e31ddb54111d8d7063e753f88263d1929ffc7137db97ddad1378437daf4f009` and retains
+`Copyright 1999-2022 Arm Limited` plus an Apache-2.0 header (`mizu_fetch/70e1bd1a8e67c78cb311e68027a3fcd77dc1f933e0d602e240771be60c6f2664`; independent
+hash/size check `experiments/647fed1b5ff04ce58e6c3faeb9b63423`). Its range-reduction
+constants and polynomial match the Arm-origin routine, but the exact derivation of the
+current `ggml_v_expf` block and legal applicability remain unproved. This narrows the
+source/notice trail without closing branch/function retention or complete notice closure.
 
 The Android member/source capture is thin-archive-only
 (`tools/engine_probe/build_member_sources.py`): it resolves archive entries to
@@ -265,7 +271,7 @@ source is `ggml/src/ggml-alloc.c` with post-build SHA-256
 `ops.cpp.o` in `libggml-cpu.a`, whose member/object SHA-256 matches
 (`eb2e915f1d3a6065c462a2da08c4fcd69450a82a8b30d569d6668247af5a389e`) and source
 SHA-256 `071c64257e4b625abd22e7c4670290d8477e220c8e684871b8d9c16abf867a73`
-matches the separately pinned `ops.cpp`. The full report records schema 2 and
+matches the separately pinned `ops.cpp` (exact record page `vcs-read/0e8469e36ad64e5f8d93a01901e4dbbb`). The full report records schema 2 and
 states that thin archives store external object paths, not member bytes; its
 object hashes describe matched build-object bytes at capture time, source hashes
 are post-build rather than compiler-time attestations, and Ninja dependencies
@@ -275,12 +281,13 @@ members, duplicate basenames preserved, an exact path/object-hash join and pass
 not the completeness or selection of all report entries. The exact compiler
 summary reports 72 built objects, 72 unique compiled-source keys and 1,435
 selected inputs (`vcs-read/a320e77e0e104ac1ab9be4d3e2f31d85`); these are
-compiler-read counts, not retained binary membership or legal approval. This
-corrects the earlier present-tense claim: a successful capture-time
-path/object/source association is retained, but it does not prove compiler-time
-source provenance, link-time attestation, selected output-section survival,
-per-member dependency/NDK origin, patch effects, complete runtime/provider
-closure, notices, redistribution, quality, support or adoption. No raw logs,
+compiler-read counts, not retained binary membership or legal approval. The separate exact-SHA fixed-schema link summary now verifies that `ops.cpp.o`
+contributes a nonzero `.text` section to standalone `llama-simple`
+(`vcs-read/9f9e50dcd644441898b5adc44061c8aa`); this proves an object-level code
+contribution only, not the expf function, branch or full selected-code closure.
+The capture still does not establish compiler-time source provenance, per-member
+dependency/NDK origin, patch effects, complete runtime/provider closure, notices,
+redistribution, quality, support or adoption. No raw logs,
 linker maps, archive contents or model weights were inspected.
 
 The manifest's CMake `URL_HASH`, generated revision metadata and source hashes bind the declared archive and named compile inputs. The pinned upstream Git [`LICENSE`](https://raw.githubusercontent.com/ggml-org/llama.cpp/31424b7cf14604ca65a9195123da1413f31c4472/LICENSE) declares MIT and requires retaining the copyright and permission notice (receipt `mizu_fetch/43200c505188fce9190ac263c3d14e18cce7c650be13bbac5bb6c9ee6a065244`, SHA-256 `94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d`); this revision-bound text is not byte-joined to the downloaded archive, every transitive input, or the selected package notice inventory. The capture does not close complete source/notice inventory, redistribution or adoption.
