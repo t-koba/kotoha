@@ -33,7 +33,7 @@ class StripAdHocAppleSignaturesTest(unittest.TestCase):
     def _result(returncode: int, stdout: str) -> subprocess.CompletedProcess:
         return subprocess.CompletedProcess(args=["codesign"], returncode=returncode, stdout=stdout)
 
-    def _assert_cleanup(self, *, category=None, removed=0):
+    def _assert_cleanup(self, *, category=None, removed=0, signature_states=None):
         diagnostics = self.bundle.parent / "cleanup.json"
         diagnostics.unlink(missing_ok=True)
         with (
@@ -44,7 +44,8 @@ class StripAdHocAppleSignaturesTest(unittest.TestCase):
             self.assertEqual(main(), int(category is not None))
         expected = {"outcome": "success", "removed": removed}
         if category is not None:
-            expected = {"category": category, "outcome": "failure"}
+            # Match the entire report so paths, identities, and raw codesign text cannot leak.
+            expected = {"category": category, "outcome": "failure", **(signature_states or {})}
         self.assertEqual(diagnostics.read_text(encoding="utf-8"), json.dumps(expected, sort_keys=True) + "\n")
         return stderr.getvalue()
 
@@ -71,40 +72,44 @@ class StripAdHocAppleSignaturesTest(unittest.TestCase):
         )
 
     def test_disallowed_or_ambiguous_signatures_are_not_removed(self):
-        for metadata, category, reason, field_state in (
+        fields = ("signature_field", "signature_size", "team_identity", "authority_metadata")
+        for metadata, category, reason, states in (
             (
-                "Signature=cms\nSignature size=123\nTeamIdentifier=PRIVATE-TEAM-ID\n"
+                "Signature=adhoc\nSignature=cms\nSignature size=123\nTeamIdentifier=PRIVATE-TEAM-ID\n"
                 "Authority=Developer ID Application: Example\n",
                 "not_explicitly_adhoc", "signature is not explicitly ad hoc",
-                "signature_field=other, signature_size=reported, "
-                "team_identity=present, authority_metadata=present",
+                ("other", "reported", "present", "present"),
             ),
             (
                 "Signature size=123\nTeamIdentifier=not set\n",
                 "not_explicitly_adhoc", "signature is not explicitly ad hoc",
-                "signature_field=unreported, signature_size=reported, "
-                "team_identity=explicitly_absent, authority_metadata=unreported",
+                ("unreported", "reported", "explicitly_absent", "unreported"),
             ),
             (
                 "Signature=adhoc\nTeamIdentifier=PRIVATE-TEAM-ID\n",
-                "team_not_explicitly_absent", "team identity is not explicitly absent", "team_identity=present",
+                "team_not_explicitly_absent", "team identity is not explicitly absent",
+                ("adhoc", "unreported", "present", "unreported"),
             ),
             (
                 "Signature=adhoc\n",
-                "team_not_explicitly_absent", "team identity is not explicitly absent", "team_identity=unreported",
+                "team_not_explicitly_absent", "team identity is not explicitly absent",
+                ("adhoc", "unreported", "unreported", "unreported"),
             ),
             (
                 "Signature=adhoc\nTeamIdentifier=not set\nAuthority=Developer ID Application: Example\n",
-                "authority_present", "authority metadata is present", "authority_metadata=present",
+                "authority_present", "authority metadata is present",
+                ("adhoc", "unreported", "explicitly_absent", "present"),
             ),
         ):
             signed = self._result(0, "Executable=/private/Runner\nIdentifier=org.example.App\n" + metadata)
             with self.subTest(metadata=metadata), patch("subprocess.run", return_value=signed) as run:
-                stderr = self._assert_cleanup(category=category)
+                expected_states = dict(zip(fields, states, strict=True))
+                stderr = self._assert_cleanup(category=category, signature_states=expected_states)
                 run.assert_called_once()
                 self.assertIn("--display", run.call_args.args[0])
                 self.assertIn(reason, stderr)
-                self.assertIn(field_state, stderr)
+                for field, state in expected_states.items():
+                    self.assertIn(f"{field}={state}", stderr)
                 self.assertNotIn("PRIVATE-TEAM-ID", stderr)
                 self.assertNotIn("Developer ID Application", stderr)
 

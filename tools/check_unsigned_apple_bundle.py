@@ -38,9 +38,16 @@ class FailureCategory(Enum):
 
 
 class SignatureFailure(ValueError):
-    def __init__(self, category: FailureCategory, message: str):
+    def __init__(
+        self,
+        category: FailureCategory,
+        message: str,
+        *,
+        signature_states: dict[str, str] | None = None,
+    ):
         super().__init__(message)
         self.category = category
+        self.signature_states = signature_states
 
 
 CheckResult = TypeVar("CheckResult", int, None)
@@ -50,7 +57,7 @@ MAX_REPORTED_COUNT = 2**31 - 1
 def run_with_diagnostics(
     check: Callable[[Path], CheckResult], bundle: Path, destination: Path | None
 ) -> CheckResult:
-    """Record only fixed codes and the capped count from a successful cleanup."""
+    """Record only fixed codes, redacted rejection states, or a capped cleanup count."""
     if destination is None:
         return check(bundle)
 
@@ -61,6 +68,8 @@ def run_with_diagnostics(
         result = check(bundle)
     except SignatureFailure as error:
         report["category"] = error.category.value
+        if error.signature_states is not None:
+            report.update(error.signature_states)
         raise
     except OSError:
         report["category"] = FailureCategory.IO_ERROR.value

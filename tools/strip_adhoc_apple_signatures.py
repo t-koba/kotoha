@@ -19,7 +19,7 @@ from tools.check_unsigned_apple_bundle import (
 )
 
 
-def _safe_signature_summary(details: dict[str, tuple[str, ...]]) -> str:
+def _safe_signature_states(details: dict[str, tuple[str, ...]]) -> dict[str, str]:
     """Report field states only; never expose publisher or team identity values."""
     signature = details.get("Signature")
     if signature == ("adhoc",):
@@ -37,12 +37,12 @@ def _safe_signature_summary(details: dict[str, tuple[str, ...]]) -> str:
     else:
         team_state = "unreported"
 
-    signature_size = "reported" if details.get("Signature size") else "unreported"
-    authority = "present" if details.get("Authority") else "unreported"
-    return (
-        f"signature_field={signature_state}, signature_size={signature_size}, "
-        f"team_identity={team_state}, authority_metadata={authority}"
-    )
+    return {
+        "signature_field": signature_state,
+        "signature_size": "reported" if details.get("Signature size") else "unreported",
+        "team_identity": team_state,
+        "authority_metadata": "present" if details.get("Authority") else "unreported",
+    }
 
 
 def strip_adhoc_signatures(bundle: Path) -> int:
@@ -63,10 +63,13 @@ def strip_adhoc_signatures(bundle: Path) -> int:
             rejection = None
         if rejection is not None:
             relative = code.relative_to(bundle.parent)
-            state = _safe_signature_summary(details)
+            states = _safe_signature_states(details)
+            summary = ", ".join(f"{field}={state}" for field, state in states.items())
             category, reason = rejection
             raise SignatureFailure(
-                category, f"refusing to remove signature ({reason}; {state}): {relative}"
+                category,
+                f"refusing to remove signature ({reason}; {summary}): {relative}",
+                signature_states=states,
             )
         result = subprocess.run(
             ["/usr/bin/codesign", "--remove-signature", str(code)],
