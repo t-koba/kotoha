@@ -2573,6 +2573,28 @@ attribution-source or author marker hits. The same-revision root `LICENSE`
 record above is separate from source-file evidence and does not establish
 per-member notice applicability or legal clearance.
 
+##### `ggml/src/ggml-backend.cpp`
+
+The fixed-schema Android manifest records `ggml/src/ggml-backend.cpp` source
+SHA-256 `7ea26359e7eda6957227d6e4c2a24a96aed622cbbca300b066580f7f3d95df5e`
+alongside `ggml-backend.cpp.o` member/object SHA-256
+`36ff73ab32c903fc21571214a107f54ae83ae7f7ca5f0fc2fc148f982fd3fba9` in
+`libggml-base.a` (archive SHA-256
+`cc01e210ab7ad83c3f41e13459352e33f63856e8e57445ff3ef44ae6c5789611`;
+`vcs-read/9310ddd5aeb44ee39ad66c60a18f4d12`). The immutable upstream file at
+commit `31424b7cf14604ca65a9195123da1413f31c4472` matches that source hash
+(112,363 bytes; `mizu_fetch/10124105f92041b0ffedcdbef2496b31992044d48a16469d290594cbf6af9348`,
+`experiments/9e37d5e00c154b00a06cd4036ea75f07`). The normalized contribution
+summary records 146 nonzero contributions, including `.text`
+(`vcs-read/ccf0ba1c0a0944ef855773ff4a422d9f`); this is object/section-level
+evidence, not function-level retention or Kotoha runtime integration.
+
+The finite scan returned four matches, all ordinary prose uses of `based on`
+(at lines 1328, 1363, 1366, and 1732); it found no copyright, SPDX/license,
+permission, attribution-source, or author markers. The same-revision root
+`LICENSE` record above is separate from source-file evidence and does not
+establish per-member notice applicability or legal clearance.
+
 ### Planned user-accessible notice delivery
 
 The app already registers its Unicode notice with Flutter's `LicenseRegistry` and
