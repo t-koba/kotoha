@@ -47,6 +47,14 @@ _FAILURE_CODES = {
     'compile target is not the expected Android x86_64 API': 'android_target_mismatch',
     'invalid or ambiguous NDK sysroot': 'ndk_sysroot_mismatch',
     'unsupported compile flag': 'compile_flag_unsupported',
+    'unsupported driver-forwarding compile flag': 'compile_flag_driver_forwarding_unsupported',
+    'unsupported warning compile flag': 'compile_flag_warning_unsupported',
+    'unsupported machine compile flag': 'compile_flag_machine_unsupported',
+    'unsupported frontend compile flag': 'compile_flag_frontend_unsupported',
+    'unsupported optimization compile flag': 'compile_flag_optimization_unsupported',
+    'unsupported debug compile flag': 'compile_flag_debug_unsupported',
+    'unsupported language-standard compile flag': 'compile_flag_language_standard_unsupported',
+    'unsupported other compile flag': 'compile_flag_other_unsupported',
     'incomplete target flags': 'compile_target_flags_incomplete',
     'NDK Clang preprocessing failed or exceeded its bounds': 'preprocessor_failed',
     'invalid or incomplete compiler witness': 'compiler_witness_invalid',
@@ -101,6 +109,25 @@ def _args(row):
     if not args or not all(map(_text, args)):
         fail('invalid compile arguments')
     return args
+
+
+def _unsupported_flag_family(flag):
+    # Report only a closed category; the flag token and command stay private.
+    if flag.startswith(('-X', '-Wl,', '-Wl=')):
+        return 'driver-forwarding'
+    if flag.startswith('-W'):
+        return 'warning'
+    if flag.startswith('-m'):
+        return 'machine'
+    if flag.startswith('-f'):
+        return 'frontend'
+    if flag.startswith('-O'):
+        return 'optimization'
+    if flag.startswith('-g'):
+        return 'debug'
+    if flag.startswith('-std='):
+        return 'language-standard'
+    return 'other'
 
 
 def _compile_input(rows, build, source, llvm, api):
@@ -176,7 +203,7 @@ def _compile_input(rows, build, source, llvm, api):
                 fail('invalid or ambiguous NDK sysroot')
             sysroot_seen = True
         elif not _FLAG.fullmatch(flag):
-            fail('unsupported compile flag')
+            fail(f'unsupported {_unsupported_flag_family(flag)} compile flag')
     if pending or not (target_seen and sysroot_seen):
         fail('incomplete target flags')
     digest = hashlib.sha256(json.dumps([str(cwd), args], separators=(',', ':')).encode('ascii'))

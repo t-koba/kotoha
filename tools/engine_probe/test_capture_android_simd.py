@@ -185,6 +185,52 @@ class AndroidSimdTest(unittest.TestCase):
             'malformed_or_unavailable_input',
         )
 
+    def test_unsupported_flag_families_are_fixed_and_redacted(self):
+        cases = (
+            ('-Xclang', 'compile_flag_driver_forwarding_unsupported'),
+            ('-Wbad=punctuation,token', 'compile_flag_warning_unsupported'),
+            ('-munknown-target-feature', 'compile_flag_machine_unsupported'),
+            ('-funknown-codegen-option', 'compile_flag_frontend_unsupported'),
+            ('-O4', 'compile_flag_optimization_unsupported'),
+            ('-g99', 'compile_flag_debug_unsupported'),
+            ('-std=unknown', 'compile_flag_language_standard_unsupported'),
+            ('-custom-option', 'compile_flag_other_unsupported'),
+        )
+        for flag, expected in cases:
+            with self.subTest(expected=expected):
+                self.database(self.row(flags=[*self.flags, flag]))
+                with patch.object(simd, '_run') as run:
+                    with self.assertRaises(simd.CaptureError) as raised:
+                        self.capture()
+                    self.assertEqual(simd._failure_code(raised.exception), expected)
+                    self.assertNotIn(flag, str(raised.exception))
+                    run.assert_not_called()
+
+    def test_unsupported_flag_cli_report_contains_only_fixed_category(self):
+        self.database(self.row(flags=[*self.flags, '-Xclang']))
+        stderr = io.StringIO()
+        failure_path = self.build / 'failure-reason.json'
+        argv = [
+            'capture_android_simd.py', '--build', str(self.build), '--ndk', str(self.ndk),
+            '--api', '35', '--ndk-version', '28.2.13676358', '--output', str(self.output),
+            '--failure-output', str(failure_path), '--max-bytes', '4096',
+            '--max-output-bytes', '128', '--timeout-seconds', '10',
+        ]
+        with patch.object(sys, 'argv', argv), redirect_stderr(stderr), \
+                self.assertRaises(SystemExit) as exc:
+            simd.main()
+        self.assertEqual(exc.exception.code, 1)
+        self.assertEqual(stderr.getvalue(), 'FAIL: Android SIMD capture failed\n')
+        failure = json.loads(failure_path.read_text())
+        self.assertEqual(failure, {
+            'schema_version': 1, 'stage': 'android_simd_capture',
+            'command_id': 'android_simd',
+            'reason_code': 'compile_flag_driver_forwarding_unsupported',
+            'raw_input_retained': False, 'raw_output_retained': False,
+        })
+        for raw in (str(self.root), '-Xclang', 'PRIVATE_DEFINE'):
+            self.assertNotIn(raw, json.dumps(failure))
+
     def test_bounded_tool_and_cli_failure_do_not_disclose_raw_text(self):
         self.database(self.row())
         self.clang.write_text('#!/bin/sh\nprintf "%09000dPRIVATE_STDOUT" 0\n'
