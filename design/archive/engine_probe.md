@@ -2507,6 +2507,30 @@ itself establish member-level notice applicability or legal clearance. Complete
 notice/rights mapping, runtime closure and distribution review remain open;
 engine adoption stays disabled.
 
+##### `arch/x86/quants.c`
+
+For the same probe, the fixed-schema `android-build-member-sources.json`
+records `ggml/src/ggml-cpu/arch/x86/quants.c` source SHA-256
+`777d0a4c1caf0e5b2589e8e77eb376a10691155deb5589d981838f9fef286c52` alongside
+`quants.c.o` member/object SHA-256
+`b2c92fadb4829898814098e30e2ae979d919dd7a4d384d8ca06c5a27b607c584` in
+`libggml-cpu.a` (archive SHA-256
+`b29da52065738fb5cac10e86c138824bbaa1094396d592b08bc98f21005439fd`;
+`vcs-read/4444455d54324095bfc7eb342740d78d`). The immutable upstream file at
+commit `31424b7cf14604ca65a9195123da1413f31c4472` matches that source hash
+(200,035 bytes; `mizu_fetch/df7e4fdb097ef860d5e247efc8a1256b35544e802d3f0be8b1b993b65016c687`,
+`experiments/0ba1a64da25d4480878df17f0bb749f0`). The normalized contribution
+summary records 34 nonzero contributions from the member, including `.text`
+(`vcs-read/ee2f37c177ed42e09dc82b6fdfddd2be`). These are source/member/section
+records, not function-level retention, product execution, or distribution proof.
+
+The finite source scan found no matches for its copyright, SPDX, license,
+permission, attribution-source and author markers. The root `LICENSE` record at
+the same pinned revision is identified above; it is separate from source-file
+marker evidence and does not establish member-level notice applicability or
+legal clearance. Complete selected notices, rights, runtime closure and product
+integration remain unresolved; engine adoption stays disabled.
+
 ### Planned user-accessible notice delivery
 
 The app already registers its Unicode notice with Flutter's `LicenseRegistry` and
