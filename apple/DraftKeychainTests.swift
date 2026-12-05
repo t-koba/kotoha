@@ -15,24 +15,33 @@ final class DraftKeychainTests: XCTestCase {
     ("configuration_failed", "Could not store the key.")
   private static let duplicate: ExpectedError = ("already_exists", "A key is already stored.")
 
-  func testCreateOnlyItemRoundTrip() {
+  func testCreateOnlyItemRoundTrip() throws {
     let item = TestItem()
+    var itemWasCreated = false
     defer {
       let status = item.delete()
-      XCTAssertTrue(status == errSecSuccess || status == errSecItemNotFound)
+      if itemWasCreated {
+        XCTAssertTrue(status == errSecSuccess || status == errSecItemNotFound)
+      }
     }
 
     XCTAssertNil(item.store.read())
     assertError(item.create(accessibility: nil), Self.invalidConfiguration)
     XCTAssertNil(item.store.read())
-    XCTAssertNil(item.create())
+    let creation = createWithStatus(item)
+    try skipIfMissingEntitlement(creation.status)
+    XCTAssertEqual(creation.status, errSecSuccess)
+    XCTAssertNil(creation.result)
+    guard creation.status == errSecSuccess, creation.result == nil else { return }
+    itemWasCreated = true
     assertOriginal(in: item)
     assertError(item.createDuplicate(), Self.duplicate)
     assertOriginal(in: item)
   }
 
-  // These case IDs are allowlisted by tools/xctest_ci_summary.py. A failed
-  // prerequisite skips the case rather than failing an untested operation.
+  // These case IDs are allowlisted by tools/xctest_ci_summary.py. Success-dependent
+  // cases skip only for the exact missing-entitlement OSStatus on unsigned macOS;
+  // every other create failure remains a test failure.
   func testReadInitialAbsence() {
     let item = TestItem()
     XCTAssertNil(item.store.read())
@@ -49,16 +58,21 @@ final class DraftKeychainTests: XCTestCase {
     XCTAssertNil(item.store.read())
   }
 
-  func testCreateItem() {
+  func testCreateItem() throws {
     let item = makeItem()
     #if os(macOS)
-    if let path = ProcessInfo.processInfo.environment["KOTOHA_KEYCHAIN_CREATE_STATUS_PATH"],
-       !path.isEmpty {
-      XCTAssertNil(item.create(statusObserver: { Self.writeCreateStatus($0, to: path) }))
-      return
+    let path = ProcessInfo.processInfo.environment["KOTOHA_KEYCHAIN_CREATE_STATUS_PATH"]
+    let creation = createWithStatus(item) { status in
+      if let path, !path.isEmpty {
+        Self.writeCreateStatus(status, to: path)
+      }
     }
+    #else
+    let creation = createWithStatus(item)
     #endif
-    XCTAssertNil(item.create())
+    try skipIfMissingEntitlement(creation.status)
+    XCTAssertEqual(creation.status, errSecSuccess)
+    XCTAssertNil(creation.result)
   }
 
   #if os(macOS)
@@ -118,6 +132,28 @@ final class DraftKeychainTests: XCTestCase {
                 ("read_failed", "Could not load the key."))
   }
 
+  private func createWithStatus(
+    _ item: TestItem, statusObserver: ((OSStatus) -> Void)? = nil
+  ) -> (status: OSStatus?, result: Any?) {
+    var status: OSStatus?
+    let result = item.create(statusObserver: { observed in
+      status = observed
+      statusObserver?(observed)
+    })
+    return (status, result)
+  }
+
+  private func skipIfMissingEntitlement(_ status: OSStatus?) throws {
+    #if os(macOS)
+    // This unsigned host cannot supply a profile-authorized Data Protection Keychain group.
+    // Skip only that exact OSStatus; every other failure remains a test failure.
+    try XCTSkipUnless(
+      status != errSecMissingEntitlement,
+      "Data Protection Keychain entitlement is unavailable in the unsigned macOS test host."
+    )
+    #endif
+  }
+
   private func makeItem() -> TestItem {
     let item = TestItem()
     // Best-effort cleanup must not be attributed to the operation under test.
@@ -128,7 +164,10 @@ final class DraftKeychainTests: XCTestCase {
 
   private func makeCreatedItem() throws -> TestItem {
     let item = makeItem()
-    try XCTSkipUnless(item.create() == nil, "Create prerequisite was not met.")
+    let creation = createWithStatus(item)
+    try skipIfMissingEntitlement(creation.status)
+    XCTAssertEqual(creation.status, errSecSuccess)
+    XCTAssertNil(creation.result)
     return item
   }
 

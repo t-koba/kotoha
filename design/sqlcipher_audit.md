@@ -23,8 +23,23 @@ a gated source-level Keychain adapter in `lib/apple_protected_key_store.dart` an
 in each `Info.plist`; the only alternate allowlisted value is
 `afterFirstUnlockThisDeviceOnly` for an explicitly required background-access
 policy, and accessibility changes apply only to new items. macOS explicitly selects
-the Data Protection Keychain. The Apple adapter is not connected to
-`DraftStore`, app startup or the workspace UI; native Keychain semantics remain
+the Data Protection Keychain. Apple TN3137 says its macOS access groups derive
+from code-signing entitlements and require authorization by a provisioning profile
+(receipt `25235369899c96a9e0e923aa7a2c906c3593c3d9be0399b4fe6c322e09f6ec75`);
+TN3125 identifies `keychain-access-groups` as a restricted, profile-authorized
+entitlement (receipt `2118f2623759c1efce1af1e914017801d9e8eee3bcb321a6b4729364490e25f9`).
+No signing identity or profile exists in this environment. On exact published run
+`47453302743` / SHA `c43befe3d49b8e178e4955723d495ea8790746fe`, all listed iOS
+simulator Keychain cases passed (`vcs-read/8540f1dfaa4d4f3a9c2af5d8404cf2fe`),
+while the macOS fixed sidecar reports `missing_entitlement`
+(`vcs-read/76893e6179f0463e8f3f49fce125eadd`). The sidecar maps that category
+only from the exact `errSecMissingEntitlement` status observed on `SecItemAdd` in
+`apple/DraftKeychainTests.swift`; it does not identify which entitlement was
+missing. The macOS test now skips success-dependent integration assertions only
+for that exact status and continues to fail on all other errors; the sidecar and
+synthetic fixed-error tests remain active. A skip is not successful macOS Keychain
+evidence. The Apple adapter is not connected to `DraftStore`, app startup or the
+workspace UI, so it remains gated/unwired and macOS Keychain semantics remain
 unverified. Android also has a gated, unwired protected-key provider. See
 [Selected storage direction](#selected-storage-direction) and the
 [Completion gate](#completion-gate).
