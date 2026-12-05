@@ -295,7 +295,49 @@ Both pre-fix generated `llama-version.h` files reported `LLAMA_COMMIT "ef40828"`
 
 The current parser's bounded contribution artifact groups validated map rows by every selected build or NDK archive, with map and whole-archive identities and member names only. This describes the map capture format, not evidence of a new hosted capture, object or source byte identity, runtime execution, Kotoha runtime/package closure, legal clearance or adoption.
 
-The separate Android NDK `libc++_static.a` member-debug report is tied to the linker-map archive SHA-256 `893dc67b8c7eef4000af6e582421a14ea7e5fdec97249496005fc3a48f7d7099`; it records all 26 members with compile units and line tables, 1,506 line-table file records, and zero source MD5s (`vcs-read/dc3a2ca98bb840fda8603667d4ae4992`, `vcs-read/544886c54b5c413c81499a21177a28cf`). Those paths are debug references, not source-byte identity. The NDK terms manifest records revision `28.2.13676358` and ten hashed records totaling 1,988,703 bytes, including `toolchains/llvm/prebuilt/linux-x86_64/sysroot/NOTICE` (494,921 bytes; SHA-256 `2905ac5c59628352af990c748a8f4c3675a04f36eca7914612e3068661d2c6a6`) and `clang_source_info.md` (11,370 bytes; SHA-256 `8ffa6ebc4941a0f0de492584444c08b65ce96ba32d824d674fd35aa0398f1454`) (`vcs-read/9a8d1d7ecfe04f6cb2693a439b208699`). The exact capture code searches root-level term-named files and recursively searches the host LLVM toolchain subtree, including its sysroot, and also requires `source.properties`, `package.xml`, `clang_source_info.md` and the host LLVM `NOTICE`; it does not map notice records to selected archive members or classify legal terms (`vcs-read/6d29414e1cc648dca7f6b70cef6832af`, `vcs-read/9a8d1d7ecfe04f6cb2693a439b208699`).
+The Android NDK 28.2.13676358 schema-2 member-debug summaries bind selected
+archive members to the captured linker-map/archive identities, but do not
+establish source bytes. `libc++_static.a` reports 26 members/compile units,
+1,506 line-table files and zero source MD5s; a sampled path is
+`libcxx/src/algorithm.cpp` (`vcs-read/a88def2e6ea742888a204ce14c290c33`).
+`libc++abi.a` reports 15 members/compile units, 313 line-table files and zero
+source MD5s; a sampled path is `libcxxabi/src/abort_message.cpp`
+(`vcs-read/84a19b32d6924c7495be7909ef469e5c`). `libunwind.a` reports five
+members with no compile units or line tables
+(`vcs-read/d880470c1b6c45fabdf671fbafd6c955`). The selected compiler-rt archive
+has one member, `emutls.c.o`
+(member SHA-256
+`9cfb6e327f533e9f99a16122b21570874237298f5265c49a01fcfcf733fac954`),
+with no compile units or line tables
+(`vcs-read/5e2396728e664f62a2f1ecffd6f3ae87`).
+Thus libc++/libc++abi have component-relative debug paths but no source
+fingerprints, while compiler-rt/libunwind have no debug source paths.
+
+The NDK terms manifest records revision `28.2.13676358` and ten hashed files
+totaling 1,988,703 bytes, including root and LLVM/sysroot notices, package
+metadata and `clang_source_info.md`
+(`vcs-read/ab77cdeaf047438c92a73f79f079a188`).
+Its capture scope explicitly excludes legal classification and complete
+selected-member-to-notice mapping; the manifest contains no per-member notice
+join. `clang_source_info.md` declares LLVM base revision
+`3b5e7c83a6e226d5bd7ed2e9b67449b64812074c` and Android overlay patch
+provenance, not selected object-byte identity
+(`vcs-read/d1492c1f60d84618a888d2c34baf1e3a`). At that declared base revision,
+the exact upstream component
+`LICENSE.TXT` files were fetched and hash-checked: libcxx is 16,703 bytes
+(SHA-256 `539dd7aed86e8a4f12cbdd0e6c50c189c7d74847e4fecc64ce2c6ee3a01da38b`),
+libcxxabi 16,706 bytes
+(`e2b35be49f7284a45b7baca8fc7b3ab7440e7902392b2528a457816b5bb2a15c`),
+libunwind 16,706 bytes
+(`b5efebcaca80879234098e52d1725e6d9eb8fb96a19fce625d39184b705f7b6d`),
+and compiler-rt 16,708 bytes
+(`1a8f1058753f1ba890de984e48f0242a3a5c29a6a8f2ed9fd813f36985387e8d`). Each
+contains the strings `Apache License, Version 2.0` and `LLVM Exceptions`; this
+is a component-level candidate record, not proof that selected member bytes
+come from those files or that any term applies. Source fingerprints, some
+source paths, overlay-to-member joins, complete notice mapping and legal
+classification remain unresolved. No raw logs, linker maps or archive bytes
+were inspected.
 
 The `llvm_android` patch manifest pins revision `e727bfb014bd436f581a66a450c939a6983a1fc3` and tree `11d571f35a7852757408ea4cc816581ff6c2058d` and lists four selected patch blobs; its artifact retains no raw patch bodies and executes no fetched code (`vcs-read/5ae17bec840d4d6492b285a158753f04`). Bounded fetch/decode experiments matched all four raw patch sizes and SHA-256 values against that manifest (`experiments/e04cb0f82ee246fba414b3a03952424c`, `experiments/4ca2f8089eab4460a0332f40d75507d1`, `experiments/bcd6adbcb7ea4516b415a7fbf0c5cf16`, `experiments/14d52f3561fa4bbf8d69dec1d49d709c`). The installed NDK `clang_source_info.md` record (SHA-256 above) declares LLVM base revision `3b5e7c83a6e226d5bd7ed2e9b67449b64812074c` and links all four selected patches at that same `llvm_android` revision; the patch manifest independently records their blob IDs, sizes and SHA-256 values. This corroborates the NDK-declared toolchain patch series, not application to particular selected archive-member bytes (`vcs-read/35e3e9291a2e439d8e386a5278b6a93b`, `vcs-read/80cd52a9011343d4834ac9c569689186`, `vcs-read/cb0448567b3d4e18ae174050c02eb8d9`). The `move-cxa-demangle` diff changes `libcxxabi` CMake to optionally separate `__cxa_demangle`; the linked `libc++abi.a` (SHA-256 `11ff6729a881f3d1a2e72c2a9c4bd2c096e02c5dfb3858d942405e0514b7b95c`) includes selected `cxa_demangle.cpp.o` (member SHA-256 `8807afd3edd4b1dd569cefe42bfc7596060fdd7313a46003632db2d62a492930`, DWARF path `libcxxabi/src/cxa_demangle.cpp`) but no source MD5, and the archive inventory has no separate `libc++demangle.a` (`vcs-read/5197a453c81a463a8ffa8312ad6c389e`, `vcs-read/2af6dc723a4d4e64bc1b1549c6990473`, `vcs-read/2ff63d9b765a45549a995fcdb12db84c`). This associates a patch target with a selected member but does not prove the optional patch or build flag produced the archive.
 
