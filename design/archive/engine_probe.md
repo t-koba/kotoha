@@ -3033,6 +3033,40 @@ or redistribution hit occurred. The same-revision
 root `LICENSE` remains separate from source-file evidence and does not establish
 per-member notice applicability or legal clearance.
 
+##### `src/llama-vocab.cpp`
+
+At upstream revision `31424b7cf14604ca65a9195123da1413f31c4472`, the
+receipt-bound source fetch returned 208,197 bytes with SHA-256
+`ac6fd43eca27c67a213a98e27b87e8ca1f26d8d82a63e79543a06ca64ef10a95`
+(`mizu_fetch/ee6c2d9184b29953b4bd84c348c51a52a1b067f7eddd8338526cd13df38775ba`;
+recomputed in `experiments/dbebbaa0e180455aa519ea353fd42e57`). The Android API 35
+x86_64 source/member manifest for SHA
+`b7b3508b3c21a5e69d37d95b24b85abec46647b9` records the same source hash and
+object/member hash `1ea3e1f92a0afa4dd995d36f53ec762835727811229086acd4ce2b30872a3b57`
+for `llama-vocab.cpp.o`, associated with `libllama.a` archive hash
+`cbe214adfa35bd92442602d71164a6bf7723319de02b53571fdc17ab125120d7`
+(`vcs-read/982ceaeace804951b74cc31d38aca0b4`). The manifest explicitly scopes
+source and member hashes to post-build/capture-time joins, not compiler-time or
+link-time attestations; a thin archive records external object paths, not member
+bytes.
+
+The normalized contribution audit reports 290 nonzero contributions for this
+member across `.bss`, `.data`, `.data.rel.ro`, `.debug_abbrev`, `.debug_info`,
+`.debug_line`, `.debug_loc`, `.debug_ranges`, `.eh_frame`, `.gcc_except_table`,
+`.init_array`, `.rodata`, and `.text`, associated with the same archive hash
+(`vcs-read/56be23bba49845cb8460848175620ef0`). This is section-contribution
+evidence, not function retention or runtime use.
+
+The bounded case-insensitive marker scan found no copyright/©, SPDX,
+notice/permission/warranty, author/attribution/redistribution, Apache, or
+all-rights-reserved hits. It found one license hit at line 244, whose comment
+says “adapted from https://github.com/cmp-nct/ggllm.cpp [MIT License]”, and
+seven derived/adapted/based-on/contributor hits at lines 244, 297, 306, 523,
+1055, 3063 and 3251. The latter include the BPE source comment and generic
+algorithm/token-text comments. No full permission or warranty text was found;
+the comment is source attribution evidence, not a notice-applicability or legal
+conclusion. Scan evidence: `experiments/dbebbaa0e180455aa519ea353fd42e57`.
+
 ### Planned user-accessible notice delivery
 
 The app already registers its Unicode notice with Flutter's `LicenseRegistry` and
