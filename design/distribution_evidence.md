@@ -89,21 +89,36 @@ product acceptance `not_established`; the disclosure says installation and
 execution outside CI are unverified (`vcs-read/bfbfd1c57130454da9199a4ff103ee33`).
 This is not a consumer release.
 
-The macOS unsigned-artifact job failed closed with category
-`not_explicitly_adhoc`. Its fixed cleanup diagnostic
-(`vcs-read/0005bf22ed4149168622dcc1c1ed9a6d`) reports
-`component_role=framework`, `authority_metadata=present`,
-`team_identity=present`, `signature_field=unreported`, and
-`signature_size=reported`; it does not establish signer provenance or a safe
-cleanup route. The inventory contains no macOS app. The failure diagnostic omits the
-success-only removal count, so it establishes only that the rejected framework was
-not removed and no package was produced; whether earlier eligible signatures were
-removed before rejection is unknown.
-The workflow at source commit
-`f9964be` disables code signing for the macOS Flutter/Xcode build before
-fail-closed cleanup; a component role alone cannot establish the object's
-origin or a compliant packaging alternative. Exact build provenance and a safe
-packaging path remain unresolved.
+For publication `230bc168052a609e215bd974ce4aa9cda6a956c101db8e74c042c68683fca3bf` (source
+commit `d579431e2561dc2b6229a2fa2314a51c7376148b`, code digest
+`0b8be63eb51d49359a7f6e69b89ad08dc7a04699d229ff98f182e7b3c732e84a`), the exact
+`CI / Unsigned macos CI artifact` job (run `47512273340`, job `145655776725`) failed on SHA
+`ba1bb23bd73d71e2ab29ce5816a28339cab15319` (`vcs-read/de616cde05794541996d05dcd2024757`,
+publication record `vcs-read/e4ecda04d3064e2b8f11b80a65cc2a58`). Its complete artifact inventory
+contains the fixed cleanup diagnostic but no `unsigned-signature-verification.json` or macOS
+package (`vcs-read/7324f945ad5647cdacdf88e6b4189b7b`). The diagnostic
+(`vcs-read/8d0100b8103e44bebb048e436bc93df8`) reports `outcome=failure`,
+`category=not_explicitly_adhoc`, `component_role=framework`,
+`authority_metadata=present`, `team_identity=present`, `signature_field=unreported`, and
+`signature_size=reported`; it does not establish signer provenance.
+
+At that exact source commit, the workflow requires one macOS Release `.app` and first passes that
+built bundle to `strip_adhoc_apple_signatures` with the cleanup diagnostic path. Under
+`set -euo pipefail`, `check_unsigned_apple_bundle`, architecture extraction, zip creation and
+manifest generation follow. The failed job, retained cleanup report, and absent verifier report
+and package locate the rejection in cleanup before verification or packaging. This is a bounded
+correlation from the generated Release app input to the cleanup stage and fixed rejected role
+`framework`; it does not identify the nested component's source or the stage where its signature
+entered the build. The workflow configures Flutter/Xcode code signing as disabled for the build,
+but that setting does not establish why the framework carries signature metadata. The successful
+`macos-ci-stage-summary` is for a separate debug-build/UI-test job, not this failed packaging job
+(`vcs-read/5103ca4ae58149068388c7e74a397415`).
+
+The failure diagnostic omits the success-only removal count, so it establishes only that the
+rejected framework was not removed and no package was produced; whether earlier eligible
+signatures were removed before rejection remains unknown. Keep the packaging gate fail-closed;
+component role and cleanup stage do not prove signer provenance or a compliant packaging
+alternative.
 
 ## Current product and unresolved gates
 
