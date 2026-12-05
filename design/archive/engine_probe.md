@@ -2820,8 +2820,8 @@ with member/object SHA-256
 revision `31424b7cf14604ca65a9195123da1413f31c4472` matches the manifest hash
 (447 bytes; `mizu_fetch/3a5156192318a755126bd1492598f205f82517cf3a532959a82249087883c71c`,
 `experiments/f04ce1561ffb48aeaa977b954fde2b4f`). The normalized contribution
-summary records six nonzero contributions, listing debug and exception-table
-sections but no `.text` (`vcs-read/4dfd504330d94e07853b9bbef669179a`). This is
+summary records six contributions, listing debug and exception-table sections
+but no `.text` (`vcs-read/4dfd504330d94e07853b9bbef669179a`). This is
 a fixed-summary observation, not proof of function retention or Kotoha runtime
 use.
 
