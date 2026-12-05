@@ -206,27 +206,42 @@ The Android and Windows source-hash manifests (`vcs-read/b107321d1234405c841ef62
 
 The pinned `ggml/src/ggml-cpu/vec.h` (SHA-256
 `6afaaa70b626987e15dc37594e434a0cec28437b02391e8f72367239654ec768`; receipt
-`mizu_fetch/9160d31f35a80af4b8f733645ac4d9d80e1fff4a98e9fac212a975cd0449a7a2`)
+`mizu_fetch/b549dbb365bb79b27b8c8be35288b0833fdb2844c65dba8f3a5f35dcd6fdeab9`)
 labels `ggml_v_expf` as adapted from an Arm limited optimized routine in the
-`#elif defined(__SSE2__)` branch. The coefficients, range-reduction constants,
-error comment and special-case structure match official Arm optimized-routines
-`math/v_expf.c` at immutable commit
+`#elif defined(__SSE2__)` branch. A bounded fingerprint of the 1,699-byte block
+at line 1320 found all nine coefficient literals, both 126/192 bounds, the
+1.45358 error marker, and the source's 88.38/-103.97 flush comments
+(`experiments/2b3e30fa46fb49f983c57171811b6282`). The exact official Arm
+optimized-routines `math/v_expf.c` at immutable commit
 `10d373fddfb993c618f5b62efd3e0cfd620f9f76` (SHA-256
 `ee23ed7c8589559bf875e14ff46127d0dbf707fea6e35f414d00dcace7471adaf`; receipt
-`mizu_fetch/1ca8f6669bdefadbcfc0e09cce3ae723b803899519658539a8c1caa2d248d81b`).
-That Arm file identifies copyright 2019–2023 Arm Limited and
-`SPDX-License-Identifier: MIT OR Apache-2.0 WITH LLVM-exception`; its same-commit
-`LICENSE` fetch is SHA-256
+`mizu_fetch/833fe160f31f02cabb8f2304a7b607e8e0780735e970c4ea16dd647ccfb89056`)
+and the immutable llamafile source below contain the same nine literals, both
+bounds and max-error marker (`experiments/e133b4825e194b97a02a827a942fab6f`,
+`experiments/071fd44d0d8d4d0492464f270166949a`). These are different source
+forms: the candidate uses `__m128` SSE2 intrinsics, while the Arm and llamafile
+files use `float32x4_t` NEON. However, the candidate block SHA-256
+`673b877664a4c8cd40ac7bf4b89d025b0ef3e2952adce27d58c4060a3bf52e25` (candidate
+block check `experiments/7815cc473a874f36b39eddf8b5d554e5`) is byte-identical to
+the 1,699-byte SSE2 block added by immutable llama.cpp patch commit
+`934266c0e0b2aa9781fdba2deb112c161ff038a9` (patch SHA-256
+`ff162c7d9f8de3719c1ce4e1822a0b109c8980b9593c971d7fd9e8ccd9d3c4d8`; current
+fetch `mizu_fetch/a066116cb32191c0215b719168feff102eb3ae90ba46969283495eb28f6ddeba`;
+comparison `experiments/45f00f709a244fc8a50e7e090c421f73`). The commit message
+says it upstreams llamafile's vectorized expf. This establishes the exact
+immediate patch match and its stated lineage, while exact file-level origin and
+license applicability remain unresolved.
+The Arm file identifies copyright 2019–2023 Arm Limited and
+`SPDX-License-Identifier: MIT OR Apache-2.0 WITH LLVM-exception`; its full
+same-commit `LICENSE` is SHA-256
 `650afbf29f214451e02241adc42534e82c9d6ae2b38e2444b92b5a1ffcaf9346`
-(receipt `mizu_fetch/05c2accc8862fe7709235f8dfbb53cf5935206d109d2cb7bce063c7ea0acb44d`).
-This strongly identifies the adapted routine's Arm provenance and a concrete
-license/notice lead, but the implementation is not byte-identical and this is
-not a legal determination. As a conservative project notice default, if this
-candidate source or derivative is included in a distributed engine artifact,
-retain the Arm attribution and make the pinned full license text part of the
-bundled, user-accessible notice set; do not infer that no notice is due from the
-root ggml MIT license or unknown branch selection. This is neither a license
-selection nor legal clearance, and no engine component is currently adopted.
+(receipt `mizu_fetch/98c8341b8971759542644debac2721fc37d54463af7ac6b4c295dad397efe7b3`).
+The license presents alternative MIT or Apache-2.0-with-LLVM-exception terms.
+Exact derivation and applicability to the adapted block remain unresolved. If
+this candidate or a derivative is included in a distributed engine artifact,
+retain the Arm attribution and include the pinned license text in the
+user-accessible notice set as the conservative project default; neither the
+root ggml MIT license nor this source match settles legal clearance or adoption.
 An earlier Android API 35 x86_64 capture on publication `701c77c96ee05c7daaf5d69cf0ed0023655b09cc8468303fa21db241d51ff92a` / SHA `b7b3508b3c21a5e69d37d95b24b85abec46647b9` establishes selected `vec.h`, the capture-time `ops.cpp.o` source/member join, and an object-level nonzero `.text` contribution to standalone `llama-simple`; it does not establish the `__SSE2__` branch or whether `ggml_v_expf` itself survives.
 The latest published Native engine probe receipt `908eef1b2cf279b550f81905749e40dddb2ac454d8c4b3219b7c741046ae4ae0` (source commit `d06f0b0e6905b9e9d7d5eaddf87d86346f621e14`, code digest `0fd662990c362a4302ba63ded9af3674290595bf1db905ec13e051efddbbbff5`) ran on `mizu` SHA `fb89c4e4bd1c0b8d69f36047e455563ae880d63d`. Exact run `47514501786` records Windows x64 success, Android API 35 x86_64 capture failure, and skipped Hy-MT3 evidence (`vcs-read/45e5273d3b9c4499b53d98f3a95d0d5a`).
 
@@ -242,14 +257,16 @@ terms. The exact llama.cpp merge patch at commit
 `mizu_fetch/ebd47b1a3bc8eeb0d764d1db7704d24bbf0dfe658ba585dd240a596baaf21c59`).
 The contemporaneous llamafile commit `e2b3cb2cccdfa44e665eaf51e1740c6b3820c2cf`
 (2024-05-02) adds `llamafile/v_expf.c` (commit-patch receipt
-`mizu_fetch/b6f6f333d111b07187017d9fa1846dbd8383c077f38e0ab61e986046a4507968`); the
+`mizu_fetch/b6f6f333d111b07187017d9fa1846dbd8383c077f38e0ab61e986046a4507968`). The
 immutable file has SHA-256
 `5e31ddb54111d8d7063e753f88263d1929ffc7137db97ddad1378437daf4f009` and retains
-`Copyright 1999-2022 Arm Limited` plus an Apache-2.0 header (`mizu_fetch/70e1bd1a8e67c78cb311e68027a3fcd77dc1f933e0d602e240771be60c6f2664`; independent
-hash/size check `experiments/647fed1b5ff04ce58e6c3faeb9b63423`). Its range-reduction
-constants and polynomial match the Arm-origin routine, but the exact derivation of the
-current `ggml_v_expf` block and legal applicability remain unproved. This narrows the
-source/notice trail without closing branch/function retention or complete notice closure.
+`Copyright 1999-2022 Arm Limited` plus an Apache-2.0 header (`mizu_fetch/50224a9ca669004e9b5f125badcd5886eacd2614c84035bf8374cecb85db878d`; bounded
+fingerprint `experiments/071fd44d0d8d4d0492464f270166949a`). Together with the byte-identical patch block above, this source and its
+Arm copyright/Apache-2.0 header form a concrete notice lead. Whether the adapted
+SSE2 derivative inherits these terms, and how the Arm dual-license choice applies,
+remain unresolved; preserve the attribution and applicable full notice text if
+included pending legal review. Android branch selection and function retention
+remain unestablished.
 
 The Android member/source capture is thin-archive-only
 (`tools/engine_probe/build_member_sources.py`): it resolves archive entries to
