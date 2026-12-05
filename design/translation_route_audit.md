@@ -302,6 +302,26 @@ remain unresolved; preserve the attribution and applicable full notice text if
 included pending legal review. Android branch selection and function retention
 remain unestablished.
 
+An immutable public [Gist source](https://gist.githubusercontent.com/jart/5f5bddd513e338da70b0a81b62f9a116/raw/1839c343f43a8ae1474cad35cee825c8ea2b78ca/v_expf_x86.cc)
+identifies `v_expf_x86.cc` at revision `1839c343f43a8ae1474cad35cee825c8ea2b78ca`
+(API receipt `710e31cb4e01413c34d6562794f6f75e8209da2a1310082bf3d1b5f52d420bab`;
+12,260 bytes, SHA-256 `369097ffd58dc5bc9667939cef421530a60308724fa9e409516999eedf6f844d`).
+Its opening says “based on arm limited optimized routine” and “written by justine
+tunney for llamafile.” Balanced-brace extraction and whitespace-insensitive C++
+tokenization found the Gist's `v_expf_sse2` body and pinned `ggml_v_expf(__m128)`
+body have the same 357-token stream (SHA-256
+`6767e905a17b264b817b05a46eba5c673f83a7175390858f1d1c97327001c67d`; experiments
+`dd29bdba768f45709d9a5d89932cc04a`, `19debcd376354ae49529d9a0c63aefc5`). This
+is not byte identity: the Gist/candidate function slices are respectively 1,893
+bytes (SHA-256 `0ba7292bdfa58f853ef02415a34619ea78f949117f0847eb541a2046bd74fa5a`)
+and 1,676 bytes (SHA-256
+`061c784eeb416e8dfe1424b57fa2d801da1f3d4e442083f054659fcf54cee39b`). A bounded
+scan of the Gist file found no copyright, license, SPDX or “licensed under” text
+(experiment `2fda7f9c27d44f06a1ce0dff14683559`). The exact token match and author
+statement corroborate the immediate llamafile lineage and Arm-algorithm lead, but
+this Gist supplies no file-level license or notice and does not establish legal
+applicability; keep the notice decision unresolved.
+
 The Android member/source capture is thin-archive-only
 (`tools/engine_probe/build_member_sources.py`): it resolves archive entries to
 build-relative external object paths, matches those objects to Ninja
