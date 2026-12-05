@@ -477,6 +477,16 @@ exact source/build provenance, embedded OpenSSL component closure, complete
 notice inventory and target runtime terms are unresolved; the current
 `pubspec.yaml` selects no `sqlite3` dependency.
 
+If Kotoha revisits SQLCipher, do not ship vendor-prebuilt binaries: build the exact
+supported ABIs from review-pinned source and configuration, verify pinned source
+bytes before extraction (and detached signatures only against independently
+justified signer fingerprints), and retain source hashes, toolchain/build inputs,
+final hashes and a complete member/link-map record, including OpenSSL. Inventory
+complete licenses, notices and platform-runtime terms under
+`dependency_policy.json`, with required notices user-accessible. An upstream SBOM
+or attestation may corroborate but does not replace exact source-to-binary
+provenance.
+
 The current selected direction is a Kotoha-owned encrypted draft envelope using
 OS-provided crypto and a protected data key. Production draft-writing remains
 disabled until the Windows CNG provider, explicit DPAPI key initializer,
