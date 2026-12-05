@@ -115,8 +115,53 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('show-licenses')));
     await tester.pumpAndSettle();
-    expect(find.byType(LicensePage), findsOneWidget);
-    await tester.tap(find.text('Unicode Bidi Data'));
+    final licensePage = find.byType(LicensePage);
+    expect(licensePage, findsOneWidget);
+
+    // Registry hashes above protect the full package body; check that the
+    // user-facing license page exposes both its start and ending paragraph.
+    final licenseScrollables = find.descendant(
+      of: licensePage,
+      matching: find.byType(Scrollable),
+    );
+    expect(licenseScrollables, findsWidgets);
+    Future<void> scrollUntilPresent(Finder target, Offset delta) async {
+      for (var page = 0; page < 40 && target.evaluate().isEmpty; page++) {
+        await tester.drag(licenseScrollables.first, delta);
+        await tester.pumpAndSettle();
+      }
+      expect(target, findsWidgets);
+    }
+
+    final sodiumHeading = find.descendant(
+      of: licensePage,
+      matching: find.textContaining(
+        RegExp(r'\bsodium\b', caseSensitive: false),
+      ),
+    );
+    await scrollUntilPresent(sodiumHeading, const Offset(0, -400));
+    await tester.tap(sodiumHeading.first);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('BSD 3-Clause License'), findsWidgets);
+
+    final sodiumEnd = find.descendant(
+      of: licensePage,
+      matching: find.textContaining('POSSIBILITY OF SUCH DAMAGE.'),
+    );
+    await scrollUntilPresent(sodiumEnd, const Offset(0, -300));
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    if (find.byType(LicensePage).evaluate().isEmpty) {
+      await tester.tap(find.byKey(const ValueKey('show-licenses')));
+      await tester.pumpAndSettle();
+    }
+    final unicodeHeading = find.descendant(
+      of: licensePage,
+      matching: find.text('Unicode Bidi Data'),
+    );
+    await scrollUntilPresent(unicodeHeading, const Offset(0, 400));
+    await tester.tap(unicodeHeading.first);
     await tester.pumpAndSettle();
     expect(find.text('UNICODE LICENSE V3'), findsOneWidget);
     expect(find.text('Copyright © 1991-2026 Unicode, Inc.'), findsOneWidget);
