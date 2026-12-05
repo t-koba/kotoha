@@ -3163,6 +3163,34 @@ Remaining matches are ordinary algorithm/token comments. Scan evidence:
 `experiments/60d237dcf02846b78b82c658c1f375ed`; bounded line context:
 `experiments/9bfcdad1c9b043f89358b66e20a67e2d`.
 
+##### `src/llama-kv-cache-dsv4.cpp`
+
+At upstream revision `31424b7cf14604ca65a9195123da1413f31c4472`, the
+receipt-bound source fetch returned 85,465 bytes with SHA-256
+`310cfd08c941315c0fa6571a1286ab8c4ac134716f048497f1e085bce64aa6ef`
+(`mizu_fetch/b5a013be12d4edc7bb5600448f27220ee40fc06b7a919ad07fc3a930187244a1`;
+recomputed in `experiments/198268bc2aa54ae29ea6f217bb9faf88`). The Android API 35
+x86_64 source/member manifest records the same source SHA and object/member SHA
+`7465918e31e2ddc7433d62cb8f574db039274f28223c6100a813f79a4f5ced7f` for
+`llama-kv-cache-dsv4.cpp.o` (`vcs-read/229b6f3939e449b184e32935f5178fb5`). The
+normalized contribution summary associates it with `libllama.a` SHA-256
+`cbe214adfa35bd92442602d71164a6bf7723319de02b53571fdc17ab125120d7` and reports
+295 nonzero contributions across `.bss`, `.data.rel.ro`, `.debug_abbrev`,
+`.debug_info`, `.debug_line`, `.debug_loc`, `.debug_ranges`, `.eh_frame`,
+`.gcc_except_table`, `.rodata`, and `.text`
+(`vcs-read/308e39bd06964d22b42fcca0075978bf`). These are capture-time source/member
+joins and section contributions, not compiler-time identity, function retention
+or runtime-use evidence; the thin archive records external object paths, not
+member bytes.
+
+The bounded case-insensitive marker scan found zero copyright/©, SPDX, license,
+notice/permission/warranty, author/attribution/redistribution, Apache, or
+all-rights-reserved hits. Its only derived/adapted/based-on/contributor-group
+match was line 1572, the ordinary comment “Compressed row metadata uses
+block-derived positions. Keep shifting.” The marker scan establishes neither
+complete provenance nor notice applicability or legal clearance
+(`experiments/198268bc2aa54ae29ea6f217bb9faf88`).
+
 ### Planned user-accessible notice delivery
 
 The app already registers its Unicode notice with Flutter's `LicenseRegistry` and
