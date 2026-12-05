@@ -3067,6 +3067,36 @@ algorithm/token-text comments. No full permission or warranty text was found;
 the comment is source attribution evidence, not a notice-applicability or legal
 conclusion. Scan evidence: `experiments/dbebbaa0e180455aa519ea353fd42e57`.
 
+##### `src/llama-mmap.cpp`
+
+At upstream revision `31424b7cf14604ca65a9195123da1413f31c4472`, the
+receipt-bound source fetch returned 30,403 bytes with SHA-256
+`130601ff8c2b6e16668b70a1dca07cc09ae84328d91bbd5bd259aea5658103e7`
+(`mizu_fetch/5177cbfb432db39faaa7c1f36885c380c90766173dd4e8f8e82b79b07d7a4bae`;
+recomputed in `experiments/2546b90df42e42afacdec10efdce798f`). The Android API 35
+x86_64 source/member manifest for SHA
+`b7b3508b3c21a5e69d37d95b24b85abec46647b9` records the same source hash and
+object/member hash `1bde47d8571a671b9a2dca6fe3567a9b225ec12ce3f2727471105eca54863dd8`
+for `llama-mmap.cpp.o`, associated with `libllama.a` archive hash
+`cbe214adfa35bd92442602d71164a6bf7723319de02b53571fdc17ab125120d7`
+(`vcs-read/982ceaeace804951b74cc31d38aca0b4`). The manifest scopes source and
+member hashes to post-build/capture-time joins rather than compiler-time or
+link-time attestations; the thin archive records external object paths, not
+member bytes.
+
+The normalized contribution audit reports 78 nonzero contributions for this
+member across `.bss`, `.debug_abbrev`, `.debug_info`, `.debug_line`, `.debug_loc`,
+`.debug_ranges`, `.eh_frame`, `.gcc_except_table`, `.rodata`, and `.text`, with
+the same archive hash (`vcs-read/56be23bba49845cb8460848175620ef0`). This is
+section-contribution evidence, not proof of function retention or runtime use.
+
+The bounded case-insensitive scan found zero hits across its eight marker groups:
+copyright/©, SPDX, license, notice/permission/warranty,
+author/attribution/redistribution, derived/adapted/based-on/contributor, Apache,
+and all-rights-reserved. Scan evidence:
+`experiments/2546b90df42e42afacdec10efdce798f`. The bounded scan does not
+establish complete provenance, notice applicability or legal clearance.
+
 ### Planned user-accessible notice delivery
 
 The app already registers its Unicode notice with Flutter's `LicenseRegistry` and
