@@ -44,6 +44,22 @@ unverified. Android also has a gated, unwired protected-key provider. See
 [Selected storage direction](#selected-storage-direction) and the
 [Completion gate](#completion-gate).
 
+On exact published run `47458114229` / SHA
+`6cc3364a836b34c5892243d5f1326dee0151ff30`, the macOS fixed schema-v6 XCTest
+summary (`vcs-read/d65d6f341fda44e583da7e6d8684bcaf`) reports
+`create_item_status_category=missing_entitlement`. It records the create-only
+round-trip and success-dependent create/read/duplicate/delete cases as skipped;
+initial-absence and invalid-configuration/result cases passed. The fixed macOS
+stage summary (`vcs-read/9e1e9cc348704df1bdee749f779815cf`) reports the native
+Keychain test step as successful, validating the exact-status skip policy, not
+successful create/read semantics. The fixed status sidecar remains active; no
+entitlement remedy or production query change was made. The iOS native XCTest
+summary (`vcs-read/29836d44cb5a4f6d9d4d6a77e57702ff`) reports all listed cases
+passed, including the isolated Keychain round-trip and operation cases; this is
+simulator test evidence, not production persistence or physical-device proof.
+The separate iOS language-field XCUI check is UI evidence, not Keychain
+coverage.
+
 ## Selected storage direction
 
 Three paths were compared against the policy's evidence rules and the requirement
