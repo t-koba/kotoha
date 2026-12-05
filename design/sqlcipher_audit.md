@@ -28,37 +28,12 @@ from code-signing entitlements and require authorization by a provisioning profi
 (receipt `25235369899c96a9e0e923aa7a2c906c3593c3d9be0399b4fe6c322e09f6ec75`);
 TN3125 identifies `keychain-access-groups` as a restricted, profile-authorized
 entitlement (receipt `2118f2623759c1efce1af1e914017801d9e8eee3bcb321a6b4729364490e25f9`).
-No signing identity or profile exists in this environment. On exact published run
-`47453302743` / SHA `c43befe3d49b8e178e4955723d495ea8790746fe`, all listed iOS
-simulator Keychain cases passed (`vcs-read/8540f1dfaa4d4f3a9c2af5d8404cf2fe`),
-while the macOS fixed sidecar reports `missing_entitlement`
-(`vcs-read/76893e6179f0463e8f3f49fce125eadd`). The sidecar maps that category
-only from the exact `errSecMissingEntitlement` status observed on `SecItemAdd` in
-`apple/DraftKeychainTests.swift`; it does not identify which entitlement was
-missing. The macOS test now skips success-dependent integration assertions only
-for that exact status and continues to fail on all other errors; the sidecar and
-synthetic fixed-error tests remain active. A skip is not successful macOS Keychain
-evidence. The Apple adapter is not connected to `DraftStore`, app startup or the
-workspace UI, so it remains gated/unwired and macOS Keychain semantics remain
-unverified. Android also has a gated, unwired protected-key provider. See
-[Selected storage direction](#selected-storage-direction) and the
-[Completion gate](#completion-gate).
-
-On exact published run `47458114229` / SHA
-`6cc3364a836b34c5892243d5f1326dee0151ff30`, the macOS fixed schema-v6 XCTest
-summary (`vcs-read/d65d6f341fda44e583da7e6d8684bcaf`) reports
-`create_item_status_category=missing_entitlement`. It records the create-only
-round-trip and success-dependent create/read/duplicate/delete cases as skipped;
-initial-absence and invalid-configuration/result cases passed. The fixed macOS
-stage summary (`vcs-read/9e1e9cc348704df1bdee749f779815cf`) reports the native
-Keychain test step as successful, validating the exact-status skip policy, not
-successful create/read semantics. The fixed status sidecar remains active; no
-entitlement remedy or production query change was made. The iOS native XCTest
-summary (`vcs-read/29836d44cb5a4f6d9d4d6a77e57702ff`) reports all listed cases
-passed, including the isolated Keychain round-trip and operation cases; this is
-simulator test evidence, not production persistence or physical-device proof.
-The separate iOS language-field XCUI check is UI evidence, not Keychain
-coverage.
+No signing identity or profile exists in this environment. The Apple Keychain
+adapter is not connected to `DraftStore`, app startup or the workspace UI and
+remains gated/unwired; successful macOS Keychain operations, physical-device
+behavior and production save/reopen remain unverified. Android also has a gated,
+unwired protected-key provider. Current receipt-bound native evidence and the
+remaining storage gate are summarized under [Completion gate](#completion-gate).
 
 ## Selected storage direction
 
@@ -497,94 +472,34 @@ remain unresolved. No paid, unknown or GPL-family term is approved for distribut
 
 ## Completion gate
 
-Kotoha does not select or distribute these vendor-prebuilt binaries. Their exact
-source/build provenance, embedded OpenSSL component closure, complete notice
-inventory and target runtime terms remain unresolved. GitHub API checksums and
-unverified attestations are not evidence; the 17 assets remain unapproved.
+The vendor-prebuilt SQLCipher binaries remain unselected and unapproved. Their
+exact source/build provenance, embedded OpenSSL component closure, complete
+notice inventory and target runtime terms are unresolved; the current
+`pubspec.yaml` selects no `sqlite3` dependency.
 
-If Kotoha selects SQLCipher for persistence, first add a Kotoha-owned native build
-workflow for the exact supported ABIs. That workflow must:
+The current selected direction is a Kotoha-owned encrypted draft envelope using
+OS-provided crypto and a protected data key. Production draft-writing remains
+disabled until the Windows CNG provider, explicit DPAPI key initializer,
+opaque-byte file backend and key lifecycle are integrated on the exact supported
+revision; native Windows key generation, DPAPI reopen, no-replace publication,
+missing-key/interrupted-save behavior, retention/recovery, encrypted
+backup/restore and end-to-end save/edit/reopen must pass.
 
-- pin each source archive or commit and the build configuration in
-  review-controlled files, then verify source bytes against the checked-in
-  SHA-256 pins before extraction. Treat upstream API checksums as untrusted;
-  verify a detached signature with GPG when its signing-key fingerprint can be
-  justified from an independent official source;
-- build target libraries from those pinned inputs and retain the source hashes,
-  toolchain versions, build flags, compiler/linker inputs, final artifact hashes,
-  and linker map/archive-member manifest (including the exact `libcrypto`
-  members) needed to connect source and licenses to each binary;
-- inventory complete license and notice texts for every included component
-  under `dependency_policy.json`, review platform-provided runtimes, and deliver
-  every required notice through a user-accessible route.
-
-A schema-valid upstream SBOM or cryptographically verified provenance can be
-corroborating evidence, but does not replace Kotoha's pinned inputs and exact
-source-to-binary record. The current `pubspec.yaml` selects no `sqlite3`
-dependency. For the selected OS-provided direction, the envelope codec, Windows
-CNG provider, explicit DPAPI key initializer and opaque-byte file backend are
-separate components. Production draft-writing stays disabled until native Windows
-behavior is verified on the exact revision (including CNG key generation, DPAPI
-reopen and no-replace publication), the components are integrated with the draft
-model and key lifecycle, and completion tests pass. Those tests must cover
-missing-key and interrupted-save behavior, data retention and recovery, encrypted
-backup/restore, and the end-to-end save, edit and reopen path.
-
-The iOS simulator and hosted macOS Keychain XCTest suites use synthetic
-identities and the same Security.framework item store as the plugin. They keep
-the full create-only round trip and fixed-error mapping tests. Eight additional
-cases use separate, unique service/account pairs to report individual
-round-trip operations. In the schema-v5 CI summary, each operation has a fixed
-ID and its own case outcome: `failed` reports a failed case, while `skipped`
-reports no operation verdict, including when a prerequisite was not met. The
-round-trip result does not imply any individual operation outcome. The summary
-uses only allowlisted case IDs and fixed outcomes, not assertion messages;
-missing cases keep it incomplete and unknown or duplicate IDs make it
-unavailable. Synthetic parser tests pass (`commands/53b545a756584549b0ae96120e9423ab`); no native results are available for these changes.
-
-The exact-head evidence below is from run `47180421729`, publication
-`cb44ae5d13fca3fff5d805903fbe510c127abce9baa15354daeb9cd5deb64721`, published
-SHA `8796dec7857a261ec37de03029d7bdb037cbd7e6`, source commit
-`1e9220c3063d9522f5ec8665bfb4ace3b59aee9e`, code digest
-`31123c5a82ef1f67c7c2cccc08419bae51423d9d9ea27f8202b3f39dfc6448cc`.
-Receipt-bound status (`vcs-read/854eb7345ed943e498bef1c59a4f6ace.json`) records
-Design and Flutter checks passed, as well as the iOS language-field XCUI and
-both macOS export-permissions checks; iOS debug/native tests, macOS
-Keychain/native-export check, Android debug, and Windows debug failed. The
-release-tag and unsigned-artifact jobs were skipped. Complete artifact
-inventory (`vcs-read/94e3ce842d1d4618b8e0410fd8f62751.json`) contains no package.
-
-The iOS stage summary (`vcs-read/2ef6bedd82f4443688c0f4be0cc5421c.json`)
-records dependency and debug-build success followed by native-test failure.
-Its schema-v4 XCTest summary (`vcs-read/f29c09c1ea054046add546fe4a7f8818.json`)
-records import, memory-profile and privacy-cover cases passed; the Keychain
-create-only round-trip failed, all eight operation outcomes are `unknown`, and
-the expected-failure canary remains `marker_canary=unobserved`. The macOS stage
-summary (`vcs-read/8a602dd2fe4843599a9960be55b40474.json`) records Keychain
-failure, export UI skipped, and native export compilation/VoiceOver probe
-success. Its schema-v4 Keychain summary
-(`vcs-read/c37cb1e10b5b42e78c07ad6c46f9b22d.json`) also records a failed
-create-only round-trip, eight unknown operation outcomes and an unobserved
-canary. Parser corrections `7b9bdad` and `9d0a0f5` are now present on this
-published head, but these summaries do not demonstrate the observed-marker
-branch or identify a failing operation/cause. They do not verify physical-device
-Keychain behavior.
-
-The prior package-producing run `47172759856` has the Windows stage summary
-(`vcs-read/9e34977818bb40af9415378760e6a7ac.json`) and import summary
-(`vcs-read/ccbe03c3f92e40f6804e43c0bb5e5f9c.json`), which describe a bounded
-Windows release build/runtime-provider capture and a 90,624-byte x64
-`kotoha.exe`. These prior-run checks do not override the latest Windows debug
-failure or establish integrated save/reopen, runtime closure, or legal
-clearance. The unsigned Windows package and its limits are recorded in
-[distribution evidence gates](distribution_evidence.md).
-
-The Android stage summary (`vcs-read/57d2540017e743f18904bafd99f53cde.json`)
-records build failure with emulator and both instrumentation steps skipped.
-Its bounded diagnostic (`vcs-read/fd34845121674d53bfec01821f763215.json`)
-reports `failure_class=unknown`,
-`classification_basis=task_summary_malformed`, a 4 MiB input bound and
-`retryable_http_429=false`. Neither the diagnostic nor the skipped stages
-explains the build failure or verifies native Keystore behavior. No raw logs or
-`.xcresult` bundles were inspected. Production draft writes remain disabled on
-every target.
+Current exact native evidence is run `47473183617`, publication
+`57f1169dd71605feed0a69c74f77c94fac66b4d811126d0e2befa52553993453`, SHA
+`a0d89138c8d99300f6d15bbb15851fb7517cca64`
+(`vcs-read/fd85aee2d431450b907986942cbe7c7f`). The iOS stage succeeded and all
+17 listed native XCTest cases passed
+(`vcs-read/1e1557ba51f64085bd88be0a40ff708a`,
+`vcs-read/ae91970f59634bf085ecdf07e73b83a6`); this is simulator test evidence,
+not physical-device or production persistence. The macOS stage ran the native
+Keychain test successfully, but its fixed summary reports `missing_entitlement`:
+the create-only round trip and six success-dependent cases were skipped, while
+four absence/configuration/error cases passed
+(`vcs-read/44c51f0068c34e84bcc977abb59b4b2d`,
+`vcs-read/db0b595bd3534f9d83196ab70c5c1275`). The separate native export UI test
+was skipped. These results validate the macOS runner-limited skip policy, not
+successful macOS Keychain semantics. No macOS operation success, physical-device
+behavior, app integration, encrypted production save/reopen or consumer
+acceptance is established; the Apple adapter remains gated and unwired, and
+production Keychain semantics are unchanged.
