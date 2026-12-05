@@ -1856,11 +1856,15 @@ header-free C++ macro witness. The report contains the ABI, API, normalized
 compiler and target, source digests, a digest of the working directory and
 argument vector, macro booleans and the selected `ggml_v_expf` branch. No raw
 paths, commands, source or compiler output are retained. Missing, ambiguous or
-unsupported inputs stop the probe with a bounded `failure-android_simd.json`
-record; they do not establish a branch. Since the witness is header-free, the
-branch is the pinned `vec.h` conditional outcome under the exact compile-group
-macros, not proof that `ops.cpp` includes that header or that the function
-survives linking; function retention and runtime integration remain unresolved.
+unsupported inputs stop the probe with the bounded wrapper
+`failure-android_simd.json` plus `failure-android_simd-reason.json`. The latter
+contains only fixed schema/version, stage, command id, an allowlisted reason
+code, and false raw-retention flags; unknown exceptions collapse to a generic
+code. Neither report contains compiler output, paths or command text, and
+neither establishes a branch. Since the witness is header-free, the branch is
+the pinned `vec.h` conditional outcome under the exact compile-group macros,
+not proof that `ops.cpp` includes that header or that the function survives
+linking; function retention and runtime integration remain unresolved.
 
 The smoke validates the on-device
 linker `--list` output, the corresponding system/APEX provider hashes, and the
