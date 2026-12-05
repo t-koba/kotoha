@@ -6,7 +6,47 @@
 > release gates supersede this log; engine adoption remains disabled.
 
 This is **developer tooling only**, not product inference or distribution
-approval. The recorded cross-platform native-engine probe publication is
+approval.
+
+## Kotoha source-tree integration boundary
+
+The Kotoha tree at published SHA `46cb7a81524d62efb39f51dd3069f7785b815f9e`
+(source commit `16250339fada55259d86e1e98303ead24ed9bfdb`, code digest
+`1eaaf78b6bc1dcebcbd9ccc0d3e0a7e645d5ff699caa5b53e0317050d1b7ebc6`) was
+searched using tracked source and configuration paths. A bounded case-insensitive
+search for `llama`, `ggml`, `gguf`, `llama_model` and `llama_cpp` across `lib`,
+`android`, `ios`, `macos`, `windows`, `test` and `pubspec.yaml` found three files,
+all tests: `android/app/src/androidTest/java/org/kotoha/app/ModelPackageTest.java`
+uses a fake `IntegrityPackageProvider` to check package-file lengths and digests;
+`test/model_file_integrity_test.dart`
+uses `.gguf` paths in metadata-only method-channel tests; and
+`test/execution_failure_test.dart` uses `secret.gguf` only as a path-redaction
+fixture. These identifiers had no hits in the tracked application runtime or
+package configuration paths. A second bounded search of those runtime paths for
+inference, engine-load and native-engine API terms found only comments in
+`lib/language_roles.dart` and `lib/model_capabilities.dart`, not an engine call
+or loader.
+
+The tracked upstream-engine build path is separate developer tooling:
+`tools/engine_probe/CMakeLists.txt` fetches the pinned upstream archive and adds
+only `examples/simple`; `.github/workflows/engine-probe.yml` labels its target
+“Build upstream llama-simple (not linked to Flutter).” The separate
+`unicode-replay.yml` workflow checks out upstream generator/table sources for a
+normalization replay. Search and source-context records:
+`commands/43da967bf9e0400394408dccb96a79bf.json`,
+`commands/8a7f47012e5e4fa7b8adf53e1667905a.json`,
+`commands/4775d2435d3248fd9d3f82965887819f.json`,
+`commands/cc9979c743e74cc9b8b96bfc610a0e7b.json`,
+`commands/c24c8a43ab304a37bed7d19d6a36c429.json`,
+`commands/be338f320ef04df9b2e980a5c8f07e1a.json`,
+`commands/5d68ff8e861943b299d4538a0f42bb11.json` and
+`commands/f80d4dc4f0c9414e96f35dcaab279391.json`. This establishes no explicit
+Kotoha-owned llama.cpp
+integration in the scanned tracked application paths; it does not prove
+function retention, deployed binary contents, runtime use or absence of external
+build integration. Engine adoption remains disabled.
+
+The recorded cross-platform native-engine probe publication is
 `7af8a0d2b7137ed1744cf91ecc2590c8311e30bd8610b3eae392e426956ff9ca` / SHA
 `c93832fb23347f50350eb3afd6caa0f796ffa7e0` (source commit
 `cfe1a6d17d051a9ae9db317b2c222d7eb5f3dd62`). The Windows x64 CPU feasibility
