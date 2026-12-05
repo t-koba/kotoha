@@ -495,11 +495,12 @@ revision; native Windows key generation, DPAPI reopen, no-replace publication,
 missing-key/interrupted-save behavior, retention/recovery, encrypted
 backup/restore and end-to-end save/edit/reopen must pass.
 
-Current exact native evidence is CI run `47488686290`, publication
+Revision-bound native checkpoint: CI run `47488686290` for publication
 `d9dc35bbc8cdf956b8ae901b4bd86f4820adc4fef7a899de91fdc6e60ca13f6b`, SHA
 `7ef3211c814ac6c409109ebee6f6def9fbb78d5e`, code digest
 `d1461e79500bb9781255a558ec2c92f2ff05435b7fee95a2127298f8de1be09c`
-(`vcs-read/d7ec77924ddc4eefba6b846d19cc7b84`). The fixed iOS native XCTest
+(`vcs-read/d7ec77924ddc4eefba6b846d19cc7b84`). This is evidence only for that
+publication/SHA, not a current branch-head claim. The fixed iOS native XCTest
 summary lists all 17 cases passed (`vcs-read/94434ac0553342a3979e5336533fc7a8`),
 and receipt-bound status confirms the iOS Simulator and language-field XCUI
 jobs passed. This remains Simulator evidence, not physical-device or

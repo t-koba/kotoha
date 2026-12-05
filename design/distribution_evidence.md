@@ -21,7 +21,10 @@ evidence only. Android release APKs require user-supplied signing before
 installation; ad-hoc signatures are not a developer identity. Signature and
 archive validation remains strict and fail-closed.
 
-## Latest exact-head CI evidence
+## Revision-bound CI checkpoint
+
+The following checks are pinned to the stated publication, SHA, and run; they
+are not a claim about the current branch head.
 
 Publication `d9dc35bbc8cdf956b8ae901b4bd86f4820adc4fef7a899de91fdc6e60ca13f6b`
 (published SHA `7ef3211c814ac6c409109ebee6f6def9fbb78d5e`, source commit
