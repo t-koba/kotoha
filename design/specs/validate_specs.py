@@ -195,14 +195,20 @@ def validate_recipe(data: dict[str, Any], registry: dict[str, Any]) -> None:
     require(reach(sinks, reverse) == set(nodes), "can reach output")
 
 
-def validate_events(events: list[dict[str, Any]], expected_snapshots: dict[str, str] | None = None) -> None:
-    """Validate event history; corrections require caller-established current snapshots."""
+def validate_events(
+    events: list[dict[str, Any]],
+    expected_snapshots: dict[str, str] | None = None,
+    accepted_prefix_length: int = 0,
+) -> None:
+    """Apply current snapshot context only to events after the accepted prefix."""
+    require(type(accepted_prefix_length) is int and 0 <= accepted_prefix_length <= len(events),
+            "accepted event prefix")
     last_sequences: dict[tuple[str, str], int] = {}
     terminal_runs: set[tuple[str, str]] = set()
     correction_runs: set[tuple[str, str]] = set()
     latest_results: dict[tuple[str, str, str], tuple[str, str, int]] = {}
     seen: dict[tuple[str, str, int], str] = {}
-    for event in events:
+    for event_index, event in enumerate(events):
         structural("engine_event", event)
         run = (event["job_id"], event["run_id"])
         sequence = event["sequence"]
@@ -229,9 +235,10 @@ def validate_events(events: list[dict[str, Any]], expected_snapshots: dict[str, 
                 require(point not in latest_results, "duplicate commit")
                 latest_results[point] = key
             else:
-                require(expected_snapshots is not None,
-                        "current input snapshot context required")
-                require(expected_snapshots.get(segment) == snapshot, "current input snapshot")
+                if event_index >= accepted_prefix_length:
+                    require(expected_snapshots is not None,
+                            "current input snapshot context required")
+                    require(expected_snapshots.get(segment) == snapshot, "current input snapshot")
                 base = payload["base_result"]
                 base_run = (base["job_id"], base["run_id"])
                 require(latest_results.get(point) == (*base_run, base["sequence"]),
@@ -891,32 +898,49 @@ def event_tests(events: list[dict[str, Any]]) -> None:
     check("Events idempotent replay", lambda: validate_events([*events, commit, terminal]))
 
     def verify_current_input_correction() -> None:
+        original = {segment: payload["input_snapshot"]}
+        edit_a = correction(commit, "run-edit-a", 0, "Correction while A is current")
+        edit_a_terminal = terminal | {"run_id": "run-edit-a", "sequence": 1}
+        history_a = [*events, edit_a, edit_a_terminal]
+        validate_events(history_a, original, accepted_prefix_length=len(events))
+        for invalid_prefix in (-1, len(history_a) + 1, True):
+            try:
+                validate_events(history_a, original, accepted_prefix_length=invalid_prefix)
+            except ValueError as exc:
+                require(str(exc) == "accepted event prefix", "invalid accepted prefix rejection")
+            else:
+                raise ValueError("invalid accepted prefix accepted")
+
         current_commit = commit | {
             "run_id": "run-current",
             "payload": payload | {"input_snapshot": next_snapshot},
         }
         current_terminal = terminal | {"run_id": "run-current"}
+        history_b = [*history_a, current_commit, current_terminal]
+        current = {segment: next_snapshot}
+        # Recheck all structural and reference rules without applying B retroactively to A.
+        validate_events(history_b, current, accepted_prefix_length=len(history_a))
+
         current_edit = correction(current_commit, "run-current-edit", 0, "Current snapshot edit")
         current_edit_terminal = terminal | {"run_id": "run-current-edit", "sequence": 1}
-        history = [*events, current_commit, current_terminal]
-        current = {segment: next_snapshot}
-        validate_events([*history, current_edit, current_edit_terminal], current)
+        history_b_edit = [*history_b, current_edit, current_edit_terminal]
+        validate_events(history_b_edit, current, accepted_prefix_length=len(history_b))
 
-        stale_edit = correction(commit, "run-stale-edit", 0, "Superseded snapshot edit")
+        stale_edit = correction(edit_a, "run-stale-edit", 0, "Superseded snapshot edit")
         stale_terminal = terminal | {"run_id": "run-stale-edit", "sequence": 1}
-        stale_history = [*history, stale_edit, stale_terminal]
+        stale_history = [*history_b_edit, stale_edit, stale_terminal]
         for context, expected_error in (
             (None, "current input snapshot context required"),
             (current, "current input snapshot"),
         ):
             try:
-                validate_events(stale_history, context)
+                validate_events(stale_history, context, accepted_prefix_length=len(history_b_edit))
             except ValueError as exc:
                 require(str(exc) == expected_error, "superseded correction rejection reason")
             else:
                 raise ValueError("superseded correction accepted")
 
-    check("Events stale correction after snapshot supersession", verify_current_input_correction)
+    check("Events correction context at acceptance", verify_current_input_correction)
     check("Events missing terminal", lambda: validate_events([commit]), True)
     collision = commit | {"payload": payload | {"source_text": "changed"}}
     check("Events sequence collision", lambda: validate_events([commit, collision, terminal]), True)

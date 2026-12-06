@@ -64,11 +64,11 @@
               "input_snapshot": {
                 "type": "string",
                 "pattern": "^[a-f0-9]{64}$",
-                "description": "Corrections require explicit caller-supplied current input snapshot context for the segment; missing or mismatched context rejects the correction."
+                "description": "A newly accepted correction requires explicit caller-supplied current input snapshot context for its segment. When revalidating history, the caller identifies the previously validated and accepted event prefix; current context applies only to corrections after that prefix. Missing or mismatched context rejects a new correction."
               },
               "base_result": {
                 "type": "object",
-                "description": "Exact reference to the latest committed or corrected event for this job, segment and input snapshot; correction validation also requires matching caller-supplied current snapshot context.",
+                "description": "Exact reference to the latest committed or corrected event for this job, segment and input snapshot. A newly accepted correction also requires matching caller-supplied current snapshot context; later context does not retroactively reject a previously validated and accepted correction.",
                 "properties": {
                   "job_id": {
                     "$ref": "#/properties/job_id"

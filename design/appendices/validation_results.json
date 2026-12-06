@@ -238,7 +238,7 @@
       "case": "compatible"
     },
     {
-      "name": "Events stale correction after snapshot supersession",
+      "name": "Events correction context at acceptance",
       "status": "pass",
       "case": "compatible"
     },
