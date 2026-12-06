@@ -143,6 +143,7 @@ raw-file SHA-256 identities are:
 | `src/llama-sampler.cpp` | `6313214bf0a4146036f3d62846299cba4fa9804757c353140a04de52130cf496` | `d2ce1cf3bc1c5ddde4cd7107a6f7a1754fd4c5ccd86a86d8b83abd2b610ddee2` |
 | `src/llama.cpp` | `0283e941ddd0ac3f8bc637a2e058336201bcd0784e1ebc697ea9bee3b2761bcd` | `bff5f8c5caf0aaa790c0e5f786b9e6e93204547df3e9a3d1ec4e1cbbfbd7c535` |
 | `src/llama-model-loader.cpp` | `b856b513340e9e86ab81e2d8d110fedd07b60f508e0e4f8513690150f8efd7e1` | `286551e68357864786365daeb31088c152809a1c00d59cd34c0eeb73b08d156a` |
+| `src/llama-model.cpp` | `9956da154d2a34fdb2ae627a4c70ef34f046b86c145039de754a7ad7a4b67667` | `90ef0cede3847c4e6bda87193c225f53bf383e689b73e9f11a3b67263d9f4cbd` |
 
 These receipts bind whole upstream file bytes only; they do not establish
 selected source bytes, patch application, Kotoha build or runtime membership,
