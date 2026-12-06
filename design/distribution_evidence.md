@@ -130,6 +130,17 @@ verified. The development README is not a release manual, and no retained
 artifact has an acceptance record tying actual capabilities, model/engine
 identity and platform outcomes together.
 
+At pinned upstream llama.cpp revision `31424b7cf14604ca65a9195123da1413f31c4472`,
+the raw `ggml/src/ggml-cpu/ops.cpp` and `ggml/src/ggml-cpu/vec.h` files have
+SHA-256 `071c64257e4b625abd22e7c4670290d8477e220c8e684871b8d9c16abf867a73`
+and `6afaaa70b626987e15dc37594e434a0cec28437b02391e8f72367239654ec768`,
+respectively (fetch receipts `ef609cbd113c91fec20acbdc96ff6b06d913460887389b0573908954764b2ede`
+and `c92ccbb07913e09f09f229fd532bfb85c703c4c2a0b65c29dab02207a00eab7d`).
+These whole-file hashes identify upstream text only; they do not establish
+selected source bytes, patch application, Kotoha build or runtime membership,
+applicable notices or redistribution rights. The related attribution and
+notice questions remain open; see the [archived probe audit](archive/engine_probe.md#terms-provenance-and-notices).
+
 Candidate source/runtime closure, applicable licences and notices, Unicode
 provenance, Windows redistribution, model/capability/consent management and
 quality evidence remain separate open gates; see
