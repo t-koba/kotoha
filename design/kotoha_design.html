@@ -617,7 +617,7 @@ OSアダプター：表示・入力・音声・カメラ・ファイル・鍵・
 <h3>9.3 訂正とイベント整合性</h3>
 <p>各処理に実行IDを割り当てる。イベントはジョブID・実行ID・実行内で単調増加する連番を持ち、区間イベントは入力スナップショットも持つ。現在の入力に一致する区間イベントを適用する。原文の訂正時は新たなスナップショットを作り、対象訳文を再確認状態へ移す。</p>
 <p><code>segment.partial</code> は置換可能な表示データで、同じ実行・区間・入力スナップショットの後続連番で置き換える。部分訳文は表示できるが、確定前は保存・書出し・自動読み上げへ渡さない。<code>segment.committed</code> による確定は、同じジョブ・区間・入力スナップショットについて実行をまたいで一度だけとし、確定後は部分結果を受け付けない。同じジョブID・実行ID・連番の再送は、内容が同一の場合だけ冪等に扱い、異なる内容は拒否する。</p>
-<p><code>segment.corrected</code> の <code>payload.base_result</code> は、同じジョブ・区間・入力スナップショットの最新の <code>segment.committed</code> または <code>segment.corrected</code> を <code>job_id</code>・<code>run_id</code>・<code>sequence</code> で指定する。新しい訂正を受理するとき、呼出側は対象区間の現在の入力スナップショットを明示し、文脈の欠落またはイベントの <code>input_snapshot</code> との不一致を拒否する。履歴を再検証する場合は、呼出側が以前の検証・受理後に保持したイベント接頭辞の長さを示し、現在の文脈をその接頭辞の後の訂正にだけ適用する。順序・参照などは全履歴で再検査するが、後続の入力変更で受理済み訂正を遡及的に拒否しない。現在の入力文脈が変わる追加イベントは、受理済み接頭辞を進めて別の検証呼出しで処理する。より新しいスナップショットが確定した後は、古い結果を訂正基点にできず、現在のスナップショットの確定結果だけを訂正できる。受理された訂正が次の参照先になる。</p>
+<p><code>segment.corrected</code> の <code>payload.base_result</code> は、同じジョブ・区間・入力スナップショットの最新の <code>segment.committed</code> または <code>segment.corrected</code> を <code>job_id</code>・<code>run_id</code>・<code>sequence</code> で指定する。付属検査の <code>validate_events</code> では、呼出側が <code>expected_snapshots</code> に <code>(job_id, segment_id)</code> の組をキー、現在の入力スナップショットを値とする対応表を渡す。新しい訂正は、対象の組の文脈が欠けているか、イベントの <code>input_snapshot</code> と一致しない場合に拒否する。履歴を再検証する場合は、呼出側が以前の検証・受理後に保持したイベント接頭辞の長さを示し、現在の文脈をその接頭辞の後の訂正にだけ適用する。順序・参照などは全履歴で再検査するが、後続の入力変更で受理済み訂正を遡及的に拒否しない。現在の入力文脈が変わる追加イベントは、受理済み接頭辞を進めて別の検証呼出しで処理する。より新しいスナップショットが確定した後は、古い結果を訂正基点にできず、現在のスナップショットの確定結果だけを訂正できる。受理された訂正が次の参照先になる。</p>
 <p>同じ実行での訂正は終端前に限り、<code>job.terminal</code> の後には新しいイベントを追加しない。完了済み結果の利用者編集は同じジョブの別の実行とし、終端済みの実行の結果を参照する <code>segment.corrected</code> で開始する。この訂正専用実行には訂正と自身の終端だけを含め、部分結果・確定・進捗・警告は含めない。複数の区間を訂正でき、同じ実行内の最新の訂正も参照できる。別の実行を参照する場合は、その実行が終端済みでなければならない。</p>
 <p>修正後の再出力は明示操作に限る。取消時は未確定の部分結果と未送信の音声出力を破棄し、確定済み成果は既定の保持・削除規則に従う。終端イベントは実行ごとに一回発行し、保存と表示の双方で冪等に適用する。</p>
 <h3>9.4 暗号化</h3>
@@ -2038,11 +2038,11 @@ python specs/validate_specs.py
               "input_snapshot": {
                 "type": "string",
                 "pattern": "^[a-f0-9]{64}$",
-                "description": "A newly accepted correction requires explicit caller-supplied current input snapshot context for its segment. When revalidating history, the caller identifies the previously validated and accepted event prefix; current context applies only to corrections after that prefix. Missing or mismatched context rejects a new correction."
+                "description": "A newly accepted correction requires explicit caller-supplied current input snapshot context keyed by its (job_id, segment_id) pair. When revalidating history, the caller identifies the previously validated and accepted event prefix; current context applies only to corrections after that prefix. Missing or mismatched context rejects a new correction."
               },
               "base_result": {
                 "type": "object",
-                "description": "Exact reference to the latest committed or corrected event for this job, segment and input snapshot. A newly accepted correction also requires matching caller-supplied current snapshot context; later context does not retroactively reject a previously validated and accepted correction.",
+                "description": "Exact reference to the latest committed or corrected event for this job, segment and input snapshot. A newly accepted correction also requires matching caller-supplied current snapshot context for the same job and segment; later context does not retroactively reject a previously validated and accepted correction.",
                 "properties": {
                   "job_id": {
                     "$ref": "#/properties/job_id"
@@ -2819,10 +2819,10 @@ def validate_recipe(data: dict[str, Any], registry: dict[str, Any]) -&gt; None:
 
 def validate_events(
     events: list[dict[str, Any]],
-    expected_snapshots: dict[str, str] | None = None,
+    expected_snapshots: dict[tuple[str, str], str] | None = None,
     accepted_prefix_length: int = 0,
 ) -&gt; None:
-    """Apply current snapshot context only to events after the accepted prefix."""
+    """Check current snapshots by (job_id, segment_id) for new corrections after the accepted prefix."""
     require(type(accepted_prefix_length) is int and 0 &lt;= accepted_prefix_length &lt;= len(events),
             "accepted event prefix")
     last_sequences: dict[tuple[str, str], int] = {}
@@ -2848,9 +2848,9 @@ def validate_events(
             require(kind in {"segment.corrected", "job.terminal"}, "engine event in correction run")
         payload = event["payload"]
         if kind.startswith("segment."):
-            segment = payload["segment_id"]
+            job_segment = (event["job_id"], payload["segment_id"])
             snapshot = payload["input_snapshot"]
-            point = (event["job_id"], segment, snapshot)
+            point = (*job_segment, snapshot)
             if kind == "segment.partial":
                 require(point not in latest_results, "partial after finalization")
             elif kind == "segment.committed":
@@ -2860,7 +2860,7 @@ def validate_events(
                 if event_index &gt;= accepted_prefix_length:
                     require(expected_snapshots is not None,
                             "current input snapshot context required")
-                    require(expected_snapshots.get(segment) == snapshot, "current input snapshot")
+                    require(expected_snapshots.get(job_segment) == snapshot, "current input snapshot")
                 base = payload["base_result"]
                 base_run = (base["job_id"], base["run_id"])
                 require(latest_results.get(point) == (*base_run, base["sequence"]),
@@ -3504,7 +3504,8 @@ def event_tests(events: list[dict[str, Any]]) -&gt; None:
     commit, terminal = events
     payload = commit["payload"]
     segment = payload["segment_id"]
-    snapshots = {segment: payload["input_snapshot"]}
+    job = commit["job_id"]
+    snapshots = {(job, segment): payload["input_snapshot"]}
     next_snapshot = "0" * 64
 
     def correction(base: dict[str, Any], run_id: str, sequence: int, text: str) -&gt; dict[str, Any]:
@@ -3520,43 +3521,51 @@ def event_tests(events: list[dict[str, Any]]) -&gt; None:
     check("Events idempotent replay", lambda: validate_events([*events, commit, terminal]))
 
     def verify_current_input_correction() -&gt; None:
-        original = {segment: payload["input_snapshot"]}
-        edit_a = correction(commit, "run-edit-a", 0, "Correction while A is current")
-        edit_a_terminal = terminal | {"run_id": "run-edit-a", "sequence": 1}
-        history_a = [*events, edit_a, edit_a_terminal]
-        validate_events(history_a, original, accepted_prefix_length=len(events))
-        for invalid_prefix in (-1, len(history_a) + 1, True):
+        # Both jobs start at snapshot A with the same segment label; only job B advances.
+        job_b = "job-b"
+        commit_b = commit | {"job_id": job_b}
+        terminal_b = terminal | {"job_id": job_b}
+        initial = [*events, commit_b, terminal_b]
+        validate_events(initial)
+        original = snapshots | {(job_b, segment): payload["input_snapshot"]}
+        early_edit = correction(commit_b, "run-early-edit", 0, "Job B edit at snapshot A")
+        early_terminal = terminal_b | {"run_id": "run-early-edit", "sequence": 1}
+        accepted = [*initial, early_edit, early_terminal]
+        validate_events(accepted, original, accepted_prefix_length=len(initial))
+        for invalid_prefix in (-1, len(accepted) + 1, True):
             try:
-                validate_events(history_a, original, accepted_prefix_length=invalid_prefix)
+                validate_events(accepted, original, accepted_prefix_length=invalid_prefix)
             except ValueError as exc:
                 require(str(exc) == "accepted event prefix", "invalid accepted prefix rejection")
             else:
                 raise ValueError("invalid accepted prefix accepted")
 
-        current_commit = commit | {
+        current_commit = commit_b | {
             "run_id": "run-current",
             "payload": payload | {"input_snapshot": next_snapshot},
         }
-        current_terminal = terminal | {"run_id": "run-current"}
-        history_b = [*history_a, current_commit, current_terminal]
-        current = {segment: next_snapshot}
-        # Recheck all structural and reference rules without applying B retroactively to A.
-        validate_events(history_b, current, accepted_prefix_length=len(history_a))
+        advanced = [*accepted, current_commit, terminal_b | {"run_id": "run-current"}]
+        current = snapshots | {(job_b, segment): next_snapshot}
+        validate_events(advanced, current, accepted_prefix_length=len(accepted))
 
-        current_edit = correction(current_commit, "run-current-edit", 0, "Current snapshot edit")
-        current_edit_terminal = terminal | {"run_id": "run-current-edit", "sequence": 1}
-        history_b_edit = [*history_b, current_edit, current_edit_terminal]
-        validate_events(history_b_edit, current, accepted_prefix_length=len(history_b))
+        edit_run = "run-current-edit"
+        edit_a = correction(commit, edit_run, 0, "Job A edit at snapshot A")
+        edit_b = correction(current_commit, edit_run, 0, "Job B edit at snapshot B")
+        edited = [*advanced, edit_a, terminal | {"run_id": edit_run},
+                  edit_b, terminal_b | {"run_id": edit_run}]
+        validate_events(edited, current, accepted_prefix_length=len(advanced))
+        validate_events([*edited, early_edit, early_terminal], current, accepted_prefix_length=len(edited))
 
-        stale_edit = correction(edit_a, "run-stale-edit", 0, "Superseded snapshot edit")
-        stale_terminal = terminal | {"run_id": "run-stale-edit", "sequence": 1}
-        stale_history = [*history_b_edit, stale_edit, stale_terminal]
+        stale_edit = correction(early_edit, "run-stale-edit", 0, "Superseded job B snapshot edit")
+        stale_terminal = terminal_b | {"run_id": "run-stale-edit", "sequence": 1}
+        stale_history = [*edited, stale_edit, stale_terminal]
         for context, expected_error in (
             (None, "current input snapshot context required"),
+            (snapshots, "current input snapshot"),  # Job A cannot supply missing context for job B.
             (current, "current input snapshot"),
         ):
             try:
-                validate_events(stale_history, context, accepted_prefix_length=len(history_b_edit))
+                validate_events(stale_history, context, accepted_prefix_length=len(edited))
             except ValueError as exc:
                 require(str(exc) == expected_error, "superseded correction rejection reason")
             else:
@@ -3593,7 +3602,7 @@ def event_tests(events: list[dict[str, Any]]) -&gt; None:
     next_term = terminal | {"run_id": next_edit["run_id"]}
     check("Events edit completed result", lambda: validate_events(
         [commit, other_commit, term, edit, chained, edit, other_edit, edit_term, next_edit, next_term],
-        snapshots | {other_payload["segment_id"]: other_payload["input_snapshot"]}))
+        snapshots | {(job, other_payload["segment_id"]): other_payload["input_snapshot"]}))
     missing = edit | {"payload": {k: v for k, v in edit["payload"].items() if k != "base_result"}}
     check("Events correction requires base result", lambda: structural("engine_event", missing), True)
     extra = edit["payload"]["base_result"] | {"kind": "segment.committed"}
@@ -3604,11 +3613,12 @@ def event_tests(events: list[dict[str, Any]]) -&gt; None:
     check("Events correction must reference latest result", lambda: validate_events(
         [*events, edit, chained, stale, edit_term], snapshots), True)
     changed = edit | {"payload": edit["payload"] | {"input_snapshot": next_snapshot}}
-    check("Events changed snapshot needs its own commit", lambda: validate_events([*events, changed, edit_term], snapshots), True)
+    check("Events changed snapshot needs its own commit", lambda: validate_events(
+        [*events, changed, edit_term], {(job, segment): next_snapshot}), True)
     fresh_commit = retry | {"payload": payload | {"input_snapshot": next_snapshot}}
     check("Events new snapshot can be committed and corrected", lambda: validate_events(
         [*events, fresh_commit, correction(fresh_commit, edit_run, 1, "New snapshot edit"), edit_term],
-        {segment: next_snapshot}))
+        {(job, segment): next_snapshot}))
     check("Events edit requires a terminal base run", lambda: validate_events(
         [commit, edit, terminal, edit_term], snapshots), True)
 
