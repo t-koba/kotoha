@@ -82,6 +82,10 @@ class WorkflowRetentionTests(unittest.TestCase):
         self.assertLess(members, identity)
         self.assertLess(identity, simd_gate)
         evidence_only_gate = android.index("if [[ \"$ENGINE_RUN_MODEL_SMOKE\" != 'true' ]]")
+        for status in ('capture_status', 'patch_capture_status', 'member_capture_status'):
+            failure_gate = f'if [[ "${status}" != 0 ]]; then exit "${status}"; fi'
+            self.assertIn(failure_gate, android)
+            self.assertLess(android.index(failure_gate), evidence_only_gate)
         self.assertIn('ENGINE_RUN_MODEL_SMOKE', android)
         self.assertIn("invalid model-smoke opt-in", android)
         self.assertLess(simd_gate, evidence_only_gate)

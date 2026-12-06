@@ -226,6 +226,12 @@ stage="executable and tool identity"
   (cd "$build" && sha256sum bin/llama-simple) &&
     (cd "$ndk" && sha256sum "$llvm_relative/clang" "$llvm_relative/llvm-readelf")
 } > "$build/executable-tool-sha256.txt" 2>/dev/null
+stage="compiler-read capture"
+if [[ "$capture_status" != 0 ]]; then exit "$capture_status"; fi
+stage="NDK patch-source capture"
+if [[ "$patch_capture_status" != 0 ]]; then exit "$patch_capture_status"; fi
+stage="NDK member capture"
+if [[ "$member_capture_status" != 0 ]]; then exit "$member_capture_status"; fi
 # SIMD witnessing is independent of the linker/member evidence. Retain all
 # bounded build evidence above, but do not acquire fixtures or run inference
 # after the witness fails closed.
@@ -285,9 +291,3 @@ run_diagnostic smoke android_runtime_probe python3 tools/engine_probe/android.py
   --timeout-seconds "$ENGINE_PROBE_SECONDS" --adb-timeout-seconds "$ENGINE_ADB_SECONDS" \
   --output-bytes "$ENGINE_OUTPUT_BYTES" --runtime-output "$build/android-runtime-providers.json" \
   --max-evidence-bytes "$ENGINE_ANDROID_EVIDENCE_MAX_BYTES"
-stage="compiler-read capture"
-if [[ "$capture_status" != 0 ]]; then exit "$capture_status"; fi
-stage="NDK patch-source capture"
-if [[ "$patch_capture_status" != 0 ]]; then exit "$patch_capture_status"; fi
-stage="NDK member capture"
-if [[ "$member_capture_status" != 0 ]]; then exit "$member_capture_status"; fi
