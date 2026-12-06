@@ -1215,6 +1215,18 @@ kotoha capabilities --json
 </tr>
 </tbody>
 </table></div>
+<h2>F06 の例：二行メニュー（<code>f06-menu-v1</code>）</h2>
+<p><strong>自作の評価ベクトル仕様。</strong> 画像ファイルや外部データは使わない。以下は期待値であり、画像・モデルを用いた実測結果でも、現時点のことはの品質を示すものでもない。</p>
+<p>入力は正立の 1000×600 px の白地に黒の横書き文字だけを置く高コントラストのメニューとする。各行の左に項目名、右に価格と単位を一続きで置く。以下の枠は元画像の左上を原点（右が x、下が y）とする整数ピクセル座標 <code>[x0,y0,x1,y1]</code>（右端・下端を含まない）。訳は入力に描かない。</p>
+<p><strong>上段 <code>tea</code>：</strong> 名前領域 <code>tea.name</code> は <code>Tea</code>、枠 <code>[100,160,174,208]</code>。価格・単位領域 <code>tea.price_unit</code> は <code>£2.50/cup</code>、枠 <code>[650,160,840,208]</code>。名前の期待訳は <code>お茶</code>。</p>
+<p><strong>下段 <code>coffee</code>：</strong> 名前領域 <code>coffee.name</code> は <code>Coffee</code>、枠 <code>[100,330,227,378]</code>。価格・単位領域 <code>coffee.price_unit</code> は <code>£3.00/cup</code>、枠 <code>[650,330,840,378]</code>。名前の期待訳は <code>コーヒー</code>。</p>
+<p><strong>許容する構造：</strong> JSON の項目配列。各項目は <code>name</code> と <code>price_unit</code>（それぞれ <code>text</code> 文字列と <code>bbox</code> 座標を持つ領域、なければ <code>null</code>。少なくとも一方は必要）、および <code>translation</code>（日本語の名前訳、なければ <code>null</code>）を持つ。枠は画像内で幅・高さが正でなければならない。参照 ID の出力は不要。</p>
+<p><strong>幾何と OCR：</strong> 項目の組み合わせとは独立に、同じ種別の参照領域と出力領域の組から IoU（交差面積 ÷ 和集合面積）が 0.50 以上の候補を取る。IoU の降順、同値なら参照領域 ID の辞書順、次に出力項目の配列順で走査し、両側が未対応の組だけを採用する。対応した枠の <code>text</code> は大文字小文字を含めて完全一致で判定し、未対応の参照枠は欠落、未対応の出力枠は重複も含め余分と数える。</p>
+<p><strong>対応と訳：</strong> 幾何で名前が対応した項目ごとに、同じ項目内の <code>price_unit</code> が同じ参照行なら正、別の参照行なら誤対応、未出力・未対応なら対応なしとする。訳は対応した名前の期待訳と完全一致で判定し、価格・単位の対応とは別に数える。未対応の参照名は項目欠落、名前が参照に対応しない出力項目は余分な項目として、領域の件数とは別に記録する。</p>
+<p><strong>正しい出力：</strong> 参照どおりの枠・文字列・組・訳なら、幾何と OCR 完全一致は各 4/4、対応と訳は各 2/2。欠落・余分なし。</p>
+<p><strong>価格・単位を交換：</strong> 二つの <code>price_unit</code> を枠と文字列ごと交換すると、幾何と OCR 完全一致は各 4/4、訳は 2/2 のまま、誤対応 2 件。欠落・余分なし。</p>
+<p><strong>欠落：</strong> <code>coffee</code> の価格・単位だけを <code>null</code> にすると、幾何と OCR 完全一致は各 3/4、対応は正 1 件と対応なし 1 件、訳は 2/2。欠落は領域 1 件のみ。代わりに <code>coffee</code> の行を丸ごと省くと、幾何と OCR 完全一致は各 2/4、残った項目の対応と訳は各 1/1、欠落は領域 2 件と項目 1 件。いずれも余分なし。</p>
+<p><strong>余分：</strong> 正しい出力に <code>Water</code>（<code>[100,470,213,518]</code>）、<code>£1.00/cup</code>（<code>[650,470,840,518]</code>）、訳 <code>水</code> の項目を足すと、参照側の幾何と OCR 完全一致は各 4/4、対応と訳は各 2/2、欠落なし。余分は領域 2 件と項目 1 件で、この追加項目の訳は採点しない。</p>
 <h2>横断する受入項目</h2>
 <div class="table-wrap"><table>
 <thead>
