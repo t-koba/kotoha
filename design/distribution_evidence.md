@@ -130,16 +130,22 @@ verified. The development README is not a release manual, and no retained
 artifact has an acceptance record tying actual capabilities, model/engine
 identity and platform outcomes together.
 
-At pinned upstream llama.cpp revision `31424b7cf14604ca65a9195123da1413f31c4472`,
-the raw `ggml/src/ggml-cpu/ops.cpp` and `ggml/src/ggml-cpu/vec.h` files have
-SHA-256 `071c64257e4b625abd22e7c4670290d8477e220c8e684871b8d9c16abf867a73`
-and `6afaaa70b626987e15dc37594e434a0cec28437b02391e8f72367239654ec768`,
-respectively (fetch receipts `ef609cbd113c91fec20acbdc96ff6b06d913460887389b0573908954764b2ede`
-and `c92ccbb07913e09f09f229fd532bfb85c703c4c2a0b65c29dab02207a00eab7d`).
-These whole-file hashes identify upstream text only; they do not establish
+At pinned upstream llama.cpp revision
+[`31424b7cf14604ca65a9195123da1413f31c4472`](https://github.com/ggml-org/llama.cpp/tree/31424b7cf14604ca65a9195123da1413f31c4472),
+raw-file SHA-256 identities are:
+
+| File | SHA-256 | Fetch receipt |
+| --- | --- | --- |
+| `LICENSE` | `94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d` | `39c7b4d6ed2a88a343f4b826156c840eb1daf3e01ceea514bd4f1fc633e0da9f` |
+| `ggml/src/ggml-cpu/ops.cpp` | `071c64257e4b625abd22e7c4670290d8477e220c8e684871b8d9c16abf867a73` | `ef609cbd113c91fec20acbdc96ff6b06d913460887389b0573908954764b2ede` |
+| `ggml/src/ggml-cpu/vec.h` | `6afaaa70b626987e15dc37594e434a0cec28437b02391e8f72367239654ec768` | `c92ccbb07913e09f09f229fd532bfb85c703c4c2a0b65c29dab02207a00eab7d` |
+| `src/llama-vocab.cpp` | `ac6fd43eca27c67a213a98e27b87e8ca1f26d8d82a63e79543a06ca64ef10a95` | `9a4b0958fd562a28eef36525d97b37364fabccd706baf90e2f362bb44e7afe7f` |
+| `src/llama-sampler.cpp` | `6313214bf0a4146036f3d62846299cba4fa9804757c353140a04de52130cf496` | `d2ce1cf3bc1c5ddde4cd7107a6f7a1754fd4c5ccd86a86d8b83abd2b610ddee2` |
+
+These receipts bind whole upstream file bytes only; they do not establish
 selected source bytes, patch application, Kotoha build or runtime membership,
-applicable notices or redistribution rights. The related attribution and
-notice questions remain open; see the [archived probe audit](archive/engine_probe.md#terms-provenance-and-notices).
+applicable notices or redistribution rights. Related attribution and notice
+questions remain open; see the [archived probe audit](archive/engine_probe.md#terms-provenance-and-notices).
 
 Candidate source/runtime closure, applicable licences and notices, Unicode
 provenance, Windows redistribution, model/capability/consent management and
