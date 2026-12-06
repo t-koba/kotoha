@@ -9,12 +9,19 @@ on:
       - .github/workflows/engine-probe.yml
       - tools/engine_probe/**
   workflow_dispatch:
+    inputs:
+      run_model_smoke:
+        description: Also acquire reviewed model fixtures and run the optional model/template probes.
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
 
 jobs:
   windows-cpu:
+    if: github.event_name != 'workflow_dispatch' || inputs.run_model_smoke
     name: Windows x64 CPU feasibility
     runs-on: windows-latest
     timeout-minutes: 15
@@ -331,6 +338,7 @@ jobs:
       ENGINE_DEVICE_ROOT: /data/local/tmp
       # Developer synthetic test ONLY, not stored product/user consent.
       ENGINE_ACCEPT_TERMS_SHA256: '832dd9e00a68dd83b3c3fb9f5588dad7dcf337a0db50f7d9483f310cd292e92e'
+      ENGINE_RUN_MODEL_SMOKE: ${{ github.event_name == 'push' || inputs.run_model_smoke }}
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -385,7 +393,7 @@ jobs:
 
   hy-mt3-template:
     name: Hy-MT3 pinned weights and template evidence (no inference)
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && inputs.run_model_smoke
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

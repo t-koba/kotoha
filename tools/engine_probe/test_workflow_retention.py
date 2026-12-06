@@ -11,6 +11,13 @@ class WorkflowRetentionTests(unittest.TestCase):
     def test_probe_artifacts_allowlist_metadata_without_retaining_raw_logs_or_maps(self):
         workflow = (ROOT / '.github/workflows/engine-probe.yml').read_text(encoding='utf-8')
         self.assertIn("ENGINE_BUILD_MEMBER_QUERY_SECONDS: '30'", workflow)
+        self.assertRegex(workflow, r'(?m)^  workflow_dispatch:\n    inputs:\n      run_model_smoke:\n'
+                         r'        description: .+\n        required: false\n'
+                         r'        default: false\n        type: boolean$')
+        windows_job = workflow.partition('  windows-cpu:')[2].partition('  android-cpu:')[0]
+        self.assertIn("if: github.event_name != 'workflow_dispatch' || inputs.run_model_smoke", windows_job)
+        hy_mt3_job = workflow.partition('  hy-mt3-template:')[2]
+        self.assertIn("if: github.event_name == 'workflow_dispatch' && inputs.run_model_smoke", hy_mt3_job)
         self.assertIn('per map, compiler input, archive, or evidence file', workflow)
         paths = re.findall(r'(?m)^ {10}path: \|\n((?: {12}[^\n]*\n)+)', workflow)
         self.assertEqual(len(paths), 2)
@@ -41,6 +48,9 @@ class WorkflowRetentionTests(unittest.TestCase):
                          r'build/engine-probe/failure-cmake-configure\.json '
                          r'--max-output-bytes \$env:ENGINE_DIAGNOSTIC_SCAN_BYTES -- cmake -S ')
 
+        android_job = workflow.partition('  android-cpu:')[2].partition('  hy-mt3-template:')[0]
+        self.assertIn("ENGINE_RUN_MODEL_SMOKE: ${{ github.event_name == 'push' || inputs.run_model_smoke }}",
+                      android_job)
         android = (ROOT / 'tools/engine_probe/android_ci.sh').read_text(encoding='utf-8')
         self.assertLess(android.index('stage=\"thin archive self-test\"'),
                         android.index('stage=configure\n'))
@@ -71,7 +81,13 @@ class WorkflowRetentionTests(unittest.TestCase):
         self.assertLess(simd, members)
         self.assertLess(members, identity)
         self.assertLess(identity, simd_gate)
-        self.assertLess(simd_gate, fixture)
+        evidence_only_gate = android.index("if [[ \"$ENGINE_RUN_MODEL_SMOKE\" != 'true' ]]")
+        self.assertIn('ENGINE_RUN_MODEL_SMOKE', android)
+        self.assertIn("invalid model-smoke opt-in", android)
+        self.assertLess(simd_gate, evidence_only_gate)
+        self.assertLess(evidence_only_gate, fixture)
+        self.assertLess(evidence_only_gate, android.index('run_diagnostic fixture_acquisition'))
+        self.assertLess(evidence_only_gate, android.index('run_diagnostic smoke'))
 
     def test_android_audits_link_inputs_before_capturing_ndk_members(self):
         android = (ROOT / 'tools/engine_probe/android_ci.sh').read_text(encoding='utf-8')

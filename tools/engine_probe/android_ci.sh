@@ -5,7 +5,7 @@ for name in ENGINE_BUILD_ROOT ENGINE_TEMP_ROOT ENGINE_BUILD_JOBS ENGINE_NDK_VERS
   ENGINE_API ENGINE_ABI ENGINE_SYSTEM_IMAGE ENGINE_AVD_DEVICE ENGINE_EMULATOR_PORT \
   ENGINE_BOOT_SECONDS ENGINE_BOOT_POLL_SECONDS ENGINE_ADB_SECONDS ENGINE_PROBE_SECONDS \
   ENGINE_OUTPUT_BYTES ENGINE_TOKENS ENGINE_DOWNLOAD_SECONDS ENGINE_DEVICE_ROOT ANDROID_HOME FLUTTER_ROOT \
-  ENGINE_ACCEPT_TERMS_SHA256 ENGINE_LINKER_MAP_MAX_BYTES ENGINE_NDK_TERMS_MAX_FILES \
+  ENGINE_ACCEPT_TERMS_SHA256 ENGINE_RUN_MODEL_SMOKE ENGINE_LINKER_MAP_MAX_BYTES ENGINE_NDK_TERMS_MAX_FILES \
   ENGINE_NDK_TERMS_MAX_BYTES ENGINE_NDK_PATCH_MAX_BYTES ENGINE_NDK_PATCH_FETCH_SECONDS \
   ENGINE_NDK_MEMBER_MAX_MEMBERS ENGINE_NDK_MEMBER_MAX_BYTES \
   ENGINE_NDK_MEMBER_MAX_TOOL_OUTPUT_BYTES ENGINE_NDK_MEMBER_LINE_OUTPUT_BYTES ENGINE_NDK_MEMBER_SECONDS \
@@ -41,6 +41,8 @@ for key in ('BOOT_SECONDS', 'BOOT_POLL_SECONDS', 'ADB_SECONDS', 'PROBE_SECONDS',
     value = float(os.environ['ENGINE_' + key])
     if not math.isfinite(value) or value <= 0:
         raise SystemExit('invalid finite positive timeout: ' + key)
+if os.environ['ENGINE_RUN_MODEL_SMOKE'] not in ('true', 'false'):
+    raise SystemExit('invalid model-smoke opt-in')
 if (os.environ['ENGINE_API'] != '35' or os.environ['ENGINE_ABI'] != 'x86_64'
     or os.environ['ENGINE_SYSTEM_IMAGE'] != 'system-images;android-35;default;x86_64'
     or os.environ['ENGINE_NDK_VERSION'] != '28.2.13676358'):
@@ -103,8 +105,10 @@ cleanup() {
   fi
   if [[ "$status" != 0 ]]; then
     printf 'Android probe failed during %s (exit %d).\n' "${stage:-probe}" "$status" >&2
-  else
+  elif [[ "$ENGINE_RUN_MODEL_SMOKE" == 'true' ]]; then
     printf '%s\n' 'Android probe captures, loader rejection and translation smoke passed.'
+  else
+    printf '%s\n' 'Android evidence capture passed; model fixtures and inference were not requested.'
   fi
   exit "$status"
 }
@@ -227,6 +231,13 @@ stage="executable and tool identity"
 # after the witness fails closed.
 stage="Android SIMD capture"
 if [[ "$simd_capture_status" != 0 ]]; then exit "$simd_capture_status"; fi
+# The default manual dispatch captures build and branch evidence without any
+# model fixture access. Automatic reviewed pushes preserve the full developer
+# smoke; manual model/template probes require explicit opt-in.
+if [[ "$ENGINE_RUN_MODEL_SMOKE" != 'true' ]]; then
+  stage="evidence-only complete"
+  exit 0
+fi
 # Total download deadline in addition to per-network-I/O timeout. No retries.
 stage="fixture acquisition"
 run_diagnostic fixture_acquisition acquire_fixtures timeout "${ENGINE_DOWNLOAD_SECONDS}s" \
