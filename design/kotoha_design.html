@@ -616,7 +616,7 @@ OSアダプター：表示・入力・音声・カメラ・ファイル・鍵・
 <p>画像は元画像の座標と変換行列、文書は章・ページ・要素、音声・映像は共通タイムラインとサンプル・トラック情報を保持する。原文と訳文の対応は区間の統合・分割も表現できるようにする。</p>
 <h3>9.3 訂正とイベント整合性</h3>
 <p>各処理に実行IDを割り当て、イベントはジョブ、実行ID、単調増加の順序、入力スナップショットを持つ。現在の処理と入力に一致するイベントを適用する。原文の訂正時は新たなスナップショットを作り、対象訳文を再確認状態へ移す。</p>
-<p><code>segment.partial</code> は有効な実行・入力スナップショットに属する置換可能な表示データとし、同じ区間IDの後続連番で置き換える。<code>segment.committed</code> はその区間を確定し、確定結果だけを記録対象にする。部分訳文は表示できるが、確定前は保存・書出し・自動読み上げへ渡さない。確定後の利用者訂正は <code>segment.corrected</code> として記録し、修正後の再出力は明示操作に限る。取消時は未確定の部分結果と未送信の音声出力を破棄し、確定済み成果は既定の保持・削除規則に従う。終端イベントは一回発行し、保存と表示の双方で冪等に適用する。</p>
+<p><code>segment.partial</code> は有効な実行・入力スナップショットに属する置換可能な表示データとし、同じ区間IDの後続連番で置き換える。<code>segment.committed</code> はその区間を確定し、確定結果だけを記録対象にする。同じ区間・入力スナップショットの確定は一度だけとし、同じ連番・同一内容の再送だけを冪等に扱う。部分訳文は表示できるが、確定前は保存・書出し・自動読み上げへ渡さない。確定後の利用者訂正は <code>segment.corrected</code> として記録し、直近の <code>segment.committed</code> と同じ区間ID・入力スナップショットを参照する。入力スナップショットが変わった場合は、新しいスナップショットで先に確定しない限り訂正を適用しない。修正後の再出力は明示操作に限る。取消時は未確定の部分結果と未送信の音声出力を破棄し、確定済み成果は既定の保持・削除規則に従う。終端イベントは一回発行し、保存と表示の双方で冪等に適用する。</p>
 <h3>9.4 暗号化</h3>
 <p>保存を選んだ資料と結果は暗号化ストアへ置く。DBにはSQLCipherのコミュニティ配布を候補とし、採用するソース、暗号プロバイダー、通知条件を依存審査へ含める。<a class="source-ref" href="#source-s15">[S15]</a> 大きなデータは認証付きストリーム暗号のblobとして管理する。<a class="source-ref" href="#source-s16">[S16]</a></p>
 <p>鍵は利用環境の保護ストアへ格納する。利用可能な保護機能に応じて、審査済みのプロファイルでパスフレーズからの鍵導出と組み合わせる。検索インデックス、トランザクションログ、一時ファイル、サムネイルまで保存方針を揃える。</p>
@@ -1307,7 +1307,7 @@ kotoha capabilities --json
 </tr>
 <tr>
 <td>イベントの順序と整合</td>
-<td style="text-align:right">10</td>
+<td style="text-align:right">15</td>
 <td>通過</td>
 </tr>
 <tr>
@@ -1337,14 +1337,14 @@ kotoha capabilities --json
 </tr>
 <tr>
 <td>合計</td>
-<td style="text-align:right">120</td>
+<td style="text-align:right">125</td>
 <td>通過</td>
 </tr>
 </tbody>
 </table></div>
 <p>検査用データには、構造に適合するケースと、構造・参照・権限・許諾の条件から外れるケースを用意した。後者については、期待する検査箇所で扱いが決まることを確認した。</p>
 <p>モデル定義では、ファイル集合、容量、許諾対象、本文ハッシュの参照、方向付き言語経路、必要能力を照合した。実際のモデル資産は利用者の導入領域で管理する設計であり、この検査は合成情報を使用している。</p>
-<p>モード定義では、登録済み操作、パラメーター、型、接続、権限、循環を検査した。イベントでは、再送の冪等性、入力スナップショット、順序、確定・終端の扱いを確認した。</p>
+<p>モード定義では、登録済み操作、パラメーター、型、接続、権限、循環を検査した。イベントでは、同一イベント再送の冪等性、部分から初回確定、確定の重複拒否、訂正の確定参照、入力スナップショットと終端を確認した。</p>
 <p>保存構造はSQLiteで読み込み、外部キー、資料・参加者の所属、スナップショット、実行単位のイベント、削除時の参照整合を確認した。親ジョブの削除時には別プロジェクトの子ジョブを残し、その親参照を切り離す。ヘッダーはCとC++のコンパイラーで構文検査した。</p>
 <p>機能カタログの38項目は受入マトリクスと照合した。本文・ファイル名・スキーマ・宣言・例示データを横断して、名称と契約の整合を確認した。</p>
 <h2>閲覧文書</h2>
@@ -2022,7 +2022,8 @@ python specs/validate_specs.py
               },
               "input_snapshot": {
                 "type": "string",
-                "pattern": "^[a-f0-9]{64}$"
+                "pattern": "^[a-f0-9]{64}$",
+                "description": "segment.corrected must match the most recent preceding segment.committed for this segment and snapshot. A changed input snapshot requires a new commit before correction."
               },
               "source_text": {
                 "type": "string"
@@ -2371,7 +2372,9 @@ KOTOHA_API kotoha_status kotoha_finish_input(kotoha_job *job);
 /* One consumer owns polling. required_length is the UTF-8 byte count.
  * A small output buffer preserves the queued event and reports the required size.
  * Partial events may coalesce. Committed results and the terminal event are durable
- * within the negotiated queue/backpressure contract.
+ * within the negotiated queue/backpressure contract. Segment commits are unique per
+ * segment/input snapshot; corrections require the latest matching commit, and exact
+ * event replay at the same sequence is idempotent.
  */
 KOTOHA_API kotoha_status kotoha_poll_event(
  kotoha_job *job, uint32_t timeout_ms, uint8_t *output,
@@ -2762,19 +2765,27 @@ def validate_events(events: list[dict[str, Any]], expected_snapshots: dict[str, 
         if key in seen:
             require(seen[key] == content, "event collision")
             continue
-        state = states.setdefault(run, {"last": -1, "terminal": False, "committed": set()})
+        state = states.setdefault(run, {
+            "last": -1, "terminal": False, "committed": set(), "latest_commit": {}
+        })
         require(not state["terminal"], "event after terminal")
         require(event["sequence"] &gt; state["last"], "event order")
         payload = event["payload"]
         if event["kind"].startswith("segment."):
             segment = payload["segment_id"]
+            snapshot = payload["input_snapshot"]
             if expected_snapshots is not None:
-                require(expected_snapshots.get(segment) == payload["input_snapshot"], "current input snapshot")
-            point = (segment, payload["input_snapshot"])
+                require(expected_snapshots.get(segment) == snapshot, "current input snapshot")
+            point = (segment, snapshot)
             if event["kind"] == "segment.partial":
                 require(point not in state["committed"], "partial after commit")
-            else:
+            elif event["kind"] == "segment.committed":
+                require(point not in state["committed"], "duplicate commit")
                 state["committed"].add(point)
+                state["latest_commit"][segment] = snapshot
+            else:
+                require(state["latest_commit"].get(segment) == snapshot,
+                        "correction without latest matching commit")
         if event["kind"] == "job.progress":
             require(payload["processed"] &lt;= payload["total"], "progress bound")
         if event["kind"] == "job.terminal":
@@ -3473,9 +3484,27 @@ def main() -&gt; int:
     check("Events after terminal", lambda: validate_events([events[1], events[0]]), True)
     collision=copy.deepcopy(events[0]); collision["payload"]["source_text"]="changed"
     check("Events sequence collision", lambda: validate_events([events[0],collision,events[1]]), True)
-    partial=copy.deepcopy(events[0]); partial.update(sequence=1,kind="segment.partial")
+    partial=copy.deepcopy(events[0]); partial.update(sequence=0,kind="segment.partial")
+    commit=copy.deepcopy(events[0]); commit["sequence"]=1
     term=copy.deepcopy(events[1]);term["sequence"]=2
-    check("Events partial after commit", lambda: validate_events([events[0],partial,term]), True)
+    check("Events partial before commit", lambda: validate_events([partial,commit,term]))
+    partial_after=copy.deepcopy(events[0]); partial_after.update(sequence=1,kind="segment.partial")
+    check("Events partial after commit", lambda: validate_events([events[0],partial_after,term]), True)
+    recommit=copy.deepcopy(events[0]); recommit.update(sequence=1)
+    recommit["payload"]["outputs"]=[{"language":"ja","text":"Different final text","result_ref":"result-example"}]
+    check("Events second commit", lambda: validate_events([events[0],recommit,term]), True)
+    corrected=copy.deepcopy(events[0]); corrected.update(sequence=1,kind="segment.corrected")
+    corrected["payload"]["outputs"]=[{"language":"ja","text":"User correction","result_ref":"result-example"}]
+    check("Events correction after commit", lambda: validate_events([events[0],corrected,term]))
+    correction_only=copy.deepcopy(events[0]); correction_only.update(kind="segment.corrected")
+    term_after=copy.deepcopy(events[1]);term_after["sequence"]=1
+    check("Events correction without commit", lambda: validate_events([correction_only,term_after]), True)
+    new_commit=copy.deepcopy(events[0]); new_commit.update(sequence=1)
+    new_commit["payload"]["input_snapshot"]="b"*64
+    stale_correction=copy.deepcopy(events[0]); stale_correction.update(sequence=2,kind="segment.corrected")
+    latest_term=copy.deepcopy(events[1]);latest_term["sequence"]=3
+    check("Events correction must match latest commit", lambda: validate_events(
+        [events[0],new_commit,stale_correction,latest_term]), True)
     bad_progress={"job_id":"job-example","run_id":"run-example","sequence":0,"kind":"job.progress","payload":{"processed":2,"total":1,"unit":"segment"}}
     check("Events progress bound", lambda: validate_events([bad_progress,events[1]]), True)
     bad_terminal=copy.deepcopy(events[1]);bad_terminal["payload"]["outcome"]="failed"
@@ -3769,8 +3798,8 @@ if __name__ == "__main__":
   }
 }
 </code></pre></div></details><details><summary>検査結果のデータ</summary><div class="detail-body"><p class="filepath">appendices/validation_results.json</p><pre><code>{
-  "checks": 120,
-  "passed": 120,
+  "checks": 125,
+  "passed": 125,
   "results": [
     {
       "name": "Schema: model_manifest",
@@ -4033,7 +4062,32 @@ if __name__ == "__main__":
       "case": "incompatible"
     },
     {
+      "name": "Events partial before commit",
+      "status": "pass",
+      "case": "compatible"
+    },
+    {
       "name": "Events partial after commit",
+      "status": "pass",
+      "case": "incompatible"
+    },
+    {
+      "name": "Events second commit",
+      "status": "pass",
+      "case": "incompatible"
+    },
+    {
+      "name": "Events correction after commit",
+      "status": "pass",
+      "case": "compatible"
+    },
+    {
+      "name": "Events correction without commit",
+      "status": "pass",
+      "case": "incompatible"
+    },
+    {
+      "name": "Events correction must match latest commit",
       "status": "pass",
       "case": "incompatible"
     },

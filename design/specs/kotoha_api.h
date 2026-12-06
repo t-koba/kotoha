@@ -90,7 +90,9 @@ KOTOHA_API kotoha_status kotoha_finish_input(kotoha_job *job);
 /* One consumer owns polling. required_length is the UTF-8 byte count.
  * A small output buffer preserves the queued event and reports the required size.
  * Partial events may coalesce. Committed results and the terminal event are durable
- * within the negotiated queue/backpressure contract.
+ * within the negotiated queue/backpressure contract. Segment commits are unique per
+ * segment/input snapshot; corrections require the latest matching commit, and exact
+ * event replay at the same sequence is idempotent.
  */
 KOTOHA_API kotoha_status kotoha_poll_event(
  kotoha_job *job, uint32_t timeout_ms, uint8_t *output,

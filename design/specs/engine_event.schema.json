@@ -63,7 +63,8 @@
               },
               "input_snapshot": {
                 "type": "string",
-                "pattern": "^[a-f0-9]{64}$"
+                "pattern": "^[a-f0-9]{64}$",
+                "description": "segment.corrected must match the most recent preceding segment.committed for this segment and snapshot. A changed input snapshot requires a new commit before correction."
               },
               "source_text": {
                 "type": "string"

@@ -206,19 +206,27 @@ def validate_events(events: list[dict[str, Any]], expected_snapshots: dict[str, 
         if key in seen:
             require(seen[key] == content, "event collision")
             continue
-        state = states.setdefault(run, {"last": -1, "terminal": False, "committed": set()})
+        state = states.setdefault(run, {
+            "last": -1, "terminal": False, "committed": set(), "latest_commit": {}
+        })
         require(not state["terminal"], "event after terminal")
         require(event["sequence"] > state["last"], "event order")
         payload = event["payload"]
         if event["kind"].startswith("segment."):
             segment = payload["segment_id"]
+            snapshot = payload["input_snapshot"]
             if expected_snapshots is not None:
-                require(expected_snapshots.get(segment) == payload["input_snapshot"], "current input snapshot")
-            point = (segment, payload["input_snapshot"])
+                require(expected_snapshots.get(segment) == snapshot, "current input snapshot")
+            point = (segment, snapshot)
             if event["kind"] == "segment.partial":
                 require(point not in state["committed"], "partial after commit")
-            else:
+            elif event["kind"] == "segment.committed":
+                require(point not in state["committed"], "duplicate commit")
                 state["committed"].add(point)
+                state["latest_commit"][segment] = snapshot
+            else:
+                require(state["latest_commit"].get(segment) == snapshot,
+                        "correction without latest matching commit")
         if event["kind"] == "job.progress":
             require(payload["processed"] <= payload["total"], "progress bound")
         if event["kind"] == "job.terminal":
@@ -917,9 +925,27 @@ def main() -> int:
     check("Events after terminal", lambda: validate_events([events[1], events[0]]), True)
     collision=copy.deepcopy(events[0]); collision["payload"]["source_text"]="changed"
     check("Events sequence collision", lambda: validate_events([events[0],collision,events[1]]), True)
-    partial=copy.deepcopy(events[0]); partial.update(sequence=1,kind="segment.partial")
+    partial=copy.deepcopy(events[0]); partial.update(sequence=0,kind="segment.partial")
+    commit=copy.deepcopy(events[0]); commit["sequence"]=1
     term=copy.deepcopy(events[1]);term["sequence"]=2
-    check("Events partial after commit", lambda: validate_events([events[0],partial,term]), True)
+    check("Events partial before commit", lambda: validate_events([partial,commit,term]))
+    partial_after=copy.deepcopy(events[0]); partial_after.update(sequence=1,kind="segment.partial")
+    check("Events partial after commit", lambda: validate_events([events[0],partial_after,term]), True)
+    recommit=copy.deepcopy(events[0]); recommit.update(sequence=1)
+    recommit["payload"]["outputs"]=[{"language":"ja","text":"Different final text","result_ref":"result-example"}]
+    check("Events second commit", lambda: validate_events([events[0],recommit,term]), True)
+    corrected=copy.deepcopy(events[0]); corrected.update(sequence=1,kind="segment.corrected")
+    corrected["payload"]["outputs"]=[{"language":"ja","text":"User correction","result_ref":"result-example"}]
+    check("Events correction after commit", lambda: validate_events([events[0],corrected,term]))
+    correction_only=copy.deepcopy(events[0]); correction_only.update(kind="segment.corrected")
+    term_after=copy.deepcopy(events[1]);term_after["sequence"]=1
+    check("Events correction without commit", lambda: validate_events([correction_only,term_after]), True)
+    new_commit=copy.deepcopy(events[0]); new_commit.update(sequence=1)
+    new_commit["payload"]["input_snapshot"]="b"*64
+    stale_correction=copy.deepcopy(events[0]); stale_correction.update(sequence=2,kind="segment.corrected")
+    latest_term=copy.deepcopy(events[1]);latest_term["sequence"]=3
+    check("Events correction must match latest commit", lambda: validate_events(
+        [events[0],new_commit,stale_correction,latest_term]), True)
     bad_progress={"job_id":"job-example","run_id":"run-example","sequence":0,"kind":"job.progress","payload":{"processed":2,"total":1,"unit":"segment"}}
     check("Events progress bound", lambda: validate_events([bad_progress,events[1]]), True)
     bad_terminal=copy.deepcopy(events[1]);bad_terminal["payload"]["outcome"]="failed"

@@ -1,6 +1,6 @@
 {
-  "checks": 120,
-  "passed": 120,
+  "checks": 125,
+  "passed": 125,
   "results": [
     {
       "name": "Schema: model_manifest",
@@ -263,7 +263,32 @@
       "case": "incompatible"
     },
     {
+      "name": "Events partial before commit",
+      "status": "pass",
+      "case": "compatible"
+    },
+    {
       "name": "Events partial after commit",
+      "status": "pass",
+      "case": "incompatible"
+    },
+    {
+      "name": "Events second commit",
+      "status": "pass",
+      "case": "incompatible"
+    },
+    {
+      "name": "Events correction after commit",
+      "status": "pass",
+      "case": "compatible"
+    },
+    {
+      "name": "Events correction without commit",
+      "status": "pass",
+      "case": "incompatible"
+    },
+    {
+      "name": "Events correction must match latest commit",
       "status": "pass",
       "case": "incompatible"
     },
