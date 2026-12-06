@@ -1,6 +1,6 @@
 {
-  "checks": 125,
-  "passed": 125,
+  "checks": 138,
+  "passed": 138,
   "results": [
     {
       "name": "Schema: model_manifest",
@@ -253,17 +253,12 @@
       "case": "incompatible"
     },
     {
-      "name": "Events after terminal",
-      "status": "pass",
-      "case": "incompatible"
-    },
-    {
       "name": "Events sequence collision",
       "status": "pass",
       "case": "incompatible"
     },
     {
-      "name": "Events partial before commit",
+      "name": "Events partials before first commit",
       "status": "pass",
       "case": "compatible"
     },
@@ -278,9 +273,39 @@
       "case": "incompatible"
     },
     {
-      "name": "Events correction after commit",
+      "name": "Events correction before terminal",
       "status": "pass",
       "case": "compatible"
+    },
+    {
+      "name": "Events same-run correction after terminal",
+      "status": "pass",
+      "case": "incompatible"
+    },
+    {
+      "name": "Events duplicate commit across runs",
+      "status": "pass",
+      "case": "incompatible"
+    },
+    {
+      "name": "Events partial after finalization across runs",
+      "status": "pass",
+      "case": "incompatible"
+    },
+    {
+      "name": "Events edit completed result",
+      "status": "pass",
+      "case": "compatible"
+    },
+    {
+      "name": "Events correction requires base result",
+      "status": "pass",
+      "case": "incompatible"
+    },
+    {
+      "name": "Events correction base is an exact event reference",
+      "status": "pass",
+      "case": "incompatible"
     },
     {
       "name": "Events correction without commit",
@@ -288,7 +313,47 @@
       "case": "incompatible"
     },
     {
-      "name": "Events correction must match latest commit",
+      "name": "Events correction must reference latest result",
+      "status": "pass",
+      "case": "incompatible"
+    },
+    {
+      "name": "Events changed snapshot needs its own commit",
+      "status": "pass",
+      "case": "incompatible"
+    },
+    {
+      "name": "Events new snapshot can be committed and corrected",
+      "status": "pass",
+      "case": "compatible"
+    },
+    {
+      "name": "Events edit requires a terminal base run",
+      "status": "pass",
+      "case": "incompatible"
+    },
+    {
+      "name": "Events correction run rejects segment.committed",
+      "status": "pass",
+      "case": "incompatible"
+    },
+    {
+      "name": "Events correction run rejects segment.partial",
+      "status": "pass",
+      "case": "incompatible"
+    },
+    {
+      "name": "Events correction run rejects job.progress",
+      "status": "pass",
+      "case": "incompatible"
+    },
+    {
+      "name": "Events correction run rejects job.warning",
+      "status": "pass",
+      "case": "incompatible"
+    },
+    {
+      "name": "Events edit run must start with correction",
       "status": "pass",
       "case": "incompatible"
     },

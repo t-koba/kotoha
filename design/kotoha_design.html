@@ -615,8 +615,11 @@ OSアダプター：表示・入力・音声・カメラ・ファイル・鍵・
 <p>テキストの保存はUTF-8を基本にし、外部契約で用いるオフセットの単位を明示する。UIの書記素位置、内部文字列の位置、元資料の位置は対応表で接続する。</p>
 <p>画像は元画像の座標と変換行列、文書は章・ページ・要素、音声・映像は共通タイムラインとサンプル・トラック情報を保持する。原文と訳文の対応は区間の統合・分割も表現できるようにする。</p>
 <h3>9.3 訂正とイベント整合性</h3>
-<p>各処理に実行IDを割り当て、イベントはジョブ、実行ID、単調増加の順序、入力スナップショットを持つ。現在の処理と入力に一致するイベントを適用する。原文の訂正時は新たなスナップショットを作り、対象訳文を再確認状態へ移す。</p>
-<p><code>segment.partial</code> は有効な実行・入力スナップショットに属する置換可能な表示データとし、同じ区間IDの後続連番で置き換える。<code>segment.committed</code> はその区間を確定し、確定結果だけを記録対象にする。同じ区間・入力スナップショットの確定は一度だけとし、同じ連番・同一内容の再送だけを冪等に扱う。部分訳文は表示できるが、確定前は保存・書出し・自動読み上げへ渡さない。確定後の利用者訂正は <code>segment.corrected</code> として記録し、直近の <code>segment.committed</code> と同じ区間ID・入力スナップショットを参照する。入力スナップショットが変わった場合は、新しいスナップショットで先に確定しない限り訂正を適用しない。修正後の再出力は明示操作に限る。取消時は未確定の部分結果と未送信の音声出力を破棄し、確定済み成果は既定の保持・削除規則に従う。終端イベントは一回発行し、保存と表示の双方で冪等に適用する。</p>
+<p>各処理に実行IDを割り当てる。イベントはジョブID・実行ID・実行内で単調増加する連番を持ち、区間イベントは入力スナップショットも持つ。現在の入力に一致する区間イベントを適用する。原文の訂正時は新たなスナップショットを作り、対象訳文を再確認状態へ移す。</p>
+<p><code>segment.partial</code> は置換可能な表示データで、同じ実行・区間・入力スナップショットの後続連番で置き換える。部分訳文は表示できるが、確定前は保存・書出し・自動読み上げへ渡さない。<code>segment.committed</code> による確定は、同じジョブ・区間・入力スナップショットについて実行をまたいで一度だけとし、確定後は部分結果を受け付けない。同じジョブID・実行ID・連番の再送は、内容が同一の場合だけ冪等に扱い、異なる内容は拒否する。</p>
+<p><code>segment.corrected</code> の <code>payload.base_result</code> は、同じジョブ・区間・入力スナップショットの最新の <code>segment.committed</code> または <code>segment.corrected</code> を <code>job_id</code>・<code>run_id</code>・<code>sequence</code> で指定する。訂正が受理されると、その訂正が次の参照先になる。現在の入力スナップショットが変わった場合は、新しいスナップショットで先に確定するまで訂正できない。</p>
+<p>同じ実行での訂正は終端前に限り、<code>job.terminal</code> の後には新しいイベントを追加しない。完了済み結果の利用者編集は同じジョブの別の実行とし、終端済みの実行の結果を参照する <code>segment.corrected</code> で開始する。この訂正専用実行には訂正と自身の終端だけを含め、部分結果・確定・進捗・警告は含めない。複数の区間を訂正でき、同じ実行内の最新の訂正も参照できる。別の実行を参照する場合は、その実行が終端済みでなければならない。</p>
+<p>修正後の再出力は明示操作に限る。取消時は未確定の部分結果と未送信の音声出力を破棄し、確定済み成果は既定の保持・削除規則に従う。終端イベントは実行ごとに一回発行し、保存と表示の双方で冪等に適用する。</p>
 <h3>9.4 暗号化</h3>
 <p>保存を選んだ資料と結果は暗号化ストアへ置く。DBにはSQLCipherのコミュニティ配布を候補とし、採用するソース、暗号プロバイダー、通知条件を依存審査へ含める。<a class="source-ref" href="#source-s15">[S15]</a> 大きなデータは認証付きストリーム暗号のblobとして管理する。<a class="source-ref" href="#source-s16">[S16]</a></p>
 <p>鍵は利用環境の保護ストアへ格納する。利用可能な保護機能に応じて、審査済みのプロファイルでパスフレーズからの鍵導出と組み合わせる。検索インデックス、トランザクションログ、一時ファイル、サムネイルまで保存方針を揃える。</p>
@@ -1307,7 +1310,7 @@ kotoha capabilities --json
 </tr>
 <tr>
 <td>イベントの順序と整合</td>
-<td style="text-align:right">15</td>
+<td style="text-align:right">28</td>
 <td>通過</td>
 </tr>
 <tr>
@@ -1337,14 +1340,14 @@ kotoha capabilities --json
 </tr>
 <tr>
 <td>合計</td>
-<td style="text-align:right">125</td>
+<td style="text-align:right">138</td>
 <td>通過</td>
 </tr>
 </tbody>
 </table></div>
 <p>検査用データには、構造に適合するケースと、構造・参照・権限・許諾の条件から外れるケースを用意した。後者については、期待する検査箇所で扱いが決まることを確認した。</p>
 <p>モデル定義では、ファイル集合、容量、許諾対象、本文ハッシュの参照、方向付き言語経路、必要能力を照合した。実際のモデル資産は利用者の導入領域で管理する設計であり、この検査は合成情報を使用している。</p>
-<p>モード定義では、登録済み操作、パラメーター、型、接続、権限、循環を検査した。イベントでは、同一イベント再送の冪等性、部分から初回確定、確定の重複拒否、訂正の確定参照、入力スナップショットと終端を確認した。</p>
+<p>モード定義では、登録済み操作、パラメーター、型、接続、権限、循環を検査した。イベントでは、再送の冪等性、部分から初回確定、実行をまたぐ重複確定の拒否、入力スナップショットと終端を確認した。完了後の訂正専用実行では、最新結果の参照と訂正の連鎖、処理エンジンのイベントの拒否を確認した。</p>
 <p>保存構造はSQLiteで読み込み、外部キー、資料・参加者の所属、スナップショット、実行単位のイベント、削除時の参照整合を確認した。親ジョブの削除時には別プロジェクトの子ジョブを残し、その親参照を切り離す。ヘッダーはCとC++のコンパイラーで構文検査した。</p>
 <p>機能カタログの38項目は受入マトリクスと照合した。本文・ファイル名・スキーマ・宣言・例示データを横断して、名称と契約の整合を確認した。</p>
 <h2>閲覧文書</h2>
@@ -2023,7 +2026,28 @@ python specs/validate_specs.py
               "input_snapshot": {
                 "type": "string",
                 "pattern": "^[a-f0-9]{64}$",
-                "description": "segment.corrected must match the most recent preceding segment.committed for this segment and snapshot. A changed input snapshot requires a new commit before correction."
+                "description": "A changed input snapshot requires a new commit before correction."
+              },
+              "base_result": {
+                "type": "object",
+                "description": "Exact reference to the latest committed or corrected event for this job, segment and input snapshot.",
+                "properties": {
+                  "job_id": {
+                    "$ref": "#/properties/job_id"
+                  },
+                  "run_id": {
+                    "$ref": "#/properties/run_id"
+                  },
+                  "sequence": {
+                    "$ref": "#/properties/sequence"
+                  }
+                },
+                "required": [
+                  "job_id",
+                  "run_id",
+                  "sequence"
+                ],
+                "additionalProperties": false
               },
               "source_text": {
                 "type": "string"
@@ -2076,6 +2100,33 @@ python specs/validate_specs.py
               "outputs"
             ],
             "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "segment.corrected"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "required": [
+              "base_result"
+            ]
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "payload": {
+            "properties": {
+              "base_result": false
+            }
           }
         }
       }
@@ -2755,44 +2806,55 @@ def validate_recipe(data: dict[str, Any], registry: dict[str, Any]) -&gt; None:
 
 
 def validate_events(events: list[dict[str, Any]], expected_snapshots: dict[str, str] | None = None) -&gt; None:
-    states: dict[tuple[str, str], dict[str, Any]] = {}
+    last_sequences: dict[tuple[str, str], int] = {}
+    terminal_runs: set[tuple[str, str]] = set()
+    correction_runs: set[tuple[str, str]] = set()
+    latest_results: dict[tuple[str, str, str], tuple[str, str, int]] = {}
     seen: dict[tuple[str, str, int], str] = {}
     for event in events:
         structural("engine_event", event)
         run = (event["job_id"], event["run_id"])
-        key = (*run, event["sequence"])
+        sequence = event["sequence"]
+        key = (*run, sequence)
         content = json.dumps(event, sort_keys=True, ensure_ascii=False)
         if key in seen:
             require(seen[key] == content, "event collision")
             continue
-        state = states.setdefault(run, {
-            "last": -1, "terminal": False, "committed": set(), "latest_commit": {}
-        })
-        require(not state["terminal"], "event after terminal")
-        require(event["sequence"] &gt; state["last"], "event order")
+        require(run not in terminal_runs, "event after terminal")
+        require(sequence &gt; last_sequences.get(run, -1), "event order")
+        kind = event["kind"]
+        if run not in last_sequences and kind == "segment.corrected":
+            correction_runs.add(run)
+        if run in correction_runs:
+            require(kind in {"segment.corrected", "job.terminal"}, "engine event in correction run")
         payload = event["payload"]
-        if event["kind"].startswith("segment."):
+        if kind.startswith("segment."):
             segment = payload["segment_id"]
             snapshot = payload["input_snapshot"]
             if expected_snapshots is not None:
                 require(expected_snapshots.get(segment) == snapshot, "current input snapshot")
-            point = (segment, snapshot)
-            if event["kind"] == "segment.partial":
-                require(point not in state["committed"], "partial after commit")
-            elif event["kind"] == "segment.committed":
-                require(point not in state["committed"], "duplicate commit")
-                state["committed"].add(point)
-                state["latest_commit"][segment] = snapshot
+            point = (event["job_id"], segment, snapshot)
+            if kind == "segment.partial":
+                require(point not in latest_results, "partial after finalization")
+            elif kind == "segment.committed":
+                require(point not in latest_results, "duplicate commit")
+                latest_results[point] = key
             else:
-                require(state["latest_commit"].get(segment) == snapshot,
-                        "correction without latest matching commit")
-        if event["kind"] == "job.progress":
+                base = payload["base_result"]
+                base_run = (base["job_id"], base["run_id"])
+                require(latest_results.get(point) == (*base_run, base["sequence"]),
+                        "correction without latest matching result")
+                if base_run != run:
+                    require(run in correction_runs and base_run in terminal_runs,
+                            "cross-run correction requires a correction-only run and a terminal base run")
+                latest_results[point] = key
+        if kind == "job.progress":
             require(payload["processed"] &lt;= payload["total"], "progress bound")
-        if event["kind"] == "job.terminal":
-            state["terminal"] = True
-        state["last"] = event["sequence"]
+        if kind == "job.terminal":
+            terminal_runs.add(run)
+        last_sequences[run] = sequence
         seen[key] = content
-    require(bool(states) and all(s["terminal"] for s in states.values()), "terminal per run")
+    require(bool(last_sequences) and terminal_runs == last_sequences.keys(), "terminal per run")
 
 
 def license_terms(
@@ -3417,6 +3479,87 @@ def check_model_duplicate_member() -&gt; None:
         check("Model duplicate decoded member name", lambda: load(manifest), rejected=True)
 
 
+def event_tests(events: list[dict[str, Any]]) -&gt; None:
+    commit, terminal = events
+    payload = commit["payload"]
+    segment = payload["segment_id"]
+    snapshots = {segment: payload["input_snapshot"]}
+    next_snapshot = "0" * 64
+
+    def correction(base: dict[str, Any], run_id: str, sequence: int, text: str) -&gt; dict[str, Any]:
+        return base | {
+            "run_id": run_id, "sequence": sequence, "kind": "segment.corrected",
+            "payload": base["payload"] | {
+                "base_result": {field: base[field] for field in ("job_id", "run_id", "sequence")},
+                "outputs": [{"language": "ja", "text": text, "result_ref": "result-example"}],
+            },
+        }
+
+    check("Events fixture", lambda: validate_events(events))
+    check("Events idempotent replay", lambda: validate_events([*events, commit, terminal]))
+    check("Events current input", lambda: validate_events(events, snapshots))
+    check("Events stale input", lambda: validate_events(events, {segment: next_snapshot}), True)
+    check("Events missing terminal", lambda: validate_events([commit]), True)
+    collision = commit | {"payload": payload | {"source_text": "changed"}}
+    check("Events sequence collision", lambda: validate_events([commit, collision, terminal]), True)
+
+    partial = commit | {"kind": "segment.partial", "payload": payload | {"source_text": "Syn"}}
+    replacement = partial | {"sequence": 1, "payload": payload | {"source_text": "Synthetic"}}
+    term = terminal | {"sequence": 3}
+    check("Events partials before first commit", lambda: validate_events(
+        [partial, replacement, commit | {"sequence": 2}, term]))
+    check("Events partial after commit", lambda: validate_events([commit, partial | {"sequence": 1}, term]), True)
+    check("Events second commit", lambda: validate_events([commit, commit | {"sequence": 1}, term]), True)
+    on_run = correction(commit, commit["run_id"], 2, "User correction")
+    check("Events correction before terminal", lambda: validate_events([commit, on_run, term]))
+    check("Events same-run correction after terminal", lambda: validate_events([*events, on_run]), True)
+
+    edit_run = "run-edit"
+    retry = commit | {"run_id": edit_run}
+    edit_term = terminal | {"run_id": edit_run, "sequence": 3}
+    check("Events duplicate commit across runs", lambda: validate_events([*events, retry, edit_term]), True)
+    check("Events partial after finalization across runs", lambda: validate_events(
+        [*events, retry | {"kind": "segment.partial"}, edit_term]), True)
+    edit = correction(commit, edit_run, 0, "First edit")
+    chained = correction(edit, edit_run, 1, "Second edit")
+    other_payload = payload | {"segment_id": "segment-other"}
+    other_commit = commit | {"sequence": 1, "payload": other_payload}
+    other_edit = correction(other_commit, edit_run, 2, "Other segment edit")
+    next_edit = correction(chained, "run-next-edit", 0, "Later edit")
+    next_term = terminal | {"run_id": next_edit["run_id"]}
+    check("Events edit completed result", lambda: validate_events(
+        [commit, other_commit, term, edit, chained, edit, other_edit, edit_term, next_edit, next_term],
+        snapshots | {other_payload["segment_id"]: other_payload["input_snapshot"]}))
+    missing = edit | {"payload": {k: v for k, v in edit["payload"].items() if k != "base_result"}}
+    check("Events correction requires base result", lambda: structural("engine_event", missing), True)
+    extra = edit["payload"]["base_result"] | {"kind": "segment.committed"}
+    check("Events correction base is an exact event reference", lambda: structural(
+        "engine_event", edit | {"payload": edit["payload"] | {"base_result": extra}}), True)
+    check("Events correction without commit", lambda: validate_events([edit, edit_term]), True)
+    stale = correction(commit, edit_run, 2, "Stale edit")
+    check("Events correction must reference latest result", lambda: validate_events(
+        [*events, edit, chained, stale, edit_term]), True)
+    changed = edit | {"payload": edit["payload"] | {"input_snapshot": next_snapshot}}
+    check("Events changed snapshot needs its own commit", lambda: validate_events([*events, changed, edit_term]), True)
+    fresh_commit = retry | {"payload": payload | {"input_snapshot": next_snapshot}}
+    check("Events new snapshot can be committed and corrected", lambda: validate_events(
+        [*events, fresh_commit, correction(fresh_commit, edit_run, 1, "New snapshot edit"), edit_term]))
+    check("Events edit requires a terminal base run", lambda: validate_events([commit, edit, terminal, edit_term]), True)
+
+    progress = retry | {"kind": "job.progress", "payload": {"processed": 1, "total": 1, "unit": "segment"}}
+    warning = retry | {"kind": "job.warning", "payload": {"code": "warning", "message_key": "warning", "retryable": True}}
+    other_segment = retry | {"payload": other_payload}
+    for engine_event in (other_segment, other_segment | {"kind": "segment.partial"}, progress, warning):
+        check(f"Events correction run rejects {engine_event['kind']}", lambda: validate_events(
+            [*events, edit, engine_event | {"sequence": 1}, edit_term]), True)
+    check("Events edit run must start with correction", lambda: validate_events(
+        [*events, progress, edit | {"sequence": 1}, edit_term]), True)
+    check("Events progress bound", lambda: validate_events(
+        [progress | {"payload": progress["payload"] | {"processed": 2}}, edit_term]), True)
+    check("Events failure reason", lambda: validate_events(
+        [commit, terminal | {"payload": terminal["payload"] | {"outcome": "failed"}}]), True)
+
+
 def main() -&gt; int:
     for name, schema in SCHEMAS.items():
         check(f"Schema: {name}", lambda schema=schema: Draft202012Validator.check_schema(schema))
@@ -3476,39 +3619,7 @@ def main() -&gt; int:
     cyc["nodes"] += [{"id": key,"operation":"processing.pass","role":"processor","inputs":{"value":"text"},"outputs":{"value":"text"},"required_capabilities":[],"parameters":{}} for key in ("a","b")]
     cyc["edges"] += [{"from_node":a,"from_port":"value","to_node":b,"to_port":"value"} for a,b in (("a","b"),("b","a"))]
     check("Mode cyclic subgraph", lambda: validate_recipe(cyc,cyc_registry), True)
-    check("Events fixture", lambda: validate_events(events))
-    check("Events idempotent replay", lambda: validate_events([events[0], events[0], events[1]]))
-    check("Events current input", lambda: validate_events(events,{"segment-example":events[0]["payload"]["input_snapshot"]}))
-    check("Events stale input", lambda: validate_events(events,{"segment-example":"0"*64}), True)
-    check("Events missing terminal", lambda: validate_events(events[:1]), True)
-    check("Events after terminal", lambda: validate_events([events[1], events[0]]), True)
-    collision=copy.deepcopy(events[0]); collision["payload"]["source_text"]="changed"
-    check("Events sequence collision", lambda: validate_events([events[0],collision,events[1]]), True)
-    partial=copy.deepcopy(events[0]); partial.update(sequence=0,kind="segment.partial")
-    commit=copy.deepcopy(events[0]); commit["sequence"]=1
-    term=copy.deepcopy(events[1]);term["sequence"]=2
-    check("Events partial before commit", lambda: validate_events([partial,commit,term]))
-    partial_after=copy.deepcopy(events[0]); partial_after.update(sequence=1,kind="segment.partial")
-    check("Events partial after commit", lambda: validate_events([events[0],partial_after,term]), True)
-    recommit=copy.deepcopy(events[0]); recommit.update(sequence=1)
-    recommit["payload"]["outputs"]=[{"language":"ja","text":"Different final text","result_ref":"result-example"}]
-    check("Events second commit", lambda: validate_events([events[0],recommit,term]), True)
-    corrected=copy.deepcopy(events[0]); corrected.update(sequence=1,kind="segment.corrected")
-    corrected["payload"]["outputs"]=[{"language":"ja","text":"User correction","result_ref":"result-example"}]
-    check("Events correction after commit", lambda: validate_events([events[0],corrected,term]))
-    correction_only=copy.deepcopy(events[0]); correction_only.update(kind="segment.corrected")
-    term_after=copy.deepcopy(events[1]);term_after["sequence"]=1
-    check("Events correction without commit", lambda: validate_events([correction_only,term_after]), True)
-    new_commit=copy.deepcopy(events[0]); new_commit.update(sequence=1)
-    new_commit["payload"]["input_snapshot"]="b"*64
-    stale_correction=copy.deepcopy(events[0]); stale_correction.update(sequence=2,kind="segment.corrected")
-    latest_term=copy.deepcopy(events[1]);latest_term["sequence"]=3
-    check("Events correction must match latest commit", lambda: validate_events(
-        [events[0],new_commit,stale_correction,latest_term]), True)
-    bad_progress={"job_id":"job-example","run_id":"run-example","sequence":0,"kind":"job.progress","payload":{"processed":2,"total":1,"unit":"segment"}}
-    check("Events progress bound", lambda: validate_events([bad_progress,events[1]]), True)
-    bad_terminal=copy.deepcopy(events[1]);bad_terminal["payload"]["outcome"]="failed"
-    check("Events failure reason", lambda: validate_events([events[0],bad_terminal]), True)
+    event_tests(events)
     for expr, selected in [
         ("MIT", {"MIT"}),
         ("BSD-2-Clause AND BSD-3-Clause", {"BSD-2-Clause", "BSD-3-Clause"}),
@@ -3798,8 +3909,8 @@ if __name__ == "__main__":
   }
 }
 </code></pre></div></details><details><summary>検査結果のデータ</summary><div class="detail-body"><p class="filepath">appendices/validation_results.json</p><pre><code>{
-  "checks": 125,
-  "passed": 125,
+  "checks": 138,
+  "passed": 138,
   "results": [
     {
       "name": "Schema: model_manifest",
@@ -4052,17 +4163,12 @@ if __name__ == "__main__":
       "case": "incompatible"
     },
     {
-      "name": "Events after terminal",
-      "status": "pass",
-      "case": "incompatible"
-    },
-    {
       "name": "Events sequence collision",
       "status": "pass",
       "case": "incompatible"
     },
     {
-      "name": "Events partial before commit",
+      "name": "Events partials before first commit",
       "status": "pass",
       "case": "compatible"
     },
@@ -4077,9 +4183,39 @@ if __name__ == "__main__":
       "case": "incompatible"
     },
     {
-      "name": "Events correction after commit",
+      "name": "Events correction before terminal",
       "status": "pass",
       "case": "compatible"
+    },
+    {
+      "name": "Events same-run correction after terminal",
+      "status": "pass",
+      "case": "incompatible"
+    },
+    {
+      "name": "Events duplicate commit across runs",
+      "status": "pass",
+      "case": "incompatible"
+    },
+    {
+      "name": "Events partial after finalization across runs",
+      "status": "pass",
+      "case": "incompatible"
+    },
+    {
+      "name": "Events edit completed result",
+      "status": "pass",
+      "case": "compatible"
+    },
+    {
+      "name": "Events correction requires base result",
+      "status": "pass",
+      "case": "incompatible"
+    },
+    {
+      "name": "Events correction base is an exact event reference",
+      "status": "pass",
+      "case": "incompatible"
     },
     {
       "name": "Events correction without commit",
@@ -4087,7 +4223,47 @@ if __name__ == "__main__":
       "case": "incompatible"
     },
     {
-      "name": "Events correction must match latest commit",
+      "name": "Events correction must reference latest result",
+      "status": "pass",
+      "case": "incompatible"
+    },
+    {
+      "name": "Events changed snapshot needs its own commit",
+      "status": "pass",
+      "case": "incompatible"
+    },
+    {
+      "name": "Events new snapshot can be committed and corrected",
+      "status": "pass",
+      "case": "compatible"
+    },
+    {
+      "name": "Events edit requires a terminal base run",
+      "status": "pass",
+      "case": "incompatible"
+    },
+    {
+      "name": "Events correction run rejects segment.committed",
+      "status": "pass",
+      "case": "incompatible"
+    },
+    {
+      "name": "Events correction run rejects segment.partial",
+      "status": "pass",
+      "case": "incompatible"
+    },
+    {
+      "name": "Events correction run rejects job.progress",
+      "status": "pass",
+      "case": "incompatible"
+    },
+    {
+      "name": "Events correction run rejects job.warning",
+      "status": "pass",
+      "case": "incompatible"
+    },
+    {
+      "name": "Events edit run must start with correction",
       "status": "pass",
       "case": "incompatible"
     },

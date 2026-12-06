@@ -64,7 +64,28 @@
               "input_snapshot": {
                 "type": "string",
                 "pattern": "^[a-f0-9]{64}$",
-                "description": "segment.corrected must match the most recent preceding segment.committed for this segment and snapshot. A changed input snapshot requires a new commit before correction."
+                "description": "A changed input snapshot requires a new commit before correction."
+              },
+              "base_result": {
+                "type": "object",
+                "description": "Exact reference to the latest committed or corrected event for this job, segment and input snapshot.",
+                "properties": {
+                  "job_id": {
+                    "$ref": "#/properties/job_id"
+                  },
+                  "run_id": {
+                    "$ref": "#/properties/run_id"
+                  },
+                  "sequence": {
+                    "$ref": "#/properties/sequence"
+                  }
+                },
+                "required": [
+                  "job_id",
+                  "run_id",
+                  "sequence"
+                ],
+                "additionalProperties": false
               },
               "source_text": {
                 "type": "string"
@@ -117,6 +138,33 @@
               "outputs"
             ],
             "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "segment.corrected"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "required": [
+              "base_result"
+            ]
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "payload": {
+            "properties": {
+              "base_result": false
+            }
           }
         }
       }
