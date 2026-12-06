@@ -196,6 +196,7 @@ def validate_recipe(data: dict[str, Any], registry: dict[str, Any]) -> None:
 
 
 def validate_events(events: list[dict[str, Any]], expected_snapshots: dict[str, str] | None = None) -> None:
+    """Validate event history; corrections require caller-established current snapshots."""
     last_sequences: dict[tuple[str, str], int] = {}
     terminal_runs: set[tuple[str, str]] = set()
     correction_runs: set[tuple[str, str]] = set()
@@ -221,8 +222,6 @@ def validate_events(events: list[dict[str, Any]], expected_snapshots: dict[str, 
         if kind.startswith("segment."):
             segment = payload["segment_id"]
             snapshot = payload["input_snapshot"]
-            if expected_snapshots is not None:
-                require(expected_snapshots.get(segment) == snapshot, "current input snapshot")
             point = (event["job_id"], segment, snapshot)
             if kind == "segment.partial":
                 require(point not in latest_results, "partial after finalization")
@@ -230,6 +229,9 @@ def validate_events(events: list[dict[str, Any]], expected_snapshots: dict[str, 
                 require(point not in latest_results, "duplicate commit")
                 latest_results[point] = key
             else:
+                require(expected_snapshots is not None,
+                        "current input snapshot context required")
+                require(expected_snapshots.get(segment) == snapshot, "current input snapshot")
                 base = payload["base_result"]
                 base_run = (base["job_id"], base["run_id"])
                 require(latest_results.get(point) == (*base_run, base["sequence"]),
@@ -887,8 +889,34 @@ def event_tests(events: list[dict[str, Any]]) -> None:
 
     check("Events fixture", lambda: validate_events(events))
     check("Events idempotent replay", lambda: validate_events([*events, commit, terminal]))
-    check("Events current input", lambda: validate_events(events, snapshots))
-    check("Events stale input", lambda: validate_events(events, {segment: next_snapshot}), True)
+
+    def verify_current_input_correction() -> None:
+        current_commit = commit | {
+            "run_id": "run-current",
+            "payload": payload | {"input_snapshot": next_snapshot},
+        }
+        current_terminal = terminal | {"run_id": "run-current"}
+        current_edit = correction(current_commit, "run-current-edit", 0, "Current snapshot edit")
+        current_edit_terminal = terminal | {"run_id": "run-current-edit", "sequence": 1}
+        history = [*events, current_commit, current_terminal]
+        current = {segment: next_snapshot}
+        validate_events([*history, current_edit, current_edit_terminal], current)
+
+        stale_edit = correction(commit, "run-stale-edit", 0, "Superseded snapshot edit")
+        stale_terminal = terminal | {"run_id": "run-stale-edit", "sequence": 1}
+        stale_history = [*history, stale_edit, stale_terminal]
+        for context, expected_error in (
+            (None, "current input snapshot context required"),
+            (current, "current input snapshot"),
+        ):
+            try:
+                validate_events(stale_history, context)
+            except ValueError as exc:
+                require(str(exc) == expected_error, "superseded correction rejection reason")
+            else:
+                raise ValueError("superseded correction accepted")
+
+    check("Events stale correction after snapshot supersession", verify_current_input_correction)
     check("Events missing terminal", lambda: validate_events([commit]), True)
     collision = commit | {"payload": payload | {"source_text": "changed"}}
     check("Events sequence collision", lambda: validate_events([commit, collision, terminal]), True)
@@ -901,8 +929,8 @@ def event_tests(events: list[dict[str, Any]]) -> None:
     check("Events partial after commit", lambda: validate_events([commit, partial | {"sequence": 1}, term]), True)
     check("Events second commit", lambda: validate_events([commit, commit | {"sequence": 1}, term]), True)
     on_run = correction(commit, commit["run_id"], 2, "User correction")
-    check("Events correction before terminal", lambda: validate_events([commit, on_run, term]))
-    check("Events same-run correction after terminal", lambda: validate_events([*events, on_run]), True)
+    check("Events correction before terminal", lambda: validate_events([commit, on_run, term], snapshots))
+    check("Events same-run correction after terminal", lambda: validate_events([*events, on_run], snapshots), True)
 
     edit_run = "run-edit"
     retry = commit | {"run_id": edit_run}
@@ -925,25 +953,27 @@ def event_tests(events: list[dict[str, Any]]) -> None:
     extra = edit["payload"]["base_result"] | {"kind": "segment.committed"}
     check("Events correction base is an exact event reference", lambda: structural(
         "engine_event", edit | {"payload": edit["payload"] | {"base_result": extra}}), True)
-    check("Events correction without commit", lambda: validate_events([edit, edit_term]), True)
+    check("Events correction without commit", lambda: validate_events([edit, edit_term], snapshots), True)
     stale = correction(commit, edit_run, 2, "Stale edit")
     check("Events correction must reference latest result", lambda: validate_events(
-        [*events, edit, chained, stale, edit_term]), True)
+        [*events, edit, chained, stale, edit_term], snapshots), True)
     changed = edit | {"payload": edit["payload"] | {"input_snapshot": next_snapshot}}
-    check("Events changed snapshot needs its own commit", lambda: validate_events([*events, changed, edit_term]), True)
+    check("Events changed snapshot needs its own commit", lambda: validate_events([*events, changed, edit_term], snapshots), True)
     fresh_commit = retry | {"payload": payload | {"input_snapshot": next_snapshot}}
     check("Events new snapshot can be committed and corrected", lambda: validate_events(
-        [*events, fresh_commit, correction(fresh_commit, edit_run, 1, "New snapshot edit"), edit_term]))
-    check("Events edit requires a terminal base run", lambda: validate_events([commit, edit, terminal, edit_term]), True)
+        [*events, fresh_commit, correction(fresh_commit, edit_run, 1, "New snapshot edit"), edit_term],
+        {segment: next_snapshot}))
+    check("Events edit requires a terminal base run", lambda: validate_events(
+        [commit, edit, terminal, edit_term], snapshots), True)
 
     progress = retry | {"kind": "job.progress", "payload": {"processed": 1, "total": 1, "unit": "segment"}}
     warning = retry | {"kind": "job.warning", "payload": {"code": "warning", "message_key": "warning", "retryable": True}}
     other_segment = retry | {"payload": other_payload}
     for engine_event in (other_segment, other_segment | {"kind": "segment.partial"}, progress, warning):
         check(f"Events correction run rejects {engine_event['kind']}", lambda: validate_events(
-            [*events, edit, engine_event | {"sequence": 1}, edit_term]), True)
+            [*events, edit, engine_event | {"sequence": 1}, edit_term], snapshots), True)
     check("Events edit run must start with correction", lambda: validate_events(
-        [*events, progress, edit | {"sequence": 1}, edit_term]), True)
+        [*events, progress, edit | {"sequence": 1}, edit_term], snapshots), True)
     check("Events progress bound", lambda: validate_events(
         [progress | {"payload": progress["payload"] | {"processed": 2}}, edit_term]), True)
     check("Events failure reason", lambda: validate_events(

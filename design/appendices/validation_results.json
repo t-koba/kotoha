@@ -1,6 +1,6 @@
 {
-  "checks": 138,
-  "passed": 138,
+  "checks": 137,
+  "passed": 137,
   "results": [
     {
       "name": "Schema: model_manifest",
@@ -238,14 +238,9 @@
       "case": "compatible"
     },
     {
-      "name": "Events current input",
+      "name": "Events stale correction after snapshot supersession",
       "status": "pass",
       "case": "compatible"
-    },
-    {
-      "name": "Events stale input",
-      "status": "pass",
-      "case": "incompatible"
     },
     {
       "name": "Events missing terminal",

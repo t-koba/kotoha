@@ -617,7 +617,7 @@ OSアダプター：表示・入力・音声・カメラ・ファイル・鍵・
 <h3>9.3 訂正とイベント整合性</h3>
 <p>各処理に実行IDを割り当てる。イベントはジョブID・実行ID・実行内で単調増加する連番を持ち、区間イベントは入力スナップショットも持つ。現在の入力に一致する区間イベントを適用する。原文の訂正時は新たなスナップショットを作り、対象訳文を再確認状態へ移す。</p>
 <p><code>segment.partial</code> は置換可能な表示データで、同じ実行・区間・入力スナップショットの後続連番で置き換える。部分訳文は表示できるが、確定前は保存・書出し・自動読み上げへ渡さない。<code>segment.committed</code> による確定は、同じジョブ・区間・入力スナップショットについて実行をまたいで一度だけとし、確定後は部分結果を受け付けない。同じジョブID・実行ID・連番の再送は、内容が同一の場合だけ冪等に扱い、異なる内容は拒否する。</p>
-<p><code>segment.corrected</code> の <code>payload.base_result</code> は、同じジョブ・区間・入力スナップショットの最新の <code>segment.committed</code> または <code>segment.corrected</code> を <code>job_id</code>・<code>run_id</code>・<code>sequence</code> で指定する。訂正が受理されると、その訂正が次の参照先になる。現在の入力スナップショットが変わった場合は、新しいスナップショットで先に確定するまで訂正できない。</p>
+<p><code>segment.corrected</code> の <code>payload.base_result</code> は、同じジョブ・区間・入力スナップショットの最新の <code>segment.committed</code> または <code>segment.corrected</code> を <code>job_id</code>・<code>run_id</code>・<code>sequence</code> で指定する。訂正の検証では、呼出側が区間ごとの現在の入力スナップショットを明示しなければならず、文脈の欠落またはイベントの <code>input_snapshot</code> との不一致は拒否する。より新しいスナップショットが確定した後は、古い結果を訂正基点にできず、現在のスナップショットの確定結果だけを訂正できる。受理された訂正が次の参照先になる。</p>
 <p>同じ実行での訂正は終端前に限り、<code>job.terminal</code> の後には新しいイベントを追加しない。完了済み結果の利用者編集は同じジョブの別の実行とし、終端済みの実行の結果を参照する <code>segment.corrected</code> で開始する。この訂正専用実行には訂正と自身の終端だけを含め、部分結果・確定・進捗・警告は含めない。複数の区間を訂正でき、同じ実行内の最新の訂正も参照できる。別の実行を参照する場合は、その実行が終端済みでなければならない。</p>
 <p>修正後の再出力は明示操作に限る。取消時は未確定の部分結果と未送信の音声出力を破棄し、確定済み成果は既定の保持・削除規則に従う。終端イベントは実行ごとに一回発行し、保存と表示の双方で冪等に適用する。</p>
 <h3>9.4 暗号化</h3>
@@ -1310,7 +1310,7 @@ kotoha capabilities --json
 </tr>
 <tr>
 <td>イベントの順序と整合</td>
-<td style="text-align:right">28</td>
+<td style="text-align:right">27</td>
 <td>通過</td>
 </tr>
 <tr>
@@ -1340,14 +1340,14 @@ kotoha capabilities --json
 </tr>
 <tr>
 <td>合計</td>
-<td style="text-align:right">138</td>
+<td style="text-align:right">137</td>
 <td>通過</td>
 </tr>
 </tbody>
 </table></div>
 <p>検査用データには、構造に適合するケースと、構造・参照・権限・許諾の条件から外れるケースを用意した。後者については、期待する検査箇所で扱いが決まることを確認した。</p>
 <p>モデル定義では、ファイル集合、容量、許諾対象、本文ハッシュの参照、方向付き言語経路、必要能力を照合した。実際のモデル資産は利用者の導入領域で管理する設計であり、この検査は合成情報を使用している。</p>
-<p>モード定義では、登録済み操作、パラメーター、型、接続、権限、循環を検査した。イベントでは、再送の冪等性、部分から初回確定、実行をまたぐ重複確定の拒否、入力スナップショットと終端を確認した。完了後の訂正専用実行では、最新結果の参照と訂正の連鎖、処理エンジンのイベントの拒否を確認した。</p>
+<p>モード定義では、登録済み操作、パラメーター、型、接続、権限、循環を検査した。イベントでは、再送の冪等性、部分から初回確定、実行をまたぐ重複確定の拒否、入力スナップショットと終端を確認した。完了後の訂正専用実行では、最新結果の参照と訂正の連鎖を確認し、現在スナップショットの文脈がない場合や古い入力の結果を訂正する場合、処理エンジンのイベントが混在する場合は拒否する。</p>
 <p>保存構造はSQLiteで読み込み、外部キー、資料・参加者の所属、スナップショット、実行単位のイベント、削除時の参照整合を確認した。親ジョブの削除時には別プロジェクトの子ジョブを残し、その親参照を切り離す。ヘッダーはCとC++のコンパイラーで構文検査した。</p>
 <p>機能カタログの38項目は受入マトリクスと照合した。本文・ファイル名・スキーマ・宣言・例示データを横断して、名称と契約の整合を確認した。</p>
 <h2>閲覧文書</h2>
@@ -2026,11 +2026,11 @@ python specs/validate_specs.py
               "input_snapshot": {
                 "type": "string",
                 "pattern": "^[a-f0-9]{64}$",
-                "description": "A changed input snapshot requires a new commit before correction."
+                "description": "Corrections require explicit caller-supplied current input snapshot context for the segment; missing or mismatched context rejects the correction."
               },
               "base_result": {
                 "type": "object",
-                "description": "Exact reference to the latest committed or corrected event for this job, segment and input snapshot.",
+                "description": "Exact reference to the latest committed or corrected event for this job, segment and input snapshot; correction validation also requires matching caller-supplied current snapshot context.",
                 "properties": {
                   "job_id": {
                     "$ref": "#/properties/job_id"
@@ -2806,6 +2806,7 @@ def validate_recipe(data: dict[str, Any], registry: dict[str, Any]) -&gt; None:
 
 
 def validate_events(events: list[dict[str, Any]], expected_snapshots: dict[str, str] | None = None) -&gt; None:
+    """Validate event history; corrections require caller-established current snapshots."""
     last_sequences: dict[tuple[str, str], int] = {}
     terminal_runs: set[tuple[str, str]] = set()
     correction_runs: set[tuple[str, str]] = set()
@@ -2831,8 +2832,6 @@ def validate_events(events: list[dict[str, Any]], expected_snapshots: dict[str, 
         if kind.startswith("segment."):
             segment = payload["segment_id"]
             snapshot = payload["input_snapshot"]
-            if expected_snapshots is not None:
-                require(expected_snapshots.get(segment) == snapshot, "current input snapshot")
             point = (event["job_id"], segment, snapshot)
             if kind == "segment.partial":
                 require(point not in latest_results, "partial after finalization")
@@ -2840,6 +2839,9 @@ def validate_events(events: list[dict[str, Any]], expected_snapshots: dict[str, 
                 require(point not in latest_results, "duplicate commit")
                 latest_results[point] = key
             else:
+                require(expected_snapshots is not None,
+                        "current input snapshot context required")
+                require(expected_snapshots.get(segment) == snapshot, "current input snapshot")
                 base = payload["base_result"]
                 base_run = (base["job_id"], base["run_id"])
                 require(latest_results.get(point) == (*base_run, base["sequence"]),
@@ -3497,8 +3499,34 @@ def event_tests(events: list[dict[str, Any]]) -&gt; None:
 
     check("Events fixture", lambda: validate_events(events))
     check("Events idempotent replay", lambda: validate_events([*events, commit, terminal]))
-    check("Events current input", lambda: validate_events(events, snapshots))
-    check("Events stale input", lambda: validate_events(events, {segment: next_snapshot}), True)
+
+    def verify_current_input_correction() -&gt; None:
+        current_commit = commit | {
+            "run_id": "run-current",
+            "payload": payload | {"input_snapshot": next_snapshot},
+        }
+        current_terminal = terminal | {"run_id": "run-current"}
+        current_edit = correction(current_commit, "run-current-edit", 0, "Current snapshot edit")
+        current_edit_terminal = terminal | {"run_id": "run-current-edit", "sequence": 1}
+        history = [*events, current_commit, current_terminal]
+        current = {segment: next_snapshot}
+        validate_events([*history, current_edit, current_edit_terminal], current)
+
+        stale_edit = correction(commit, "run-stale-edit", 0, "Superseded snapshot edit")
+        stale_terminal = terminal | {"run_id": "run-stale-edit", "sequence": 1}
+        stale_history = [*history, stale_edit, stale_terminal]
+        for context, expected_error in (
+            (None, "current input snapshot context required"),
+            (current, "current input snapshot"),
+        ):
+            try:
+                validate_events(stale_history, context)
+            except ValueError as exc:
+                require(str(exc) == expected_error, "superseded correction rejection reason")
+            else:
+                raise ValueError("superseded correction accepted")
+
+    check("Events stale correction after snapshot supersession", verify_current_input_correction)
     check("Events missing terminal", lambda: validate_events([commit]), True)
     collision = commit | {"payload": payload | {"source_text": "changed"}}
     check("Events sequence collision", lambda: validate_events([commit, collision, terminal]), True)
@@ -3511,8 +3539,8 @@ def event_tests(events: list[dict[str, Any]]) -&gt; None:
     check("Events partial after commit", lambda: validate_events([commit, partial | {"sequence": 1}, term]), True)
     check("Events second commit", lambda: validate_events([commit, commit | {"sequence": 1}, term]), True)
     on_run = correction(commit, commit["run_id"], 2, "User correction")
-    check("Events correction before terminal", lambda: validate_events([commit, on_run, term]))
-    check("Events same-run correction after terminal", lambda: validate_events([*events, on_run]), True)
+    check("Events correction before terminal", lambda: validate_events([commit, on_run, term], snapshots))
+    check("Events same-run correction after terminal", lambda: validate_events([*events, on_run], snapshots), True)
 
     edit_run = "run-edit"
     retry = commit | {"run_id": edit_run}
@@ -3535,25 +3563,27 @@ def event_tests(events: list[dict[str, Any]]) -&gt; None:
     extra = edit["payload"]["base_result"] | {"kind": "segment.committed"}
     check("Events correction base is an exact event reference", lambda: structural(
         "engine_event", edit | {"payload": edit["payload"] | {"base_result": extra}}), True)
-    check("Events correction without commit", lambda: validate_events([edit, edit_term]), True)
+    check("Events correction without commit", lambda: validate_events([edit, edit_term], snapshots), True)
     stale = correction(commit, edit_run, 2, "Stale edit")
     check("Events correction must reference latest result", lambda: validate_events(
-        [*events, edit, chained, stale, edit_term]), True)
+        [*events, edit, chained, stale, edit_term], snapshots), True)
     changed = edit | {"payload": edit["payload"] | {"input_snapshot": next_snapshot}}
-    check("Events changed snapshot needs its own commit", lambda: validate_events([*events, changed, edit_term]), True)
+    check("Events changed snapshot needs its own commit", lambda: validate_events([*events, changed, edit_term], snapshots), True)
     fresh_commit = retry | {"payload": payload | {"input_snapshot": next_snapshot}}
     check("Events new snapshot can be committed and corrected", lambda: validate_events(
-        [*events, fresh_commit, correction(fresh_commit, edit_run, 1, "New snapshot edit"), edit_term]))
-    check("Events edit requires a terminal base run", lambda: validate_events([commit, edit, terminal, edit_term]), True)
+        [*events, fresh_commit, correction(fresh_commit, edit_run, 1, "New snapshot edit"), edit_term],
+        {segment: next_snapshot}))
+    check("Events edit requires a terminal base run", lambda: validate_events(
+        [commit, edit, terminal, edit_term], snapshots), True)
 
     progress = retry | {"kind": "job.progress", "payload": {"processed": 1, "total": 1, "unit": "segment"}}
     warning = retry | {"kind": "job.warning", "payload": {"code": "warning", "message_key": "warning", "retryable": True}}
     other_segment = retry | {"payload": other_payload}
     for engine_event in (other_segment, other_segment | {"kind": "segment.partial"}, progress, warning):
         check(f"Events correction run rejects {engine_event['kind']}", lambda: validate_events(
-            [*events, edit, engine_event | {"sequence": 1}, edit_term]), True)
+            [*events, edit, engine_event | {"sequence": 1}, edit_term], snapshots), True)
     check("Events edit run must start with correction", lambda: validate_events(
-        [*events, progress, edit | {"sequence": 1}, edit_term]), True)
+        [*events, progress, edit | {"sequence": 1}, edit_term], snapshots), True)
     check("Events progress bound", lambda: validate_events(
         [progress | {"payload": progress["payload"] | {"processed": 2}}, edit_term]), True)
     check("Events failure reason", lambda: validate_events(
@@ -3909,8 +3939,8 @@ if __name__ == "__main__":
   }
 }
 </code></pre></div></details><details><summary>検査結果のデータ</summary><div class="detail-body"><p class="filepath">appendices/validation_results.json</p><pre><code>{
-  "checks": 138,
-  "passed": 138,
+  "checks": 137,
+  "passed": 137,
   "results": [
     {
       "name": "Schema: model_manifest",
@@ -4148,14 +4178,9 @@ if __name__ == "__main__":
       "case": "compatible"
     },
     {
-      "name": "Events current input",
+      "name": "Events stale correction after snapshot supersession",
       "status": "pass",
       "case": "compatible"
-    },
-    {
-      "name": "Events stale input",
-      "status": "pass",
-      "case": "incompatible"
     },
     {
       "name": "Events missing terminal",

@@ -64,11 +64,11 @@
               "input_snapshot": {
                 "type": "string",
                 "pattern": "^[a-f0-9]{64}$",
-                "description": "A changed input snapshot requires a new commit before correction."
+                "description": "Corrections require explicit caller-supplied current input snapshot context for the segment; missing or mismatched context rejects the correction."
               },
               "base_result": {
                 "type": "object",
-                "description": "Exact reference to the latest committed or corrected event for this job, segment and input snapshot.",
+                "description": "Exact reference to the latest committed or corrected event for this job, segment and input snapshot; correction validation also requires matching caller-supplied current snapshot context.",
                 "properties": {
                   "job_id": {
                     "$ref": "#/properties/job_id"
