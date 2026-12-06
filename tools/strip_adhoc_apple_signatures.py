@@ -47,9 +47,9 @@ def _safe_signature_states(details: dict[str, tuple[str, ...]]) -> dict[str, str
 
 
 def strip_adhoc_signatures(bundle: Path) -> int:
-    """Remove signatures only when codesign proves they are ad hoc and identity-free."""
+    """Remove signatures only when every signed object is explicitly ad hoc and identity-free."""
     validate_bundle(bundle)
-    removed = 0
+    eligible = []
     for code in code_objects(bundle):
         details = inspect_signature(code)
         if details is None:
@@ -73,6 +73,11 @@ def strip_adhoc_signatures(bundle: Path) -> int:
                 signature_states=states,
                 component_role=role,
             )
+        eligible.append(code)
+
+    removed = 0
+    for code in eligible:
+        role = component_role(code)
         result = subprocess.run(
             ["/usr/bin/codesign", "--remove-signature", str(code)],
             stdout=subprocess.PIPE,

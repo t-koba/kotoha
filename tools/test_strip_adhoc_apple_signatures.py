@@ -119,6 +119,36 @@ class StripAdHocAppleSignaturesTest(unittest.TestCase):
                 self.assertNotIn("PRIVATE-TEAM-ID", stderr)
                 self.assertNotIn("Developer ID Application", stderr)
 
+    def test_later_rejection_prevents_all_signature_removal(self):
+        framework_signed = self._result(
+            0, "Signature=cms\nTeamIdentifier=PRIVATE-TEAM-ID\n"
+        )
+
+        def codesign(args, **kwargs):
+            if "--display" in args:
+                code = Path(args[-1])
+                if code == self.bundle:
+                    return self.adhoc
+                if code == self.framework:
+                    return framework_signed
+            if "--remove-signature" in args:
+                self.fail("must preflight every code object before removal")
+            raise AssertionError("unexpected codesign invocation")
+
+        with patch("subprocess.run", side_effect=codesign) as run:
+            stderr = self._assert_cleanup(
+                category="not_explicitly_adhoc",
+                signature_states={
+                    "signature_field": "other",
+                    "signature_size": "unreported",
+                    "team_identity": "present",
+                    "authority_metadata": "unreported",
+                },
+                component_role="framework",
+            )
+        self.assertIn("component_role=framework", stderr)
+        self.assertEqual(run.call_count, 2)
+
     def test_nested_rejection_reports_only_fixed_component_role(self):
         signed = self._result(0, "Signature=cms\nTeamIdentifier=PRIVATE-TEAM-ID\n")
         expected_states = {
@@ -142,9 +172,9 @@ class StripAdHocAppleSignaturesTest(unittest.TestCase):
         removed = self._result(0, "")
         for responses, category, role in (
             ([unknown], "inspection_failed", "app_bundle"),
-            ([self.adhoc, unknown], "removal_failed", "app_bundle"),
-            ([self.adhoc, removed, self.adhoc], "signature_remains", "app_bundle"),
-            ([self.adhoc, removed, self.unsigned, self.unsigned, self.adhoc], "unexpected_signature", "app_bundle"),
+            ([self.adhoc, self.unsigned, unknown], "removal_failed", "app_bundle"),
+            ([self.adhoc, self.unsigned, removed, self.adhoc], "signature_remains", "app_bundle"),
+            ([self.adhoc, self.unsigned, removed, self.unsigned, self.adhoc], "unexpected_signature", "app_bundle"),
         ):
             with self.subTest(category=category), patch("subprocess.run", side_effect=responses) as run:
                 self._assert_cleanup(category=category, component_role=role)
