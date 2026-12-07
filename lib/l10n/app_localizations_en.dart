@@ -407,8 +407,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get modelCopyConsentTitle => 'Copy this model package to this app?';
 
   @override
-  String get modelCopyConsent =>
-      'Select the same folder again. Kotoha will recheck the manifest, signature, and terms, then copy the entire verified package into private app storage on this device. The copy remains after this session, but acceptance does not. No engine is enabled.';
+  String modelCopyConsent(int bytes) {
+    return 'Select the same folder again. Kotoha will recheck the manifest, signature, and terms, then copy the entire verified package into private app storage on this device. Manifest-declared file total: $bytes bytes. This sums listed files only and excludes the manifest, signature, and app metadata, so it is not the full private-copy footprint or a device-fit result. The copy remains after this session, but acceptance does not. No engine is enabled.';
+  }
 
   @override
   String get modelCopyChanged =>

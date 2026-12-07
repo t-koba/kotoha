@@ -329,7 +329,15 @@
   "modelReleaseFailure": "Temporary folder access could not be released. Session acceptance was cleared.",
   "copyModelPackage": "Copy model package",
   "modelCopyConsentTitle": "Copy this model package to this app?",
-  "modelCopyConsent": "Select the same folder again. Kotoha will recheck the manifest, signature, and terms, then copy the entire verified package into private app storage on this device. The copy remains after this session, but acceptance does not. No engine is enabled.",
+  "modelCopyConsent": "Select the same folder again. Kotoha will recheck the manifest, signature, and terms, then copy the entire verified package into private app storage on this device. Manifest-declared file total: {bytes} bytes. This sums listed files only and excludes the manifest, signature, and app metadata, so it is not the full private-copy footprint or a device-fit result. The copy remains after this session, but acceptance does not. No engine is enabled.",
+  "@modelCopyConsent": {
+    "description": "Separate consent for copying a model package, including the manifest-listed file total and caveat that it excludes metadata and does not establish device fit.",
+    "placeholders": {
+      "bytes": {
+        "type": "int"
+      }
+    }
+  },
   "modelCopyChanged": "The selected package differs from the one accepted for this session. Nothing was copied.",
   "modelCopyFailure": "Could not copy the model package.",
   "modelCopySuccess": "Model package copied to private app storage. No engine was enabled.",

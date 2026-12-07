@@ -746,11 +746,11 @@ abstract class AppLocalizations {
   /// **'このモデルパッケージをアプリにコピーしますか？'**
   String get modelCopyConsentTitle;
 
-  /// No description provided for @modelCopyConsent.
+  /// モデルパッケージをコピーする個別同意。マニフェスト記載ファイルの合計と、メタデータを含まず端末適合性を示さない注意を含む。
   ///
   /// In ja, this message translates to:
-  /// **'同じフォルダーをもう一度選んでください。ことははマニフェスト、署名、利用条件を再確認し、パッケージ全体を検証して端末上のアプリ専用ストレージにコピーします。コピーはセッション終了後も残りますが、同意は保持されません。エンジンは有効になりません。'**
-  String get modelCopyConsent;
+  /// **'同じフォルダーをもう一度選んでください。ことははマニフェスト、署名、利用条件を再確認し、パッケージ全体を検証して端末上のアプリ専用ストレージにコピーします。マニフェスト記載ファイルの申告合計: {bytes} バイト。これは一覧にあるファイルのみの合計で、マニフェスト、署名、アプリメタデータを含みません。アプリ内コピー全体の容量や端末適合性を示すものではありません。コピーはセッション終了後も残りますが、同意は保持されません。エンジンは有効になりません。'**
+  String modelCopyConsent(int bytes);
 
   /// No description provided for @modelCopyChanged.
   ///

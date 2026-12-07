@@ -211,13 +211,20 @@ void main() {
     tester,
   ) async {
     installFixture('Synthetic license');
+    final expectedStorage =
+        (fullManifest('Synthetic license')['resources']
+                as Map<String, Object?>)['storage_bytes']
+            as int;
     await openAndroid(tester);
     expect(find.byKey(const ValueKey('copy-model-package')), findsNothing);
     await acceptTerms(tester);
     methods.clear();
 
     await tapVisible(tester, find.byKey(const ValueKey('copy-model-package')));
-    expect(find.text(AppLocalizationsEn().modelCopyConsent), findsOneWidget);
+    expect(
+      find.text(AppLocalizationsEn().modelCopyConsent(expectedStorage)),
+      findsOneWidget,
+    );
     expect(methods, isEmpty);
     await tester.tap(find.byKey(const ValueKey('decline-model-copy-consent')));
     await tester.pumpAndSettle();

@@ -804,7 +804,9 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
       if (!await _confirmModelAction(
             key: 'model-copy-consent',
             title: strings.modelCopyConsentTitle,
-            description: strings.modelCopyConsent,
+            description: strings.modelCopyConsent(
+              accepted.capabilities.resources.storageBytes,
+            ),
             confirm: strings.copyModelPackage,
           ) ||
           !mounted) {
