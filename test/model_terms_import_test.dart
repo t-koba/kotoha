@@ -296,6 +296,34 @@ void main() {
   });
 
   test(
+    'duplicate language routes fail before review even when evidence differs',
+    () async {
+      final package = reader(
+        fullManifest(
+          'Synthetic license',
+          mutate: (manifest) {
+            final task =
+                (manifest['tasks'] as List).first as Map<String, Object?>;
+            final languages = task['languages'] as Map<String, Object?>;
+            languages['routes'] = [
+              {'source': 'de', 'target': 'ar', 'evidence': 'user'},
+              {'source': 'de', 'target': 'ar', 'evidence': 'provider'},
+            ];
+            return manifest;
+          },
+        ),
+        {'license/terms.txt': 'Synthetic license'},
+      );
+
+      await _rejectBeforeReview(
+        fixtureImporter,
+        package,
+        'Duplicate language route',
+      );
+    },
+  );
+
+  test(
     'valid structural language tags stay importable and canonicalize',
     () async {
       const accepted = <String, String>{
