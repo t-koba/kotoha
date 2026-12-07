@@ -758,6 +758,12 @@ abstract class AppLocalizations {
   /// **'選択したパッケージは、このセッションで同意したものと異なります。コピーは行われませんでした。'**
   String get modelCopyChanged;
 
+  /// No description provided for @modelCopyPolicyUnavailable.
+  ///
+  /// In ja, this message translates to:
+  /// **'現在のモデルファイルポリシーではコピーできません。フォルダーは選択されず、コピーも開始されていません。'**
+  String get modelCopyPolicyUnavailable;
+
   /// No description provided for @modelCopyFailure.
   ///
   /// In ja, this message translates to:

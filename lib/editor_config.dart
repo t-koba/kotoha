@@ -63,12 +63,14 @@ const String resourceQualityPolicy = String.fromEnvironment(
   defaultValue: 'balanced-v1',
 );
 
-/// Model-file integrity limits for the explicit Android in-place verification.
+/// Model-file limits for Android integrity verification and package copying.
 ///
-/// These are deployment resource policy, not format limits, storage capacity,
-/// runtime support or readiness evidence. Defaults preserve current behavior;
-/// deployments may override them at build time. Empty, malformed, non-positive
-/// or unrepresentable numeric values become invalid policy and fail closed.
+/// These are deployment resource policy, not format limits, device storage
+/// capacity, runtime support or readiness evidence. A declared file set that
+/// exceeds them cannot be verified or copied through this Android path.
+/// Defaults preserve current behavior; deployments may override them at build
+/// time. Empty, malformed, non-positive or unrepresentable numeric values
+/// become invalid policy and fail closed.
 ///
 /// - `--dart-define=KOTOHA_MODEL_VERIFY_MAX_FILES=<count>` (default 64)
 /// - `--dart-define=KOTOHA_MODEL_VERIFY_MAX_FILE_BYTES=<bytes>` (default 2 GiB)

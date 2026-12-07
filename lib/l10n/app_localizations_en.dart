@@ -416,6 +416,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'The selected package differs from the one accepted for this session. Nothing was copied.';
 
   @override
+  String get modelCopyPolicyUnavailable =>
+      'The current model-file policy does not allow this copy. No folder was selected and no copy was started.';
+
+  @override
   String get modelCopyFailure => 'Could not copy the model package.';
 
   @override

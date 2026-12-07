@@ -39,7 +39,7 @@ class AndroidPackageReader implements PackageReader {
     EphemeralModelAuthorization authorization,
     ModelFileIntegrityPolicy policy,
   ) async {
-    if (!policy.isValid) return false;
+    if (!policy.allowsFiles(authorization.allDeclaredFiles)) return false;
     return await _channel.invokeMethod<bool>('storePackage', {
           'manifestDigest': authorization.manifestDigest,
           'signatureSha256': authorization.signatureSha256,

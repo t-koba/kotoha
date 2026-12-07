@@ -232,6 +232,53 @@ void main() {
     expect(find.byKey(const ValueKey('model-session-active')), findsOneWidget);
   });
 
+  testAndroid('copy rejects over-limit files before consent or selection', (
+    tester,
+  ) async {
+    const terms = 'Synthetic license';
+    installFixture(terms);
+    final manifest = fullManifest(
+      terms,
+      mutate: (m) {
+        final files = (m['files'] as List)
+            .map((file) => Map<String, Object?>.from(file as Map))
+            .toList();
+        files[0]['size_bytes'] = modelVerificationMaxFileBytes + 1;
+        final total = files.fold<int>(
+          0,
+          (sum, file) => sum + (file['size_bytes'] as int),
+        );
+        final resources = Map<String, Object?>.from(
+          m['resources'] as Map<String, Object?>,
+        );
+        return {
+          ...m,
+          'files': files,
+          'resources': {...resources, 'storage_bytes': total},
+        };
+      },
+    );
+    package = reader(manifest, {'license/terms.txt': terms}).files;
+    await openAndroid(tester);
+    await acceptTerms(tester);
+    methods.clear();
+    requests.clear();
+
+    await tapVisible(tester, find.byKey(const ValueKey('copy-model-package')));
+
+    expect(
+      find.text(AppLocalizationsEn().modelCopyPolicyUnavailable),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('confirm-model-copy-consent')),
+      findsNothing,
+    );
+    expect(methods, isEmpty);
+    expect(requests, isEmpty);
+    expect(storeRequests, isEmpty);
+  });
+
   testAndroid('copy refuses a different, validly signed folder', (
     tester,
   ) async {

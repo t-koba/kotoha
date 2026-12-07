@@ -402,6 +402,10 @@ class AppLocalizationsJa extends AppLocalizations {
       '選択したパッケージは、このセッションで同意したものと異なります。コピーは行われませんでした。';
 
   @override
+  String get modelCopyPolicyUnavailable =>
+      '現在のモデルファイルポリシーではコピーできません。フォルダーは選択されず、コピーも開始されていません。';
+
+  @override
   String get modelCopyFailure => 'モデルパッケージをコピーできませんでした。';
 
   @override

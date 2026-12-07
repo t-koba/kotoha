@@ -56,6 +56,32 @@ void main() {
     expect(modelVerificationMaxTotalBytes, 4 * 1024 * 1024 * 1024);
   });
 
+  test('policy owns file-count, per-file and aggregate checks', () {
+    const policy = ModelFileIntegrityPolicy(
+      maxFiles: 2,
+      maxFileBytes: 10,
+      maxTotalBytes: 15,
+    );
+    const small = DeclaredModelFile(
+      path: 'a.bin',
+      role: 'weights',
+      sizeBytes: 8,
+      sha256: 'ab',
+    );
+    const tooLarge = DeclaredModelFile(
+      path: 'b.bin',
+      role: 'weights',
+      sizeBytes: 11,
+      sha256: 'ab',
+    );
+
+    expect(policy.allowsFiles(const [small]), isTrue);
+    expect(policy.allowsFiles(const [tooLarge]), isFalse);
+    expect(policy.allowsFiles(const [small, small]), isFalse);
+    expect(policy.allowsFiles(const [small, small, small]), isFalse);
+    expect(policy.allowsFiles(const []), isFalse);
+  });
+
   test('matching native reply verifies and sends metadata only', () async {
     messenger.onSend = (message) async => codec.encodeSuccessEnvelope(true);
 

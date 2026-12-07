@@ -339,6 +339,7 @@
     }
   },
   "modelCopyChanged": "The selected package differs from the one accepted for this session. Nothing was copied.",
+  "modelCopyPolicyUnavailable": "The current model-file policy does not allow this copy. No folder was selected and no copy was started.",
   "modelCopyFailure": "Could not copy the model package.",
   "modelCopySuccess": "Model package copied to private app storage. No engine was enabled.",
   "modelCopyReleaseFailure": "The package was copied, but temporary folder access could not be released.",

@@ -2,7 +2,7 @@ import 'package:flutter/services.dart';
 
 import 'model_terms_import.dart';
 
-/// Caller-selected resource policy for one model-file integrity check.
+/// Caller-selected resource policy for model-file verification and copying.
 ///
 /// Defaults preserve the initial Android increment: at most 64 files, 2 GiB
 /// per file and 4 GiB total. These are policy defaults, not format limits; a
@@ -27,6 +27,22 @@ final class ModelFileIntegrityPolicy {
       maxFileBytes <= 0x7fffffffffffffff &&
       maxTotalBytes > 0 &&
       maxTotalBytes <= 0x7fffffffffffffff;
+
+  /// Whether every declared file fits the configured count and byte limits.
+  /// This reports policy eligibility only, not device capacity or fit.
+  bool allowsFiles(List<DeclaredModelFile> files) {
+    if (!isValid || files.isEmpty || files.length > maxFiles) return false;
+    var total = 0;
+    for (final file in files) {
+      if (file.sizeBytes <= 0 ||
+          file.sizeBytes > maxFileBytes ||
+          file.sizeBytes > maxTotalBytes - total) {
+        return false;
+      }
+      total += file.sizeBytes;
+    }
+    return true;
+  }
 }
 
 /// Explicit, session-only integrity check for manifest-declared non-terms
@@ -48,18 +64,7 @@ class ModelFileIntegrity {
   /// Invalid or over-policy requests, platform errors, false, or unexpected
   /// replies fail closed.
   Future<bool> verify(List<DeclaredModelFile> files) async {
-    if (files.isEmpty || !policy.isValid || files.length > policy.maxFiles) {
-      return false;
-    }
-    var total = 0;
-    for (final file in files) {
-      if (file.sizeBytes <= 0 ||
-          file.sizeBytes > policy.maxFileBytes ||
-          file.sizeBytes > policy.maxTotalBytes - total) {
-        return false;
-      }
-      total += file.sizeBytes;
-    }
+    if (!policy.allowsFiles(files)) return false;
     try {
       final reply = await _channel.invokeMethod<bool>('verifyFiles', {
         'files': files.map((file) => file.toPlatformArguments()).toList(),

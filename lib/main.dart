@@ -796,6 +796,13 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
     final accepted = _sessionModelAuthorization;
     if (accepted == null || _modelActionsDisabled) return;
     final strings = AppLocalizations.of(context)!;
+    if (!_modelFilePolicy.allowsFiles(accepted.allDeclaredFiles)) {
+      _showModelStatus(
+        _modelStorageStatusKey,
+        strings.modelCopyPolicyUnavailable,
+      );
+      return;
+    }
     setState(() => _modelBusy = true);
     var copied = false;
     var selectionRequested = false;
