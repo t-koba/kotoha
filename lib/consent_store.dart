@@ -15,8 +15,9 @@ library;
 import 'package:kotoha/model_terms_import.dart';
 
 /// The purpose a receipt is scoped to; switching purpose requires a new
-/// explicit receipt.
-enum ConsentPurpose { translation, ocr, asr, tts }
+/// explicit receipt. These labels do not assert a capability or verified
+/// runtime support.
+enum ConsentPurpose { translation, ocr, asr, vad, speakerProfile, tts }
 
 final RegExp _digestPattern = RegExp(r'^[a-f0-9]{64}$');
 const String _rejectedValue = '<rejected>';

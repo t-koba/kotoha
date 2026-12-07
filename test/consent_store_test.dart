@@ -225,6 +225,64 @@ void main() {
     );
   });
 
+  test('VAD and speaker-profile consent remain exact purposes', () {
+    const allPurposes = [
+      ConsentPurpose.translation,
+      ConsentPurpose.ocr,
+      ConsentPurpose.asr,
+      ConsentPurpose.vad,
+      ConsentPurpose.speakerProfile,
+      ConsentPurpose.tts,
+    ];
+
+    for (final purpose in [ConsentPurpose.vad, ConsentPurpose.speakerProfile]) {
+      final capability = purpose == ConsentPurpose.vad
+          ? 'vad.detect'
+          : 'speaker.profile';
+      final receipt = _receipt(
+        id: '${purpose.name.toLowerCase()}-receipt',
+        purpose: purpose,
+        capabilityIds: {capability},
+      );
+      final store = ConsentStore()..grant(receipt);
+
+      expect(
+        store.activeFor(
+          _manifestDigest,
+          _termsDigest,
+          purpose,
+          capability,
+          _modelId,
+        ),
+        receipt,
+      );
+      for (final other in allPurposes.where((value) => value != purpose)) {
+        expect(
+          store.activeFor(
+            _manifestDigest,
+            _termsDigest,
+            other,
+            capability,
+            _modelId,
+          ),
+          isNull,
+          reason: '${purpose.name} consent must not authorize ${other.name}',
+        );
+      }
+
+      final changedPurpose = purpose == ConsentPurpose.vad
+          ? ConsentPurpose.speakerProfile
+          : ConsentPurpose.vad;
+      expect(
+        _classify(
+          priorReceipt: receipt,
+          purpose: changedPurpose,
+        ).changedBindings,
+        contains(ConsentBindingChange.purpose),
+      );
+    }
+  });
+
   test('a receipt for another model is rejected even when all else matches', () {
     final store = ConsentStore()
       ..grant(_receipt(id: 'other-model-receipt', modelId: 'other-model'));
