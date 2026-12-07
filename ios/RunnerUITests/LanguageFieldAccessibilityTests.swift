@@ -160,10 +160,10 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
     // discovery and tap. Re-resolve it on each bounded attempt; the system
     // picker's Cancel control remains the presentation assertion.
     // A disabled importer can be a pending presentation, not a missed tap.
-    // The hosted arm64 runner can need longer than the shared element budget
-    // to initialize UIKit's Files picker (CI 45418969661, job 138535780162:
-    // an enabled importer was tapped, but no Cancel appeared within 10 s).
-    // Keep the 30 s floor; the presentation, Cancel and draft assertions stay.
+    // CI 45418969661, job 138535780162 recorded a hittable, enabled importer
+    // tap with no Cancel found within 10 s. This does not distinguish delayed
+    // UIKit presentation from XCUI accessibility discovery. Keep the 30 s
+    // floor; the presentation, Cancel and draft assertions stay unchanged.
     let pickerTimeout = max(timeout, 30)
     var presented = false
     var lastAttempt = 0
