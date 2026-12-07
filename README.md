@@ -197,6 +197,11 @@ contributor/evidence pointer, not a product feature:
   [Acceptance matrix](design/appendices/acceptance_matrix.md).
 - Translation-route and engine status:
   [Translation-route audit](design/translation_route_audit.md).
+- Developer engine probes (not product support):
+  [path-scoped workflow](.github/workflows/engine-probe.yml) contains Windows
+  CPU and Android API 35 x86_64 emulator/CPU jobs. These feasibility probes do
+  not establish selected product builds, physical-device support, model
+  adoption, or licensing.
 - Import, export/restore, bidi, resources, saved-storage candidates:
   [Text-import audit](design/text_import_audit.md),
   [Text-export audit](design/text_export_audit.md),
