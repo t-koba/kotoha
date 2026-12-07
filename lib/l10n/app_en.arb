@@ -240,9 +240,42 @@
   "modelDeclaredPublisher": "Manifest signer (deployment-trusted): {publisher}",
   "modelAllTermsVerified": "Declared terms files verified before review: {count}.",
   "modelDeclaredCapabilitiesTitle": "Declared capabilities (unverified)",
-  "modelDeclaredRoute": "Declared route (unverified): {source} → {target}",
-  "@modelDeclaredRoute": {
-    "description": "A manifest-declared language route shown before consent; a declaration, not verified support.",
+  "modelDeclaredCapability": "Declared capability (unverified): {id}",
+  "@modelDeclaredCapability": {
+    "description": "A manifest-declared task capability shown before consent; a declaration, not verified support.",
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "modelDeclaredRouteProvider": "Declared route (unverified, provider-declared): {source} → {target}",
+  "@modelDeclaredRouteProvider": {
+    "description": "A manifest-declared language route with provider evidence shown before consent; a declaration, not verified support.",
+    "placeholders": {
+      "source": {
+        "type": "String"
+      },
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "modelDeclaredRouteEvaluation": "Declared route (unverified, evaluation-declared, not measured): {source} → {target}",
+  "@modelDeclaredRouteEvaluation": {
+    "description": "A manifest-declared language route with declared evaluation evidence shown before consent; a declared evaluation reference, not a measured support result.",
+    "placeholders": {
+      "source": {
+        "type": "String"
+      },
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "modelDeclaredRouteUser": "Declared route (unverified, user-declared): {source} → {target}",
+  "@modelDeclaredRouteUser": {
+    "description": "A manifest-declared language route with user evidence shown before consent; a declaration, not verified support.",
     "placeholders": {
       "source": {
         "type": "String"

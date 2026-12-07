@@ -27,6 +27,7 @@ import 'text_document_exporter.dart';
 import 'text_document_picker.dart';
 import 'workspace.dart';
 import 'workspace_export.dart';
+import 'model_capabilities.dart';
 import 'model_terms_import.dart';
 import 'model_file_integrity.dart';
 import 'model_package_android.dart';
@@ -528,16 +529,30 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                     Text(strings.modelDeclaredCapabilitiesNote),
-                    for (final task in review.capabilities.tasks)
+                    for (final task in review.capabilities.tasks) ...[
+                      const SizedBox(height: 4),
+                      Text(strings.modelDeclaredCapability(task.id)),
                       for (final route in task.routes) ...[
                         const SizedBox(height: 4),
-                        Text(
-                          strings.modelDeclaredRoute(
-                            route.source,
-                            route.target,
-                          ),
-                        ),
+                        Text(switch (route.evidence) {
+                          DeclaredRouteEvidence.provider =>
+                            strings.modelDeclaredRouteProvider(
+                              route.source,
+                              route.target,
+                            ),
+                          DeclaredRouteEvidence.evaluation =>
+                            strings.modelDeclaredRouteEvaluation(
+                              route.source,
+                              route.target,
+                            ),
+                          DeclaredRouteEvidence.user =>
+                            strings.modelDeclaredRouteUser(
+                              route.source,
+                              route.target,
+                            ),
+                        }),
                       ],
+                    ],
                   ],
                   for (final document in review.documents) ...[
                     const SizedBox(height: 12),

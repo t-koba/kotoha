@@ -232,9 +232,42 @@
   "modelDeclaredPublisher": "マニフェストの署名者（配備時に信頼を設定）: {publisher}",
   "modelAllTermsVerified": "宣言された利用条件ファイル{count}件すべてを検証してから表示しています。",
   "modelDeclaredCapabilitiesTitle": "宣言された機能（未検証）",
-  "modelDeclaredRoute": "宣言された経路（未検証）: {source} → {target}",
-  "@modelDeclaredRoute": {
-    "description": "同意前に表示するマニフェスト申告の言語経路。検証済みの対応ではない。",
+  "modelDeclaredCapability": "宣言された機能（未検証）: {id}",
+  "@modelDeclaredCapability": {
+    "description": "同意前に表示するマニフェスト申告のタスク機能。検証済みの対応ではない。",
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "modelDeclaredRouteProvider": "宣言された経路（未検証、提供者申告）: {source} → {target}",
+  "@modelDeclaredRouteProvider": {
+    "description": "同意前に表示する提供者申告のマニフェスト言語経路。検証済みの対応ではない。",
+    "placeholders": {
+      "source": {
+        "type": "String"
+      },
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "modelDeclaredRouteEvaluation": "宣言された経路（未検証、評価申告・実測ではない）: {source} → {target}",
+  "@modelDeclaredRouteEvaluation": {
+    "description": "同意前に表示する評価申告のマニフェスト言語経路。申告された評価参照であり、実測の対応結果ではない。",
+    "placeholders": {
+      "source": {
+        "type": "String"
+      },
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "modelDeclaredRouteUser": "宣言された経路（未検証、利用者申告）: {source} → {target}",
+  "@modelDeclaredRouteUser": {
+    "description": "同意前に表示する利用者申告のマニフェスト言語経路。検証済みの対応ではない。",
     "placeholders": {
       "source": {
         "type": "String"

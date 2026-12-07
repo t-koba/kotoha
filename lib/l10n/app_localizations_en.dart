@@ -331,8 +331,23 @@ class AppLocalizationsEn extends AppLocalizations {
       'Declared capabilities (unverified)';
 
   @override
-  String modelDeclaredRoute(String source, String target) {
-    return 'Declared route (unverified): $source → $target';
+  String modelDeclaredCapability(String id) {
+    return 'Declared capability (unverified): $id';
+  }
+
+  @override
+  String modelDeclaredRouteProvider(String source, String target) {
+    return 'Declared route (unverified, provider-declared): $source → $target';
+  }
+
+  @override
+  String modelDeclaredRouteEvaluation(String source, String target) {
+    return 'Declared route (unverified, evaluation-declared, not measured): $source → $target';
+  }
+
+  @override
+  String modelDeclaredRouteUser(String source, String target) {
+    return 'Declared route (unverified, user-declared): $source → $target';
   }
 
   @override

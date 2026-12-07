@@ -638,11 +638,29 @@ abstract class AppLocalizations {
   /// **'宣言された機能（未検証）'**
   String get modelDeclaredCapabilitiesTitle;
 
-  /// 同意前に表示するマニフェスト申告の言語経路。検証済みの対応ではない。
+  /// 同意前に表示するマニフェスト申告のタスク機能。検証済みの対応ではない。
   ///
   /// In ja, this message translates to:
-  /// **'宣言された経路（未検証）: {source} → {target}'**
-  String modelDeclaredRoute(String source, String target);
+  /// **'宣言された機能（未検証）: {id}'**
+  String modelDeclaredCapability(String id);
+
+  /// 同意前に表示する提供者申告のマニフェスト言語経路。検証済みの対応ではない。
+  ///
+  /// In ja, this message translates to:
+  /// **'宣言された経路（未検証、提供者申告）: {source} → {target}'**
+  String modelDeclaredRouteProvider(String source, String target);
+
+  /// 同意前に表示する評価申告のマニフェスト言語経路。申告された評価参照であり、実測の対応結果ではない。
+  ///
+  /// In ja, this message translates to:
+  /// **'宣言された経路（未検証、評価申告・実測ではない）: {source} → {target}'**
+  String modelDeclaredRouteEvaluation(String source, String target);
+
+  /// 同意前に表示する利用者申告のマニフェスト言語経路。検証済みの対応ではない。
+  ///
+  /// In ja, this message translates to:
+  /// **'宣言された経路（未検証、利用者申告）: {source} → {target}'**
+  String modelDeclaredRouteUser(String source, String target);
 
   /// No description provided for @modelDeclaredCapabilitiesNote.
   ///

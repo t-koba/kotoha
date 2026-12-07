@@ -472,7 +472,16 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('Declared route (unverified): de → ar'), findsOneWidget);
+      expect(
+        find.text(
+          AppLocalizationsEn().modelDeclaredCapability('translation.text'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text(AppLocalizationsEn().modelDeclaredRouteUser('de', 'ar')),
+        findsOneWidget,
+      );
       // Displaying declared routes does not read weights or enable runtime.
       expect(requests, [...manifestRequests, 'license/terms.txt']);
       expect(requests.contains('weights.bin'), isFalse);
@@ -481,6 +490,111 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     }
   });
+
+  testWidgets(
+    'review renders every declared capability and evidence without opening weights',
+    (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      try {
+        const terms = 'Synthetic license body';
+        installFixture(terms);
+        package = reader(
+          fullManifest(
+            terms,
+            mutate: (m) => {
+              ...m,
+              'executor': {
+                'engine_id': 'local.engine',
+                'adapter_id': 'local.adapter',
+                'required_capabilities': ['translation.text', 'ocr.text'],
+              },
+              'tasks': [
+                {
+                  'capability': 'translation.text',
+                  'input_types': ['text'],
+                  'output_types': ['translations'],
+                  'languages': {
+                    'source': ['de', 'en'],
+                    'target': ['ar', 'fr'],
+                    'routes': [
+                      {'source': 'de', 'target': 'ar', 'evidence': 'provider'},
+                      {
+                        'source': 'en',
+                        'target': 'fr',
+                        'evidence': 'evaluation',
+                        'evidence_ref': 'eval-report-1',
+                      },
+                      {'source': 'de', 'target': 'fr', 'evidence': 'user'},
+                    ],
+                    'scripts': ['Latn'],
+                  },
+                },
+                {
+                  'capability': 'ocr.text',
+                  'input_types': ['images'],
+                  'output_types': ['text'],
+                  'languages': {
+                    'source': <String>[],
+                    'target': <String>[],
+                    'routes': <Map<String, String>>[],
+                    'scripts': <String>[],
+                  },
+                },
+              ],
+            },
+          ),
+          {'license/terms.txt': terms},
+        ).files;
+        await openAndroid(tester);
+
+        await tester.tap(reviewButton());
+        await tester.pumpAndSettle();
+
+        final strings = AppLocalizationsEn();
+        // Every task ID renders as a manifest-declared, unverified
+        // capability, including the task with an empty route list.
+        expect(
+          find.text(strings.modelDeclaredCapability('translation.text')),
+          findsOneWidget,
+        );
+        expect(
+          find.text(strings.modelDeclaredCapability('ocr.text')),
+          findsOneWidget,
+        );
+        // Each route renders its evidence enum as a localized, explicitly
+        // unverified manifest label.
+        expect(
+          find.text(strings.modelDeclaredRouteProvider('de', 'ar')),
+          findsOneWidget,
+        );
+        expect(
+          find.text(strings.modelDeclaredRouteEvaluation('en', 'fr')),
+          findsOneWidget,
+        );
+        expect(
+          find.text(strings.modelDeclaredRouteUser('de', 'fr')),
+          findsOneWidget,
+        );
+        // Declared evaluation is not confused with measured support, and the
+        // arbitrary evidence reference is never displayed.
+        expect(
+          find.text(strings.modelDeclaredCapabilitiesNote),
+          findsOneWidget,
+        );
+        expect(find.textContaining('eval-report-1'), findsNothing);
+        expect(find.textContaining('not measured'), findsOneWidget);
+        // Displaying declarations does not read weights or enable runtime.
+        expect(requests, [...manifestRequests, 'license/terms.txt']);
+        expect(requests.contains('weights.bin'), isFalse);
+        expect(
+          find.byKey(const ValueKey('model-session-active')),
+          findsNothing,
+        );
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    },
+  );
 
   testWidgets('integrity check needs distinct consent and reports success', (
     tester,

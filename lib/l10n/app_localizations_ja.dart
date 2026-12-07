@@ -320,8 +320,23 @@ class AppLocalizationsJa extends AppLocalizations {
   String get modelDeclaredCapabilitiesTitle => '宣言された機能（未検証）';
 
   @override
-  String modelDeclaredRoute(String source, String target) {
-    return '宣言された経路（未検証）: $source → $target';
+  String modelDeclaredCapability(String id) {
+    return '宣言された機能（未検証）: $id';
+  }
+
+  @override
+  String modelDeclaredRouteProvider(String source, String target) {
+    return '宣言された経路（未検証、提供者申告）: $source → $target';
+  }
+
+  @override
+  String modelDeclaredRouteEvaluation(String source, String target) {
+    return '宣言された経路（未検証、評価申告・実測ではない）: $source → $target';
+  }
+
+  @override
+  String modelDeclaredRouteUser(String source, String target) {
+    return '宣言された経路（未検証、利用者申告）: $source → $target';
   }
 
   @override
