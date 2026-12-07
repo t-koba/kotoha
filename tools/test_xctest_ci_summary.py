@@ -32,6 +32,18 @@ UNEXPECTED = {"id": "keychain-unexpected-results", "outcome": "passed"}
 CREATE_STATUS = {
     "schema_version": 1, "case_id": "keychain-operation-create-item", "category": "missing_entitlement",
 }
+XCUI_ENGLISH_SOURCE_ID = "LanguageFieldAccessibilityTests/testEnglishSourceLanguageField()"
+XCUI_ENGLISH_TARGET_ID = "LanguageFieldAccessibilityTests/testEnglishTargetLanguageField()"
+XCUI_JAPANESE_SOURCE_ID = "LanguageFieldAccessibilityTests/testJapaneseSourceLanguageField()"
+XCUI_JAPANESE_TARGET_ID = "LanguageFieldAccessibilityTests/testJapaneseTargetLanguageField()"
+XCUI_IMPORT_ID = "LanguageFieldAccessibilityTests/testImportChannelPresentsSystemPickerAndCancellationKeepsDraft()"
+XCUI_CASES = {
+    XCUI_ENGLISH_SOURCE_ID: "english-source-language-field",
+    XCUI_ENGLISH_TARGET_ID: "english-target-language-field",
+    XCUI_JAPANESE_SOURCE_ID: "japanese-source-language-field",
+    XCUI_JAPANESE_TARGET_ID: "japanese-target-language-field",
+    XCUI_IMPORT_ID: "import-channel-system-picker-cancellation-keeps-draft",
+}
 
 
 def node(kind, **fields):
@@ -310,11 +322,147 @@ class XCTestCiSummaryTests(unittest.TestCase):
                     self.fake_tool(prefix + "time.sleep(2)")
                     self.assert_unavailable(self.capture(timeout=0.2), "tool_timeout")
 
+    def test_ios_xcui_exact_allowlist_matches_five_language_field_cases(self):
+        self.assertEqual(summary.SUITES["ios-xcui"], XCUI_CASES)
+        self.assertEqual(
+            set(summary.SUITES["ios-xcui"]),
+            {
+                "LanguageFieldAccessibilityTests/testEnglishSourceLanguageField()",
+                "LanguageFieldAccessibilityTests/testEnglishTargetLanguageField()",
+                "LanguageFieldAccessibilityTests/testJapaneseSourceLanguageField()",
+                "LanguageFieldAccessibilityTests/testJapaneseTargetLanguageField()",
+                "LanguageFieldAccessibilityTests/testImportChannelPresentsSystemPickerAndCancellationKeepsDraft()",
+            },
+        )
+
+    def test_ios_xcui_cli_emits_only_fixed_ids_and_outcomes(self):
+        fixture = tree(
+            case(XCUI_ENGLISH_SOURCE_ID, "Passed", duration="0.01s", details=PRIVATE_MARKER, children=[
+                node("Failure Message", name=f"{PRIVATE_MESSAGE} {PRIVATE_MARKER}", children=[
+                    node("Source Code Reference", name=PRIVATE_MARKER, nodeIdentifier=PRIVATE_MARKER),
+                    node("Attachment", name=PRIVATE_MARKER),
+                ]),
+                node("Runtime Warning"),
+            ]),
+            case(XCUI_ENGLISH_TARGET_ID, "Failed"),
+            case(XCUI_JAPANESE_SOURCE_ID, "Skipped"),
+            case(XCUI_JAPANESE_TARGET_ID, "Passed"),
+            case(XCUI_IMPORT_ID, "Failed"),
+        )
+        self.fake_tool(f"print({json.dumps(fixture)!r})\nprint({PRIVATE_MARKER!r}, file=sys.stderr)")
+        proc = self.run_writer("ios-xcui")
+        self.assertEqual((proc.returncode, proc.stdout, proc.stderr), (0, b"", b""))
+        payload = json.loads(self.output.read_bytes())
+        self.assertEqual(payload, {
+            "schema_version": 5, "run_id": 123456, "attempt": 2, "sha": "a" * 40,
+            "suite": "ios-xcui", "availability": "available", "reason": None,
+            "cases": [
+                {"id": "english-source-language-field", "outcome": "passed"},
+                {"id": "english-target-language-field", "outcome": "failed"},
+                {"id": "import-channel-system-picker-cancellation-keeps-draft", "outcome": "failed"},
+                {"id": "japanese-source-language-field", "outcome": "skipped"},
+                {"id": "japanese-target-language-field", "outcome": "passed"},
+            ],
+        })
+        self.assertNotIn(PRIVATE_MARKER, json.dumps(payload))
+        self.assertNotIn(PRIVATE_MESSAGE, json.dumps(payload))
+
+    def test_ios_xcui_reports_all_outcomes_per_case(self):
+        for identifier, slug in XCUI_CASES.items():
+            for outcome, expected in (("Passed", "passed"), ("Failed", "failed"), ("Skipped", "skipped")):
+                with self.subTest(identifier=identifier, outcome=outcome):
+                    result = self.from_payload(
+                        json.dumps(tree(case(identifier, outcome))).encode(), "ios-xcui",
+                    )
+                    self.assertEqual((result["availability"], result["reason"]),
+                                     ("incomplete", "incomplete_case_set"))
+                    self.assertEqual(result["cases"], [{"id": slug, "outcome": expected}])
+                    self.assertNotIn(PRIVATE_MARKER, json.dumps(result))
+
+    def test_ios_xcui_incomplete_subset_preserves_only_observed_cases(self):
+        missing = XCUI_IMPORT_ID
+        result = self.from_payload(
+            json.dumps(tree(*(
+                case(identifier) for identifier in XCUI_CASES if identifier != missing
+            ))).encode(),
+            "ios-xcui",
+        )
+        self.assertEqual((result["availability"], result["reason"]), ("incomplete", "incomplete_case_set"))
+        self.assertEqual(result["cases"], [
+            {"id": slug, "outcome": "passed"}
+            for identifier, slug in sorted(XCUI_CASES.items(), key=lambda item: item[1])
+            if identifier != missing
+        ])
+        # A diagnostic node carrying an allowlisted ID is not a test case.
+        diagnostic = node("Failure Message", nodeIdentifier=missing, result="Passed")
+        lonely = self.from_payload(
+            json.dumps(tree(case(XCUI_ENGLISH_SOURCE_ID, children=[diagnostic]))).encode(), "ios-xcui",
+        )
+        self.assertEqual((lonely["availability"], lonely["reason"]), ("incomplete", "incomplete_case_set"))
+        self.assertEqual(lonely["cases"], [{"id": "english-source-language-field", "outcome": "passed"}])
+
+    def test_ios_xcui_unknown_duplicate_or_malformed_fails_closed(self):
+        valid = case(XCUI_ENGLISH_SOURCE_ID)
+        for bad in (
+            case("LanguageFieldAccessibilityTests/testUnknownCase()"),
+            case("LanguageFieldAccessibilityTests/testEnglishSourceLanguageFieldOperationIdCanary()"),
+            case(XCUI_ENGLISH_SOURCE_ID, "Failed"),
+            node("Test Case", result="Passed"),
+            node("Test Case", nodeIdentifier=XCUI_JAPANESE_SOURCE_ID),
+        ):
+            with self.subTest(bad=bad):
+                self.assert_unavailable(
+                    self.from_payload(json.dumps(tree(valid, bad)).encode(), "ios-xcui"),
+                    "unsupported_result", "ios-xcui",
+                )
+        malformed = (
+            tree(),
+            tree() | {"devices": [{}, {}]},
+            tree(valid, None),
+            tree(valid, node("Unrecognized node type")),
+            tree(valid, case(XCUI_ENGLISH_TARGET_ID, "Not Executed")),
+            tree(valid, case(result="Failed")),
+        )
+        good = json.dumps(tree(valid)).encode()
+        payloads = [b"{", b"\xff", b'{"testNodes": [], ' + good[1:]]
+        payloads.extend(json.dumps(fixture).encode() for fixture in malformed)
+        for index, raw in enumerate(payloads):
+            with self.subTest(fixture=index):
+                self.assert_unavailable(self.from_payload(raw, "ios-xcui"), "unsupported_result", "ios-xcui")
+
+    def test_ios_xcui_missing_bundle_or_tool_bounds_still_write_unavailable(self):
+        def assert_status(reason):
+            proc = self.run_writer("ios-xcui")
+            self.assertEqual((proc.returncode, proc.stdout, proc.stderr), (0, b"", b""))
+            self.assert_unavailable(json.loads(self.output.read_bytes()), reason, "ios-xcui")
+            encoded = self.output.read_bytes().decode("utf-8")
+            self.assertNotIn(PRIVATE_MARKER, encoded)
+            self.assertNotIn(PRIVATE_MESSAGE, encoded)
+            self.output.unlink()
+
+        assert_status("tool_failure")  # Missing executable.
+        self.fake_tool(
+            f"print({json.dumps(tree(case(XCUI_ENGLISH_SOURCE_ID)))!r})\n"
+            f"print({PRIVATE_MESSAGE!r}, file=sys.stderr)\nsys.exit(1)"
+        )
+        assert_status("tool_failure")  # Nonzero exit even with usable stdout.
+        with patch.dict(os.environ, self.tool_env):
+            self.fake_tool("os.write(1, b'x' * 33)\ntime.sleep(3)")
+            self.assert_unavailable(self.capture(suite="ios-xcui", max_bytes=32), "output_too_large", "ios-xcui")
+            for prefix in ("", "os.close(1)\n"):
+                with self.subTest(closed_stdout=bool(prefix)):
+                    self.fake_tool(prefix + "time.sleep(2)")
+                    self.assert_unavailable(
+                        self.capture(suite="ios-xcui", timeout=0.2), "tool_timeout", "ios-xcui",
+                    )
+        self.bundle.rmdir()
+        assert_status("missing_bundle")
+
     def test_workflow_only_collects_completed_native_tests(self):
         workflow = WORKFLOW.read_text(encoding="utf-8")
         steps = workflow.split("\n      - name: ")
         self.assertIn("tools/test_xctest_ci_summary.py", workflow)
-        self.assertEqual(workflow.count("-resultBundlePath"), 2)
+        self.assertEqual(workflow.count("-resultBundlePath"), 3)
         self.assertEqual(workflow.count("TEST_RUNNER_KOTOHA_KEYCHAIN_CREATE_STATUS_PATH"), 1)
         self.assertEqual(workflow.count("--create-status-sidecar"), 1)
         for test_id, suite in (("ios-native-tests", "ios-native"),
@@ -354,6 +502,36 @@ class XCTestCiSummaryTests(unittest.TestCase):
             self.assertNotIn(".xcresult", upload)
             for step in (writer, cleanup, upload):
                 self.assertIn("continue-on-error: true", step)
+
+    def test_workflow_collects_ios_xcui_bundle_as_summary_only(self):
+        workflow = WORKFLOW.read_text(encoding="utf-8")
+        steps = workflow.split("\n      - name: ")
+        slug = "ios-xcui-xctest-summary"
+        bundle = "ios-xcui-tests.xcresult"
+        runtime, writer, cleanup, upload = [next(step for step in steps if match in step) for match in (
+            "\n        id: ios-xcui-runtime\n", f"\n        id: {slug}\n",
+            f'rm -rf -- "${{RUNNER_TEMP:?}}/{bundle}"',
+            f"name: {slug}-${{{{ github.run_attempt }}}}",
+        )]
+        self.assertIn(f'-resultBundlePath "$RUNNER_TEMP/{bundle}"', runtime)
+        self.assertIn(
+            "        if: ${{ always() && steps.ios-xcui-checkout.outcome == 'success' }}",
+            writer.splitlines(),
+        )
+        self.assertIn(f"--suite ios-xcui --bundle \"$bundle\"", writer)
+        self.assertIn(f'bundle="${{RUNNER_TEMP:?}}/{bundle}"', writer)
+        self.assertIn("--timeout-seconds 15", writer)
+        self.assertIn("--max-output-bytes 2097152", writer)
+        self.assertIn(f'trap \'rm -rf -- "$bundle" 2>/dev/null\' EXIT', writer)
+        self.assertIn(f'--output "$RUNNER_TEMP/{slug}.json"', writer)
+        self.assertIn("if: ${{ always() }}", cleanup)
+        self.assertIn(f"always() && steps.{slug}.outcome == 'success'", upload)
+        self.assertIn(f"path: ${{{{ runner.temp }}}}/{slug}.json", upload)
+        self.assertIn("retention-days: 7", upload)
+        self.assertNotIn(".xcresult", upload)
+        self.assertNotIn("--create-status-sidecar", writer)
+        for step in (writer, cleanup, upload):
+            self.assertIn("continue-on-error: true", step)
 
 
 if __name__ == "__main__":

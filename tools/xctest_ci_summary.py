@@ -15,7 +15,8 @@ from pathlib import Path
 
 from tools.ci_summary import run_metadata
 
-# Keep the case IDs in sync with apple/DraftKeychainTests.swift.
+# Keep the Keychain case IDs in sync with apple/DraftKeychainTests.swift.
+# Keep the XCUI case IDs in sync with ios/RunnerUITests/LanguageFieldAccessibilityTests.swift.
 _CREATE_CASE_ID = "keychain-operation-create-item"
 _KEYCHAIN_CASES = {
     "DraftKeychainTests/testCreateOnlyItemRoundTrip()": "keychain-create-only-round-trip",
@@ -29,7 +30,15 @@ _KEYCHAIN_CASES = {
     "DraftKeychainTests/testReadAfterDuplicateCreate()": "keychain-operation-read-after-duplicate-create",
     "DraftKeychainTests/testDeleteTestItem()": "keychain-operation-delete-test-item",
 }
+_XCUI_CASES = {
+    "LanguageFieldAccessibilityTests/testEnglishSourceLanguageField()": "english-source-language-field",
+    "LanguageFieldAccessibilityTests/testEnglishTargetLanguageField()": "english-target-language-field",
+    "LanguageFieldAccessibilityTests/testJapaneseSourceLanguageField()": "japanese-source-language-field",
+    "LanguageFieldAccessibilityTests/testJapaneseTargetLanguageField()": "japanese-target-language-field",
+    "LanguageFieldAccessibilityTests/testImportChannelPresentsSystemPickerAndCancellationKeepsDraft()": "import-channel-system-picker-cancellation-keeps-draft",
+}
 SUITES = {
+    "ios-xcui": _XCUI_CASES,
     "ios-native": {
         "RunnerTests/testPrivacyCoverIsIdempotentAndLeavesContentAttached()": "privacy-cover",
         "RunnerTests/testOptInNativeReadMemoryProfile()": "native-read-memory-profile",

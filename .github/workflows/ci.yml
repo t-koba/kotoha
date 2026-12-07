@@ -593,6 +593,7 @@ jobs:
             "$IOS_SIMULATOR_OS" "$IOS_SIMULATOR_DEVICE" \
             xcodebuild test -workspace ios/Runner.xcworkspace -scheme Runner \
               -configuration Debug -sdk iphonesimulator \
+              -resultBundlePath "$RUNNER_TEMP/ios-xcui-tests.xcresult" \
               -destination "platform=iOS Simulator,OS=$IOS_SIMULATOR_OS,name=$IOS_SIMULATOR_DEVICE" \
               -destination-timeout "$IOS_DESTINATION_TIMEOUT_SECONDS" \
               -only-testing:RunnerUITests/LanguageFieldAccessibilityTests \
@@ -621,6 +622,33 @@ jobs:
         with:
           name: ios-xcui-ci-stage-summary-${{ github.run_attempt }}
           path: ${{ runner.temp }}/ios-xcui-ci-stage-summary.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Write sanitized iOS XCUI XCTest outcomes
+        id: ios-xcui-xctest-summary
+        if: ${{ always() && steps.ios-xcui-checkout.outcome == 'success' }}
+        continue-on-error: true
+        env:
+          KOTOHA_GITHUB_RUN_ID: ${{ github.run_id }}
+          KOTOHA_GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
+          KOTOHA_GITHUB_SHA: ${{ github.sha }}
+        run: |
+          bundle="${RUNNER_TEMP:?}/ios-xcui-tests.xcresult"
+          trap 'rm -rf -- "$bundle" 2>/dev/null' EXIT
+          python3 -m tools.xctest_ci_summary --suite ios-xcui --bundle "$bundle" \
+            --timeout-seconds 15 --max-output-bytes 2097152 \
+            --output "$RUNNER_TEMP/ios-xcui-xctest-summary.json"
+      - name: Clean up iOS XCUI XCTest result bundle
+        if: ${{ always() }}
+        continue-on-error: true
+        run: rm -rf -- "${RUNNER_TEMP:?}/ios-xcui-tests.xcresult" 2>/dev/null
+      - name: Retain sanitized iOS XCUI XCTest outcomes
+        if: ${{ always() && steps.ios-xcui-xctest-summary.outcome == 'success' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ios-xcui-xctest-summary-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ios-xcui-xctest-summary.json
           if-no-files-found: error
           retention-days: 7
 
