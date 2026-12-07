@@ -134,7 +134,8 @@ class WindowsStageSummaryWorkflowTests(unittest.TestCase):
     def test_workflow_maps_each_outcome_and_preserves_gates(self):
         job = windows_job()
         header, *probe_steps, writer, uploader, _ = re.split(r'^      - name: ', job, flags=re.M)
-        self.assertNotRegex(header, r'(?m)^    (?:if|continue-on-error):')
+        self.assertEqual(re.findall(r'(?m)^    if: (.+)$', header), ["github.event_name != 'workflow_dispatch' || inputs.run_model_smoke"])
+        self.assertNotRegex(header, r'(?m)^    continue-on-error:')
         self.assertEqual([step.splitlines()[0] for step in probe_steps], list(STEPS.values()))
         expected_env = {
             'KOTOHA_GITHUB_RUN_ID': 'github.run_id',
