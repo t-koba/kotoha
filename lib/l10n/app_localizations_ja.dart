@@ -299,7 +299,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get modelIntegrityOnly =>
-      'SHA-256ハッシュは読み込んだファイルがマニフェストと一致することのみを確認します。出所・真正性・ライセンス承認を証明するものではありません。';
+      'SHA-256ハッシュは読み込んだファイルがマニフェストと一致することを確認します。署名検証により、配備時に信頼設定された鍵がマニフェストに署名したことを確認します。発行者の法的身元、ライセンス承認、利用権、実行準備状況、モデル品質を確認するものではありません。';
 
   @override
   String modelPackageId(String id) {
@@ -308,7 +308,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String modelDeclaredPublisher(String publisher) {
-    return 'マニフェストの署名者（配備時に信頼を設定）: $publisher';
+    return 'マニフェストの発行者申告（配備時の信頼鍵設定と一致）: $publisher';
   }
 
   @override

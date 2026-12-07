@@ -611,7 +611,7 @@ abstract class AppLocalizations {
   /// No description provided for @modelIntegrityOnly.
   ///
   /// In ja, this message translates to:
-  /// **'SHA-256ハッシュは読み込んだファイルがマニフェストと一致することのみを確認します。出所・真正性・ライセンス承認を証明するものではありません。'**
+  /// **'SHA-256ハッシュは読み込んだファイルがマニフェストと一致することを確認します。署名検証により、配備時に信頼設定された鍵がマニフェストに署名したことを確認します。発行者の法的身元、ライセンス承認、利用権、実行準備状況、モデル品質を確認するものではありません。'**
   String get modelIntegrityOnly;
 
   /// 選択したモデルパッケージに記載された未検証の識別子。
@@ -623,7 +623,7 @@ abstract class AppLocalizations {
   /// 署名を検証した公開鍵に配備設定で対応付けられた発行者名。
   ///
   /// In ja, this message translates to:
-  /// **'マニフェストの署名者（配備時に信頼を設定）: {publisher}'**
+  /// **'マニフェストの発行者申告（配備時の信頼鍵設定と一致）: {publisher}'**
   String modelDeclaredPublisher(String publisher);
 
   /// 表示前に宣言された利用条件ファイルをすべて検証した旨。

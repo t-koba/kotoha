@@ -534,7 +534,9 @@ void main() {
       expect(find.text('Terms for Test model'), findsOneWidget);
       expect(find.text('Package ID: test-model'), findsOneWidget);
       expect(
-        find.text('Manifest signer (deployment-trusted): fixture'),
+        find.text(
+          'Manifest publisher claim (matches deployment-trusted key configuration): fixture',
+        ),
         findsOneWidget,
       );
       expect(
@@ -546,7 +548,7 @@ void main() {
       );
       expect(
         find.textContaining(
-          'do not prove origin, authenticity, or license approval',
+          'does not verify the publisher\'s legal identity, license approval, usage rights, runtime readiness, or model quality',
           findRichText: true,
         ),
         findsOneWidget,
@@ -1313,6 +1315,10 @@ void main() {
       final strings = AppLocalizations.of(
         tester.element(find.byType(Scaffold).first),
       )!;
+      expect(
+        find.text(strings.modelDeclaredPublisher('fixture')),
+        findsOneWidget,
+      );
       expect(find.text(strings.modelIntegrityOnly), findsOneWidget);
       expect(find.text(strings.modelAllTermsVerified(1)), findsOneWidget);
       expect(find.text(terms), findsOneWidget);

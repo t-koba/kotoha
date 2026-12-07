@@ -309,7 +309,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get modelIntegrityOnly =>
-      'SHA-256 hashes confirm the files read match the manifest. They do not prove origin, authenticity, or license approval.';
+      'SHA-256 hashes confirm that the files read match the manifest. Signature verification establishes that a deployment-configured trusted key signed the manifest. It does not verify the publisher\'s legal identity, license approval, usage rights, runtime readiness, or model quality.';
 
   @override
   String modelPackageId(String id) {
@@ -318,7 +318,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String modelDeclaredPublisher(String publisher) {
-    return 'Manifest signer (deployment-trusted): $publisher';
+    return 'Manifest publisher claim (matches deployment-trusted key configuration): $publisher';
   }
 
   @override

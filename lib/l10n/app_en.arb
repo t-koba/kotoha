@@ -235,9 +235,9 @@
       }
     }
   },
-  "modelIntegrityOnly": "SHA-256 hashes confirm the files read match the manifest. They do not prove origin, authenticity, or license approval.",
+  "modelIntegrityOnly": "SHA-256 hashes confirm that the files read match the manifest. Signature verification establishes that a deployment-configured trusted key signed the manifest. It does not verify the publisher's legal identity, license approval, usage rights, runtime readiness, or model quality.",
   "modelPackageId": "Package ID: {id}",
-  "modelDeclaredPublisher": "Manifest signer (deployment-trusted): {publisher}",
+  "modelDeclaredPublisher": "Manifest publisher claim (matches deployment-trusted key configuration): {publisher}",
   "modelAllTermsVerified": "Declared terms files verified before review: {count}.",
   "modelDeclaredCapabilitiesTitle": "Declared capabilities (unverified)",
   "modelDeclaredCapability": "Declared capability (unverified): {id}",
