@@ -132,10 +132,10 @@ void main() {
 
   group('validateEngineEventLanguageContract', () {
     EngineLanguageContractInput validEngine() => EngineLanguageContractInput(
-      descriptions: List<String>.filled(2, languageTagDescription),
+      descriptions: List<String>.filled(2, engineEventLanguageDescription),
       engineHtml: List<String>.filled(
         2,
-        '"description": "$languageTagDescription"\n',
+        '"description": "$engineEventLanguageDescription"\n',
       ).join(),
     );
 
@@ -186,6 +186,19 @@ void main() {
       );
     });
 
+    test('rejects model-manifest wording in engine descriptions', () {
+      final input = validEngine();
+      expect(
+        validateEngineEventLanguageContract(
+          EngineLanguageContractInput(
+            descriptions: List<String>.filled(2, languageTagDescription),
+            engineHtml: input.engineHtml,
+          ),
+        ),
+        LanguageContractViolation.engineCanonicalDescription,
+      );
+    });
+
     test('requires two canonical descriptions in the HTML engine section', () {
       final input = validEngine();
       expect(
@@ -193,9 +206,25 @@ void main() {
           EngineLanguageContractInput(
             descriptions: input.descriptions,
             engineHtml: input.engineHtml.replaceFirst(
-              '"description": "$languageTagDescription"\n',
+              '"description": "$engineEventLanguageDescription"\n',
               '',
             ),
+          ),
+        ),
+        LanguageContractViolation.engineHtmlDescriptionCount,
+      );
+    });
+
+    test('rejects model-manifest wording in the HTML engine section', () {
+      final input = validEngine();
+      expect(
+        validateEngineEventLanguageContract(
+          EngineLanguageContractInput(
+            descriptions: input.descriptions,
+            engineHtml: List<String>.filled(
+              2,
+              '"description": "$languageTagDescription"\n',
+            ).join(),
           ),
         ),
         LanguageContractViolation.engineHtmlDescriptionCount,

@@ -3145,6 +3145,14 @@ def validate_engine_event_language_contract() -&gt; None:
     for description in descriptions:
         require(description == ENGINE_EVENT_LANGUAGE_DESCRIPTION, "engine language description")
         require(LANGUAGE_TAG_CLAIM not in description, "engine registry validation claim")
+    dart_contract = (ROOT.parent / "lib/language_contract.dart").read_text(encoding="utf-8")
+    dart_description = re.search(
+        r"const String engineEventLanguageDescription\s*=\s*'([^']*)';",
+        dart_contract,
+    )
+    require(dart_description is not None, "Dart engine language description constant")
+    require(dart_description.group(1) == ENGINE_EVENT_LANGUAGE_DESCRIPTION,
+            "Dart engine language description")
     html = (ROOT / "kotoha_design.html").read_text(encoding="utf-8")
     engine_html = html.split('&lt;p class="filepath"&gt;specs/engine_event.schema.json&lt;/p&gt;', 1)[1].split("&lt;/code&gt;&lt;/pre&gt;", 1)[0]
     require(engine_html.count(f'"description": "{ENGINE_EVENT_LANGUAGE_DESCRIPTION}"') == 2,

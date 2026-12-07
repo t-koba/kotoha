@@ -12,6 +12,10 @@ library;
 const String languageTagDescription =
     'BCP 47 §2.1の構造と重複 variant/singleton を検査した言語タグ。レジストリによる登録情報・正規形の照合は行わない。';
 
+/// Canonical description shared by the two engine-event language fields.
+const String engineEventLanguageDescription =
+    'この pattern は粗い文字列形状のみを検査する。イベント境界の実装時には言語アダプターが共有 LanguageTag.parse で BCP 47 §2.1 の構造と重複 variant/singleton を検査する契約だが、現在その境界はなく、付属検査も検査しない。登録情報・正規形は照合しない。';
+
 /// Claim that must not appear in a language description.
 const String languageTagClaim = '正規形の言語タグ。実行時にBCP 47の構文・登録情報と照合する。';
 
@@ -150,10 +154,13 @@ LanguageContractViolation? validateEngineEventLanguageContract(
   if (input.descriptions.any((d) => d.contains(languageTagClaim))) {
     return LanguageContractViolation.engineRegistryValidationClaim;
   }
-  if (input.descriptions.any((d) => d != languageTagDescription)) {
+  if (input.descriptions.any((d) => d != engineEventLanguageDescription)) {
     return LanguageContractViolation.engineCanonicalDescription;
   }
-  if (_count(input.engineHtml, '"description": "$languageTagDescription"') !=
+  if (_count(
+        input.engineHtml,
+        '"description": "$engineEventLanguageDescription"',
+      ) !=
       2) {
     return LanguageContractViolation.engineHtmlDescriptionCount;
   }
