@@ -91,6 +91,7 @@ void main() {
           _reviewed,
           ConsentPurpose.translation,
           'translation.text',
+          now: _grantedAt,
         ),
         isTrue,
       );
@@ -111,6 +112,37 @@ void main() {
       isTrue,
     );
     expect(receipt.revoke().isGrantedBy(grantAt), isFalse);
+  });
+
+  test('isAuthorized respects caller time while activeFor only matches', () {
+    final grantAt = _grantedAt.add(const Duration(seconds: 1));
+    final store = ConsentStore()..grant(_receipt(grantedAt: grantAt));
+
+    expect(
+      store.activeFor(
+        _manifestDigest,
+        _termsDigest,
+        ConsentPurpose.translation,
+        'translation.text',
+        _modelId,
+      ),
+      isNotNull,
+    );
+    bool authorizedAt(DateTime now) => store.isAuthorized(
+      _reviewed,
+      ConsentPurpose.translation,
+      'translation.text',
+      now: now,
+    );
+
+    expect(
+      authorizedAt(grantAt.subtract(const Duration(microseconds: 1))),
+      isFalse,
+    );
+    expect(authorizedAt(grantAt), isTrue);
+    expect(authorizedAt(grantAt.add(const Duration(microseconds: 1))), isTrue);
+    expect(store.revoke('receipt-1'), isTrue);
+    expect(authorizedAt(grantAt), isFalse);
   });
 
   test('revocation is explicit and copies never mutate the original', () {
@@ -211,12 +243,18 @@ void main() {
           _reviewed,
           ConsentPurpose.translation,
           'translation.text',
+          now: _grantedAt,
         ),
         isFalse,
       );
     }
     expect(
-      store.isAuthorized(_reviewed, ConsentPurpose.ocr, 'translation.text'),
+      store.isAuthorized(
+        _reviewed,
+        ConsentPurpose.ocr,
+        'translation.text',
+        now: _grantedAt,
+      ),
       isFalse,
     );
 
@@ -236,6 +274,7 @@ void main() {
         _reviewed,
         ConsentPurpose.translation,
         'translation.text',
+        now: _grantedAt,
       ),
       isFalse,
     );
@@ -319,6 +358,7 @@ void main() {
         _reviewed,
         ConsentPurpose.translation,
         'translation.text',
+        now: _grantedAt,
       ),
       isFalse,
     );
@@ -825,6 +865,7 @@ void main() {
           _reviewed,
           ConsentPurpose.translation,
           'translation.text',
+          now: _grantedAt,
         ),
         isFalse,
       );

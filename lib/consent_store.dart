@@ -306,10 +306,12 @@ final class ConsentStore {
     return true;
   }
 
-  /// The unique active receipt for an exact digest, purpose and model id
-  /// match whose scope covers [capabilityId], else null. A receipt scoped to
-  /// another [modelId] is never coverage, even when digests, purpose and
-  /// capability all match. Malformed declarations and ambiguity fail closed.
+  /// The unique non-revoked receipt matching the exact digests, purpose,
+  /// model id and [capabilityId] scope, else null. This is a record lookup,
+  /// not a time-aware authorization decision: a future-dated receipt can be
+  /// returned, so callers must also check [ConsentReceipt.isGrantedBy]. A
+  /// receipt scoped to another model id is never coverage, and ambiguity fails
+  /// closed.
   ConsentReceipt? activeFor(
     String manifestDigest,
     String termsDigest,
@@ -334,21 +336,24 @@ final class ConsentStore {
     return match;
   }
 
-  /// Consent-record query only: the authorization is a digest binding, not a
-  /// permission to open files or invoke an engine.
+  /// Whether one unique receipt matches [authorization] and has been granted
+  /// by caller-supplied [now]. This is a consent-record query only: it is not
+  /// permission to open files, invoke an engine, or establish runtime support.
   bool isAuthorized(
     EphemeralModelAuthorization authorization,
     ConsentPurpose purpose,
-    String capabilityId,
-  ) =>
-      activeFor(
-        authorization.manifestDigest,
-        authorization.termsDigest,
-        purpose,
-        capabilityId,
-        authorization.modelId,
-      ) !=
-      null;
+    String capabilityId, {
+    required DateTime now,
+  }) {
+    final receipt = activeFor(
+      authorization.manifestDigest,
+      authorization.termsDigest,
+      purpose,
+      capabilityId,
+      authorization.modelId,
+    );
+    return receipt?.isGrantedBy(now) ?? false;
+  }
 
   /// Unmodifiable snapshot of all records, active and revoked.
   List<ConsentReceipt> get receipts =>
