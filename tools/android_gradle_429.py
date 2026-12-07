@@ -84,6 +84,8 @@ _TASK_FAMILIES = (
 _CONFIGURATION_CAUSE = re.compile(
     r"^A problem occurred (?:configuring|evaluating) (?:root )?project '[^']+'\.$"
 )
+_WHERE_HEADER = "* Where:"
+_WHERE_LIKE = re.compile(r"^\* Where\b")
 
 
 def _classify_taskless_configuration(
@@ -91,7 +93,10 @@ def _classify_taskless_configuration(
 ) -> tuple[str, str] | None:
     """Classify a taskless project-configuration failure or return None."""
     # Only complete, unique, ordered summaries with an explicit canonical cause
-    # qualify. Anything else stays unknown via the caller's fallback.
+    # qualify. Anything else stays unknown via the caller's fallback. An
+    # optional `* Where:` block may precede `* What went wrong:` with nonempty
+    # location details; its content is never emitted. The cause section
+    # requires the canonical first line and only `> ` nested details.
     if not markers:
         return None
     banners = [
@@ -121,13 +126,37 @@ def _classify_taskless_configuration(
         return None
     section_index = remaining[0][0]
     next_index = remaining[1][0]
-    if banners and any(lines[banners[0][0] + 1 : section_index]):
+    banner_index = banners[0][0] if banners else None
+    # Zero or one structurally located `* Where:` block is allowed before the
+    # cause section. Any malformed `* Where` header fails closed, and only an
+    # exact header with nonempty details in place qualifies.
+    where_exact = [index for index, line in enumerate(lines) if line == _WHERE_HEADER]
+    where_like = [index for index, line in enumerate(lines) if _WHERE_LIKE.match(line)]
+    if len(where_like) != len(where_exact):
         return None
-    cause = next(
-        (line for line in lines[section_index + 1 : next_index] if line), ""
-    )
-    if not _CONFIGURATION_CAUSE.fullmatch(cause):
+    if len(where_exact) > 1:
         return None
+    if where_exact:
+        where_index = where_exact[0]
+        if not (
+            where_index < section_index
+            and (banner_index is None or banner_index < where_index)
+        ):
+            return None
+        if not any(lines[where_index + 1 : section_index]):
+            return None
+        if banner_index is not None and any(lines[banner_index + 1 : where_index]):
+            return None
+    elif banner_index is not None and any(lines[banner_index + 1 : section_index]):
+        return None
+    cause_lines = [line for line in lines[section_index + 1 : next_index] if line]
+    if not cause_lines:
+        return None
+    if not _CONFIGURATION_CAUSE.fullmatch(cause_lines[0]):
+        return None
+    for extra in cause_lines[1:]:
+        if not extra.startswith("> ") or not extra[2:].strip():
+            return None
     return "project_configuration", "configuration_error_tree"
 
 

@@ -325,6 +325,151 @@ BUILD FAILED in 1s
                         for value in (private_project, private_detail, cause, "A problem occurred"):
                             self.assertNotIn(value, encoded)
 
+    def test_project_configuration_where_block_and_nested_cause_are_accepted_and_redacted(self):
+        private_project = "SYNTHETIC_PRIVATE_PATH"
+        private_location = "SYNTHETIC_PRIVATE_PATH/build.gradle"
+        private_detail = "SECRET_SENTINEL_DETAIL"
+        canonical = f"A problem occurred configuring project '{private_project}'."
+        banner = "FAILURE: Build failed with an exception.\n"
+        header = "* What went wrong:\n"
+        footer = "BUILD FAILED in 5s\n"
+        where = "* Where:\nBuild file '/SYNTHETIC_PRIVATE_PATH/build.gradle' line: 7\n"
+        try_footer = (
+            "* Try:\n"
+            "> Run with --stacktrace option to get the stack trace.\n"
+        )
+        nested = f"> detail {private_detail}\n"
+        second_nested = "> further synthetic context\n"
+        accepted = (
+            banner + "\n" + header + canonical + "\n" + footer,
+            header + canonical + "\n" + footer,
+            banner + "\n" + where + header + canonical + "\n" + footer,
+            where + header + canonical + "\n" + footer,
+            banner + "\n" + where + header + canonical + "\n" + nested + footer,
+            header + canonical + "\n" + nested + footer,
+            header + canonical + "\n" + nested + second_nested + footer,
+            banner + "\n" + where + header + canonical + "\n" + nested + try_footer + footer,
+            banner + "\n" + where + header + canonical + "\n" + try_footer + footer,
+        )
+        for log in accepted:
+            with self.subTest(log=log):
+                self.assertEqual(
+                    classify_build_failure(log),
+                    ("project_configuration", "configuration_error_tree"),
+                )
+                self.assertFalse(is_dependency_resolution_429(log))
+                self.assertFalse(classify_dependency_resolution_429(log)[0])
+                summary = build_diagnostic_summary(
+                    VALID_ENV, log=log, build_attempt=1
+                )
+                encoded = json.dumps(summary, sort_keys=True)
+                self.assertEqual(summary["failure_class"], "project_configuration")
+                self.assertEqual(
+                    summary["classification_basis"], "configuration_error_tree"
+                )
+                self.assertEqual(summary["availability"], "available")
+                self.assertIsNone(summary["reason"])
+                self.assertIs(summary["retryable_http_429"], False)
+                for value in (
+                    private_project,
+                    private_location,
+                    private_detail,
+                    canonical,
+                    "A problem occurred",
+                    "Build file",
+                    "* Where:",
+                ):
+                    self.assertNotIn(value, encoded)
+
+    def test_project_configuration_malformed_where_and_bare_causes_remain_unknown(self):
+        header = "* What went wrong:\n"
+        footer = "BUILD FAILED in 5s\n"
+        canonical = "A problem occurred configuring project ':app'.\n"
+        banner = "FAILURE: Build failed with an exception.\n"
+        where = "* Where:\nBuild file '/tmp/build.gradle' line: 1\n"
+        cases = (
+            (
+                "duplicate where",
+                banner + where + where + header + canonical + footer,
+            ),
+            (
+                "empty where details",
+                banner + "* Where:\n\n" + header + canonical + footer,
+            ),
+            (
+                "empty where details without banner",
+                "* Where:\n\n" + header + canonical + footer,
+            ),
+            (
+                "malformed where header",
+                banner + "* Where\nBuild file '/tmp/build.gradle' line: 1\n"
+                + header
+                + canonical
+                + footer,
+            ),
+            (
+                "where after cause",
+                banner + header + canonical + where + footer,
+            ),
+            (
+                "where after build",
+                banner + header + canonical + footer + where,
+            ),
+            (
+                "where before banner",
+                where + banner + header + canonical + footer,
+            ),
+            (
+                "duplicate where without banner",
+                where + where + header + canonical + footer,
+            ),
+            (
+                "unrelated bare line after canonical",
+                header + canonical + "unrelated bare line\n" + footer,
+            ),
+            (
+                "conflicting second canonical",
+                header
+                + canonical
+                + "A problem occurred evaluating project ':other'.\n"
+                + footer,
+            ),
+            (
+                "empty nested detail",
+                header + canonical + "> \n" + footer,
+            ),
+            (
+                "bare greater without space",
+                header + canonical + ">bare detail\n" + footer,
+            ),
+            (
+                "required by without nesting",
+                header + canonical + "Required by:\n" + footer,
+            ),
+            (
+                "unrelated first line with where",
+                banner + where + header + "> Unrelated synthetic cause.\n" + footer,
+            ),
+        )
+        for name, log in cases:
+            with self.subTest(case=name):
+                self.assertEqual(
+                    classify_build_failure(log), ("unknown", "no_failed_task_marker")
+                )
+                self.assertFalse(is_dependency_resolution_429(log))
+                summary = build_diagnostic_summary(
+                    VALID_ENV, log=log, build_attempt=1
+                )
+                encoded = json.dumps(summary, sort_keys=True)
+                self.assertEqual(summary["failure_class"], "unknown")
+                self.assertEqual(
+                    summary["classification_basis"], "no_failed_task_marker"
+                )
+                self.assertEqual(summary["reason"], "unclassified_failure")
+                self.assertIs(summary["retryable_http_429"], False)
+                for value in (":app", ":other", "A problem occurred", "SYNTHETIC", "Build file"):
+                    self.assertNotIn(value, encoded)
+
     def test_taskless_unrelated_and_malformed_output_remains_unknown(self):
         header = "* What went wrong:\n"
         footer = "BUILD FAILED in 5s\n"
