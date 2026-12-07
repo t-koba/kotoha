@@ -472,6 +472,66 @@ void main() {
     },
   );
 
+  test('vocabulary files stay in the non-terms integrity binding', () async {
+    const terms = 'Synthetic license';
+    const vocabularyPath = 'vocab/custom.json';
+    final vocabularyDigest = 'b' * 64;
+    const vocabularySize = 17;
+    final termsDigest = sha256.convert(bytes(terms)).toString();
+    final manifest = fullManifest(
+      terms,
+      extraTermsFiles: [
+        {
+          'path': vocabularyPath,
+          'role': 'vocabulary',
+          'sha256': vocabularyDigest,
+          'size_bytes': vocabularySize,
+        },
+      ],
+      termsEntries: [
+        {
+          'id': 'test-license',
+          'text_file': 'license/terms.txt',
+          'text_sha256': termsDigest,
+          'consent': 'explicit',
+          'usage_requirements': ['Use locally'],
+          'required_attributions': ['Attribution X'],
+          'covered_files': ['weights.bin', 'license/terms.txt', vocabularyPath],
+        },
+      ],
+    );
+    final package = reader(manifest, {'license/terms.txt': terms});
+    VerifiedTerms? review;
+    final authorization = await fixtureImporter.run(package, (value) async {
+      review = value;
+      return true;
+    });
+
+    expect(authorization, isNotNull);
+    final accepted = authorization!;
+    final reviewedVocabulary = review!.declaredFiles.singleWhere(
+      (file) => file.path == vocabularyPath,
+    );
+    final acceptedVocabulary = accepted.declaredFiles.singleWhere(
+      (file) => file.path == vocabularyPath,
+    );
+    for (final file in [reviewedVocabulary, acceptedVocabulary]) {
+      expect(file.role, 'vocabulary');
+      expect(file.sizeBytes, vocabularySize);
+      expect(file.sha256, vocabularyDigest);
+    }
+    expect(accepted.declaredFiles.map((file) => file.path), [
+      'weights.bin',
+      vocabularyPath,
+    ]);
+    expect(accepted.allDeclaredFiles.map((file) => file.role), [
+      'weights',
+      'terms',
+      'vocabulary',
+    ]);
+    expect(package.requests, [...manifestRequests, 'license/terms.txt']);
+  });
+
   test(
     'reviewer runs only after every declared terms file is verified',
     () async {
