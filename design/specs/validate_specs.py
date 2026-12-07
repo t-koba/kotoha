@@ -510,6 +510,7 @@ def validate_html_acceptance_mirror_drift() -> None:
 
 
 LANGUAGE_TAG_DESCRIPTION = "BCP 47 §2.1の構造と重複 variant/singleton を検査した言語タグ。レジストリによる登録情報・正規形の照合は行わない。"
+ENGINE_EVENT_LANGUAGE_DESCRIPTION = "この pattern は粗い文字列形状のみを検査する。イベント境界の実装時には言語アダプターが共有 LanguageTag.parse で BCP 47 §2.1 の構造と重複 variant/singleton を検査する契約だが、現在その境界はなく、付属検査も検査しない。登録情報・正規形は照合しない。"
 LANGUAGE_TAG_CLAIM = "正規形の言語タグ。実行時にBCP 47の構文・登録情報と照合する。"
 LANGUAGE_CONTRACT_SENTENCE = "言語タグのBCP 47構造検査（§2.1のABNF、重複 variant/singleton なし）は言語アダプターが担当する。登録情報と正規形の照合は日付付きIANAレジストリを同梱するまでは行わない。付属検査はフィールドの構文と参照整合を扱う。個別言語の翻訳品質は評価プロファイルで測定する。"
 
@@ -520,11 +521,11 @@ def validate_engine_event_language_contract() -> None:
     descriptions = [payload["source_language"]["description"],
                     payload["outputs"]["items"]["properties"]["language"]["description"]]
     for description in descriptions:
-        require(description == LANGUAGE_TAG_DESCRIPTION, "engine language description")
+        require(description == ENGINE_EVENT_LANGUAGE_DESCRIPTION, "engine language description")
         require(LANGUAGE_TAG_CLAIM not in description, "engine registry validation claim")
     html = (ROOT / "kotoha_design.html").read_text(encoding="utf-8")
     engine_html = html.split('<p class="filepath">specs/engine_event.schema.json</p>', 1)[1].split("</code></pre>", 1)[0]
-    require(engine_html.count(f'"description": "{LANGUAGE_TAG_DESCRIPTION}"') == 2,
+    require(engine_html.count(f'"description": "{ENGINE_EVENT_LANGUAGE_DESCRIPTION}"') == 2,
             "HTML engine language descriptions")
     require(LANGUAGE_TAG_CLAIM not in engine_html, "HTML engine registry validation claim")
 

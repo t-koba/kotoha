@@ -93,7 +93,7 @@
               "source_language": {
                 "type": "string",
                 "pattern": "^(?:[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*|[xX](?:-[A-Za-z0-9]{1,8})+)$",
-                "description": "BCP 47 §2.1の構造と重複 variant/singleton を検査した言語タグ。レジストリによる登録情報・正規形の照合は行わない。"
+                "description": "この pattern は粗い文字列形状のみを検査する。イベント境界の実装時には言語アダプターが共有 LanguageTag.parse で BCP 47 §2.1 の構造と重複 variant/singleton を検査する契約だが、現在その境界はなく、付属検査も検査しない。登録情報・正規形は照合しない。"
               },
               "outputs": {
                 "type": "array",
@@ -103,7 +103,7 @@
                     "language": {
                       "type": "string",
                       "pattern": "^(?:[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*|[xX](?:-[A-Za-z0-9]{1,8})+)$",
-                      "description": "BCP 47 §2.1の構造と重複 variant/singleton を検査した言語タグ。レジストリによる登録情報・正規形の照合は行わない。"
+                      "description": "この pattern は粗い文字列形状のみを検査する。イベント境界の実装時には言語アダプターが共有 LanguageTag.parse で BCP 47 §2.1 の構造と重複 variant/singleton を検査する契約だが、現在その境界はなく、付属検査も検査しない。登録情報・正規形は照合しない。"
                     },
                     "text": {
                       "type": "string"
