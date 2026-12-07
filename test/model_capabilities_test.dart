@@ -175,7 +175,9 @@ void main() {
     // not exist, while the declared ones do (case-insensitively for routes).
     expect(resolver.declaresRoute('translation.text', 'fr', 'ar'), isFalse);
     expect(resolver.declaresRoute('translation.text', 'DE', 'ar'), isTrue);
+    expect(resolver.declaresRoute('translation.text', 'ar', 'de'), isFalse);
     expect(resolver.routeEvidence('translation.text', 'fr', 'ar'), isNull);
+    expect(resolver.routeEvidence('translation.text', 'ar', 'de'), isNull);
     expect(
       resolver.routeEvidence('translation.text', 'DE', 'ar'),
       DeclaredRouteEvidence.user,
@@ -199,7 +201,9 @@ void main() {
     // The resolver still reports the construction-time snapshot.
     expect(resolver.declaresRoute('translation.text', 'fr', 'ar'), isFalse);
     expect(resolver.declaresRoute('translation.text', 'DE', 'ar'), isTrue);
+    expect(resolver.declaresRoute('translation.text', 'ar', 'de'), isFalse);
     expect(resolver.routeEvidence('translation.text', 'fr', 'ar'), isNull);
+    expect(resolver.routeEvidence('translation.text', 'ar', 'de'), isNull);
     expect(
       resolver.routeEvidence('translation.text', 'DE', 'ar'),
       DeclaredRouteEvidence.user,
