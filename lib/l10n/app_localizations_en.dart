@@ -360,7 +360,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String modelDeclaredStorageBytes(int bytes) {
-    return 'Manifest-declared package storage: $bytes bytes';
+    return 'Manifest-declared file total: $bytes bytes';
   }
 
   @override
@@ -383,7 +383,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get modelDeclaredResourcesNote =>
-      'Manifest resource figures are declarations; Kotoha has not independently verified them and they do not establish device fit.';
+      'Resource values are manifest claims, not independently verified and do not establish device fit. Storage is the sum of manifest-listed files; it excludes the manifest, signature and app metadata, so it is not the full private-copy footprint.';
 
   @override
   String get modelSessionActive =>

@@ -287,9 +287,9 @@
   },
   "modelDeclaredCapabilitiesNote": "Declared capabilities are manifest claims only. They are not verified support, availability, quality or runtime authorization.",
   "modelDeclaredResourcesTitle": "Declared resource needs (unverified)",
-  "modelDeclaredStorageBytes": "Manifest-declared package storage: {bytes} bytes",
+  "modelDeclaredStorageBytes": "Manifest-declared file total: {bytes} bytes",
   "@modelDeclaredStorageBytes": {
-    "description": "Manifest-declared storage need shown before consent; a declaration, not independently verified device-fit evidence.",
+    "description": "Manifest-declared sum of listed files shown before consent; it is not the full private-copy footprint.",
     "placeholders": {
       "bytes": {
         "type": "int"
@@ -322,7 +322,7 @@
   "@modelDeclaredResourcesBasisMeasured": {
     "description": "Manifest-claimed measured resource basis shown before consent; Kotoha has not measured or verified it."
   },
-  "modelDeclaredResourcesNote": "Manifest resource figures are declarations; Kotoha has not independently verified them and they do not establish device fit.",
+  "modelDeclaredResourcesNote": "Resource values are manifest claims, not independently verified and do not establish device fit. Storage is the sum of manifest-listed files; it excludes the manifest, signature and app metadata, so it is not the full private-copy footprint.",
   "modelSessionActive": "Session acceptance recorded (digests only). No model runtime is enabled.",
   "clearModelConsent": "Clear session consent",
   "modelConsentCleared": "Session acceptance cleared. No approval is retained.",

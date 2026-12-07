@@ -650,6 +650,10 @@ void main() {
       expect(find.textContaining('Manifest-declared'), findsWidgets);
       expect(find.textContaining('not independently verified'), findsWidgets);
       expect(find.textContaining('do not establish device fit'), findsWidgets);
+      expect(
+        find.textContaining('not the full private-copy footprint'),
+        findsOneWidget,
+      );
       // Arbitrary conditions text is never displayed.
       expect(find.textContaining(conditionsSentinel), findsNothing);
       expect(find.textContaining('weights.bin'), findsNothing);

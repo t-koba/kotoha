@@ -674,10 +674,10 @@ abstract class AppLocalizations {
   /// **'宣言されたリソース要件（未検証）'**
   String get modelDeclaredResourcesTitle;
 
-  /// 同意前に表示するマニフェスト申告のストレージ要件。独自に検証した端末適合性の証拠ではない。
+  /// 同意前に表示するマニフェスト記載ファイルの合計申告。アプリ内コピー全体の容量ではない。
   ///
   /// In ja, this message translates to:
-  /// **'マニフェスト申告のパッケージ容量: {bytes} バイト'**
+  /// **'マニフェスト記載ファイルの申告合計: {bytes} バイト'**
   String modelDeclaredStorageBytes(int bytes);
 
   /// 同意前に表示するマニフェスト申告のホストメモリのピーク。独自に検証した端末適合性の証拠ではない。
@@ -707,7 +707,7 @@ abstract class AppLocalizations {
   /// No description provided for @modelDeclaredResourcesNote.
   ///
   /// In ja, this message translates to:
-  /// **'リソース値はマニフェスト申告です。独自に検証しておらず、端末で格納・動作できる根拠ではありません。'**
+  /// **'リソース値はマニフェスト申告であり、独自に検証されておらず、端末適合性を示しません。容量はマニフェスト記載ファイルの合計です。マニフェスト、署名、アプリメタデータは含まないため、アプリ内コピー全体の容量ではありません。'**
   String get modelDeclaredResourcesNote;
 
   /// No description provided for @modelSessionActive.

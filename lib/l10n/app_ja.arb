@@ -279,9 +279,9 @@
   },
   "modelDeclaredCapabilitiesNote": "宣言された機能はマニフェストの申告のみです。検証済みの対応、利用可能性、品質、実行認可を意味しません。",
   "modelDeclaredResourcesTitle": "宣言されたリソース要件（未検証）",
-  "modelDeclaredStorageBytes": "マニフェスト申告のパッケージ容量: {bytes} バイト",
+  "modelDeclaredStorageBytes": "マニフェスト記載ファイルの申告合計: {bytes} バイト",
   "@modelDeclaredStorageBytes": {
-    "description": "同意前に表示するマニフェスト申告のストレージ要件。独自に検証した端末適合性の証拠ではない。",
+    "description": "同意前に表示するマニフェスト記載ファイルの合計申告。アプリ内コピー全体の容量ではない。",
     "placeholders": {
       "bytes": {
         "type": "int"
@@ -314,7 +314,7 @@
   "@modelDeclaredResourcesBasisMeasured": {
     "description": "同意前に表示する実測申告のリソース根拠。ことはは実測も検証もしていない。"
   },
-  "modelDeclaredResourcesNote": "リソース値はマニフェスト申告です。独自に検証しておらず、端末で格納・動作できる根拠ではありません。",
+  "modelDeclaredResourcesNote": "リソース値はマニフェスト申告であり、独自に検証されておらず、端末適合性を示しません。容量はマニフェスト記載ファイルの合計です。マニフェスト、署名、アプリメタデータは含まないため、アプリ内コピー全体の容量ではありません。",
   "modelSessionActive": "セッションの同意を記録しました（ダイジェストのみ）。モデルの実行機能は有効ではありません。",
   "clearModelConsent": "セッションの同意を解除",
   "modelConsentCleared": "セッションの同意を解除しました。承認は保持されていません。",
