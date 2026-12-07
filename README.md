@@ -156,20 +156,35 @@ source field and every translation field.
   [Text-import audit](design/text_import_audit.md),
   [Unicode-bidi audit](design/unicode_bidi_audit.md).
 
-## Android only: review a model package (session only)
+## Model-package review and storage controls (Android flow)
 
-On Android only, **Review model package terms** reads a selected package's
+The Android model-management flow separates terms review, file verification,
+and package storage. These actions do not enable a translation route or engine
+runtime, and do not establish model origin, authenticity, licensing, or
+redistribution rights.
+
+**Review model package terms** reads a selected package's
 `model_manifest.json` and declared terms files, shows the declared (unverified)
-publisher and usage/attribution terms, and offers **Accept for this session**,
-which retains only digests. **Clear session consent** clears it at any time.
+publisher and usage/attribution terms, and offers **Accept for this session**.
+Acceptance records a session-scoped authorization and digest metadata in
+volatile memory. **Clear session consent** withdraws that authorization when no
+active binding or lease prevents it; it does not remove a separately stored
+package copy.
 
-After acceptance, **Verify model files** re-asks for the package folder, then
-streams the declared files in place and compares SHA-256 hashes with the
-manifest. A match proves only that the bytes read matched those digests — not
-origin, authenticity, license approval, or runtime support — and records a
-volatile metadata binding in the in-memory registry. **No model-package files
-are installed in the app, copied, or persisted, and no translation route or
-runtime is enabled.** Other platforms do not offer these actions. Details:
+**Verify model files** re-asks for the package folder, streams the declared
+files in place, and compares SHA-256 hashes with the manifest. A match proves
+only that the bytes read matched those digests — not origin, authenticity,
+license approval, or runtime support — and records a volatile metadata binding
+in the in-memory registry. The Verify action itself does not copy or persist
+model-package files.
+
+After session acceptance, **Copy model package** is a separate action that
+requires separate confirmation and a fresh package selection, then rechecks
+the package identity before storing an app-private, no-backup copy.
+**Stored model packages** provides offline terms review and explicit deletion
+controls. Stored copies outlast session consent; clearing session consent alone
+does not delete their bytes. Stored files are not read by an engine, and these
+review and storage actions do not enable translation. Details:
 [Model-terms import](design/model_terms_import.md).
 
 ## Builds (development signing status)
