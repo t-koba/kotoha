@@ -20,6 +20,7 @@ const String _otherModelId = 'other-translation';
 const String _capabilityId = 'translation.text';
 
 final DateTime _grantedAt = DateTime.utc(2026, 1, 1);
+final DateTime _now = DateTime.utc(2026, 1, 1, 0, 0, 1);
 
 PlanRequest _request({
   String inputType = 'text',
@@ -47,6 +48,7 @@ ConsentReceipt _receipt({
   ConsentPurpose purpose = ConsentPurpose.translation,
   String modelId = _modelId,
   Set<String> capabilityIds = const {_capabilityId},
+  DateTime? grantedAt,
   bool revoked = false,
 }) => ConsentReceipt(
   id: id,
@@ -54,7 +56,7 @@ ConsentReceipt _receipt({
   termsDigest: termsDigest ?? (binding ?? _reviewed).termsDigest,
   purpose: purpose,
   scope: ConsentScope(modelId: modelId, capabilityIds: capabilityIds),
-  grantedAt: _grantedAt,
+  grantedAt: grantedAt ?? _grantedAt,
   revoked: revoked,
 );
 
@@ -79,6 +81,7 @@ ModelUseGateDecision _evaluate({
   ConsentPurpose purpose = ConsentPurpose.translation,
   String capabilityId = _capabilityId,
   PlanRequest? request,
+  DateTime? now,
 }) {
   final effectiveAuthorization = authorization ?? _reviewed;
   return evaluateModelUse(
@@ -89,6 +92,7 @@ ModelUseGateDecision _evaluate({
     purpose: purpose,
     capabilityId: capabilityId,
     request: request ?? _request(),
+    now: now ?? _now,
   );
 }
 
@@ -148,6 +152,27 @@ void main() {
     expect(_evaluate(consents: consents).failures, {
       ModelUseGateFailure.consentMissing,
     });
+  });
+
+  test('future consent is not coverage until its grant time', () {
+    final grantAt = _now.add(const Duration(seconds: 1));
+    final consents = _consentsWith([_receipt(grantedAt: grantAt)]);
+
+    expect(
+      _evaluate(
+        consents: consents,
+        now: grantAt.subtract(const Duration(microseconds: 1)),
+      ).failures,
+      {ModelUseGateFailure.consentMissing},
+    );
+    expect(_evaluate(consents: consents, now: grantAt).eligible, isTrue);
+    expect(
+      _evaluate(
+        consents: consents,
+        now: grantAt.add(const Duration(microseconds: 1)),
+      ).eligible,
+      isTrue,
+    );
   });
 
   test('ambiguous active consent is never coverage', () {

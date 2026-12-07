@@ -18,7 +18,7 @@ import 'model_terms_import.dart';
 ///
 /// Failures carry no path, provider name, digest, model id or content.
 enum ModelUseGateFailure {
-  /// No unique active consent receipt covers the declared bindings.
+  /// No unique non-revoked receipt granted by `now` covers the bindings.
   consentMissing,
 
   /// The declared manifest digest is not installed in the registry.
@@ -55,7 +55,8 @@ final class ModelUseGateDecision {
 }
 
 /// Collects consent, registry and declaration failures in one fail-closed
-/// decision; a failure in one area does not skip the other checks.
+/// decision; a failure in one area does not skip the other checks. A
+/// matching receipt granted after [now] is not current consent coverage.
 ///
 /// [authorization] is the digest binding from an accepted review; its
 /// capabilities are manifest declarations, not verified runtime support. Its
@@ -73,6 +74,7 @@ ModelUseGateDecision evaluateModelUse({
   required ConsentPurpose purpose,
   required String capabilityId,
   required PlanRequest request,
+  required DateTime now,
 }) {
   final failures = <ModelUseGateFailure>{};
   final planReasons = <PlanIneligibility>{};
@@ -84,7 +86,7 @@ ModelUseGateDecision evaluateModelUse({
     capabilityId,
     authorization.modelId,
   );
-  if (receipt == null) {
+  if (receipt == null || receipt.grantedAt.isAfter(now)) {
     failures.add(ModelUseGateFailure.consentMissing);
   }
 
