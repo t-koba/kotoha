@@ -97,6 +97,22 @@ void main() {
     },
   );
 
+  test('grant-time validity is inclusive and caller-owned', () {
+    final grantAt = _grantedAt.add(const Duration(seconds: 1));
+    final receipt = _receipt(grantedAt: grantAt);
+
+    expect(
+      receipt.isGrantedBy(grantAt.subtract(const Duration(microseconds: 1))),
+      isFalse,
+    );
+    expect(receipt.isGrantedBy(grantAt), isTrue);
+    expect(
+      receipt.isGrantedBy(grantAt.add(const Duration(microseconds: 1))),
+      isTrue,
+    );
+    expect(receipt.revoke().isGrantedBy(grantAt), isFalse);
+  });
+
   test('revocation is explicit and copies never mutate the original', () {
     final receipt = _receipt();
     final revoked = receipt.revoke();

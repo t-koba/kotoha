@@ -102,6 +102,11 @@ final class ConsentReceipt {
   final DateTime grantedAt;
   final bool revoked;
 
+  /// Whether this non-revoked receipt was granted by caller-supplied [now].
+  /// Receipts do not expire; this records grant-time validity only and is not
+  /// engine authorization.
+  bool isGrantedBy(DateTime now) => !revoked && !grantedAt.isAfter(now);
+
   ConsentReceipt revoke() => ConsentReceipt(
     id: id,
     manifestDigest: manifestDigest,

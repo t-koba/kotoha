@@ -223,7 +223,7 @@ final class AcquisitionBroker {
         'authorize',
       );
     }
-    if (consent.grantedAt.isAfter(now)) {
+    if (!consent.isGrantedBy(now)) {
       throw const AcquisitionException(
         AcquisitionFailure.notYetValid,
         'authorize',

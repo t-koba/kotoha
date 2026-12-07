@@ -86,7 +86,7 @@ ModelUseGateDecision evaluateModelUse({
     capabilityId,
     authorization.modelId,
   );
-  if (receipt == null || receipt.grantedAt.isAfter(now)) {
+  if (receipt == null || !receipt.isGrantedBy(now)) {
     failures.add(ModelUseGateFailure.consentMissing);
   }
 
