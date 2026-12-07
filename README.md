@@ -166,10 +166,10 @@ which retains only digests. **Clear session consent** clears it at any time.
 After acceptance, **Verify model files** re-asks for the package folder, then
 streams the declared files in place and compares SHA-256 hashes with the
 manifest. A match proves only that the bytes read matched those digests — not
-origin, authenticity, license approval, or runtime support — and records an
-in-memory binding. **No model is installed, no bytes are copied or persisted,
-and no translation route or runtime is enabled.** Other platforms do not offer
-these actions. Details:
+origin, authenticity, license approval, or runtime support — and records a
+volatile metadata binding in the in-memory registry. **No model-package files
+are installed in the app, copied, or persisted, and no translation route or
+runtime is enabled.** Other platforms do not offer these actions. Details:
 [Model-terms import](design/model_terms_import.md).
 
 ## Builds (development signing status)
