@@ -344,6 +344,36 @@ class AppLocalizationsJa extends AppLocalizations {
       '宣言された機能はマニフェストの申告のみです。検証済みの対応、利用可能性、品質、実行認可を意味しません。';
 
   @override
+  String get modelDeclaredResourcesTitle => '宣言されたリソース要件（未検証）';
+
+  @override
+  String modelDeclaredStorageBytes(int bytes) {
+    return 'マニフェスト申告のパッケージ容量: $bytes バイト';
+  }
+
+  @override
+  String modelDeclaredPeakHostBytes(int bytes) {
+    return 'マニフェスト申告のピークホストメモリ: $bytes バイト';
+  }
+
+  @override
+  String modelDeclaredPeakAcceleratorBytes(int bytes) {
+    return 'マニフェスト申告のピークアクセラレータメモリ: $bytes バイト';
+  }
+
+  @override
+  String get modelDeclaredResourcesBasisDeclared =>
+      'マニフェストのリソース基準: 宣言値（独自に検証していません）。';
+
+  @override
+  String get modelDeclaredResourcesBasisMeasured =>
+      'マニフェストは実測に基づくと申告していますが、ことはは実測も検証もしていません。';
+
+  @override
+  String get modelDeclaredResourcesNote =>
+      'リソース値はマニフェスト申告です。独自に検証しておらず、端末で格納・動作できる根拠ではありません。';
+
+  @override
   String get modelSessionActive =>
       'セッションの同意を記録しました（ダイジェストのみ）。モデルの実行機能は有効ではありません。';
 

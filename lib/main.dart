@@ -554,6 +554,33 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
                       ],
                     ],
                   ],
+                  const SizedBox(height: 12),
+                  Text(
+                    strings.modelDeclaredResourcesTitle,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  Text(strings.modelDeclaredResourcesNote),
+                  const SizedBox(height: 4),
+                  Text(
+                    strings.modelDeclaredStorageBytes(
+                      review.capabilities.resources.storageBytes,
+                    ),
+                  ),
+                  Text(
+                    strings.modelDeclaredPeakHostBytes(
+                      review.capabilities.resources.peakHostBytes,
+                    ),
+                  ),
+                  Text(
+                    strings.modelDeclaredPeakAcceleratorBytes(
+                      review.capabilities.resources.peakAcceleratorBytes,
+                    ),
+                  ),
+                  Text(
+                    review.capabilities.resources.basis == 'measured'
+                        ? strings.modelDeclaredResourcesBasisMeasured
+                        : strings.modelDeclaredResourcesBasisDeclared,
+                  ),
                   for (final document in review.documents) ...[
                     const SizedBox(height: 12),
                     Text(

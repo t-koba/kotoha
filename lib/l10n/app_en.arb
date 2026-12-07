@@ -286,6 +286,43 @@
     }
   },
   "modelDeclaredCapabilitiesNote": "Declared capabilities are manifest claims only. They are not verified support, availability, quality or runtime authorization.",
+  "modelDeclaredResourcesTitle": "Declared resource needs (unverified)",
+  "modelDeclaredStorageBytes": "Manifest-declared package storage: {bytes} bytes",
+  "@modelDeclaredStorageBytes": {
+    "description": "Manifest-declared storage need shown before consent; a declaration, not independently verified device-fit evidence.",
+    "placeholders": {
+      "bytes": {
+        "type": "int"
+      }
+    }
+  },
+  "modelDeclaredPeakHostBytes": "Manifest-declared peak host memory: {bytes} bytes",
+  "@modelDeclaredPeakHostBytes": {
+    "description": "Manifest-declared peak host memory shown before consent; a declaration, not independently verified device-fit evidence.",
+    "placeholders": {
+      "bytes": {
+        "type": "int"
+      }
+    }
+  },
+  "modelDeclaredPeakAcceleratorBytes": "Manifest-declared peak accelerator memory: {bytes} bytes",
+  "@modelDeclaredPeakAcceleratorBytes": {
+    "description": "Manifest-declared peak accelerator memory shown before consent; a declaration, not independently verified device-fit evidence.",
+    "placeholders": {
+      "bytes": {
+        "type": "int"
+      }
+    }
+  },
+  "modelDeclaredResourcesBasisDeclared": "Manifest resource basis: declared.",
+  "@modelDeclaredResourcesBasisDeclared": {
+    "description": "Manifest-declared resource basis shown before consent; a declaration, not independently verified."
+  },
+  "modelDeclaredResourcesBasisMeasured": "Manifest claims a measured basis; Kotoha has not measured or verified these values.",
+  "@modelDeclaredResourcesBasisMeasured": {
+    "description": "Manifest-claimed measured resource basis shown before consent; Kotoha has not measured or verified it."
+  },
+  "modelDeclaredResourcesNote": "Manifest resource figures are declarations; Kotoha has not independently verified them and they do not establish device fit.",
   "modelSessionActive": "Session acceptance recorded (digests only). No model runtime is enabled.",
   "clearModelConsent": "Clear session consent",
   "modelConsentCleared": "Session acceptance cleared. No approval is retained.",

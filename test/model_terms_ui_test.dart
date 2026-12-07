@@ -596,6 +596,138 @@ void main() {
     },
   );
 
+  testWidgets('review shows declared resource needs with declared basis', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    try {
+      const terms = 'Synthetic license body';
+      const conditionsSentinel = 'conditions-sentinel-declared-xyz';
+      final manifest = fullManifest(
+        terms,
+        mutate: (m) {
+          final resources = Map<String, Object?>.from(
+            m['resources'] as Map<String, Object?>,
+          );
+          resources['peak_host_bytes'] = 123456;
+          resources['peak_accelerator_bytes'] = 789012;
+          resources['basis'] = 'declared';
+          resources['conditions'] = conditionsSentinel;
+          return {...m, 'resources': resources};
+        },
+      );
+      final expectedStorage =
+          (manifest['resources'] as Map<String, Object?>)['storage_bytes']
+              as int;
+      installFixture(terms);
+      // Replace the default package with the customized resources while
+      // keeping the mocked channel that installFixture configures.
+      package = reader(manifest, {'license/terms.txt': terms}).files;
+      await openAndroid(tester);
+
+      await tester.tap(reviewButton());
+      await tester.pumpAndSettle();
+
+      final strings = AppLocalizationsEn();
+      expect(find.text(strings.modelDeclaredResourcesTitle), findsOneWidget);
+      expect(find.text(strings.modelDeclaredResourcesNote), findsOneWidget);
+      expect(
+        find.text(strings.modelDeclaredStorageBytes(expectedStorage)),
+        findsOneWidget,
+      );
+      expect(
+        find.text(strings.modelDeclaredPeakHostBytes(123456)),
+        findsOneWidget,
+      );
+      expect(
+        find.text(strings.modelDeclaredPeakAcceleratorBytes(789012)),
+        findsOneWidget,
+      );
+      expect(
+        find.text(strings.modelDeclaredResourcesBasisDeclared),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Manifest-declared'), findsWidgets);
+      expect(find.textContaining('not independently verified'), findsWidgets);
+      expect(find.textContaining('do not establish device fit'), findsWidgets);
+      // Arbitrary conditions text is never displayed.
+      expect(find.textContaining(conditionsSentinel), findsNothing);
+      expect(find.textContaining('weights.bin'), findsNothing);
+      // Displaying declarations does not read weights or enable runtime.
+      expect(requests, [...manifestRequests, 'license/terms.txt']);
+      expect(requests.contains('weights.bin'), isFalse);
+      expect(find.byKey(const ValueKey('model-session-active')), findsNothing);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets('review shows declared resource needs with measured basis', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    try {
+      const terms = 'Synthetic license body';
+      const conditionsSentinel = 'conditions-sentinel-measured-xyz';
+      final manifest = fullManifest(
+        terms,
+        mutate: (m) {
+          final resources = Map<String, Object?>.from(
+            m['resources'] as Map<String, Object?>,
+          );
+          resources['peak_host_bytes'] = 654321;
+          resources['peak_accelerator_bytes'] = 210987;
+          resources['basis'] = 'measured';
+          resources['conditions'] = conditionsSentinel;
+          return {...m, 'resources': resources};
+        },
+      );
+      final expectedStorage =
+          (manifest['resources'] as Map<String, Object?>)['storage_bytes']
+              as int;
+      installFixture(terms);
+      package = reader(manifest, {'license/terms.txt': terms}).files;
+      await openAndroid(tester);
+
+      await tester.tap(reviewButton());
+      await tester.pumpAndSettle();
+
+      final strings = AppLocalizationsEn();
+      expect(find.text(strings.modelDeclaredResourcesTitle), findsOneWidget);
+      expect(find.text(strings.modelDeclaredResourcesNote), findsOneWidget);
+      expect(
+        find.text(strings.modelDeclaredStorageBytes(expectedStorage)),
+        findsOneWidget,
+      );
+      expect(
+        find.text(strings.modelDeclaredPeakHostBytes(654321)),
+        findsOneWidget,
+      );
+      expect(
+        find.text(strings.modelDeclaredPeakAcceleratorBytes(210987)),
+        findsOneWidget,
+      );
+      // A manifest-claimed measured basis is reported as such, with the
+      // explicit caveat that Kotoha has not measured or verified it.
+      expect(
+        find.text(strings.modelDeclaredResourcesBasisMeasured),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('has not measured or verified'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('not independently verified'), findsWidgets);
+      expect(find.textContaining(conditionsSentinel), findsNothing);
+      expect(find.textContaining('weights.bin'), findsNothing);
+      expect(requests, [...manifestRequests, 'license/terms.txt']);
+      expect(requests.contains('weights.bin'), isFalse);
+      expect(find.byKey(const ValueKey('model-session-active')), findsNothing);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
   testWidgets('integrity check needs distinct consent and reports success', (
     tester,
   ) async {

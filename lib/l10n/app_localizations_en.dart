@@ -355,6 +355,37 @@ class AppLocalizationsEn extends AppLocalizations {
       'Declared capabilities are manifest claims only. They are not verified support, availability, quality or runtime authorization.';
 
   @override
+  String get modelDeclaredResourcesTitle =>
+      'Declared resource needs (unverified)';
+
+  @override
+  String modelDeclaredStorageBytes(int bytes) {
+    return 'Manifest-declared package storage: $bytes bytes';
+  }
+
+  @override
+  String modelDeclaredPeakHostBytes(int bytes) {
+    return 'Manifest-declared peak host memory: $bytes bytes';
+  }
+
+  @override
+  String modelDeclaredPeakAcceleratorBytes(int bytes) {
+    return 'Manifest-declared peak accelerator memory: $bytes bytes';
+  }
+
+  @override
+  String get modelDeclaredResourcesBasisDeclared =>
+      'Manifest resource basis: declared.';
+
+  @override
+  String get modelDeclaredResourcesBasisMeasured =>
+      'Manifest claims a measured basis; Kotoha has not measured or verified these values.';
+
+  @override
+  String get modelDeclaredResourcesNote =>
+      'Manifest resource figures are declarations; Kotoha has not independently verified them and they do not establish device fit.';
+
+  @override
   String get modelSessionActive =>
       'Session acceptance recorded (digests only). No model runtime is enabled.';
 

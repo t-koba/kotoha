@@ -668,6 +668,48 @@ abstract class AppLocalizations {
   /// **'宣言された機能はマニフェストの申告のみです。検証済みの対応、利用可能性、品質、実行認可を意味しません。'**
   String get modelDeclaredCapabilitiesNote;
 
+  /// No description provided for @modelDeclaredResourcesTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'宣言されたリソース要件（未検証）'**
+  String get modelDeclaredResourcesTitle;
+
+  /// 同意前に表示するマニフェスト申告のストレージ要件。独自に検証した端末適合性の証拠ではない。
+  ///
+  /// In ja, this message translates to:
+  /// **'マニフェスト申告のパッケージ容量: {bytes} バイト'**
+  String modelDeclaredStorageBytes(int bytes);
+
+  /// 同意前に表示するマニフェスト申告のホストメモリのピーク。独自に検証した端末適合性の証拠ではない。
+  ///
+  /// In ja, this message translates to:
+  /// **'マニフェスト申告のピークホストメモリ: {bytes} バイト'**
+  String modelDeclaredPeakHostBytes(int bytes);
+
+  /// 同意前に表示するマニフェスト申告のアクセラレータメモリのピーク。独自に検証した端末適合性の証拠ではない。
+  ///
+  /// In ja, this message translates to:
+  /// **'マニフェスト申告のピークアクセラレータメモリ: {bytes} バイト'**
+  String modelDeclaredPeakAcceleratorBytes(int bytes);
+
+  /// 同意前に表示するマニフェスト申告のリソース根拠。独自に検証したものではない。
+  ///
+  /// In ja, this message translates to:
+  /// **'マニフェストのリソース基準: 宣言値（独自に検証していません）。'**
+  String get modelDeclaredResourcesBasisDeclared;
+
+  /// 同意前に表示する実測申告のリソース根拠。ことはは実測も検証もしていない。
+  ///
+  /// In ja, this message translates to:
+  /// **'マニフェストは実測に基づくと申告していますが、ことはは実測も検証もしていません。'**
+  String get modelDeclaredResourcesBasisMeasured;
+
+  /// No description provided for @modelDeclaredResourcesNote.
+  ///
+  /// In ja, this message translates to:
+  /// **'リソース値はマニフェスト申告です。独自に検証しておらず、端末で格納・動作できる根拠ではありません。'**
+  String get modelDeclaredResourcesNote;
+
   /// No description provided for @modelSessionActive.
   ///
   /// In ja, this message translates to:
