@@ -148,9 +148,10 @@ class AppleCiSummaryTests(unittest.TestCase):
     def test_ios_xcui_workflow_maps_every_stage_to_one_step_outcome(self):
         workflow = WORKFLOW.read_text(encoding="utf-8")
         job = _job_block(workflow, "ios-xcui-runtime", "macos-export-permissions")
-        recorded, writer, uploader = re.split(
-            r"^      - name: (?:Write|Retain) sanitized iOS XCUI CI stage summary\n",
-            job, flags=re.M,
+        recorded, writer, uploader, _ = re.split(
+            r"^      - name: (?:Write|Retain) sanitized iOS XCUI CI stage summary\n"
+            r"|^      - name: Write sanitized iOS XCUI XCTest outcomes\n",
+            job, flags=re.M, maxsplit=3,
         )
         self.assertCountEqual(
             re.findall(r"^        id: ([\w-]+)$", recorded, re.M),
