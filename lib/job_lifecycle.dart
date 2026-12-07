@@ -49,7 +49,7 @@ class JobLifecycleException implements Exception {
 /// This module never reads a file, invokes an engine, uses networking or
 /// persistence, or claims support, availability, quality or runtime
 /// authorization. A terminal state records the outcome only.
-class JobLifecycle {
+final class JobLifecycle {
   JobLifecycle(this._registry, String manifestDigest)
     : pinnedDigest = manifestDigest,
       _lease = _registry.pin(manifestDigest);

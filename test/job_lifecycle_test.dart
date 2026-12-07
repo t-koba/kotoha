@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kotoha/job_lifecycle.dart';
 import 'package:kotoha/model_registry.dart';
@@ -23,6 +25,15 @@ void expectInvalidTransition(
 // dart:io, dart:ffi, networking, persistence, timers, isolates or engine calls).
 // The registry's lease is the real reference counted here.
 void main() {
+  test('job lease invariant cannot be overridden', () {
+    final source = File('lib/job_lifecycle.dart').readAsStringSync();
+    expect(
+      source,
+      matches(RegExp(r'^final class JobLifecycle\s*\{', multiLine: true)),
+      reason: 'job transitions own the content lease-release invariant',
+    );
+  });
+
   late EphemeralModelAuthorization primary, secondary;
   late String primaryDigest, secondaryDigest;
 
