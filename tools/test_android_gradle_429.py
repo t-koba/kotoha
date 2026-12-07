@@ -333,7 +333,14 @@ BUILD FAILED in 1s
         banner = "FAILURE: Build failed with an exception.\n"
         header = "* What went wrong:\n"
         footer = "BUILD FAILED in 5s\n"
-        where = "* Where:\nBuild file '/SYNTHETIC_PRIVATE_PATH/build.gradle' line: 7\n"
+        where_details = (
+            "Build file '/SYNTHETIC_PRIVATE_PATH/build.gradle' line: 7",
+            "Settings file '/SYNTHETIC_PRIVATE_PATH/settings.gradle' line: 8",
+            "Script '/SYNTHETIC_PRIVATE_PATH/script.gradle' line: 9, column: 3",
+            "Init script '/SYNTHETIC_PRIVATE_PATH/init.gradle' line: 1",
+            "Initialization script '/SYNTHETIC_PRIVATE_PATH/init.gradle' line: 2",
+        )
+        where = "* Where:\n" + where_details[0] + "\n"
         try_footer = (
             "* Try:\n"
             "> Run with --stacktrace option to get the stack trace.\n"
@@ -350,6 +357,16 @@ BUILD FAILED in 1s
             header + canonical + "\n" + nested + second_nested + footer,
             banner + "\n" + where + header + canonical + "\n" + nested + try_footer + footer,
             banner + "\n" + where + header + canonical + "\n" + try_footer + footer,
+        ) + tuple(
+            banner
+            + "\n* Where:\n"
+            + detail
+            + "\n"
+            + header
+            + canonical
+            + "\n"
+            + footer
+            for detail in where_details[1:]
         )
         for log in accepted:
             with self.subTest(log=log):
@@ -378,6 +395,7 @@ BUILD FAILED in 1s
                     "A problem occurred",
                     "Build file",
                     "* Where:",
+                    *where_details,
                 ):
                     self.assertNotIn(value, encoded)
 
@@ -395,6 +413,23 @@ BUILD FAILED in 1s
             (
                 "empty where details",
                 banner + "* Where:\n\n" + header + canonical + footer,
+            ),
+            (
+                "unrelated compiler failure in where",
+                banner
+                + "* Where:\nCompilation failed; see the compiler error output for details.\n"
+                + header
+                + canonical
+                + footer,
+            ),
+            (
+                "location plus unrelated text in where",
+                banner
+                + where
+                + "Compilation failed; see the compiler error output for details.\n"
+                + header
+                + canonical
+                + footer,
             ),
             (
                 "empty where details without banner",
@@ -467,7 +502,19 @@ BUILD FAILED in 1s
                 )
                 self.assertEqual(summary["reason"], "unclassified_failure")
                 self.assertIs(summary["retryable_http_429"], False)
-                for value in (":app", ":other", "A problem occurred", "SYNTHETIC", "Build file"):
+                for value in (
+                    ":app",
+                    ":other",
+                    "A problem occurred",
+                    "SYNTHETIC",
+                    "Build file",
+                    "Settings file",
+                    "Script",
+                    "Init script",
+                    "Initialization script",
+                    "Compilation failed",
+                    "compiler error output",
+                ):
                     self.assertNotIn(value, encoded)
 
     def test_taskless_unrelated_and_malformed_output_remains_unknown(self):

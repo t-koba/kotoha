@@ -86,6 +86,10 @@ _CONFIGURATION_CAUSE = re.compile(
 )
 _WHERE_HEADER = "* Where:"
 _WHERE_LIKE = re.compile(r"^\* Where\b")
+_GRADLE_LOCATION = re.compile(
+    r"^(?:Build file|Settings file|Script|Init(?:ialization)? script) '.+' "
+    r"line: \d+(?:, column: \d+)?$"
+)
 
 
 def _classify_taskless_configuration(
@@ -94,9 +98,9 @@ def _classify_taskless_configuration(
     """Classify a taskless project-configuration failure or return None."""
     # Only complete, unique, ordered summaries with an explicit canonical cause
     # qualify. Anything else stays unknown via the caller's fallback. An
-    # optional `* Where:` block may precede `* What went wrong:` with nonempty
-    # location details; its content is never emitted. The cause section
-    # requires the canonical first line and only `> ` nested details.
+    # optional `* Where:` block may precede `* What went wrong:` with one
+    # recognized Gradle location line; its content is never emitted. The cause
+    # section requires the canonical first line and only `> ` nested details.
     if not markers:
         return None
     banners = [
@@ -129,7 +133,7 @@ def _classify_taskless_configuration(
     banner_index = banners[0][0] if banners else None
     # Zero or one structurally located `* Where:` block is allowed before the
     # cause section. Any malformed `* Where` header fails closed, and only an
-    # exact header with nonempty details in place qualifies.
+    # exact header with one canonical location detail qualifies.
     where_exact = [index for index, line in enumerate(lines) if line == _WHERE_HEADER]
     where_like = [index for index, line in enumerate(lines) if _WHERE_LIKE.match(line)]
     if len(where_like) != len(where_exact):
@@ -143,7 +147,12 @@ def _classify_taskless_configuration(
             and (banner_index is None or banner_index < where_index)
         ):
             return None
-        if not any(lines[where_index + 1 : section_index]):
+        location_details = [
+            line for line in lines[where_index + 1 : section_index] if line
+        ]
+        if len(location_details) != 1 or not _GRADLE_LOCATION.fullmatch(
+            location_details[0]
+        ):
             return None
         if banner_index is not None and any(lines[banner_index + 1 : where_index]):
             return None
