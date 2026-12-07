@@ -278,6 +278,133 @@ BUILD FAILED in 1s
                 )
                 self.assertEqual(classify_build_failure(log), (failure_class, "failed_task_family"))
 
+    def test_project_configuration_failures_have_fixed_classification(self):
+        private_project = "SYNTHETIC_PRIVATE_PATH"
+        private_detail = "SECRET_SENTINEL"
+        accepted_causes = (
+            f"A problem occurred configuring project '{private_project}'.",
+            f"A problem occurred configuring root project '{private_project}'.",
+            f"A problem occurred evaluating project '{private_project}'.",
+            f"A problem occurred evaluating root project '{private_project}'.",
+        )
+        banner = "FAILURE: Build failed with an exception.\n"
+        header = "* What went wrong:\n"
+        footer = "BUILD FAILED in 5s\n"
+        try_footer = (
+            "* Try:\n"
+            "> Run with --stacktrace option to get the stack trace.\n"
+        )
+        for cause in accepted_causes:
+            with self.subTest(cause=cause):
+                variants = (
+                    banner + "\n" + header + cause + "\n" + footer,
+                    header + cause + "\n" + footer,
+                    banner + "\n" + header + cause + "\n" + try_footer + footer,
+                    header + cause + "\n" + f"> detail {private_detail}\n" + footer,
+                )
+                for log in variants:
+                    with self.subTest(log=log):
+                        self.assertEqual(
+                            classify_build_failure(log),
+                            ("project_configuration", "configuration_error_tree"),
+                        )
+                        # Taskless configuration output never retries as a 429.
+                        self.assertFalse(is_dependency_resolution_429(log))
+                        self.assertFalse(classify_dependency_resolution_429(log)[0])
+                        summary = build_diagnostic_summary(
+                            VALID_ENV, log=log, build_attempt=1
+                        )
+                        encoded = json.dumps(summary, sort_keys=True)
+                        self.assertEqual(summary["failure_class"], "project_configuration")
+                        self.assertEqual(
+                            summary["classification_basis"], "configuration_error_tree"
+                        )
+                        self.assertEqual(summary["availability"], "available")
+                        self.assertIsNone(summary["reason"])
+                        self.assertIs(summary["retryable_http_429"], False)
+                        for value in (private_project, private_detail, cause, "A problem occurred"):
+                            self.assertNotIn(value, encoded)
+
+    def test_taskless_unrelated_and_malformed_output_remains_unknown(self):
+        header = "* What went wrong:\n"
+        footer = "BUILD FAILED in 5s\n"
+        canonical = "A problem occurred configuring project ':app'.\n"
+        banner = "FAILURE: Build failed with an exception.\n"
+        cases = (
+            ("empty", "", "no_failure_summary"),
+            ("banner only", banner, "no_failed_task_marker"),
+            (
+                "truncated missing build",
+                header + canonical,
+                "no_failed_task_marker",
+            ),
+            (
+                "duplicate section",
+                header + header + canonical + footer,
+                "no_failed_task_marker",
+            ),
+            (
+                "duplicate build",
+                header + canonical + footer + footer,
+                "no_failed_task_marker",
+            ),
+            (
+                "unrecognized cause",
+                header + "> Unrecognized synthetic cause.\n" + footer,
+                "no_failed_task_marker",
+            ),
+            (
+                "execution without task marker",
+                header + "Execution failed for task ':app:foo'.\n> Detail.\n" + footer,
+                "no_failed_task_marker",
+            ),
+            (
+                "banner after section",
+                header + canonical + banner + footer,
+                "no_failed_task_marker",
+            ),
+            (
+                "duplicate failure banner",
+                banner + banner + header + canonical + footer,
+                "no_failed_task_marker",
+            ),
+            (
+                "duplicate try footer",
+                header + canonical + "* Try:\n* Try:\n" + footer,
+                "no_failed_task_marker",
+            ),
+            (
+                "try after build",
+                header + canonical + footer + "* Try:\n",
+                "no_failed_task_marker",
+            ),
+        )
+        for name, log, basis in cases:
+            with self.subTest(case=name):
+                self.assertEqual(classify_build_failure(log), ("unknown", basis))
+                self.assertFalse(is_dependency_resolution_429(log))
+                summary = build_diagnostic_summary(
+                    VALID_ENV, log=log, build_attempt=1
+                )
+                encoded = json.dumps(summary, sort_keys=True)
+                self.assertEqual(summary["failure_class"], "unknown")
+                self.assertEqual(summary["classification_basis"], basis)
+                self.assertEqual(summary["reason"], "unclassified_failure")
+                self.assertIs(summary["retryable_http_429"], False)
+                for value in (":app", "A problem occurred", "SYNTHETIC"):
+                    self.assertNotIn(value, encoded)
+        # A canonical configuration cause with a failed-task marker is not taskless.
+        tasked = (
+            "> Task :app:compileDebugKotlin FAILED\n"
+            + header
+            + canonical
+            + footer
+        )
+        self.assertEqual(
+            classify_build_failure(tasked), ("unknown", "task_summary_malformed")
+        )
+        self.assertFalse(is_dependency_resolution_429(tasked))
+
     def test_structural_unknowns_have_only_fixed_diagnostic_fields(self):
         task = ":app:syntheticPrivateTask"
         failed_task = f"> Task {task} FAILED\n"

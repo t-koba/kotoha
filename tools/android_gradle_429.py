@@ -79,6 +79,57 @@ _TASK_FAMILIES = (
     ),
 )
 
+# Canonical project-configuration cause. The project name stays redacted: only
+# this fixed shape is recognized, never emitted.
+_CONFIGURATION_CAUSE = re.compile(
+    r"^A problem occurred (?:configuring|evaluating) (?:root )?project '[^']+'\.$"
+)
+
+
+def _classify_taskless_configuration(
+    lines: list[str], markers: list[tuple[int, str]]
+) -> tuple[str, str] | None:
+    """Classify a taskless project-configuration failure or return None."""
+    # Only complete, unique, ordered summaries with an explicit canonical cause
+    # qualify. Anything else stays unknown via the caller's fallback.
+    if not markers:
+        return None
+    banners = [
+        (index, line)
+        for index, line in markers
+        if line == "FAILURE: Build failed with an exception."
+    ]
+    if len(banners) > 1:
+        return None
+    if banners and markers[0] != banners[0]:
+        return None
+    remaining = markers[1:] if banners else markers
+    if any(line.startswith("FAILURE:") for _, line in remaining):
+        return None
+    if not 2 <= len(remaining) <= 3:
+        return None
+    if remaining[0][1] != "* What went wrong:":
+        return None
+    if len(remaining) == 3 and remaining[1][1] != "* Try:":
+        return None
+    if not _BUILD_FAILURE.fullmatch(remaining[-1][1]):
+        return None
+    # No task-execution record may appear in a configuration failure.
+    if any(
+        line.startswith("Execution failed for task") for _, line in remaining
+    ):
+        return None
+    section_index = remaining[0][0]
+    next_index = remaining[1][0]
+    if banners and any(lines[banners[0][0] + 1 : section_index]):
+        return None
+    cause = next(
+        (line for line in lines[section_index + 1 : next_index] if line), ""
+    )
+    if not _CONFIGURATION_CAUSE.fullmatch(cause):
+        return None
+    return "project_configuration", "configuration_error_tree"
+
 
 def _task_failure_precedes_summary(
     lines: list[str], task_index: int, section_index: int
@@ -206,7 +257,12 @@ def classify_build_failure(log: str) -> tuple[str, str]:
     if not markers and not task_markers:
         return "unknown", "no_failure_summary"
     if not task_markers:
-        return "unknown", "no_failed_task_marker"
+        configuration = _classify_taskless_configuration(lines, markers)
+        if configuration is not None:
+            return configuration
+        if markers:
+            return "unknown", "no_failed_task_marker"
+        return "unknown", "no_failure_summary"
     if len(task_markers) > 1:
         return "unknown", "conflicting_task_markers"
     task_index, task_marker = task_markers[0]
