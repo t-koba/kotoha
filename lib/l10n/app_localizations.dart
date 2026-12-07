@@ -788,6 +788,12 @@ abstract class AppLocalizations {
   /// **'保存済みモデルパッケージ'**
   String get storedModelPackages;
 
+  /// No description provided for @modelManifestDigest.
+  ///
+  /// In ja, this message translates to:
+  /// **'マニフェスト SHA-256（パッケージ識別子のみ）: {digest}'**
+  String modelManifestDigest(String digest);
+
   /// No description provided for @modelStoredListFailure.
   ///
   /// In ja, this message translates to:
@@ -839,8 +845,8 @@ abstract class AppLocalizations {
   /// No description provided for @modelDeleteConfirmation.
   ///
   /// In ja, this message translates to:
-  /// **'{id} のアプリ内のコピーを削除しますか？元のフォルダーには影響しません。'**
-  String modelDeleteConfirmation(String id);
+  /// **'モデル {id} のマニフェスト SHA-256 {manifestDigest} に該当するアプリ内コピーを削除しますか？元のフォルダーには影響しません。'**
+  String modelDeleteConfirmation(String id, String manifestDigest);
 
   /// No description provided for @modelDeleteFailure.
   ///

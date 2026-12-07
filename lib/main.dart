@@ -216,6 +216,11 @@ class _StoredModelsDialogState extends State<_StoredModelsDialog> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(package.modelId),
+                            Text(
+                              strings.modelManifestDigest(
+                                package.manifestDigest,
+                              ),
+                            ),
                             Wrap(
                               children: [
                                 TextButton(
@@ -884,7 +889,10 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
         if (!await _confirmModelAction(
               key: 'delete-stored-model',
               title: strings.modelDeleteTitle,
-              description: strings.modelDeleteConfirmation(package.modelId),
+              description: strings.modelDeleteConfirmation(
+                package.modelId,
+                package.manifestDigest,
+              ),
               confirm: strings.deleteStoredModel,
             ) ||
             !mounted) {

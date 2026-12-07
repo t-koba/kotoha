@@ -336,6 +336,14 @@
   "modelCopySuccess": "モデルパッケージをアプリ専用ストレージにコピーしました。エンジンは有効になっていません。",
   "modelCopyReleaseFailure": "パッケージはコピーされましたが、フォルダーへの一時アクセスを解除できませんでした。",
   "storedModelPackages": "保存済みモデルパッケージ",
+  "modelManifestDigest": "マニフェスト SHA-256（パッケージ識別子のみ）: {digest}",
+  "@modelManifestDigest": {
+    "placeholders": {
+      "digest": {
+        "type": "String"
+      }
+    }
+  },
   "modelStoredListFailure": "保存済みモデルパッケージの一覧を表示できませんでした。",
   "modelStoredEmpty": "保存済みのモデルパッケージはありません。",
   "modelStoredEnd": "これ以上、保存済みのモデルパッケージはありません。",
@@ -344,13 +352,16 @@
   "reviewStoredModel": "利用条件をオフラインで確認",
   "deleteStoredModel": "コピーを削除",
   "modelDeleteTitle": "保存済みモデルパッケージを削除しますか？",
-  "modelDeleteConfirmation": "{id} のアプリ内のコピーを削除しますか？元のフォルダーには影響しません。",
+  "modelDeleteConfirmation": "モデル {id} のマニフェスト SHA-256 {manifestDigest} に該当するアプリ内コピーを削除しますか？元のフォルダーには影響しません。",
   "modelDeleteFailure": "保存済みモデルパッケージを削除できませんでした。",
   "modelDeleteSuccess": "保存済みモデルパッケージを削除しました。",
   "modelDeleteInUse": "このモデルパッケージは使用中、またはジョブから参照されています。保存済みのコピーは削除されませんでした。",
   "@modelDeleteConfirmation": {
     "placeholders": {
       "id": {
+        "type": "String"
+      },
+      "manifestDigest": {
         "type": "String"
       }
     }

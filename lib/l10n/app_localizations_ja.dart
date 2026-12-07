@@ -419,6 +419,11 @@ class AppLocalizationsJa extends AppLocalizations {
   String get storedModelPackages => '保存済みモデルパッケージ';
 
   @override
+  String modelManifestDigest(String digest) {
+    return 'マニフェスト SHA-256（パッケージ識別子のみ）: $digest';
+  }
+
+  @override
   String get modelStoredListFailure => '保存済みモデルパッケージの一覧を表示できませんでした。';
 
   @override
@@ -443,8 +448,8 @@ class AppLocalizationsJa extends AppLocalizations {
   String get modelDeleteTitle => '保存済みモデルパッケージを削除しますか？';
 
   @override
-  String modelDeleteConfirmation(String id) {
-    return '$id のアプリ内のコピーを削除しますか？元のフォルダーには影響しません。';
+  String modelDeleteConfirmation(String id, String manifestDigest) {
+    return 'モデル $id のマニフェスト SHA-256 $manifestDigest に該当するアプリ内コピーを削除しますか？元のフォルダーには影響しません。';
   }
 
   @override

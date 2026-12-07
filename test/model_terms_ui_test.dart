@@ -29,6 +29,7 @@ void main() {
   late List<Map<Object?, Object?>> storeRequests, deleteRequests;
   late List<Object?> listRequests;
   Map<String, String>? storedIdentity;
+  late List<Map<String, String>> additionalStoredIdentities;
   late bool deleteSucceeds;
   late bool deleteThrows;
 
@@ -77,6 +78,7 @@ void main() {
     listRequests = [];
     deleteRequests = [];
     storedIdentity = null;
+    additionalStoredIdentities = [];
     deleteSucceeds = true;
     deleteThrows = false;
     final manifest = fullManifest(
@@ -103,10 +105,16 @@ void main() {
           return true;
         case 'listStored':
           listRequests.add(call.arguments);
-          final items = <Map<Object?, Object?>>[
-            if (storedIdentity != null && call.arguments == null)
-              storedIdentity!,
-          ];
+          final items =
+              <Map<Object?, Object?>>[
+                if (call.arguments == null && storedIdentity != null)
+                  storedIdentity!,
+                if (call.arguments == null) ...additionalStoredIdentities,
+              ]..sort(
+                (left, right) => (left['manifestDigest']! as String).compareTo(
+                  right['manifestDigest']! as String,
+                ),
+              );
           return {'items': items, 'hasMore': items.isNotEmpty};
         case 'deleteStored':
           deleteRequests.add(call.arguments as Map<Object?, Object?>);
@@ -117,7 +125,14 @@ void main() {
             );
           }
           if (!deleteSucceeds) return false;
-          storedIdentity = null;
+          final digest =
+              (call.arguments as Map<Object?, Object?>)['manifestDigest'];
+          if (storedIdentity?['manifestDigest'] == digest) {
+            storedIdentity = null;
+          }
+          additionalStoredIdentities.removeWhere(
+            (identity) => identity['manifestDigest'] == digest,
+          );
           return true;
         case 'readStoredFile':
         case 'readFile':
@@ -384,6 +399,65 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('model-session-active')), findsNothing);
     expect(find.byKey(const ValueKey('model-binding-active')), findsNothing);
+  });
+
+  testAndroid('same-ID stored packages show digest identity before deletion', (
+    tester,
+  ) async {
+    const terms = 'Stored synthetic license';
+    installFixture(terms, select: false);
+    final first = fixtureIdentity();
+    final secondFiles = reader(
+      fullManifest(
+        terms,
+        mutate: (manifest) => {...manifest, 'display_name': 'Another copy'},
+      ),
+      {'license/terms.txt': terms},
+    ).files;
+    final second = {
+      ...first,
+      'manifestDigest': hash(secondFiles['model_manifest.json']!),
+      'signatureSha256': hash(secondFiles['model_manifest.sig']!),
+    };
+    expect(first['modelId'], second['modelId']);
+    expect(first['manifestDigest'], isNot(second['manifestDigest']));
+    final ordered = [first, second]
+      ..sort(
+        (left, right) =>
+            left['manifestDigest']!.compareTo(right['manifestDigest']!),
+      );
+    storedIdentity = ordered.first;
+    additionalStoredIdentities = [ordered.last];
+    final selected = ordered.last;
+
+    await openAndroid(tester);
+    await openStored(tester);
+
+    final strings = AppLocalizationsEn();
+    expect(find.text('test-model'), findsNWidgets(2));
+    expect(
+      find.text(strings.modelManifestDigest(ordered.first['manifestDigest']!)),
+      findsOneWidget,
+    );
+    expect(
+      find.text(strings.modelManifestDigest(ordered.last['manifestDigest']!)),
+      findsOneWidget,
+    );
+    await tapVisible(tester, find.text(strings.deleteStoredModel).last);
+    expect(
+      find.text(
+        strings.modelDeleteConfirmation(
+          'test-model',
+          selected['manifestDigest']!,
+        ),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('confirm-delete-stored-model')));
+    await tester.pumpAndSettle();
+    expect(deleteRequests, [
+      {'manifestDigest': selected['manifestDigest']},
+    ]);
   });
 
   testAndroid('deletion refuses active digest and sends only unused digest', (

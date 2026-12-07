@@ -344,6 +344,14 @@
   "modelCopySuccess": "Model package copied to private app storage. No engine was enabled.",
   "modelCopyReleaseFailure": "The package was copied, but temporary folder access could not be released.",
   "storedModelPackages": "Stored model packages",
+  "modelManifestDigest": "Manifest SHA-256 (package identity only): {digest}",
+  "@modelManifestDigest": {
+    "placeholders": {
+      "digest": {
+        "type": "String"
+      }
+    }
+  },
   "modelStoredListFailure": "Could not list stored model packages.",
   "modelStoredEmpty": "No model packages are stored.",
   "modelStoredEnd": "No more stored model packages.",
@@ -352,13 +360,16 @@
   "reviewStoredModel": "Review terms offline",
   "deleteStoredModel": "Delete copy",
   "modelDeleteTitle": "Delete stored model package?",
-  "modelDeleteConfirmation": "Delete the private copy of {id}? The original folder is not affected.",
+  "modelDeleteConfirmation": "Delete the private copy of model {id} with manifest SHA-256 {manifestDigest}? The original folder is not affected.",
   "modelDeleteFailure": "Could not delete the stored model package.",
   "modelDeleteSuccess": "Stored model package deleted.",
   "modelDeleteInUse": "This model package is active or referenced by a job. Its stored copy was not deleted.",
   "@modelDeleteConfirmation": {
     "placeholders": {
       "id": {
+        "type": "String"
+      },
+      "manifestDigest": {
         "type": "String"
       }
     }

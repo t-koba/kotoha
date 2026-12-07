@@ -434,6 +434,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get storedModelPackages => 'Stored model packages';
 
   @override
+  String modelManifestDigest(String digest) {
+    return 'Manifest SHA-256 (package identity only): $digest';
+  }
+
+  @override
   String get modelStoredListFailure => 'Could not list stored model packages.';
 
   @override
@@ -458,8 +463,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get modelDeleteTitle => 'Delete stored model package?';
 
   @override
-  String modelDeleteConfirmation(String id) {
-    return 'Delete the private copy of $id? The original folder is not affected.';
+  String modelDeleteConfirmation(String id, String manifestDigest) {
+    return 'Delete the private copy of model $id with manifest SHA-256 $manifestDigest? The original folder is not affected.';
   }
 
   @override
