@@ -341,23 +341,28 @@ jobs:
       ENGINE_RUN_MODEL_SMOKE: ${{ github.event_name == 'push' || inputs.run_model_smoke }}
     steps:
       - name: Check out source
+        id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Read pinned Flutter toolchain defaults
+        id: flutter
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           channel: stable
           flutter-version: 3.47.9
           cache: true
       - name: Set up Java for Android SDK tools
+        id: java
         uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
         with:
           distribution: temurin
           java-version: '17'
       - name: Check orchestration (synthetic files/transport, not native evidence)
+        id: synthetic
         run: python3 -m unittest discover -s tools/engine_probe -p 'test_*.py' -v
       - name: Cross-build, capture selected reads and run real owned-emulator inference
+        id: probe
         env:
           ENGINE_TEMP_ROOT: ${{ runner.temp }}
         run: bash tools/engine_probe/android_ci.sh
@@ -390,6 +395,92 @@ jobs:
             build/engine-probe-android/ndk-member-debug/**
             build/engine-probe-android/_deps/llama_cpp-build/src/llama-version.h
             build/engine-probe-android/_deps/llama_cpp-build/ggml/src/ggml-version.h
+
+      - name: Write sanitized Android probe stage summary
+        id: stage-summary
+        if: always()
+        continue-on-error: true
+        env:
+          KOTOHA_GITHUB_EVENT_NAME: ${{ github.event_name }}
+          KOTOHA_GITHUB_RUN_ID: ${{ github.run_id }}
+          KOTOHA_GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
+          KOTOHA_GITHUB_SHA: ${{ github.sha }}
+          KOTOHA_ANDROID_PROBE_JOB_STATUS: ${{ job.status }}
+          KOTOHA_ANDROID_PROBE_REQUESTED_MODEL_SMOKE: ${{ inputs.run_model_smoke == true }}
+          KOTOHA_ANDROID_PROBE_EFFECTIVE_MODEL_SMOKE: ${{ github.event_name == 'push' || inputs.run_model_smoke }}
+          KOTOHA_ANDROID_PROBE_STAGE_CHECKOUT: ${{ steps.checkout.outcome }}
+          KOTOHA_ANDROID_PROBE_STAGE_FLUTTER: ${{ steps.flutter.outcome }}
+          KOTOHA_ANDROID_PROBE_STAGE_JAVA: ${{ steps.java.outcome }}
+          KOTOHA_ANDROID_PROBE_STAGE_SYNTHETIC: ${{ steps.synthetic.outcome }}
+          KOTOHA_ANDROID_PROBE_STAGE_PROBE: ${{ steps.probe.outcome }}
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: |
+          # This writer must work without a checkout and never read probe output.
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import sys
+          ARTIFACT = 'android-api35-x86_64-engine-probe-stage-summary.json'
+          def fail():
+              sys.stderr.write('Unable to write sanitized CI stage summary\n')
+              sys.exit(2)
+          def main():
+              event = os.environ.get('KOTOHA_GITHUB_EVENT_NAME', '')
+              run_id = os.environ.get('KOTOHA_GITHUB_RUN_ID', '')
+              attempt = os.environ.get('KOTOHA_GITHUB_RUN_ATTEMPT', '')
+              sha = os.environ.get('KOTOHA_GITHUB_SHA', '')
+              requested = os.environ.get('KOTOHA_ANDROID_PROBE_REQUESTED_MODEL_SMOKE', '')
+              effective = os.environ.get('KOTOHA_ANDROID_PROBE_EFFECTIVE_MODEL_SMOKE', '')
+              job_status = os.environ.get('KOTOHA_ANDROID_PROBE_JOB_STATUS', '')
+              if (event not in ('push', 'workflow_dispatch')
+                      or not re.fullmatch(r'[1-9][0-9]{0,19}', run_id)
+                      or not re.fullmatch(r'[1-9][0-9]{0,19}', attempt)
+                      or not re.fullmatch(r'(?:[0-9a-f]{40}|[0-9a-f]{64})', sha)
+                      or requested not in ('true', 'false')
+                      or effective not in ('true', 'false')
+                      or job_status not in ('success', 'failure', 'cancelled')):
+                  fail()
+              stages = {}
+              for stage in ('checkout', 'flutter', 'java', 'synthetic', 'probe'):
+                  outcome = os.environ.get('KOTOHA_ANDROID_PROBE_STAGE_' + stage.upper(), '')
+                  if not outcome:
+                      outcome = 'unknown'
+                  if outcome not in ('success', 'failure', 'cancelled', 'skipped', 'unknown'):
+                      fail()
+                  stages[stage] = outcome
+              runner_temp = os.environ.get('RUNNER_TEMP', '')
+              if not runner_temp:
+                  fail()
+              data = {
+                  'schema_version': 1,
+                  'event': event,
+                  'run_id': int(run_id),
+                  'attempt': int(attempt),
+                  'sha': sha,
+                  'requested_model_smoke': requested == 'true',
+                  'effective_model_smoke': effective == 'true',
+                  'job_status_at_capture': job_status,
+                  'stages': stages,
+              }
+              text = json.dumps(data, sort_keys=True, separators=(',', ':')) + '\n'
+              text.encode('ascii')
+              output = os.path.join(runner_temp, ARTIFACT)
+              with open(output, 'w', encoding='ascii', newline='\n') as stream:
+                  stream.write(text)
+          main()
+          PY
+      - name: Retain sanitized Android probe stage summary
+        if: ${{ always() && steps.stage-summary.outcome == 'success' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: android-api35-x86_64-engine-probe-stage-summary-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/android-api35-x86_64-engine-probe-stage-summary.json
+          if-no-files-found: error
+          retention-days: 7
 
   hy-mt3-template:
     name: Hy-MT3 pinned weights and template evidence (no inference)
