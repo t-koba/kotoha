@@ -596,4 +596,117 @@ void main() {
       expect(model.state, ModelState.available);
     },
   );
+
+  test('termsChanged supersedes a pending consent cycle', () {
+    // From awaitingConsent: the old consent handle dies and the fresh one
+    // completes through a full cycle to a loadable install.
+    final fromConsent = installedModel();
+    final staleConsent = fromConsent.termsChanged();
+    expect(fromConsent.state, ModelState.awaitingConsent);
+    final freshConsent = fromConsent.termsChanged();
+    expect(fromConsent.state, ModelState.awaitingConsent);
+    expectStaleRejected(
+      fromConsent,
+      () => fromConsent.grantConsent(staleConsent),
+      'grantConsent',
+      ModelState.awaitingConsent,
+    );
+    expectStaleRejected(
+      fromConsent,
+      () => fromConsent.declineConsent(staleConsent),
+      'declineConsent',
+      ModelState.awaitingConsent,
+    );
+    final consentAcquisition = fromConsent.grantConsent(freshConsent);
+    final consentInspection = fromConsent.acquisitionSucceeded(
+      consentAcquisition,
+    );
+    fromConsent.inspectionSucceeded(consentInspection);
+    expect(fromConsent.state, ModelState.installed);
+    final consentLoad = fromConsent.beginLoad();
+    fromConsent.loadSucceeded(consentLoad);
+    expect(fromConsent.state, ModelState.available);
+
+    // From acquiring: both acquisition outcomes of the old handle are
+    // refused and the fresh consent still completes.
+    final fromAcquisition = installedModel();
+    final consumed = fromAcquisition.termsChanged();
+    final staleAcquisition = fromAcquisition.grantConsent(consumed);
+    expect(fromAcquisition.state, ModelState.acquiring);
+    final freshFromAcquiring = fromAcquisition.termsChanged();
+    expect(fromAcquisition.state, ModelState.awaitingConsent);
+    expectStaleRejected(
+      fromAcquisition,
+      () => fromAcquisition.acquisitionSucceeded(staleAcquisition),
+      'acquisitionSucceeded',
+      ModelState.awaitingConsent,
+    );
+    expectStaleRejected(
+      fromAcquisition,
+      () => fromAcquisition.acquisitionFailed(staleAcquisition),
+      'acquisitionFailed',
+      ModelState.awaitingConsent,
+    );
+    final reacquisition = fromAcquisition.grantConsent(freshFromAcquiring);
+    final reinspection = fromAcquisition.acquisitionSucceeded(reacquisition);
+    fromAcquisition.inspectionSucceeded(reinspection);
+    expect(fromAcquisition.state, ModelState.installed);
+
+    // From inspecting: both inspection outcomes of the old handle are
+    // refused, and declining the fresh consent stays installed without load.
+    final fromInspection = installedModel();
+    final inspectionConsent = fromInspection.termsChanged();
+    final inspectionAcquisition = fromInspection.grantConsent(
+      inspectionConsent,
+    );
+    final staleInspection = fromInspection.acquisitionSucceeded(
+      inspectionAcquisition,
+    );
+    expect(fromInspection.state, ModelState.inspecting);
+    final freshFromInspecting = fromInspection.termsChanged();
+    expect(fromInspection.state, ModelState.awaitingConsent);
+    expectStaleRejected(
+      fromInspection,
+      () => fromInspection.inspectionSucceeded(staleInspection),
+      'inspectionSucceeded',
+      ModelState.awaitingConsent,
+    );
+    expectStaleRejected(
+      fromInspection,
+      () => fromInspection.inspectionFailed(staleInspection),
+      'inspectionFailed',
+      ModelState.awaitingConsent,
+    );
+    fromInspection.declineConsent(freshFromInspecting);
+    expect(fromInspection.state, ModelState.installed);
+    expectLoadRefused(fromInspection);
+  });
+
+  test('termsChanged is refused while loaded until release completes', () {
+    final model = installedModel();
+    final load = model.beginLoad();
+    expect(model.state, ModelState.loading);
+    expectInvalidTransition(
+      ModelLifecycleFailure.invalidTransition,
+      model.termsChanged,
+    );
+    expect(model.state, ModelState.loading);
+    model.loadSucceeded(load);
+    expectInvalidTransition(
+      ModelLifecycleFailure.invalidTransition,
+      model.termsChanged,
+    );
+    expect(model.state, ModelState.available);
+    final release = model.beginRelease();
+    expectInvalidTransition(
+      ModelLifecycleFailure.invalidTransition,
+      model.termsChanged,
+    );
+    expect(model.state, ModelState.releasing);
+    model.releaseSucceeded(release);
+    final consent = model.termsChanged();
+    expect(model.state, ModelState.awaitingConsent);
+    model.declineConsent(consent);
+    expect(model.state, ModelState.installed);
+  });
 }

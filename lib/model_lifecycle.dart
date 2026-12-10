@@ -69,9 +69,9 @@ final class ModelOperationHandle {
 /// deletes bytes or cancels jobs. Format, signature, provenance and content
 /// checks belong to manifest inspection and the ModelRegistry install path;
 /// actual reference-safe removal belongs to ModelRegistry.remove and job
-/// pinning to JobLifecycle. Offline operations (re-consent, deletion) require
-/// the released [ModelState.installed] state, so a loaded model must first be
-/// released. A changed-terms re-consent that is declined or fails returns an
+/// pinning to JobLifecycle. Deletion requires the released [ModelState.installed]
+/// state, and changed-terms re-consent requires [ModelState.installed] or a
+/// pending consent cycle, so a loaded model must first be released. A changed-terms re-consent that is declined or fails returns an
 /// already-installed model to [ModelState.installed], keeping [requestDeletion]
 /// and [requestConsent] reachable; only a never-registered candidate is
 /// discarded. Such a fallback keeps the registered bytes but is not loadable:
@@ -254,11 +254,21 @@ final class ModelLifecycle {
   }
 
   /// Changed terms or revocation require the conditions to be presented and
-  /// consent obtained again. The model must be released (installed) first.
-  /// Returns the consent handle that [grantConsent] or [declineConsent] must
-  /// present.
+  /// consent obtained again. Accepted from [ModelState.installed] or from a
+  /// pending consent cycle ([ModelState.awaitingConsent],
+  /// [ModelState.acquiring] or [ModelState.inspecting]); it moves to
+  /// [ModelState.awaitingConsent], revokes load eligibility, and supersedes
+  /// any pending consent, acquisition or inspection handle with a fresh
+  /// consent handle. Completions presenting a superseded handle are refused
+  /// without changing state or load eligibility. Refused from
+  /// [ModelState.loading], [ModelState.available] and [ModelState.releasing]
+  /// until release completes. Returns the consent handle that [grantConsent]
+  /// or [declineConsent] must present.
   ModelOperationHandle termsChanged() {
-    if (_state != ModelState.installed) {
+    if (_state != ModelState.installed &&
+        _state != ModelState.awaitingConsent &&
+        _state != ModelState.acquiring &&
+        _state != ModelState.inspecting) {
       _refuse('termsChanged');
     }
     _state = ModelState.awaitingConsent;
