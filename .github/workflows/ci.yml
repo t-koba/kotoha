@@ -1356,8 +1356,8 @@ jobs:
         env:
           # Flutter forwards these as xcodebuild settings. The embed script also
           # checks CODE_SIGNING_REQUIRED before signing macOS frameworks.
-          FLUTTER_XCODE_CODE_SIGNING_ALLOWED: 'NO'
-          FLUTTER_XCODE_CODE_SIGNING_REQUIRED: 'NO'
+          FLUTTER_XCODE_CODE_SIGNING_ALLOWED: 'YES'
+          FLUTTER_XCODE_CODE_SIGNING_REQUIRED: 'YES'
         run: flutter build macos --release --no-pub
       - name: Build unsigned Windows app
         if: matrix.platform == 'windows'

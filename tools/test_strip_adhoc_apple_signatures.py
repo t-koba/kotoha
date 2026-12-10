@@ -29,6 +29,28 @@ class StripAdHocAppleSignaturesTest(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_macos_ci_build_uses_adhoc_signing_before_strict_cleanup(self):
+        workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/ci.yml").read_text(
+            encoding="utf-8"
+        )
+        build_start = workflow.index("      - name: Build unsigned macOS app\n")
+        build_end = workflow.index("\n      - name:", build_start + 1)
+        build_step = workflow[build_start:build_end]
+        self.assertIn("FLUTTER_XCODE_CODE_SIGNING_ALLOWED: 'YES'", build_step)
+        self.assertIn("FLUTTER_XCODE_CODE_SIGNING_REQUIRED: 'YES'", build_step)
+
+        project = (
+            Path(__file__).resolve().parents[1]
+            / "macos/Runner.xcodeproj/project.pbxproj"
+        ).read_text(encoding="utf-8")
+        self.assertIn('CODE_SIGN_IDENTITY = "-";', project)
+
+        package_start = workflow.index("      - name: Package unsigned macOS app")
+        package_end = workflow.index("\n      - name:", package_start + 1)
+        package_step = workflow[package_start:package_end]
+        self.assertIn("tools.strip_adhoc_apple_signatures", package_step)
+        self.assertIn("tools/check_unsigned_apple_bundle.py", package_step)
+
     @staticmethod
     def _result(returncode: int, stdout: str) -> subprocess.CompletedProcess:
         return subprocess.CompletedProcess(args=["codesign"], returncode=returncode, stdout=stdout)
