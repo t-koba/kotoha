@@ -621,20 +621,27 @@ void main() {
     );
 
     expect(permission.isActiveAt(_now), isTrue);
-    final report = classifyConsentChange(
-      priorReceipt: receipt,
-      manifestDigest: _otherDigest,
-      termsDigest: _termsDigest,
-      purpose: ConsentPurpose.translation,
-      modelId: _modelId,
-      capabilityId: _capabilityId,
-      partyId: _destinationId,
+    expect(
+      classifyConsentChange(
+        priorReceipt: receipt,
+        manifestDigest: _otherDigest,
+        termsDigest: _termsDigest,
+        purpose: ConsentPurpose.translation,
+        modelId: _modelId,
+        capabilityId: _capabilityId,
+        partyId: _destinationId,
+      ).requiresNewConsent,
+      isTrue,
     );
-    expect(report.requiresNewConsent, isTrue);
     expect(
       consents.revokeForChangedConditions(
         priorReceipt: receipt,
-        report: report,
+        manifestDigest: _otherDigest,
+        termsDigest: _termsDigest,
+        purpose: ConsentPurpose.translation,
+        modelId: _modelId,
+        capabilityId: _capabilityId,
+        partyId: _destinationId,
       ),
       isTrue,
     );
@@ -737,7 +744,12 @@ void main() {
     expect(
       consents.revokeForChangedConditions(
         priorReceipt: receipt,
-        report: report,
+        manifestDigest: receipt.manifestDigest,
+        termsDigest: receipt.termsDigest,
+        purpose: receipt.purpose,
+        modelId: receipt.scope.modelId,
+        capabilityId: receipt.scope.capabilityIds.first,
+        partyId: 'other.example',
       ),
       isTrue,
     );

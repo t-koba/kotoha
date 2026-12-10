@@ -7,9 +7,9 @@
 /// authenticity, licensing or runtime capability. Nothing is persisted: every
 /// record is explicit, revocable, and cleared with the in-memory review state.
 /// Change classification is digest/declaration-level decision data for
-/// presenting changed conditions (design §7.4); applying it can retire an
-/// exactly matching stored receipt, but neither operation grants consent or
-/// performs I/O.
+/// presenting changed conditions (design §7.4); retirement recomputes that
+/// comparison from the currently supplied declarations at mutation time, but
+/// neither operation grants consent or performs I/O.
 library;
 
 import 'package:kotoha/model_terms_import.dart';
@@ -162,16 +162,12 @@ enum ConsentBindingChange { manifest, terms, purpose, model, capability, party }
 /// consent, authorizes no engine use, verifies no origin or licence, and has no
 /// UI, I/O or persistence. Empty [changedBindings] means every compared
 /// binding matched; it is not a claim that the model is safe, available or
-/// licensed. The final, privately constructed type preserves its bound prior
-/// receipt at the store's mutation boundary.
+/// licensed. The final, privately constructed type is presentation-only: it
+/// carries no mutation authority and is never consulted at the store's
+/// mutation boundary.
 final class ConsentChangeReport {
-  ConsentChangeReport._(Set<ConsentBindingChange> changed, this._priorReceipt)
+  ConsentChangeReport._(Set<ConsentBindingChange> changed)
     : changedBindings = Set<ConsentBindingChange>.unmodifiable(changed);
-
-  /// The immutable receipt this decision was computed against. Callers cannot
-  /// construct a report, so a decision cannot be transferred to another
-  /// stored receipt at the mutation boundary.
-  final ConsentReceipt _priorReceipt;
 
   /// Each changed binding, reported separately; empty when none changed.
   final Set<ConsentBindingChange> changedBindings;
@@ -257,7 +253,7 @@ ConsentChangeReport classifyConsentChange({
   if (priorReceipt.partyId != currentPartyId) {
     changed.add(ConsentBindingChange.party);
   }
-  return ConsentChangeReport._(changed, priorReceipt);
+  return ConsentChangeReport._(changed);
 }
 
 /// Unforgeable binding to one currently active consent grant.
@@ -342,26 +338,46 @@ final class ConsentStore {
     return true;
   }
 
-  /// Retires the stored receipt when [report] says a declared binding changed.
+  /// Retires the stored receipt when the currently supplied declarations
+  /// differ from [priorReceipt] (design §7.4).
   ///
-  /// The report is decision data from [classifyConsentChange], not a fresh
-  /// inspection of current declarations. Revocation happens only when the
-  /// report requires new consent and [priorReceipt] exactly matches both the
-  /// stored active record and the receipt the report classified; an unknown,
-  /// revoked or mismatched receipt, or an unchanged or transferred report,
-  /// leaves existing consent intact. This is record maintenance only:
-  /// no consent is granted, and no engine, file or network operation occurs.
+  /// The current manifest, terms, purpose, model, capability and party values
+  /// are reclassified against the stored record at mutation time with the same
+  /// rule as [classifyConsentChange], which remains presentation-only and is
+  /// never consulted here. A stale report computed against older declarations
+  /// therefore cannot retire a fresh grant: when the supplied declarations
+  /// match the stored receipt nothing is retired. Revocation happens only when
+  /// the recomputed comparison requires new consent and [priorReceipt] exactly
+  /// matches the stored active record; an unknown, revoked or mismatched
+  /// receipt, or currently matching declarations, leaves existing consent
+  /// intact. Malformed current declarations throw [ArgumentError] like
+  /// [classifyConsentChange] and retire nothing, so callers must treat them as
+  /// requiring fresh consent. This is record maintenance only: no consent is
+  /// granted, and no engine, file or network operation occurs.
   bool revokeForChangedConditions({
     required ConsentReceipt priorReceipt,
-    required ConsentChangeReport report,
+    required String manifestDigest,
+    required String termsDigest,
+    required ConsentPurpose purpose,
+    required String modelId,
+    required String capabilityId,
+    required String partyId,
   }) {
-    if (!report.requiresNewConsent) return false;
     if (priorReceipt.revoked) return false;
-    if (report._priorReceipt != priorReceipt) return false;
     final stored = _records[priorReceipt.id];
     if (stored == null || stored.revoked || stored != priorReceipt) {
       return false;
     }
+    final current = classifyConsentChange(
+      priorReceipt: stored,
+      manifestDigest: manifestDigest,
+      termsDigest: termsDigest,
+      purpose: purpose,
+      modelId: modelId,
+      capabilityId: capabilityId,
+      partyId: partyId,
+    );
+    if (!current.requiresNewConsent) return false;
     _records[stored.id] = stored.revoke();
     _grantTokens.remove(stored.id);
     return true;
