@@ -1017,7 +1017,9 @@ class ModelPackagePlugin :
         }
         request.checkActive()
         deleteIndexRow(database, digest)
-        discardAbandoned(tombstone)
+        // Tombstone cleanup must propagate: retaining the journal and tombstone
+        // lets recoverIndexOperation retry on the next storage operation.
+        removeAbandoned(tombstone)
         syncDirectory(directory)
         finishJournal(directory)
         return true

@@ -1571,6 +1571,42 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
         }
     }
 
+    public void testDeleteTombstoneCleanupFailureRetainsJournalForRecovery() throws Throwable {
+        StorageFixture f = new StorageFixture();
+        File tombstonePayload = new File(new File(f.store, ".tombstone"), "package");
+        try {
+            assertEquals(Boolean.TRUE, succeeded(f.plugin, "storePackage", f.args));
+            String digest = (String) f.args.get("manifestDigest");
+            File target = new File(f.store, digest);
+            assertTrue(target.isDirectory());
+            // Deny write on the payload so recursive tombstone cleanup cannot
+            // remove its children; the directory remains listable.
+            assertTrue(new File(target, "package").setWritable(false, false));
+            Reply delete = request(f.plugin, "deleteStored", f.key());
+            assertEquals("delete_failed", delete.error);
+            assertNull(delete.value);
+            // Durable recovery state remains: journal plus tombstone, with the
+            // target already renamed away from its live name.
+            assertTrue(new File(f.store, ".index-operation").exists());
+            assertTrue(new File(f.store, ".tombstone").exists());
+            assertTrue(new File(tombstonePayload, MANIFEST_PATH).isFile());
+            assertFalse(target.exists());
+            // Restore permissions so the next storage operation can retry cleanup.
+            assertTrue(tombstonePayload.setWritable(true, false));
+            Object listed = succeeded(f.plugin, "listStored", null);
+            assertEquals(Collections.emptyList(), pageItems(listed));
+            assertFalse(new File(f.store, ".tombstone").exists());
+            assertFalse(new File(f.store, ".index-operation").exists());
+            assertFalse(new File(f.store, digest).exists());
+        } finally {
+            // Best-effort permission restore before fixture cleanup.
+            tombstonePayload.setWritable(true, false);
+            new File(new File(f.store, (String) f.args.get("manifestDigest")), "package")
+                    .setWritable(true, false);
+            f.close();
+        }
+    }
+
     public void testReleaseCancelsStoreAndRemovesPrivateStaging() throws Throwable {
         StorageFixture f = new StorageFixture();
         f.provider.blockPath = WEIGHTS_PATH;
