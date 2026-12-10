@@ -128,25 +128,27 @@ class CapabilityResolver {
   /// caller-side mutation cannot change a decision already made.
   final DeclaredModelCapabilities capabilities;
 
-  static DeclaredModelCapabilities _freeze(DeclaredModelCapabilities value) =>
-      DeclaredModelCapabilities(
-        modelId: value.modelId,
-        engineId: value.engineId,
-        adapterId: value.adapterId,
-        tasks: List<DeclaredTaskCapability>.unmodifiable(
-          value.tasks.map(_freezeTask),
-        ),
-        requiredCapabilities: List<String>.unmodifiable(
-          value.requiredCapabilities,
-        ),
-        resources: DeclaredResourceNeeds(
-          storageBytes: value.resources.storageBytes,
-          peakHostBytes: value.resources.peakHostBytes,
-          peakAcceleratorBytes: value.resources.peakAcceleratorBytes,
-          basis: value.resources.basis,
-          conditions: value.resources.conditions,
-        ),
-      );
+  static DeclaredModelCapabilities _freeze(DeclaredModelCapabilities value) {
+    final resources = value.resources;
+    return DeclaredModelCapabilities(
+      modelId: value.modelId,
+      engineId: value.engineId,
+      adapterId: value.adapterId,
+      tasks: List<DeclaredTaskCapability>.unmodifiable(
+        value.tasks.map(_freezeTask),
+      ),
+      requiredCapabilities: List<String>.unmodifiable(
+        value.requiredCapabilities,
+      ),
+      resources: DeclaredResourceNeeds(
+        storageBytes: resources.storageBytes,
+        peakHostBytes: resources.peakHostBytes,
+        peakAcceleratorBytes: resources.peakAcceleratorBytes,
+        basis: resources.basis,
+        conditions: resources.conditions,
+      ),
+    );
+  }
 
   static DeclaredTaskCapability _freezeTask(DeclaredTaskCapability value) =>
       DeclaredTaskCapability(

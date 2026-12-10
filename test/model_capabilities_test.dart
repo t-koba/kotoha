@@ -25,6 +25,26 @@ class _MutableBasisResources extends DeclaredResourceNeeds {
   String get basis => backingBasis;
 }
 
+final class _AlternatingResourcesCapabilities
+    extends DeclaredModelCapabilities {
+  _AlternatingResourcesCapabilities(this._first, this._later)
+    : super(
+        modelId: 'synthetic-model',
+        engineId: 'local.engine',
+        adapterId: 'local.adapter',
+        tasks: const [],
+        requiredCapabilities: const [],
+        resources: _first,
+      );
+
+  final DeclaredResourceNeeds _first;
+  final DeclaredResourceNeeds _later;
+  int resourceReads = 0;
+
+  @override
+  DeclaredResourceNeeds get resources => resourceReads++ == 0 ? _first : _later;
+}
+
 Future<VerifiedTerms> reviewExampleManifest() async {
   final reader = MemoryReader(
     signedPackageFiles(
@@ -139,6 +159,40 @@ void main() {
       ),
     );
     expect(CapabilityResolver(measured).declaresMeasuredResourceBasis, isTrue);
+  });
+
+  test('resolver reads resource declarations once when freezing', () {
+    final first = DeclaredResourceNeeds(
+      storageBytes: 1,
+      peakHostBytes: 2,
+      peakAcceleratorBytes: 3,
+      basis: 'declared',
+      conditions: 'first snapshot',
+    );
+    final later = DeclaredResourceNeeds(
+      storageBytes: 101,
+      peakHostBytes: 102,
+      peakAcceleratorBytes: 103,
+      basis: 'measured',
+      conditions: 'later snapshot',
+    );
+    final source = _AlternatingResourcesCapabilities(first, later);
+    final resolver = CapabilityResolver(source);
+
+    expect(source.resourceReads, 1);
+    expect(resolver.capabilities.resources.storageBytes, 1);
+    expect(resolver.capabilities.resources.peakHostBytes, 2);
+    expect(resolver.capabilities.resources.peakAcceleratorBytes, 3);
+    expect(resolver.capabilities.resources.basis, 'declared');
+    expect(resolver.capabilities.resources.conditions, 'first snapshot');
+
+    // Reading the changing source again cannot alter the frozen copy.
+    expect(source.resources, same(later));
+    expect(resolver.capabilities.resources.storageBytes, 1);
+    expect(resolver.capabilities.resources.peakHostBytes, 2);
+    expect(resolver.capabilities.resources.peakAcceleratorBytes, 3);
+    expect(resolver.capabilities.resources.basis, 'declared');
+    expect(resolver.capabilities.resources.conditions, 'first snapshot');
   });
 
   test('resolver snapshots mutable caller declarations at construction', () {
