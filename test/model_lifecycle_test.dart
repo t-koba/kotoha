@@ -682,6 +682,175 @@ void main() {
     expectLoadRefused(fromInspection);
   });
 
+  test(
+    'failed release enters an uncertain state that refuses unsafe actions',
+    () {
+      ModelLifecycle availableModel() {
+        final model = installedModel();
+        final load = model.beginLoad();
+        model.loadSucceeded(load);
+        return model;
+      }
+
+      final model = availableModel();
+      final release = model.beginRelease();
+      expect(model.state, ModelState.releasing);
+      model.releaseFailed(release);
+      expect(model.state, ModelState.releaseFailed);
+      expect(model.isTerminal, isFalse);
+
+      // No load, delete or terms-change path is exposed while uncertain.
+      expectInvalidTransition(
+        ModelLifecycleFailure.invalidTransition,
+        model.beginLoad,
+      );
+      expect(model.state, ModelState.releaseFailed);
+      expectInvalidTransition(
+        ModelLifecycleFailure.invalidTransition,
+        model.requestDeletion,
+      );
+      expect(model.state, ModelState.releaseFailed);
+      expectInvalidTransition(
+        ModelLifecycleFailure.invalidTransition,
+        model.termsChanged,
+      );
+      expect(model.state, ModelState.releaseFailed);
+      expectInvalidTransition(
+        ModelLifecycleFailure.invalidTransition,
+        model.requestConsent,
+      );
+      expect(model.state, ModelState.releaseFailed);
+
+      // The consumed handle cannot complete again either way.
+      expectStaleRejected(
+        model,
+        () => model.releaseSucceeded(release),
+        'releaseSucceeded',
+        ModelState.releaseFailed,
+      );
+      expectStaleRejected(
+        model,
+        () => model.releaseFailed(release),
+        'releaseFailed',
+        ModelState.releaseFailed,
+      );
+    },
+  );
+
+  test('stale and foreign release handles fail without changing state', () {
+    ModelLifecycle availableModel() {
+      final model = installedModel();
+      final load = model.beginLoad();
+      model.loadSucceeded(load);
+      return model;
+    }
+
+    final model = availableModel();
+    final first = model.beginRelease();
+    model.releaseFailed(first);
+    expect(model.state, ModelState.releaseFailed);
+    final retry = model.beginRelease();
+    expect(model.state, ModelState.releasing);
+
+    // The superseded handle is dead for both outcomes.
+    expectStaleRejected(
+      model,
+      () => model.releaseSucceeded(first),
+      'releaseSucceeded',
+      ModelState.releasing,
+    );
+    expectStaleRejected(
+      model,
+      () => model.releaseFailed(first),
+      'releaseFailed',
+      ModelState.releasing,
+    );
+
+    // A foreign-instance release handle is refused as well.
+    final other = availableModel();
+    final foreign = other.beginRelease();
+    expectStaleRejected(
+      model,
+      () => model.releaseSucceeded(foreign),
+      'releaseSucceeded',
+      ModelState.releasing,
+    );
+    expectStaleRejected(
+      model,
+      () => model.releaseFailed(foreign),
+      'releaseFailed',
+      ModelState.releasing,
+    );
+    expect(other.state, ModelState.releasing);
+
+    // A repeated failure stays uncertain; the retried handle is then dead.
+    model.releaseFailed(retry);
+    expect(model.state, ModelState.releaseFailed);
+    expect(model.isTerminal, isFalse);
+    expectStaleRejected(
+      model,
+      () => model.releaseSucceeded(retry),
+      'releaseSucceeded',
+      ModelState.releaseFailed,
+    );
+    expectStaleRejected(
+      model,
+      () => model.releaseFailed(retry),
+      'releaseFailed',
+      ModelState.releaseFailed,
+    );
+  });
+
+  test(
+    'retry after failed release confirms installed and restores controls',
+    () {
+      ModelLifecycle availableModel() {
+        final model = installedModel();
+        final load = model.beginLoad();
+        model.loadSucceeded(load);
+        return model;
+      }
+
+      final model = availableModel();
+      final failed = model.beginRelease();
+      model.releaseFailed(failed);
+      // Deletion and re-consent are refused until the retry is confirmed.
+      expectInvalidTransition(
+        ModelLifecycleFailure.invalidTransition,
+        model.requestDeletion,
+      );
+      expectInvalidTransition(
+        ModelLifecycleFailure.invalidTransition,
+        model.termsChanged,
+      );
+
+      // Only a confirming success returns to installed.
+      final retry = model.beginRelease();
+      expect(model.state, ModelState.releasing);
+      model.releaseSucceeded(retry);
+      expect(model.state, ModelState.installed);
+      expect(model.isTerminal, isFalse);
+
+      // Registration and load eligibility were preserved: loading works
+      // without a fresh consent cycle.
+      final load = model.beginLoad();
+      model.loadSucceeded(load);
+      expect(model.state, ModelState.available);
+
+      // Later deletion and re-consent are reachable only after confirmation.
+      final release = model.beginRelease();
+      model.releaseSucceeded(release);
+      expect(model.state, ModelState.installed);
+      final consent = model.termsChanged();
+      expect(model.state, ModelState.awaitingConsent);
+      model.declineConsent(consent);
+      expect(model.state, ModelState.installed);
+      model.requestDeletion();
+      expect(model.state, ModelState.pendingDeletion);
+      expect(model.isTerminal, isTrue);
+    },
+  );
+
   test('termsChanged is refused while loaded until release completes', () {
     final model = installedModel();
     final load = model.beginLoad();

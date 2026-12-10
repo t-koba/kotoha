@@ -1,7 +1,9 @@
 /// Model states of design §10.3, in the order of the import-and-use flow of
 /// §7.2: a candidate is selected, terms are reviewed and consented, content is
 /// acquired and inspected, then the model is registered, loaded and becomes
-/// available. A released model waits before deletion.
+/// available. A released model waits before deletion. A release that fails
+/// enters an uncertain non-usable state that allows only a fresh release
+/// attempt until a confirmed release returns the model to installed.
 enum ModelState {
   candidate,
   awaitingConsent,
@@ -11,6 +13,7 @@ enum ModelState {
   loading,
   available,
   releasing,
+  releaseFailed,
   pendingDeletion;
 
   /// Whether this state ends the lifecycle. No transition leaves a terminal
@@ -261,8 +264,9 @@ final class ModelLifecycle {
   /// any pending consent, acquisition or inspection handle with a fresh
   /// consent handle. Completions presenting a superseded handle are refused
   /// without changing state or load eligibility. Refused from
-  /// [ModelState.loading], [ModelState.available] and [ModelState.releasing]
-  /// until release completes. Returns the consent handle that [grantConsent]
+  /// [ModelState.loading], [ModelState.available], [ModelState.releasing]
+  /// and [ModelState.releaseFailed] until release completes. Returns the
+  /// consent handle that [grantConsent]
   /// or [declineConsent] must present.
   ModelOperationHandle termsChanged() {
     if (_state != ModelState.installed &&
@@ -312,9 +316,11 @@ final class ModelLifecycle {
   }
 
   /// Begin releasing the loaded model so it can be reloaded or deleted.
-  /// Returns the release handle that [releaseSucceeded] must present.
+  /// Accepted from [ModelState.available] or from
+  /// [ModelState.releaseFailed] to retry an uncertain release. Returns the
+  /// release handle that [releaseSucceeded] or [releaseFailed] must present.
   ModelOperationHandle beginRelease() {
-    if (_state != ModelState.available) {
+    if (_state != ModelState.available && _state != ModelState.releaseFailed) {
       _refuse('beginRelease');
     }
     _state = ModelState.releasing;
@@ -322,7 +328,9 @@ final class ModelLifecycle {
   }
 
   /// Release completed; the model is installed but not loaded. Consumes the
-  /// current release handle.
+  /// current release handle. This is the only transition that returns a
+  /// release (including a retry started from [ModelState.releaseFailed]) to
+  /// [ModelState.installed].
   void releaseSucceeded(ModelOperationHandle handle) {
     _finish(
       handle,
@@ -330,6 +338,25 @@ final class ModelLifecycle {
       _ModelOperationKind.release,
       ModelState.releasing,
       ModelState.installed,
+    );
+  }
+
+  /// Release failed; the runtime state is uncertain. The model enters the
+  /// non-usable [ModelState.releaseFailed] state, which exposes no load,
+  /// delete or terms-change path. Registration and load eligibility are
+  /// preserved internally but stay unreachable until a fresh [beginRelease]
+  /// and a confirming [releaseSucceeded] return the model to
+  /// [ModelState.installed]. Requires and consumes the exact current release
+  /// handle; a stale, reused or foreign handle is refused without changing
+  /// state. A repeated failure returns to [ModelState.releaseFailed] for
+  /// another retry.
+  void releaseFailed(ModelOperationHandle handle) {
+    _finish(
+      handle,
+      'releaseFailed',
+      _ModelOperationKind.release,
+      ModelState.releasing,
+      ModelState.releaseFailed,
     );
   }
 
