@@ -1217,6 +1217,118 @@ void main() {
       expect(r.requests, manifestRequests);
     },
   );
+  test('shared exact-case directories stay importable', () async {
+    const terms = 'Shared directory terms';
+    final digest = sha256.convert(bytes(terms)).toString();
+    final manifest = fullManifest(
+      terms,
+      extraTermsFiles: [
+        {
+          'path': 'license/extra.bin',
+          'role': 'auxiliary',
+          'sha256': 'c' * 64,
+          'size_bytes': 4,
+        },
+      ],
+      termsEntries: [
+        {
+          'id': 'test-license',
+          'text_file': 'license/terms.txt',
+          'text_sha256': digest,
+          'consent': 'explicit',
+          'usage_requirements': ['Use locally'],
+          'required_attributions': ['Attribution X'],
+          'covered_files': [
+            'weights.bin',
+            'license/terms.txt',
+            'license/extra.bin',
+          ],
+        },
+      ],
+    );
+    final package = reader(manifest, {'license/terms.txt': terms});
+    VerifiedTerms? seen;
+    final authorization = await fixtureImporter.run(package, (review) async {
+      seen = review;
+      return true;
+    });
+    expect(authorization, isNotNull);
+    expect(seen!.allDeclaredFiles.map((file) => file.path), [
+      'weights.bin',
+      'license/terms.txt',
+      'license/extra.bin',
+    ]);
+    expect(package.requests, [...manifestRequests, 'license/terms.txt']);
+  });
+  test(
+    'case-aliased directory components are rejected before terms are read',
+    () async {
+      const terms = 'terms';
+      final manifest = fullManifest(
+        terms,
+        weightsPath: 'shared/weights.bin',
+        path: 'SHARED/terms.txt',
+      );
+      final package = reader(manifest, {'SHARED/terms.txt': terms});
+      await _rejectBeforeReview(
+        fixtureImporter,
+        package,
+        'Duplicate file path',
+      );
+    },
+  );
+  test(
+    'file and directory ancestor conflicts are rejected in either order',
+    () async {
+      const terms = 'terms';
+      final forward = fullManifest(
+        terms,
+        weightsPath: 'flat',
+        path: 'flat/terms.txt',
+      );
+      await _rejectBeforeReview(
+        fixtureImporter,
+        reader(forward, {'flat/terms.txt': terms}),
+        'Duplicate file path',
+      );
+      final reverse = fullManifest(
+        terms,
+        weightsPath: 'flat',
+        path: 'flat/terms.txt',
+        mutate: (m) {
+          final files = List.of(m['files'] as List);
+          return {
+            ...m,
+            'files': [files[1], files[0]],
+          };
+        },
+      );
+      await _rejectBeforeReview(
+        fixtureImporter,
+        reader(reverse, {'flat/terms.txt': terms}),
+        'Duplicate file path',
+      );
+    },
+  );
+  test(
+    'reserved manifest and signature paths and descendants are rejected',
+    () async {
+      const terms = 'terms';
+      final cases = <Map<String, Object?>>[
+        fullManifest(terms, weightsPath: 'model_manifest.json'),
+        fullManifest(terms, weightsPath: 'model_manifest.json/weights.bin'),
+        fullManifest(terms, weightsPath: 'model_manifest.sig'),
+        fullManifest(terms, weightsPath: 'model_manifest.sig/weights.bin'),
+      ];
+      for (var i = 0; i < cases.length; i++) {
+        await _rejectBeforeReview(
+          fixtureImporter,
+          reader(cases[i], {'license/terms.txt': terms}),
+          'Invalid file path',
+        );
+      }
+    },
+  );
   test(
     'non-ASCII declared paths are rejected before any package read',
     () async {

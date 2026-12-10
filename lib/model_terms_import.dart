@@ -10,6 +10,7 @@ import 'model_capabilities.dart';
 /// Largest byte count representable by a signed 64-bit JSON integer.
 const int _maxByteCount = 0x7fffffffffffffff;
 
+const _manifestPath = 'model_manifest.json';
 const _manifestSignaturePath = 'model_manifest.sig';
 // Size of an Ed25519 detached signature, not a deployment policy.
 const _manifestSignatureBytes = 64;
@@ -168,7 +169,7 @@ class ModelTermsImport {
   Future<VerifiedTerms> verify(PackageReader reader) async {
     final trustedKeys = _parseTrustedKeys(trustedKeysJson);
     final manifestBytes = await reader.readDirectoryFile(
-      'model_manifest.json',
+      _manifestPath,
       maxManifestBytes,
     );
     if (manifestBytes == null) {
@@ -627,7 +628,13 @@ Map<String, Map<String, dynamic>> _validateManifest(
   final filesRaw = manifest['files'];
   if (filesRaw is! List || filesRaw.isEmpty) _invalid('Invalid files');
   final files = <String, Map<String, dynamic>>{};
-  final foldedPaths = <String>{};
+  // Portable file/directory topology matching Android storage: the reserved
+  // manifest and signature occupy file nodes so no declared path can collide
+  // with them in any case spelling or use them as a directory prefix.
+  final storageRoot = _StorageNode('', false);
+  for (final reserved in const [_manifestPath, _manifestSignaturePath]) {
+    storageRoot.children[reserved] = _StorageNode(reserved, true);
+  }
   for (final item in filesRaw) {
     if (item is! Map<String, dynamic>) _invalid('Invalid file entry');
     _requireKeys(
@@ -638,13 +645,7 @@ Map<String, Map<String, dynamic>> _validateManifest(
     );
     final path = item['path'];
     if (path is! String || !_safePath(path)) _invalid('Invalid file path');
-    if (files.containsKey(path)) _invalid('Duplicate file path');
-    // Reject case collisions that distinct OS filesystems would conflate.
-    final folded = path.toLowerCase();
-    if (folded == _manifestSignaturePath) _invalid('Invalid file path');
-    if (!foldedPaths.add(folded)) {
-      _invalid('Duplicate file path');
-    }
+    _insertStoragePath(storageRoot, path);
     if (item['role'] is! String || !_fileRoles.contains(item['role'])) {
       _invalid('Invalid file role');
     }
@@ -913,4 +914,47 @@ bool _safePath(String path) {
     }
   }
   return true;
+}
+
+class _StorageNode {
+  _StorageNode(this.name, this.isFile);
+  final String name;
+  final bool isFile;
+  final Map<String, _StorageNode> children = <String, _StorageNode>{};
+}
+
+/// Inserts [path] into the portable storage tree, mirroring Android
+/// `ModelPackagePlugin.uniqueStoragePaths`. The caller validates [path] with
+/// [_safePath] first; this check only enforces the shared topology:
+/// distinct files may share an exact-case directory prefix, while any
+/// component case-alias, full-path collision, file used as an ancestor, or
+/// directory later declared as a file is rejected in either declaration
+/// order. Collisions with the reserved manifest or signature nodes report an
+/// invalid path; other collisions report a duplicate. Never echoes the path.
+void _insertStoragePath(_StorageNode root, String path) {
+  var node = root;
+  final parts = path.split('/');
+  for (var i = 0; i < parts.length; i++) {
+    final part = parts[i];
+    final leaf = i == parts.length - 1;
+    final key = part.toLowerCase();
+    final existing = node.children[key];
+    if (existing != null) {
+      if (leaf || existing.isFile || existing.name != part) {
+        final reserved =
+            node == root &&
+            (key == _manifestPath || key == _manifestSignaturePath);
+        if (reserved) {
+          _invalid('Invalid file path');
+        } else {
+          _invalid('Duplicate file path');
+        }
+      }
+      node = existing;
+    } else {
+      final created = _StorageNode(part, leaf);
+      node.children[key] = created;
+      node = created;
+    }
+  }
 }
