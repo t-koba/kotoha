@@ -1,9 +1,12 @@
 /// Model states of design §10.3, in the order of the import-and-use flow of
 /// §7.2: a candidate is selected, terms are reviewed and consented, content is
 /// acquired and inspected, then the model is registered, loaded and becomes
-/// available. A released model waits before deletion. A release that fails
-/// enters an uncertain non-usable state that allows only a fresh release
-/// attempt until a confirmed release returns the model to installed.
+/// available. A loaded model whose terms changed while loaded waits as
+/// [ModelState.releaseRequired]: still loaded but no longer job-available, so
+/// only release (never load or a new consent cycle) is reachable. A released
+/// model waits before deletion. A release that fails enters an uncertain
+/// non-usable state that allows only a fresh release attempt until a
+/// confirmed release returns the model to installed.
 enum ModelState {
   candidate,
   awaitingConsent,
@@ -12,6 +15,7 @@ enum ModelState {
   installed,
   loading,
   available,
+  releaseRequired,
   releasing,
   releaseFailed,
   pendingDeletion;
@@ -73,8 +77,15 @@ final class ModelOperationHandle {
 /// checks belong to manifest inspection and the ModelRegistry install path;
 /// actual reference-safe removal belongs to ModelRegistry.remove and job
 /// pinning to JobLifecycle. Deletion requires the released [ModelState.installed]
-/// state, and changed-terms re-consent requires [ModelState.installed] or a
-/// pending consent cycle, so a loaded model must first be released. A changed-terms re-consent that is declined or fails returns an
+/// state. Changed-terms invalidation is immediate: from [ModelState.installed]
+/// or a pending consent cycle it starts a fresh consent cycle, while from a
+/// loaded phase ([ModelState.loading], [ModelState.available],
+/// [ModelState.releaseRequired], [ModelState.releasing] or
+/// [ModelState.releaseFailed]) it revokes load eligibility at once without
+/// disturbing any pending load or release handle. A late load success after
+/// invalidation lands in [ModelState.releaseRequired] (never [ModelState.available])
+/// and a confirmed release returns to [ModelState.installed] still
+/// ineligible. A changed-terms re-consent that is declined or fails returns an
 /// already-installed model to [ModelState.installed], keeping [requestDeletion]
 /// and [requestConsent] reachable; only a never-registered candidate is
 /// discarded. Such a fallback keeps the registered bytes but is not loadable:
@@ -138,7 +149,7 @@ final class ModelLifecycle {
     }
   }
 
-  void _refuse(String op) {
+  Never _refuse(String op) {
     throw ModelLifecycleException(
       ModelLifecycleFailure.invalidTransition,
       _state,
@@ -256,33 +267,60 @@ final class ModelLifecycle {
     );
   }
 
-  /// Changed terms or revocation require the conditions to be presented and
-  /// consent obtained again. Accepted from [ModelState.installed] or from a
-  /// pending consent cycle ([ModelState.awaitingConsent],
-  /// [ModelState.acquiring] or [ModelState.inspecting]); it moves to
-  /// [ModelState.awaitingConsent], revokes load eligibility, and supersedes
-  /// any pending consent, acquisition or inspection handle with a fresh
-  /// consent handle. Completions presenting a superseded handle are refused
-  /// without changing state or load eligibility. Refused from
-  /// [ModelState.loading], [ModelState.available], [ModelState.releasing]
-  /// and [ModelState.releaseFailed] until release completes. Returns the
-  /// consent handle that [grantConsent]
-  /// or [declineConsent] must present.
-  ModelOperationHandle termsChanged() {
-    if (_state != ModelState.installed &&
-        _state != ModelState.awaitingConsent &&
-        _state != ModelState.acquiring &&
-        _state != ModelState.inspecting) {
-      _refuse('termsChanged');
+  /// Changed terms or revocation invalidate the old eligibility immediately
+  /// while preserving pending load/release completion handles for cleanup.
+  /// From [ModelState.installed] or a pending consent cycle
+  /// ([ModelState.awaitingConsent], [ModelState.acquiring] or
+  /// [ModelState.inspecting]) it moves to [ModelState.awaitingConsent],
+  /// revokes load eligibility, and supersedes any pending consent,
+  /// acquisition or inspection handle with a fresh consent handle, which is
+  /// returned for [grantConsent] or [declineConsent]. Completions presenting
+  /// a superseded handle are refused without changing state or load
+  /// eligibility. From [ModelState.loading] it keeps the loading state and
+  /// the current load handle, revokes load eligibility, and returns null: a
+  /// later load success lands in [ModelState.releaseRequired] (never
+  /// [ModelState.available]) while a load failure returns to
+  /// [ModelState.installed] still ineligible. From [ModelState.available] it
+  /// moves immediately to [ModelState.releaseRequired], revokes load
+  /// eligibility, and returns null. From [ModelState.releaseRequired],
+  /// [ModelState.releasing] or [ModelState.releaseFailed] it keeps the state
+  /// and any pending release handle, permanently clears old load eligibility,
+  /// and returns null; a successful release then returns to
+  /// [ModelState.installed] still ineligible, and a failed release stays
+  /// retryable with no re-consent until a successful release. Refused from
+  /// [ModelState.candidate] and [ModelState.pendingDeletion].
+  ModelOperationHandle? termsChanged() {
+    switch (_state) {
+      case ModelState.installed:
+      case ModelState.awaitingConsent:
+      case ModelState.acquiring:
+      case ModelState.inspecting:
+        _state = ModelState.awaitingConsent;
+        _loadEligible = false;
+        return _issue(_ModelOperationKind.consent);
+      case ModelState.loading:
+        _loadEligible = false;
+        return null;
+      case ModelState.available:
+        _state = ModelState.releaseRequired;
+        _loadEligible = false;
+        return null;
+      case ModelState.releaseRequired:
+      case ModelState.releasing:
+      case ModelState.releaseFailed:
+        _loadEligible = false;
+        return null;
+      case ModelState.candidate:
+      case ModelState.pendingDeletion:
+        _refuse('termsChanged');
     }
-    _state = ModelState.awaitingConsent;
-    _loadEligible = false;
-    return _issue(_ModelOperationKind.consent);
   }
 
   /// Begin loading the installed model into the runtime. A new or changed
-  /// consent must pass acquisition and inspection again before a load. Returns
-  /// the load handle that [loadSucceeded] or [loadFailed] must present.
+  /// consent must pass acquisition and inspection again before a load.
+  /// Rejected from [ModelState.releaseRequired]: a model invalidated while
+  /// loaded must be released first. Returns the load handle that
+  /// [loadSucceeded] or [loadFailed] must present.
   ModelOperationHandle beginLoad() {
     if (_state != ModelState.installed || !_loadEligible) {
       _refuse('beginLoad');
@@ -291,20 +329,23 @@ final class ModelLifecycle {
     return _issue(_ModelOperationKind.load);
   }
 
-  /// Load succeeded; the model is available for jobs. Consumes the current
-  /// load handle.
+  /// Load succeeded. Consumes the current load handle. When load eligibility
+  /// still holds the model becomes [ModelState.available] for jobs; when
+  /// terms changed during loading (eligibility revoked) it becomes
+  /// [ModelState.releaseRequired] instead, never [ModelState.available], so
+  /// an old load cannot preserve old eligibility.
   void loadSucceeded(ModelOperationHandle handle) {
-    _finish(
-      handle,
-      'loadSucceeded',
-      _ModelOperationKind.load,
-      ModelState.loading,
-      ModelState.available,
-    );
+    _require(handle, 'loadSucceeded', _ModelOperationKind.load);
+    if (_state != ModelState.loading) {
+      _refuse('loadSucceeded');
+    }
+    _state = _loadEligible ? ModelState.available : ModelState.releaseRequired;
+    _pending = null;
   }
 
-  /// Load failed; the model stays installed and can be reloaded. Consumes the
-  /// current load handle; load eligibility is preserved.
+  /// Load failed; the model stays installed and can be reloaded when still
+  /// eligible. Consumes the current load handle; load eligibility is
+  /// preserved, so a failure after invalidation stays ineligible.
   void loadFailed(ModelOperationHandle handle) {
     _finish(
       handle,
@@ -316,11 +357,16 @@ final class ModelLifecycle {
   }
 
   /// Begin releasing the loaded model so it can be reloaded or deleted.
-  /// Accepted from [ModelState.available] or from
-  /// [ModelState.releaseFailed] to retry an uncertain release. Returns the
-  /// release handle that [releaseSucceeded] or [releaseFailed] must present.
+  /// Accepted from [ModelState.available], from
+  /// [ModelState.releaseRequired] after a terms invalidation, or from
+  /// [ModelState.releaseFailed] to retry an uncertain release. A model in
+  /// [ModelState.releaseRequired] cannot be loaded or re-consented until this
+  /// release succeeds. Returns the release handle that [releaseSucceeded] or
+  /// [releaseFailed] must present.
   ModelOperationHandle beginRelease() {
-    if (_state != ModelState.available && _state != ModelState.releaseFailed) {
+    if (_state != ModelState.available &&
+        _state != ModelState.releaseRequired &&
+        _state != ModelState.releaseFailed) {
       _refuse('beginRelease');
     }
     _state = ModelState.releasing;
@@ -330,7 +376,8 @@ final class ModelLifecycle {
   /// Release completed; the model is installed but not loaded. Consumes the
   /// current release handle. This is the only transition that returns a
   /// release (including a retry started from [ModelState.releaseFailed]) to
-  /// [ModelState.installed].
+  /// [ModelState.installed]. Load eligibility is preserved: without a terms
+  /// event it stays eligible, after an invalidation it stays ineligible.
   void releaseSucceeded(ModelOperationHandle handle) {
     _finish(
       handle,
@@ -342,14 +389,15 @@ final class ModelLifecycle {
   }
 
   /// Release failed; the runtime state is uncertain. The model enters the
-  /// non-usable [ModelState.releaseFailed] state, which exposes no load,
-  /// delete or terms-change path. Registration and load eligibility are
-  /// preserved internally but stay unreachable until a fresh [beginRelease]
-  /// and a confirming [releaseSucceeded] return the model to
-  /// [ModelState.installed]. Requires and consumes the exact current release
-  /// handle; a stale, reused or foreign handle is refused without changing
-  /// state. A repeated failure returns to [ModelState.releaseFailed] for
-  /// another retry.
+  /// non-usable [ModelState.releaseFailed] state; load, deletion and fresh
+  /// consent are unavailable until a confirming release. [termsChanged] still
+  /// records invalidation without bypassing that release. Registration remains,
+  /// and load eligibility stays as-is or is permanently cleared by invalidation.
+  /// A fresh [beginRelease] can retry; only a confirming [releaseSucceeded]
+  /// returns to [ModelState.installed]. Requires and consumes the exact current
+  /// release handle; a stale, reused or foreign handle is refused without
+  /// changing state. A repeated failure returns to [ModelState.releaseFailed]
+  /// for another retry.
   void releaseFailed(ModelOperationHandle handle) {
     _finish(
       handle,
