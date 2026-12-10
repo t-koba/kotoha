@@ -1,6 +1,6 @@
 /// In-memory consent records scoped to a reviewed model id, a purpose, a
-/// capability range and the digests of reviewed terms, plus classification
-/// and retirement of receipts
+/// receiving party, a capability range and the digests of reviewed terms,
+/// plus classification and retirement of receipts
 /// when declared conditions change.
 ///
 /// These records are not engine authorization and do not verify origin,
@@ -75,8 +75,9 @@ final class ConsentScope {
   }
 }
 
-/// An explicit consent record. Equality covers every field, including
-/// [revoked]; [revoke] returns a copy and never mutates an existing record.
+/// An explicit consent record bound to one receiving party. Equality covers
+/// every field, including [partyId] and [revoked]; [revoke] returns a copy
+/// and never mutates an existing record.
 final class ConsentReceipt {
   ConsentReceipt({
     required String id,
@@ -84,11 +85,13 @@ final class ConsentReceipt {
     required String termsDigest,
     required this.purpose,
     required this.scope,
+    required String partyId,
     DateTime? grantedAt,
     this.revoked = false,
   }) : id = _requireId(id, 'id'),
        manifestDigest = _requireDigest(manifestDigest, 'manifestDigest'),
        termsDigest = _requireDigest(termsDigest, 'termsDigest'),
+       partyId = _requireId(partyId, 'partyId'),
        grantedAt = _requireGrantedAt(grantedAt);
 
   final String id;
@@ -99,6 +102,11 @@ final class ConsentReceipt {
   /// Immutable scope snapshot: a caller-owned capability set cannot later
   /// widen or move the coverage of a granted receipt.
   final ConsentScope scope;
+
+  /// Normalized receiving party this receipt authorizes. Exact match only;
+  /// a receipt never covers another party even when every other binding
+  /// matches. Uses the same stable lowercase-id rule as destinations.
+  final String partyId;
   final DateTime grantedAt;
   final bool revoked;
 
@@ -113,6 +121,7 @@ final class ConsentReceipt {
     termsDigest: termsDigest,
     purpose: purpose,
     scope: scope,
+    partyId: partyId,
     grantedAt: grantedAt,
     revoked: true,
   );
@@ -126,6 +135,7 @@ final class ConsentReceipt {
           other.termsDigest == termsDigest &&
           other.purpose == purpose &&
           other.scope == scope &&
+          other.partyId == partyId &&
           other.grantedAt == grantedAt &&
           other.revoked == revoked);
 
@@ -136,13 +146,14 @@ final class ConsentReceipt {
     termsDigest,
     purpose,
     scope,
+    partyId,
     grantedAt,
     revoked,
   );
 }
 
 /// One declared condition bound by a [ConsentReceipt] that can change.
-enum ConsentBindingChange { manifest, terms, purpose, model, capability }
+enum ConsentBindingChange { manifest, terms, purpose, model, capability, party }
 
 /// Decision data from comparing a prior receipt with current declarations.
 ///
@@ -179,6 +190,10 @@ final class ConsentChangeReport {
   bool get capabilityChanged =>
       changedBindings.contains(ConsentBindingChange.capability);
 
+  /// True when the current receiving party differs from the prior receipt's
+  /// bound party.
+  bool get partyChanged => changedBindings.contains(ConsentBindingChange.party);
+
   /// Whether changed conditions must be presented and confirmation obtained
   /// before continuing. A single changed binding is enough; an empty report
   /// never extends the receipt to other conditions.
@@ -187,15 +202,17 @@ final class ConsentChangeReport {
 
 /// Compares [priorReceipt] with the current declared bindings (design §7.4).
 ///
-/// [manifestDigest], [termsDigest], [modelId] and [capabilityId] are the
-/// current declared values, [purpose] the declared purpose. Capability change
-/// means the current capability is not covered by the prior scope; it says
-/// nothing about route support or licensing. Malformed declarations and a
-/// revoked [priorReceipt] throw [ArgumentError], which callers must treat as
-/// requiring fresh consent: no report that could be read as "no change" is
-/// produced. [priorReceipt] is final and snapshots its scope at construction,
-/// so caller-owned collections and subclasses cannot change the compared
-/// bindings. Receipts, stores and engine state are not touched.
+/// [manifestDigest], [termsDigest], [modelId], [capabilityId] and [partyId]
+/// are the current declared values, [purpose] the declared purpose.
+/// Capability change means the current capability is not covered by the prior
+/// scope; party change means the current party differs from the prior
+/// receipt's bound party. Neither says anything about route support or
+/// licensing. Malformed declarations and a revoked [priorReceipt] throw
+/// [ArgumentError], which callers must treat as requiring fresh consent: no
+/// report that could be read as "no change" is produced. [priorReceipt] is
+/// final and snapshots its scope at construction, so caller-owned collections
+/// and subclasses cannot change the compared bindings. Receipts, stores and
+/// engine state are not touched.
 ConsentChangeReport classifyConsentChange({
   required ConsentReceipt priorReceipt,
   required String manifestDigest,
@@ -203,6 +220,7 @@ ConsentChangeReport classifyConsentChange({
   required ConsentPurpose purpose,
   required String modelId,
   required String capabilityId,
+  required String partyId,
 }) {
   if (priorReceipt.revoked) {
     throw ArgumentError.value(
@@ -218,6 +236,7 @@ ConsentChangeReport classifyConsentChange({
   final currentTermsDigest = _requireDigest(termsDigest, 'termsDigest');
   final currentModelId = _requireId(modelId, 'modelId');
   final currentCapabilityId = _requireId(capabilityId, 'capabilityId');
+  final currentPartyId = _requireId(partyId, 'partyId');
 
   final changed = <ConsentBindingChange>{};
   if (priorReceipt.manifestDigest != currentManifestDigest) {
@@ -235,6 +254,9 @@ ConsentChangeReport classifyConsentChange({
   if (!priorReceipt.scope.covers(currentCapabilityId)) {
     changed.add(ConsentBindingChange.capability);
   }
+  if (priorReceipt.partyId != currentPartyId) {
+    changed.add(ConsentBindingChange.party);
+  }
   return ConsentChangeReport._(changed, priorReceipt);
 }
 
@@ -247,9 +269,10 @@ final class ConsentStore {
 
   /// Stores or replaces by [receipt.id]. Receipts are final and snapshot their
   /// scope, so later caller changes cannot alter a granted binding. Another
-  /// active receipt with the same purpose, scope and digests is superseded
-  /// (marked revoked), so at most one active record exists for that binding.
-  /// A revoked [receipt] is rejected: use [revoke] to withdraw consent.
+  /// active receipt with the same purpose, scope, party and digests is
+  /// superseded (marked revoked), so at most one active record exists for
+  /// that binding. A revoked [receipt] is rejected: use [revoke] to withdraw
+  /// consent.
   void grant(ConsentReceipt receipt) {
     if (receipt.revoked) {
       throw ArgumentError.value(
@@ -307,19 +330,21 @@ final class ConsentStore {
   }
 
   /// The unique non-revoked receipt matching the exact digests, purpose,
-  /// model id and [capabilityId] scope, else null. This is a record lookup,
-  /// not a time-aware authorization decision: a future-dated receipt can be
-  /// returned, so callers must also check [ConsentReceipt.isGrantedBy]. A
-  /// receipt scoped to another model id is never coverage, and ambiguity fails
-  /// closed.
+  /// model id, [capabilityId] scope and [partyId], else null. This is a
+  /// record lookup, not a time-aware authorization decision: a future-dated
+  /// receipt can be returned, so callers must also check
+  /// [ConsentReceipt.isGrantedBy]. A receipt scoped to another model id or
+  /// bound to another party is never coverage, and ambiguity fails closed.
   ConsentReceipt? activeFor(
     String manifestDigest,
     String termsDigest,
     ConsentPurpose purpose,
     String capabilityId,
     String modelId,
+    String partyId,
   ) {
     final expectedModelId = _requireId(modelId, 'modelId');
+    final expectedPartyId = _requireId(partyId, 'partyId');
     ConsentReceipt? match;
     for (final receipt in _records.values) {
       if (receipt.revoked ||
@@ -327,7 +352,8 @@ final class ConsentStore {
           receipt.termsDigest != termsDigest ||
           receipt.purpose != purpose ||
           receipt.scope.modelId != expectedModelId ||
-          !receipt.scope.covers(capabilityId)) {
+          !receipt.scope.covers(capabilityId) ||
+          receipt.partyId != expectedPartyId) {
         continue;
       }
       if (match != null) return null;
@@ -336,13 +362,15 @@ final class ConsentStore {
     return match;
   }
 
-  /// Whether one unique receipt matches [authorization] and has been granted
-  /// by caller-supplied [now]. This is a consent-record query only: it is not
-  /// permission to open files, invoke an engine, or establish runtime support.
+  /// Whether one unique receipt matches [authorization] for [partyId] and has
+  /// been granted by caller-supplied [now]. This is a consent-record query
+  /// only: it is not permission to open files, invoke an engine, or establish
+  /// runtime support. A receipt bound to another party is never coverage.
   bool isAuthorized(
     EphemeralModelAuthorization authorization,
     ConsentPurpose purpose,
-    String capabilityId, {
+    String capabilityId,
+    String partyId, {
     required DateTime now,
   }) {
     final receipt = activeFor(
@@ -351,6 +379,7 @@ final class ConsentStore {
       purpose,
       capabilityId,
       authorization.modelId,
+      partyId,
     );
     return receipt?.isGrantedBy(now) ?? false;
   }
@@ -366,5 +395,6 @@ final class ConsentStore {
       a.manifestDigest == b.manifestDigest &&
       a.termsDigest == b.termsDigest &&
       a.purpose == b.purpose &&
-      a.scope == b.scope;
+      a.scope == b.scope &&
+      a.partyId == b.partyId;
 }

@@ -86,7 +86,8 @@ acceptance. A referenced binding retains session consent and reports why it
 cannot be forgotten. Model status uses fixed localized messages with no
 package paths, exception details, or digests. The separate `AcquisitionBroker`
 checks the exact accepted digest binding, declared capability and file subset,
-configured destination, active purpose-scoped consent, and live request window;
+configured destination, active purpose-scoped consent bound to that destination
+as its party, and live request window;
 it does not transfer data, open files, or enable an engine.
 
 ## App-private copies

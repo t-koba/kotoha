@@ -56,6 +56,7 @@ ConsentReceipt _receipt({
   ConsentPurpose purpose = ConsentPurpose.translation,
   String? modelId,
   Set<String>? capabilityIds,
+  String? partyId,
   DateTime? grantedAt,
   bool revoked = false,
 }) => ConsentReceipt(
@@ -64,6 +65,7 @@ ConsentReceipt _receipt({
   termsDigest: termsDigest ?? (binding ?? _reviewed).termsDigest,
   purpose: purpose,
   scope: _scope(capabilityIds, modelId ?? (binding ?? _reviewed).modelId),
+  partyId: partyId ?? _destinationId,
   grantedAt: grantedAt ?? _requestedAt,
   revoked: revoked,
 );
@@ -342,6 +344,7 @@ void main() {
         request.purpose,
         request.capabilityId,
         _modelId,
+        request.destinationId,
       ),
       isNotNull,
     );
@@ -415,6 +418,7 @@ void main() {
         ConsentPurpose.translation,
         _capabilityId,
         _modelId,
+        _destinationId,
       ),
       isNull,
     );
@@ -560,6 +564,7 @@ void main() {
       ConsentPurpose.translation,
       _capabilityId,
       _modelId,
+      _destinationId,
     );
     expect(current?.id, 'receipt-2');
     expect(permission.isActiveAt(_now), isFalse);
@@ -584,6 +589,7 @@ void main() {
       ConsentPurpose.translation,
       _capabilityId,
       _modelId,
+      _destinationId,
     );
     expect(current?.id, 'receipt-1');
     expect(current?.isGrantedBy(_now), isTrue);
@@ -622,8 +628,112 @@ void main() {
       purpose: ConsentPurpose.translation,
       modelId: _modelId,
       capabilityId: _capabilityId,
+      partyId: _destinationId,
     );
     expect(report.requiresNewConsent, isTrue);
+    expect(
+      consents.revokeForChangedConditions(
+        priorReceipt: receipt,
+        report: report,
+      ),
+      isTrue,
+    );
+    expect(permission.isActiveAt(_now), isFalse);
+  });
+  test(
+    'a receipt for another party is refused despite an allowed destination',
+    () {
+      expectRefusal(
+        AcquisitionFailure.noActiveConsent,
+        request: _request(),
+        authorization: _reviewed,
+        consents: ConsentStore()
+          ..grant(
+            _receipt(id: 'other-party-receipt', partyId: 'other.example'),
+          ),
+        now: _now,
+      );
+    },
+  );
+
+  test('only the receipt bound to the requested destination authorizes', () {
+    final consents = ConsentStore()
+      ..grant(_receipt(id: 'receipt-1'))
+      ..grant(_receipt(id: 'receipt-2', partyId: 'other.example'));
+    final broker = AcquisitionBroker(
+      allowedDestinations: <String>{_destinationId, 'other.example'},
+    );
+
+    final permission = broker.authorize(
+      request: _request(),
+      authorization: _reviewed,
+      consents: consents,
+      now: _now,
+    );
+    expect(permission.destinationId, _destinationId);
+    expect(permission.isActiveAt(_now), isTrue);
+
+    // The other party's receipt authorizes its own destination only.
+    final otherPermission = broker.authorize(
+      request: _request(destinationId: 'other.example'),
+      authorization: _reviewed,
+      consents: consents,
+      now: _now,
+    );
+    expect(otherPermission.destinationId, 'other.example');
+    expect(otherPermission.isActiveAt(_now), isTrue);
+
+    // Swapping receipts does not cross-authorize: each destination still
+    // resolves to its own party-bound receipt.
+    expect(
+      consents
+          .activeFor(
+            _manifestDigest,
+            _termsDigest,
+            ConsentPurpose.translation,
+            _capabilityId,
+            _modelId,
+            _destinationId,
+          )
+          ?.id,
+      'receipt-1',
+    );
+    expect(
+      consents
+          .activeFor(
+            _manifestDigest,
+            _termsDigest,
+            ConsentPurpose.translation,
+            _capabilityId,
+            _modelId,
+            'other.example',
+          )
+          ?.id,
+      'receipt-2',
+    );
+  });
+
+  test('permission retires when a party change revokes the receipt', () {
+    final receipt = _receipt();
+    final consents = ConsentStore()..grant(receipt);
+    final permission = _broker().authorize(
+      request: _request(),
+      authorization: _reviewed,
+      consents: consents,
+      now: _now,
+    );
+
+    expect(permission.isActiveAt(_now), isTrue);
+    final report = classifyConsentChange(
+      priorReceipt: receipt,
+      manifestDigest: receipt.manifestDigest,
+      termsDigest: receipt.termsDigest,
+      purpose: receipt.purpose,
+      modelId: receipt.scope.modelId,
+      capabilityId: receipt.scope.capabilityIds.first,
+      partyId: 'other.example',
+    );
+    expect(report.changedBindings, {ConsentBindingChange.party});
     expect(
       consents.revokeForChangedConditions(
         priorReceipt: receipt,

@@ -11,6 +11,8 @@ String get _termsDigest => _reviewed.termsDigest;
 const String _otherDigest =
     'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc';
 const String _modelId = 'synthetic-translation';
+const String _partyId = 'cloud.example';
+const String _otherPartyId = 'other.example';
 
 final DateTime _grantedAt = DateTime.utc(2026, 1, 1);
 
@@ -27,6 +29,7 @@ ConsentReceipt _receipt({
   ConsentPurpose purpose = ConsentPurpose.translation,
   String modelId = _modelId,
   Set<String>? capabilityIds,
+  String partyId = _partyId,
   DateTime? grantedAt,
   bool revoked = false,
 }) => ConsentReceipt(
@@ -35,6 +38,7 @@ ConsentReceipt _receipt({
   termsDigest: termsDigest ?? _termsDigest,
   purpose: purpose,
   scope: _scope(capabilityIds, modelId),
+  partyId: partyId,
   grantedAt: grantedAt ?? _grantedAt,
   revoked: revoked,
 );
@@ -46,6 +50,7 @@ ConsentChangeReport _classify({
   ConsentPurpose? purpose,
   String? modelId,
   String? capabilityId,
+  String? partyId,
 }) {
   final prior = priorReceipt ?? _receipt();
   return classifyConsentChange(
@@ -55,6 +60,7 @@ ConsentChangeReport _classify({
     purpose: purpose ?? prior.purpose,
     modelId: modelId ?? prior.scope.modelId,
     capabilityId: capabilityId ?? prior.scope.capabilityIds.first,
+    partyId: partyId ?? prior.partyId,
   );
 }
 
@@ -83,6 +89,7 @@ void main() {
           ConsentPurpose.translation,
           'translation.text',
           _modelId,
+          _partyId,
         ),
         receipt,
       );
@@ -91,6 +98,7 @@ void main() {
           _reviewed,
           ConsentPurpose.translation,
           'translation.text',
+          _partyId,
           now: _grantedAt,
         ),
         isTrue,
@@ -125,6 +133,7 @@ void main() {
         ConsentPurpose.translation,
         'translation.text',
         _modelId,
+        _partyId,
       ),
       isNotNull,
     );
@@ -132,6 +141,7 @@ void main() {
       _reviewed,
       ConsentPurpose.translation,
       'translation.text',
+      _partyId,
       now: now,
     );
 
@@ -166,6 +176,7 @@ void main() {
         ConsentPurpose.translation,
         'translation.text',
         _modelId,
+        _partyId,
       ),
       isNull,
     );
@@ -190,6 +201,7 @@ void main() {
         ConsentPurpose.translation,
         'translation.text',
         _modelId,
+        _partyId,
       ),
       isNull,
     );
@@ -200,6 +212,7 @@ void main() {
         ConsentPurpose.translation,
         'translation.text',
         _modelId,
+        _partyId,
       ),
       isNull,
     );
@@ -210,6 +223,7 @@ void main() {
         ConsentPurpose.asr,
         'translation.text',
         _modelId,
+        _partyId,
       ),
       isNull,
     );
@@ -220,6 +234,7 @@ void main() {
         ConsentPurpose.translation,
         'ocr.text',
         _modelId,
+        _partyId,
       ),
       isNull,
     );
@@ -230,6 +245,7 @@ void main() {
         ConsentPurpose.translation,
         'TRANSLATION.TEXT',
         _modelId,
+        _partyId,
       ),
       isNull,
     );
@@ -243,6 +259,7 @@ void main() {
           _reviewed,
           ConsentPurpose.translation,
           'translation.text',
+          _partyId,
           now: _grantedAt,
         ),
         isFalse,
@@ -253,6 +270,7 @@ void main() {
         _reviewed,
         ConsentPurpose.ocr,
         'translation.text',
+        _partyId,
         now: _grantedAt,
       ),
       isFalse,
@@ -266,6 +284,7 @@ void main() {
         ConsentPurpose.translation,
         'translation.text',
         _modelId,
+        _partyId,
       ),
       isNull,
     );
@@ -274,6 +293,7 @@ void main() {
         _reviewed,
         ConsentPurpose.translation,
         'translation.text',
+        _partyId,
         now: _grantedAt,
       ),
       isFalse,
@@ -308,6 +328,7 @@ void main() {
           purpose,
           capability,
           _modelId,
+          _partyId,
         ),
         receipt,
       );
@@ -319,6 +340,7 @@ void main() {
             other,
             capability,
             _modelId,
+            _partyId,
           ),
           isNull,
           reason: '${purpose.name} consent must not authorize ${other.name}',
@@ -350,6 +372,7 @@ void main() {
         ConsentPurpose.translation,
         'translation.text',
         _modelId,
+        _partyId,
       ),
       isNull,
     );
@@ -358,6 +381,7 @@ void main() {
         _reviewed,
         ConsentPurpose.translation,
         'translation.text',
+        _partyId,
         now: _grantedAt,
       ),
       isFalse,
@@ -372,6 +396,7 @@ void main() {
             ConsentPurpose.translation,
             'translation.text',
             'other-model',
+            _partyId,
           )
           ?.id,
       'other-model-receipt',
@@ -383,6 +408,7 @@ void main() {
         ConsentPurpose.translation,
         'translation.text',
         'Other.Model',
+        _partyId,
       ),
       throwsArgumentError,
     );
@@ -414,6 +440,8 @@ void main() {
     expect(_receipt().hashCode, _receipt().hashCode);
     expect(_receipt().revoke() == _receipt(), isFalse);
     expect(_receipt(purpose: ConsentPurpose.ocr) == _receipt(), isFalse);
+    expect(_receipt(partyId: _otherPartyId) == _receipt(), isFalse);
+    expect(_receipt().revoke().partyId, _partyId);
   });
 
   test(
@@ -431,6 +459,7 @@ void main() {
               ConsentPurpose.translation,
               'translation.text',
               _modelId,
+              _partyId,
             )
             ?.id,
         'receipt-2',
@@ -459,6 +488,7 @@ void main() {
               ConsentPurpose.translation,
               'translation.text',
               _modelId,
+              _partyId,
             )
             ?.grantedAt,
         DateTime.utc(2026, 2, 1),
@@ -486,6 +516,7 @@ void main() {
               ConsentPurpose.translation,
               'translation.text',
               _modelId,
+              _partyId,
             )
             ?.id,
         'receipt-1',
@@ -509,6 +540,7 @@ void main() {
         ConsentPurpose.translation,
         'translation.text',
         _modelId,
+        _partyId,
       ),
       isNull,
     );
@@ -520,6 +552,7 @@ void main() {
             ConsentPurpose.translation,
             'ocr.text',
             _modelId,
+            _partyId,
           )
           ?.id,
       'wide',
@@ -540,6 +573,7 @@ void main() {
         ConsentPurpose.translation,
         'translation.text',
         _modelId,
+        _partyId,
       ),
       isNull,
     );
@@ -552,6 +586,7 @@ void main() {
       String id = 'receipt-1',
       String? manifestDigest,
       String? termsDigest,
+      String? partyId,
       DateTime? grantedAt,
     }) => ConsentReceipt(
       id: id,
@@ -559,6 +594,7 @@ void main() {
       termsDigest: termsDigest ?? _termsDigest,
       purpose: ConsentPurpose.translation,
       scope: scope,
+      partyId: partyId ?? _partyId,
       grantedAt: grantedAt ?? _grantedAt,
     );
 
@@ -588,12 +624,18 @@ void main() {
     expect(() => build(manifestDigest: 'aaaa'), throwsA(isA<ArgumentError>()));
     expect(() => build(termsDigest: 'z' * 64), throwsA(isA<ArgumentError>()));
     expect(
+      () => build(partyId: 'Cloud.example'),
+      throwsA(isA<ArgumentError>()),
+    );
+    expect(() => build(partyId: ''), throwsA(isA<ArgumentError>()));
+    expect(
       () => ConsentReceipt(
         id: 'receipt-1',
         manifestDigest: _manifestDigest,
         termsDigest: _termsDigest,
         purpose: ConsentPurpose.translation,
         scope: scope,
+        partyId: _partyId,
         grantedAt: null,
       ),
       throwsA(isA<ArgumentError>()),
@@ -633,6 +675,11 @@ void main() {
       'termsDigest',
       'invalid sha-256 digest',
     );
+    expectSafe(
+      errorFrom(() => _receipt(partyId: rejected)),
+      'partyId',
+      'invalid lowercase id',
+    );
   });
 
   test('unchanged conditions require no new consent', () {
@@ -645,6 +692,7 @@ void main() {
     expect(unchanged.purposeChanged, isFalse);
     expect(unchanged.modelChanged, isFalse);
     expect(unchanged.capabilityChanged, isFalse);
+    expect(unchanged.partyChanged, isFalse);
 
     // A wider prior scope still covers either of its declared capabilities.
     final wide = _receipt(capabilityIds: {'translation.text', 'ocr.text'});
@@ -684,6 +732,11 @@ void main() {
           ConsentBindingChange.capability,
           _classify(capabilityId: 'ocr.text'),
         ),
+        (
+          'party',
+          ConsentBindingChange.party,
+          _classify(partyId: _otherPartyId),
+        ),
       ];
       final getters =
           <ConsentBindingChange, bool Function(ConsentChangeReport)>{
@@ -693,6 +746,7 @@ void main() {
             ConsentBindingChange.model: (report) => report.modelChanged,
             ConsentBindingChange.capability: (report) =>
                 report.capabilityChanged,
+            ConsentBindingChange.party: (report) => report.partyChanged,
           };
 
       for (final (label, expected, report) in cases) {
@@ -716,6 +770,7 @@ void main() {
       purpose: ConsentPurpose.asr,
       modelId: 'other-model',
       capabilityId: 'ocr.text',
+      partyId: _otherPartyId,
     );
 
     expect(report.changedBindings, ConsentBindingChange.values.toSet());
@@ -756,6 +811,11 @@ void main() {
       throwsA(isA<ArgumentError>()),
     );
     expect(() => _classify(capabilityId: ''), throwsA(isA<ArgumentError>()));
+    expect(
+      () => _classify(partyId: 'Other.Party'),
+      throwsA(isA<ArgumentError>()),
+    );
+    expect(() => _classify(partyId: ''), throwsA(isA<ArgumentError>()));
   });
 
   test('classification grants nothing and changes no consent state', () {
@@ -776,6 +836,7 @@ void main() {
         ConsentPurpose.translation,
         'translation.text',
         _modelId,
+        _partyId,
       ),
       receipt,
     );
@@ -786,6 +847,7 @@ void main() {
         ConsentPurpose.translation,
         'translation.text',
         _modelId,
+        _partyId,
       ),
       isNull,
     );
@@ -806,6 +868,7 @@ void main() {
       termsDigest: _termsDigest,
       purpose: ConsentPurpose.translation,
       scope: scope,
+      partyId: _partyId,
       grantedAt: _grantedAt,
     );
     final store = ConsentStore()..grant(receipt);
@@ -820,6 +883,7 @@ void main() {
         ConsentPurpose.translation,
         'ocr.text',
         _modelId,
+        _partyId,
       ),
       isNull,
     );
@@ -830,6 +894,7 @@ void main() {
         ConsentPurpose.translation,
         'translation.text',
         _modelId,
+        _partyId,
       ),
       isNotNull,
     );
@@ -857,6 +922,7 @@ void main() {
           ConsentPurpose.translation,
           'translation.text',
           _modelId,
+          _partyId,
         ),
         isNull,
       );
@@ -865,6 +931,7 @@ void main() {
           _reviewed,
           ConsentPurpose.translation,
           'translation.text',
+          _partyId,
           now: _grantedAt,
         ),
         isFalse,
@@ -915,6 +982,7 @@ void main() {
               ConsentPurpose.translation,
               'translation.text',
               _modelId,
+              _partyId,
             )
             ?.id,
         'translation-receipt',
@@ -972,6 +1040,7 @@ void main() {
               ConsentPurpose.translation,
               'translation.text',
               _modelId,
+              _partyId,
             )
             ?.id,
         'receipt-1',
@@ -1018,6 +1087,7 @@ void main() {
               ConsentPurpose.ocr,
               'ocr.text',
               _modelId,
+              _partyId,
             )
             ?.id,
         'ocr-receipt',
@@ -1033,6 +1103,7 @@ void main() {
       termsDigest: _termsDigest,
       purpose: ConsentPurpose.translation,
       scope: ConsentScope(modelId: _modelId, capabilityIds: ids),
+      partyId: _partyId,
       grantedAt: _grantedAt,
     );
     final store = ConsentStore()..grant(receipt);
@@ -1045,6 +1116,7 @@ void main() {
       purpose: ConsentPurpose.ocr,
       modelId: _modelId,
       capabilityId: 'ocr.text',
+      partyId: _partyId,
     );
 
     expect(report.requiresNewConsent, isTrue);
@@ -1059,5 +1131,152 @@ void main() {
       isTrue,
     );
     expect(store.receipts.single.revoked, isTrue);
+  });
+  test('a receipt for another party is never coverage', () {
+    final store = ConsentStore()..grant(_receipt());
+
+    // Every other binding matches: only the party differs.
+    expect(
+      store.activeFor(
+        _manifestDigest,
+        _termsDigest,
+        ConsentPurpose.translation,
+        'translation.text',
+        _modelId,
+        _otherPartyId,
+      ),
+      isNull,
+    );
+    expect(
+      store.isAuthorized(
+        _reviewed,
+        ConsentPurpose.translation,
+        'translation.text',
+        _otherPartyId,
+        now: _grantedAt,
+      ),
+      isFalse,
+    );
+    expect(
+      () => store.activeFor(
+        _manifestDigest,
+        _termsDigest,
+        ConsentPurpose.translation,
+        'translation.text',
+        _modelId,
+        'Other.Party',
+      ),
+      throwsArgumentError,
+    );
+
+    // The same receipt is active for the party it was granted for.
+    expect(
+      store
+          .activeFor(
+            _manifestDigest,
+            _termsDigest,
+            ConsentPurpose.translation,
+            'translation.text',
+            _modelId,
+            _partyId,
+          )
+          ?.id,
+      'receipt-1',
+    );
+    expect(
+      store.isAuthorized(
+        _reviewed,
+        ConsentPurpose.translation,
+        'translation.text',
+        _partyId,
+        now: _grantedAt,
+      ),
+      isTrue,
+    );
+  });
+
+  test('receipts for different parties coexist without superseding', () {
+    final store = ConsentStore()
+      ..grant(_receipt(id: 'receipt-1'))
+      ..grant(_receipt(id: 'receipt-2', partyId: _otherPartyId));
+
+    expect(store.receipts.where((receipt) => !receipt.revoked), hasLength(2));
+    expect(
+      store
+          .activeFor(
+            _manifestDigest,
+            _termsDigest,
+            ConsentPurpose.translation,
+            'translation.text',
+            _modelId,
+            _partyId,
+          )
+          ?.id,
+      'receipt-1',
+    );
+    expect(
+      store
+          .activeFor(
+            _manifestDigest,
+            _termsDigest,
+            ConsentPurpose.translation,
+            'translation.text',
+            _modelId,
+            _otherPartyId,
+          )
+          ?.id,
+      'receipt-2',
+    );
+
+    // Same-party re-grant still supersedes only that party's binding.
+    store.grant(_receipt(id: 'receipt-3'));
+    expect(store.receipts.where((receipt) => !receipt.revoked), hasLength(2));
+    expect(
+      store.receipts.firstWhere((r) => r.id == 'receipt-1').revoked,
+      isTrue,
+    );
+    expect(
+      store.receipts.firstWhere((r) => r.id == 'receipt-2').revoked,
+      isFalse,
+    );
+  });
+
+  test('a changed party is reported and retires the stored receipt', () {
+    final store = ConsentStore()..grant(_receipt());
+    final changed = _classify(partyId: _otherPartyId);
+
+    expect(changed.changedBindings, {ConsentBindingChange.party});
+    expect(changed.partyChanged, isTrue);
+    expect(changed.requiresNewConsent, isTrue);
+
+    expect(
+      store.revokeForChangedConditions(
+        priorReceipt: _receipt(),
+        report: changed,
+      ),
+      isTrue,
+    );
+    expect(store.receipts.single.revoked, isTrue);
+    expect(
+      store.activeFor(
+        _manifestDigest,
+        _termsDigest,
+        ConsentPurpose.translation,
+        'translation.text',
+        _modelId,
+        _partyId,
+      ),
+      isNull,
+    );
+    expect(
+      store.isAuthorized(
+        _reviewed,
+        ConsentPurpose.translation,
+        'translation.text',
+        _partyId,
+        now: _grantedAt,
+      ),
+      isFalse,
+    );
   });
 }

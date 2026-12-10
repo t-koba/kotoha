@@ -18,6 +18,8 @@ const String _otherDigest =
 const String _modelId = 'synthetic-translation';
 const String _otherModelId = 'other-translation';
 const String _capabilityId = 'translation.text';
+const String _partyId = 'cloud.example';
+const String _otherPartyId = 'other.example';
 
 final DateTime _grantedAt = DateTime.utc(2026, 1, 1);
 final DateTime _now = DateTime.utc(2026, 1, 1, 0, 0, 1);
@@ -48,6 +50,7 @@ ConsentReceipt _receipt({
   ConsentPurpose purpose = ConsentPurpose.translation,
   String modelId = _modelId,
   Set<String> capabilityIds = const {_capabilityId},
+  String partyId = _partyId,
   DateTime? grantedAt,
   bool revoked = false,
 }) => ConsentReceipt(
@@ -56,6 +59,7 @@ ConsentReceipt _receipt({
   termsDigest: termsDigest ?? (binding ?? _reviewed).termsDigest,
   purpose: purpose,
   scope: ConsentScope(modelId: modelId, capabilityIds: capabilityIds),
+  partyId: partyId,
   grantedAt: grantedAt ?? _grantedAt,
   revoked: revoked,
 );
@@ -80,6 +84,7 @@ ModelUseGateDecision _evaluate({
   EphemeralModelAuthorization? authorization,
   ConsentPurpose purpose = ConsentPurpose.translation,
   String capabilityId = _capabilityId,
+  String partyId = _partyId,
   PlanRequest? request,
   DateTime? now,
 }) {
@@ -91,6 +96,7 @@ ModelUseGateDecision _evaluate({
     authorization: effectiveAuthorization,
     purpose: purpose,
     capabilityId: capabilityId,
+    partyId: partyId,
     request: request ?? _request(),
     now: now ?? _now,
   );
@@ -191,6 +197,7 @@ void main() {
         ConsentPurpose.translation,
         _capabilityId,
         _modelId,
+        _partyId,
       ),
       isNull,
     );
@@ -384,4 +391,22 @@ void main() {
       registry.release(lease);
     },
   );
+  test('a receipt for another party is never coverage', () {
+    final consents = _consentsWith([_receipt(partyId: _otherPartyId)]);
+
+    expect(_evaluate(consents: consents).failures, {
+      ModelUseGateFailure.consentMissing,
+    });
+    expect(
+      _evaluate(consents: consents, partyId: _otherPartyId).eligible,
+      isTrue,
+    );
+  });
+
+  test('the gate requires an explicit party and fails closed on mismatch', () {
+    expect(_evaluate(partyId: _otherPartyId).failures, {
+      ModelUseGateFailure.consentMissing,
+    });
+    expect(_evaluate().eligible, isTrue);
+  });
 }

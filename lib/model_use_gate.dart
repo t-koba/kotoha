@@ -61,7 +61,9 @@ final class ModelUseGateDecision {
 /// [authorization] is the digest binding from an accepted review; its
 /// capabilities are manifest declarations, not verified runtime support. Its
 /// reviewed model id is the only id used for the consent query: no separate
-/// caller-supplied id can disagree with it. The installed registry snapshot,
+/// caller-supplied id can disagree with it. [partyId] is the explicit
+/// receiving party the use is for: only a receipt bound to that party is
+/// coverage. The installed registry snapshot,
 /// when present, is authoritative for identity and declaration eligibility;
 /// the authorization's declarations are used only when no install exists, so
 /// independent refusal reasons can still be reported. Ambiguous consent fails
@@ -73,6 +75,7 @@ ModelUseGateDecision evaluateModelUse({
   required EphemeralModelAuthorization authorization,
   required ConsentPurpose purpose,
   required String capabilityId,
+  required String partyId,
   required PlanRequest request,
   required DateTime now,
 }) {
@@ -85,6 +88,7 @@ ModelUseGateDecision evaluateModelUse({
     purpose,
     capabilityId,
     authorization.modelId,
+    partyId,
   );
   if (receipt == null || !receipt.isGrantedBy(now)) {
     failures.add(ModelUseGateFailure.consentMissing);

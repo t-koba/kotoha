@@ -100,7 +100,7 @@ final class AcquisitionRequest {
 /// authorization path can construct one; callers cannot forge a permission.
 ///
 /// A permission is bound to the exact issuing consent receipt id and the live
-/// [ConsentStore] plus the exact digest, purpose, model and capability
+/// [ConsentStore] plus the exact digest, purpose, model, capability and party
 /// binding used at authorization. It is volatile and performs no transfer,
 /// network, I/O, engine or persistence work.
 final class AcquisitionPermission {
@@ -133,13 +133,14 @@ final class AcquisitionPermission {
 
   /// Active from [grantedAt] (inclusive) up to [expiresAt] (exclusive) while
   /// the issuing consent receipt is still the unique active receipt for the
-  /// stored binding and has been granted by [now].
+  /// stored binding, including its bound party, and has been granted by [now].
   ///
   /// Fail-closed record check only: false when the time window is not met, or
   /// when the live store no longer resolves to the issuing receipt id
-  /// (revoked, superseded, cleared, ambiguous or changed conditions), or when
-  /// the resolved receipt is not granted by [now] (revoked or future-dated).
-  /// Performs no transfer, network, I/O, engine or persistence work.
+  /// (revoked, superseded, cleared, ambiguous or changed conditions,
+  /// including a changed party), or when the resolved receipt is not granted
+  /// by [now] (revoked or future-dated). Performs no transfer, network, I/O,
+  /// engine or persistence work.
   bool isActiveAt(DateTime now) {
     if (now.isBefore(grantedAt) || !now.isBefore(expiresAt)) return false;
     final ConsentReceipt? current = _consents.activeFor(
@@ -148,6 +149,7 @@ final class AcquisitionPermission {
       purpose,
       capabilityId,
       _modelId,
+      destinationId,
     );
     if (current == null) return false;
     if (current != _consentReceipt) return false;
@@ -238,8 +240,9 @@ final class AcquisitionBroker {
         'authorize',
       );
     }
-    // Consent is checked against the reviewed model id, never a separate
-    // caller-supplied id, so a receipt for another model cannot authorize a
+    // Consent is checked against the reviewed model id and the requested
+    // destination as the bound party, never a separate caller-supplied id,
+    // so a receipt for another model or another party cannot authorize a
     // transfer even when digests, purpose and capability match.
     final consent = consents.activeFor(
       request.manifestDigest,
@@ -247,6 +250,7 @@ final class AcquisitionBroker {
       request.purpose,
       request.capabilityId,
       authorization.modelId,
+      request.destinationId,
     );
     if (consent == null) {
       throw const AcquisitionException(

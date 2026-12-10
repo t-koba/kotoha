@@ -47,12 +47,14 @@ class ExternalConsentStore extends ConsentStore {
     ConsentPurpose purpose,
     String capabilityId,
     String modelId,
+    String partyId,
   ) => ConsentReceipt(
     id: 'forged-receipt',
     manifestDigest: manifestDigest,
     termsDigest: termsDigest,
     purpose: purpose,
     scope: ConsentScope(modelId: modelId, capabilityIds: {capabilityId}),
+    partyId: partyId,
     grantedAt: DateTime.utc(2026),
   );
 }
