@@ -1159,6 +1159,9 @@ void main() {
       ConsentBindingChange.purpose,
       ConsentBindingChange.capability,
     });
+    // The manifest/terms change arrives with a different purpose and an
+    // uncovered capability, so the stored receipt is preserved: the new use
+    // needs fresh consent while the original scope keeps its coverage.
     expect(
       store.revokeForChangedConditions(
         priorReceipt: receipt,
@@ -1169,9 +1172,31 @@ void main() {
         capabilityId: 'ocr.text',
         partyId: _partyId,
       ),
-      isTrue,
+      isFalse,
     );
-    expect(store.receipts.single.revoked, isTrue);
+    expect(store.receipts.single.revoked, isFalse);
+    expect(
+      store.activeFor(
+        _manifestDigest,
+        _termsDigest,
+        ConsentPurpose.translation,
+        'translation.text',
+        _modelId,
+        _partyId,
+      ),
+      isNotNull,
+    );
+    expect(
+      store.activeFor(
+        _otherDigest,
+        _otherDigest,
+        ConsentPurpose.ocr,
+        'ocr.text',
+        _modelId,
+        _partyId,
+      ),
+      isNull,
+    );
   });
   test('a receipt for another party is never coverage', () {
     final store = ConsentStore()..grant(_receipt());
@@ -1282,7 +1307,7 @@ void main() {
     );
   });
 
-  test('a changed party is reported and retires the stored receipt', () {
+  test('a changed party is reported but preserves the stored receipt', () {
     final store = ConsentStore()..grant(_receipt());
     final changed = _classify(partyId: _otherPartyId);
 
@@ -1290,6 +1315,9 @@ void main() {
     expect(changed.partyChanged, isTrue);
     expect(changed.requiresNewConsent, isTrue);
 
+    // A bare party switch is not a changed-conditions retirement: the new
+    // party still needs fresh consent while the original receipt keeps its
+    // exact-scope coverage.
     expect(
       store.revokeForChangedConditions(
         priorReceipt: _receipt(),
@@ -1300,9 +1328,9 @@ void main() {
         capabilityId: 'translation.text',
         partyId: _otherPartyId,
       ),
-      isTrue,
+      isFalse,
     );
-    expect(store.receipts.single.revoked, isTrue);
+    expect(store.receipts.single.revoked, isFalse);
     expect(
       store.activeFor(
         _manifestDigest,
@@ -1312,7 +1340,7 @@ void main() {
         _modelId,
         _partyId,
       ),
-      isNull,
+      isNotNull,
     );
     expect(
       store.isAuthorized(
@@ -1320,6 +1348,27 @@ void main() {
         ConsentPurpose.translation,
         'translation.text',
         _partyId,
+        now: _grantedAt,
+      ),
+      isTrue,
+    );
+    expect(
+      store.activeFor(
+        _manifestDigest,
+        _termsDigest,
+        ConsentPurpose.translation,
+        'translation.text',
+        _modelId,
+        _otherPartyId,
+      ),
+      isNull,
+    );
+    expect(
+      store.isAuthorized(
+        _reviewed,
+        ConsentPurpose.translation,
+        'translation.text',
+        _otherPartyId,
         now: _grantedAt,
       ),
       isFalse,
@@ -1384,6 +1433,127 @@ void main() {
     );
     expect(store.receipts.single.revoked, isTrue);
     expect(freshBinding?.isCurrent, isFalse);
+  });
+
+  test('context switches preserve the stored receipt while failing closed', () {
+    bool preserved({
+      ConsentPurpose? purpose,
+      String? modelId,
+      String? capabilityId,
+      String? partyId,
+      String? manifestDigest,
+      String? termsDigest,
+    }) {
+      final store = ConsentStore()..grant(_receipt());
+      final prior = _receipt();
+      final report = classifyConsentChange(
+        priorReceipt: prior,
+        manifestDigest: manifestDigest ?? prior.manifestDigest,
+        termsDigest: termsDigest ?? prior.termsDigest,
+        purpose: purpose ?? prior.purpose,
+        modelId: modelId ?? prior.scope.modelId,
+        capabilityId: capabilityId ?? prior.scope.capabilityIds.first,
+        partyId: partyId ?? prior.partyId,
+      );
+      expect(report.requiresNewConsent, isTrue);
+      final retired = store.revokeForChangedConditions(
+        priorReceipt: prior,
+        manifestDigest: manifestDigest ?? prior.manifestDigest,
+        termsDigest: termsDigest ?? prior.termsDigest,
+        purpose: purpose ?? prior.purpose,
+        modelId: modelId ?? prior.scope.modelId,
+        capabilityId: capabilityId ?? prior.scope.capabilityIds.first,
+        partyId: partyId ?? prior.partyId,
+      );
+      expect(retired, isFalse);
+      expect(store.receipts.single.revoked, isFalse);
+      // The original exact-scope consent is untouched.
+      expect(
+        store.activeFor(
+          _manifestDigest,
+          _termsDigest,
+          ConsentPurpose.translation,
+          'translation.text',
+          _modelId,
+          _partyId,
+        ),
+        isNotNull,
+      );
+      return true;
+    }
+
+    // An OCR request outside a translation.text receipt scope: activeFor
+    // already denies it, so no retirement is needed to fail closed.
+    expect(
+      classifyConsentChange(
+        priorReceipt: _receipt(),
+        manifestDigest: _manifestDigest,
+        termsDigest: _termsDigest,
+        purpose: ConsentPurpose.translation,
+        modelId: _modelId,
+        capabilityId: 'ocr.text',
+        partyId: _partyId,
+      ).changedBindings,
+      {ConsentBindingChange.capability},
+    );
+    preserved(capabilityId: 'ocr.text');
+    preserved(purpose: ConsentPurpose.ocr);
+    preserved(modelId: 'other-model');
+    preserved(partyId: _otherPartyId);
+    // Combined digest + context changes also preserve the original receipt.
+    preserved(
+      manifestDigest: _otherDigest,
+      termsDigest: _otherDigest,
+      purpose: ConsentPurpose.ocr,
+      capabilityId: 'ocr.text',
+    );
+    preserved(manifestDigest: _otherDigest, partyId: _otherPartyId);
+  });
+
+  test('same-context manifest and terms changes still retire the receipt', () {
+    for (final (label, manifestDigest, termsDigest) in [
+      ('manifest', _otherDigest, _termsDigest),
+      ('terms', _manifestDigest, _otherDigest),
+      ('both', _otherDigest, _otherDigest),
+    ]) {
+      final store = ConsentStore()..grant(_receipt());
+      final report = classifyConsentChange(
+        priorReceipt: _receipt(),
+        manifestDigest: manifestDigest,
+        termsDigest: termsDigest,
+        purpose: ConsentPurpose.translation,
+        modelId: _modelId,
+        capabilityId: 'translation.text',
+        partyId: _partyId,
+      );
+      expect(report.requiresNewConsent, isTrue, reason: label);
+      expect(
+        store.revokeForChangedConditions(
+          priorReceipt: _receipt(),
+          manifestDigest: manifestDigest,
+          termsDigest: termsDigest,
+          purpose: ConsentPurpose.translation,
+          modelId: _modelId,
+          capabilityId: 'translation.text',
+          partyId: _partyId,
+        ),
+        isTrue,
+        reason: label,
+      );
+      expect(store.receipts.single.revoked, isTrue, reason: label);
+      expect(
+        store.activeFor(
+          _manifestDigest,
+          _termsDigest,
+          ConsentPurpose.translation,
+          'translation.text',
+          _modelId,
+          _partyId,
+        ),
+        isNull,
+        reason: label,
+      );
+    }
   });
 
   test('malformed current declarations throw and retire nothing', () {

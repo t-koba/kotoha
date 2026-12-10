@@ -720,29 +720,20 @@ void main() {
     );
   });
 
-  test('permission retires when a party change revokes the receipt', () {
-    final receipt = _receipt();
-    final consents = ConsentStore()..grant(receipt);
-    final permission = _broker().authorize(
-      request: _request(),
-      authorization: _reviewed,
-      consents: consents,
-      now: _now,
-    );
+  test(
+    'a party switch preserves the grant while the new party fails closed',
+    () {
+      final receipt = _receipt();
+      final consents = ConsentStore()..grant(receipt);
+      final permission = _broker().authorize(
+        request: _request(),
+        authorization: _reviewed,
+        consents: consents,
+        now: _now,
+      );
 
-    expect(permission.isActiveAt(_now), isTrue);
-    final report = classifyConsentChange(
-      priorReceipt: receipt,
-      manifestDigest: receipt.manifestDigest,
-      termsDigest: receipt.termsDigest,
-      purpose: receipt.purpose,
-      modelId: receipt.scope.modelId,
-      capabilityId: receipt.scope.capabilityIds.first,
-      partyId: 'other.example',
-    );
-    expect(report.changedBindings, {ConsentBindingChange.party});
-    expect(
-      consents.revokeForChangedConditions(
+      expect(permission.isActiveAt(_now), isTrue);
+      final report = classifyConsentChange(
         priorReceipt: receipt,
         manifestDigest: receipt.manifestDigest,
         termsDigest: receipt.termsDigest,
@@ -750,9 +741,46 @@ void main() {
         modelId: receipt.scope.modelId,
         capabilityId: receipt.scope.capabilityIds.first,
         partyId: 'other.example',
-      ),
-      isTrue,
-    );
-    expect(permission.isActiveAt(_now), isFalse);
-  });
+      );
+      expect(report.changedBindings, {ConsentBindingChange.party});
+      expect(report.requiresNewConsent, isTrue);
+      // The other party's request needs fresh consent but must not retire the
+      // original receipt; activeFor already denies the new party.
+      expect(
+        consents.revokeForChangedConditions(
+          priorReceipt: receipt,
+          manifestDigest: receipt.manifestDigest,
+          termsDigest: receipt.termsDigest,
+          purpose: receipt.purpose,
+          modelId: receipt.scope.modelId,
+          capabilityId: receipt.scope.capabilityIds.first,
+          partyId: 'other.example',
+        ),
+        isFalse,
+      );
+      expect(permission.isActiveAt(_now), isTrue);
+      expect(
+        consents.activeFor(
+          receipt.manifestDigest,
+          receipt.termsDigest,
+          receipt.purpose,
+          receipt.scope.capabilityIds.first,
+          receipt.scope.modelId,
+          'other.example',
+        ),
+        isNull,
+      );
+      expect(
+        consents.activeFor(
+          receipt.manifestDigest,
+          receipt.termsDigest,
+          receipt.purpose,
+          receipt.scope.capabilityIds.first,
+          receipt.scope.modelId,
+          _destinationId,
+        ),
+        isNotNull,
+      );
+    },
+  );
 }

@@ -339,7 +339,8 @@ final class ConsentStore {
   }
 
   /// Retires the stored receipt when the currently supplied declarations
-  /// differ from [priorReceipt] (design §7.4).
+  /// show changed manifest or terms in the same context as [priorReceipt]
+  /// (design §7.4).
   ///
   /// The current manifest, terms, purpose, model, capability and party values
   /// are reclassified against the stored record at mutation time with the same
@@ -347,13 +348,20 @@ final class ConsentStore {
   /// never consulted here. A stale report computed against older declarations
   /// therefore cannot retire a fresh grant: when the supplied declarations
   /// match the stored receipt nothing is retired. Revocation happens only when
-  /// the recomputed comparison requires new consent and [priorReceipt] exactly
-  /// matches the stored active record; an unknown, revoked or mismatched
-  /// receipt, or currently matching declarations, leaves existing consent
-  /// intact. Malformed current declarations throw [ArgumentError] like
-  /// [classifyConsentChange] and retire nothing, so callers must treat them as
-  /// requiring fresh consent. This is record maintenance only: no consent is
-  /// granted, and no engine, file or network operation occurs.
+  /// the recomputed comparison shows a manifest or terms change while the
+  /// current purpose, model, capability and party still match the stored
+  /// active record, and [priorReceipt] exactly matches that stored record.
+  /// A request for another capability, purpose, model or party never retires
+  /// the stored receipt: [classifyConsentChange] still reports such a switch
+  /// as requiring new consent, and [activeFor] already denies the new use, so
+  /// callers must obtain fresh consent for the new context while the stored
+  /// receipt keeps covering its original scope. An unknown, revoked or
+  /// mismatched receipt, currently matching declarations, or a bare context
+  /// switch leaves existing consent intact. Malformed current declarations
+  /// throw [ArgumentError] like [classifyConsentChange] and retire nothing,
+  /// so callers must treat them as requiring fresh consent. This is record
+  /// maintenance only: no consent is granted, and no engine, file or network
+  /// operation occurs.
   bool revokeForChangedConditions({
     required ConsentReceipt priorReceipt,
     required String manifestDigest,
@@ -377,7 +385,13 @@ final class ConsentStore {
       capabilityId: capabilityId,
       partyId: partyId,
     );
-    if (!current.requiresNewConsent) return false;
+    if (current.purposeChanged ||
+        current.modelChanged ||
+        current.capabilityChanged ||
+        current.partyChanged) {
+      return false;
+    }
+    if (!current.manifestChanged && !current.termsChanged) return false;
     _records[stored.id] = stored.revoke();
     _grantTokens.remove(stored.id);
     return true;
