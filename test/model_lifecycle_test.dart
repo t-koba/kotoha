@@ -20,18 +20,51 @@ void expectInvalidTransition(
   );
 }
 
+/// Expects [action] to throw an invalid-transition exception naming [attempted]
+/// from [from], without leaking the model identity, and to leave [model]
+/// in the same state afterwards.
+void expectStaleRejected(
+  ModelLifecycle model,
+  void Function() action,
+  String attempted,
+  ModelState from,
+) {
+  final before = model.state;
+  expect(before, from);
+  try {
+    action();
+    fail('expected $attempted to be refused');
+  } on ModelLifecycleException catch (e) {
+    expect(e.failure, ModelLifecycleFailure.invalidTransition);
+    expect(e.from, from);
+    expect(e.attempted, attempted);
+    expect(
+      e.toString(),
+      'ModelLifecycleException(invalidTransition: $attempted from ${from.name})',
+    );
+    expect(e.toString(), isNot(contains(id)));
+  }
+  expect(model.state, before);
+}
+
 /// Advance a fresh lifecycle to the installed (released) state.
-ModelLifecycle installedModel() => ModelLifecycle(id)
-  ..requestConsent()
-  ..grantConsent()
-  ..acquisitionSucceeded()
-  ..inspectionSucceeded();
+ModelLifecycle installedModel() {
+  final model = ModelLifecycle(id);
+  final consent = model.requestConsent();
+  final acquisition = model.grantConsent(consent);
+  final inspection = model.acquisitionSucceeded(acquisition);
+  model.inspectionSucceeded(inspection);
+  return model;
+}
 
 /// Drive an installed model through changed terms and one of the three
 /// abandoned/failed consent outcomes. The bytes stay registered.
-ModelLifecycle fallbackModel(void Function(ModelLifecycle) failConsent) {
-  final model = installedModel()..termsChanged();
-  failConsent(model);
+ModelLifecycle fallbackModel(
+  void Function(ModelLifecycle, ModelOperationHandle) failConsent,
+) {
+  final model = installedModel();
+  final consent = model.termsChanged();
+  failConsent(model, consent);
   expect(model.state, ModelState.installed);
   return model;
 }
@@ -60,29 +93,29 @@ void expectLoadRefused(ModelLifecycle model) {
 
 /// Offline controls of a fallback model must not be lost with load eligibility.
 void expectFallbackControlsReachable(
-  void Function(ModelLifecycle) failConsent,
+  void Function(ModelLifecycle, ModelOperationHandle) failConsent,
 ) {
   final deletable = fallbackModel(failConsent);
   deletable.requestDeletion();
   expect(deletable.state, ModelState.pendingDeletion);
 
   final reconsent = fallbackModel(failConsent);
-  reconsent.requestConsent();
+  final handle = reconsent.requestConsent();
   expect(reconsent.state, ModelState.awaitingConsent);
+  // Clean up the pending consent so the helper leaves no dangling handle.
+  reconsent.declineConsent(handle);
 }
 
 /// Only a new consent followed by successful acquisition and inspection
 /// restores loading; consent alone is not enough.
 void expectFreshCycleRestoresLoad(ModelLifecycle model) {
-  model
-    ..requestConsent()
-    ..grantConsent()
-    ..acquisitionSucceeded()
-    ..inspectionSucceeded();
+  final consent = model.requestConsent();
+  final acquisition = model.grantConsent(consent);
+  final inspection = model.acquisitionSucceeded(acquisition);
+  model.inspectionSucceeded(inspection);
   expect(model.state, ModelState.installed);
-  model
-    ..beginLoad()
-    ..loadSucceeded();
+  final load = model.beginLoad();
+  model.loadSucceeded(load);
   expect(model.state, ModelState.available);
 }
 
@@ -99,130 +132,139 @@ void main() {
   });
 
   test('happy path moves through every forward state to deleted', () {
-    final model = ModelLifecycle(id)
-      ..requestConsent()
-      ..grantConsent()
-      ..acquisitionSucceeded()
-      ..inspectionSucceeded()
-      ..beginLoad()
-      ..loadSucceeded()
-      ..beginRelease()
-      ..releaseSucceeded()
-      ..requestDeletion();
+    final model = ModelLifecycle(id);
+    final consent = model.requestConsent();
+    final acquisition = model.grantConsent(consent);
+    final inspection = model.acquisitionSucceeded(acquisition);
+    model.inspectionSucceeded(inspection);
+    final load = model.beginLoad();
+    model.loadSucceeded(load);
+    final release = model.beginRelease();
+    model.releaseSucceeded(release);
+    model.requestDeletion();
     expect(model.state, ModelState.pendingDeletion);
     expect(model.isTerminal, isTrue);
   });
 
   test('each intermediate state is observable', () {
     final model = ModelLifecycle(id);
-    model.requestConsent();
+    final consent = model.requestConsent();
     expect(model.state, ModelState.awaitingConsent);
-    model.grantConsent();
+    final acquisition = model.grantConsent(consent);
     expect(model.state, ModelState.acquiring);
-    model.acquisitionSucceeded();
+    final inspection = model.acquisitionSucceeded(acquisition);
     expect(model.state, ModelState.inspecting);
-    model.inspectionSucceeded();
+    model.inspectionSucceeded(inspection);
     expect(model.state, ModelState.installed);
-    model.beginLoad();
+    final load = model.beginLoad();
     expect(model.state, ModelState.loading);
-    model.loadSucceeded();
+    model.loadSucceeded(load);
     expect(model.state, ModelState.available);
-    model.beginRelease();
+    final release = model.beginRelease();
     expect(model.state, ModelState.releasing);
+    model.releaseSucceeded(release);
+    expect(model.state, ModelState.installed);
   });
 
   test('consent decline discards the candidate', () {
-    final model = ModelLifecycle(id)
-      ..requestConsent()
-      ..declineConsent();
+    final model = ModelLifecycle(id);
+    final consent = model.requestConsent();
+    model.declineConsent(consent);
     expect(model.state, ModelState.candidate);
   });
 
   test('interrupted acquisition discards the candidate', () {
-    final model = ModelLifecycle(id)
-      ..requestConsent()
-      ..grantConsent()
-      ..acquisitionFailed();
+    final model = ModelLifecycle(id);
+    final consent = model.requestConsent();
+    final acquisition = model.grantConsent(consent);
+    model.acquisitionFailed(acquisition);
     expect(model.state, ModelState.candidate);
   });
 
   test('failed inspection discards the candidate', () {
-    final model = ModelLifecycle(id)
-      ..requestConsent()
-      ..grantConsent()
-      ..acquisitionSucceeded()
-      ..inspectionFailed();
+    final model = ModelLifecycle(id);
+    final consent = model.requestConsent();
+    final acquisition = model.grantConsent(consent);
+    final inspection = model.acquisitionSucceeded(acquisition);
+    model.inspectionFailed(inspection);
     expect(model.state, ModelState.candidate);
   });
 
   test('failed load stays installed and can be reloaded', () {
-    final model = installedModel()
-      ..beginLoad()
-      ..loadFailed();
+    final model = installedModel();
+    final first = model.beginLoad();
+    model.loadFailed(first);
     expect(model.state, ModelState.installed);
-    model
-      ..beginLoad()
-      ..loadSucceeded();
+    final second = model.beginLoad();
+    model.loadSucceeded(second);
     expect(model.state, ModelState.available);
   });
 
   test('changed terms require fresh consent and full re-validation', () {
-    final model = installedModel()..termsChanged();
+    final model = installedModel();
+    final consent = model.termsChanged();
     expect(model.state, ModelState.awaitingConsent);
-    // Re-consent does not skip acquisition or inspection.
-    expectInvalidTransition(
-      ModelLifecycleFailure.invalidTransition,
-      model.inspectionSucceeded,
+    // Re-consent does not skip acquisition or inspection: a stale inspection
+    // handle cannot exist here, and using the consent handle as inspection
+    // must fail without moving state.
+    expectStaleRejected(
+      model,
+      () => model.inspectionSucceeded(consent),
+      'inspectionSucceeded',
+      ModelState.awaitingConsent,
     );
-    model
-      ..grantConsent()
-      ..acquisitionSucceeded()
-      ..inspectionSucceeded();
+    final acquisition = model.grantConsent(consent);
+    final inspection = model.acquisitionSucceeded(acquisition);
+    model.inspectionSucceeded(inspection);
     expect(model.state, ModelState.installed);
   });
 
   test('re-consent requires the released state', () {
-    final model = installedModel()
-      ..beginLoad()
-      ..loadSucceeded();
+    final model = installedModel();
+    final load = model.beginLoad();
+    model.loadSucceeded(load);
     expectInvalidTransition(
       ModelLifecycleFailure.invalidTransition,
       model.termsChanged,
     );
     expect(model.state, ModelState.available);
-    model
-      ..beginRelease()
-      ..releaseSucceeded()
-      ..termsChanged();
+    final release = model.beginRelease();
+    model.releaseSucceeded(release);
+    final consent = model.termsChanged();
     expect(model.state, ModelState.awaitingConsent);
+    // Leave the model in a clean ended state for the test.
+    model.declineConsent(consent);
   });
 
   test('deletion is refused while loaded and allowed only after release', () {
-    final model = installedModel()
-      ..beginLoad()
-      ..loadSucceeded();
+    final model = installedModel();
+    final load = model.beginLoad();
+    model.loadSucceeded(load);
     expectInvalidTransition(
       ModelLifecycleFailure.invalidTransition,
       model.requestDeletion,
     );
     expect(model.state, ModelState.available);
-    model.beginRelease();
+    final release = model.beginRelease();
     expectInvalidTransition(
       ModelLifecycleFailure.invalidTransition,
       model.requestDeletion,
     );
     expect(model.state, ModelState.releasing);
-    model
-      ..releaseSucceeded()
-      ..requestDeletion();
+    model.releaseSucceeded(release);
+    model.requestDeletion();
     expect(model.state, ModelState.pendingDeletion);
   });
 
   test('out-of-order transitions fail closed without changing state', () {
     final model = ModelLifecycle(id);
-    expectInvalidTransition(
-      ModelLifecycleFailure.invalidTransition,
-      model.grantConsent,
+    final other = ModelLifecycle(id);
+    final foreignConsent = other.requestConsent();
+    expectStaleRejected(
+      model,
+      () => model.grantConsent(foreignConsent),
+      'grantConsent',
+      ModelState.candidate,
     );
     expectInvalidTransition(
       ModelLifecycleFailure.invalidTransition,
@@ -236,7 +278,8 @@ void main() {
   });
 
   test('leaving the terminal state fails closed', () {
-    final model = installedModel()..requestDeletion();
+    final model = installedModel();
+    model.requestDeletion();
     expectInvalidTransition(
       ModelLifecycleFailure.invalidTransition,
       model.requestConsent,
@@ -255,8 +298,14 @@ void main() {
 
   test('exception names only the failure, from-state and operation', () {
     final model = ModelLifecycle(id);
+    final loadHandle = () {
+      final installed = installedModel();
+      return installed.beginLoad();
+    }();
+    // loadHandle belongs to another instance, so presenting it here must be
+    // refused without leaking either identity.
     try {
-      model.loadSucceeded();
+      model.loadSucceeded(loadHandle);
       fail('expected a refusal');
     } on ModelLifecycleException catch (e) {
       expect(e.failure, ModelLifecycleFailure.invalidTransition);
@@ -268,15 +317,16 @@ void main() {
       );
       expect(e.toString(), isNot(contains(id)));
     }
+    expect(model.state, ModelState.candidate);
   });
 
   // Reviewer finding seq 55: an already-installed model whose changed terms
   // are declined (or whose re-consent re-acquisition/re-inspection fails) must
   // remain deletable; it is still registered, just not usable under new terms.
   test('declining re-consent keeps an installed model deletable', () {
-    final model = installedModel()
-      ..termsChanged()
-      ..declineConsent();
+    final model = installedModel();
+    final consent = model.termsChanged();
+    model.declineConsent(consent);
     expect(model.state, ModelState.installed);
     expect(model.isTerminal, isFalse);
     model.requestDeletion();
@@ -284,28 +334,29 @@ void main() {
   });
 
   test('failed re-acquisition after re-consent keeps the model deletable', () {
-    final model = installedModel()
-      ..termsChanged()
-      ..grantConsent()
-      ..acquisitionFailed();
+    final model = installedModel();
+    final consent = model.termsChanged();
+    final acquisition = model.grantConsent(consent);
+    model.acquisitionFailed(acquisition);
     expect(model.state, ModelState.installed);
     model.requestDeletion();
     expect(model.state, ModelState.pendingDeletion);
   });
 
   test('failed re-inspection after re-consent keeps the model deletable', () {
-    final model = installedModel()
-      ..termsChanged()
-      ..grantConsent()
-      ..acquisitionSucceeded()
-      ..inspectionFailed();
+    final model = installedModel();
+    final consent = model.termsChanged();
+    final acquisition = model.grantConsent(consent);
+    final inspection = model.acquisitionSucceeded(acquisition);
+    model.inspectionFailed(inspection);
     expect(model.state, ModelState.installed);
     model.requestDeletion();
     expect(model.state, ModelState.pendingDeletion);
   });
 
   test('declined re-consent keeps bytes installed but refuses load', () {
-    void failConsent(ModelLifecycle model) => model.declineConsent();
+    void failConsent(ModelLifecycle model, ModelOperationHandle consent) =>
+        model.declineConsent(consent);
     final model = fallbackModel(failConsent);
     expectLoadRefused(model);
     expectFallbackControlsReachable(failConsent);
@@ -313,10 +364,9 @@ void main() {
   });
 
   test('failed re-acquisition keeps bytes installed but refuses load', () {
-    void failConsent(ModelLifecycle model) {
-      model
-        ..grantConsent()
-        ..acquisitionFailed();
+    void failConsent(ModelLifecycle model, ModelOperationHandle consent) {
+      final acquisition = model.grantConsent(consent);
+      model.acquisitionFailed(acquisition);
     }
 
     final model = fallbackModel(failConsent);
@@ -326,11 +376,10 @@ void main() {
   });
 
   test('failed re-inspection keeps bytes installed but refuses load', () {
-    void failConsent(ModelLifecycle model) {
-      model
-        ..grantConsent()
-        ..acquisitionSucceeded()
-        ..inspectionFailed();
+    void failConsent(ModelLifecycle model, ModelOperationHandle consent) {
+      final acquisition = model.grantConsent(consent);
+      final inspection = model.acquisitionSucceeded(acquisition);
+      model.inspectionFailed(inspection);
     }
 
     final model = fallbackModel(failConsent);
@@ -340,30 +389,211 @@ void main() {
   });
 
   test('a new consent cycle on an installed model also suspends loading', () {
-    final model = installedModel()
-      ..requestConsent()
-      ..declineConsent();
+    final model = installedModel();
+    final consent = model.requestConsent();
+    model.declineConsent(consent);
     expectLoadRefused(model);
     expectFreshCycleRestoresLoad(model);
   });
 
   test('first-consent failures still discard an unregistered candidate', () {
-    final declined = ModelLifecycle(id)
-      ..requestConsent()
-      ..declineConsent();
+    final declined = ModelLifecycle(id);
+    final declinedConsent = declined.requestConsent();
+    declined.declineConsent(declinedConsent);
     expect(declined.state, ModelState.candidate);
     expectInvalidTransition(
       ModelLifecycleFailure.invalidTransition,
       declined.requestDeletion,
     );
-    final failed = ModelLifecycle(id)
-      ..requestConsent()
-      ..grantConsent()
-      ..acquisitionFailed();
+    final failed = ModelLifecycle(id);
+    final failedConsent = failed.requestConsent();
+    final failedAcquisition = failed.grantConsent(failedConsent);
+    failed.acquisitionFailed(failedAcquisition);
     expect(failed.state, ModelState.candidate);
     expectInvalidTransition(
       ModelLifecycleFailure.invalidTransition,
       failed.requestDeletion,
     );
   });
+
+  test('stale consent, acquisition and inspection completions are rejected after retry', () {
+    // Stale consent: a declined fallback is not load-eligible, a retry starts
+    // a new consent, and both completions of the superseded handle stay dead.
+    final consentModel = installedModel();
+    final consentA = consentModel.termsChanged();
+    consentModel.declineConsent(consentA);
+    expect(consentModel.state, ModelState.installed);
+    expectLoadRefused(consentModel);
+    final consentB = consentModel.requestConsent();
+    expectStaleRejected(
+      consentModel,
+      () => consentModel.grantConsent(consentA),
+      'grantConsent',
+      ModelState.awaitingConsent,
+    );
+    expectStaleRejected(
+      consentModel,
+      () => consentModel.declineConsent(consentA),
+      'declineConsent',
+      ModelState.awaitingConsent,
+    );
+    // The current consent still completes and restores loading.
+    final consentAcquisition = consentModel.grantConsent(consentB);
+    final consentInspection = consentModel.acquisitionSucceeded(
+      consentAcquisition,
+    );
+    consentModel.inspectionSucceeded(consentInspection);
+    final consentLoad = consentModel.beginLoad();
+    consentModel.loadSucceeded(consentLoad);
+    expect(consentModel.state, ModelState.available);
+
+    // Stale acquisition: the failed attempt's handle is dead once a new
+    // acquisition starts; the current handle still completes.
+    final acquisitionModel = ModelLifecycle(id);
+    final failedAcquisition = acquisitionModel.grantConsent(
+      acquisitionModel.requestConsent(),
+    );
+    acquisitionModel.acquisitionFailed(failedAcquisition);
+    final liveAcquisition = acquisitionModel.grantConsent(
+      acquisitionModel.requestConsent(),
+    );
+    expectStaleRejected(
+      acquisitionModel,
+      () => acquisitionModel.acquisitionSucceeded(failedAcquisition),
+      'acquisitionSucceeded',
+      ModelState.acquiring,
+    );
+    expectStaleRejected(
+      acquisitionModel,
+      () => acquisitionModel.acquisitionFailed(failedAcquisition),
+      'acquisitionFailed',
+      ModelState.acquiring,
+    );
+    final liveInspection = acquisitionModel.acquisitionSucceeded(
+      liveAcquisition,
+    );
+    acquisitionModel.inspectionSucceeded(liveInspection);
+    expect(acquisitionModel.state, ModelState.installed);
+
+    // Stale inspection: the same pattern one phase later, for both outcomes.
+    final inspectionModel = ModelLifecycle(id);
+    final failedInspection = inspectionModel.acquisitionSucceeded(
+      inspectionModel.grantConsent(inspectionModel.requestConsent()),
+    );
+    inspectionModel.inspectionFailed(failedInspection);
+    final retryInspection = inspectionModel.acquisitionSucceeded(
+      inspectionModel.grantConsent(inspectionModel.requestConsent()),
+    );
+    expectStaleRejected(
+      inspectionModel,
+      () => inspectionModel.inspectionSucceeded(failedInspection),
+      'inspectionSucceeded',
+      ModelState.inspecting,
+    );
+    expectStaleRejected(
+      inspectionModel,
+      () => inspectionModel.inspectionFailed(failedInspection),
+      'inspectionFailed',
+      ModelState.inspecting,
+    );
+    inspectionModel.inspectionSucceeded(retryInspection);
+    expect(inspectionModel.state, ModelState.installed);
+    final inspectionLoad = inspectionModel.beginLoad();
+    inspectionModel.loadSucceeded(inspectionLoad);
+    expect(inspectionModel.state, ModelState.available);
+  });
+
+  test('stale load and release callbacks are rejected after retry', () {
+    // A failed load keeps load eligibility; both completions of the
+    // superseded load handle stay dead once loading restarts.
+    final model = installedModel();
+    final loadA = model.beginLoad();
+    model.loadFailed(loadA);
+    final loadB = model.beginLoad();
+    expectStaleRejected(
+      model,
+      () => model.loadSucceeded(loadA),
+      'loadSucceeded',
+      ModelState.loading,
+    );
+    expectStaleRejected(
+      model,
+      () => model.loadFailed(loadA),
+      'loadFailed',
+      ModelState.loading,
+    );
+    model.loadSucceeded(loadB);
+    expect(model.state, ModelState.available);
+
+    // The stale release cannot complete the new release, and a fresh load
+    // still works afterwards, so eligibility is unchanged.
+    final releaseA = model.beginRelease();
+    model.releaseSucceeded(releaseA);
+    final reload = model.beginLoad();
+    model.loadSucceeded(reload);
+    final releaseB = model.beginRelease();
+    expectStaleRejected(
+      model,
+      () => model.releaseSucceeded(releaseA),
+      'releaseSucceeded',
+      ModelState.releasing,
+    );
+    model.releaseSucceeded(releaseB);
+    expect(model.state, ModelState.installed);
+    final afterRelease = model.beginLoad();
+    model.loadSucceeded(afterRelease);
+    expect(model.state, ModelState.available);
+  });
+
+  test(
+    'foreign, wrong-kind and reused handles fail without changing state',
+    () {
+      // Handles name only the kind and never leak the model identity.
+      final other = ModelLifecycle(id);
+      final foreignConsent = other.requestConsent();
+      expect(foreignConsent.toString(), 'ModelOperationHandle(consent)');
+      expect(foreignConsent.toString(), isNot(contains(id)));
+
+      // A foreign-instance handle is refused and both lifecycles keep working.
+      final model = ModelLifecycle(id);
+      final consent = model.requestConsent();
+      expectStaleRejected(
+        model,
+        () => model.grantConsent(foreignConsent),
+        'grantConsent',
+        ModelState.awaitingConsent,
+      );
+      expect(other.state, ModelState.awaitingConsent);
+      final acquisition = model.grantConsent(consent);
+
+      // A handle of the wrong kind is refused even with the right owner.
+      expectStaleRejected(
+        model,
+        () => model.acquisitionSucceeded(consent),
+        'acquisitionSucceeded',
+        ModelState.acquiring,
+      );
+
+      // A consumed handle cannot be reused for either consent outcome, and the
+      // live handle is unaffected.
+      final inspection = model.acquisitionSucceeded(acquisition);
+      expectStaleRejected(
+        model,
+        () => model.grantConsent(consent),
+        'grantConsent',
+        ModelState.inspecting,
+      );
+      expectStaleRejected(
+        model,
+        () => model.declineConsent(consent),
+        'declineConsent',
+        ModelState.inspecting,
+      );
+      model.inspectionSucceeded(inspection);
+      expect(model.state, ModelState.installed);
+      final load = model.beginLoad();
+      model.loadSucceeded(load);
+      expect(model.state, ModelState.available);
+    },
+  );
 }
