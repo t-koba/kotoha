@@ -161,7 +161,9 @@ source field and every translation field.
 The Android model-management flow separates terms review, file verification,
 and package storage. These actions do not enable a translation route or engine
 runtime, and do not establish model origin, authenticity, licensing, or
-redistribution rights.
+redistribution rights. Review requires deployment-configured trusted manifest
+keys through `KOTOHA_MODEL_MANIFEST_TRUSTED_KEYS_JSON`; its default is `[]`,
+so the default build rejects review before reading package files.
 
 **Review model package terms** reads a selected package's
 `model_manifest.json` and declared terms files, shows the declared (unverified)
