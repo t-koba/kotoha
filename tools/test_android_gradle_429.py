@@ -616,6 +616,9 @@ BUILD FAILED in 1s
             "taskless_generic_summary",
             "unrecognized_taskful_summary",
             "unavailable_capture",
+            "taskless_compile_hint",
+            "taskless_resource_hint",
+            "taskless_packaging_hint",
         }
         recognized = (
             PURE_429,
@@ -630,7 +633,7 @@ BUILD FAILED in 1s
         for log in recognized:
             with self.subTest(log=log[:40]):
                 summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=1)
-                self.assertEqual(summary["schema_version"], 3)
+                self.assertEqual(summary["schema_version"], 4)
                 self.assertEqual(summary["diagnostic_family"], "recognized_failure")
                 self.assertNotEqual(summary["failure_class"], "unknown")
                 self.assertIsNone(summary["reason"])
@@ -667,7 +670,7 @@ BUILD FAILED in 1s
             with self.subTest(case=name):
                 summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=1)
                 encoded = json.dumps(summary, sort_keys=True)
-                self.assertEqual(summary["schema_version"], 3)
+                self.assertEqual(summary["schema_version"], 4)
                 self.assertEqual(summary["diagnostic_family"], family)
                 self.assertIn(family, allowed)
                 self.assertEqual(summary["failure_class"], "unknown")
@@ -681,7 +684,7 @@ BUILD FAILED in 1s
             VALID_ENV, log=None, build_attempt=1, unavailable_reason="log_too_large",
             normalized_exit_status=None,
         )
-        self.assertEqual(summary["schema_version"], 3)
+        self.assertEqual(summary["schema_version"], 4)
         self.assertEqual(summary["diagnostic_family"], "unavailable_capture")
         self.assertIn(summary["diagnostic_family"], allowed)
         self.assertEqual(summary["failure_class"], "unknown")
@@ -691,6 +694,102 @@ BUILD FAILED in 1s
         for value in (private_task, private_project, private_path, private_url, private_detail):
             self.assertNotIn(value, encoded)
 
+
+    def test_taskless_execution_hints_require_complete_allowlisted_summaries(self):
+        banner = "FAILURE: Build failed with an exception.\n\n"
+        header = "* What went wrong:\n"
+        detail = "> Synthetic detail SECRET_SENTINEL\n"
+        footer = "BUILD FAILED in 5s\n"
+        try_footer = "* Try:\n> Run with --stacktrace option to get the stack trace.\n"
+        cases = (
+            (":app:compileDebugKotlin", "taskless_compile_hint", False, False),
+            (":app:processDebugResources", "taskless_resource_hint", True, True),
+            (":app:packageDebug", "taskless_packaging_hint", False, True),
+        )
+        for task, family, with_banner, with_try in cases:
+            with self.subTest(task_family=family):
+                log = (
+                    (banner if with_banner else "")
+                    + header
+                    + f"Execution failed for task '{task}'.\n"
+                    + detail
+                    + (try_footer if with_try else "")
+                    + footer
+                    + "Gradle task assembleDebug failed with exit code 1\n"
+                )
+                report = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=1)
+                encoded = json.dumps(report, sort_keys=True)
+                self.assertEqual(report["schema_version"], 4)
+                self.assertEqual(report["diagnostic_family"], family)
+                self.assertEqual(report["failure_class"], "unknown")
+                self.assertEqual(report["classification_basis"], "no_failed_task_marker")
+                self.assertEqual(report["reason"], "unclassified_failure")
+                self.assertIs(report["retryable_http_429"], False)
+                self.assertFalse(is_dependency_resolution_429(log))
+                for value in (task, "SECRET_SENTINEL", "assembleDebug", "Execution failed"):
+                    self.assertNotIn(value, encoded)
+
+        malformed_logs = (
+            header + "Execution failed for task ':app:compileDebugKotlin'.\n" + detail,
+            header
+            + "Execution failed for task ':app:compileDebugKotlin'.\n"
+            + "Execution failed for task ':app:processDebugResources'.\n"
+            + detail
+            + footer,
+            header
+            + "Execution failed for task ':app:compileDebugKotlin'\n"
+            + detail
+            + footer,
+            header
+            + "* Try:\n> Run with --stacktrace option to get the stack trace.\n"
+            + "Execution failed for task ':app:compileDebugKotlin'.\n"
+            + detail
+            + footer,
+            header
+            + "Execution failed for task ':app:compileDebugKotlin'.\n"
+            + detail
+            + "* Try:\n> Unsupported suggestion SECRET_SENTINEL\n"
+            + footer,
+            "* Where:\nBuild file 'SYNTHETIC_PATH' line: 1\n"
+            + header
+            + "Execution failed for task ':app:compileDebugKotlin'.\n"
+            + detail
+            + footer,
+            header
+            + "Execution failed for task ':app:unrecognizedPrivateTask'.\n"
+            + detail
+            + footer,
+            header
+            + "Execution failed for task ':app:compileDebugKotlin'.\n"
+            + detail
+            + footer
+            + "FAILURE: conflicting summary\n",
+        )
+        for log in malformed_logs:
+            with self.subTest(log=log[:80]):
+                report = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=1)
+                encoded = json.dumps(report, sort_keys=True)
+                self.assertNotIn(
+                    report["diagnostic_family"],
+                    {"taskless_compile_hint", "taskless_resource_hint", "taskless_packaging_hint"},
+                )
+                self.assertEqual(report["failure_class"], "unknown")
+                self.assertIs(report["retryable_http_429"], False)
+                self.assertFalse(is_dependency_resolution_429(log))
+                self.assertNotIn("SECRET_SENTINEL", encoded)
+                self.assertNotIn("SYNTHETIC_PATH", encoded)
+
+        taskful_conflict = (
+            "> Task :app:compileDebugKotlin FAILED\n"
+            + header
+            + "Execution failed for task ':app:processDebugResources'.\n"
+            + detail
+            + footer
+        )
+        report = build_diagnostic_summary(VALID_ENV, log=taskful_conflict, build_attempt=1)
+        self.assertEqual(report["diagnostic_family"], "unrecognized_taskful_summary")
+        self.assertEqual(report["failure_class"], "unknown")
+        self.assertIs(report["retryable_http_429"], False)
 
     def test_structural_unknowns_have_only_fixed_diagnostic_fields(self):
         task = ":app:syntheticPrivateTask"
@@ -765,7 +864,7 @@ BUILD FAILED in 1s
             with self.subTest(case=case):
                 # Exact schema and values exclude all task names, paths, and failure text.
                 self.assertEqual(build_diagnostic_summary(VALID_ENV, log=log, build_attempt=2), {
-                    "schema_version": 3,
+                    "schema_version": 4,
                     "run_id": 123456,
                     "attempt": 2,
                     "sha": "a" * 40,
@@ -802,7 +901,7 @@ BUILD FAILED in 1s
         )
         summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=2)
         encoded = json.dumps(summary, sort_keys=True)
-        self.assertEqual(summary["schema_version"], 3)
+        self.assertEqual(summary["schema_version"], 4)
         self.assertEqual(summary["availability"], "available")
         self.assertEqual(summary["failure_class"], "compile_task")
         self.assertEqual(summary["classification_basis"], "failed_task_family")
@@ -1017,7 +1116,7 @@ BUILD FAILED in 1s
                 self.assertEqual(stderr.getvalue(), "")
                 encoded = output_path.read_text(encoding="utf-8")
                 report = json.loads(encoded)
-                self.assertEqual(report["schema_version"], 3)
+                self.assertEqual(report["schema_version"], 4)
                 self.assertEqual(report["normalized_exit_status"], 17)
                 self.assertEqual(report["availability"], availability)
                 self.assertEqual(report["reason"], reason)
@@ -1077,7 +1176,8 @@ BUILD FAILED in 1s
                 for overrides, expected in (
                     ({"schema_version": 1}, 1),
                     ({"schema_version": 2}, 1),
-                    ({"schema_version": 4}, 1),
+                    ({"schema_version": 3}, 1),
+                    ({"schema_version": 5}, 1),
                     ({"schema_version": None}, 1),
                     ({"build_attempt": 2}, 1),
                     ({"run_id": report["run_id"] + 1}, 1),

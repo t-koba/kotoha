@@ -18,7 +18,7 @@ except ImportError:
     from ci_summary import run_metadata
 
 
-_SUMMARY_SCHEMA_VERSION = 3
+_SUMMARY_SCHEMA_VERSION = 4
 _MAX_LOG_BYTES = 4 * 1024 * 1024
 _ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 _TIMESTAMP = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z\s*")
@@ -96,6 +96,14 @@ _DIAGNOSTIC_FAMILY_TASKLESS_EXECUTION = "taskless_execution_marker"
 _DIAGNOSTIC_FAMILY_TASKLESS_GENERIC = "taskless_generic_summary"
 _DIAGNOSTIC_FAMILY_TASKFUL_UNRECOGNIZED = "unrecognized_taskful_summary"
 _DIAGNOSTIC_FAMILY_UNAVAILABLE = "unavailable_capture"
+_DIAGNOSTIC_FAMILY_TASKLESS_COMPILE_HINT = "taskless_compile_hint"
+_DIAGNOSTIC_FAMILY_TASKLESS_RESOURCE_HINT = "taskless_resource_hint"
+_DIAGNOSTIC_FAMILY_TASKLESS_PACKAGING_HINT = "taskless_packaging_hint"
+_TASKLESS_EXECUTION_HINTS = {
+    "compile_task": _DIAGNOSTIC_FAMILY_TASKLESS_COMPILE_HINT,
+    "resource_task": _DIAGNOSTIC_FAMILY_TASKLESS_RESOURCE_HINT,
+    "packaging_task": _DIAGNOSTIC_FAMILY_TASKLESS_PACKAGING_HINT,
+}
 
 _WHERE_HEADER = "* Where:"
 _WHERE_LIKE = re.compile(r"^\* Where\b")
@@ -180,6 +188,88 @@ def _classify_taskless_configuration(
         if not extra.startswith("> ") or not extra[2:].strip():
             return None
     return "project_configuration", "configuration_error_tree"
+
+
+def _classify_taskless_execution(
+    lines: list[str], markers: list[tuple[int, str]]
+) -> str | None:
+    """Return a fixed task-family hint for one complete canonical summary."""
+    banners = [
+        (index, line)
+        for index, line in markers
+        if line == "FAILURE: Build failed with an exception."
+    ]
+    sections = [(index, line) for index, line in markers if line == "* What went wrong:"]
+    executions = [
+        (index, line, match.group(1))
+        for index, line in markers
+        if (match := _EXECUTION_FAILURE.fullmatch(line)) is not None
+    ]
+    try_headers = [(index, line) for index, line in markers if line == "* Try:"]
+    build_failures = [
+        (index, line)
+        for index, line in markers
+        if _BUILD_FAILURE.fullmatch(line)
+    ]
+    if (
+        len(banners) > 1
+        or len(sections) != 1
+        or len(executions) != 1
+        or len(try_headers) > 1
+        or len(build_failures) != 1
+        or any(_WHERE_LIKE.match(line) for line in lines)
+    ):
+        return None
+
+    section_index = sections[0][0]
+    execution_index, execution_line, task = executions[0]
+    build_index = build_failures[0][0]
+    try_index = try_headers[0][0] if try_headers else build_index
+    banner_index = banners[0][0] if banners else None
+
+    expected_markers = []
+    if banners:
+        expected_markers.append(banners[0])
+    expected_markers.extend((sections[0], (execution_index, execution_line)))
+    if try_headers:
+        expected_markers.append(try_headers[0])
+    expected_markers.append(build_failures[0])
+    if markers != expected_markers:
+        return None
+    if banner_index is not None and not (
+        banner_index < section_index
+        and not any(lines[banner_index + 1 : section_index])
+    ):
+        return None
+    if not section_index < execution_index < try_index <= build_index:
+        return None
+    if any(lines[section_index + 1 : execution_index]):
+        return None
+
+    details = [line for line in lines[execution_index + 1 : try_index] if line]
+    if any(not line.startswith("> ") or not line[2:].strip() for line in details):
+        return None
+
+    if try_headers:
+        footer = [line for line in lines[try_index + 1 : build_index] if line]
+        notice_start = -len(_GRADLE_9_3_1_DEPRECATION_NOTICE)
+        if tuple(footer[notice_start:]) == _GRADLE_9_3_1_DEPRECATION_NOTICE:
+            footer = footer[:notice_start]
+        if not any(_GRADLE_RUN_SUGGESTION.fullmatch(line) for line in footer):
+            return None
+        if any(
+            not (
+                _GRADLE_RUN_SUGGESTION.fullmatch(line)
+                or _GRADLE_HELP_SUGGESTION.fullmatch(line)
+            )
+            for line in footer
+        ):
+            return None
+
+    for pattern, failure_class in _TASK_FAMILIES:
+        if pattern.fullmatch(task):
+            return _TASKLESS_EXECUTION_HINTS.get(failure_class)
+    return None
 
 
 def _task_failure_precedes_summary(
@@ -585,7 +675,12 @@ def _diagnostic_family(log: str, failure_class: str) -> str:
     lines = [_TIMESTAMP.sub("", line).strip() for line in _ANSI.sub("", log).splitlines()]
     if any(_FAILED_TASK_MARKER.match(line) for line in lines):
         return _DIAGNOSTIC_FAMILY_TASKFUL_UNRECOGNIZED
-    if not any(_FAILURE_SUMMARY_MARKER.match(line) for line in lines):
+    markers = [
+        (index, line)
+        for index, line in enumerate(lines)
+        if _FAILURE_SUMMARY_MARKER.match(line)
+    ]
+    if not markers:
         return _DIAGNOSTIC_FAMILY_NO_MARKER
 
     sections = [index for index, line in enumerate(lines) if line == "* What went wrong:"]
@@ -610,6 +705,9 @@ def _diagnostic_family(log: str, failure_class: str) -> str:
             return _DIAGNOSTIC_FAMILY_TASKLESS_GENERIC
         return _DIAGNOSTIC_FAMILY_TASKLESS_CONFIG
     if _EXECUTION_LIKE.match(cause_lines[0]):
+        hint = _classify_taskless_execution(lines, markers)
+        if hint is not None:
+            return hint
         return _DIAGNOSTIC_FAMILY_TASKLESS_EXECUTION
     return _DIAGNOSTIC_FAMILY_TASKLESS_GENERIC
 
@@ -618,7 +716,7 @@ def build_diagnostic_summary(
     env: Mapping[str, str], *, log: str | None, build_attempt: int, max_log_bytes: int = _MAX_LOG_BYTES,
     unavailable_reason: str | None = None, normalized_exit_status: int | None = None,
 ) -> dict[str, object]:
-    """Build a fixed-schema (v3) summary; never return task names or log text."""
+    """Build a fixed-schema (v4) summary; never return task names or log text."""
     if (not isinstance(build_attempt, int) or build_attempt < 1
             or not isinstance(max_log_bytes, int) or max_log_bytes < 1):
         raise ValueError
