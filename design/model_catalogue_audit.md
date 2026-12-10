@@ -2,9 +2,9 @@
 
 ## Current boundary
 
-`specs/model_manifest.schema.json` defines a model declaration (`publisher`, file digests, tasks, resource declarations and terms references). It does not define a catalogue envelope, a signature field, trusted signing keys, repository identity, metadata freshness or rollback state. Its root rejects undeclared fields. The current Android flow accepts a user-selected local package; no catalogue client or background model download is implemented.
+`specs/model_manifest.schema.json` defines a model declaration (`publisher`, file digests, tasks, resource declarations and terms references). It does not define a catalogue envelope, repository identity, metadata freshness or rollback state, and its root rejects undeclared fields. The local-package path separately reads `model_manifest.sig`, verifies the exact manifest bytes against deployment-supplied Ed25519 keys, and requires the signed publisher identity to match the manifest. That package-level check is not a catalogue protocol or repository trust lifecycle. The current Android flow accepts a user-selected local package; no catalogue client or background model download is implemented.
 
-The design requirement to verify the signed bytes before parsing is not yet an implementable contract: it does not identify a publisher/repository, the trust root and its rotation/revocation, how signed targets map to the model manifest and exact terms, or how metadata updates and user-requested artifact transfer fit the explicit-consent and offline-import boundaries.
+The remaining catalogue contract does not identify a publisher/repository, repository root trust and its rotation/revocation, how catalogue targets map to the model manifest and exact terms, or how metadata freshness and user-requested artifact transfer fit the explicit-consent and offline-import boundaries.
 
 ## Bounded standards review
 
