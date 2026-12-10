@@ -186,7 +186,7 @@ void main() {
     WidgetTester tester, {
     bool clearStatus = true,
   }) async {
-    await tester.tap(reviewButton());
+    await tapVisible(tester, reviewButton());
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('accept-model-terms')));
     await tester.pumpAndSettle();
@@ -236,8 +236,11 @@ void main() {
     methods.clear();
 
     await tapVisible(tester, find.byKey(const ValueKey('copy-model-package')));
+    // The copy dialog reuses the provider notice before any selection.
     expect(
-      find.text(AppLocalizationsEn().modelCopyConsent(expectedStorage)),
+      find.text(
+        '${AppLocalizationsEn().modelFolderProviderNotice}\n\n${AppLocalizationsEn().modelCopyConsent(expectedStorage)}',
+      ),
       findsOneWidget,
     );
     expect(methods, isEmpty);
@@ -499,7 +502,7 @@ void main() {
         installFixture('Synthetic license');
         package['model_manifest.sig'] = Uint8List(64);
         await openAndroid(tester);
-        await tester.tap(reviewButton());
+        await tapVisible(tester, reviewButton());
         await tester.pumpAndSettle();
 
         expect(find.byKey(const ValueKey('accept-model-terms')), findsNothing);
@@ -526,7 +529,7 @@ void main() {
       expect(reviewButton(), findsOneWidget);
       expect(find.byKey(const ValueKey('model-session-active')), findsNothing);
 
-      await tester.tap(reviewButton());
+      await tapVisible(tester, reviewButton());
       await tester.pumpAndSettle();
 
       // Complete review is explicit: title, runtime-disabled, integrity-only,
@@ -591,7 +594,7 @@ void main() {
       installFixture(terms);
       await openAndroid(tester);
 
-      await tester.tap(reviewButton());
+      await tapVisible(tester, reviewButton());
       await tester.pumpAndSettle();
 
       expect(find.text('Declared capabilities (unverified)'), findsOneWidget);
@@ -677,7 +680,7 @@ void main() {
         ).files;
         await openAndroid(tester);
 
-        await tester.tap(reviewButton());
+        await tapVisible(tester, reviewButton());
         await tester.pumpAndSettle();
 
         final strings = AppLocalizationsEn();
@@ -755,7 +758,7 @@ void main() {
       package = reader(manifest, {'license/terms.txt': terms}).files;
       await openAndroid(tester);
 
-      await tester.tap(reviewButton());
+      await tapVisible(tester, reviewButton());
       await tester.pumpAndSettle();
 
       final strings = AppLocalizationsEn();
@@ -823,7 +826,7 @@ void main() {
       package = reader(manifest, {'license/terms.txt': terms}).files;
       await openAndroid(tester);
 
-      await tester.tap(reviewButton());
+      await tapVisible(tester, reviewButton());
       await tester.pumpAndSettle();
 
       final strings = AppLocalizationsEn();
@@ -1248,7 +1251,7 @@ void main() {
       );
       await openAndroid(tester);
       await tester.ensureVisible(reviewButton());
-      await tester.tap(reviewButton());
+      await tapVisible(tester, reviewButton());
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
@@ -1277,7 +1280,7 @@ void main() {
       installFixture(terms);
       await openAndroid(tester);
 
-      await tester.tap(reviewButton());
+      await tapVisible(tester, reviewButton());
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('decline-model-terms')));
       await tester.pumpAndSettle();
@@ -1310,7 +1313,7 @@ void main() {
       const terms = '合成ライセンス本文';
       installFixture(terms);
       await openAndroid(tester);
-      await tester.tap(reviewButton());
+      await tapVisible(tester, reviewButton());
       await tester.pumpAndSettle();
       final strings = AppLocalizations.of(
         tester.element(find.byType(Scaffold).first),
@@ -1479,7 +1482,7 @@ void main() {
       installFixture(terms, releaseFails: true);
       await openAndroid(tester);
 
-      await tester.tap(reviewButton());
+      await tapVisible(tester, reviewButton());
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('accept-model-terms')));
       await tester.pumpAndSettle();
@@ -1730,6 +1733,160 @@ void main() {
       expect(accepted.modelId, 'test-model');
     },
   );
+
+  testWidgets('review action shows provider notice before folder selection', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    try {
+      installFixture('Synthetic license body', select: false);
+      await openAndroid(tester);
+      final strings = AppLocalizationsEn();
+      final notice = find.byKey(const ValueKey('model-folder-provider-notice'));
+      expect(notice, findsOneWidget);
+      expect(find.text(strings.modelFolderProviderNotice), findsOneWidget);
+      // The notice is reachable in the scroll order before the action.
+      await tester.ensureVisible(notice);
+      await tester.pumpAndSettle();
+      final noticeRect = tester.getRect(notice);
+      final reviewRect = tester.getRect(reviewButton());
+      final listRect = tester.getRect(find.byType(ListView).first);
+      expect(noticeRect.bottom, lessThanOrEqualTo(reviewRect.top));
+      expect(noticeRect.top, greaterThanOrEqualTo(listRect.top));
+      expect(noticeRect.bottom, lessThanOrEqualTo(listRect.bottom));
+      expect(methods, isEmpty);
+      // Review continues directly to the picker (no new confirmation gate);
+      // cancelling there still avoids any package reads or terms dialog.
+      await tapVisible(tester, reviewButton());
+      await tester.pumpAndSettle();
+      expect(methods, ['selectDirectory', 'release']);
+      expect(requests, isEmpty);
+      expect(find.byKey(const ValueKey('accept-model-terms')), findsNothing);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets(
+    'verify confirmation discloses provider activity before selection',
+    (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      try {
+        installFixture('Synthetic license body');
+        await openAndroid(tester);
+        await acceptTerms(tester);
+        methods.clear();
+        await tapVisible(
+          tester,
+          find.byKey(const ValueKey('verify-model-files')),
+        );
+        // The existing integrity dialog discloses provider staging before select().
+        expect(
+          find.byKey(const ValueKey('model-integrity-consent-dialog')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('model-integrity-consent-dialog')),
+            matching: find.text(AppLocalizationsEn().modelFolderProviderNotice),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining(
+            'stream the declared files in place',
+            findRichText: true,
+          ),
+          findsOneWidget,
+        );
+        expect(methods, isEmpty);
+        // Cancelling still avoids any folder selection.
+        await tester.tap(find.byKey(const ValueKey('decline-model-integrity')));
+        await tester.pumpAndSettle();
+        expect(methods, isEmpty);
+        expect(verifyRequests, isEmpty);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    },
+  );
+
+  testAndroid(
+    'copy confirmation discloses provider activity before selection',
+    (tester) async {
+      installFixture('Synthetic license');
+      await openAndroid(tester);
+      await acceptTerms(tester);
+      methods.clear();
+      await tapVisible(
+        tester,
+        find.byKey(const ValueKey('copy-model-package')),
+      );
+      expect(
+        find.textContaining(
+          AppLocalizationsEn().modelFolderProviderNotice.substring(0, 20),
+          findRichText: true,
+        ),
+        findsNWidgets(2),
+      );
+      expect(
+        find.textContaining('Select the same folder again', findRichText: true),
+        findsOneWidget,
+      );
+      expect(methods, isEmpty);
+      await tester.tap(
+        find.byKey(const ValueKey('decline-model-copy-consent')),
+      );
+      await tester.pumpAndSettle();
+      expect(methods, isEmpty);
+      expect(storeRequests, isEmpty);
+      expect(requests, [...manifestRequests, 'license/terms.txt']);
+    },
+  );
+
+  testAndroid('stored listing and offline review do not show provider notice', (
+    tester,
+  ) async {
+    installFixture('Synthetic license');
+    storedIdentity = fixtureIdentity();
+    await openAndroid(tester);
+    await acceptTerms(tester);
+    methods.clear();
+    await openStored(tester);
+    // App-private stored-package listing adds no SAF notice: only the static
+    // background notice beside the review action is present.
+    expect(
+      find.byKey(const ValueKey('model-folder-provider-notice')),
+      findsOneWidget,
+    );
+    expect(
+      find.text(AppLocalizationsEn().modelFolderProviderNotice),
+      findsOneWidget,
+    );
+    await tester.tap(find.text(AppLocalizationsEn().reviewStoredModel));
+    await tester.pumpAndSettle();
+    // Offline stored review does not select a folder and adds no notice.
+    expect(
+      find.text(AppLocalizationsEn().modelFolderProviderNotice),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(AlertDialog).first,
+        matching: find.text(AppLocalizationsEn().modelFolderProviderNotice),
+      ),
+      findsNothing,
+    );
+    expect(methods, contains('listStored'));
+    expect(methods, isNot(contains('selectDirectory')));
+    await tester.tap(
+      find.text(
+        MaterialLocalizations.of(tester.element(find.byType(AlertDialog).first))
+            .closeButtonLabel,
+      ),
+    );
+    await tester.pumpAndSettle();
+  });
 
   testAndroid('failed deletion preserves the stored copy for retry', (
     tester,

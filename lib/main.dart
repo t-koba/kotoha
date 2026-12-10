@@ -816,9 +816,8 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
       if (!await _confirmModelAction(
             key: 'model-copy-consent',
             title: strings.modelCopyConsentTitle,
-            description: strings.modelCopyConsent(
-              accepted.capabilities.resources.storageBytes,
-            ),
+            description:
+                '${strings.modelFolderProviderNotice}\n\n${strings.modelCopyConsent(accepted.capabilities.resources.storageBytes)}',
             confirm: strings.copyModelPackage,
           ) ||
           !mounted) {
@@ -975,8 +974,17 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
           context: context,
           builder: (context) => AlertDialog(
             key: const ValueKey('model-integrity-consent-dialog'),
+            scrollable: true,
             title: Text(strings.modelIntegrityConsentTitle),
-            content: Text(strings.modelIntegrityConsent),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(strings.modelFolderProviderNotice),
+                const SizedBox(height: 8),
+                Text(strings.modelIntegrityConsent),
+              ],
+            ),
             actions: [
               TextButton(
                 key: const ValueKey('decline-model-integrity'),
@@ -1762,6 +1770,15 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
                         if (!kIsWeb &&
                             defaultTargetPlatform ==
                                 TargetPlatform.android) ...[
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 4),
+                            child: Text(
+                              strings.modelFolderProviderNotice,
+                              key: const ValueKey(
+                                'model-folder-provider-notice',
+                              ),
+                            ),
+                          ),
                           Align(
                             alignment: Alignment.centerLeft,
                             child: OutlinedButton.icon(

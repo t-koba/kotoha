@@ -268,6 +268,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String get reviewModelTerms => 'モデルパッケージの利用条件を確認';
 
   @override
+  String get modelFolderProviderNotice =>
+      'フォルダーを選択または読み取る際、ドキュメントプロバイダーがファイルをダウンロードまたはステージングすることがあります。ことははそのプロバイダーの動作を制御しません。';
+
+  @override
   String modelTermsTitle(Object name) {
     return '$name の利用条件';
   }

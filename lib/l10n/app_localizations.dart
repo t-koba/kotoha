@@ -554,6 +554,12 @@ abstract class AppLocalizations {
   /// **'モデルパッケージの利用条件を確認'**
   String get reviewModelTerms;
 
+  /// モデルフォルダー確認ボタンの横および検証・コピー確認内に表示する静的案内：フォルダー選択や読取時にプロバイダー側のダウンロードやステージングが生じる場合があるが、ことはは制御しない。
+  ///
+  /// In ja, this message translates to:
+  /// **'フォルダーを選択または読み取る際、ドキュメントプロバイダーがファイルをダウンロードまたはステージングすることがあります。ことははそのプロバイダーの動作を制御しません。'**
+  String get modelFolderProviderNotice;
+
   /// 確認するモデル利用条件のタイトル。
   ///
   /// In ja, this message translates to:

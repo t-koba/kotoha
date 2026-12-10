@@ -277,6 +277,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get reviewModelTerms => 'Review model package terms';
 
   @override
+  String get modelFolderProviderNotice =>
+      'Your document provider may download or stage files when you select or read a folder; Kotoha does not control that provider activity.';
+
+  @override
   String modelTermsTitle(Object name) {
     return 'Terms for $name';
   }

@@ -218,6 +218,10 @@
   },
   "importSourceChangedNotice": "読み込み中に原文が変更されました。編集内容は保持されています。再度読み込んでください。",
   "reviewModelTerms": "モデルパッケージの利用条件を確認",
+  "modelFolderProviderNotice": "フォルダーを選択または読み取る際、ドキュメントプロバイダーがファイルをダウンロードまたはステージングすることがあります。ことははそのプロバイダーの動作を制御しません。",
+  "@modelFolderProviderNotice": {
+    "description": "モデルフォルダー確認ボタンの横および検証・コピー確認内に表示する静的案内：フォルダー選択や読取時にプロバイダー側のダウンロードやステージングが生じる場合があるが、ことはは制御しない。"
+  },
   "modelTermsTitle": "{name} の利用条件",
   "modelRuntimeDisabled": "利用条件の確認・同意はモデルのインストールや実行を有効にしません。マニフェストと宣言された利用条件のみを読み込みます。",
   "modelUsageRequirements": "利用要件",

@@ -218,6 +218,10 @@
   },
   "importSourceChangedNotice": "Source text changed during import. Your edits were kept; import again to retry.",
   "reviewModelTerms": "Review model package terms",
+  "modelFolderProviderNotice": "Your document provider may download or stage files when you select or read a folder; Kotoha does not control that provider activity.",
+  "@modelFolderProviderNotice": {
+    "description": "Static notice beside the model-folder review action and inside Verify/Copy confirmations: selecting or reading a folder may trigger provider-side download or staging outside Kotoha control."
+  },
   "modelTermsTitle": "Terms for {name}",
   "modelRuntimeDisabled": "Reviewing and accepting terms does not install a model or enable runtime use. Only the manifest and declared terms are read.",
   "modelUsageRequirements": "Usage requirements",
