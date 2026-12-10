@@ -260,6 +260,31 @@ ConsentChangeReport classifyConsentChange({
   return ConsentChangeReport._(changed, priorReceipt);
 }
 
+/// Unforgeable binding to one currently active consent grant.
+///
+/// Created only by a [ConsentStore] factory/lookup for a currently stored
+/// exact non-revoked receipt. It retains the issuing store, the exact stored
+/// receipt and an opaque unique token whose lifetime follows the live consent
+/// record. [isCurrent] compares the current exact stored receipt and token
+/// identity, so a revoked, superseded, retired or cleared grant never revives
+/// when the same receipt value is granted again. The final class prevents
+/// external forging or overriding of the liveness check.
+final class ConsentGrantBinding {
+  ConsentGrantBinding._(this._store, this._receipt, this._token);
+
+  final ConsentStore _store;
+  final ConsentReceipt _receipt;
+  final Object _token;
+
+  /// The exact stored receipt this binding was issued for.
+  ConsentReceipt get receipt => _receipt;
+
+  /// Whether the issuing store still holds the exact receipt with the same
+  /// grant token. False after revoke, supersession, changed-condition
+  /// retirement, replacement under the same id, or clear.
+  bool get isCurrent => _store._bindingIsCurrent(this);
+}
+
 /// Purely in-memory consent records with explicit revocation. No I/O, no
 /// engine authorization and no persistence: all queries fail closed.
 /// This concrete store is final so broker lookups cannot be replaced by
@@ -267,12 +292,21 @@ ConsentChangeReport classifyConsentChange({
 final class ConsentStore {
   final Map<String, ConsentReceipt> _records = <String, ConsentReceipt>{};
 
+  /// Opaque unique token for each currently active grant, keyed by receipt
+  /// id. Token lifetime follows live consent records: every grant assigns a
+  /// fresh token even for the same receipt value/id, and revoke,
+  /// supersession, changed-condition retirement and clear remove tokens so
+  /// old bindings never revive. Unrelated records keep their own tokens.
+  final Map<String, Object> _grantTokens = <String, Object>{};
+
   /// Stores or replaces by [receipt.id]. Receipts are final and snapshot their
   /// scope, so later caller changes cannot alter a granted binding. Another
   /// active receipt with the same purpose, scope, party and digests is
   /// superseded (marked revoked), so at most one active record exists for
-  /// that binding. A revoked [receipt] is rejected: use [revoke] to withdraw
-  /// consent.
+  /// that binding. Each grant establishes a fresh opaque identity even for
+  /// the same receipt value and id, invalidating earlier
+  /// [ConsentGrantBinding] instances. A revoked [receipt] is rejected: use
+  /// [revoke] to withdraw consent.
   void grant(ConsentReceipt receipt) {
     if (receipt.revoked) {
       throw ArgumentError.value(
@@ -292,8 +326,10 @@ final class ConsentStore {
         .toList();
     for (final id in superseded) {
       _records[id] = _records[id]!.revoke();
+      _grantTokens.remove(id);
     }
     _records[receipt.id] = receipt;
+    _grantTokens[receipt.id] = Object();
   }
 
   /// Marks a stored active receipt revoked; false if unknown or already
@@ -302,6 +338,7 @@ final class ConsentStore {
     final receipt = _records[receiptId];
     if (receipt == null || receipt.revoked) return false;
     _records[receiptId] = receipt.revoke();
+    _grantTokens.remove(receiptId);
     return true;
   }
 
@@ -326,6 +363,7 @@ final class ConsentStore {
       return false;
     }
     _records[stored.id] = stored.revoke();
+    _grantTokens.remove(stored.id);
     return true;
   }
 
@@ -362,6 +400,58 @@ final class ConsentStore {
     return match;
   }
 
+  /// Binding for [receipt] when it is the currently stored exact non-revoked
+  /// record, else null. The returned binding shares the live grant token, so
+  /// [ConsentGrantBinding.isCurrent] tracks later revoke, supersession,
+  /// changed-condition retirement, replacement or clear. A revoked, unknown
+  /// or mismatched receipt yields no binding.
+  ConsentGrantBinding? bindingFor(ConsentReceipt receipt) {
+    final stored = _records[receipt.id];
+    if (stored == null || stored.revoked) return null;
+    if (stored != receipt) return null;
+    final token = _grantTokens[receipt.id];
+    if (token == null) return null;
+    return ConsentGrantBinding._(this, stored, token);
+  }
+
+  /// Binding for the unique non-revoked receipt matching the exact digests,
+  /// purpose, model id, [capabilityId] scope and [partyId], else null.
+  /// Ambiguity, unknown or revoked records yield no binding. This is a record
+  /// lookup, not a time-aware authorization decision; callers must also check
+  /// [ConsentReceipt.isGrantedBy].
+  ConsentGrantBinding? activeBindingFor(
+    String manifestDigest,
+    String termsDigest,
+    ConsentPurpose purpose,
+    String capabilityId,
+    String modelId,
+    String partyId,
+  ) {
+    final receipt = activeFor(
+      manifestDigest,
+      termsDigest,
+      purpose,
+      capabilityId,
+      modelId,
+      partyId,
+    );
+    if (receipt == null) return null;
+    return bindingFor(receipt);
+  }
+
+  /// Whether [binding] still names the exact stored receipt with the same
+  /// grant token. Compares the current exact receipt value and token
+  /// identity; a fresh grant for the same receipt value/id assigns a new
+  /// token, so an old binding never becomes current again.
+  bool _bindingIsCurrent(ConsentGrantBinding binding) {
+    final stored = _records[binding._receipt.id];
+    if (stored == null || stored.revoked) return false;
+    if (stored != binding._receipt) return false;
+    final token = _grantTokens[binding._receipt.id];
+    if (token == null) return false;
+    return identical(token, binding._token);
+  }
+
   /// Whether one unique receipt matches [authorization] for [partyId] and has
   /// been granted by caller-supplied [now]. This is a consent-record query
   /// only: it is not permission to open files, invoke an engine, or establish
@@ -389,7 +479,10 @@ final class ConsentStore {
       List<ConsentReceipt>.unmodifiable(_records.values);
 
   /// Drops every record (e.g. when a review is declined or fails).
-  void clear() => _records.clear();
+  void clear() {
+    _records.clear();
+    _grantTokens.clear();
+  }
 
   static bool _sameBinding(ConsentReceipt a, ConsentReceipt b) =>
       a.manifestDigest == b.manifestDigest &&

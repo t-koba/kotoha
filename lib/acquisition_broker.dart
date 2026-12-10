@@ -99,10 +99,13 @@ final class AcquisitionRequest {
 /// Immutable record of a successful authorization decision. Only the broker's
 /// authorization path can construct one; callers cannot forge a permission.
 ///
-/// A permission is bound to the exact issuing consent receipt id and the live
-/// [ConsentStore] plus the exact digest, purpose, model, capability and party
-/// binding used at authorization. It is volatile and performs no transfer,
-/// network, I/O, engine or persistence work.
+/// A permission is bound to the issuing [ConsentGrantBinding] plus the exact
+/// digest, purpose, model, capability and party binding used at
+/// authorization. The binding's opaque grant token, not receipt value
+/// equality alone, decides liveness, so a revoked, superseded, retired or
+/// cleared grant never revives when the same receipt value is granted again.
+/// It is volatile and performs no transfer, network, I/O, engine or
+/// persistence work.
 final class AcquisitionPermission {
   AcquisitionPermission._({
     required this.manifestDigest,
@@ -114,7 +117,7 @@ final class AcquisitionPermission {
     required this.grantedAt,
     required this.expiresAt,
     required String modelId,
-    required this._consentReceipt,
+    required this._grant,
     required this._consents,
   }) : filePaths = _requireFilePaths(filePaths),
        _modelId = _requireId(modelId, 'modelId');
@@ -128,21 +131,24 @@ final class AcquisitionPermission {
   final DateTime grantedAt;
   final DateTime expiresAt;
   final String _modelId;
-  final ConsentReceipt _consentReceipt;
+  final ConsentGrantBinding _grant;
   final ConsentStore _consents;
 
   /// Active from [grantedAt] (inclusive) up to [expiresAt] (exclusive) while
-  /// the issuing consent receipt is still the unique active receipt for the
-  /// stored binding, including its bound party, and has been granted by [now].
+  /// the issuing grant binding is still current for the stored binding,
+  /// including its bound party, and has been granted by [now].
   ///
-  /// Fail-closed record check only: false when the time window is not met, or
-  /// when the live store no longer resolves to the issuing receipt id
-  /// (revoked, superseded, cleared, ambiguous or changed conditions,
-  /// including a changed party), or when the resolved receipt is not granted
-  /// by [now] (revoked or future-dated). Performs no transfer, network, I/O,
-  /// engine or persistence work.
+  /// Fail-closed record check only: false when the time window is not met,
+  /// when the grant token is no longer current (revoked, superseded,
+  /// replaced, retired or cleared, even when the same receipt value was
+  /// granted again), when the live store no longer uniquely resolves to the
+  /// bound receipt (ambiguous or changed conditions, including a changed
+  /// party), or when the resolved receipt is not granted by [now] (revoked
+  /// or future-dated). Performs no transfer, network, I/O, engine or
+  /// persistence work.
   bool isActiveAt(DateTime now) {
     if (now.isBefore(grantedAt) || !now.isBefore(expiresAt)) return false;
+    if (!_grant.isCurrent) return false;
     final ConsentReceipt? current = _consents.activeFor(
       manifestDigest,
       termsDigest,
@@ -152,7 +158,7 @@ final class AcquisitionPermission {
       destinationId,
     );
     if (current == null) return false;
-    if (current != _consentReceipt) return false;
+    if (current != _grant.receipt) return false;
     return current.isGrantedBy(now);
   }
 }
@@ -243,8 +249,11 @@ final class AcquisitionBroker {
     // Consent is checked against the reviewed model id and the requested
     // destination as the bound party, never a separate caller-supplied id,
     // so a receipt for another model or another party cannot authorize a
-    // transfer even when digests, purpose and capability match.
-    final consent = consents.activeFor(
+    // transfer even when digests, purpose and capability match. The permission
+    // keeps the live grant binding, not the receipt value alone, so a later
+    // revoke, supersession, retirement or clear is never undone by re-granting
+    // the same receipt value.
+    final grant = consents.activeBindingFor(
       request.manifestDigest,
       request.termsDigest,
       request.purpose,
@@ -252,13 +261,13 @@ final class AcquisitionBroker {
       authorization.modelId,
       request.destinationId,
     );
-    if (consent == null) {
+    if (grant == null) {
       throw const AcquisitionException(
         AcquisitionFailure.noActiveConsent,
         'authorize',
       );
     }
-    if (!consent.isGrantedBy(now)) {
+    if (!grant.receipt.isGrantedBy(now)) {
       throw const AcquisitionException(
         AcquisitionFailure.notYetValid,
         'authorize',
@@ -274,7 +283,7 @@ final class AcquisitionBroker {
       grantedAt: now,
       expiresAt: request.expiresAt,
       modelId: authorization.modelId,
-      consentReceipt: consent,
+      grant: grant,
       consents: consents,
     );
   }
