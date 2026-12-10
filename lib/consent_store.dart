@@ -39,13 +39,16 @@ DateTime _requireGrantedAt(DateTime? value) {
 }
 
 Set<String> _requireCapabilities(Set<String> value) {
-  if (value.isEmpty) {
+  // Validate and copy in one pass so a caller-owned Set cannot return
+  // different contents when it is iterated again.
+  final capabilities = <String>{};
+  for (final id in value) {
+    capabilities.add(_requireId(id, 'capabilityId'));
+  }
+  if (capabilities.isEmpty) {
     throw ArgumentError('capabilityIds must not be empty');
   }
-  for (final id in value) {
-    _requireId(id, 'capabilityId');
-  }
-  return Set<String>.unmodifiable(value.toSet());
+  return Set<String>.unmodifiable(capabilities);
 }
 
 /// Immutable range of capabilities a receipt covers for one model.
