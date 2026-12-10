@@ -272,6 +272,10 @@ class AppLocalizationsJa extends AppLocalizations {
       'フォルダーを選択または読み取る際、ドキュメントプロバイダーがファイルをダウンロードまたはステージングすることがあります。ことははそのプロバイダーの動作を制御しません。';
 
   @override
+  String get modelTrustUnavailable =>
+      'このビルドには有効な信頼済みモデルmanifest署名鍵がないため、パッケージを確認できません。';
+
+  @override
   String modelTermsTitle(Object name) {
     return '$name の利用条件';
   }

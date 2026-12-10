@@ -173,9 +173,12 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> openAndroid(WidgetTester tester) async {
+  Future<void> openAndroid(
+    WidgetTester tester, {
+    String trustedModelManifestKeysJson = fixtureTrustJson,
+  }) async {
     await tester.pumpWidget(
-      const KotohaApp(trustedModelManifestKeysJson: fixtureTrustJson),
+      KotohaApp(trustedModelManifestKeysJson: trustedModelManifestKeysJson),
     );
     await tester.pumpAndSettle();
   }
@@ -221,6 +224,41 @@ void main() {
         test,
         variant: const TargetPlatformVariant({TargetPlatform.android}),
       );
+
+  testAndroid('unconfigured trust stops before package selection', (
+    tester,
+  ) async {
+    installFixture('Synthetic license');
+    await openAndroid(tester, trustedModelManifestKeysJson: '[]');
+    methods.clear();
+
+    await tapVisible(tester, reviewButton());
+    await tester.pumpAndSettle();
+
+    expect(methods, isEmpty);
+    expect(
+      find.text(AppLocalizationsEn().modelTrustUnavailable),
+      findsOneWidget,
+    );
+  });
+
+  testAndroid('unconfigured trust message is localized before selection', (
+    tester,
+  ) async {
+    binding.platformDispatcher.localesTestValue = [const Locale('ja')];
+    installFixture('Synthetic license');
+    await openAndroid(tester, trustedModelManifestKeysJson: '[]');
+    methods.clear();
+
+    await tapVisible(tester, reviewButton());
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('このビルドには有効な信頼済みモデルmanifest署名鍵がないため、パッケージを確認できません。'),
+      findsOneWidget,
+    );
+    expect(methods, isEmpty);
+  });
 
   testAndroid('copy consent denial does not select, read, or store', (
     tester,

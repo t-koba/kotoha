@@ -560,6 +560,12 @@ abstract class AppLocalizations {
   /// **'フォルダーを選択または読み取る際、ドキュメントプロバイダーがファイルをダウンロードまたはステージングすることがあります。ことははそのプロバイダーの動作を制御しません。'**
   String get modelFolderProviderNotice;
 
+  /// 配置側の署名鍵設定が空または不正で、フォルダー選択の前にパッケージを確認できない場合に表示する。パッケージファイルは読み取らない。
+  ///
+  /// In ja, this message translates to:
+  /// **'このビルドには有効な信頼済みモデルmanifest署名鍵がないため、パッケージを確認できません。'**
+  String get modelTrustUnavailable;
+
   /// 確認するモデル利用条件のタイトル。
   ///
   /// In ja, this message translates to:

@@ -281,6 +281,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Your document provider may download or stage files when you select or read a folder; Kotoha does not control that provider activity.';
 
   @override
+  String get modelTrustUnavailable =>
+      'This build has no valid trusted model-manifest signing keys. Package review is unavailable.';
+
+  @override
   String modelTermsTitle(Object name) {
     return 'Terms for $name';
   }

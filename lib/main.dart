@@ -707,11 +707,20 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
     if (_modelActionsDisabled) {
       return;
     }
+    final importer = _modelTermsImporter;
     if (!_forgetModelBinding()) {
       // A referenced binding must not be orphaned from its session consent.
       _showModelStatus(
         _modelBindingInUseKey,
         AppLocalizations.of(context)!.modelBindingInUse,
+      );
+      return;
+    }
+    if (!importer.hasValidTrustConfiguration) {
+      setState(() => _sessionModelAuthorization = null);
+      _showModelStatus(
+        _modelConsentStatusKey,
+        AppLocalizations.of(context)!.modelTrustUnavailable,
       );
       return;
     }
@@ -729,7 +738,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
     try {
       if (!await AndroidPackageReader.select() || !mounted) return;
       reviewed = true;
-      final authorization = await _modelTermsImporter.run(
+      final authorization = await importer.run(
         const AndroidPackageReader(),
         _reviewModelTerms,
       );

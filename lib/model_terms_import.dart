@@ -156,6 +156,17 @@ class ModelTermsImport {
   final String trustedKeysJson;
   final int maxManifestBytes, maxTermsBytes, maxTotalTermsBytes;
 
+  /// Whether this importer can review any package under its current trust
+  /// configuration. Invalid and empty trust fail closed without reading files.
+  bool get hasValidTrustConfiguration {
+    try {
+      _parseTrustedKeys(trustedKeysJson);
+      return true;
+    } on FormatException {
+      return false;
+    }
+  }
+
   Future<EphemeralModelAuthorization?> run(
     PackageReader reader,
     TermsReviewer reviewer,
