@@ -98,6 +98,11 @@ final class AcquisitionRequest {
 
 /// Immutable record of a successful authorization decision. Only the broker's
 /// authorization path can construct one; callers cannot forge a permission.
+///
+/// A permission is bound to the exact issuing consent receipt id and the live
+/// [ConsentStore] plus the exact digest, purpose, model and capability
+/// binding used at authorization. It is volatile and performs no transfer,
+/// network, I/O, engine or persistence work.
 final class AcquisitionPermission {
   AcquisitionPermission._({
     required this.manifestDigest,
@@ -108,7 +113,11 @@ final class AcquisitionPermission {
     required Set<String> filePaths,
     required this.grantedAt,
     required this.expiresAt,
-  }) : filePaths = _requireFilePaths(filePaths);
+    required String modelId,
+    required this._consentReceipt,
+    required this._consents,
+  }) : filePaths = _requireFilePaths(filePaths),
+       _modelId = _requireId(modelId, 'modelId');
 
   final String manifestDigest;
   final String termsDigest;
@@ -118,10 +127,32 @@ final class AcquisitionPermission {
   final Set<String> filePaths;
   final DateTime grantedAt;
   final DateTime expiresAt;
+  final String _modelId;
+  final ConsentReceipt _consentReceipt;
+  final ConsentStore _consents;
 
-  /// Active from [grantedAt] (inclusive) up to [expiresAt] (exclusive).
-  bool isActiveAt(DateTime now) =>
-      !now.isBefore(grantedAt) && now.isBefore(expiresAt);
+  /// Active from [grantedAt] (inclusive) up to [expiresAt] (exclusive) while
+  /// the issuing consent receipt is still the unique active receipt for the
+  /// stored binding and has been granted by [now].
+  ///
+  /// Fail-closed record check only: false when the time window is not met, or
+  /// when the live store no longer resolves to the issuing receipt id
+  /// (revoked, superseded, cleared, ambiguous or changed conditions), or when
+  /// the resolved receipt is not granted by [now] (revoked or future-dated).
+  /// Performs no transfer, network, I/O, engine or persistence work.
+  bool isActiveAt(DateTime now) {
+    if (now.isBefore(grantedAt) || !now.isBefore(expiresAt)) return false;
+    final ConsentReceipt? current = _consents.activeFor(
+      manifestDigest,
+      termsDigest,
+      purpose,
+      capabilityId,
+      _modelId,
+    );
+    if (current == null) return false;
+    if (current != _consentReceipt) return false;
+    return current.isGrantedBy(now);
+  }
 }
 
 /// Fail-closed authorization decisions for acquisition and transfer (§4.1).
@@ -238,6 +269,9 @@ final class AcquisitionBroker {
       filePaths: request.filePaths,
       grantedAt: now,
       expiresAt: request.expiresAt,
+      modelId: authorization.modelId,
+      consentReceipt: consent,
+      consents: consents,
     );
   }
 }

@@ -524,4 +524,113 @@ void main() {
       throwsArgumentError,
     );
   });
+
+  test('permission is active before and retires after revocation', () {
+    final consents = _consented();
+    final permission = _broker().authorize(
+      request: _request(),
+      authorization: _reviewed,
+      consents: consents,
+      now: _now,
+    );
+
+    expect(permission.isActiveAt(_now), isTrue);
+    expect(consents.revoke('receipt-1'), isTrue);
+    expect(permission.isActiveAt(_now), isFalse);
+    expect(
+      permission.isActiveAt(_now.add(const Duration(seconds: 1))),
+      isFalse,
+    );
+  });
+
+  test('permission retires when the issuing receipt is superseded', () {
+    final consents = _consented();
+    final permission = _broker().authorize(
+      request: _request(),
+      authorization: _reviewed,
+      consents: consents,
+      now: _now,
+    );
+
+    expect(permission.isActiveAt(_now), isTrue);
+    consents.grant(_receipt(id: 'receipt-2'));
+    final current = consents.activeFor(
+      _manifestDigest,
+      _termsDigest,
+      ConsentPurpose.translation,
+      _capabilityId,
+      _modelId,
+    );
+    expect(current?.id, 'receipt-2');
+    expect(permission.isActiveAt(_now), isFalse);
+  });
+
+  test('permission retires when its receipt is replaced under the same id', () {
+    final consents = _consented();
+    final permission = _broker().authorize(
+      request: _request(),
+      authorization: _reviewed,
+      consents: consents,
+      now: _now,
+    );
+
+    expect(permission.isActiveAt(_now), isTrue);
+    consents.grant(
+      _receipt(grantedAt: _now.subtract(const Duration(seconds: 2))),
+    );
+    final current = consents.activeFor(
+      _manifestDigest,
+      _termsDigest,
+      ConsentPurpose.translation,
+      _capabilityId,
+      _modelId,
+    );
+    expect(current?.id, 'receipt-1');
+    expect(current?.isGrantedBy(_now), isTrue);
+    expect(permission.isActiveAt(_now), isFalse);
+  });
+
+  test('permission retires when the store is cleared', () {
+    final consents = _consented();
+    final permission = _broker().authorize(
+      request: _request(),
+      authorization: _reviewed,
+      consents: consents,
+      now: _now,
+    );
+
+    expect(permission.isActiveAt(_now), isTrue);
+    consents.clear();
+    expect(permission.isActiveAt(_now), isFalse);
+  });
+
+  test('permission retires when changed conditions revoke the receipt', () {
+    final receipt = _receipt();
+    final consents = ConsentStore()..grant(receipt);
+    final permission = _broker().authorize(
+      request: _request(),
+      authorization: _reviewed,
+      consents: consents,
+      now: _now,
+    );
+
+    expect(permission.isActiveAt(_now), isTrue);
+    final report = classifyConsentChange(
+      priorReceipt: receipt,
+      manifestDigest: _otherDigest,
+      termsDigest: _termsDigest,
+      purpose: ConsentPurpose.translation,
+      modelId: _modelId,
+      capabilityId: _capabilityId,
+    );
+    expect(report.requiresNewConsent, isTrue);
+    expect(
+      consents.revokeForChangedConditions(
+        priorReceipt: receipt,
+        report: report,
+      ),
+      isTrue,
+    );
+    expect(permission.isActiveAt(_now), isFalse);
+  });
 }
