@@ -1240,6 +1240,51 @@ void main() {
   );
 
   test(
+    'malformed current bindings are rejected before no-op retirement exits',
+    () {
+      final receipt = _receipt();
+      final store = ConsentStore()..grant(receipt, now: _grantedAt);
+      final binding = store.bindingFor(receipt)!;
+      final unknown = _receipt(id: 'unknown-receipt');
+      final revoked = receipt.revoke();
+
+      void expectMalformed(
+        ConsentReceipt prior, {
+        String? manifestDigest,
+        String? termsDigest,
+        String? modelId,
+        String? capabilityId,
+        String? partyId,
+      }) {
+        expect(
+          () => store.revokeForChangedConditions(
+            priorReceipt: prior,
+            manifestDigest: manifestDigest ?? _manifestDigest,
+            termsDigest: termsDigest ?? _termsDigest,
+            purpose: ConsentPurpose.translation,
+            modelId: modelId ?? _modelId,
+            capabilityId: capabilityId ?? 'translation.text',
+            partyId: partyId ?? _partyId,
+          ),
+          throwsA(isA<ArgumentError>()),
+        );
+      }
+
+      expectMalformed(unknown, manifestDigest: 'invalid');
+      expectMalformed(unknown, termsDigest: 'invalid');
+      expectMalformed(unknown, modelId: 'Invalid-model');
+      expectMalformed(unknown, capabilityId: 'Invalid-capability');
+      expectMalformed(unknown, partyId: 'Invalid-party');
+      // Revoked prior receipts remain a false no-op only when declarations are
+      // valid; malformed current input must still fail closed.
+      expectMalformed(revoked, manifestDigest: 'invalid');
+
+      expect(binding.isCurrent, isTrue);
+      expect(store.receipts, [receipt]);
+    },
+  );
+
+  test(
     'changed-condition retirement affects only the exact stored receipt',
     () {
       final translation = _receipt(id: 'translation-receipt');

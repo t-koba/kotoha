@@ -384,6 +384,14 @@ final class ConsentStore {
     required String capabilityId,
     required String partyId,
   }) {
+    // Reject malformed current declarations even when the prior receipt is
+    // stale or absent; a no-op result must never stand in for validation.
+    _requireDigest(manifestDigest, 'manifestDigest');
+    _requireDigest(termsDigest, 'termsDigest');
+    _requireId(modelId, 'modelId');
+    _requireId(capabilityId, 'capabilityId');
+    _requireId(partyId, 'partyId');
+
     if (priorReceipt.revoked) return false;
     final stored = _records[priorReceipt.id];
     if (stored == null || stored.revoked || stored != priorReceipt) {
