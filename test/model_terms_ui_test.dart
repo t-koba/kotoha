@@ -924,21 +924,29 @@ void main() {
       await tester.tap(verifyButton);
       await tester.pumpAndSettle();
 
-      // Separate, session-only consent; no terms text or approval copy here.
+      // Separate, session-only consent explains revalidation without showing
+      // the terms content or recording approval.
       expect(
         find.byKey(const ValueKey('model-integrity-consent-dialog')),
         findsOneWidget,
       );
       expect(
         find.textContaining(
-          'stream the declared files in place',
+          'verifies the signed manifest and terms against this session',
           findRichText: true,
         ),
         findsOneWidget,
       );
       expect(
         find.textContaining(
-          'No file bytes or text are copied',
+          'streams the declared model files in place',
+          findRichText: true,
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining(
+          'model-file bytes are not copied into the app or stored',
           findRichText: true,
         ),
         findsOneWidget,
@@ -1014,9 +1022,58 @@ void main() {
         find.textContaining('Declared model files matched', findRichText: true),
         findsOneWidget,
       );
-      // Only metadata was requested from Dart; weight bytes never crossed.
-      expect(requests, [...manifestRequests, 'license/terms.txt']);
+      // Initial review and integrity recheck read only signed metadata and
+      // terms; weight bytes never crossed into Dart.
+      expect(requests, [
+        ...manifestRequests,
+        'license/terms.txt',
+        ...manifestRequests,
+        'license/terms.txt',
+      ]);
       expect(methods.where((method) => method == 'verifyFiles').length, 1);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets('integrity recheck rejects changed reviewed package terms', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    try {
+      installFixture('Accepted synthetic license');
+      await openAndroid(tester);
+      await acceptTerms(tester);
+
+      // The selected folder now contains a different, validly signed package
+      // with the same declared model-file metadata but different reviewed terms.
+      package = reader(fullManifest('Changed synthetic license'), {
+        'license/terms.txt': 'Changed synthetic license',
+      }).files;
+      methods.clear();
+      requests.clear();
+      verifyRequests.clear();
+
+      await verifyModelFiles(tester);
+
+      expect(methods, [
+        'selectDirectory',
+        'readFile',
+        'readFile',
+        'readFile',
+        'release',
+      ]);
+      expect(requests, [...manifestRequests, 'license/terms.txt']);
+      expect(verifyRequests, isEmpty);
+      expect(find.byKey(const ValueKey('model-binding-active')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('model-session-active')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('model-integrity-failure')),
+        findsOneWidget,
+      );
     } finally {
       debugDefaultTargetPlatformOverride = null;
     }
@@ -1833,7 +1890,14 @@ void main() {
         );
         expect(
           find.textContaining(
-            'stream the declared files in place',
+            'verifies the signed manifest and terms against this session',
+            findRichText: true,
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining(
+            'streams the declared model files in place',
             findRichText: true,
           ),
           findsOneWidget,

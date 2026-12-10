@@ -494,7 +494,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get modelIntegrityConsent =>
-      'Kotoha will ask you to select the package folder again, then stream the declared files in place and compute SHA-256 hashes. No file bytes or text are copied into the app or stored. No engine is enabled. Matching hashes do not prove origin, authenticity, or licensing rights.';
+      'After you select the package folder again, Kotoha verifies the signed manifest and terms against this session’s review, then streams the declared model files in place to compute SHA-256 hashes. Manifest and terms text are read only for verification; model-file bytes are not copied into the app or stored. No engine is enabled. Matching hashes do not prove origin, authenticity, or licensing rights.';
 
   @override
   String get modelIntegrityConfirm => 'Stream and hash';

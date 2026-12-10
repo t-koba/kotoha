@@ -1053,9 +1053,20 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
         // The grant from terms review was released; ask for a fresh temporary,
         // non-persistable selection for this one streaming check.
         selected = await AndroidPackageReader.select();
-        if (selected) {
-          matched = await ModelFileIntegrity(policy: _modelFilePolicy)
-              .verify(authorization.declaredFiles);
+        if (selected && mounted) {
+          // File hashes alone do not bind the selected folder to the accepted
+          // manifest and terms. Reverify its signed metadata and require the
+          // exact reviewed identity before treating its files as this model.
+          final verified = await _modelTermsImporter.verify(
+            const AndroidPackageReader(),
+          );
+          if (!identical(authorization, _sessionModelAuthorization) ||
+              verified.identity != authorization.identity) {
+            checkFailed = true;
+          } else {
+            matched = await ModelFileIntegrity(policy: _modelFilePolicy)
+                .verify(authorization.declaredFiles);
+          }
         }
       } on Exception {
         checkFailed = true;

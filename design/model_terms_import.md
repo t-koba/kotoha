@@ -68,8 +68,11 @@ clears an unreferenced binding. Review releases the temporary tree handle;
 acceptance is for this session only and does not authorize runtime use.
 
 **Verify model files** is separate: after explicit confirmation, a fresh
-read-only selection is used to stream declared non-terms files in place and
-verify lengths and SHA-256. The build-time settings
+read-only selection first re-verifies the signed manifest and declared terms,
+which must match the exact accepted session identity. A changed or invalid
+package fails before model-file verification. Only then are the declared
+non-terms files streamed in place and checked for their exact lengths and
+SHA-256. The build-time settings
 `KOTOHA_MODEL_VERIFY_MAX_FILES`, `KOTOHA_MODEL_VERIFY_MAX_FILE_BYTES`, and
 `KOTOHA_MODEL_VERIFY_MAX_TOTAL_BYTES` default to 64 files, 2 GiB per file, and
 4 GiB total. Invalid overrides fail closed. Count fits signed 32-bit and sizes
