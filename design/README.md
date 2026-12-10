@@ -13,6 +13,7 @@ kotoha／ことはの製品要求、システム構造、データ・処理契�
 | [ASR route audit](asr_route_audit.md) | sherpa-onnx evidence-only candidate and unmet build, model, lifecycle, resource, accessibility, and quality gates |
 | [Distribution evidence gates](distribution_evidence.md) | F38 / §22 release-evidence requirements and current fail-closed boundary |
 | [Resource-control audit](resource_control_audit.md) | F34 contract state and the measured, platform and artefact evidence still required for closure |
+| [Signed model catalogue audit](model_catalogue_audit.md) | TUF as a bounded metadata-framework candidate, current provenance gap, and the integration decisions required before support |
 | `specs/` | モデル、モード、イベント、依存方針、C ABI、保存構造、検査ツール |
 | `examples/` | データ契約を確認するための合成データ |
 | `appendices/acceptance_matrix.md` | 機能と受入確認の対応 |
