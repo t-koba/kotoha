@@ -80,7 +80,7 @@ void main() {
       expect(receipt.scope.covers('ocr.text'), isFalse);
       expect(receipt.scope.covers('unknown.capability'), isFalse);
 
-      store.grant(receipt);
+      store.grant(receipt, now: receipt.grantedAt);
       expect(store.receipts, [receipt]);
       expect(
         store.activeFor(
@@ -124,7 +124,8 @@ void main() {
 
   test('isAuthorized respects caller time while activeFor only matches', () {
     final grantAt = _grantedAt.add(const Duration(seconds: 1));
-    final store = ConsentStore()..grant(_receipt(grantedAt: grantAt));
+    final store = ConsentStore()
+      ..grant(_receipt(grantedAt: grantAt), now: grantAt);
 
     expect(
       store.activeFor(
@@ -165,7 +166,7 @@ void main() {
     expect(revoked.scope, receipt.scope);
     expect(revoked.grantedAt, receipt.grantedAt);
 
-    final store = ConsentStore()..grant(receipt);
+    final store = ConsentStore()..grant(receipt, now: receipt.grantedAt);
     expect(store.revoke('receipt-1'), isTrue);
     expect(store.revoke('receipt-1'), isFalse);
     expect(store.revoke('unknown-receipt'), isFalse);
@@ -185,13 +186,14 @@ void main() {
 
   test('unmatched digests, purposes, capabilities, or records fail closed', () {
     final store = ConsentStore()
-      ..grant(_receipt())
+      ..grant(_receipt(), now: _grantedAt)
       ..grant(
         _receipt(
           id: 'ocr-receipt',
           purpose: ConsentPurpose.ocr,
           capabilityIds: {'ocr.text'},
         ),
+        now: _grantedAt,
       );
 
     expect(
@@ -253,7 +255,7 @@ void main() {
       _receipt(manifestDigest: _otherDigest),
       _receipt(termsDigest: _otherDigest),
     ]) {
-      final mismatched = ConsentStore()..grant(receipt);
+      final mismatched = ConsentStore()..grant(receipt, now: receipt.grantedAt);
       expect(
         mismatched.isAuthorized(
           _reviewed,
@@ -319,7 +321,7 @@ void main() {
         purpose: purpose,
         capabilityIds: {capability},
       );
-      final store = ConsentStore()..grant(receipt);
+      final store = ConsentStore()..grant(receipt, now: receipt.grantedAt);
 
       expect(
         store.activeFor(
@@ -362,7 +364,10 @@ void main() {
 
   test('a receipt for another model is rejected even when all else matches', () {
     final store = ConsentStore()
-      ..grant(_receipt(id: 'other-model-receipt', modelId: 'other-model'));
+      ..grant(
+        _receipt(id: 'other-model-receipt', modelId: 'other-model'),
+        now: _grantedAt,
+      );
 
     // Digests, purpose and capability are identical: only the model id differs.
     expect(
@@ -448,8 +453,8 @@ void main() {
     'a second active receipt supersedes the old one for the same binding',
     () {
       final store = ConsentStore()
-        ..grant(_receipt(id: 'receipt-1'))
-        ..grant(_receipt(id: 'receipt-2'));
+        ..grant(_receipt(id: 'receipt-1'), now: _grantedAt)
+        ..grant(_receipt(id: 'receipt-2'), now: _grantedAt);
 
       expect(
         store
@@ -478,6 +483,7 @@ void main() {
       // Re-granting the same id replaces it instead of duplicating the record.
       store.grant(
         _receipt(id: 'receipt-2', grantedAt: DateTime.utc(2026, 2, 1)),
+        now: DateTime.utc(2026, 2, 1),
       );
       expect(store.receipts, hasLength(2));
       expect(
@@ -499,10 +505,14 @@ void main() {
   test(
     'grant rejects an already-revoked receipt without losing active consent',
     () {
-      final store = ConsentStore()..grant(_receipt(id: 'receipt-1'));
+      final store = ConsentStore()
+        ..grant(_receipt(id: 'receipt-1'), now: _grantedAt);
 
       expect(
-        () => store.grant(_receipt(id: 'receipt-2', revoked: true)),
+        () => store.grant(
+          _receipt(id: 'receipt-2', revoked: true),
+          now: _grantedAt,
+        ),
         throwsA(isA<ArgumentError>()),
       );
 
@@ -526,11 +536,92 @@ void main() {
     },
   );
 
+  test(
+    'grant rejects a future-dated receipt without disturbing active consent',
+    () {
+      final store = ConsentStore()
+        ..grant(_receipt(id: 'receipt-1'), now: _grantedAt);
+      final binding = store.bindingFor(_receipt(id: 'receipt-1'));
+      expect(binding?.isCurrent, isTrue);
+
+      // Same binding, later grant time: rejected before any mutation when the
+      // caller-supplied now precedes grantedAt.
+      final future = _receipt(
+        id: 'receipt-2',
+        grantedAt: _grantedAt.add(const Duration(seconds: 1)),
+      );
+      expect(
+        () => store.grant(future, now: _grantedAt),
+        throwsA(isA<ArgumentError>()),
+      );
+
+      // The existing active receipt and its binding stay current, and the
+      // future receipt authorizes nothing at the earlier now.
+      expect(
+        store
+            .activeFor(
+              _manifestDigest,
+              _termsDigest,
+              ConsentPurpose.translation,
+              'translation.text',
+              _modelId,
+              _partyId,
+            )
+            ?.id,
+        'receipt-1',
+      );
+      expect(store.receipts, hasLength(1));
+      expect(store.receipts.single.revoked, isFalse);
+      expect(binding?.isCurrent, isTrue);
+      expect(
+        store.isAuthorized(
+          _reviewed,
+          ConsentPurpose.translation,
+          'translation.text',
+          _partyId,
+          now: _grantedAt,
+        ),
+        isTrue,
+      );
+      expect(
+        store.isAuthorized(
+          _reviewed,
+          ConsentPurpose.translation,
+          'translation.text',
+          _partyId,
+          now: _grantedAt.subtract(const Duration(microseconds: 1)),
+        ),
+        isFalse,
+      );
+
+      // Inclusive equality at now is still accepted and supersedes the prior
+      // grant for the same binding with a fresh token.
+      store.grant(future, now: future.grantedAt);
+      expect(
+        store
+            .activeFor(
+              _manifestDigest,
+              _termsDigest,
+              ConsentPurpose.translation,
+              'translation.text',
+              _modelId,
+              _partyId,
+            )
+            ?.id,
+        'receipt-2',
+      );
+      expect(store.receipts.first.revoked, isTrue);
+      expect(binding?.isCurrent, isFalse);
+      expect(store.bindingFor(future)?.isCurrent, isTrue);
+    },
+  );
+
   test('overlapping active scopes fail closed on ambiguity', () {
     final store = ConsentStore()
-      ..grant(_receipt(id: 'narrow'))
+      ..grant(_receipt(id: 'narrow'), now: _grantedAt)
       ..grant(
         _receipt(id: 'wide', capabilityIds: {'translation.text', 'ocr.text'}),
+        now: _grantedAt,
       );
 
     expect(
@@ -560,7 +651,7 @@ void main() {
   });
 
   test('clear drops all records', () {
-    final store = ConsentStore()..grant(_receipt());
+    final store = ConsentStore()..grant(_receipt(), now: _grantedAt);
     expect(store.receipts, isNotEmpty);
 
     store.clear();
@@ -820,7 +911,7 @@ void main() {
 
   test('classification grants nothing and changes no consent state', () {
     final receipt = _receipt();
-    final store = ConsentStore()..grant(receipt);
+    final store = ConsentStore()..grant(receipt, now: receipt.grantedAt);
     final changed = _classify(manifestDigest: _otherDigest);
 
     expect(changed.requiresNewConsent, isTrue);
@@ -871,7 +962,7 @@ void main() {
       partyId: _partyId,
       grantedAt: _grantedAt,
     );
-    final store = ConsentStore()..grant(receipt);
+    final store = ConsentStore()..grant(receipt, now: receipt.grantedAt);
 
     ids.add('ocr.text');
     expect(scope.capabilityIds, <String>{'translation.text'});
@@ -904,7 +995,7 @@ void main() {
   test(
     'changed conditions retire the stored receipt and end authorization',
     () {
-      final store = ConsentStore()..grant(_receipt());
+      final store = ConsentStore()..grant(_receipt(), now: _grantedAt);
 
       expect(
         store.revokeForChangedConditions(
@@ -966,8 +1057,8 @@ void main() {
       capabilityIds: {'ocr.text'},
     );
     final store = ConsentStore()
-      ..grant(translation)
-      ..grant(unrelated);
+      ..grant(translation, now: translation.grantedAt)
+      ..grant(unrelated, now: unrelated.grantedAt);
 
     // Currently matching declarations leave the other receipt intact.
     expect(
@@ -1014,7 +1105,7 @@ void main() {
   test(
     'unchanged conditions and mismatched prior records preserve consent',
     () {
-      final store = ConsentStore()..grant(_receipt());
+      final store = ConsentStore()..grant(_receipt(), now: _grantedAt);
 
       expect(
         store.revokeForChangedConditions(
@@ -1091,8 +1182,8 @@ void main() {
         capabilityIds: {'ocr.text'},
       );
       final store = ConsentStore()
-        ..grant(translation)
-        ..grant(ocr);
+        ..grant(translation, now: translation.grantedAt)
+        ..grant(ocr, now: ocr.grantedAt);
 
       expect(
         store.revokeForChangedConditions(
@@ -1139,7 +1230,7 @@ void main() {
       partyId: _partyId,
       grantedAt: _grantedAt,
     );
-    final store = ConsentStore()..grant(receipt);
+    final store = ConsentStore()..grant(receipt, now: receipt.grantedAt);
 
     ids.add('ocr.text');
     final report = classifyConsentChange(
@@ -1199,7 +1290,7 @@ void main() {
     );
   });
   test('a receipt for another party is never coverage', () {
-    final store = ConsentStore()..grant(_receipt());
+    final store = ConsentStore()..grant(_receipt(), now: _grantedAt);
 
     // Every other binding matches: only the party differs.
     expect(
@@ -1263,8 +1354,11 @@ void main() {
 
   test('receipts for different parties coexist without superseding', () {
     final store = ConsentStore()
-      ..grant(_receipt(id: 'receipt-1'))
-      ..grant(_receipt(id: 'receipt-2', partyId: _otherPartyId));
+      ..grant(_receipt(id: 'receipt-1'), now: _grantedAt)
+      ..grant(
+        _receipt(id: 'receipt-2', partyId: _otherPartyId),
+        now: _grantedAt,
+      );
 
     expect(store.receipts.where((receipt) => !receipt.revoked), hasLength(2));
     expect(
@@ -1295,7 +1389,7 @@ void main() {
     );
 
     // Same-party re-grant still supersedes only that party's binding.
-    store.grant(_receipt(id: 'receipt-3'));
+    store.grant(_receipt(id: 'receipt-3'), now: _grantedAt);
     expect(store.receipts.where((receipt) => !receipt.revoked), hasLength(2));
     expect(
       store.receipts.firstWhere((r) => r.id == 'receipt-1').revoked,
@@ -1308,7 +1402,7 @@ void main() {
   });
 
   test('a changed party is reported but preserves the stored receipt', () {
-    final store = ConsentStore()..grant(_receipt());
+    final store = ConsentStore()..grant(_receipt(), now: _grantedAt);
     final changed = _classify(partyId: _otherPartyId);
 
     expect(changed.changedBindings, {ConsentBindingChange.party});
@@ -1376,7 +1470,7 @@ void main() {
   });
 
   test('a stale presentation does not retire a fresh grant when declarations match', () {
-    final store = ConsentStore()..grant(_receipt());
+    final store = ConsentStore()..grant(_receipt(), now: _grantedAt);
     // Presentation computed while terms differed; it is never consulted
     // at the mutation boundary.
     expect(_classify(termsDigest: _otherDigest).requiresNewConsent, isTrue);
@@ -1385,7 +1479,7 @@ void main() {
 
     // Declarations revert to the receipt's digests and the same receipt
     // value is granted again, establishing a fresh grant token.
-    store.grant(_receipt());
+    store.grant(_receipt(), now: _grantedAt);
     expect(firstBinding?.isCurrent, isFalse);
     final freshBinding = store.bindingFor(_receipt());
     expect(freshBinding?.isCurrent, isTrue);
@@ -1444,7 +1538,7 @@ void main() {
       String? manifestDigest,
       String? termsDigest,
     }) {
-      final store = ConsentStore()..grant(_receipt());
+      final store = ConsentStore()..grant(_receipt(), now: _grantedAt);
       final prior = _receipt();
       final report = classifyConsentChange(
         priorReceipt: prior,
@@ -1516,7 +1610,7 @@ void main() {
       ('terms', _manifestDigest, _otherDigest),
       ('both', _otherDigest, _otherDigest),
     ]) {
-      final store = ConsentStore()..grant(_receipt());
+      final store = ConsentStore()..grant(_receipt(), now: _grantedAt);
       final report = classifyConsentChange(
         priorReceipt: _receipt(),
         manifestDigest: manifestDigest,
@@ -1557,7 +1651,7 @@ void main() {
   });
 
   test('malformed current declarations throw and retire nothing', () {
-    final store = ConsentStore()..grant(_receipt());
+    final store = ConsentStore()..grant(_receipt(), now: _grantedAt);
 
     expect(
       () => store.revokeForChangedConditions(

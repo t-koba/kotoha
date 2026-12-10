@@ -295,20 +295,30 @@ final class ConsentStore {
   /// old bindings never revive. Unrelated records keep their own tokens.
   final Map<String, Object> _grantTokens = <String, Object>{};
 
-  /// Stores or replaces by [receipt.id]. Receipts are final and snapshot their
-  /// scope, so later caller changes cannot alter a granted binding. Another
-  /// active receipt with the same purpose, scope, party and digests is
-  /// superseded (marked revoked), so at most one active record exists for
-  /// that binding. Each grant establishes a fresh opaque identity even for
-  /// the same receipt value and id, invalidating earlier
-  /// [ConsentGrantBinding] instances. A revoked [receipt] is rejected: use
-  /// [revoke] to withdraw consent.
-  void grant(ConsentReceipt receipt) {
+  /// Stores or replaces by [receipt.id] when [receipt] was granted by
+  /// caller-supplied [now]. Receipts are final and snapshot their scope, so
+  /// later caller changes cannot alter a granted binding. Another active
+  /// receipt with the same purpose, scope, party and digests is superseded
+  /// (marked revoked), so at most one active record exists for that binding.
+  /// Each grant establishes a fresh opaque identity even for the same receipt
+  /// value and id, invalidating earlier [ConsentGrantBinding] instances. A
+  /// revoked [receipt] is rejected: use [revoke] to withdraw consent. A
+  /// receipt with `grantedAt` after [now] is rejected before any mutation,
+  /// so the existing active receipt and its binding stay current; equality
+  /// at [now] is accepted.
+  void grant(ConsentReceipt receipt, {required DateTime now}) {
     if (receipt.revoked) {
       throw ArgumentError.value(
         receipt,
         'receipt',
         'cannot grant an already-revoked receipt',
+      );
+    }
+    if (receipt.grantedAt.isAfter(now)) {
+      throw ArgumentError.value(
+        receipt,
+        'receipt',
+        'cannot grant a receipt with grantedAt after now',
       );
     }
     final superseded = _records.entries

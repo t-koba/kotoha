@@ -73,7 +73,8 @@ ConsentReceipt _receipt({
 AcquisitionBroker _broker() =>
     AcquisitionBroker(allowedDestinations: <String>{_destinationId});
 
-ConsentStore _consented() => ConsentStore()..grant(_receipt());
+ConsentStore _consented() =>
+    ConsentStore()..grant(_receipt(), now: _requestedAt);
 
 void expectRefusal(
   AcquisitionFailure failure, {
@@ -216,7 +217,10 @@ void main() {
 
   test('a consent granted after now is refused with no permission', () {
     final consents = ConsentStore()
-      ..grant(_receipt(grantedAt: _now.add(const Duration(minutes: 1))));
+      ..grant(
+        _receipt(grantedAt: _now.add(const Duration(minutes: 1))),
+        now: _now.add(const Duration(minutes: 1)),
+      );
     AcquisitionPermission? permission;
     try {
       permission = _broker().authorize(
@@ -238,7 +242,7 @@ void main() {
     final permission = _broker().authorize(
       request: _request(requestedAt: _now),
       authorization: _reviewed,
-      consents: ConsentStore()..grant(_receipt(grantedAt: _now)),
+      consents: ConsentStore()..grant(_receipt(grantedAt: _now), now: _now),
       now: _now,
     );
 
@@ -335,7 +339,7 @@ void main() {
   test('undeclared capability is refused despite an exact active receipt', () {
     final request = _request(capabilityId: 'ocr.text');
     final consents = ConsentStore()
-      ..grant(_receipt(capabilityIds: <String>{'ocr.text'}));
+      ..grant(_receipt(capabilityIds: <String>{'ocr.text'}), now: _requestedAt);
 
     expect(
       consents.activeFor(
@@ -365,7 +369,10 @@ void main() {
         request: _request(),
         authorization: _reviewed,
         consents: ConsentStore()
-          ..grant(_receipt(id: 'other-model-receipt', modelId: _otherModelId)),
+          ..grant(
+            _receipt(id: 'other-model-receipt', modelId: _otherModelId),
+            now: _requestedAt,
+          ),
         now: _now,
       );
     },
@@ -381,7 +388,10 @@ void main() {
       request: _request(binding: authorization),
       authorization: authorization,
       consents: ConsentStore()
-        ..grant(_receipt(binding: authorization, modelId: reviewedId)),
+        ..grant(
+          _receipt(binding: authorization, modelId: reviewedId),
+          now: _requestedAt,
+        ),
       now: _now,
     );
 
@@ -390,7 +400,7 @@ void main() {
   });
 
   test('a granted then revoked receipt no longer authorizes', () {
-    final consents = ConsentStore()..grant(_receipt());
+    final consents = ConsentStore()..grant(_receipt(), now: _requestedAt);
     expect(consents.revoke('receipt-1'), isTrue);
     expectRefusal(
       AcquisitionFailure.noActiveConsent,
@@ -403,13 +413,14 @@ void main() {
 
   test('two active receipts matching one binding fail closed', () {
     final consents = ConsentStore()
-      ..grant(_receipt())
+      ..grant(_receipt(), now: _requestedAt)
       // Distinct scopes avoid superseding: both still cover translation.text.
       ..grant(
         _receipt(
           id: 'receipt-2',
           capabilityIds: <String>{_capabilityId, 'translation.extra'},
         ),
+        now: _requestedAt,
       );
     expect(
       consents.activeFor(
@@ -557,7 +568,7 @@ void main() {
     );
 
     expect(permission.isActiveAt(_now), isTrue);
-    consents.grant(_receipt(id: 'receipt-2'));
+    consents.grant(_receipt(id: 'receipt-2'), now: _requestedAt);
     final current = consents.activeFor(
       _manifestDigest,
       _termsDigest,
@@ -582,6 +593,7 @@ void main() {
     expect(permission.isActiveAt(_now), isTrue);
     consents.grant(
       _receipt(grantedAt: _now.subtract(const Duration(seconds: 2))),
+      now: _now.subtract(const Duration(seconds: 2)),
     );
     final current = consents.activeFor(
       _manifestDigest,
@@ -612,7 +624,7 @@ void main() {
 
   test('permission retires when changed conditions revoke the receipt', () {
     final receipt = _receipt();
-    final consents = ConsentStore()..grant(receipt);
+    final consents = ConsentStore()..grant(receipt, now: receipt.grantedAt);
     final permission = _broker().authorize(
       request: _request(),
       authorization: _reviewed,
@@ -657,6 +669,7 @@ void main() {
         consents: ConsentStore()
           ..grant(
             _receipt(id: 'other-party-receipt', partyId: 'other.example'),
+            now: _requestedAt,
           ),
         now: _now,
       );
@@ -665,8 +678,11 @@ void main() {
 
   test('only the receipt bound to the requested destination authorizes', () {
     final consents = ConsentStore()
-      ..grant(_receipt(id: 'receipt-1'))
-      ..grant(_receipt(id: 'receipt-2', partyId: 'other.example'));
+      ..grant(_receipt(id: 'receipt-1'), now: _requestedAt)
+      ..grant(
+        _receipt(id: 'receipt-2', partyId: 'other.example'),
+        now: _requestedAt,
+      );
     final broker = AcquisitionBroker(
       allowedDestinations: <String>{_destinationId, 'other.example'},
     );
@@ -724,7 +740,7 @@ void main() {
     'a party switch preserves the grant while the new party fails closed',
     () {
       final receipt = _receipt();
-      final consents = ConsentStore()..grant(receipt);
+      final consents = ConsentStore()..grant(receipt, now: receipt.grantedAt);
       final permission = _broker().authorize(
         request: _request(),
         authorization: _reviewed,

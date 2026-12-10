@@ -60,7 +60,7 @@ void main() {
 
   test('old permission stays inactive after revoke and re-grant', () {
     final receipt = _receipt();
-    final consents = ConsentStore()..grant(receipt);
+    final consents = ConsentStore()..grant(receipt, now: receipt.grantedAt);
     final broker = _broker();
     final oldPermission = broker.authorize(
       request: _request(),
@@ -75,7 +75,7 @@ void main() {
 
     // Re-grant the exact same receipt value: the old permission must not
     // revive on value equality alone.
-    consents.grant(receipt);
+    consents.grant(receipt, now: receipt.grantedAt);
     expect(oldPermission.isActiveAt(_now), isFalse);
 
     final newPermission = broker.authorize(
@@ -90,7 +90,7 @@ void main() {
 
   test('every same-value grant advances the permission generation', () {
     final receipt = _receipt();
-    final consents = ConsentStore()..grant(receipt);
+    final consents = ConsentStore()..grant(receipt, now: receipt.grantedAt);
     final broker = _broker();
     final oldPermission = broker.authorize(
       request: _request(),
@@ -102,7 +102,7 @@ void main() {
 
     // A grant operation establishes a distinct generation even when the
     // receipt's value and ID are unchanged.
-    consents.grant(receipt);
+    consents.grant(receipt, now: receipt.grantedAt);
     expect(oldPermission.isActiveAt(_now), isFalse);
 
     final newPermission = broker.authorize(
@@ -117,7 +117,7 @@ void main() {
 
   test('old permission stays inactive after clear and re-grant', () {
     final receipt = _receipt();
-    final consents = ConsentStore()..grant(receipt);
+    final consents = ConsentStore()..grant(receipt, now: receipt.grantedAt);
     final broker = _broker();
     final oldPermission = broker.authorize(
       request: _request(),
@@ -130,7 +130,7 @@ void main() {
     consents.clear();
     expect(oldPermission.isActiveAt(_now), isFalse);
 
-    consents.grant(receipt);
+    consents.grant(receipt, now: receipt.grantedAt);
     expect(oldPermission.isActiveAt(_now), isFalse);
 
     final newPermission = broker.authorize(
@@ -145,8 +145,14 @@ void main() {
 
   test('an unrelated permission remains valid across re-grant', () {
     final consents = ConsentStore()
-      ..grant(_receipt(id: 'receipt-1', partyId: _destinationId))
-      ..grant(_receipt(id: 'receipt-2', partyId: _otherDestinationId));
+      ..grant(
+        _receipt(id: 'receipt-1', partyId: _destinationId),
+        now: _requestedAt,
+      )
+      ..grant(
+        _receipt(id: 'receipt-2', partyId: _otherDestinationId),
+        now: _requestedAt,
+      );
     final broker = _broker();
 
     final permission = broker.authorize(
@@ -169,7 +175,10 @@ void main() {
     expect(permission.isActiveAt(_now), isFalse);
     expect(unrelated.isActiveAt(_now), isTrue);
 
-    consents.grant(_receipt(id: 'receipt-1', partyId: _destinationId));
+    consents.grant(
+      _receipt(id: 'receipt-1', partyId: _destinationId),
+      now: _requestedAt,
+    );
     expect(permission.isActiveAt(_now), isFalse);
     expect(unrelated.isActiveAt(_now), isTrue);
 

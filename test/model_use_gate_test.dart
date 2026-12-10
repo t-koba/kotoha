@@ -67,7 +67,7 @@ ConsentReceipt _receipt({
 ConsentStore _consentsWith(List<ConsentReceipt> receipts) {
   final store = ConsentStore();
   for (final receipt in receipts) {
-    store.grant(receipt);
+    store.grant(receipt, now: receipt.grantedAt);
   }
   return store;
 }
