@@ -38,8 +38,11 @@ routes are still manifest declarations.
 ## Review and in-place integrity
 
 Android uses the system SAF directory picker with a temporary read-only grant.
-Kotoha never requests or takes persistable permissions. Release, reselection,
-or detach drops the volatile tree handle; the OS controls grant expiry.
+Opening or streaming selected documents may cause the OS or provider to download
+or stage content outside Kotoha. Kotoha cannot observe or control provider-managed
+transfers; SAF selection alone does not guarantee offline access. Kotoha never
+requests or takes persistable permissions. Release, reselection, or detach drops
+the volatile tree handle; the OS controls grant expiry.
 Kotoha does not call the global revoke API, which can remove another app's
 matching grant. Picks share the 16-bit request-code pool with text import;
 detached requests keep late-result tombstones. Synthetic instrumentation does

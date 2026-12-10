@@ -184,7 +184,10 @@ the package identity before storing an app-private, no-backup copy.
 **Stored model packages** provides offline terms review and explicit deletion
 controls. Stored copies outlast session consent; clearing session consent alone
 does not delete their bytes. Stored files are not read by an engine, and these
-review and storage actions do not enable translation. Details:
+review and storage actions do not enable translation. Opening or streaming
+selected SAF files may cause the OS or provider to download or stage them
+outside Kotoha. Kotoha cannot observe or control those provider-managed
+transfers; use a source/provider whose transfer behavior you trust. Details:
 [Model-terms import](design/model_terms_import.md).
 
 ## Builds (development signing status)
