@@ -18,7 +18,7 @@ except ImportError:
     from ci_summary import run_metadata
 
 
-_SUMMARY_SCHEMA_VERSION = 2
+_SUMMARY_SCHEMA_VERSION = 3
 _MAX_LOG_BYTES = 4 * 1024 * 1024
 _ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 _TIMESTAMP = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z\s*")
@@ -84,6 +84,19 @@ _TASK_FAMILIES = (
 _CONFIGURATION_CAUSE = re.compile(
     r"^A problem occurred (?:configuring|evaluating) (?:root )?project '[^']+'\.$"
 )
+# Bounded structural signals for the fixed diagnostic family. These broad
+# prefixes never capture or emit names, paths, or details; they only select
+# one fixed enum value.
+_CONFIGURATION_LIKE = re.compile(r"^A problem occurred\b")
+_EXECUTION_LIKE = re.compile(r"^Execution failed for task\b")
+_DIAGNOSTIC_FAMILY_RECOGNIZED = "recognized_failure"
+_DIAGNOSTIC_FAMILY_NO_MARKER = "no_failure_marker"
+_DIAGNOSTIC_FAMILY_TASKLESS_CONFIG = "taskless_configuration_like"
+_DIAGNOSTIC_FAMILY_TASKLESS_EXECUTION = "taskless_execution_marker"
+_DIAGNOSTIC_FAMILY_TASKLESS_GENERIC = "taskless_generic_summary"
+_DIAGNOSTIC_FAMILY_TASKFUL_UNRECOGNIZED = "unrecognized_taskful_summary"
+_DIAGNOSTIC_FAMILY_UNAVAILABLE = "unavailable_capture"
+
 _WHERE_HEADER = "* Where:"
 _WHERE_LIKE = re.compile(r"^\* Where\b")
 _GRADLE_LOCATION = re.compile(
@@ -565,11 +578,47 @@ def _run_main(argv: list[str]) -> int:
     )
 
 
+def _diagnostic_family(log: str, failure_class: str) -> str:
+    """Derive a fixed family from bounded failure structure, never log content."""
+    if failure_class != "unknown":
+        return _DIAGNOSTIC_FAMILY_RECOGNIZED
+    lines = [_TIMESTAMP.sub("", line).strip() for line in _ANSI.sub("", log).splitlines()]
+    if any(_FAILED_TASK_MARKER.match(line) for line in lines):
+        return _DIAGNOSTIC_FAMILY_TASKFUL_UNRECOGNIZED
+    if not any(_FAILURE_SUMMARY_MARKER.match(line) for line in lines):
+        return _DIAGNOSTIC_FAMILY_NO_MARKER
+
+    sections = [index for index, line in enumerate(lines) if line == "* What went wrong:"]
+    if len(sections) != 1:
+        return _DIAGNOSTIC_FAMILY_TASKLESS_GENERIC
+    section = sections[0]
+    cause_lines = []
+    for line in lines[section + 1 :]:
+        if (
+            line == "* Try:"
+            or line.startswith("FAILURE:")
+            or _BUILD_FAILURE.fullmatch(line)
+            or line == "* What went wrong:"
+        ):
+            break
+        if line:
+            cause_lines.append(line)
+    if not cause_lines:
+        return _DIAGNOSTIC_FAMILY_TASKLESS_GENERIC
+    if _CONFIGURATION_LIKE.match(cause_lines[0]):
+        if any(not line.startswith("> ") for line in cause_lines[1:]):
+            return _DIAGNOSTIC_FAMILY_TASKLESS_GENERIC
+        return _DIAGNOSTIC_FAMILY_TASKLESS_CONFIG
+    if _EXECUTION_LIKE.match(cause_lines[0]):
+        return _DIAGNOSTIC_FAMILY_TASKLESS_EXECUTION
+    return _DIAGNOSTIC_FAMILY_TASKLESS_GENERIC
+
+
 def build_diagnostic_summary(
     env: Mapping[str, str], *, log: str | None, build_attempt: int, max_log_bytes: int = _MAX_LOG_BYTES,
     unavailable_reason: str | None = None, normalized_exit_status: int | None = None,
 ) -> dict[str, object]:
-    """Build a fixed-schema summary; never return task names or log text."""
+    """Build a fixed-schema (v3) summary; never return task names or log text."""
     if (not isinstance(build_attempt, int) or build_attempt < 1
             or not isinstance(max_log_bytes, int) or max_log_bytes < 1):
         raise ValueError
@@ -591,6 +640,7 @@ def build_diagnostic_summary(
             "reason": unavailable_reason,
             "failure_class": "unknown",
             "classification_basis": "unavailable",
+            "diagnostic_family": _DIAGNOSTIC_FAMILY_UNAVAILABLE,
             "retryable_http_429": False,
         }
     if not isinstance(log, str):
@@ -603,6 +653,7 @@ def build_diagnostic_summary(
         "reason": None if failure_class != "unknown" else "unclassified_failure",
         "failure_class": failure_class,
         "classification_basis": basis,
+        "diagnostic_family": _diagnostic_family(log, failure_class),
         "retryable_http_429": retryable,
     }
 

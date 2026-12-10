@@ -597,6 +597,101 @@ BUILD FAILED in 1s
         )
         self.assertFalse(is_dependency_resolution_429(tasked))
 
+    def test_diagnostic_family_distinguishes_structures_without_leakage(self):
+        private_task = ":app:SYNTHETIC_PRIVATE_TASK_SENTINEL"
+        private_project = "SYNTHETIC_PRIVATE_PROJECT_SENTINEL"
+        private_path = "SYNTHETIC_PRIVATE_PATH_SENTINEL/build.gradle"
+        private_url = "https://example.invalid/SYNTHETIC_PRIVATE_URL_SENTINEL"
+        private_detail = "SECRET_SENTINEL_DETAIL"
+        header = "* What went wrong:\n"
+        footer = "BUILD FAILED in 5s\n"
+        banner = "FAILURE: Build failed with an exception.\n"
+        canonical = f"A problem occurred configuring project '{private_project}'.\n"
+        execution = f"Execution failed for task '{private_task}'.\n"
+        allowed = {
+            "recognized_failure",
+            "no_failure_marker",
+            "taskless_configuration_like",
+            "taskless_execution_marker",
+            "taskless_generic_summary",
+            "unrecognized_taskful_summary",
+            "unavailable_capture",
+        }
+        recognized = (
+            PURE_429,
+            (
+                f"> Task :app:compileDebugKotlin FAILED\n"
+                f"{banner}* What went wrong:\n"
+                f"Execution failed for task ':app:compileDebugKotlin'.\n"
+                f"> e: {private_detail}\n{footer}"
+            ),
+            f"{banner}{header}{canonical}{footer}",
+        )
+        for log in recognized:
+            with self.subTest(log=log[:40]):
+                summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=1)
+                self.assertEqual(summary["schema_version"], 3)
+                self.assertEqual(summary["diagnostic_family"], "recognized_failure")
+                self.assertNotEqual(summary["failure_class"], "unknown")
+                self.assertIsNone(summary["reason"])
+                encoded = json.dumps(summary, sort_keys=True)
+                for value in (private_task, private_project, private_path, private_url, private_detail):
+                    self.assertNotIn(value, encoded)
+        # PURE 429 stays the only retryable recognized case.
+        self.assertTrue(build_diagnostic_summary(VALID_ENV, log=PURE_429, build_attempt=1)["retryable_http_429"])
+        for log in recognized[1:]:
+            self.assertFalse(build_diagnostic_summary(VALID_ENV, log=log, build_attempt=1)["retryable_http_429"])
+        cases = (
+            ("empty", "", "no_failure_marker"),
+            ("unstructured 429 detail", f"> Task {private_task} UP-TO-DATE\n> Could not GET '{private_url}'.\n", "no_failure_marker"),
+            ("truncated no marker", "SYNTHETIC truncated without markers", "no_failure_marker"),
+            ("taskless config malformed", f"{header}{canonical}unrelated bare line\n{footer}", "taskless_generic_summary"),
+            ("truncated taskless config", f"{header}{canonical}", "taskless_configuration_like"),
+            ("conflicting taskless config", f"{header}{canonical}{canonical}{footer}", "taskless_generic_summary"),
+            ("conflicting config plus execution", f"{header}{canonical}{execution}{footer}", "taskless_generic_summary"),
+            ("malformed taskless config", f"{banner}* Where:\n{header}{canonical}unrelated bare line\n{footer}", "taskless_generic_summary"),
+            ("config text outside cause", f"{header}> Other cause.\n{canonical}{footer}", "taskless_generic_summary"),
+            ("duplicate cause section", f"{header}{canonical}{header}{canonical}{footer}", "taskless_generic_summary"),
+            ("taskless execution", f"{header}{execution}> detail {private_detail}\n{footer}", "taskless_execution_marker"),
+            ("malformed taskless execution", f"{header}{execution.replace('.', '')}> detail\n{footer}", "taskless_execution_marker"),
+            ("truncated taskless execution", f"{header}{execution}", "taskless_execution_marker"),
+            ("generic banner only", banner, "taskless_generic_summary"),
+            ("generic unrecognized cause", f"{header}> Unrecognized {private_detail} cause.\n{footer}", "taskless_generic_summary"),
+            ("generic truncated", f"{header}> Unrecognized cause.\n", "taskless_generic_summary"),
+            ("taskful truncated", PURE_429.split("BUILD FAILED in")[0], "unrecognized_taskful_summary"),
+            ("taskful conflicting", f"> Task :app:compileDebugKotlin FAILED\n{PURE_429}", "unrecognized_taskful_summary"),
+            ("taskful malformed marker", f"> Task FAILED\n{header}{canonical}{footer}", "unrecognized_taskful_summary"),
+            ("taskful mismatch", PURE_429.replace(":app:connectedDebugAndroidTest", private_task, 1), "unrecognized_taskful_summary"),
+        )
+        for name, log, family in cases:
+            with self.subTest(case=name):
+                summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=1)
+                encoded = json.dumps(summary, sort_keys=True)
+                self.assertEqual(summary["schema_version"], 3)
+                self.assertEqual(summary["diagnostic_family"], family)
+                self.assertIn(family, allowed)
+                self.assertEqual(summary["failure_class"], "unknown")
+                self.assertEqual(summary["reason"], "unclassified_failure")
+                self.assertIs(summary["retryable_http_429"], False)
+                self.assertFalse(is_dependency_resolution_429(log))
+                for value in (private_task, private_project, private_path, private_url, private_detail, "A problem occurred", "Execution failed"):
+                    self.assertNotIn(value, encoded)
+        # Unavailable capture never forwards raw output or identifiers.
+        summary = build_diagnostic_summary(
+            VALID_ENV, log=None, build_attempt=1, unavailable_reason="log_too_large",
+            normalized_exit_status=None,
+        )
+        self.assertEqual(summary["schema_version"], 3)
+        self.assertEqual(summary["diagnostic_family"], "unavailable_capture")
+        self.assertIn(summary["diagnostic_family"], allowed)
+        self.assertEqual(summary["failure_class"], "unknown")
+        self.assertEqual(summary["classification_basis"], "unavailable")
+        self.assertIs(summary["retryable_http_429"], False)
+        encoded = json.dumps(summary, sort_keys=True)
+        for value in (private_task, private_project, private_path, private_url, private_detail):
+            self.assertNotIn(value, encoded)
+
+
     def test_structural_unknowns_have_only_fixed_diagnostic_fields(self):
         task = ":app:syntheticPrivateTask"
         failed_task = f"> Task {task} FAILED\n"
@@ -620,53 +715,57 @@ BUILD FAILED in 1s
         dependency_marker = PURE_429.splitlines(keepends=True)[0]
         dependency_summary = PURE_429.removeprefix(dependency_marker)
         dependency_footer = "BUILD FAILED in 37s\n"
-        for case, log, basis in (
-            ("empty", "", no_summary),
-            ("unstructured output with 429", f"> Task {task} UP-TO-DATE\n{detail}", no_summary),
-            ("banner only", "FAILURE: Build failed with an exception.\n", no_task),
-            ("failed task only", f"2026-12-01T00:00:00Z \x1b[31m{failed_task.rstrip()}\x1b[0m\n", malformed),
-            ("malformed task marker only", bad_task_marker, malformed_task),
-            ("malformed header only", "* What went wrong\n", no_task),
-            ("malformed build footer only", "BUILD FAILED in 5\n", no_task),
-            ("missing build footer with 429", PURE_429.split("BUILD FAILED in")[0], malformed),
-            ("missing section header", summary.replace(header, ""), malformed),
-            ("missing execution", summary.replace(execution, ""), malformed),
-            ("malformed execution", summary.replace(execution, bad_execution), malformed),
-            ("extra malformed execution", summary.replace(execution, execution + bad_execution), malformed),
-            ("duplicate execution", summary.replace(execution, execution * 2), malformed),
-            ("execution after build footer", summary + execution, malformed),
-            ("execution before header", failed_task + execution + header + detail + footer, malformed),
-            ("detail before execution", failed_task + header + detail + execution + footer, malformed),
-            ("build footer before header", footer + summary.removesuffix(footer), malformed),
-            ("duplicate header", header + summary, malformed),
-            ("duplicate build footer", summary + footer, malformed),
-            ("duplicate Try header", summary.replace(footer, try_header * 2 + footer), malformed),
-            ("malformed Try header", summary.replace(footer, "* Try\n" + footer), malformed),
-            ("Try header after build footer", summary + try_header, malformed),
-            ("absent task marker", dependency_summary, no_task),
-            ("different task marker", PURE_429.replace(":app:connectedDebugAndroidTest", task, 1), mismatch),
-            ("extra task marker", failed_task + PURE_429, conflicting_tasks),
-            ("duplicate task marker", dependency_marker + PURE_429, conflicting_tasks),
-            ("malformed task marker", bad_task_marker + dependency_summary, malformed_task),
-            ("duplicate malformed task markers", bad_task_marker * 2 + dependency_summary, conflicting_tasks),
-            ("malformed before valid task marker", bad_task_marker + PURE_429, conflicting_tasks),
-            ("malformed after valid task marker", PURE_429 + bad_task_marker, conflicting_tasks),
+        no_marker = "no_failure_marker"
+        taskless_generic = "taskless_generic_summary"
+        taskless_execution = "taskless_execution_marker"
+        taskful_unknown = "unrecognized_taskful_summary"
+        for case, log, basis, family in (
+            ("empty", "", no_summary, no_marker),
+            ("unstructured output with 429", f"> Task {task} UP-TO-DATE\n{detail}", no_summary, no_marker),
+            ("banner only", "FAILURE: Build failed with an exception.\n", no_task, taskless_generic),
+            ("failed task only", f"2026-12-01T00:00:00Z \x1b[31m{failed_task.rstrip()}\x1b[0m\n", malformed, taskful_unknown),
+            ("malformed task marker only", bad_task_marker, malformed_task, taskful_unknown),
+            ("malformed header only", "* What went wrong\n", no_task, taskless_generic),
+            ("malformed build footer only", "BUILD FAILED in 5\n", no_task, taskless_generic),
+            ("missing build footer with 429", PURE_429.split("BUILD FAILED in")[0], malformed, taskful_unknown),
+            ("missing section header", summary.replace(header, ""), malformed, taskful_unknown),
+            ("missing execution", summary.replace(execution, ""), malformed, taskful_unknown),
+            ("malformed execution", summary.replace(execution, bad_execution), malformed, taskful_unknown),
+            ("extra malformed execution", summary.replace(execution, execution + bad_execution), malformed, taskful_unknown),
+            ("duplicate execution", summary.replace(execution, execution * 2), malformed, taskful_unknown),
+            ("execution after build footer", summary + execution, malformed, taskful_unknown),
+            ("execution before header", failed_task + execution + header + detail + footer, malformed, taskful_unknown),
+            ("detail before execution", failed_task + header + detail + execution + footer, malformed, taskful_unknown),
+            ("build footer before header", footer + summary.removesuffix(footer), malformed, taskful_unknown),
+            ("duplicate header", header + summary, malformed, taskful_unknown),
+            ("duplicate build footer", summary + footer, malformed, taskful_unknown),
+            ("duplicate Try header", summary.replace(footer, try_header * 2 + footer), malformed, taskful_unknown),
+            ("malformed Try header", summary.replace(footer, "* Try\n" + footer), malformed, taskful_unknown),
+            ("Try header after build footer", summary + try_header, malformed, taskful_unknown),
+            ("absent task marker", dependency_summary, no_task, taskless_execution),
+            ("different task marker", PURE_429.replace(":app:connectedDebugAndroidTest", task, 1), mismatch, taskful_unknown),
+            ("extra task marker", failed_task + PURE_429, conflicting_tasks, taskful_unknown),
+            ("duplicate task marker", dependency_marker + PURE_429, conflicting_tasks, taskful_unknown),
+            ("malformed task marker", bad_task_marker + dependency_summary, malformed_task, taskful_unknown),
+            ("duplicate malformed task markers", bad_task_marker * 2 + dependency_summary, conflicting_tasks, taskful_unknown),
+            ("malformed before valid task marker", bad_task_marker + PURE_429, conflicting_tasks, taskful_unknown),
+            ("malformed after valid task marker", PURE_429 + bad_task_marker, conflicting_tasks, taskful_unknown),
             ("task marker before execution", dependency_summary.replace(header, header + dependency_marker),
-             malformed),
+             malformed, taskful_unknown),
             ("task marker after cause tree", dependency_summary.replace(
-                dependency_footer, dependency_marker + dependency_footer), malformed),
+                dependency_footer, dependency_marker + dependency_footer), malformed, taskful_unknown),
             ("task marker in Try footer", dependency_summary.replace(
-                dependency_footer, GRADLE_TRY_FOOTER + dependency_marker + dependency_footer), malformed),
-            ("matching task marker after build footer", dependency_summary + dependency_marker, malformed),
-            ("different task marker after build footer", dependency_summary + failed_task, malformed),
-            ("unsupported task with 429", summary, "unsupported_task_family"),
+                dependency_footer, GRADLE_TRY_FOOTER + dependency_marker + dependency_footer), malformed, taskful_unknown),
+            ("matching task marker after build footer", dependency_summary + dependency_marker, malformed, taskful_unknown),
+            ("different task marker after build footer", dependency_summary + failed_task, malformed, taskful_unknown),
+            ("unsupported task with 429", summary, "unsupported_task_family", taskful_unknown),
             ("unsupported task with Try footer", summary.replace(footer, GRADLE_TRY_FOOTER + footer),
-             "unsupported_task_family"),
+             "unsupported_task_family", taskful_unknown),
         ):
             with self.subTest(case=case):
                 # Exact schema and values exclude all task names, paths, and failure text.
                 self.assertEqual(build_diagnostic_summary(VALID_ENV, log=log, build_attempt=2), {
-                    "schema_version": 2,
+                    "schema_version": 3,
                     "run_id": 123456,
                     "attempt": 2,
                     "sha": "a" * 40,
@@ -677,6 +776,7 @@ BUILD FAILED in 1s
                     "reason": "unclassified_failure",
                     "failure_class": "unknown",
                     "classification_basis": basis,
+                    "diagnostic_family": family,
                     "retryable_http_429": False,
                 })
 
@@ -702,10 +802,11 @@ BUILD FAILED in 1s
         )
         summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=2)
         encoded = json.dumps(summary, sort_keys=True)
-        self.assertEqual(summary["schema_version"], 2)
+        self.assertEqual(summary["schema_version"], 3)
         self.assertEqual(summary["availability"], "available")
         self.assertEqual(summary["failure_class"], "compile_task")
         self.assertEqual(summary["classification_basis"], "failed_task_family")
+        self.assertEqual(summary["diagnostic_family"], "recognized_failure")
         self.assertEqual(summary["build_attempt"], 2)
         self.assertEqual(summary["input_limit_bytes"], 4 * 1024 * 1024)
         for value in (private_detail, "compileDebugKotlin", "Execution failed", "SECRET_SENTINEL"):
@@ -916,12 +1017,16 @@ BUILD FAILED in 1s
                 self.assertEqual(stderr.getvalue(), "")
                 encoded = output_path.read_text(encoding="utf-8")
                 report = json.loads(encoded)
-                self.assertEqual(report["schema_version"], 2)
+                self.assertEqual(report["schema_version"], 3)
                 self.assertEqual(report["normalized_exit_status"], 17)
                 self.assertEqual(report["availability"], availability)
                 self.assertEqual(report["reason"], reason)
                 self.assertEqual(report["failure_class"], "unknown")
                 self.assertEqual(report["classification_basis"], basis)
+                self.assertEqual(
+                    report["diagnostic_family"],
+                    "unavailable_capture" if availability == "unavailable" else "taskless_generic_summary",
+                )
                 self.assertFalse(report["retryable_http_429"])
                 for value in ("SENTINEL", "Build failed with an exception", sys.executable, directory):
                     self.assertNotIn(value, encoded)
@@ -971,7 +1076,8 @@ BUILD FAILED in 1s
                 self.assertEqual(main(argv), 0)
                 for overrides, expected in (
                     ({"schema_version": 1}, 1),
-                    ({"schema_version": 3}, 1),
+                    ({"schema_version": 2}, 1),
+                    ({"schema_version": 4}, 1),
                     ({"schema_version": None}, 1),
                     ({"build_attempt": 2}, 1),
                     ({"run_id": report["run_id"] + 1}, 1),
