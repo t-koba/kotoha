@@ -1318,6 +1318,7 @@ void main() {
       final strings = AppLocalizations.of(
         tester.element(find.byType(Scaffold).first),
       )!;
+      expect(find.text(strings.modelFolderProviderNotice), findsOneWidget);
       expect(
         find.text(strings.modelDeclaredPublisher('fixture')),
         findsOneWidget,
