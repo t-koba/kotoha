@@ -294,13 +294,13 @@ def _collect_cases(
 ) -> dict[str, str]:
     try:
         if results_dir.is_symlink() or not results_dir.is_dir():
-            raise _Unavailable("missing_results")
+            raise _Unavailable("results_root_unavailable")
     except OSError:
-        raise _Unavailable("missing_results")
+        raise _Unavailable("results_unreadable")
     try:
         entries = sorted(results_dir.iterdir())
     except OSError:
-        raise _Unavailable("missing_results")
+        raise _Unavailable("results_unreadable")
     files = [entry for entry in entries if entry.suffix == ".xml" and not entry.is_symlink()]
     # Standard Gradle `connectedDebug` results nest under `connected/debug/`.
     # Accept that exact subdirectory without following symlinks. Only direct
@@ -309,17 +309,17 @@ def _collect_cases(
     try:
         debug_is_link = debug_dir.is_symlink()
     except OSError:
-        debug_is_link = True
+        raise _Unavailable("results_unreadable")
     if not debug_is_link:
         try:
             debug_is_dir = debug_dir.is_dir()
         except OSError:
-            debug_is_dir = False
+            raise _Unavailable("results_unreadable")
         if debug_is_dir:
             try:
                 debug_entries = sorted(debug_dir.iterdir())
             except OSError:
-                raise _Unavailable("missing_results")
+                raise _Unavailable("results_unreadable")
             debug_files = [
                 entry
                 for entry in debug_entries
@@ -329,7 +329,7 @@ def _collect_cases(
                 files = sorted(files + debug_files)
     # Ignore non-XML sidecars and symlinked XML entries; never follow them.
     if not files:
-        raise _Unavailable("missing_results")
+        raise _Unavailable("no_allowed_xml")
     if len(files) > max_files:
         raise _Unavailable("too_many_files")
     total = 0

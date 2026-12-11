@@ -200,14 +200,30 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
                 result = self.capture()
                 self.assert_unavailable(result, "unsupported_result")
 
-    def test_bounds_missing_too_many_and_too_large(self):
+    def test_results_availability_reasons_are_fixed_and_distinct(self):
         result = self.capture()
-        self.assert_unavailable(result, "missing_results")
+        self.assert_unavailable(result, "no_allowed_xml")
         (self.results / "notes.txt").write_text("not xml", encoding="utf-8")
         result = self.capture()
-        self.assert_unavailable(result, "missing_results")
-        for child in list(self.results.iterdir()):
-            child.unlink()
+        self.assert_unavailable(result, "no_allowed_xml")
+        self.assertNotIn(PRIVATE_MARKER, json.dumps(result))
+
+    def test_unavailable_or_unreadable_results_root_has_fixed_reason(self):
+        self.results.rmdir()
+        result = self.capture()
+        self.assert_unavailable(result, "results_root_unavailable")
+        target = self.tmp / "linked-results"
+        target.mkdir()
+        self.results.symlink_to(target, target_is_directory=True)
+        result = self.capture()
+        self.assert_unavailable(result, "results_root_unavailable")
+        self.results.unlink()
+        self.results.mkdir()
+        with patch.object(Path, "iterdir", side_effect=PermissionError):
+            result = self.capture()
+        self.assert_unavailable(result, "results_unreadable")
+
+    def test_bounds_too_many_and_too_large(self):
         for index in range(33):
             self.write_xml(f"TEST-{index:02d}.xml", suite_xml([(PROTECTED_IDS[0], "passed")]))
         result = self.capture(max_files=32)
@@ -285,7 +301,7 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
         (target / "TEST-debug.xml").write_text(payload, encoding="utf-8")
         (self.results / "debug").symlink_to(target, target_is_directory=True)
         result = self.capture()
-        self.assert_unavailable(result, "missing_results")
+        self.assert_unavailable(result, "no_allowed_xml")
         self.assertNotIn(PRIVATE_MARKER, json.dumps(result))
 
     def test_rejects_utf16_entity_without_leak(self):
