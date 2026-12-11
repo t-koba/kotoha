@@ -147,8 +147,11 @@ source field and every translation field.
   cameras/keyboards, and screen-sharing is not established.
 - On Android, **Allow Android keyboard learning** is off by default each
   session and applies on next focus; when on, the input method may update
-  personal typing data. Other platforms offer no equivalent control, and input
-  methods control their own behaviour — check the keyboard's privacy settings.
+  personal typing data. It controls personalized learning only, not
+  autocorrection, suggestions or smart punctuation; Kotoha uses platform text
+  input defaults, so a keyboard may change entered text. Other platforms offer
+  no equivalent learning control, and input methods control their own behaviour
+  — check their privacy settings and review text before output.
 - Android and iOS text-selection toolbars may offer Share. Android may also
   offer text-processing actions from installed apps; iOS may offer Look Up and
   Search Web. Choosing an action sends selected text outside Kotoha. Supported
