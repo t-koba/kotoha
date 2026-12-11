@@ -616,7 +616,9 @@ BUILD FAILED in 1s
             "taskless_generic_summary",
             "unrecognized_taskful_summary",
             "unavailable_capture",
-            "taskless_compile_hint",
+            "taskless_kotlin_compile_hint",
+            "taskless_java_compile_hint",
+            "taskless_flutter_compile_hint",
             "taskless_resource_hint",
             "taskless_packaging_hint",
         }
@@ -702,7 +704,19 @@ BUILD FAILED in 1s
         footer = "BUILD FAILED in 5s\n"
         try_footer = "* Try:\n> Run with --stacktrace option to get the stack trace.\n"
         cases = (
-            (":app:compileDebugKotlin", "taskless_compile_hint", False, False),
+            (":app:compileDebugKotlin", "taskless_kotlin_compile_hint", False, False),
+            (
+                ":app:compileReleaseJavaWithJavac",
+                "taskless_java_compile_hint",
+                True,
+                False,
+            ),
+            (
+                ":app:compileFlutterBuildProfile",
+                "taskless_flutter_compile_hint",
+                False,
+                True,
+            ),
             (":app:processDebugResources", "taskless_resource_hint", True, True),
             (":app:packageDebug", "taskless_packaging_hint", False, True),
         )
@@ -771,7 +785,13 @@ BUILD FAILED in 1s
                 encoded = json.dumps(report, sort_keys=True)
                 self.assertNotIn(
                     report["diagnostic_family"],
-                    {"taskless_compile_hint", "taskless_resource_hint", "taskless_packaging_hint"},
+                    {
+                        "taskless_kotlin_compile_hint",
+                        "taskless_java_compile_hint",
+                        "taskless_flutter_compile_hint",
+                        "taskless_resource_hint",
+                        "taskless_packaging_hint",
+                    },
                 )
                 self.assertEqual(report["failure_class"], "unknown")
                 self.assertIs(report["retryable_http_429"], False)

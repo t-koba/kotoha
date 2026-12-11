@@ -96,11 +96,28 @@ _DIAGNOSTIC_FAMILY_TASKLESS_EXECUTION = "taskless_execution_marker"
 _DIAGNOSTIC_FAMILY_TASKLESS_GENERIC = "taskless_generic_summary"
 _DIAGNOSTIC_FAMILY_TASKFUL_UNRECOGNIZED = "unrecognized_taskful_summary"
 _DIAGNOSTIC_FAMILY_UNAVAILABLE = "unavailable_capture"
-_DIAGNOSTIC_FAMILY_TASKLESS_COMPILE_HINT = "taskless_compile_hint"
+_DIAGNOSTIC_FAMILY_TASKLESS_KOTLIN_COMPILE_HINT = "taskless_kotlin_compile_hint"
+_DIAGNOSTIC_FAMILY_TASKLESS_JAVA_COMPILE_HINT = "taskless_java_compile_hint"
+_DIAGNOSTIC_FAMILY_TASKLESS_FLUTTER_COMPILE_HINT = "taskless_flutter_compile_hint"
 _DIAGNOSTIC_FAMILY_TASKLESS_RESOURCE_HINT = "taskless_resource_hint"
 _DIAGNOSTIC_FAMILY_TASKLESS_PACKAGING_HINT = "taskless_packaging_hint"
+# Exact allowlisted frontend splits. Together the first three cover exactly the
+# two compile shapes in _TASK_FAMILIES; no pattern is widened.
+_TASKLESS_COMPILE_FRONTEND_HINTS = (
+    (
+        re.compile(r"^:app:compile(?:Debug|Profile|Release)Kotlin$"),
+        _DIAGNOSTIC_FAMILY_TASKLESS_KOTLIN_COMPILE_HINT,
+    ),
+    (
+        re.compile(r"^:app:compile(?:Debug|Profile|Release)JavaWithJavac$"),
+        _DIAGNOSTIC_FAMILY_TASKLESS_JAVA_COMPILE_HINT,
+    ),
+    (
+        re.compile(r"^:app:compileFlutterBuild(?:Debug|Profile|Release)$"),
+        _DIAGNOSTIC_FAMILY_TASKLESS_FLUTTER_COMPILE_HINT,
+    ),
+)
 _TASKLESS_EXECUTION_HINTS = {
-    "compile_task": _DIAGNOSTIC_FAMILY_TASKLESS_COMPILE_HINT,
     "resource_task": _DIAGNOSTIC_FAMILY_TASKLESS_RESOURCE_HINT,
     "packaging_task": _DIAGNOSTIC_FAMILY_TASKLESS_PACKAGING_HINT,
 }
@@ -266,6 +283,9 @@ def _classify_taskless_execution(
         ):
             return None
 
+    for pattern, hint in _TASKLESS_COMPILE_FRONTEND_HINTS:
+        if pattern.fullmatch(task):
+            return hint
     for pattern, failure_class in _TASK_FAMILIES:
         if pattern.fullmatch(task):
             return _TASKLESS_EXECUTION_HINTS.get(failure_class)
