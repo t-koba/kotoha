@@ -151,9 +151,11 @@ source field and every translation field.
   methods control their own behaviour — check the keyboard's privacy settings.
 - Android and iOS text-selection toolbars may offer Share. Android may also
   offer text-processing actions from installed apps; iOS may offer Look Up and
-  Search Web. Choosing an action sends selected text outside Kotoha. An Android
-  text-processing app may return text that replaces the selection. Kotoha does
-  not control the recipient or service.
+  Search Web. Choosing an action sends selected text outside Kotoha. Supported
+  iOS devices may also offer Live Text camera input: iOS performs OCR and
+  inserts the result into the field. This is an OS feature, not Kotoha OCR. An
+  Android text-processing app may return text that replaces the selection.
+  Kotoha does not control the recipient or service.
 - Copy and export move text to the clipboard or files the OS and other apps
   can see. The interface follows the OS light/dark appearance and does not
   persist a theme choice. Linux is intentionally unscaffolded.
