@@ -250,6 +250,7 @@ class _DocumentOutlineState extends State<DocumentOutline> {
               key: const ValueKey('document-outline-search'),
               controller: _searchController,
               textDirection: firstStrongDirection(_searchController.text),
+              autofillHints: null,
               enableIMEPersonalizedLearning:
                   widget.enableIMEPersonalizedLearning,
               decoration: InputDecoration(

@@ -266,6 +266,7 @@ class _StructuredJsonPanelState extends State<StructuredJsonPanel> {
             TextField(
               key: ValueKey<String>('structured-json-field-${segment.id}'),
               controller: _fields[segment.id],
+              autofillHints: null,
               enableIMEPersonalizedLearning:
                   widget.enableIMEPersonalizedLearning,
               minLines: 1,

@@ -155,6 +155,11 @@ source field and every translation field.
   input defaults, so a keyboard may change entered text. Other platforms offer
   no equivalent learning control, and input methods control their own behaviour
   — check their privacy settings and review text before output.
+- Kotoha declares OS autofill disabled for its text fields; there are no
+  account or login fields. This is separate from keyboard learning above: it
+  only asks the framework not to offer autofill for these fields. Whether the
+  OS or keyboard offers autofill, suggestions, or learning remains outside
+  Kotoha's control — check their privacy settings and review text before output.
 - System keyboards may offer dictation; Kotoha provides no audio-input feature.
   If used, audio capture and processing are controlled by the OS or input method,
   and the resulting text is ordinary user input to Kotoha.
