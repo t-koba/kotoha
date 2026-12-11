@@ -18,7 +18,7 @@ except ImportError:
     from ci_summary import run_metadata
 
 
-_SUMMARY_SCHEMA_VERSION = 4
+_SUMMARY_SCHEMA_VERSION = 5
 _MAX_LOG_BYTES = 4 * 1024 * 1024
 _ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 _TIMESTAMP = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z\s*")
@@ -121,6 +121,31 @@ _TASKLESS_EXECUTION_HINTS = {
     "resource_task": _DIAGNOSTIC_FAMILY_TASKLESS_RESOURCE_HINT,
     "packaging_task": _DIAGNOSTIC_FAMILY_TASKLESS_PACKAGING_HINT,
 }
+
+# Bounded Kotlin compiler diagnostic signals (schema v5). Only fixed enum
+# strings are ever emitted; no source text, paths, URLs, identifiers, or log
+# content leaves this module. Signals are extracted exclusively from lines
+# whose normalized form begins with `e:`.
+_DIAGNOSTIC_SIGNAL_GENERIC = "kotlin_compiler_diagnostic"
+_DIAGNOSTIC_SIGNAL_UNRESOLVED_REFERENCE = "kotlin_unresolved_reference"
+_DIAGNOSTIC_SIGNAL_TYPE_MISMATCH = "kotlin_type_mismatch"
+_DIAGNOSTIC_SIGNAL_OVERLOAD_RESOLUTION = "kotlin_overload_resolution"
+_DIAGNOSTIC_SIGNAL_METADATA_INCOMPATIBILITY = "kotlin_metadata_incompatibility"
+_DIAGNOSTIC_SIGNAL_SYNTAX_ERROR = "kotlin_syntax_error"
+_DIAGNOSTIC_SIGNAL_COMPILER_CRASH = "kotlin_compiler_crash"
+_DIAGNOSTIC_SIGNALS_ALLOWED = frozenset({
+    _DIAGNOSTIC_SIGNAL_GENERIC,
+    _DIAGNOSTIC_SIGNAL_UNRESOLVED_REFERENCE,
+    _DIAGNOSTIC_SIGNAL_TYPE_MISMATCH,
+    _DIAGNOSTIC_SIGNAL_OVERLOAD_RESOLUTION,
+    _DIAGNOSTIC_SIGNAL_METADATA_INCOMPATIBILITY,
+    _DIAGNOSTIC_SIGNAL_SYNTAX_ERROR,
+    _DIAGNOSTIC_SIGNAL_COMPILER_CRASH,
+})
+
+_KOTLIN_DIAGNOSTIC_LOCATION = re.compile(
+    r":\s*(?:\(\d+,\s*\d+\)|\d+:\d+|\d+)(?::|\s)\s*"
+)
 
 _WHERE_HEADER = "* Where:"
 _WHERE_LIKE = re.compile(r"^\* Where\b")
@@ -732,11 +757,63 @@ def _diagnostic_family(log: str, failure_class: str) -> str:
     return _DIAGNOSTIC_FAMILY_TASKLESS_GENERIC
 
 
+def _diagnostic_signals(log: str) -> list[str]:
+    """Return bounded fixed enums from canonical Kotlin compiler error lines."""
+    found: set[str] = set()
+    for raw in _ANSI.sub("", log).splitlines():
+        line = _TIMESTAMP.sub("", raw).strip()
+        if not line.startswith("e:"):
+            continue
+        found.add(_DIAGNOSTIC_SIGNAL_GENERIC)
+        payload = line[2:].strip().lower()
+        location_end = None
+        for location in _KOTLIN_DIAGNOSTIC_LOCATION.finditer(payload):
+            location_end = location.end()
+        message = payload[location_end:].strip() if location_end is not None else payload
+        if re.match(r"^unresolved reference\b", message):
+            found.add(_DIAGNOSTIC_SIGNAL_UNRESOLVED_REFERENCE)
+        if re.match(r"^(?:argument )?type mismatch\b", message):
+            found.add(_DIAGNOSTIC_SIGNAL_TYPE_MISMATCH)
+        if (
+            "overload resolution ambiguity" in message
+            or message.startswith("no applicable candidate")
+            or (
+                message.startswith("none of the following")
+                and ("applicable" in message or "can be called" in message)
+            )
+        ):
+            found.add(_DIAGNOSTIC_SIGNAL_OVERLOAD_RESOLUTION)
+        if any(
+            marker in message
+            for marker in (
+                "incompatible classes were found in dependencies",
+                "pre-release version",
+                "prerelease version",
+                "binary version of its metadata",
+                "incompatible version of kotlin",
+            )
+        ):
+            found.add(_DIAGNOSTIC_SIGNAL_METADATA_INCOMPATIBILITY)
+        if message.startswith("syntax error") or message.startswith("expecting"):
+            found.add(_DIAGNOSTIC_SIGNAL_SYNTAX_ERROR)
+        if any(
+            marker in message
+            for marker in (
+                "internal compiler error",
+                "exception while analyzing",
+                "compiler crashed",
+                "compiler crash:",
+            )
+        ):
+            found.add(_DIAGNOSTIC_SIGNAL_COMPILER_CRASH)
+    return sorted(signal for signal in found if signal in _DIAGNOSTIC_SIGNALS_ALLOWED)
+
+
 def build_diagnostic_summary(
     env: Mapping[str, str], *, log: str | None, build_attempt: int, max_log_bytes: int = _MAX_LOG_BYTES,
     unavailable_reason: str | None = None, normalized_exit_status: int | None = None,
 ) -> dict[str, object]:
-    """Build a fixed-schema (v4) summary; never return task names or log text."""
+    """Build a fixed-schema (v5) summary; never return task names or log text."""
     if (not isinstance(build_attempt, int) or build_attempt < 1
             or not isinstance(max_log_bytes, int) or max_log_bytes < 1):
         raise ValueError
@@ -759,6 +836,7 @@ def build_diagnostic_summary(
             "failure_class": "unknown",
             "classification_basis": "unavailable",
             "diagnostic_family": _DIAGNOSTIC_FAMILY_UNAVAILABLE,
+            "diagnostic_signals": [],
             "retryable_http_429": False,
         }
     if not isinstance(log, str):
@@ -772,6 +850,7 @@ def build_diagnostic_summary(
         "failure_class": failure_class,
         "classification_basis": basis,
         "diagnostic_family": _diagnostic_family(log, failure_class),
+        "diagnostic_signals": _diagnostic_signals(log),
         "retryable_http_429": retryable,
     }
 

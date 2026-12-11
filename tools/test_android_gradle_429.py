@@ -635,7 +635,7 @@ BUILD FAILED in 1s
         for log in recognized:
             with self.subTest(log=log[:40]):
                 summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=1)
-                self.assertEqual(summary["schema_version"], 4)
+                self.assertEqual(summary["schema_version"], 5)
                 self.assertEqual(summary["diagnostic_family"], "recognized_failure")
                 self.assertNotEqual(summary["failure_class"], "unknown")
                 self.assertIsNone(summary["reason"])
@@ -672,7 +672,7 @@ BUILD FAILED in 1s
             with self.subTest(case=name):
                 summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=1)
                 encoded = json.dumps(summary, sort_keys=True)
-                self.assertEqual(summary["schema_version"], 4)
+                self.assertEqual(summary["schema_version"], 5)
                 self.assertEqual(summary["diagnostic_family"], family)
                 self.assertIn(family, allowed)
                 self.assertEqual(summary["failure_class"], "unknown")
@@ -686,7 +686,7 @@ BUILD FAILED in 1s
             VALID_ENV, log=None, build_attempt=1, unavailable_reason="log_too_large",
             normalized_exit_status=None,
         )
-        self.assertEqual(summary["schema_version"], 4)
+        self.assertEqual(summary["schema_version"], 5)
         self.assertEqual(summary["diagnostic_family"], "unavailable_capture")
         self.assertIn(summary["diagnostic_family"], allowed)
         self.assertEqual(summary["failure_class"], "unknown")
@@ -733,7 +733,7 @@ BUILD FAILED in 1s
                 )
                 report = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=1)
                 encoded = json.dumps(report, sort_keys=True)
-                self.assertEqual(report["schema_version"], 4)
+                self.assertEqual(report["schema_version"], 5)
                 self.assertEqual(report["diagnostic_family"], family)
                 self.assertEqual(report["failure_class"], "unknown")
                 self.assertEqual(report["classification_basis"], "no_failed_task_marker")
@@ -884,7 +884,7 @@ BUILD FAILED in 1s
             with self.subTest(case=case):
                 # Exact schema and values exclude all task names, paths, and failure text.
                 self.assertEqual(build_diagnostic_summary(VALID_ENV, log=log, build_attempt=2), {
-                    "schema_version": 4,
+                    "schema_version": 5,
                     "run_id": 123456,
                     "attempt": 2,
                     "sha": "a" * 40,
@@ -896,6 +896,7 @@ BUILD FAILED in 1s
                     "failure_class": "unknown",
                     "classification_basis": basis,
                     "diagnostic_family": family,
+                    "diagnostic_signals": [],
                     "retryable_http_429": False,
                 })
 
@@ -921,7 +922,7 @@ BUILD FAILED in 1s
         )
         summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=2)
         encoded = json.dumps(summary, sort_keys=True)
-        self.assertEqual(summary["schema_version"], 4)
+        self.assertEqual(summary["schema_version"], 5)
         self.assertEqual(summary["availability"], "available")
         self.assertEqual(summary["failure_class"], "compile_task")
         self.assertEqual(summary["classification_basis"], "failed_task_family")
@@ -1136,7 +1137,7 @@ BUILD FAILED in 1s
                 self.assertEqual(stderr.getvalue(), "")
                 encoded = output_path.read_text(encoding="utf-8")
                 report = json.loads(encoded)
-                self.assertEqual(report["schema_version"], 4)
+                self.assertEqual(report["schema_version"], 5)
                 self.assertEqual(report["normalized_exit_status"], 17)
                 self.assertEqual(report["availability"], availability)
                 self.assertEqual(report["reason"], reason)
@@ -1197,7 +1198,7 @@ BUILD FAILED in 1s
                     ({"schema_version": 1}, 1),
                     ({"schema_version": 2}, 1),
                     ({"schema_version": 3}, 1),
-                    ({"schema_version": 5}, 1),
+                    ({"schema_version": 4}, 1),
                     ({"schema_version": None}, 1),
                     ({"build_attempt": 2}, 1),
                     ({"run_id": report["run_id"] + 1}, 1),
@@ -1301,6 +1302,167 @@ BUILD FAILED in 1s
         with TemporaryDirectory() as directory:
             path = Path(directory) / "missing.json"
             self.assertEqual(main(["android_gradle_429.py", "retryable", "--build-attempt", "1", str(path)]), 1)
+
+    def test_diagnostic_signals_recognize_kotlin_enums(self):
+        cases = (
+            ("e: file:///tmp/Main.kt:10: unresolved reference: foo", "kotlin_unresolved_reference"),
+            ("e: file:///tmp/Main.kt:11: type mismatch: inferred type is Int but String was expected", "kotlin_type_mismatch"),
+            ("e: file:///tmp/Main.kt:12: overload resolution ambiguity between candidates", "kotlin_overload_resolution"),
+            ("e: file:///tmp/Main.kt:13: none of the following functions can be called, no applicable candidate", "kotlin_overload_resolution"),
+            ("e: file:///tmp/Main.kt:14: class file has an incompatible version, was compiled with an incompatible version of Kotlin", "kotlin_metadata_incompatibility"),
+            ("e: file:///tmp/Main.kt:15: module was compiled with a pre-release version of Kotlin", "kotlin_metadata_incompatibility"),
+            ("e: file:///tmp/Main.kt:16: syntax error: expecting an element", "kotlin_syntax_error"),
+            ("e: file:///tmp/Main.kt:17: expecting \';\'", "kotlin_syntax_error"),
+            ("e: file:///tmp/Main.kt:18: internal compiler error: java.lang.AssertionError", "kotlin_compiler_crash"),
+            ("e: file:///tmp/Main.kt:19: compiler crashed with an internal compiler exception", "kotlin_compiler_crash"),
+        )
+        allowed = {
+            "kotlin_compiler_diagnostic",
+            "kotlin_unresolved_reference",
+            "kotlin_type_mismatch",
+            "kotlin_overload_resolution",
+            "kotlin_metadata_incompatibility",
+            "kotlin_syntax_error",
+            "kotlin_compiler_crash",
+        }
+        for line, expected in cases:
+            with self.subTest(line=line):
+                log = (
+                    "> Task :app:compileDebugKotlin FAILED\n"
+                    "FAILURE: Build failed with an exception.\n* What went wrong:\n"
+                    "Execution failed for task ':app:compileDebugKotlin'.\n"
+                    f"> detail\n{line}\nBUILD FAILED in 5s\n"
+                )
+                summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=1)
+                signals = summary["diagnostic_signals"]
+                self.assertEqual(summary["schema_version"], 5)
+                self.assertIn("kotlin_compiler_diagnostic", signals)
+                self.assertIn(expected, signals)
+                self.assertTrue(set(signals) <= allowed)
+                self.assertEqual(signals, sorted(signals))
+                self.assertLessEqual(len(signals), 7)
+                encoded = json.dumps(summary, sort_keys=True)
+                # No source text, paths, URLs, or identifiers leak.
+                for leaked in ("Main.kt", "/tmp/", "file://", "foo", "AssertionError"):
+                    self.assertNotIn(leaked, encoded)
+                self.assertNotIn(line, encoded)
+
+    def test_path_words_do_not_masquerade_as_compiler_diagnostics(self):
+        log = (
+            "> Task :app:compileDebugKotlin FAILED\n"
+            "FAILURE: Build failed with an exception.\n* What went wrong:\n"
+            "Execution failed for task ':app:compileDebugKotlin'.\n"
+            "> detail\n"
+            "e: file:///tmp/unresolved reference/type mismatch/metadata.kt:10: "
+            "could not load generated metadata\n"
+            "BUILD FAILED in 5s\n"
+        )
+        summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=1)
+        self.assertEqual(summary["diagnostic_signals"], ["kotlin_compiler_diagnostic"])
+        encoded = json.dumps(summary, sort_keys=True)
+        for leaked in ("unresolved reference/type mismatch/metadata.kt", "/tmp/", "file://"):
+            self.assertNotIn(leaked, encoded)
+
+    def test_diagnostic_signals_unknown_e_text_produces_only_generic(self):
+        log = (
+            "> Task :app:compileDebugKotlin FAILED\n"
+            "FAILURE: Build failed with an exception.\n* What went wrong:\n"
+            "Execution failed for task ':app:compileDebugKotlin'.\n"
+            "> detail\n"
+            "e: some entirely novel synthetic diagnostic SYNTHETIC_NOVEL_TOKEN\n"
+            "BUILD FAILED in 5s\n"
+        )
+        summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=1)
+        self.assertEqual(summary["diagnostic_signals"], ["kotlin_compiler_diagnostic"])
+        encoded = json.dumps(summary, sort_keys=True)
+        self.assertNotIn("SYNTHETIC_NOVEL_TOKEN", encoded)
+        self.assertNotIn("novel synthetic", encoded)
+
+    def test_diagnostic_signals_ignore_non_e_lines(self):
+        phrases = (
+            "unresolved reference",
+            "type mismatch",
+            "overload resolution ambiguity",
+            "no applicable candidate",
+            "metadata incompatibility pre-release version",
+            "syntax error expecting semicolon",
+            "internal compiler exception",
+        )
+        for phrase in phrases:
+            with self.subTest(phrase=phrase):
+                for line in (
+                    f"> e: {phrase}",
+                    f"w: {phrase}",
+                    f"e : {phrase}",
+                    f" {phrase}",
+                    f"error: {phrase}",
+                    f"> {phrase}",
+                ):
+                    log = (
+                        "> Task :app:compileDebugKotlin FAILED\n"
+                        "FAILURE: Build failed with an exception.\n* What went wrong:\n"
+                        "Execution failed for task ':app:compileDebugKotlin'.\n"
+                        f"> detail\n{line}\nBUILD FAILED in 5s\n"
+                    )
+                    summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=1)
+                    self.assertEqual(
+                        summary["diagnostic_signals"], [],
+                        f"non-e: line must not match: {line!r}",
+                    )
+
+    def test_diagnostic_signals_never_expose_paths_or_secrets(self):
+        private_path = "/SYNTHETIC_PRIVATE_PATH/MainActivity.kt"
+        private_url = "https://example.invalid/SYNTHETIC_PRIVATE_URL_SENTINEL"
+        secret = "SECRET_SENTINEL_VALUE_XYZ"
+        log = (
+            "> Task :app:compileDebugKotlin FAILED\n"
+            "FAILURE: Build failed with an exception.\n* What went wrong:\n"
+            "Execution failed for task ':app:compileDebugKotlin'.\n"
+            "> detail\n"
+            f"e: {private_path}: (10, 5): unresolved reference: {secret}\n"
+            f"e: {private_url}: (11, 4): type mismatch {secret}\n"
+            "BUILD FAILED in 5s\n"
+        )
+        summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=1)
+        signals = summary["diagnostic_signals"]
+        self.assertIn("kotlin_compiler_diagnostic", signals)
+        self.assertIn("kotlin_unresolved_reference", signals)
+        self.assertIn("kotlin_type_mismatch", signals)
+        encoded = json.dumps(summary, sort_keys=True)
+        for value in (private_path, private_url, secret, "MainActivity.kt", "SYNTHETIC_PRIVATE", "example.invalid", "https://"):
+            self.assertNotIn(value, encoded)
+        # Only fixed enums appear.
+        for signal in signals:
+            self.assertIn(signal, {
+                "kotlin_compiler_diagnostic",
+                "kotlin_unresolved_reference",
+                "kotlin_type_mismatch",
+                "kotlin_overload_resolution",
+                "kotlin_metadata_incompatibility",
+                "kotlin_syntax_error",
+                "kotlin_compiler_crash",
+            })
+
+    def test_diagnostic_signals_empty_when_unavailable_or_no_e_lines(self):
+        summary = build_diagnostic_summary(
+            VALID_ENV, log=None, build_attempt=1, unavailable_reason="log_too_large",
+        )
+        self.assertEqual(summary["schema_version"], 5)
+        self.assertEqual(summary["diagnostic_signals"], [])
+        plain = (
+            "> Task :app:compileDebugKotlin FAILED\n"
+            "FAILURE: Build failed with an exception.\n* What went wrong:\n"
+            "Execution failed for task ':app:compileDebugKotlin'.\n"
+            "> Compilation failed without compiler diagnostics.\n"
+            "BUILD FAILED in 5s\n"
+        )
+        summary = build_diagnostic_summary(VALID_ENV, log=plain, build_attempt=1)
+        self.assertEqual(summary["diagnostic_signals"], [])
+        self.assertEqual(summary["schema_version"], 5)
+        # Retry predicate is unchanged: pure 429 carries no e: signals.
+        pure = build_diagnostic_summary(VALID_ENV, log=PURE_429, build_attempt=1)
+        self.assertEqual(pure["diagnostic_signals"], [])
+        self.assertTrue(pure["retryable_http_429"])
 
 class AndroidInstrumentationCaptureTests(unittest.TestCase):
     def test_overflow_is_drained_but_not_stored_or_forwarded_and_keeps_status(self):
