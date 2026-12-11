@@ -134,6 +134,9 @@ source field and every translation field.
 - Drafts stay in memory and the UI masks them while Kotoha is inactive;
   editing is rejected until resume. Kotoha removes the in-app mask on resume.
   Whether ordinary foreground screenshots show the content is not established.
+- Screen readers may speak source and translation text using platform voices.
+  Kotoha attaches a language hint when it recognizes the matching language
+  field as a locale tag; spoken output and available voices follow OS settings.
 - Task-switcher handling is platform-limited and partly unverified: on
   Android 13+ the app requests that the system not use its screenshot for the
   Recents representation; this setting has no public getter. On all Android
