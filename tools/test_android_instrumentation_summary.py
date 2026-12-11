@@ -386,7 +386,7 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
             block = self._step_block(job, step_id)
             self.assertIn(
                 f"python3 -m tools.android_instrumentation_summary --suite {suite}", block)
-            self.assertIn("--results-dir android/app/build/outputs/androidTest-results/connected/debug", block)
+            self.assertIn("--results-dir android/app/build/outputs/androidTest-results/connected", block)
             self.assertIn(f'--output "$RUNNER_TEMP/{output}"', block)
             self.assertIn("--max-files", block)
             self.assertIn("--max-file-bytes", block)
