@@ -325,6 +325,44 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
         }
     }
 
+    private static String repeat(String unit, int count) {
+        StringBuilder out = new StringBuilder(unit.length() * count);
+        for (int i = 0; i < count; i++) {
+            out.append(unit);
+        }
+        return out.toString();
+    }
+
+    private static String joinSlash(String unit, int count) {
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < count; i++) {
+            if (i > 0) {
+                out.append('/');
+            }
+            out.append(unit);
+        }
+        return out.toString();
+    }
+
+    public void testSafePathEnforcesLengthAndDepthBounds() {
+        String maxTotal = joinSlash(repeat("a", 204), 5);
+        assertEquals(1024, maxTotal.length());
+        String overTotal = maxTotal + "b";
+        assertEquals(1025, overTotal.length());
+        String maxComponent = repeat("a", 255);
+        String overComponent = repeat("a", 256);
+        String maxDepth = joinSlash("a", 32);
+        assertEquals(32, maxDepth.split("/").length);
+        String overDepth = joinSlash("a", 33);
+        assertEquals(33, overDepth.split("/").length);
+        assertTrue(ModelPackagePlugin.isSafePath(maxTotal));
+        assertTrue(ModelPackagePlugin.isSafePath(maxComponent));
+        assertTrue(ModelPackagePlugin.isSafePath(maxDepth));
+        assertFalse("Rejected over-long path", ModelPackagePlugin.isSafePath(overTotal));
+        assertFalse("Rejected over-long component", ModelPackagePlugin.isSafePath(overComponent));
+        assertFalse("Rejected over-deep path", ModelPackagePlugin.isSafePath(overDepth));
+    }
+
     public void testResolveRejectsUnsafePathBeforeQuery() {
         try {
             ModelPackagePlugin.resolveDocument(

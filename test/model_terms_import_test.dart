@@ -1489,4 +1489,35 @@ void main() {
       expect(authorization!.manifestDigest, expectedDigest);
     },
   );
+
+  test('package path bounds allow maxima and reject one-over', () async {
+    String repeat(String char, int count) => List.filled(count, char).join();
+    final maxTotal = List.filled(5, repeat('a', 204)).join('/');
+    expect(maxTotal.length, 1024);
+    final overTotal = '${maxTotal}b';
+    expect(overTotal.length, 1025);
+    final maxComponent = repeat('a', 255);
+    final overComponent = repeat('a', 256);
+    final maxDepth = List.filled(32, 'a').join('/');
+    expect(maxDepth.split('/').length, 32);
+    final overDepth = List.filled(33, 'a').join('/');
+    expect(overDepth.split('/').length, 33);
+    for (final validPath in [maxTotal, maxComponent, maxDepth]) {
+      final manifest = fullManifest('terms', weightsPath: validPath);
+      final authorization = await fixtureImporter.run(
+        reader(manifest, {'license/terms.txt': 'terms'}),
+        (_) async => true,
+      );
+      expect(authorization, isNotNull, reason: 'valid path accepted');
+    }
+    for (final badPath in [overTotal, overComponent, overDepth]) {
+      await _rejectBeforeReview(
+        fixtureImporter,
+        reader(fullManifest('terms', weightsPath: badPath), {
+          'license/terms.txt': 'terms',
+        }),
+        'Invalid file path',
+      );
+    }
+  });
 }

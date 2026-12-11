@@ -15,6 +15,13 @@ const _manifestSignaturePath = 'model_manifest.sig';
 // Size of an Ed25519 detached signature, not a deployment policy.
 const _manifestSignatureBytes = 64;
 
+// Scoped model-package path bounds: total ASCII bytes, bytes per
+// slash-separated component, and component count. ASCII-only paths make
+// String length equal byte length; enforced before traversal or storage.
+const int _maxPathBytes = 1024;
+const int _maxPathComponentBytes = 255;
+const int _maxPathComponents = 32;
+
 /// Metadata-only, read-in-place package access. Implementations must never follow
 /// paths outside the selected package root or persist provider permissions.
 abstract interface class PackageReader {
@@ -899,7 +906,10 @@ Map<String, Map<String, dynamic>> _validateManifest(
 }
 
 bool _safePath(String path) {
-  if (path.isEmpty || path.startsWith('/') || path.contains('\\')) {
+  if (path.isEmpty ||
+      path.startsWith('/') ||
+      path.contains('\\') ||
+      path.length > _maxPathBytes) {
     return false;
   }
   // Deliberately ASCII-only: default APFS/macOS and Windows compare names
@@ -909,9 +919,14 @@ bool _safePath(String path) {
       path.contains(RegExp(r'[<>:"|?*]'))) {
     return false;
   }
+  final parts = path.split('/');
+  if (parts.length > _maxPathComponents) {
+    return false;
+  }
   const reserved = {'con', 'prn', 'aux', 'nul'};
-  for (final part in path.split('/')) {
-    if (part.isEmpty ||
+  for (final part in parts) {
+    if (part.length > _maxPathComponentBytes ||
+        part.isEmpty ||
         part == '.' ||
         part == '..' ||
         part.endsWith('.') ||

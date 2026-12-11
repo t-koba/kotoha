@@ -1129,6 +1129,12 @@ class ModelPackagePlugin :
         private const val SIGNATURE = "model_manifest.sig"
         private const val SIGNATURE_BYTES = 64 // Raw Ed25519 detached signature.
         private const val MANIFEST_CONTAINER_DEPTH = 6 // Deepest container: tasks[].languages.routes[].
+        // Scoped package path bounds: total ASCII bytes, bytes per
+        // slash-separated component, and component count. ASCII paths make
+        // String length equal byte length; enforced before traversal/storage.
+        private const val MAX_PATH_BYTES = 1024
+        private const val MAX_PATH_COMPONENT_BYTES = 255
+        private const val MAX_PATH_COMPONENTS = 32
         private const val LIST_PAGE_ENTRIES = 64
         private const val LIST_ROW_OVERHEAD_BYTES = 256
         private const val MAX_LIST_REPLY_BYTES =
@@ -1144,10 +1150,15 @@ class ModelPackagePlugin :
         @JvmStatic
         fun isSafePath(path: String): Boolean {
             if (path.isEmpty() || path.startsWith('/') || path.contains('\\')) return false
+            // ASCII package paths make length equal byte length.
+            if (path.length > MAX_PATH_BYTES) return false
             if (path.any { it.code < 0x20 || it in "<>:\"|?*" }) return false
-            return path.split('/').all { part ->
+            val parts = path.split('/')
+            if (parts.size > MAX_PATH_COMPONENTS) return false
+            return parts.all { part ->
                 if (part.isEmpty() || part == "." || part == ".." ||
                     part.endsWith('.') || part.endsWith(' ')) return@all false
+                if (part.length > MAX_PATH_COMPONENT_BYTES) return@all false
                 val base = part.substringBefore('.').lowercase()
                 base !in setOf("con", "prn", "aux", "nul") &&
                     !Regex("^(com|lpt)[1-9]$").matches(base)

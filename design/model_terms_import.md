@@ -49,9 +49,11 @@ detached requests keep late-result tombstones. Synthetic instrumentation does
 not establish live DocumentsUI/provider behavior.
 
 The importer rejects duplicate decoded member names (including escaped
-spellings) and validates the full manifest structure, including safe paths and
-case collisions, exact byte counts and storage totals, unique terms IDs, and
-complete terms coverage. It reads each declared terms file once, checks its
+spellings) and validates the full manifest structure, including scoped safe
+paths (at most 1024 ASCII bytes total, 255 bytes per slash-separated
+component, 32 components) and case collisions, exact byte counts and storage
+totals, unique terms IDs, and complete terms coverage. Paths exceeding any
+bound are rejected before traversal or storage. It reads each declared terms file once, checks its
 exact length and SHA-256, and decodes it as strict UTF-8 before presenting full
 text, usage requirements, attributions, and the verified file count. Multiple
 terms records can refer to the same file; unreferenced terms files fail.

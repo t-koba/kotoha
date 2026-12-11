@@ -25,7 +25,9 @@
           "path": {
             "type": "string",
             "minLength": 1,
-            "description": "ASCII-onlyの相対パス。区切り・大文字小文字・正規化・OS上の安全性を取り込み時に検査する。"
+            "maxLength": 1024,
+            "pattern": "^(?:[^/]{1,255}/){0,31}[^/]{1,255}$",
+            "description": "ASCII-onlyの相対パス（全体1024バイト以下・1要素255バイト以下・32要素以下）。区切り・大文字小文字・正規化・OS上の安全性を取り込み時に検査する。"
           },
           "role": {
             "enum": [
@@ -262,7 +264,9 @@
           "text_file": {
             "type": "string",
             "minLength": 1,
-            "description": "ASCII-onlyの相対パス。区切り・大文字小文字・正規化・OS上の安全性を取り込み時に検査する。"
+            "maxLength": 1024,
+            "pattern": "^(?:[^/]{1,255}/){0,31}[^/]{1,255}$",
+            "description": "ASCII-onlyの相対パス（全体1024バイト以下・1要素255バイト以下・32要素以下）。区切り・大文字小文字・正規化・OS上の安全性を取り込み時に検査する。"
           },
           "text_sha256": {
             "type": "string",
@@ -292,7 +296,9 @@
             "items": {
               "type": "string",
               "minLength": 1,
-              "description": "ASCII-onlyの相対パス。区切り・大文字小文字・正規化・OS上の安全性を取り込み時に検査する。"
+              "maxLength": 1024,
+              "pattern": "^(?:[^/]{1,255}/){0,31}[^/]{1,255}$",
+              "description": "ASCII-onlyの相対パス（全体1024バイト以下・1要素255バイト以下・32要素以下）。区切り・大文字小文字・正規化・OS上の安全性を取り込み時に検査する。"
             },
             "minItems": 1,
             "uniqueItems": true
