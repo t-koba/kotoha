@@ -92,7 +92,7 @@ internal class AndroidProtectedKeyFile(private val directory: File) {
         require(valid(input))
         checkPending()
         if (present(committed)) throw KeyFileFailure("already_exists")
-        val parent = Os.open(directory.path, O_RDONLY or O_CLOEXEC or O_NOFOLLOW, 0)
+        val parent = Os.open(directory.path, O_RDONLY or O_CLOEXEC or O_NOFOLLOW or O_NONBLOCK, 0)
         try {
             check(S_ISDIR(Os.fstat(parent).st_mode))
             val exclusive = O_WRONLY or O_CLOEXEC or O_CREAT or O_EXCL

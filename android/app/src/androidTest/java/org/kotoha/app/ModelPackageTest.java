@@ -15,6 +15,9 @@ import android.os.Bundle;
 import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
 import android.provider.DocumentsContract;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.system.OsConstants;
 import android.test.ActivityInstrumentationTestCase2;
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding;
 import io.flutter.plugin.common.MethodCall;
@@ -25,6 +28,8 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -1287,6 +1292,57 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
             if (digest.equals(((Map<?, ?>) row).get("manifestDigest"))) return true;
         }
         return false;
+    }
+
+    public void testSyncDirectoryRejectsFifoWithoutWaitingForWriter() throws Exception {
+        File fifo = new File(getInstrumentation().getTargetContext().getCacheDir(),
+                "model-package-directory-fifo-" + java.util.UUID.randomUUID());
+        Os.mkfifo(fifo.getPath(), 0600);
+        try {
+            Method syncDirectory = ModelPackagePlugin.class.getDeclaredMethod(
+                    "syncDirectory", File.class);
+            syncDirectory.setAccessible(true);
+            CountDownLatch started = new CountDownLatch(1);
+            CountDownLatch done = new CountDownLatch(1);
+            AtomicReference<Throwable> failure = new AtomicReference<>();
+            Thread worker = new Thread(() -> {
+                started.countDown();
+                try {
+                    syncDirectory.invoke(new ModelPackagePlugin(), fifo);
+                } catch (InvocationTargetException wrapped) {
+                    failure.set(wrapped.getCause());
+                } catch (Throwable caught) {
+                    failure.set(caught);
+                } finally {
+                    done.countDown();
+                }
+            });
+            worker.setDaemon(true);
+            worker.start();
+            assertTrue("FIFO validation worker starts", started.await(5, TimeUnit.SECONDS));
+            boolean completed = done.await(5, TimeUnit.SECONDS);
+            if (!completed) {
+                // Release an old blocking O_RDONLY open before failing the test.
+                long deadline = SystemClock.elapsedRealtime() + 1000;
+                while (SystemClock.elapsedRealtime() < deadline) {
+                    try {
+                        int writer = Os.open(fifo.getPath(), OsConstants.O_WRONLY
+                                | OsConstants.O_NONBLOCK, 0);
+                        Os.close(writer);
+                        break;
+                    } catch (ErrnoException error) {
+                        if (error.errno != OsConstants.ENXIO) throw error;
+                        SystemClock.sleep(10);
+                    }
+                }
+                done.await(1, TimeUnit.SECONDS);
+            }
+            assertTrue("FIFO validation must not wait for a writer", completed);
+            assertTrue("FIFO must fail the directory type check",
+                    failure.get() instanceof IllegalStateException);
+        } finally {
+            assertTrue(!fifo.exists() || fifo.delete());
+        }
     }
 
     public void testStorePackageRecoverListReadAndDeleteWithoutSaf() throws Throwable {
