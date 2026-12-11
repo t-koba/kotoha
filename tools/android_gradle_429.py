@@ -18,7 +18,7 @@ except ImportError:
     from ci_summary import run_metadata
 
 
-_SUMMARY_SCHEMA_VERSION = 6
+_SUMMARY_SCHEMA_VERSION = 7
 _MAX_LOG_BYTES = 4 * 1024 * 1024
 _ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 _TIMESTAMP = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z\s*")
@@ -162,6 +162,37 @@ _DIAGNOSTIC_SCOPES_ALLOWED = frozenset({
     _DIAGNOSTIC_SCOPE_GRADLE_SCRIPT,
     _DIAGNOSTIC_SCOPE_OTHER_KOTLIN,
     _DIAGNOSTIC_SCOPE_UNKNOWN,
+})
+
+# Bounded diagnostic source sites (schema v7). Only fixed allowlisted IDs
+# and bounded line numbers are ever emitted; raw paths, filenames,
+# identifiers, source fragments, URLs, secrets, and all other log content
+# are never retained. Sites are derived exclusively from the path portion
+# and line number of lines whose normalized form begins with `e:` and
+# contains a canonical Kotlin location separator. Only canonical Kotoha
+# Android main Kotlin sources map to specific IDs; every other canonical
+# location maps to `unknown` with its bounded line preserved in redacted
+# form. Output is deduplicated, sorted, and capped.
+_MAX_DIAGNOSTIC_SOURCE_SITES = 16
+_MAX_DIAGNOSTIC_SOURCE_LINE = 1000000
+_DIAGNOSTIC_SOURCE_ID_UNKNOWN = "unknown"
+_DIAGNOSTIC_MAIN_SOURCE_PATH = ("app", "src", "main", "kotlin", "org", "kotoha", "app")
+_DIAGNOSTIC_SOURCE_BASENAME_TO_ID = {
+    "mainactivity.kt": "main_activity",
+    "activityrequestcodepool.kt": "activity_request_code_pool",
+    "androidprotectedkeyfile.kt": "android_protected_key_file",
+    "modelpackageplugin.kt": "model_package_plugin",
+    "protectedkeyplugin.kt": "protected_key_plugin",
+    "textimportplugin.kt": "text_import_plugin",
+}
+_DIAGNOSTIC_SOURCE_IDS_ALLOWED = frozenset({
+    "main_activity",
+    "activity_request_code_pool",
+    "android_protected_key_file",
+    "model_package_plugin",
+    "protected_key_plugin",
+    "text_import_plugin",
+    _DIAGNOSTIC_SOURCE_ID_UNKNOWN,
 })
 
 _KOTLIN_DIAGNOSTIC_LOCATION = re.compile(
@@ -840,6 +871,43 @@ def _has_path_sequence(parts: list[str], sequence: tuple[str, ...]) -> bool:
     )
 
 
+def _normalize_kotlin_path(path_part: str) -> tuple[str, list[str]] | None:
+    """Normalize one Kotlin diagnostic path or return None when redacted."""
+    if not path_part:
+        return None
+    lowered_full = path_part.lower()
+    if lowered_full.startswith("file:"):
+        path_remainder = path_part[len("file:"):].strip()
+        if not path_remainder:
+            return None
+        normalized = path_remainder.lower().replace("\\", "/").strip().strip("'\"").strip()
+    else:
+        if "://" in path_part:
+            return None
+        normalized = lowered_full.replace("\\", "/").strip().strip("'\"").strip()
+    if not normalized:
+        return None
+    # Split into exact components so that `myapp` never matches the
+    # Android `app` root via a substring. Empty and `.` segments (from a
+    # leading `/` or `./` prefix, or a `file:///` remainder) are ignored.
+    parts = [segment for segment in normalized.split("/") if segment not in ("", ".")]
+    return (normalized, parts)
+
+
+def _parse_kotlin_diagnostic_line(location_text: str) -> int | None:
+    """Return the bounded 1-based line from a location match or None."""
+    match = re.search(r"\d+", location_text)
+    if match is None:
+        return None
+    try:
+        line_no = int(match.group(0))
+    except ValueError:
+        return None
+    if not 1 <= line_no <= _MAX_DIAGNOSTIC_SOURCE_LINE:
+        return None
+    return line_no
+
+
 def _diagnostic_source_scopes(log: str) -> list[str]:
     """Return bounded fixed scopes from canonical Kotlin `e:` locations only."""
     found: set[str] = set()
@@ -856,30 +924,11 @@ def _diagnostic_source_scopes(log: str) -> list[str]:
             found.add(_DIAGNOSTIC_SCOPE_UNKNOWN)
             continue
         path_part = payload[:location.start()].strip().strip("'\"").strip()
-        if not path_part:
+        normalized_parts = _normalize_kotlin_path(path_part)
+        if normalized_parts is None:
             found.add(_DIAGNOSTIC_SCOPE_UNKNOWN)
             continue
-        lowered_full = path_part.lower()
-        if lowered_full.startswith("file:"):
-            path_remainder = path_part[len("file:"):].strip()
-            if not path_remainder:
-                found.add(_DIAGNOSTIC_SCOPE_UNKNOWN)
-                continue
-            normalized = path_remainder.lower().replace("\\", "/").strip().strip("'\"").strip()
-        else:
-            if "://" in path_part:
-                found.add(_DIAGNOSTIC_SCOPE_UNKNOWN)
-                continue
-            normalized = lowered_full.replace("\\", "/").strip().strip("'\"").strip()
-        if not normalized:
-            found.add(_DIAGNOSTIC_SCOPE_UNKNOWN)
-            continue
-        # Split the normalized path into exact components so that an
-        # unrelated component such as `myapp` never matches the Android
-        # `app` root via a substring. Empty and `.` segments (e.g. from a
-        # leading `/` or `./` prefix, or a `file:///` URI remainder) are
-        # ignored; matching is a consecutive-component search.
-        parts = [segment for segment in normalized.split("/") if segment not in ("", ".")]
+        normalized, parts = normalized_parts
         if normalized.endswith(".kts"):
             # Only plausible Gradle Kotlin-DSL filenames count as Gradle
             # scripts: any `*.gradle.kts` basename (covers
@@ -905,11 +954,52 @@ def _diagnostic_source_scopes(log: str) -> list[str]:
     return sorted(scope for scope in found if scope in _DIAGNOSTIC_SCOPES_ALLOWED)
 
 
+def _diagnostic_source_sites(log: str) -> list[dict[str, object]]:
+    """Return capped, deduped, sorted redacted sites from `e:` locations."""
+    found: set[tuple[str, int]] = set()
+    for raw in _ANSI.sub("", log).splitlines():
+        line = _TIMESTAMP.sub("", raw).strip()
+        if not line.startswith("e:"):
+            continue
+        payload = line[2:].strip()
+        if not payload:
+            continue
+        location = _KOTLIN_DIAGNOSTIC_LOCATION.search(payload)
+        if location is None:
+            continue
+        path_part = payload[:location.start()].strip().strip("'\"").strip()
+        line_no = _parse_kotlin_diagnostic_line(location.group(0))
+        if line_no is None:
+            continue
+        normalized_parts = _normalize_kotlin_path(path_part)
+        if normalized_parts is None:
+            found.add((_DIAGNOSTIC_SOURCE_ID_UNKNOWN, line_no))
+            continue
+        normalized, parts = normalized_parts
+        source_id = _DIAGNOSTIC_SOURCE_ID_UNKNOWN
+        if normalized.endswith(".kt") and _has_path_sequence(
+            parts, ("app", "src", "main", "kotlin")
+        ):
+            basename = parts[-1] if parts else normalized.rsplit("/", 1)[-1]
+            mapped = _DIAGNOSTIC_SOURCE_BASENAME_TO_ID.get(basename)
+            canonical_path = (*_DIAGNOSTIC_MAIN_SOURCE_PATH, basename)
+            if mapped is not None and _has_path_sequence(parts, canonical_path):
+                source_id = mapped
+        found.add((source_id, line_no))
+    ordered = sorted(found)
+    capped = ordered[:_MAX_DIAGNOSTIC_SOURCE_SITES]
+    return [
+        {"source_id": source_id, "line": line_no}
+        for source_id, line_no in capped
+        if source_id in _DIAGNOSTIC_SOURCE_IDS_ALLOWED
+    ]
+
+
 def build_diagnostic_summary(
     env: Mapping[str, str], *, log: str | None, build_attempt: int, max_log_bytes: int = _MAX_LOG_BYTES,
     unavailable_reason: str | None = None, normalized_exit_status: int | None = None,
 ) -> dict[str, object]:
-    """Build a fixed-schema (v6) summary; never return task names or log text."""
+    """Build a fixed-schema (v7) summary; never return task names or log text."""
     if (not isinstance(build_attempt, int) or build_attempt < 1
             or not isinstance(max_log_bytes, int) or max_log_bytes < 1):
         raise ValueError
@@ -934,6 +1024,7 @@ def build_diagnostic_summary(
             "diagnostic_family": _DIAGNOSTIC_FAMILY_UNAVAILABLE,
             "diagnostic_signals": [],
             "diagnostic_source_scopes": [],
+            "diagnostic_source_sites": [],
             "retryable_http_429": False,
         }
     if not isinstance(log, str):
@@ -949,6 +1040,7 @@ def build_diagnostic_summary(
         "diagnostic_family": _diagnostic_family(log, failure_class),
         "diagnostic_signals": _diagnostic_signals(log),
         "diagnostic_source_scopes": _diagnostic_source_scopes(log),
+        "diagnostic_source_sites": _diagnostic_source_sites(log),
         "retryable_http_429": retryable,
     }
 
