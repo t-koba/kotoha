@@ -152,6 +152,9 @@ source field and every translation field.
   input defaults, so a keyboard may change entered text. Other platforms offer
   no equivalent learning control, and input methods control their own behaviour
   — check their privacy settings and review text before output.
+- System keyboards may offer dictation; Kotoha provides no audio-input feature.
+  If used, audio capture and processing are controlled by the OS or input method,
+  and the resulting text is ordinary user input to Kotoha.
 - Android and iOS text-selection toolbars may offer Share. Android may also
   offer text-processing actions from installed apps; iOS may offer Look Up and
   Search Web. Choosing an action sends selected text outside Kotoha. Supported
