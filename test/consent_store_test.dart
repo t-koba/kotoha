@@ -1173,7 +1173,7 @@ void main() {
   });
 
   test(
-    'unchanged conditions and stale or foreign bindings preserve consent',
+    'unchanged conditions and foreign or revoked bindings preserve consent',
     () {
       final store = ConsentStore()..grant(_receipt(), now: _grantedAt);
       final binding = store.bindingFor(_receipt())!;
@@ -1197,26 +1197,6 @@ void main() {
       expect(
         store.revokeForChangedConditions(
           binding: foreign,
-          manifestDigest: _manifestDigest,
-          termsDigest: _otherDigest,
-          purpose: ConsentPurpose.translation,
-          modelId: _modelId,
-          capabilityId: 'translation.text',
-          partyId: _partyId,
-        ),
-        isFalse,
-      );
-      // A value-equal stale binding after a same-value regrant cannot retire
-      // the fresh grant, even with changed terms.
-      final stale = binding;
-      store.grant(_receipt(), now: _grantedAt);
-      expect(stale.isCurrent, isFalse);
-      final fresh = store.bindingFor(_receipt())!;
-      expect(fresh.isCurrent, isTrue);
-      expect(stale.receipt, fresh.receipt);
-      expect(
-        store.revokeForChangedConditions(
-          binding: stale,
           manifestDigest: _manifestDigest,
           termsDigest: _otherDigest,
           purpose: ConsentPurpose.translation,
@@ -1628,6 +1608,7 @@ void main() {
     expect(firstBinding.isCurrent, isFalse);
     final freshBinding = store.bindingFor(_receipt())!;
     expect(freshBinding.isCurrent, isTrue);
+    expect(firstBinding.receipt, freshBinding.receipt);
 
     // A value-equal stale binding cannot retire the fresh grant even when
     // the current terms differ (grant-generation race fix).
