@@ -1,0 +1,427 @@
+"""Write fixed, privacy-safe Android instrumentation outcomes.
+
+Parses only Gradle instrumentation result XML (JUnit format) under a
+results directory and reports validated allowlisted test class/test IDs
+with outcome states and counts. Never emits failure messages, stack
+traces, arbitrary text, paths, source filenames, commands, raw logs,
+package contents, or test output text.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import stat
+import xml.etree.ElementTree as ET
+from collections.abc import Mapping
+from pathlib import Path
+
+from tools.ci_summary import run_metadata
+
+# Keep the case IDs in sync with:
+#   android/app/src/androidTest/java/org/kotoha/app/MainActivityPrivacyTest.java
+#   android/app/src/androidTest/java/org/kotoha/app/TextImportTest.java
+#   android/app/src/androidTest/java/org/kotoha/app/ModelPackageTest.java
+#   android/app/src/androidTest/java/org/kotoha/app/ProtectedKeyProviderTest.java
+# Keys are "ClassName#methodName"; values are fixed public slugs. Only slugs
+# and fixed outcome/count fields are ever emitted.
+_EXISTING_CASES = {
+    "org.kotoha.app.MainActivityPrivacyTest#testSecureFlagTracksPauseResume": (
+        "privacy-secure-flag-pause-resume"
+    ),
+    "org.kotoha.app.MainActivityPrivacyTest#testSecureFlagSuppressesScreenshotUntilResume": (
+        "privacy-secure-flag-screenshot-suppressed"
+    ),
+    "org.kotoha.app.TextImportTest#testOptInNativeReadMemoryProfile": (
+        "import-native-read-memory-profile"
+    ),
+    "org.kotoha.app.TextImportTest#testProviderReadAndClosureOnSuccessAndFailure": (
+        "import-provider-read-closure"
+    ),
+    "org.kotoha.app.TextImportTest#testOpenRejectsMissingOrInvalidLimitBeforePicking": (
+        "import-open-invalid-limit"
+    ),
+    "org.kotoha.app.TextImportTest#testActivityResultsCancelThenProviderSelection": (
+        "import-activity-result-selection"
+    ),
+    "org.kotoha.app.TextImportTest#testSharedPickerPoolAllocatesDistinctCodes": (
+        "import-picker-pool-distinct-codes"
+    ),
+    "org.kotoha.app.TextImportTest#testRequestCodesRecycleAfterCompletedCycles": (
+        "import-request-codes-recycle"
+    ),
+    "org.kotoha.app.TextImportTest#testAbandonedCodesRemainReservedUntilTheirLateResult": (
+        "import-abandoned-codes-reserved"
+    ),
+    "org.kotoha.app.TextImportTest#testBusyDetachAndLateResultCannotCompleteNewRequest": (
+        "import-busy-detach-late-result"
+    ),
+    "org.kotoha.app.TextImportTest#testCrossPluginLateResultCannotCompleteModelSelection": (
+        "import-cross-plugin-late-result"
+    ),
+    "org.kotoha.app.ModelPackageTest#testSafePathAcceptsOnlyRelativeSegments": (
+        "safe-path-relative-segments"
+    ),
+    "org.kotoha.app.ModelPackageTest#testSafePathEnforcesLengthAndDepthBounds": (
+        "safe-path-length-depth-bounds"
+    ),
+    "org.kotoha.app.ModelPackageTest#testSafePathRejectsNonPrintableAndNonAsciiCharacters": (
+        "safe-path-printable-ascii"
+    ),
+    "org.kotoha.app.ModelPackageTest#testResolveRejectsUnsafePathBeforeQuery": (
+        "resolve-rejects-unsafe-path"
+    ),
+    "org.kotoha.app.ModelPackageTest#testResolveWalksNestedDirectoryAndReturnsTermsFile": (
+        "resolve-nested-terms-file"
+    ),
+    "org.kotoha.app.ModelPackageTest#testResolveFailsClosedOnUnresolvableTree": (
+        "resolve-unresolvable-fails-closed"
+    ),
+    "org.kotoha.app.ModelPackageTest#testSelectDirectoryRequestsTemporaryReadOnlyGrant": (
+        "select-directory-read-only-grant"
+    ),
+    "org.kotoha.app.ModelPackageTest#testSelectionAcceptsReadOnlyTreeAndRejectsWriteGrant": (
+        "selection-read-only-rejects-write"
+    ),
+    "org.kotoha.app.ModelPackageTest#testReleaseAbandonsPendingSelectionAndIgnoresLateTree": (
+        "release-abandons-pending-selection"
+    ),
+    "org.kotoha.app.ModelPackageTest#testReselectionAndDetachDropTreeReferenceWithoutGlobalRevoke": (
+        "reselection-detach-drop-reference"
+    ),
+    "org.kotoha.app.ModelPackageTest#testRejectedContentResultIsNotRetainedOrGloballyRevoked": (
+        "rejected-result-not-retained"
+    ),
+    "org.kotoha.app.ModelPackageTest#testReadWithoutSelectionFailsClosed": (
+        "read-without-selection-fails-closed"
+    ),
+    "org.kotoha.app.ModelPackageTest#testCancelledBlockedQueryRepliesImmediatelyAndFreesSlotOnce": (
+        "cancelled-query-frees-slot"
+    ),
+    "org.kotoha.app.ModelPackageTest#testVerifyFilesSucceedsOnlyForExactSizeAndDigest": (
+        "verify-files-exact-size-digest"
+    ),
+    "org.kotoha.app.ModelPackageTest#testVerifyFilesRejectsSizeMismatchAndExtraBytes": (
+        "verify-files-size-mismatch"
+    ),
+    "org.kotoha.app.ModelPackageTest#testVerifyFilesFailsClosedWithoutSelectionOnInvalidInputAndAfterDetach": (
+        "verify-files-invalid-input-detach"
+    ),
+    "org.kotoha.app.ModelPackageTest#testVerifyFilesUsesCallerSuppliedResourcePolicy": (
+        "verify-files-caller-resource-policy"
+    ),
+    "org.kotoha.app.ModelPackageTest#testVerifyFilesRejectsInvalidResourcePolicy": (
+        "verify-files-invalid-resource-policy"
+    ),
+    "org.kotoha.app.ModelPackageTest#testVerifyFilesReleaseAndDetachCancelInFlightStream": (
+        "verify-files-cancel-in-flight"
+    ),
+    "org.kotoha.app.ModelPackageTest#testSyncDirectoryRejectsFifoWithoutWaitingForWriter": (
+        "sync-directory-rejects-fifo"
+    ),
+    "org.kotoha.app.ModelPackageTest#testStorePackageRecoverListReadAndDeleteWithoutSaf": (
+        "store-package-recover-list-delete"
+    ),
+    "org.kotoha.app.ModelPackageTest#testIndexedListUsesBoundedKeysetPagesAndDeletesRows": (
+        "indexed-list-bounded-pages"
+    ),
+    "org.kotoha.app.ModelPackageTest#testIndexMigrationAndJournalRecovery": (
+        "index-migration-journal-recovery"
+    ),
+    "org.kotoha.app.ModelPackageTest#testStorePackageRejectsInvalidRequestsBeforeOpeningProvider": (
+        "store-package-invalid-requests"
+    ),
+    "org.kotoha.app.ModelPackageTest#testStorePackageRejectsMismatchesAndDoesNotOverwrite": (
+        "store-package-mismatch-no-overwrite"
+    ),
+    "org.kotoha.app.ModelPackageTest#testStorePackageAcceptsSingleLeadingBomManifest": (
+        "store-package-single-bom-manifest"
+    ),
+    "org.kotoha.app.ModelPackageTest#testAbandonedRecoveryOnListPreservesCommitted": (
+        "abandoned-recovery-preserves-committed"
+    ),
+    "org.kotoha.app.ModelPackageTest#testDeleteTombstoneCleanupFailureRetainsJournalForRecovery": (
+        "delete-tombstone-retains-journal"
+    ),
+    "org.kotoha.app.ModelPackageTest#testReleaseCancelsStoreAndRemovesPrivateStaging": (
+        "release-cancels-store-staging"
+    ),
+}
+_PROTECTED_KEY_CASES = {
+    "org.kotoha.app.ProtectedKeyProviderTest#testRoundTripReuseAndTamperRejection": (
+        "protected-key-round-trip-tamper-rejection"
+    ),
+    "org.kotoha.app.ProtectedKeyProviderTest#testMissingAliasDoesNotGenerate": (
+        "protected-key-missing-alias-no-generate"
+    ),
+    "org.kotoha.app.ProtectedKeyProviderTest#testIncompatibleEntryIsNotReplaced": (
+        "protected-key-incompatible-not-replaced"
+    ),
+    "org.kotoha.app.ProtectedKeyProviderTest#testConcurrentFirstUsePreservesEveryFrame": (
+        "protected-key-concurrent-first-use"
+    ),
+    "org.kotoha.app.ProtectedKeyProviderTest#testFileNoReplaceAndFailClosed": (
+        "protected-key-file-no-replace-fail-closed"
+    ),
+}
+SUITES = {
+    "android-existing": _EXISTING_CASES,
+    "android-protected-key": _PROTECTED_KEY_CASES,
+}
+
+class _Unavailable(Exception):
+    """An internal, fixed reason code, never XML or tool text."""
+
+
+def _positive_int(value: str) -> int:
+    if not re.fullmatch(r"[1-9][0-9]{0,19}", value):
+        raise ValueError
+    return int(value, 10)
+
+
+def _local_name(tag: str) -> str:
+    if not isinstance(tag, str):
+        raise ValueError
+    return tag.rsplit("}", 1)[-1]
+
+
+def _read_result_file(path: Path, *, max_file_bytes: int) -> bytes:
+    try:
+        if path.is_symlink():
+            raise _Unavailable("unsupported_result")
+        st = path.stat(follow_symlinks=False)
+        if not stat.S_ISREG(st.st_mode):
+            raise _Unavailable("unsupported_result")
+        if st.st_size > max_file_bytes or st.st_size <= 0:
+            if st.st_size <= 0:
+                raise _Unavailable("unsupported_result")
+            raise _Unavailable("output_too_large")
+        flags = os.O_NOFOLLOW | os.O_NONBLOCK
+        with open(path, "rb", buffering=0, opener=lambda name, mode: os.open(name, mode | flags)) as source:
+            if not stat.S_ISREG(os.fstat(source.fileno()).st_mode):
+                raise _Unavailable("unsupported_result")
+            raw = source.read(max_file_bytes + 1)
+            if len(raw) > max_file_bytes or source.read(1):
+                raise _Unavailable("output_too_large")
+            if not raw:
+                raise _Unavailable("unsupported_result")
+            return raw
+    except _Unavailable:
+        raise
+    except OSError:
+        raise _Unavailable("unsupported_result")
+
+
+def _parse_cases_in_document(raw: bytes, allowlist: Mapping[str, str], cases: dict[str, str]) -> None:
+    # Require strict UTF-8 before the DTD/entity scan so non-UTF-8
+    # encodings (for example UTF-16) cannot smuggle DOCTYPE/ENTITY past
+    # an ASCII scan. NUL bytes never occur in valid UTF-8 Gradle JUnit
+    # XML and always occur in UTF-16/UTF-32 ASCII text, so refuse them.
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        raise ValueError
+    if "\x00" in text:
+        raise ValueError
+    upper = text.upper()
+    if "<!DOCTYPE" in upper or "<!ENTITY" in upper:
+        raise ValueError
+    try:
+        root = ET.fromstring(raw)
+    except (ET.ParseError, ValueError, RecursionError):
+        raise ValueError
+    root_tag = _local_name(root.tag)
+    if root_tag == "testsuites":
+        suites = list(root)
+    elif root_tag == "testsuite":
+        suites = [root]
+    else:
+        raise ValueError
+    pending = list(suites)
+    seen_in_document = 0
+    while pending:
+        element = pending.pop()
+        if not isinstance(element.tag, str):
+            raise ValueError
+        tag = _local_name(element.tag)
+        if tag == "testsuite":
+            pending.extend(list(element))
+            continue
+        if tag != "testcase":
+            continue
+        classname = element.get("classname")
+        name = element.get("name")
+        if not isinstance(classname, str) or not isinstance(name, str):
+            raise ValueError
+        if not classname or not name or len(classname) > 256 or len(name) > 256:
+            raise ValueError
+        key = f"{classname}#{name}"
+        slug = allowlist.get(key)
+        if slug is None or slug in cases:
+            raise ValueError
+        failed = False
+        skipped = False
+        for child in list(element):
+            if not isinstance(child.tag, str):
+                raise ValueError
+            child_tag = _local_name(child.tag)
+            # Only the outcome-bearing tag names are interpreted. Their
+            # messages, attributes, and text are never read or emitted.
+            if child_tag == "failure" or child_tag == "error":
+                failed = True
+            elif child_tag == "skipped":
+                skipped = True
+        if failed:
+            outcome = "failed"
+        elif skipped:
+            outcome = "skipped"
+        else:
+            outcome = "passed"
+        cases[slug] = outcome
+        seen_in_document += 1
+        if seen_in_document > len(allowlist):
+            raise ValueError
+
+
+def _collect_cases(
+    results_dir: Path,
+    allowlist: Mapping[str, str],
+    *,
+    max_files: int,
+    max_file_bytes: int,
+    max_total_bytes: int,
+) -> dict[str, str]:
+    try:
+        if results_dir.is_symlink() or not results_dir.is_dir():
+            raise _Unavailable("missing_results")
+    except OSError:
+        raise _Unavailable("missing_results")
+    try:
+        entries = sorted(results_dir.iterdir())
+    except OSError:
+        raise _Unavailable("missing_results")
+    files = [entry for entry in entries if entry.suffix == ".xml" and not entry.is_symlink()]
+    # Standard Gradle `connectedDebug` results nest under `connected/debug/`.
+    # Accept that exact subdirectory without following symlinks. Only direct
+    # children of `results_dir` and of `results_dir/debug` are in scope.
+    debug_dir = results_dir / "debug"
+    try:
+        debug_is_link = debug_dir.is_symlink()
+    except OSError:
+        debug_is_link = True
+    if not debug_is_link:
+        try:
+            debug_is_dir = debug_dir.is_dir()
+        except OSError:
+            debug_is_dir = False
+        if debug_is_dir:
+            try:
+                debug_entries = sorted(debug_dir.iterdir())
+            except OSError:
+                raise _Unavailable("missing_results")
+            debug_files = [
+                entry
+                for entry in debug_entries
+                if entry.suffix == ".xml" and not entry.is_symlink()
+            ]
+            if debug_files:
+                files = sorted(files + debug_files)
+    # Ignore non-XML sidecars and symlinked XML entries; never follow them.
+    if not files:
+        raise _Unavailable("missing_results")
+    if len(files) > max_files:
+        raise _Unavailable("too_many_files")
+    total = 0
+    cases: dict[str, str] = {}
+    for path in files:
+        remaining = max_total_bytes - total
+        if remaining <= 0:
+            raise _Unavailable("output_too_large")
+        raw = _read_result_file(
+            path, max_file_bytes=min(max_file_bytes, remaining)
+        )
+        total += len(raw)
+        try:
+            _parse_cases_in_document(raw, allowlist, cases)
+        except (ValueError, RecursionError):
+            raise _Unavailable("unsupported_result")
+    if not cases:
+        raise _Unavailable("unsupported_result")
+    if len(cases) > len(allowlist):
+        raise _Unavailable("unsupported_result")
+    return cases
+
+
+def build_summary(
+    env: Mapping[str, str],
+    suite: str,
+    results_dir: Path,
+    *,
+    max_files: int,
+    max_file_bytes: int,
+    max_total_bytes: int,
+) -> dict[str, object]:
+    metadata = run_metadata(env)
+    allowlist = SUITES.get(suite)
+    if allowlist is None or max_files <= 0 or max_file_bytes <= 0 or max_total_bytes <= 0:
+        raise ValueError
+    cases: dict[str, str] = {}
+    availability = "unavailable"
+    reason: str | None = None
+    try:
+        cases = _collect_cases(
+            results_dir, allowlist,
+            max_files=max_files, max_file_bytes=max_file_bytes, max_total_bytes=max_total_bytes,
+        )
+    except _Unavailable as error:
+        reason = error.args[0]
+    else:
+        if set(cases) == set(allowlist.values()):
+            availability = "available"
+        else:
+            availability = "incomplete"
+            reason = "incomplete_case_set"
+    ordered = [{"id": slug, "outcome": cases[slug]} for slug in sorted(cases)]
+    counts = {
+        "total": len(ordered),
+        "passed": sum(1 for item in ordered if item["outcome"] == "passed"),
+        "failed": sum(1 for item in ordered if item["outcome"] == "failed"),
+        "skipped": sum(1 for item in ordered if item["outcome"] == "skipped"),
+    }
+    return {
+        "schema_version": 1,
+        **metadata,
+        "suite": suite,
+        "availability": availability,
+        "reason": reason,
+        "counts": counts,
+        "cases": ordered,
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--suite", choices=sorted(SUITES), required=True)
+    parser.add_argument("--results-dir", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--max-files", required=True, help="Positive bound on XML files read")
+    parser.add_argument("--max-file-bytes", required=True, help="Positive bound per XML file")
+    parser.add_argument("--max-total-bytes", required=True, help="Positive bound across XML files")
+    args = parser.parse_args()
+    try:
+        summary = build_summary(
+            os.environ, args.suite, args.results_dir,
+            max_files=_positive_int(args.max_files),
+            max_file_bytes=_positive_int(args.max_file_bytes),
+            max_total_bytes=_positive_int(args.max_total_bytes),
+        )
+        encoded = json.dumps(summary, sort_keys=True, separators=(",", ":")) + "\n"
+        args.output.write_bytes(encoded.encode("utf-8"))
+    except (OSError, ValueError):
+        parser.exit(2, "Unable to write sanitized Android instrumentation summary\n")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

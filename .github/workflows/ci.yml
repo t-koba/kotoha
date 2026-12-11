@@ -136,7 +136,8 @@ jobs:
         id: flutter-ci-summary-tests
         run: >-
           python3 -m unittest tools/test_ci_summary.py
-          tools/test_android_ci_summary.py tools/test_windows_ci_summary.py
+          tools/test_android_ci_summary.py tools/test_android_instrumentation_summary.py
+          tools/test_windows_ci_summary.py
           tools/test_apple_ci_summary.py tools/test_xctest_ci_summary.py
           tools/test_flutter_ci_summary.py
       - name: Run Flutter tests
@@ -393,6 +394,18 @@ jobs:
               -Pandroid.testInstrumentationRunnerArguments.axTimeoutMillis="$ANDROID_AX_TIMEOUT_MILLIS" \
               -Pandroid.testInstrumentationRunnerArguments.axPollMillis="$ANDROID_AX_POLL_MILLIS" \
               -Pandroid.testInstrumentationRunnerArguments.profileBytes="$PROFILE_BYTES"
+      # Summarize immediately: the next invocation reuses the same Gradle
+      # results directory, so capture this suite before it is overwritten.
+      # Parses only JUnit XML; never raw logs or failure text.
+      - name: Write sanitized Android existing instrumentation outcomes
+        id: android-existing-instrumentation-summary
+        if: ${{ always() && (steps.android-existing-instrumentation.outcome == 'success' || steps.android-existing-instrumentation.outcome == 'failure') }}
+        continue-on-error: true
+        env:
+          KOTOHA_GITHUB_RUN_ID: ${{ github.run_id }}
+          KOTOHA_GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
+          KOTOHA_GITHUB_SHA: ${{ github.sha }}
+        run: python3 tools/android_instrumentation_summary.py --suite android-existing --results-dir android/app/build/outputs/androidTest-results/connected/debug --output "$RUNNER_TEMP/android-existing-instrumentation-summary.json" --max-files 32 --max-file-bytes 524288 --max-total-bytes 2097152
       - name: Check protected-key provider on API-35 Android Emulator
         id: android-protected-key-test
         if: ${{ always() && !cancelled() && steps.android-emulator.outcome == 'success' }}
@@ -402,6 +415,15 @@ jobs:
         run: |
           timeout --kill-after=10s 5m ./gradlew --no-daemon :app:connectedDebugAndroidTest \
             -Pandroid.testInstrumentationRunnerArguments.class=org.kotoha.app.ProtectedKeyProviderTest
+      - name: Write sanitized Android protected-key instrumentation outcomes
+        id: android-protected-key-instrumentation-summary
+        if: ${{ always() && (steps.android-protected-key-test.outcome == 'success' || steps.android-protected-key-test.outcome == 'failure') }}
+        continue-on-error: true
+        env:
+          KOTOHA_GITHUB_RUN_ID: ${{ github.run_id }}
+          KOTOHA_GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
+          KOTOHA_GITHUB_SHA: ${{ github.sha }}
+        run: python3 tools/android_instrumentation_summary.py --suite android-protected-key --results-dir android/app/build/outputs/androidTest-results/connected/debug --output "$RUNNER_TEMP/android-protected-key-instrumentation-summary.json" --max-files 32 --max-file-bytes 524288 --max-total-bytes 2097152
       - name: Stop Android Emulator
         id: android-emulator-stop
         if: ${{ always() && env.KOTOHA_EMULATOR_PID != '' }}
@@ -437,6 +459,24 @@ jobs:
         with:
           name: android-ci-stage-summary-${{ github.run_attempt }}
           path: ${{ runner.temp }}/android-ci-stage-summary.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Retain sanitized Android existing instrumentation outcomes
+        if: ${{ always() && steps.android-existing-instrumentation-summary.outcome == 'success' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: android-existing-instrumentation-summary-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/android-existing-instrumentation-summary.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Retain sanitized Android protected-key instrumentation outcomes
+        if: ${{ always() && steps.android-protected-key-instrumentation-summary.outcome == 'success' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: android-protected-key-instrumentation-summary-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/android-protected-key-instrumentation-summary.json
           if-no-files-found: error
           retention-days: 7
 

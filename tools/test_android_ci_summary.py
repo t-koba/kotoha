@@ -43,7 +43,19 @@ class AndroidCiSummaryTests(unittest.TestCase):
             r"^      - name: (?:Write|Retain) sanitized Android CI stage summary\n",
             job, flags=re.M,
         )
-        self.assertCountEqual(re.findall(r"^        id: ([\w-]+)$", recorded, re.M), STAGE_STEPS.values())
+        # Later instrumentation outcome uploads follow the stage summary;
+        # only the stage summary upload itself is in scope here.
+        uploader = uploader.split("\n      - name: ", 1)[0]
+        recorded_ids = re.findall(r"^        id: ([\w-]+)$", recorded, re.M)
+        # Privacy-safe instrumentation outcome summaries are recorded alongside
+        # the stages but are not CI stages themselves.
+        recorded_ids = [
+            step for step in recorded_ids if step not in (
+                "android-existing-instrumentation-summary",
+                "android-protected-key-instrumentation-summary",
+            )
+        ]
+        self.assertCountEqual(recorded_ids, STAGE_STEPS.values())
         assert_summary_steps(
             self, "android", STAGE_STEPS, writer, uploader,
             'python3 tools/android_ci_summary.py --output "$RUNNER_TEMP/android-ci-stage-summary.json"',
