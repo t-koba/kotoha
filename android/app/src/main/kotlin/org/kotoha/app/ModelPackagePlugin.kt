@@ -1150,7 +1150,9 @@ class ModelPackagePlugin :
         @JvmStatic
         fun isSafePath(path: String): Boolean {
             if (path.isEmpty() || path.startsWith('/') || path.contains('\\')) return false
-            // ASCII package paths make length equal byte length.
+            // Package paths are ASCII-only: reject non-ASCII first so the
+            // String-length checks below equal UTF-8 byte lengths.
+            if (path.any { it.code > 0x7E }) return false
             if (path.length > MAX_PATH_BYTES) return false
             if (path.any { it.code < 0x20 || it in "<>:\"|?*" }) return false
             val parts = path.split('/')

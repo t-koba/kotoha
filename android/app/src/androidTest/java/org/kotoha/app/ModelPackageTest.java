@@ -363,6 +363,22 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
         assertFalse("Rejected over-deep path", ModelPackagePlugin.isSafePath(overDepth));
     }
 
+    public void testSafePathRejectsNonAsciiOverByteLimit() {
+        // 255 U+00E9 chars are 255 UTF-16 units but 510 UTF-8 bytes: the
+        // ASCII-only gate must reject before length-as-bytes checks.
+        String nonAsciiComponent = repeat("\u00E9", 255);
+        assertEquals(255, nonAsciiComponent.length());
+        assertFalse(
+                "Rejected non-ASCII over-byte-limit component",
+                ModelPackagePlugin.isSafePath(nonAsciiComponent));
+        assertFalse(
+                "Rejected embedded non-ASCII path",
+                ModelPackagePlugin.isSafePath("license/t\u00E9rms.txt"));
+        // Valid ASCII maxima are still accepted.
+        assertTrue(ModelPackagePlugin.isSafePath(repeat("a", 255)));
+        assertTrue(ModelPackagePlugin.isSafePath(joinSlash(repeat("a", 204), 5)));
+    }
+
     public void testResolveRejectsUnsafePathBeforeQuery() {
         try {
             ModelPackagePlugin.resolveDocument(
