@@ -160,8 +160,11 @@ source field and every translation field.
   Android text-processing app may return text that replaces the selection.
   Kotoha does not control the recipient or service.
 - Copy and export move text to the clipboard or files the OS and other apps
-  can see. The interface follows the OS light/dark appearance and does not
-  persist a theme choice. Linux is intentionally unscaffolded.
+  can see. Text fields check clipboard availability to offer Paste; depending
+  on the platform, this check may inspect clipboard contents. The built-in Paste
+  action inserts text only when you choose it. The interface follows the OS
+  light/dark appearance and does not persist a theme choice. Linux is
+  intentionally unscaffolded.
 - Privacy and bidi boundaries:
   [Text-import audit](design/text_import_audit.md),
   [Unicode-bidi audit](design/unicode_bidi_audit.md).
