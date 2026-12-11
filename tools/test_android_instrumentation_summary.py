@@ -59,6 +59,33 @@ def suite_xml(keys_with_outcomes, suite_name="org.kotoha.app.Synthetic"):
     )
 
 
+def configured_gradle_results_dir(job):
+    """Resolve the app's connected-test XML root from Gradle's build-dir config."""
+    root = WORKFLOW.parents[2]
+    android = root / "android"
+    gradle = (android / "build.gradle.kts").read_text(encoding="utf-8")
+    root_build = re.search(
+        r'rootProject\.layout\.buildDirectory\s*\.dir\("([^"]+)"\)', gradle
+    )
+    if root_build is None:
+        raise AssertionError("Gradle root build directory configuration is missing")
+    if (
+        "newBuildDir.dir(project.name)" not in gradle
+        or "project.layout.buildDirectory.value(newSubprojectBuildDir)" not in gradle
+    ):
+        raise AssertionError("Gradle subproject build directories no longer follow the root")
+    app_project = re.search(r":([A-Za-z0-9_-]+):connectedDebugAndroidTest", job)
+    if app_project is None:
+        raise AssertionError("Android connected-test project is missing")
+    project_name = app_project.group(1)
+    settings = (android / "settings.gradle.kts").read_text(encoding="utf-8")
+    if f'include(":{project_name}")' not in settings:
+        raise AssertionError("Connected-test project is not included by Android settings")
+    app_build = (android / "build" / root_build.group(1) / project_name).resolve()
+    results = app_build / "outputs" / "androidTest-results" / "connected"
+    return results.relative_to(root).as_posix()
+
+
 class AndroidInstrumentationSummaryTests(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
@@ -396,6 +423,14 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
         job = workflow.split("\n  android:\n", 1)[1].split("\n  ios:\n", 1)[0]
         self.assertIn("Check privacy and model import on Android Emulator", job)
         self.assertIn("Check protected-key provider on API-35 Android Emulator", job)
+        job_config, _ = job.split("\n    steps:\n", 1)
+        results_dir = re.search(
+            r"(?m)^      KOTOHA_ANDROID_INSTRUMENTATION_RESULTS_DIR: ([^\s]+)$",
+            job_config,
+        )
+        self.assertIsNotNone(results_dir)
+        self.assertEqual(results_dir.group(1), configured_gradle_results_dir(job))
+        self.assertEqual(job.count("KOTOHA_ANDROID_INSTRUMENTATION_RESULTS_DIR:"), 1)
         for suite, step_id, output in (
             ("android-existing", "android-existing-instrumentation-summary",
              "android-existing-instrumentation-summary.json"),
@@ -406,7 +441,7 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
             block = self._step_block(job, step_id)
             self.assertIn(
                 f"python3 -m tools.android_instrumentation_summary --suite {suite}", block)
-            self.assertIn("--results-dir android/app/build/outputs/androidTest-results/connected", block)
+            self.assertIn('--results-dir "$KOTOHA_ANDROID_INSTRUMENTATION_RESULTS_DIR"', block)
             self.assertIn(f'--output "$RUNNER_TEMP/{output}"', block)
             self.assertIn("--max-files", block)
             self.assertIn("--max-file-bytes", block)

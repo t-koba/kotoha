@@ -200,6 +200,8 @@ jobs:
       KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES: '4194304'
       KOTOHA_ANDROID_INSTRUMENTATION_MAX_ATTEMPTS: '3'
       KOTOHA_ANDROID_INSTRUMENTATION_RETRY_BACKOFF_SECONDS: '30'
+      # Keep fixed-field readers aligned with android/build.gradle.kts.
+      KOTOHA_ANDROID_INSTRUMENTATION_RESULTS_DIR: build/app/outputs/androidTest-results/connected
     steps:
       - name: Check out source
         id: android-checkout
@@ -405,7 +407,7 @@ jobs:
           KOTOHA_GITHUB_RUN_ID: ${{ github.run_id }}
           KOTOHA_GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
           KOTOHA_GITHUB_SHA: ${{ github.sha }}
-        run: python3 -m tools.android_instrumentation_summary --suite android-existing --results-dir android/app/build/outputs/androidTest-results/connected --output "$RUNNER_TEMP/android-existing-instrumentation-summary.json" --max-files 32 --max-file-bytes 524288 --max-total-bytes 2097152
+        run: python3 -m tools.android_instrumentation_summary --suite android-existing --results-dir "$KOTOHA_ANDROID_INSTRUMENTATION_RESULTS_DIR" --output "$RUNNER_TEMP/android-existing-instrumentation-summary.json" --max-files 32 --max-file-bytes 524288 --max-total-bytes 2097152
       - name: Check protected-key provider on API-35 Android Emulator
         id: android-protected-key-test
         if: ${{ always() && !cancelled() && steps.android-emulator.outcome == 'success' }}
@@ -423,7 +425,7 @@ jobs:
           KOTOHA_GITHUB_RUN_ID: ${{ github.run_id }}
           KOTOHA_GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
           KOTOHA_GITHUB_SHA: ${{ github.sha }}
-        run: python3 -m tools.android_instrumentation_summary --suite android-protected-key --results-dir android/app/build/outputs/androidTest-results/connected --output "$RUNNER_TEMP/android-protected-key-instrumentation-summary.json" --max-files 32 --max-file-bytes 524288 --max-total-bytes 2097152
+        run: python3 -m tools.android_instrumentation_summary --suite android-protected-key --results-dir "$KOTOHA_ANDROID_INSTRUMENTATION_RESULTS_DIR" --output "$RUNNER_TEMP/android-protected-key-instrumentation-summary.json" --max-files 32 --max-file-bytes 524288 --max-total-bytes 2097152
       - name: Stop Android Emulator
         id: android-emulator-stop
         if: ${{ always() && env.KOTOHA_EMULATOR_PID != '' }}
