@@ -15,8 +15,8 @@ const _manifestSignaturePath = 'model_manifest.sig';
 // Size of an Ed25519 detached signature, not a deployment policy.
 const _manifestSignatureBytes = 64;
 
-// Scoped model-package path bounds: total ASCII bytes, bytes per
-// slash-separated component, and component count. ASCII-only paths make
+// Scoped model-package path bounds: total printable-ASCII bytes, bytes per
+// slash-separated component, and component count. Printable ASCII paths make
 // String length equal byte length; enforced before traversal or storage.
 const int _maxPathBytes = 1024;
 const int _maxPathComponentBytes = 255;
@@ -912,7 +912,7 @@ bool _safePath(String path) {
       path.length > _maxPathBytes) {
     return false;
   }
-  // Deliberately ASCII-only: default APFS/macOS and Windows compare names
+  // Deliberately printable ASCII only: default APFS/macOS and Windows compare names
   // case- and normalization-insensitively, so canonically equivalent Unicode
   // spellings can collapse onto one on-disk entry.
   if (path.codeUnits.any((unit) => unit < 0x20 || unit > 0x7e) ||

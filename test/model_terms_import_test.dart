@@ -1329,77 +1329,86 @@ void main() {
       }
     },
   );
-  test(
-    'non-ASCII declared paths are rejected before any package read',
-    () async {
-      const terms = 'fixture terms';
-      final nfc = 'license/caf\u00e9.txt';
-      final nfd = 'license/cafe\u0301.txt';
-      final manifest = fullManifest(
-        terms,
-        mutate: (m) {
-          final files = (m['files'] as List)
-              .map((e) => Map<String, Object?>.of(e as Map<String, dynamic>))
-              .toList();
-          final termsFile = files[1];
-          final first = Map<String, Object?>.of(termsFile);
-          final second = Map<String, Object?>.of(termsFile);
-          first['path'] = nfc;
-          second['path'] = nfd;
-          files
-            ..removeAt(1)
-            ..add(first)
-            ..add(second);
-          final resources = m['resources'] as Map<String, Object?>;
-          final size = termsFile['size_bytes'] as int;
-          // Keep the mutated manifest otherwise valid: both canonically
-          // equivalent paths are declared, hashed, covered and counted. Without
-          // the ASCII-only rule this manifest succeeds and reads both terms
-          // files, so the assertion below genuinely guards that rule.
-          return {
-            ...m,
-            'files': files,
-            'resources': {
-              ...resources,
-              'storage_bytes': (resources['storage_bytes'] as int) + size,
+  test('non-ASCII declared paths are rejected before any package read', () async {
+    const terms = 'fixture terms';
+    final nfc = 'license/caf\u00e9.txt';
+    final nfd = 'license/cafe\u0301.txt';
+    final manifest = fullManifest(
+      terms,
+      mutate: (m) {
+        final files = (m['files'] as List)
+            .map((e) => Map<String, Object?>.of(e as Map<String, dynamic>))
+            .toList();
+        final termsFile = files[1];
+        final first = Map<String, Object?>.of(termsFile);
+        final second = Map<String, Object?>.of(termsFile);
+        first['path'] = nfc;
+        second['path'] = nfd;
+        files
+          ..removeAt(1)
+          ..add(first)
+          ..add(second);
+        final resources = m['resources'] as Map<String, Object?>;
+        final size = termsFile['size_bytes'] as int;
+        // Keep the mutated manifest otherwise valid: both canonically
+        // equivalent paths are declared, hashed, covered and counted. Without
+        // the printable-ASCII rule this manifest succeeds and reads both terms
+        // files, so the assertion below genuinely guards that rule.
+        return {
+          ...m,
+          'files': files,
+          'resources': {
+            ...resources,
+            'storage_bytes': (resources['storage_bytes'] as int) + size,
+          },
+          'terms': [
+            {
+              'id': 'test-license',
+              'text_file': nfc,
+              'text_sha256': termsFile['sha256'],
+              'consent': 'explicit',
+              'usage_requirements': ['Use locally'],
+              'required_attributions': ['Attribution X'],
+              'covered_files': ['weights.bin', nfc],
             },
-            'terms': [
-              {
-                'id': 'test-license',
-                'text_file': nfc,
-                'text_sha256': termsFile['sha256'],
-                'consent': 'explicit',
-                'usage_requirements': ['Use locally'],
-                'required_attributions': ['Attribution X'],
-                'covered_files': ['weights.bin', nfc],
-              },
-              {
-                'id': 'test-license-nfd',
-                'text_file': nfd,
-                'text_sha256': termsFile['sha256'],
-                'consent': 'explicit',
-                'usage_requirements': ['Use locally'],
-                'required_attributions': ['Attribution X'],
-                'covered_files': ['weights.bin', nfd],
-              },
-            ],
-          };
-        },
-      );
-      final r = reader(manifest, {nfc: terms, nfd: terms});
-      await expectLater(
-        fixtureImporter.run(r, (_) async => true),
-        throwsA(
-          isA<FormatException>().having(
-            (e) => e.message,
-            'message',
-            'Invalid file path',
-          ),
+            {
+              'id': 'test-license-nfd',
+              'text_file': nfd,
+              'text_sha256': termsFile['sha256'],
+              'consent': 'explicit',
+              'usage_requirements': ['Use locally'],
+              'required_attributions': ['Attribution X'],
+              'covered_files': ['weights.bin', nfd],
+            },
+          ],
+        };
+      },
+    );
+    final r = reader(manifest, {nfc: terms, nfd: terms});
+    await expectLater(
+      fixtureImporter.run(r, (_) async => true),
+      throwsA(
+        isA<FormatException>().having(
+          (e) => e.message,
+          'message',
+          'Invalid file path',
         ),
-      );
-      expect(r.requests, manifestRequests);
-    },
-  );
+      ),
+    );
+    expect(r.requests, manifestRequests);
+  });
+  test('DEL in declared paths is rejected before any package read', () async {
+    const terms = 'fixture terms';
+    final path = 'weights${String.fromCharCode(0x7f)}.bin';
+    await _rejectBeforeReview(
+      fixtureImporter,
+      reader(fullManifest(terms, weightsPath: path), {
+        'license/terms.txt': terms,
+      }),
+      'Invalid file path',
+    );
+  });
+
   test('authorization carries the immutable reviewed declarations', () async {
     const terms = 'Synthetic license';
     const reviewedId = 'reviewed-model.1';

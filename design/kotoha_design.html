@@ -1299,7 +1299,7 @@ kotoha capabilities --json
 <p>各試験は機能ID、必要能力、言語・形式・資源の条件、入力の内容識別、使用するモデル資産、操作、観測値、受入閾値、結果、確認者を持つ。閾値は用途別の評価設計で定め、結果には測定条件を添える。</p>
 <p>試験実施は設計資料の構造検査、処理実装の契約試験、各環境の統合試験、品質・性能試験、配布物の監査に分けて記録する。</p>
 </div></details><details><summary>検査記録</summary><div class="detail-body"><p class="filepath">appendices/validation_report.md</p><h1>ことは 検査記録</h1>
-<p>設計資料に付属するデータ契約、Appleのバンドル情報、保存構造と合成データに対して検査を実行した。</p>
+<p>設計資料に付属するデータ契約、モデルパスの印字可能ASCII境界、Appleのバンドル情報、保存構造と合成データに対して検査を実行した。</p>
 <h2>実行結果</h2>
 <div class="table-wrap"><table>
 <thead>
@@ -1317,7 +1317,7 @@ kotoha capabilities --json
 </tr>
 <tr>
 <td>モデル資産・許諾・言語経路</td>
-<td style="text-align:right">32</td>
+<td style="text-align:right">33</td>
 <td>通過</td>
 </tr>
 <tr>
@@ -1357,7 +1357,7 @@ kotoha capabilities --json
 </tr>
 <tr>
 <td>合計</td>
-<td style="text-align:right">137</td>
+<td style="text-align:right">138</td>
 <td>通過</td>
 </tr>
 </tbody>
@@ -1501,8 +1501,8 @@ python specs/validate_specs.py
             "type": "string",
             "minLength": 1,
             "maxLength": 1024,
-            "pattern": "^(?:[^/]{1,255}/){0,31}[^/]{1,255}$",
-            "description": "ASCII-onlyの相対パス（全体1024バイト以下・1要素255バイト以下・32要素以下）。区切り・大文字小文字・正規化・OS上の安全性を取り込み時に検査する。"
+            "pattern": "^(?:[\\x20-\\x2E\\x30-\\x7E]{1,255}/){0,31}[\\x20-\\x2E\\x30-\\x7E]{1,255}$",
+            "description": "印字可能ASCII文字のみの相対パス（全体1024バイト以下・1要素255バイト以下・32要素以下）。区切り・大文字小文字・正規化・OS上の安全性を取り込み時に検査する。"
           },
           "role": {
             "enum": [
@@ -1740,8 +1740,8 @@ python specs/validate_specs.py
             "type": "string",
             "minLength": 1,
             "maxLength": 1024,
-            "pattern": "^(?:[^/]{1,255}/){0,31}[^/]{1,255}$",
-            "description": "ASCII-onlyの相対パス（全体1024バイト以下・1要素255バイト以下・32要素以下）。区切り・大文字小文字・正規化・OS上の安全性を取り込み時に検査する。"
+            "pattern": "^(?:[\\x20-\\x2E\\x30-\\x7E]{1,255}/){0,31}[\\x20-\\x2E\\x30-\\x7E]{1,255}$",
+            "description": "印字可能ASCII文字のみの相対パス（全体1024バイト以下・1要素255バイト以下・32要素以下）。区切り・大文字小文字・正規化・OS上の安全性を取り込み時に検査する。"
           },
           "text_sha256": {
             "type": "string",
@@ -1772,8 +1772,8 @@ python specs/validate_specs.py
               "type": "string",
               "minLength": 1,
               "maxLength": 1024,
-              "pattern": "^(?:[^/]{1,255}/){0,31}[^/]{1,255}$",
-              "description": "ASCII-onlyの相対パス（全体1024バイト以下・1要素255バイト以下・32要素以下）。区切り・大文字小文字・正規化・OS上の安全性を取り込み時に検査する。"
+              "pattern": "^(?:[\\x20-\\x2E\\x30-\\x7E]{1,255}/){0,31}[\\x20-\\x2E\\x30-\\x7E]{1,255}$",
+              "description": "印字可能ASCII文字のみの相対パス（全体1024バイト以下・1要素255バイト以下・32要素以下）。区切り・大文字小文字・正規化・OS上の安全性を取り込み時に検査する。"
             },
             "minItems": 1,
             "uniqueItems": true
@@ -3191,6 +3191,43 @@ def validate_language_validation_contract() -&gt; None:
     require(f"&lt;p&gt;{LANGUAGE_CONTRACT_SENTENCE}&lt;/p&gt;" in html, "HTML README language contract")
 
 
+def validate_model_path_printable_ascii_contract() -&gt; None:
+    """Keep the manifest path schema's printable-ASCII grammar explicit."""
+    properties = SCHEMAS["model_manifest"]["properties"]
+    path_schemas = [
+        properties["files"]["items"]["properties"]["path"],
+        properties["terms"]["items"]["properties"]["text_file"],
+        properties["terms"]["items"]["properties"]["covered_files"]["items"],
+    ]
+    require(len({schema["pattern"] for schema in path_schemas}) == 1,
+            "model path schema patterns")
+    for path_schema in path_schemas:
+        require("印字可能ASCII文字のみ" in path_schema["description"],
+                "model path printable ASCII description")
+        validator = Draft202012Validator(path_schema)
+        for path in (
+            "model.bin",
+            "license/terms.txt",
+            "/".join(["a" * 204] * 5),
+            "a" * 255,
+            "/".join(["a"] * 32),
+        ):
+            validator.validate(path)
+        for path in (
+            "bad" + chr(0x7f) + "name",
+            "bad" + chr(0x1f) + "name",
+            "café.txt",
+            "a" * 256,
+            "a" * 1025,
+            "/".join(["a"] * 33),
+        ):
+            try:
+                validator.validate(path)
+            except ValidationError:
+                continue
+            raise ValueError(f"model path schema accepted invalid path: {path!r}")
+
+
 def validate_byte_count_contract() -&gt; None:
     """Keep the byte-count schema, embedded copy and prose copies consistent."""
     properties = SCHEMAS["model_manifest"]["properties"]
@@ -3754,6 +3791,7 @@ def main() -&gt; int:
     check("HTML acceptance mirror", validate_html_acceptance_mirror)
     check("HTML acceptance mirror drift detection", validate_html_acceptance_mirror_drift)
     check("Language validation contract", validate_language_validation_contract)
+    check("Model path printable ASCII contract", validate_model_path_printable_ascii_contract)
     check("Byte count contract", validate_byte_count_contract)
     check("HTML embedded contract copies", validate_html_embedded_contract_copies)
     check("Engine event language contract", validate_engine_event_language_contract)
@@ -4006,8 +4044,8 @@ if __name__ == "__main__":
   }
 }
 </code></pre></div></details><details><summary>検査結果のデータ</summary><div class="detail-body"><p class="filepath">appendices/validation_results.json</p><pre><code>{
-  "checks": 137,
-  "passed": 137,
+  "checks": 138,
+  "passed": 138,
   "results": [
     {
       "name": "Schema: model_manifest",
@@ -4626,6 +4664,11 @@ if __name__ == "__main__":
     },
     {
       "name": "Language validation contract",
+      "status": "pass",
+      "case": "compatible"
+    },
+    {
+      "name": "Model path printable ASCII contract",
       "status": "pass",
       "case": "compatible"
     },

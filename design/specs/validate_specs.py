@@ -557,6 +557,43 @@ def validate_language_validation_contract() -> None:
     require(f"<p>{LANGUAGE_CONTRACT_SENTENCE}</p>" in html, "HTML README language contract")
 
 
+def validate_model_path_printable_ascii_contract() -> None:
+    """Keep the manifest path schema's printable-ASCII grammar explicit."""
+    properties = SCHEMAS["model_manifest"]["properties"]
+    path_schemas = [
+        properties["files"]["items"]["properties"]["path"],
+        properties["terms"]["items"]["properties"]["text_file"],
+        properties["terms"]["items"]["properties"]["covered_files"]["items"],
+    ]
+    require(len({schema["pattern"] for schema in path_schemas}) == 1,
+            "model path schema patterns")
+    for path_schema in path_schemas:
+        require("印字可能ASCII文字のみ" in path_schema["description"],
+                "model path printable ASCII description")
+        validator = Draft202012Validator(path_schema)
+        for path in (
+            "model.bin",
+            "license/terms.txt",
+            "/".join(["a" * 204] * 5),
+            "a" * 255,
+            "/".join(["a"] * 32),
+        ):
+            validator.validate(path)
+        for path in (
+            "bad" + chr(0x7f) + "name",
+            "bad" + chr(0x1f) + "name",
+            "café.txt",
+            "a" * 256,
+            "a" * 1025,
+            "/".join(["a"] * 33),
+        ):
+            try:
+                validator.validate(path)
+            except ValidationError:
+                continue
+            raise ValueError(f"model path schema accepted invalid path: {path!r}")
+
+
 def validate_byte_count_contract() -> None:
     """Keep the byte-count schema, embedded copy and prose copies consistent."""
     properties = SCHEMAS["model_manifest"]["properties"]
@@ -1120,6 +1157,7 @@ def main() -> int:
     check("HTML acceptance mirror", validate_html_acceptance_mirror)
     check("HTML acceptance mirror drift detection", validate_html_acceptance_mirror_drift)
     check("Language validation contract", validate_language_validation_contract)
+    check("Model path printable ASCII contract", validate_model_path_printable_ascii_contract)
     check("Byte count contract", validate_byte_count_contract)
     check("HTML embedded contract copies", validate_html_embedded_contract_copies)
     check("Engine event language contract", validate_engine_event_language_contract)

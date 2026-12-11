@@ -1,6 +1,6 @@
 {
-  "checks": 137,
-  "passed": 137,
+  "checks": 138,
+  "passed": 138,
   "results": [
     {
       "name": "Schema: model_manifest",
@@ -619,6 +619,11 @@
     },
     {
       "name": "Language validation contract",
+      "status": "pass",
+      "case": "compatible"
+    },
+    {
+      "name": "Model path printable ASCII contract",
       "status": "pass",
       "case": "compatible"
     },

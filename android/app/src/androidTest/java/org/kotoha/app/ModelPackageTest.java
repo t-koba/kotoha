@@ -363,9 +363,12 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
         assertFalse("Rejected over-deep path", ModelPackagePlugin.isSafePath(overDepth));
     }
 
-    public void testSafePathRejectsNonAsciiOverByteLimit() {
+    public void testSafePathRejectsNonPrintableAndNonAsciiCharacters() {
+        assertFalse(
+                "Rejected DEL control character",
+                ModelPackagePlugin.isSafePath("bad" + (char) 0x7f + "name"));
         // 255 U+00E9 chars are 255 UTF-16 units but 510 UTF-8 bytes: the
-        // ASCII-only gate must reject before length-as-bytes checks.
+        // printable-ASCII gate must reject before length-as-bytes checks.
         String nonAsciiComponent = repeat("\u00E9", 255);
         assertEquals(255, nonAsciiComponent.length());
         assertFalse(
