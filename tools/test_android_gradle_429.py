@@ -2262,18 +2262,23 @@ BUILD FAILED in 1s
         )
         self.assertEqual(len({kind for _, kind in cases}), len(cases))
         for token, expected_kind in cases:
-            with self.subTest(token=token):
-                log = prefix + f"e: {base}:10: unresolved reference: {token}\n" + suffix
-                summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=1)
-                self.assertEqual(summary["schema_version"], 8)
-                records = summary["diagnostic_reference_kinds"]
-                self.assertEqual(
-                    records,
-                    [{"source_id": "main_activity", "line": 10, "kind": expected_kind}],
-                )
-                self.assertTrue(set(record["kind"] for record in records) <= _DIAGNOSTIC_REFERENCE_KINDS_ALLOWED)
-                if token.startswith("SYNTHETIC"):
-                    self.assertNotIn(token, json.dumps(summary, sort_keys=True))
+            diagnostics = (
+                f"e: {base}:10: unresolved reference: {token}\n",
+                f"e: {base}:10:1 Unresolved reference '{token}'.\n",
+            )
+            for diagnostic in diagnostics:
+                with self.subTest(token=token, diagnostic=diagnostic[:80]):
+                    log = prefix + diagnostic + suffix
+                    summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=1)
+                    self.assertEqual(summary["schema_version"], 8)
+                    records = summary["diagnostic_reference_kinds"]
+                    self.assertEqual(
+                        records,
+                        [{"source_id": "main_activity", "line": 10, "kind": expected_kind}],
+                    )
+                    self.assertTrue(set(record["kind"] for record in records) <= _DIAGNOSTIC_REFERENCE_KINDS_ALLOWED)
+                    if token.startswith("SYNTHETIC"):
+                        self.assertNotIn(token, json.dumps(summary, sort_keys=True))
 
     def test_diagnostic_reference_kinds_require_canonical_messages_and_locations(self):
         prefix = (
@@ -2290,6 +2295,10 @@ BUILD FAILED in 1s
             f"e: {base}:10: unresolved reference Os",
             f"e: {base}:10: unresolved reference: Os extra",
             f"e: {base}:10: unresolved reference: ../private/path",
+            f"e: {base}:10:1 Unresolved reference Os.",
+            f"e: {base}:10:1 Unresolved reference 'Os'",
+            f"e: {base}:10:1 Unresolved reference 'Os' extra.",
+            f"e: {base}:10:1 Unresolved reference '../private/path'.",
             f"e: {base}:0: unresolved reference: Os",
             f"e: {base}:1000001: unresolved reference: Os",
             f"e: {base} without location separator",

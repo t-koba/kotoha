@@ -978,10 +978,15 @@ def _parse_kotlin_e_location(
 
 
 def _classify_unresolved_reference_kind(message: str) -> str | None:
-    """Return a fixed kind for one canonical unresolved-reference message."""
+    """Return a fixed kind for a bounded legacy or Kotlin 2 message form."""
+    normalized = message.strip().lower()
     match = re.fullmatch(
-        r"unresolved reference:\s*([a-z_][a-z0-9_]*)", message.strip().lower()
+        r"unresolved reference:\s*([a-z_][a-z0-9_]*)", normalized
     )
+    if match is None:
+        match = re.fullmatch(
+            r"unresolved reference\s+'([a-z_][a-z0-9_]*)'\.", normalized
+        )
     if match is None:
         return None
     return _DIAGNOSTIC_REFERENCE_TOKEN_TO_KIND.get(
