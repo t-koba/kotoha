@@ -12,8 +12,12 @@ from unittest.mock import patch
 
 from tools.android_gradle_429 import (
     _DIAGNOSTIC_REFERENCE_KINDS_ALLOWED,
+    _INSTRUMENTATION_CATEGORIES,
+    _INSTRUMENTATION_SUITES,
+    _classify_instrumentation_category,
     _read_bounded_log,
     build_diagnostic_summary,
+    build_instrumentation_failure_summary,
     capture_command,
     classify_build_failure,
     classify_dependency_resolution_429,
@@ -2466,6 +2470,254 @@ class AndroidInstrumentationCaptureTests(unittest.TestCase):
         self.assertEqual(stdout.getvalue(), "")
         self.assertNotIn("SYNTHETIC_PRIVATE_SENTINEL", stderr.getvalue())
         self.assertIn("not dependency-resolution-only", stderr.getvalue())
+
+
+class AndroidInstrumentationFailureSummaryTests(unittest.TestCase):
+    """Synthetic-only checks for the minimal fixed-category failure summary."""
+
+    def test_fixed_fields_and_allowlisted_category(self):
+        summary = build_instrumentation_failure_summary(
+            VALID_ENV, suite="android-existing", log=PURE_429
+        )
+        self.assertEqual(
+            summary,
+            {
+                "schema_version": 1,
+                "run_id": 123456,
+                "attempt": 2,
+                "sha": "a" * 40,
+                "suite": "android-existing",
+                "category": "dependency_resolution_http_429",
+            },
+        )
+        self.assertEqual(
+            set(summary),
+            {"schema_version", "run_id", "attempt", "sha", "suite", "category"},
+        )
+        self.assertIn(summary["suite"], _INSTRUMENTATION_SUITES)
+        self.assertIn(summary["category"], _INSTRUMENTATION_CATEGORIES)
+
+    def test_gradle_invocation_failed_and_unknown_use_only_fixed_enums(self):
+        failing = (
+            "> Task :app:connectedDebugAndroidTest FAILED\n"
+            "FAILURE: Build failed with an exception.\n"
+            "SYNTHETIC_PRIVATE_SENTINEL detail\n"
+            "BUILD FAILED in 5s\n"
+        )
+        summary = build_instrumentation_failure_summary(
+            VALID_ENV, suite="android-existing", log=failing
+        )
+        self.assertEqual(summary["category"], "gradle_invocation_failed")
+        encoded = json.dumps(summary)
+        self.assertNotIn("SYNTHETIC_PRIVATE_SENTINEL", encoded)
+        self.assertNotIn("connectedDebugAndroidTest", encoded)
+        self.assertNotIn("test_failure", encoded)
+        for log in (
+            "synthetic noise without markers\n",
+            "",
+            "   \n",
+            "MainActivityPrivacyTest > secureFlag FAILED\n",
+            "arbitrary FAILED text without markers\n",
+            "FAILED\n",
+        ):
+            with self.subTest(log=repr(log)[:20]):
+                self.assertEqual(
+                    _classify_instrumentation_category(log), "unknown"
+                )
+                unknown = build_instrumentation_failure_summary(
+                    VALID_ENV, suite="android-protected-key", log=log
+                )
+                self.assertEqual(unknown["category"], "unknown")
+                self.assertEqual(unknown["suite"], "android-protected-key")
+                self.assertNotIn("test_failure", json.dumps(unknown))
+
+    def test_unavailable_and_missing_evidence_map_to_unknown(self):
+        for kwargs in (
+            {"log": None, "unavailable_reason": "capture_failure"},
+            {"log": None, "unavailable_reason": "log_too_large"},
+            {"log": None, "unavailable_reason": "invalid_encoding"},
+            {"log": None, "unavailable_reason": "wrapper_terminated"},
+            {"log": None},
+        ):
+            with self.subTest(kwargs=kwargs):
+                summary = build_instrumentation_failure_summary(
+                    VALID_ENV, suite="android-existing", **kwargs
+                )
+                self.assertEqual(summary["category"], "unknown")
+
+    def test_rejects_bad_suite_and_metadata(self):
+        with self.assertRaises(ValueError):
+            build_instrumentation_failure_summary(
+                VALID_ENV, suite="not-allowlisted", log="synthetic"
+            )
+        for bad in ({"KOTOHA_GITHUB_SHA": "short"}, {"KOTOHA_GITHUB_RUN_ID": "0"}):
+            env = dict(VALID_ENV)
+            env.update(bad)
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                build_instrumentation_failure_summary(
+                    env, suite="android-existing", log="synthetic"
+                )
+
+    def test_runner_writes_sanitized_summary_and_preserves_status(self):
+        private = "SYNTHETIC_PRIVATE_PATH_SENTINEL"
+        failing = (
+            "> Task :app:connectedDebugAndroidTest FAILED\n"
+            "FAILURE: Build failed with an exception.\n"
+            f"synthetic {private} detail\n"
+            "BUILD FAILED in 5s\n"
+        )
+        with TemporaryDirectory() as directory:
+            output = Path(directory) / "failure-summary.json"
+            stdout, stderr = StringIO(), StringIO()
+            with (
+                patch(
+                    "tools.android_gradle_429.capture_command",
+                    return_value=(17, failing.encode("utf-8"), None),
+                ),
+                patch("tools.android_gradle_429.time.sleep") as sleep,
+                redirect_stdout(stdout),
+                redirect_stderr(stderr),
+            ):
+                result = run_instrumentation_with_429_retries(
+                    ["synthetic-gradle"],
+                    max_attempts=3,
+                    retry_backoff_seconds=30,
+                    max_log_bytes=64,
+                    env=dict(VALID_ENV),
+                    suite="android-existing",
+                    summary_output=output,
+                )
+            self.assertEqual(result, 17)
+            sleep.assert_not_called()
+            self.assertEqual(stdout.getvalue(), "")
+            self.assertNotIn(private, stderr.getvalue())
+            payload = json.loads(output.read_bytes())
+            self.assertEqual(payload["category"], "gradle_invocation_failed")
+            self.assertEqual(payload["suite"], "android-existing")
+            self.assertEqual(payload["run_id"], 123456)
+            self.assertNotIn(private, output.read_text(encoding="utf-8"))
+            self.assertNotIn("connectedDebugAndroidTest", output.read_text(encoding="utf-8"))
+
+    def test_runner_retryable_429_summary_keeps_retry_policy(self):
+        with TemporaryDirectory() as directory:
+            output = Path(directory) / "failure-summary.json"
+            stdout, stderr = StringIO(), StringIO()
+            with (
+                patch("tools.android_gradle_429.time.sleep") as sleep,
+                redirect_stdout(stdout),
+                redirect_stderr(stderr),
+                patch.dict("os.environ", dict(VALID_ENV), clear=True),
+            ):
+                # Route through the CLI so the capped in-memory capture path is
+                # exercised with synthetic output only.
+                script = (
+                    "import sys; "
+                    f"sys.stdout.write({PURE_429!r}); sys.exit(17)"
+                )
+                result = main([
+                    "android_gradle_429.py", "instrumentation",
+                    "--suite", "android-existing",
+                    "--summary-output", str(output),
+                    "--max-attempts", "1",
+                    "--retry-backoff-seconds", "0",
+                    "--max-log-bytes", str(4 * 1024 * 1024),
+                    "--", sys.executable, "-c", script,
+                ])
+            self.assertEqual(result, 17)
+            sleep.assert_not_called()
+            payload = json.loads(output.read_bytes())
+            self.assertEqual(payload["category"], "dependency_resolution_http_429")
+            encoded = output.read_text(encoding="utf-8")
+            for leaked in ("protobuf-java", "repo.maven.apache.org", "https://", "4.28.3"):
+                self.assertNotIn(leaked, encoded)
+
+    def test_runner_success_writes_no_summary(self):
+        with TemporaryDirectory() as directory:
+            output = Path(directory) / "failure-summary.json"
+            with patch(
+                "tools.android_gradle_429.capture_command",
+                return_value=(0, b"synthetic success", None),
+            ):
+                result = run_instrumentation_with_429_retries(
+                    ["synthetic-gradle"],
+                    max_attempts=2,
+                    retry_backoff_seconds=0,
+                    max_log_bytes=64,
+                    env=dict(VALID_ENV),
+                    suite="android-existing",
+                    summary_output=output,
+                )
+            self.assertEqual(result, 0)
+            self.assertFalse(output.exists())
+
+    def test_workflow_wires_sanitized_failure_summary_artifact(self):
+        workflow = WORKFLOW.read_text(encoding="utf-8")
+        for suite, step_id, upload_id, summary_file in (
+            (
+                "android-existing",
+                "android-existing-instrumentation",
+                "android-existing-instrumentation-failure-summary-upload",
+                "android-existing-instrumentation-failure-summary.json",
+            ),
+            (
+                "android-protected-key",
+                "android-protected-key-test",
+                "android-protected-key-instrumentation-failure-summary-upload",
+                "android-protected-key-instrumentation-failure-summary.json",
+            ),
+        ):
+            with self.subTest(suite=suite):
+                step = _step_block_by_id(workflow, step_id)
+                self.assertIn(f"--suite {suite}", step)
+                self.assertIn(
+                    f'--summary-output "$RUNNER_TEMP/{summary_file}"',
+                    step,
+                )
+                self.assertIn("KOTOHA_GITHUB_RUN_ID: ${{ github.run_id }}", step)
+                self.assertIn("KOTOHA_GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}", step)
+                self.assertIn("KOTOHA_GITHUB_SHA: ${{ github.sha }}", step)
+                self.assertIn("python3 ../tools/android_gradle_429.py instrumentation", step)
+                self.assertIn('--max-log-bytes "$KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES"', step)
+                self.assertNotIn("tee", step)
+                upload = _step_block_by_id(workflow, upload_id)
+                self.assertIn(
+                    "uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02",
+                    upload,
+                )
+                self.assertIn(
+                    f"name: {summary_file.removesuffix('.json')}-${{{{ github.run_attempt }}}}",
+                    upload,
+                )
+                self.assertIn(
+                    f"path: ${{{{ runner.temp }}}}/{summary_file}",
+                    upload,
+                )
+                self.assertIn("if-no-files-found: ignore", upload)
+                self.assertIn("retention-days: 7", upload)
+                self.assertIn(f"steps.{step_id}.outcome == 'failure'", upload)
+                self.assertNotIn('/**/*', upload)
+                self.assertNotIn("test_failure", upload)
+        # The protected-key invocation preserves its no-retry behavior.
+        protected = _step_block_by_id(workflow, "android-protected-key-test")
+        self.assertIn("--max-attempts 1", protected)
+        self.assertIn("--retry-backoff-seconds 0", protected)
+        # The fixed-field results root is unchanged and no directory scan is added.
+        self.assertIn(
+            'KOTOHA_ANDROID_INSTRUMENTATION_RESULTS_DIR: build/app/outputs/androidTest-results/connected',
+            workflow,
+        )
+        self.assertNotIn("test_failure", workflow)
+        summary_step = _step_block_by_id(workflow, "android-existing-instrumentation-summary")
+        self.assertIn(
+            '--results-dir "$KOTOHA_ANDROID_INSTRUMENTATION_RESULTS_DIR"', summary_step
+        )
+        protected_summary = _step_block_by_id(
+            workflow, "android-protected-key-instrumentation-summary"
+        )
+        self.assertIn(
+            '--results-dir "$KOTOHA_ANDROID_INSTRUMENTATION_RESULTS_DIR"',
+            protected_summary,
+        )
 
 if __name__ == "__main__":
     unittest.main()

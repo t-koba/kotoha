@@ -687,12 +687,99 @@ def run_build_command(
     return status
 
 
+_INSTRUMENTATION_SCHEMA_VERSION = 1
+_INSTRUMENTATION_SUITES = frozenset({"android-existing", "android-protected-key"})
+_INSTRUMENTATION_CATEGORIES = frozenset(
+    {"dependency_resolution_http_429", "gradle_invocation_failed", "unknown"}
+)
+_INSTRUMENTATION_UNKNOWN = "unknown"
+
+
+def _classify_instrumentation_category(log: str) -> str:
+    """Map bounded captured output to a fixed allowlisted category.
+
+    Never returns log text, paths, identifiers, or payload data; only one
+    fixed enum. Unmatched or incomplete evidence maps to ``unknown``.
+    """
+    if is_dependency_resolution_429(log):
+        return "dependency_resolution_http_429"
+    text = _ANSI.sub("", log)
+    lines = [_TIMESTAMP.sub("", line).strip() for line in text.splitlines()]
+    if not any(line for line in lines):
+        return _INSTRUMENTATION_UNKNOWN
+    for line in lines:
+        if line == "FAILURE: Build failed with an exception.":
+            return "gradle_invocation_failed"
+        if _BUILD_FAILURE.fullmatch(line) is not None:
+            return "gradle_invocation_failed"
+        if _TASK_FAILURE.fullmatch(line) is not None:
+            return "gradle_invocation_failed"
+    return _INSTRUMENTATION_UNKNOWN
+
+
+def build_instrumentation_failure_summary(
+    env: Mapping[str, str],
+    *,
+    suite: str,
+    log: str | None = None,
+    unavailable_reason: str | None = None,
+) -> dict[str, object]:
+    """Build a minimal fixed-field instrumentation failure summary.
+
+    Only fixed fields are emitted: schema version, run ID, attempt, SHA,
+    suite ID, and an allowlisted category. Raw log text, paths, source
+    identifiers, test payload, package data, and user data are never
+    emitted. Unmatched or incomplete evidence maps to ``unknown``.
+    """
+    if suite not in _INSTRUMENTATION_SUITES:
+        raise ValueError
+    if unavailable_reason is not None and unavailable_reason not in _UNAVAILABLE_REASONS:
+        raise ValueError
+    common = {
+        "schema_version": _INSTRUMENTATION_SCHEMA_VERSION,
+        **run_metadata(env),
+        "suite": suite,
+    }
+    if unavailable_reason is not None or not isinstance(log, str):
+        return {**common, "category": _INSTRUMENTATION_UNKNOWN}
+    category = _classify_instrumentation_category(log)
+    if category not in _INSTRUMENTATION_CATEGORIES:
+        category = _INSTRUMENTATION_UNKNOWN
+    return {**common, "category": category}
+
+
+def _write_instrumentation_summary(
+    env: Mapping[str, str],
+    summary_output: Path | None,
+    *,
+    suite: str,
+    log: str | None,
+    unavailable_reason: str | None,
+) -> None:
+    """Atomically write only the fixed instrumentation failure object."""
+    if summary_output is None:
+        return
+    try:
+        summary = build_instrumentation_failure_summary(
+            env,
+            suite=suite,
+            log=log,
+            unavailable_reason=unavailable_reason,
+        )
+        _write_summary(summary_output, summary)
+    except (OSError, ValueError):
+        print("android_gradle_429: summary_write_failure", file=sys.stderr)
+
+
 def run_instrumentation_with_429_retries(
     command: list[str],
     *,
     max_attempts: int,
     retry_backoff_seconds: int,
     max_log_bytes: int,
+    env: Mapping[str, str] | None = None,
+    suite: str | None = None,
+    summary_output: Path | None = None,
 ) -> int:
     """Run instrumentation silently, retrying only a complete pure HTTP-429 failure."""
     if not command or max_attempts < 1 or retry_backoff_seconds < 0 or max_log_bytes < 1:
@@ -701,6 +788,13 @@ def run_instrumentation_with_429_retries(
             file=sys.stderr,
         )
         return 2
+    if summary_output is not None:
+        if env is None or suite not in _INSTRUMENTATION_SUITES:
+            print(
+                "android_gradle_429: invalid instrumentation configuration",
+                file=sys.stderr,
+            )
+            return 2
 
     for attempt in range(1, max_attempts + 1):
         status, captured, unavailable_reason = capture_command(
@@ -713,6 +807,15 @@ def run_instrumentation_with_429_retries(
                 "android_gradle_429: instrumentation capture unavailable; not retrying",
                 file=sys.stderr,
             )
+            if summary_output is not None:
+                assert env is not None and suite is not None
+                _write_instrumentation_summary(
+                    env,
+                    summary_output,
+                    suite=suite,
+                    log=None,
+                    unavailable_reason=unavailable_reason,
+                )
             return status
         try:
             log = captured.decode("utf-8")
@@ -721,6 +824,15 @@ def run_instrumentation_with_429_retries(
                 "android_gradle_429: instrumentation output encoding unavailable; not retrying",
                 file=sys.stderr,
             )
+            if summary_output is not None:
+                assert env is not None and suite is not None
+                _write_instrumentation_summary(
+                    env,
+                    summary_output,
+                    suite=suite,
+                    log=None,
+                    unavailable_reason="invalid_encoding",
+                )
             return status
         if not is_dependency_resolution_429(log):
             print(
@@ -728,12 +840,22 @@ def run_instrumentation_with_429_retries(
                 "HTTP 429; not retrying",
                 file=sys.stderr,
             )
+            if summary_output is not None:
+                assert env is not None and suite is not None
+                _write_instrumentation_summary(
+                    env, summary_output, suite=suite, log=log, unavailable_reason=None
+                )
             return status
         if attempt == max_attempts:
             print(
                 "android_gradle_429: pure dependency-resolution HTTP 429 retry limit reached",
                 file=sys.stderr,
             )
+            if summary_output is not None:
+                assert env is not None and suite is not None
+                _write_instrumentation_summary(
+                    env, summary_output, suite=suite, log=log, unavailable_reason=None
+                )
             return status
         print(
             "android_gradle_429: pure dependency-resolution HTTP 429; retrying after backoff",
@@ -751,6 +873,8 @@ def _instrumentation_main(argv: list[str]) -> int:
     parser.add_argument("--max-attempts", type=int, required=True)
     parser.add_argument("--retry-backoff-seconds", type=int, required=True)
     parser.add_argument("--max-log-bytes", type=int, required=True)
+    parser.add_argument("--suite", choices=sorted(_INSTRUMENTATION_SUITES))
+    parser.add_argument("--summary-output", type=Path)
     parser.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args(argv)
     command = args.command[1:] if args.command[:1] == ["--"] else args.command
@@ -762,11 +886,18 @@ def _instrumentation_main(argv: list[str]) -> int:
         parser.error("--retry-backoff-seconds cannot be negative")
     if args.max_log_bytes < 1:
         parser.error("--max-log-bytes must be positive")
+    if (args.summary_output is None) != (args.suite is None):
+        parser.error("--suite and --summary-output must be supplied together")
+    if args.suite is not None and args.suite not in _INSTRUMENTATION_SUITES:
+        parser.error("--suite must be an allowlisted instrumentation suite")
     return run_instrumentation_with_429_retries(
         command,
         max_attempts=args.max_attempts,
         retry_backoff_seconds=args.retry_backoff_seconds,
         max_log_bytes=args.max_log_bytes,
+        env=os.environ if args.summary_output is not None else None,
+        suite=args.suite,
+        summary_output=args.summary_output,
     )
 
 

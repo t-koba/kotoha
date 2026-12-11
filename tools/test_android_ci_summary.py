@@ -53,6 +53,8 @@ class AndroidCiSummaryTests(unittest.TestCase):
             step for step in recorded_ids if step not in (
                 "android-existing-instrumentation-summary",
                 "android-protected-key-instrumentation-summary",
+                "android-existing-instrumentation-failure-summary-upload",
+                "android-protected-key-instrumentation-failure-summary-upload",
             )
         ]
         self.assertCountEqual(recorded_ids, STAGE_STEPS.values())
@@ -119,6 +121,10 @@ class AndroidCiSummaryTests(unittest.TestCase):
             step for step in steps
             if step.startswith("Check privacy and model import on Android Emulator\n")
         )
+        protected = next(
+            step for step in steps
+            if step.startswith("Check protected-key provider on API-35 Android Emulator\n")
+        )
         job_config = job.split("\n    steps:\n", 1)[0]
 
         self.assertIn("KOTOHA_ANDROID_INSTRUMENTATION_MAX_ATTEMPTS: '3'", job_config)
@@ -141,3 +147,22 @@ class AndroidCiSummaryTests(unittest.TestCase):
         self.assertNotIn("tee", instrumentation)
         self.assertNotIn("android-test-attempt-", instrumentation)
         self.assertNotIn("PIPESTATUS", instrumentation)
+        # The protected-key suite reuses the same capped in-memory capture
+        # without adding retries, preserving its no-retry behavior.
+        self.assertIn("python3 ../tools/android_gradle_429.py instrumentation", protected)
+        self.assertIn("--suite android-protected-key", protected)
+        self.assertIn(
+            '--summary-output "$RUNNER_TEMP/android-protected-key-instrumentation-failure-summary.json"',
+            protected,
+        )
+        self.assertIn("--max-attempts 1", protected)
+        self.assertIn("--retry-backoff-seconds 0", protected)
+        self.assertIn('--max-log-bytes "$KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES"', protected)
+        self.assertIn(
+            "timeout --kill-after=10s 5m ./gradlew --no-daemon :app:connectedDebugAndroidTest",
+            protected,
+        )
+        self.assertNotIn("tee", protected)
+        self.assertNotIn("android-test-attempt-", protected)
+        self.assertNotIn("PIPESTATUS", protected)
+        self.assertNotIn("test_failure", protected)
