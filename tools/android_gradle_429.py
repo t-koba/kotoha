@@ -18,7 +18,7 @@ except ImportError:
     from ci_summary import run_metadata
 
 
-_SUMMARY_SCHEMA_VERSION = 5
+_SUMMARY_SCHEMA_VERSION = 6
 _MAX_LOG_BYTES = 4 * 1024 * 1024
 _ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 _TIMESTAMP = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z\s*")
@@ -141,6 +141,27 @@ _DIAGNOSTIC_SIGNALS_ALLOWED = frozenset({
     _DIAGNOSTIC_SIGNAL_METADATA_INCOMPATIBILITY,
     _DIAGNOSTIC_SIGNAL_SYNTAX_ERROR,
     _DIAGNOSTIC_SIGNAL_COMPILER_CRASH,
+})
+
+# Bounded Kotlin diagnostic source scopes (schema v6). Only fixed enum
+# strings are ever emitted; paths, filenames, line/column numbers,
+# identifiers, source fragments, URLs, secrets, and all other log content
+# are never retained. Scopes are derived exclusively from the path portion
+# of lines whose normalized form begins with `e:` and contains a canonical
+# Kotlin location separator.
+_DIAGNOSTIC_SCOPE_MAIN_KOTLIN = "android_app_main_kotlin"
+_DIAGNOSTIC_SCOPE_TEST_KOTLIN = "android_app_test_kotlin"
+_DIAGNOSTIC_SCOPE_ANDROID_TEST_KOTLIN = "android_app_android_test_kotlin"
+_DIAGNOSTIC_SCOPE_GRADLE_SCRIPT = "gradle_kotlin_script"
+_DIAGNOSTIC_SCOPE_OTHER_KOTLIN = "other_kotlin"
+_DIAGNOSTIC_SCOPE_UNKNOWN = "unknown"
+_DIAGNOSTIC_SCOPES_ALLOWED = frozenset({
+    _DIAGNOSTIC_SCOPE_MAIN_KOTLIN,
+    _DIAGNOSTIC_SCOPE_TEST_KOTLIN,
+    _DIAGNOSTIC_SCOPE_ANDROID_TEST_KOTLIN,
+    _DIAGNOSTIC_SCOPE_GRADLE_SCRIPT,
+    _DIAGNOSTIC_SCOPE_OTHER_KOTLIN,
+    _DIAGNOSTIC_SCOPE_UNKNOWN,
 })
 
 _KOTLIN_DIAGNOSTIC_LOCATION = re.compile(
@@ -809,11 +830,86 @@ def _diagnostic_signals(log: str) -> list[str]:
     return sorted(signal for signal in found if signal in _DIAGNOSTIC_SIGNALS_ALLOWED)
 
 
+def _has_path_sequence(parts: list[str], sequence: tuple[str, ...]) -> bool:
+    """Return True when `sequence` appears as consecutive path components."""
+    if len(sequence) > len(parts):
+        return False
+    return any(
+        parts[index : index + len(sequence)] == list(sequence)
+        for index in range(len(parts) - len(sequence) + 1)
+    )
+
+
+def _diagnostic_source_scopes(log: str) -> list[str]:
+    """Return bounded fixed scopes from canonical Kotlin `e:` locations only."""
+    found: set[str] = set()
+    for raw in _ANSI.sub("", log).splitlines():
+        line = _TIMESTAMP.sub("", raw).strip()
+        if not line.startswith("e:"):
+            continue
+        payload = line[2:].strip()
+        if not payload:
+            found.add(_DIAGNOSTIC_SCOPE_UNKNOWN)
+            continue
+        location = _KOTLIN_DIAGNOSTIC_LOCATION.search(payload)
+        if location is None:
+            found.add(_DIAGNOSTIC_SCOPE_UNKNOWN)
+            continue
+        path_part = payload[:location.start()].strip().strip("'\"").strip()
+        if not path_part:
+            found.add(_DIAGNOSTIC_SCOPE_UNKNOWN)
+            continue
+        lowered_full = path_part.lower()
+        if lowered_full.startswith("file:"):
+            path_remainder = path_part[len("file:"):].strip()
+            if not path_remainder:
+                found.add(_DIAGNOSTIC_SCOPE_UNKNOWN)
+                continue
+            normalized = path_remainder.lower().replace("\\", "/").strip().strip("'\"").strip()
+        else:
+            if "://" in path_part:
+                found.add(_DIAGNOSTIC_SCOPE_UNKNOWN)
+                continue
+            normalized = lowered_full.replace("\\", "/").strip().strip("'\"").strip()
+        if not normalized:
+            found.add(_DIAGNOSTIC_SCOPE_UNKNOWN)
+            continue
+        # Split the normalized path into exact components so that an
+        # unrelated component such as `myapp` never matches the Android
+        # `app` root via a substring. Empty and `.` segments (e.g. from a
+        # leading `/` or `./` prefix, or a `file:///` URI remainder) are
+        # ignored; matching is a consecutive-component search.
+        parts = [segment for segment in normalized.split("/") if segment not in ("", ".")]
+        if normalized.endswith(".kts"):
+            # Only plausible Gradle Kotlin-DSL filenames count as Gradle
+            # scripts: any `*.gradle.kts` basename (covers
+            # `build.gradle.kts`, `settings.gradle.kts`, convention plugins,
+            # init scripts). Any other `.kts` is a plain Kotlin script and is
+            # classified conservatively without leaking its path.
+            basename = parts[-1] if parts else normalized.rsplit("/", 1)[-1]
+            if basename.endswith(".gradle.kts"):
+                found.add(_DIAGNOSTIC_SCOPE_GRADLE_SCRIPT)
+            else:
+                found.add(_DIAGNOSTIC_SCOPE_OTHER_KOTLIN)
+        elif normalized.endswith(".kt"):
+            if _has_path_sequence(parts, ("app", "src", "androidtest", "kotlin")):
+                found.add(_DIAGNOSTIC_SCOPE_ANDROID_TEST_KOTLIN)
+            elif _has_path_sequence(parts, ("app", "src", "test", "kotlin")):
+                found.add(_DIAGNOSTIC_SCOPE_TEST_KOTLIN)
+            elif _has_path_sequence(parts, ("app", "src", "main", "kotlin")):
+                found.add(_DIAGNOSTIC_SCOPE_MAIN_KOTLIN)
+            else:
+                found.add(_DIAGNOSTIC_SCOPE_OTHER_KOTLIN)
+        else:
+            found.add(_DIAGNOSTIC_SCOPE_UNKNOWN)
+    return sorted(scope for scope in found if scope in _DIAGNOSTIC_SCOPES_ALLOWED)
+
+
 def build_diagnostic_summary(
     env: Mapping[str, str], *, log: str | None, build_attempt: int, max_log_bytes: int = _MAX_LOG_BYTES,
     unavailable_reason: str | None = None, normalized_exit_status: int | None = None,
 ) -> dict[str, object]:
-    """Build a fixed-schema (v5) summary; never return task names or log text."""
+    """Build a fixed-schema (v6) summary; never return task names or log text."""
     if (not isinstance(build_attempt, int) or build_attempt < 1
             or not isinstance(max_log_bytes, int) or max_log_bytes < 1):
         raise ValueError
@@ -837,6 +933,7 @@ def build_diagnostic_summary(
             "classification_basis": "unavailable",
             "diagnostic_family": _DIAGNOSTIC_FAMILY_UNAVAILABLE,
             "diagnostic_signals": [],
+            "diagnostic_source_scopes": [],
             "retryable_http_429": False,
         }
     if not isinstance(log, str):
@@ -851,6 +948,7 @@ def build_diagnostic_summary(
         "classification_basis": basis,
         "diagnostic_family": _diagnostic_family(log, failure_class),
         "diagnostic_signals": _diagnostic_signals(log),
+        "diagnostic_source_scopes": _diagnostic_source_scopes(log),
         "retryable_http_429": retryable,
     }
 

@@ -635,7 +635,7 @@ BUILD FAILED in 1s
         for log in recognized:
             with self.subTest(log=log[:40]):
                 summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=1)
-                self.assertEqual(summary["schema_version"], 5)
+                self.assertEqual(summary["schema_version"], 6)
                 self.assertEqual(summary["diagnostic_family"], "recognized_failure")
                 self.assertNotEqual(summary["failure_class"], "unknown")
                 self.assertIsNone(summary["reason"])
@@ -672,7 +672,7 @@ BUILD FAILED in 1s
             with self.subTest(case=name):
                 summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=1)
                 encoded = json.dumps(summary, sort_keys=True)
-                self.assertEqual(summary["schema_version"], 5)
+                self.assertEqual(summary["schema_version"], 6)
                 self.assertEqual(summary["diagnostic_family"], family)
                 self.assertIn(family, allowed)
                 self.assertEqual(summary["failure_class"], "unknown")
@@ -686,7 +686,7 @@ BUILD FAILED in 1s
             VALID_ENV, log=None, build_attempt=1, unavailable_reason="log_too_large",
             normalized_exit_status=None,
         )
-        self.assertEqual(summary["schema_version"], 5)
+        self.assertEqual(summary["schema_version"], 6)
         self.assertEqual(summary["diagnostic_family"], "unavailable_capture")
         self.assertIn(summary["diagnostic_family"], allowed)
         self.assertEqual(summary["failure_class"], "unknown")
@@ -733,7 +733,7 @@ BUILD FAILED in 1s
                 )
                 report = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=1)
                 encoded = json.dumps(report, sort_keys=True)
-                self.assertEqual(report["schema_version"], 5)
+                self.assertEqual(report["schema_version"], 6)
                 self.assertEqual(report["diagnostic_family"], family)
                 self.assertEqual(report["failure_class"], "unknown")
                 self.assertEqual(report["classification_basis"], "no_failed_task_marker")
@@ -884,7 +884,7 @@ BUILD FAILED in 1s
             with self.subTest(case=case):
                 # Exact schema and values exclude all task names, paths, and failure text.
                 self.assertEqual(build_diagnostic_summary(VALID_ENV, log=log, build_attempt=2), {
-                    "schema_version": 5,
+                    "schema_version": 6,
                     "run_id": 123456,
                     "attempt": 2,
                     "sha": "a" * 40,
@@ -897,6 +897,7 @@ BUILD FAILED in 1s
                     "classification_basis": basis,
                     "diagnostic_family": family,
                     "diagnostic_signals": [],
+                    "diagnostic_source_scopes": [],
                     "retryable_http_429": False,
                 })
 
@@ -922,7 +923,7 @@ BUILD FAILED in 1s
         )
         summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=2)
         encoded = json.dumps(summary, sort_keys=True)
-        self.assertEqual(summary["schema_version"], 5)
+        self.assertEqual(summary["schema_version"], 6)
         self.assertEqual(summary["availability"], "available")
         self.assertEqual(summary["failure_class"], "compile_task")
         self.assertEqual(summary["classification_basis"], "failed_task_family")
@@ -1137,7 +1138,7 @@ BUILD FAILED in 1s
                 self.assertEqual(stderr.getvalue(), "")
                 encoded = output_path.read_text(encoding="utf-8")
                 report = json.loads(encoded)
-                self.assertEqual(report["schema_version"], 5)
+                self.assertEqual(report["schema_version"], 6)
                 self.assertEqual(report["normalized_exit_status"], 17)
                 self.assertEqual(report["availability"], availability)
                 self.assertEqual(report["reason"], reason)
@@ -1199,6 +1200,7 @@ BUILD FAILED in 1s
                     ({"schema_version": 2}, 1),
                     ({"schema_version": 3}, 1),
                     ({"schema_version": 4}, 1),
+                    ({"schema_version": 5}, 1),
                     ({"schema_version": None}, 1),
                     ({"build_attempt": 2}, 1),
                     ({"run_id": report["run_id"] + 1}, 1),
@@ -1335,7 +1337,7 @@ BUILD FAILED in 1s
                 )
                 summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=1)
                 signals = summary["diagnostic_signals"]
-                self.assertEqual(summary["schema_version"], 5)
+                self.assertEqual(summary["schema_version"], 6)
                 self.assertIn("kotlin_compiler_diagnostic", signals)
                 self.assertIn(expected, signals)
                 self.assertTrue(set(signals) <= allowed)
@@ -1447,7 +1449,7 @@ BUILD FAILED in 1s
         summary = build_diagnostic_summary(
             VALID_ENV, log=None, build_attempt=1, unavailable_reason="log_too_large",
         )
-        self.assertEqual(summary["schema_version"], 5)
+        self.assertEqual(summary["schema_version"], 6)
         self.assertEqual(summary["diagnostic_signals"], [])
         plain = (
             "> Task :app:compileDebugKotlin FAILED\n"
@@ -1458,11 +1460,451 @@ BUILD FAILED in 1s
         )
         summary = build_diagnostic_summary(VALID_ENV, log=plain, build_attempt=1)
         self.assertEqual(summary["diagnostic_signals"], [])
-        self.assertEqual(summary["schema_version"], 5)
+        self.assertEqual(summary["schema_version"], 6)
         # Retry predicate is unchanged: pure 429 carries no e: signals.
         pure = build_diagnostic_summary(VALID_ENV, log=PURE_429, build_attempt=1)
         self.assertEqual(pure["diagnostic_signals"], [])
         self.assertTrue(pure["retryable_http_429"])
+
+    def test_diagnostic_source_scopes_recognize_each_scope(self):
+        prefix = (
+            "> Task :app:compileDebugKotlin FAILED\n"
+            "FAILURE: Build failed with an exception.\n* What went wrong:\n"
+            "Execution failed for task ':app:compileDebugKotlin'.\n"
+            "> detail\n"
+        )
+        suffix = "BUILD FAILED in 5s\n"
+        cases = (
+            (
+                "e: app/src/main/kotlin/org/kotoha/SYNTHETIC_PRIVATE_MAIN.kt: (10, 5): "
+                "unresolved reference: SYNTHETIC_SYMBOL_SECRET",
+                "android_app_main_kotlin",
+            ),
+            (
+                "e: app/src/test/kotlin/org/kotoha/SYNTHETIC_PRIVATE_TEST.kt:10:5: "
+                "type mismatch: SYNTHETIC_SYMBOL_SECRET",
+                "android_app_test_kotlin",
+            ),
+            (
+                "e: app/src/androidTest/kotlin/org/kotoha/SYNTHETIC_PRIVATE_AT.kt:10: "
+                "unresolved reference: SYNTHETIC_SYMBOL_SECRET",
+                "android_app_android_test_kotlin",
+            ),
+            (
+                "e: build.gradle.kts:14: unresolved reference: SYNTHETIC_SYMBOL_SECRET",
+                "gradle_kotlin_script",
+            ),
+            (
+                "e: settings.gradle.kts: (3, 1): type mismatch: SYNTHETIC_SYMBOL_SECRET",
+                "gradle_kotlin_script",
+            ),
+            (
+                "e: file:///tmp/SYNTHETIC_PRIVATE_OTHER.kt:10: "
+                "unresolved reference: SYNTHETIC_SYMBOL_SECRET",
+                "other_kotlin",
+            ),
+            (
+                "e: /SYNTHETIC_PRIVATE_PATH/OtherFile.kt: (11, 4): "
+                "type mismatch: SYNTHETIC_SYMBOL_SECRET",
+                "other_kotlin",
+            ),
+        )
+        allowed = {
+            "android_app_main_kotlin",
+            "android_app_test_kotlin",
+            "android_app_android_test_kotlin",
+            "gradle_kotlin_script",
+            "other_kotlin",
+            "unknown",
+        }
+        for line, expected in cases:
+            with self.subTest(scope=expected, line=line[:40]):
+                log = prefix + line + "\n" + suffix
+                summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=1)
+                scopes = summary["diagnostic_source_scopes"]
+                self.assertEqual(summary["schema_version"], 6)
+                self.assertEqual(scopes, [expected])
+                self.assertTrue(set(scopes) <= allowed)
+                self.assertEqual(scopes, sorted(scopes))
+                self.assertLessEqual(len(scopes), 6)
+                self.assertIs(summary["retryable_http_429"], False)
+                self.assertFalse(is_dependency_resolution_429(log))
+                encoded = json.dumps(summary, sort_keys=True)
+                for leaked in (
+                    "SYNTHETIC_PRIVATE",
+                    "SYNTHETIC_SYMBOL_SECRET",
+                    "Main.kt",
+                    "OtherFile.kt",
+                    "build.gradle.kts",
+                    "/tmp/",
+                    "file://",
+                ):
+                    self.assertNotIn(leaked, encoded)
+                self.assertNotIn(line, encoded)
+
+    def test_diagnostic_source_scopes_handle_prefix_variants(self):
+        prefix = (
+            "> Task :app:compileDebugKotlin FAILED\n"
+            "FAILURE: Build failed with an exception.\n* What went wrong:\n"
+            "Execution failed for task ':app:compileDebugKotlin'.\n"
+            "> detail\n"
+        )
+        suffix = "BUILD FAILED in 5s\n"
+        variants = (
+            (
+                "e: file:///home/user/project/app/src/main/kotlin/org/kotoha/Foo.kt:10: "
+                "unresolved reference: SYNTHETIC_X",
+                "android_app_main_kotlin",
+            ),
+            (
+                "e: C:\\Users\\syn\\project\\app\\src\\test\\kotlin\\FooTest.kt:10: "
+                "type mismatch: SYNTHETIC_X",
+                "android_app_test_kotlin",
+            ),
+            (
+                "e: ./app/src/androidTest/kotlin/FooTest.kt: (7, 2): "
+                "unresolved reference: SYNTHETIC_X",
+                "android_app_android_test_kotlin",
+            ),
+            (
+                "e: app/build.gradle.kts:9: unresolved reference: SYNTHETIC_X",
+                "gradle_kotlin_script",
+            ),
+        )
+        for line, expected in variants:
+            with self.subTest(line=line[:50]):
+                summary = build_diagnostic_summary(
+                    VALID_ENV, log=prefix + line + "\n" + suffix, build_attempt=1
+                )
+                self.assertEqual(summary["diagnostic_source_scopes"], [expected])
+                encoded = json.dumps(summary, sort_keys=True)
+                self.assertNotIn("SYNTHETIC_X", encoded)
+                self.assertNotIn("FooTest.kt", encoded)
+
+    def test_diagnostic_source_scopes_reject_prefix_and_kts_false_positives(self):
+        prefix = (
+            "> Task :app:compileDebugKotlin FAILED\n"
+            "FAILURE: Build failed with an exception.\n* What went wrong:\n"
+            "Execution failed for task ':app:compileDebugKotlin'.\n"
+            "> detail\n"
+        )
+        suffix = "BUILD FAILED in 5s\n"
+        # `myapp` (or similar) components contain the `app/src/...` substring
+        # but are not the Android `app` root; unrelated `.kts` files are not
+        # Gradle scripts. All must classify conservatively as `other_kotlin`.
+        false_positives = (
+            "e: myapp/src/main/kotlin/org/kotoha/SYNTHETIC_FP_MAIN.kt:10: "
+            "unresolved reference: SYNTHETIC_FP_SYMBOL",
+            "e: myapp/src/test/kotlin/org/kotoha/SYNTHETIC_FP_TEST.kt:10: "
+            "type mismatch: SYNTHETIC_FP_SYMBOL",
+            "e: myapp/src/androidTest/kotlin/org/kotoha/SYNTHETIC_FP_AT.kt:10: "
+            "unresolved reference: SYNTHETIC_FP_SYMBOL",
+            "e: file:///home/user/project/myapp/src/main/kotlin/org/kotoha/SYNTHETIC_FP_ABS.kt:10: "
+            "unresolved reference: SYNTHETIC_FP_SYMBOL",
+            "e: C:\\Users\\syn\\project\\myapp\\src\\test\\kotlin\\SYNTHETIC_FP_WIN.kt:10: "
+            "type mismatch: SYNTHETIC_FP_SYMBOL",
+            "e: scripts/SYNTHETIC_FP_TOOL.kts:10: "
+            "unresolved reference: SYNTHETIC_FP_SYMBOL",
+            "e: /tmp/SYNTHETIC_FP_TMP.kts:10: "
+            "type mismatch: SYNTHETIC_FP_SYMBOL",
+            "e: app/src/main/kotlin/org/kotoha/SYNTHETIC_FP_INLINE.kts:10: "
+            "unresolved reference: SYNTHETIC_FP_SYMBOL",
+        )
+        allowed = {
+            "android_app_main_kotlin",
+            "android_app_test_kotlin",
+            "android_app_android_test_kotlin",
+            "gradle_kotlin_script",
+            "other_kotlin",
+            "unknown",
+        }
+        for line in false_positives:
+            with self.subTest(line=line[:50]):
+                summary = build_diagnostic_summary(
+                    VALID_ENV, log=prefix + line + "\n" + suffix, build_attempt=1
+                )
+                self.assertEqual(summary["schema_version"], 6)
+                self.assertEqual(summary["diagnostic_source_scopes"], ["other_kotlin"])
+                self.assertTrue(set(summary["diagnostic_source_scopes"]) <= allowed)
+                self.assertIs(summary["retryable_http_429"], False)
+                encoded = json.dumps(summary, sort_keys=True)
+                for leaked in (
+                    "SYNTHETIC_FP_MAIN",
+                    "SYNTHETIC_FP_TEST",
+                    "SYNTHETIC_FP_AT",
+                    "SYNTHETIC_FP_ABS",
+                    "SYNTHETIC_FP_WIN",
+                    "SYNTHETIC_FP_TOOL",
+                    "SYNTHETIC_FP_TMP",
+                    "SYNTHETIC_FP_INLINE",
+                    "SYNTHETIC_FP_SYMBOL",
+                    "myapp",
+                ):
+                    self.assertNotIn(leaked, encoded)
+                self.assertNotIn(line, encoded)
+        # A nested `*.gradle.kts` convention script remains a Gradle script.
+        nested = (
+            prefix
+            + "e: gradle/SYNTHETIC_FP_CONVENTION.gradle.kts:10: "
+            "unresolved reference: SYNTHETIC_FP_SYMBOL\n"
+            + suffix
+        )
+        nested_summary = build_diagnostic_summary(VALID_ENV, log=nested, build_attempt=1)
+        self.assertEqual(
+            nested_summary["diagnostic_source_scopes"], ["gradle_kotlin_script"]
+        )
+        self.assertNotIn("SYNTHETIC_FP_CONVENTION", json.dumps(nested_summary, sort_keys=True))
+
+    def test_diagnostic_source_scopes_malformed_and_unknown(self):
+        prefix = (
+            "> Task :app:compileDebugKotlin FAILED\n"
+            "FAILURE: Build failed with an exception.\n* What went wrong:\n"
+            "Execution failed for task ':app:compileDebugKotlin'.\n"
+            "> detail\n"
+        )
+        suffix = "BUILD FAILED in 5s\n"
+        malformed = (
+            "e:",
+            "e: ",
+            "e: some entirely novel location without numbers SYNTHETIC_NOVEL_TOKEN",
+            "e: /tmp/SYNTHETIC_MALFORMED.kt without location separator",
+            "e: :10: message without path SYNTHETIC_NOVEL_TOKEN",
+            "e: https://example.invalid/SYNTHETIC_PRIVATE_URL_SENTINEL.kt:10: "
+            "unresolved reference: SECRET_SENTINEL_VALUE_XYZ",
+            "e: http://example.invalid/other.kt:10: type mismatch: SECRET_SENTINEL_VALUE_XYZ",
+            "e: /tmp/SYNTHETIC_PRIVATE.java:10: unresolved reference: SECRET_SENTINEL_VALUE_XYZ",
+            "e: /tmp/SYNTHETIC_NOEXT:10: unresolved reference: SECRET_SENTINEL_VALUE_XYZ",
+            "e: file::10: unresolved reference: SECRET_SENTINEL_VALUE_XYZ",
+        )
+        for line in malformed:
+            with self.subTest(line=line[:50]):
+                summary = build_diagnostic_summary(
+                    VALID_ENV, log=prefix + line + "\n" + suffix, build_attempt=1
+                )
+                self.assertEqual(summary["schema_version"], 6)
+                self.assertEqual(summary["diagnostic_source_scopes"], ["unknown"])
+                self.assertIs(summary["retryable_http_429"], False)
+                encoded = json.dumps(summary, sort_keys=True)
+                for leaked in (
+                    "SYNTHETIC_NOVEL_TOKEN",
+                    "SYNTHETIC_PRIVATE_URL_SENTINEL",
+                    "SYNTHETIC_MALFORMED",
+                    "SYNTHETIC_NOEXT",
+                    "SECRET_SENTINEL_VALUE_XYZ",
+                    "example.invalid",
+                    "https://",
+                ):
+                    self.assertNotIn(leaked, encoded)
+                self.assertNotIn(line, encoded)
+                for scope in summary["diagnostic_source_scopes"]:
+                    self.assertIn(
+                        scope,
+                        {
+                            "android_app_main_kotlin",
+                            "android_app_test_kotlin",
+                            "android_app_android_test_kotlin",
+                            "gradle_kotlin_script",
+                            "other_kotlin",
+                            "unknown",
+                        },
+                    )
+
+    def test_diagnostic_source_scopes_ignore_non_e_lines(self):
+        prefix = (
+            "> Task :app:compileDebugKotlin FAILED\n"
+            "FAILURE: Build failed with an exception.\n* What went wrong:\n"
+            "Execution failed for task ':app:compileDebugKotlin'.\n"
+            "> detail\n"
+        )
+        suffix = "BUILD FAILED in 5s\n"
+        non_e = (
+            "> e: app/src/main/kotlin/Foo.kt:10: unresolved reference: foo",
+            "w: app/src/main/kotlin/Foo.kt:10: unresolved reference: foo",
+            "e : app/src/main/kotlin/Foo.kt:10: unresolved reference: foo",
+            "error: app/src/main/kotlin/Foo.kt:10: unresolved reference: foo",
+            "> app/src/main/kotlin/Foo.kt:10: unresolved reference: foo",
+            "app/src/main/kotlin/Foo.kt:10: unresolved reference: foo",
+        )
+        for line in non_e:
+            with self.subTest(line=line[:50]):
+                summary = build_diagnostic_summary(
+                    VALID_ENV, log=prefix + line + "\n" + suffix, build_attempt=1
+                )
+                self.assertEqual(
+                    summary["diagnostic_source_scopes"], [],
+                    f"non-e: line must not produce scopes: {line!r}",
+                )
+                self.assertEqual(summary["diagnostic_signals"], [])
+
+    def test_diagnostic_source_scopes_multiple_errors_and_bounds(self):
+        prefix = (
+            "> Task :app:compileDebugKotlin FAILED\n"
+            "FAILURE: Build failed with an exception.\n* What went wrong:\n"
+            "Execution failed for task ':app:compileDebugKotlin'.\n"
+            "> detail\n"
+        )
+        suffix = "BUILD FAILED in 5s\n"
+        lines = [
+            "e: app/src/main/kotlin/org/kotoha/SYNTHETIC_A.kt: (10, 5): "
+            "unresolved reference: SYNTHETIC_SYMBOL_A",
+            "e: app/src/main/kotlin/org/kotoha/SYNTHETIC_B.kt:11: type mismatch: SYNTHETIC_SYMBOL_B",
+            "e: app/src/test/kotlin/org/kotoha/SYNTHETIC_C.kt:10: "
+            "unresolved reference: SYNTHETIC_SYMBOL_C",
+            "e: app/src/androidTest/kotlin/org/kotoha/SYNTHETIC_D.kt:10: "
+            "type mismatch: SYNTHETIC_SYMBOL_D",
+            "e: build.gradle.kts:14: unresolved reference: SYNTHETIC_SYMBOL_E",
+            "e: file:///tmp/SYNTHETIC_OTHER_F.kt:10: unresolved reference: SYNTHETIC_SYMBOL_F",
+            "e: malformed line without location SYNTHETIC_MALFORMED_G",
+        ]
+        log = prefix + "\n".join(lines) + "\n" + suffix
+        summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=1)
+        scopes = summary["diagnostic_source_scopes"]
+        self.assertEqual(summary["schema_version"], 6)
+        self.assertEqual(
+            scopes,
+            [
+                "android_app_android_test_kotlin",
+                "android_app_main_kotlin",
+                "android_app_test_kotlin",
+                "gradle_kotlin_script",
+                "other_kotlin",
+                "unknown",
+            ],
+        )
+        self.assertEqual(scopes, sorted(scopes))
+        self.assertLessEqual(len(scopes), 6)
+        self.assertIs(summary["retryable_http_429"], False)
+        encoded = json.dumps(summary, sort_keys=True)
+        for leaked in (
+            "SYNTHETIC_A",
+            "SYNTHETIC_SYMBOL_A",
+            "SYNTHETIC_MALFORMED_G",
+            "build.gradle.kts",
+            "/tmp/",
+            "file://",
+        ):
+            self.assertNotIn(leaked, encoded)
+        # Duplicates collapse and output stays bounded.
+        repeated = prefix + "\n".join([lines[0]] * 50) + "\n" + suffix
+        repeated_summary = build_diagnostic_summary(VALID_ENV, log=repeated, build_attempt=1)
+        self.assertEqual(
+            repeated_summary["diagnostic_source_scopes"], ["android_app_main_kotlin"]
+        )
+        # Message text mentioning a scope must not masquerade as a location.
+        masquerade = (
+            prefix
+            + "e: /tmp/SYNTHETIC_OTHER_M.kt:10: could not load app/src/main/kotlin/Foo.kt "
+            "SYNTHETIC_SYMBOL_M\n"
+            + suffix
+        )
+        masquerade_summary = build_diagnostic_summary(VALID_ENV, log=masquerade, build_attempt=1)
+        self.assertEqual(masquerade_summary["diagnostic_source_scopes"], ["other_kotlin"])
+        encoded = json.dumps(masquerade_summary, sort_keys=True)
+        self.assertNotIn("SYNTHETIC_OTHER_M", encoded)
+        self.assertNotIn("SYNTHETIC_SYMBOL_M", encoded)
+        # ANSI and timestamp prefixes are stripped before the `e:` check.
+        decorated = (
+            prefix
+            + "\x1b[31me: app/src/main/kotlin/org/kotoha/SYNTHETIC_ANSI.kt:10: "
+            "unresolved reference: SYNTHETIC_ANSI_SYMBOL\n"
+            + "2026-01-02T03:04:05Z e: app/src/test/kotlin/org/kotoha/SYNTHETIC_TS.kt:10: "
+            "type mismatch: SYNTHETIC_TS_SYMBOL\n"
+            + suffix
+        )
+        decorated_summary = build_diagnostic_summary(VALID_ENV, log=decorated, build_attempt=1)
+        self.assertEqual(
+            decorated_summary["diagnostic_source_scopes"],
+            ["android_app_main_kotlin", "android_app_test_kotlin"],
+        )
+        encoded = json.dumps(decorated_summary, sort_keys=True)
+        self.assertNotIn("SYNTHETIC_ANSI", encoded)
+        self.assertNotIn("SYNTHETIC_TS", encoded)
+
+    def test_diagnostic_source_scopes_never_expose_paths_or_secrets(self):
+        private_main = "app/src/main/kotlin/org/kotoha/SYNTHETIC_PRIVATE_MAIN_DIR/MainActivity.kt"
+        private_url = "https://example.invalid/SYNTHETIC_PRIVATE_URL_SENTINEL"
+        secret = "SECRET_SENTINEL_VALUE_XYZ"
+        symbol = "SYNTHETIC_SYMBOL_SENTINEL_ABC"
+        log = (
+            "> Task :app:compileDebugKotlin FAILED\n"
+            "FAILURE: Build failed with an exception.\n* What went wrong:\n"
+            "Execution failed for task ':app:compileDebugKotlin'.\n"
+            "> detail\n"
+            f"e: {private_main}: (10, 5): unresolved reference: {symbol} {secret}\n"
+            f"e: {private_url}: (11, 4): type mismatch {secret}\n"
+            f"e: file:///SYNTHETIC_PRIVATE_PATH/{symbol}.kt:10: syntax error {secret}\n"
+            "BUILD FAILED in 5s\n"
+        )
+        summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=1)
+        scopes = summary["diagnostic_source_scopes"]
+        self.assertEqual(summary["schema_version"], 6)
+        self.assertIn("android_app_main_kotlin", scopes)
+        self.assertIn("other_kotlin", scopes)
+        self.assertIn("unknown", scopes)
+        self.assertTrue(
+            set(scopes)
+            <= {
+                "android_app_main_kotlin",
+                "android_app_test_kotlin",
+                "android_app_android_test_kotlin",
+                "gradle_kotlin_script",
+                "other_kotlin",
+                "unknown",
+            }
+        )
+        self.assertEqual(scopes, sorted(scopes))
+        self.assertLessEqual(len(scopes), 6)
+        encoded = json.dumps(summary, sort_keys=True)
+        for value in (
+            private_main,
+            private_url,
+            secret,
+            symbol,
+            "MainActivity.kt",
+            "SYNTHETIC_PRIVATE",
+            "SYNTHETIC_SYMBOL_SENTINEL_ABC",
+            "example.invalid",
+            "https://",
+            "file://",
+        ):
+            self.assertNotIn(value, encoded)
+
+    def test_diagnostic_source_scopes_empty_when_unavailable_or_no_e_lines(self):
+        summary = build_diagnostic_summary(
+            VALID_ENV, log=None, build_attempt=1, unavailable_reason="log_too_large",
+        )
+        self.assertEqual(summary["schema_version"], 6)
+        self.assertEqual(summary["diagnostic_source_scopes"], [])
+        self.assertEqual(summary["diagnostic_signals"], [])
+        plain = (
+            "> Task :app:compileDebugKotlin FAILED\n"
+            "FAILURE: Build failed with an exception.\n* What went wrong:\n"
+            "Execution failed for task ':app:compileDebugKotlin'.\n"
+            "> Compilation failed without compiler diagnostics.\n"
+            "BUILD FAILED in 5s\n"
+        )
+        summary = build_diagnostic_summary(VALID_ENV, log=plain, build_attempt=1)
+        self.assertEqual(summary["diagnostic_source_scopes"], [])
+        self.assertEqual(summary["diagnostic_signals"], [])
+        self.assertEqual(summary["schema_version"], 6)
+        # Retry predicate is unchanged: pure 429 carries no e: scopes.
+        pure = build_diagnostic_summary(VALID_ENV, log=PURE_429, build_attempt=1)
+        self.assertEqual(pure["diagnostic_source_scopes"], [])
+        self.assertEqual(pure["diagnostic_signals"], [])
+        self.assertTrue(pure["retryable_http_429"])
+        # Scoped compile failures never become retryable.
+        scoped = (
+            "> Task :app:compileDebugKotlin FAILED\n"
+            "FAILURE: Build failed with an exception.\n* What went wrong:\n"
+            "Execution failed for task ':app:compileDebugKotlin'.\n"
+            "> detail\n"
+            "e: app/src/main/kotlin/org/kotoha/Foo.kt:10: unresolved reference: foo\n"
+            "BUILD FAILED in 5s\n"
+        )
+        scoped_summary = build_diagnostic_summary(VALID_ENV, log=scoped, build_attempt=1)
+        self.assertEqual(scoped_summary["diagnostic_source_scopes"], ["android_app_main_kotlin"])
+        self.assertIs(scoped_summary["retryable_http_429"], False)
+        self.assertFalse(is_dependency_resolution_429(scoped))
 
 class AndroidInstrumentationCaptureTests(unittest.TestCase):
     def test_overflow_is_drained_but_not_stored_or_forwarded_and_keeps_status(self):
