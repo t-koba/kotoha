@@ -18,7 +18,7 @@ except ImportError:
     from ci_summary import run_metadata
 
 
-_SUMMARY_SCHEMA_VERSION = 7
+_SUMMARY_SCHEMA_VERSION = 8
 _MAX_LOG_BYTES = 4 * 1024 * 1024
 _ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 _TIMESTAMP = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z\s*")
@@ -194,6 +194,37 @@ _DIAGNOSTIC_SOURCE_IDS_ALLOWED = frozenset({
     "text_import_plugin",
     _DIAGNOSTIC_SOURCE_ID_UNKNOWN,
 })
+
+# Closed diagnostic categories; raw unresolved-reference identifiers are not emitted.
+_MAX_DIAGNOSTIC_REFERENCE_KINDS = 16
+_DIAGNOSTIC_REFERENCE_KIND_OTHER = "other_identifier"
+_DIAGNOSTIC_REFERENCE_TOKEN_TO_KIND = {
+    "os": "os_type",
+    "osconstants": "os_constants_type",
+    "open": "os_method_open",
+    "unlink": "os_method_unlink",
+    "close": "os_method_close",
+    "read": "os_method_read",
+    "write": "os_method_write",
+    "fsync": "os_method_fsync",
+    "lstat": "os_method_lstat",
+    "fstat": "os_method_fstat",
+    "rename": "os_method_rename",
+    "o_rdonly": "os_flag_o_rdonly",
+    "o_wronly": "os_flag_o_wronly",
+    "o_creat": "os_flag_o_creat",
+    "o_excl": "os_flag_o_excl",
+    "o_cloexec": "os_flag_o_cloexec",
+    "o_nofollow": "os_flag_o_nofollow",
+    "o_nonblock": "os_flag_o_nonblock",
+    "o_directory": "os_flag_o_directory",
+    "eexist": "errno_eexist",
+    "enoent": "errno_enoent",
+    "or": "kotlin_infix_or",
+}
+_DIAGNOSTIC_REFERENCE_KINDS_ALLOWED = frozenset(
+    (*_DIAGNOSTIC_REFERENCE_TOKEN_TO_KIND.values(), _DIAGNOSTIC_REFERENCE_KIND_OTHER)
+)
 
 _KOTLIN_DIAGNOSTIC_LOCATION = re.compile(
     r":\s*(?:\(\d+,\s*\d+\)|\d+:\d+|\d+)(?::|\s)\s*"
@@ -908,6 +939,56 @@ def _parse_kotlin_diagnostic_line(location_text: str) -> int | None:
     return line_no
 
 
+def _source_id_for_kotlin_parts(normalized: str, parts: list[str]) -> str:
+    """Map normalized Kotlin parts to a fixed allowlisted source ID."""
+    if normalized.endswith(".kt") and _has_path_sequence(
+        parts, ("app", "src", "main", "kotlin")
+    ):
+        basename = parts[-1] if parts else normalized.rsplit("/", 1)[-1]
+        mapped = _DIAGNOSTIC_SOURCE_BASENAME_TO_ID.get(basename)
+        canonical_path = (*_DIAGNOSTIC_MAIN_SOURCE_PATH, basename)
+        if mapped is not None and _has_path_sequence(parts, canonical_path):
+            return mapped
+    return _DIAGNOSTIC_SOURCE_ID_UNKNOWN
+
+
+def _parse_kotlin_e_location(
+    payload: str,
+) -> tuple[str | None, list[str] | None, int | None, str] | None:
+    """Share canonical `e:` location parsing across scope/site/kind signals.
+
+    Return `(normalized_or_None, parts_or_None, line_or_None, message)` for a
+    payload containing a canonical Kotlin location separator, or None when no
+    canonical separator exists. A valid separator with an unparseable path
+    yields `(None, None, line_or_None, message)`; an out-of-bounds or missing
+    line yields `line_or_None=None` so callers needing bounded lines can
+    fail closed while scope-only callers still classify the path.
+    """
+    location = _KOTLIN_DIAGNOSTIC_LOCATION.search(payload)
+    if location is None:
+        return None
+    path_part = payload[:location.start()].strip().strip("'\"").strip()
+    message = payload[location.end():].strip()
+    line_no = _parse_kotlin_diagnostic_line(location.group(0))
+    normalized_parts = _normalize_kotlin_path(path_part)
+    if normalized_parts is None:
+        return (None, None, line_no, message)
+    normalized, parts = normalized_parts
+    return (normalized, parts, line_no, message)
+
+
+def _classify_unresolved_reference_kind(message: str) -> str | None:
+    """Return a fixed kind for one canonical unresolved-reference message."""
+    match = re.fullmatch(
+        r"unresolved reference:\s*([a-z_][a-z0-9_]*)", message.strip().lower()
+    )
+    if match is None:
+        return None
+    return _DIAGNOSTIC_REFERENCE_TOKEN_TO_KIND.get(
+        match.group(1), _DIAGNOSTIC_REFERENCE_KIND_OTHER
+    )
+
+
 def _diagnostic_source_scopes(log: str) -> list[str]:
     """Return bounded fixed scopes from canonical Kotlin `e:` locations only."""
     found: set[str] = set()
@@ -919,16 +1000,15 @@ def _diagnostic_source_scopes(log: str) -> list[str]:
         if not payload:
             found.add(_DIAGNOSTIC_SCOPE_UNKNOWN)
             continue
-        location = _KOTLIN_DIAGNOSTIC_LOCATION.search(payload)
-        if location is None:
+        parsed = _parse_kotlin_e_location(payload)
+        if parsed is None:
             found.add(_DIAGNOSTIC_SCOPE_UNKNOWN)
             continue
-        path_part = payload[:location.start()].strip().strip("'\"").strip()
-        normalized_parts = _normalize_kotlin_path(path_part)
-        if normalized_parts is None:
+        normalized, parts, _line_no, _message = parsed
+        if normalized is None or parts is None:
             found.add(_DIAGNOSTIC_SCOPE_UNKNOWN)
             continue
-        normalized, parts = normalized_parts
+        normalized, parts = normalized, parts
         if normalized.endswith(".kts"):
             # Only plausible Gradle Kotlin-DSL filenames count as Gradle
             # scripts: any `*.gradle.kts` basename (covers
@@ -964,28 +1044,16 @@ def _diagnostic_source_sites(log: str) -> list[dict[str, object]]:
         payload = line[2:].strip()
         if not payload:
             continue
-        location = _KOTLIN_DIAGNOSTIC_LOCATION.search(payload)
-        if location is None:
+        parsed = _parse_kotlin_e_location(payload)
+        if parsed is None:
             continue
-        path_part = payload[:location.start()].strip().strip("'\"").strip()
-        line_no = _parse_kotlin_diagnostic_line(location.group(0))
+        normalized, parts, line_no, _message = parsed
         if line_no is None:
             continue
-        normalized_parts = _normalize_kotlin_path(path_part)
-        if normalized_parts is None:
+        if normalized is None or parts is None:
             found.add((_DIAGNOSTIC_SOURCE_ID_UNKNOWN, line_no))
             continue
-        normalized, parts = normalized_parts
-        source_id = _DIAGNOSTIC_SOURCE_ID_UNKNOWN
-        if normalized.endswith(".kt") and _has_path_sequence(
-            parts, ("app", "src", "main", "kotlin")
-        ):
-            basename = parts[-1] if parts else normalized.rsplit("/", 1)[-1]
-            mapped = _DIAGNOSTIC_SOURCE_BASENAME_TO_ID.get(basename)
-            canonical_path = (*_DIAGNOSTIC_MAIN_SOURCE_PATH, basename)
-            if mapped is not None and _has_path_sequence(parts, canonical_path):
-                source_id = mapped
-        found.add((source_id, line_no))
+        found.add((_source_id_for_kotlin_parts(normalized, parts), line_no))
     ordered = sorted(found)
     capped = ordered[:_MAX_DIAGNOSTIC_SOURCE_SITES]
     return [
@@ -995,11 +1063,55 @@ def _diagnostic_source_sites(log: str) -> list[dict[str, object]]:
     ]
 
 
+def _diagnostic_reference_kinds(log: str) -> list[dict[str, object]]:
+    """Return capped, deduped, sorted redacted unresolved-reference kinds.
+
+    Only canonical Kotlin `e:` lines with a valid bounded location and a
+    canonical unresolved-reference message contribute records. The emitted
+    `kind` is always a fixed allowlisted enum; raw identifiers, paths,
+    message text, and logs are never emitted.
+    """
+    found: set[tuple[str, int, str]] = set()
+    for raw in _ANSI.sub("", log).splitlines():
+        line = _TIMESTAMP.sub("", raw).strip()
+        if not line.startswith("e:"):
+            continue
+        payload = line[2:].strip()
+        if not payload:
+            continue
+        parsed = _parse_kotlin_e_location(payload)
+        if parsed is None:
+            continue
+        normalized, parts, line_no, message = parsed
+        if line_no is None:
+            continue
+        kind = _classify_unresolved_reference_kind(message)
+        if kind is None:
+            continue
+        if kind not in _DIAGNOSTIC_REFERENCE_KINDS_ALLOWED:
+            continue
+        if normalized is None or parts is None:
+            source_id = _DIAGNOSTIC_SOURCE_ID_UNKNOWN
+        else:
+            source_id = _source_id_for_kotlin_parts(normalized, parts)
+        if source_id not in _DIAGNOSTIC_SOURCE_IDS_ALLOWED:
+            continue
+        found.add((source_id, line_no, kind))
+    ordered = sorted(found)
+    capped = ordered[:_MAX_DIAGNOSTIC_REFERENCE_KINDS]
+    return [
+        {"source_id": source_id, "line": line_no, "kind": kind}
+        for source_id, line_no, kind in capped
+        if source_id in _DIAGNOSTIC_SOURCE_IDS_ALLOWED
+        and kind in _DIAGNOSTIC_REFERENCE_KINDS_ALLOWED
+    ]
+
+
 def build_diagnostic_summary(
     env: Mapping[str, str], *, log: str | None, build_attempt: int, max_log_bytes: int = _MAX_LOG_BYTES,
     unavailable_reason: str | None = None, normalized_exit_status: int | None = None,
 ) -> dict[str, object]:
-    """Build a fixed-schema (v7) summary; never return task names or log text."""
+    """Build a fixed-schema (v8) summary; never return task names or log text."""
     if (not isinstance(build_attempt, int) or build_attempt < 1
             or not isinstance(max_log_bytes, int) or max_log_bytes < 1):
         raise ValueError
@@ -1025,6 +1137,7 @@ def build_diagnostic_summary(
             "diagnostic_signals": [],
             "diagnostic_source_scopes": [],
             "diagnostic_source_sites": [],
+            "diagnostic_reference_kinds": [],
             "retryable_http_429": False,
         }
     if not isinstance(log, str):
@@ -1041,6 +1154,7 @@ def build_diagnostic_summary(
         "diagnostic_signals": _diagnostic_signals(log),
         "diagnostic_source_scopes": _diagnostic_source_scopes(log),
         "diagnostic_source_sites": _diagnostic_source_sites(log),
+        "diagnostic_reference_kinds": _diagnostic_reference_kinds(log),
         "retryable_http_429": retryable,
     }
 

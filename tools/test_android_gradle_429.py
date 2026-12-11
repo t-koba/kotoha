@@ -11,6 +11,7 @@ from textwrap import dedent
 from unittest.mock import patch
 
 from tools.android_gradle_429 import (
+    _DIAGNOSTIC_REFERENCE_KINDS_ALLOWED,
     _read_bounded_log,
     build_diagnostic_summary,
     capture_command,
@@ -635,7 +636,7 @@ BUILD FAILED in 1s
         for log in recognized:
             with self.subTest(log=log[:40]):
                 summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=1)
-                self.assertEqual(summary["schema_version"], 7)
+                self.assertEqual(summary["schema_version"], 8)
                 self.assertEqual(summary["diagnostic_family"], "recognized_failure")
                 self.assertNotEqual(summary["failure_class"], "unknown")
                 self.assertIsNone(summary["reason"])
@@ -672,7 +673,7 @@ BUILD FAILED in 1s
             with self.subTest(case=name):
                 summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=1)
                 encoded = json.dumps(summary, sort_keys=True)
-                self.assertEqual(summary["schema_version"], 7)
+                self.assertEqual(summary["schema_version"], 8)
                 self.assertEqual(summary["diagnostic_family"], family)
                 self.assertIn(family, allowed)
                 self.assertEqual(summary["failure_class"], "unknown")
@@ -686,7 +687,7 @@ BUILD FAILED in 1s
             VALID_ENV, log=None, build_attempt=1, unavailable_reason="log_too_large",
             normalized_exit_status=None,
         )
-        self.assertEqual(summary["schema_version"], 7)
+        self.assertEqual(summary["schema_version"], 8)
         self.assertEqual(summary["diagnostic_family"], "unavailable_capture")
         self.assertIn(summary["diagnostic_family"], allowed)
         self.assertEqual(summary["failure_class"], "unknown")
@@ -733,7 +734,7 @@ BUILD FAILED in 1s
                 )
                 report = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=1)
                 encoded = json.dumps(report, sort_keys=True)
-                self.assertEqual(report["schema_version"], 7)
+                self.assertEqual(report["schema_version"], 8)
                 self.assertEqual(report["diagnostic_family"], family)
                 self.assertEqual(report["failure_class"], "unknown")
                 self.assertEqual(report["classification_basis"], "no_failed_task_marker")
@@ -884,7 +885,7 @@ BUILD FAILED in 1s
             with self.subTest(case=case):
                 # Exact schema and values exclude all task names, paths, and failure text.
                 self.assertEqual(build_diagnostic_summary(VALID_ENV, log=log, build_attempt=2), {
-                    "schema_version": 7,
+                    "schema_version": 8,
                     "run_id": 123456,
                     "attempt": 2,
                     "sha": "a" * 40,
@@ -899,6 +900,7 @@ BUILD FAILED in 1s
                     "diagnostic_signals": [],
                     "diagnostic_source_scopes": [],
                     "diagnostic_source_sites": [],
+                    "diagnostic_reference_kinds": [],
                     "retryable_http_429": False,
                 })
 
@@ -924,7 +926,7 @@ BUILD FAILED in 1s
         )
         summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=2)
         encoded = json.dumps(summary, sort_keys=True)
-        self.assertEqual(summary["schema_version"], 7)
+        self.assertEqual(summary["schema_version"], 8)
         self.assertEqual(summary["availability"], "available")
         self.assertEqual(summary["failure_class"], "compile_task")
         self.assertEqual(summary["classification_basis"], "failed_task_family")
@@ -1139,7 +1141,7 @@ BUILD FAILED in 1s
                 self.assertEqual(stderr.getvalue(), "")
                 encoded = output_path.read_text(encoding="utf-8")
                 report = json.loads(encoded)
-                self.assertEqual(report["schema_version"], 7)
+                self.assertEqual(report["schema_version"], 8)
                 self.assertEqual(report["normalized_exit_status"], 17)
                 self.assertEqual(report["availability"], availability)
                 self.assertEqual(report["reason"], reason)
@@ -1203,6 +1205,7 @@ BUILD FAILED in 1s
                     ({"schema_version": 4}, 1),
                     ({"schema_version": 5}, 1),
                     ({"schema_version": 6}, 1),
+                    ({"schema_version": 7}, 1),
                     ({"schema_version": None}, 1),
                     ({"build_attempt": 2}, 1),
                     ({"run_id": report["run_id"] + 1}, 1),
@@ -1339,7 +1342,7 @@ BUILD FAILED in 1s
                 )
                 summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=1)
                 signals = summary["diagnostic_signals"]
-                self.assertEqual(summary["schema_version"], 7)
+                self.assertEqual(summary["schema_version"], 8)
                 self.assertIn("kotlin_compiler_diagnostic", signals)
                 self.assertIn(expected, signals)
                 self.assertTrue(set(signals) <= allowed)
@@ -1451,7 +1454,7 @@ BUILD FAILED in 1s
         summary = build_diagnostic_summary(
             VALID_ENV, log=None, build_attempt=1, unavailable_reason="log_too_large",
         )
-        self.assertEqual(summary["schema_version"], 7)
+        self.assertEqual(summary["schema_version"], 8)
         self.assertEqual(summary["diagnostic_signals"], [])
         plain = (
             "> Task :app:compileDebugKotlin FAILED\n"
@@ -1462,7 +1465,7 @@ BUILD FAILED in 1s
         )
         summary = build_diagnostic_summary(VALID_ENV, log=plain, build_attempt=1)
         self.assertEqual(summary["diagnostic_signals"], [])
-        self.assertEqual(summary["schema_version"], 7)
+        self.assertEqual(summary["schema_version"], 8)
         # Retry predicate is unchanged: pure 429 carries no e: signals.
         pure = build_diagnostic_summary(VALID_ENV, log=PURE_429, build_attempt=1)
         self.assertEqual(pure["diagnostic_signals"], [])
@@ -1524,7 +1527,7 @@ BUILD FAILED in 1s
                 log = prefix + line + "\n" + suffix
                 summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=1)
                 scopes = summary["diagnostic_source_scopes"]
-                self.assertEqual(summary["schema_version"], 7)
+                self.assertEqual(summary["schema_version"], 8)
                 self.assertEqual(scopes, [expected])
                 self.assertTrue(set(scopes) <= allowed)
                 self.assertEqual(scopes, sorted(scopes))
@@ -1625,7 +1628,7 @@ BUILD FAILED in 1s
                 summary = build_diagnostic_summary(
                     VALID_ENV, log=prefix + line + "\n" + suffix, build_attempt=1
                 )
-                self.assertEqual(summary["schema_version"], 7)
+                self.assertEqual(summary["schema_version"], 8)
                 self.assertEqual(summary["diagnostic_source_scopes"], ["other_kotlin"])
                 self.assertTrue(set(summary["diagnostic_source_scopes"]) <= allowed)
                 self.assertIs(summary["retryable_http_429"], False)
@@ -1683,7 +1686,7 @@ BUILD FAILED in 1s
                 summary = build_diagnostic_summary(
                     VALID_ENV, log=prefix + line + "\n" + suffix, build_attempt=1
                 )
-                self.assertEqual(summary["schema_version"], 7)
+                self.assertEqual(summary["schema_version"], 8)
                 self.assertEqual(summary["diagnostic_source_scopes"], ["unknown"])
                 self.assertIs(summary["retryable_http_429"], False)
                 encoded = json.dumps(summary, sort_keys=True)
@@ -1761,7 +1764,7 @@ BUILD FAILED in 1s
         log = prefix + "\n".join(lines) + "\n" + suffix
         summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=1)
         scopes = summary["diagnostic_source_scopes"]
-        self.assertEqual(summary["schema_version"], 7)
+        self.assertEqual(summary["schema_version"], 8)
         self.assertEqual(
             scopes,
             [
@@ -1839,7 +1842,7 @@ BUILD FAILED in 1s
         )
         summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=1)
         scopes = summary["diagnostic_source_scopes"]
-        self.assertEqual(summary["schema_version"], 7)
+        self.assertEqual(summary["schema_version"], 8)
         self.assertIn("android_app_main_kotlin", scopes)
         self.assertIn("other_kotlin", scopes)
         self.assertIn("unknown", scopes)
@@ -1875,9 +1878,10 @@ BUILD FAILED in 1s
         summary = build_diagnostic_summary(
             VALID_ENV, log=None, build_attempt=1, unavailable_reason="log_too_large",
         )
-        self.assertEqual(summary["schema_version"], 7)
+        self.assertEqual(summary["schema_version"], 8)
         self.assertEqual(summary["diagnostic_source_scopes"], [])
         self.assertEqual(summary["diagnostic_signals"], [])
+        self.assertEqual(summary["diagnostic_reference_kinds"], [])
         plain = (
             "> Task :app:compileDebugKotlin FAILED\n"
             "FAILURE: Build failed with an exception.\n* What went wrong:\n"
@@ -1888,11 +1892,13 @@ BUILD FAILED in 1s
         summary = build_diagnostic_summary(VALID_ENV, log=plain, build_attempt=1)
         self.assertEqual(summary["diagnostic_source_scopes"], [])
         self.assertEqual(summary["diagnostic_signals"], [])
-        self.assertEqual(summary["schema_version"], 7)
+        self.assertEqual(summary["diagnostic_reference_kinds"], [])
+        self.assertEqual(summary["schema_version"], 8)
         # Retry predicate is unchanged: pure 429 carries no e: scopes.
         pure = build_diagnostic_summary(VALID_ENV, log=PURE_429, build_attempt=1)
         self.assertEqual(pure["diagnostic_source_scopes"], [])
         self.assertEqual(pure["diagnostic_signals"], [])
+        self.assertEqual(pure["diagnostic_reference_kinds"], [])
         self.assertTrue(pure["retryable_http_429"])
         # Scoped compile failures never become retryable.
         scoped = (
@@ -1908,7 +1914,7 @@ BUILD FAILED in 1s
         self.assertIs(scoped_summary["retryable_http_429"], False)
         self.assertFalse(is_dependency_resolution_429(scoped))
 
-    def test_diagnostic_source_sites_schema_v7_fixed_shape_and_unavailable(self):
+    def test_diagnostic_source_sites_schema_v8_fixed_shape_and_unavailable(self):
         prefix = (
             "> Task :app:compileDebugKotlin FAILED\n"
             "FAILURE: Build failed with an exception.\n* What went wrong:\n"
@@ -1927,9 +1933,11 @@ BUILD FAILED in 1s
         }
         log = prefix + "e: app/src/main/kotlin/org/kotoha/app/MainActivity.kt:10: foo\n" + suffix
         summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=1)
-        self.assertEqual(summary["schema_version"], 7)
+        self.assertEqual(summary["schema_version"], 8)
         sites = summary["diagnostic_source_sites"]
         self.assertEqual(sites, [{"source_id": "main_activity", "line": 10}])
+        # A non-unresolved message contributes no reference kinds.
+        self.assertEqual(summary["diagnostic_reference_kinds"], [])
         for site in sites:
             self.assertEqual(set(site.keys()), {"source_id", "line"})
             self.assertIn(site["source_id"], allowed)
@@ -1941,20 +1949,23 @@ BUILD FAILED in 1s
         unavailable = build_diagnostic_summary(
             VALID_ENV, log=None, build_attempt=1, unavailable_reason="log_too_large",
         )
-        self.assertEqual(unavailable["schema_version"], 7)
+        self.assertEqual(unavailable["schema_version"], 8)
         self.assertEqual(unavailable["diagnostic_source_sites"], [])
         self.assertEqual(unavailable["diagnostic_source_scopes"], [])
         self.assertEqual(unavailable["diagnostic_signals"], [])
+        self.assertEqual(unavailable["diagnostic_reference_kinds"], [])
         encoded = json.dumps(unavailable, sort_keys=True)
         self.assertNotIn("MainActivity", encoded)
-        # No e: lines means no sites but schema stays v7.
+        # No e: lines means no sites but schema stays v8.
         plain = prefix.replace("> detail\n", "> Compilation failed.\n") + suffix
         plain_summary = build_diagnostic_summary(VALID_ENV, log=plain, build_attempt=1)
-        self.assertEqual(plain_summary["schema_version"], 7)
+        self.assertEqual(plain_summary["schema_version"], 8)
         self.assertEqual(plain_summary["diagnostic_source_sites"], [])
+        self.assertEqual(plain_summary["diagnostic_reference_kinds"], [])
         pure = build_diagnostic_summary(VALID_ENV, log=PURE_429, build_attempt=1)
-        self.assertEqual(pure["schema_version"], 7)
+        self.assertEqual(pure["schema_version"], 8)
         self.assertEqual(pure["diagnostic_source_sites"], [])
+        self.assertEqual(pure["diagnostic_reference_kinds"], [])
         self.assertTrue(pure["retryable_http_429"])
 
     def test_diagnostic_source_sites_canonical_main_files_and_prefix_variants(self):
@@ -1977,7 +1988,7 @@ BUILD FAILED in 1s
             with self.subTest(rel=rel):
                 log = prefix + f"e: {rel}:{line_no}: unresolved reference: SYNTHETIC_SYMBOL_X\n" + suffix
                 summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=1)
-                self.assertEqual(summary["schema_version"], 7)
+                self.assertEqual(summary["schema_version"], 8)
                 self.assertEqual(
                     summary["diagnostic_source_sites"],
                     [{"source_id": expected, "line": line_no}],
@@ -2010,7 +2021,7 @@ BUILD FAILED in 1s
         for line, expected, line_no in variants:
             with self.subTest(line=line[:50]):
                 summary = build_diagnostic_summary(VALID_ENV, log=prefix + line + "\n" + suffix, build_attempt=1)
-                self.assertEqual(summary["schema_version"], 7)
+                self.assertEqual(summary["schema_version"], 8)
                 self.assertEqual(summary["diagnostic_source_sites"], [{"source_id": expected, "line": line_no}])
                 encoded = json.dumps(summary, sort_keys=True)
                 self.assertNotIn("SYNTHETIC", encoded)
@@ -2041,7 +2052,7 @@ BUILD FAILED in 1s
         for line in unknown_lines:
             with self.subTest(line=line[:50]):
                 summary = build_diagnostic_summary(VALID_ENV, log=prefix + line + "\n" + suffix, build_attempt=1)
-                self.assertEqual(summary["schema_version"], 7)
+                self.assertEqual(summary["schema_version"], 8)
                 sites = summary["diagnostic_source_sites"]
                 self.assertEqual(len(sites), 1)
                 self.assertEqual(sites[0]["source_id"], "unknown")
@@ -2076,7 +2087,7 @@ BUILD FAILED in 1s
             with self.subTest(line=line[:50]):
                 summary = build_diagnostic_summary(VALID_ENV, log=prefix + line + "\n" + suffix, build_attempt=1)
                 self.assertEqual(summary["diagnostic_source_sites"], [])
-                self.assertEqual(summary["schema_version"], 7)
+                self.assertEqual(summary["schema_version"], 8)
 
     def test_diagnostic_source_sites_line_bounds_and_formats(self):
         prefix = (
@@ -2135,7 +2146,7 @@ BUILD FAILED in 1s
         self.assertEqual(len(sites), 16)
         self.assertEqual(sites, sorted(sites, key=lambda s: (s["source_id"], s["line"])))
         self.assertEqual([s["line"] for s in sites], list(range(1, 17)))
-        self.assertEqual(capped["schema_version"], 7)
+        self.assertEqual(capped["schema_version"], 8)
         # Mixed IDs stay sorted by (source_id, line).
         mixed = prefix + f"e: {base}:30: foo\n" + "e: /tmp/SYNTHETIC_OTHER_Z.kt:5: foo\n" + suffix
         mixed_summary = build_diagnostic_summary(VALID_ENV, log=mixed, build_attempt=1)
@@ -2176,7 +2187,7 @@ BUILD FAILED in 1s
             "BUILD FAILED in 5s\n"
         )
         summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=1)
-        self.assertEqual(summary["schema_version"], 7)
+        self.assertEqual(summary["schema_version"], 8)
         sites = summary["diagnostic_source_sites"]
         self.assertLessEqual(len(sites), 16)
         self.assertEqual(sites, sorted(sites, key=lambda s: (s["source_id"], s["line"])))
@@ -2214,6 +2225,131 @@ BUILD FAILED in 1s
             "file://",
         ):
             self.assertNotIn(value, encoded)
+
+    def test_diagnostic_reference_kinds_use_closed_mapping(self):
+        prefix = (
+            "> Task :app:compileDebugKotlin FAILED\n"
+            "FAILURE: Build failed with an exception.\n* What went wrong:\n"
+            "Execution failed for task ':app:compileDebugKotlin'.\n"
+            "> detail\n"
+        )
+        suffix = "BUILD FAILED in 5s\n"
+        base = "app/src/main/kotlin/org/kotoha/app/MainActivity.kt"
+        cases = (
+            ("Os", "os_type"),
+            ("OsConstants", "os_constants_type"),
+            ("open", "os_method_open"),
+            ("unlink", "os_method_unlink"),
+            ("close", "os_method_close"),
+            ("read", "os_method_read"),
+            ("write", "os_method_write"),
+            ("fsync", "os_method_fsync"),
+            ("lstat", "os_method_lstat"),
+            ("fstat", "os_method_fstat"),
+            ("rename", "os_method_rename"),
+            ("O_RDONLY", "os_flag_o_rdonly"),
+            ("O_WRONLY", "os_flag_o_wronly"),
+            ("O_CREAT", "os_flag_o_creat"),
+            ("O_EXCL", "os_flag_o_excl"),
+            ("O_CLOEXEC", "os_flag_o_cloexec"),
+            ("O_NOFOLLOW", "os_flag_o_nofollow"),
+            ("O_NONBLOCK", "os_flag_o_nonblock"),
+            ("O_DIRECTORY", "os_flag_o_directory"),
+            ("EEXIST", "errno_eexist"),
+            ("ENOENT", "errno_enoent"),
+            ("or", "kotlin_infix_or"),
+            ("SYNTHETIC_NOVEL_TOKEN_XYZ", "other_identifier"),
+        )
+        self.assertEqual(len({kind for _, kind in cases}), len(cases))
+        for token, expected_kind in cases:
+            with self.subTest(token=token):
+                log = prefix + f"e: {base}:10: unresolved reference: {token}\n" + suffix
+                summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=1)
+                self.assertEqual(summary["schema_version"], 8)
+                records = summary["diagnostic_reference_kinds"]
+                self.assertEqual(
+                    records,
+                    [{"source_id": "main_activity", "line": 10, "kind": expected_kind}],
+                )
+                self.assertTrue(set(record["kind"] for record in records) <= _DIAGNOSTIC_REFERENCE_KINDS_ALLOWED)
+                if token.startswith("SYNTHETIC"):
+                    self.assertNotIn(token, json.dumps(summary, sort_keys=True))
+
+    def test_diagnostic_reference_kinds_require_canonical_messages_and_locations(self):
+        prefix = (
+            "> Task :app:compileDebugKotlin FAILED\n"
+            "FAILURE: Build failed with an exception.\n* What went wrong:\n"
+            "Execution failed for task ':app:compileDebugKotlin'.\n"
+            "> detail\n"
+        )
+        suffix = "BUILD FAILED in 5s\n"
+        base = "app/src/main/kotlin/org/kotoha/app/MainActivity.kt"
+        invalid = (
+            f"e: {base}:10: type mismatch: inferred type is Int",
+            f"e: {base}:10: unresolved reference",
+            f"e: {base}:10: unresolved reference Os",
+            f"e: {base}:10: unresolved reference: Os extra",
+            f"e: {base}:10: unresolved reference: ../private/path",
+            f"e: {base}:0: unresolved reference: Os",
+            f"e: {base}:1000001: unresolved reference: Os",
+            f"e: {base} without location separator",
+            f"> e: {base}:10: unresolved reference: Os",
+            f"w: {base}:10: unresolved reference: Os",
+        )
+        for line in invalid:
+            with self.subTest(line=line[:60]):
+                summary = build_diagnostic_summary(
+                    VALID_ENV, log=prefix + line + "\n" + suffix, build_attempt=1
+                )
+                self.assertEqual(summary["diagnostic_reference_kinds"], [])
+
+    def test_diagnostic_reference_kinds_sort_cap_and_redact(self):
+        prefix = (
+            "> Task :app:compileDebugKotlin FAILED\n"
+            "FAILURE: Build failed with an exception.\n* What went wrong:\n"
+            "Execution failed for task ':app:compileDebugKotlin'.\n"
+            "> detail\n"
+        )
+        suffix = "BUILD FAILED in 5s\n"
+        base = "app/src/main/kotlin/org/kotoha/app/MainActivity.kt"
+        entries = [f"e: {base}:{line}: unresolved reference: Os" for line in range(30, 0, -1)]
+        entries.extend((entries[9], entries[9]))
+        summary = build_diagnostic_summary(
+            VALID_ENV, log=prefix + "\n".join(entries) + "\n" + suffix, build_attempt=1
+        )
+        records = summary["diagnostic_reference_kinds"]
+        self.assertEqual(len(records), 16)
+        self.assertEqual(records, sorted(records, key=lambda row: (row["source_id"], row["line"], row["kind"])))
+        self.assertEqual([row["line"] for row in records], list(range(1, 17)))
+
+        private_path = "file:///tmp/SYNTHETIC_PRIVATE_PATH.kt"
+        private_symbol = "SYNTHETIC_PRIVATE_SYMBOL"
+        line = f"e: {private_path}:17: unresolved reference: {private_symbol}"
+        unknown = build_diagnostic_summary(
+            VALID_ENV, log=prefix + line + "\n" + suffix, build_attempt=1
+        )
+        self.assertEqual(
+            unknown["diagnostic_reference_kinds"],
+            [{"source_id": "unknown", "line": 17, "kind": "other_identifier"}],
+        )
+        encoded = json.dumps(unknown, sort_keys=True)
+        for value in (private_path, private_symbol, "SYNTHETIC_PRIVATE", "file://", "/tmp/"):
+            self.assertNotIn(value, encoded)
+
+        two_kinds = (
+            prefix
+            + f"e: {base}:10: unresolved reference: unlink\n"
+            + f"e: {base}:10: unresolved reference: open\n"
+            + suffix
+        )
+        ordered = build_diagnostic_summary(VALID_ENV, log=two_kinds, build_attempt=1)
+        self.assertEqual(
+            ordered["diagnostic_reference_kinds"],
+            [
+                {"source_id": "main_activity", "line": 10, "kind": "os_method_open"},
+                {"source_id": "main_activity", "line": 10, "kind": "os_method_unlink"},
+            ],
+        )
 
 class AndroidInstrumentationCaptureTests(unittest.TestCase):
     def test_overflow_is_drained_but_not_stored_or_forwarded_and_keeps_status(self):
