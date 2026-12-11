@@ -162,14 +162,13 @@ source field and every translation field.
   inserts the result into the field. This is an OS feature, not Kotoha OCR. An
   Android text-processing app may return text that replaces the selection.
   Kotoha does not control the recipient or service.
-- Copy and export move text to the clipboard or files the OS and other apps
-  can see. The OS or clipboard manager controls clipboard retention; Kotoha
-  does not clear text it copies. Text fields check clipboard availability to
-  offer Paste; this check may inspect clipboard contents on some platforms. The
-  built-in Paste action inserts text only when you choose it. The interface
-  follows the OS
-  light/dark appearance and does not persist a theme choice. Linux is
-  intentionally unscaffolded.
+- Copy, cut, and export move text to the clipboard or files the OS and other
+  apps can see. The OS or clipboard manager controls clipboard retention;
+  Kotoha does not clear the clipboard after Copy or Cut. Text fields check
+  whether clipboard text is available to offer Paste; on some platforms this
+  check may inspect clipboard contents. The built-in Paste action inserts text
+  only when you choose it. The interface follows the OS light/dark appearance
+  and does not persist a theme choice. Linux is intentionally unscaffolded.
 - Privacy and bidi boundaries:
   [Text-import audit](design/text_import_audit.md),
   [Unicode-bidi audit](design/unicode_bidi_audit.md).
