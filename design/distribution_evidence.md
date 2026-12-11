@@ -145,10 +145,17 @@ raw-file SHA-256 identities are:
 | `src/llama-model-loader.cpp` | `b856b513340e9e86ab81e2d8d110fedd07b60f508e0e4f8513690150f8efd7e1` | `286551e68357864786365daeb31088c152809a1c00d59cd34c0eeb73b08d156a` |
 | `src/llama-model.cpp` | `9956da154d2a34fdb2ae627a4c70ef34f046b86c145039de754a7ad7a4b67667` | `90ef0cede3847c4e6bda87193c225f53bf383e689b73e9f11a3b67263d9f4cbd` |
 
-These receipts bind whole upstream file bytes only; they do not establish
-selected source bytes, patch application, Kotoha build or runtime membership,
-applicable notices or redistribution rights. Related attribution and notice
-questions remain open; see the [archived probe audit](archive/engine_probe.md#terms-provenance-and-notices).
+At this pinned revision, the root `LICENSE` text declares MIT and says copies
+or substantial portions must include its copyright and permission notice
+(`mizu-fetch/b37501d2d717e5d85bee7a7008aae6aeeaa5185b22f71a608d8be6410e2a79f8`,
+matching the recorded root-license hash). The captured first 4096 bytes of
+`ggml/src/ggml-cpu/vec.h` contain no explicit file-level licence notice
+(`mizu-fetch/9506622aa0a2ad5834a0dec9c5110efb58bb32f4bd74afb0c51760914eb11673`);
+this is only a bounded observation. Neither source fact establishes selected
+Kotoha bytes, patch application, build/runtime/package membership, notice
+applicability to an artifact, or redistribution rights. Related attribution
+and notice questions remain open; see the [archived probe
+audit](archive/engine_probe.md#terms-provenance-and-notices).
 
 Candidate source/runtime closure, applicable licences and notices, Unicode
 provenance, Windows redistribution, model/capability/consent management and
