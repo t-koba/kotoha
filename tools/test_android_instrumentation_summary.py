@@ -90,8 +90,12 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
             "--max-files", "32", "--max-file-bytes", "524288",
             "--max-total-bytes", "2097152", *extra_args,
         ]
-        env = os.environ | VALID_ENV | (env_extra or {})
-        return subprocess.run(cmd, env=env, capture_output=True, timeout=10)
+        env = dict(os.environ | VALID_ENV | (env_extra or {}))
+        # Match the workflow's module invocation without allowing an ambient
+        # PYTHONPATH to hide an import failure.
+        env.pop("PYTHONPATH", None)
+        root = Path(__file__).resolve().parent.parent
+        return subprocess.run(cmd, cwd=root, env=env, capture_output=True, timeout=10)
 
     def assert_unavailable(self, result, reason, suite="android-protected-key"):
         self.assertEqual(result, {
@@ -381,7 +385,7 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
             self.assertIn(f"id: {step_id}", job)
             block = self._step_block(job, step_id)
             self.assertIn(
-                f"python3 tools/android_instrumentation_summary.py --suite {suite}", block)
+                f"python3 -m tools.android_instrumentation_summary --suite {suite}", block)
             self.assertIn("--results-dir android/app/build/outputs/androidTest-results/connected/debug", block)
             self.assertIn(f'--output "$RUNNER_TEMP/{output}"', block)
             self.assertIn("--max-files", block)
