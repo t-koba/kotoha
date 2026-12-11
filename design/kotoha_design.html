@@ -1501,7 +1501,7 @@ python specs/validate_specs.py
             "type": "string",
             "minLength": 1,
             "maxLength": 1024,
-            "pattern": "^(?:[\\x20-\\x2E\\x30-\\x7E]{1,255}/){0,31}[\\x20-\\x2E\\x30-\\x7E]{1,255}$",
+            "pattern": "^(?:[\\x20-\\x2E\\x30-\\x7E]{1,255}/){0,31}[\\x20-\\x2E\\x30-\\x7E]{1,255}(?![\\s\\S])",
             "description": "印字可能ASCII文字のみの相対パス（全体1024バイト以下・1要素255バイト以下・32要素以下）。区切り・大文字小文字・正規化・OS上の安全性を取り込み時に検査する。"
           },
           "role": {
@@ -1740,7 +1740,7 @@ python specs/validate_specs.py
             "type": "string",
             "minLength": 1,
             "maxLength": 1024,
-            "pattern": "^(?:[\\x20-\\x2E\\x30-\\x7E]{1,255}/){0,31}[\\x20-\\x2E\\x30-\\x7E]{1,255}$",
+            "pattern": "^(?:[\\x20-\\x2E\\x30-\\x7E]{1,255}/){0,31}[\\x20-\\x2E\\x30-\\x7E]{1,255}(?![\\s\\S])",
             "description": "印字可能ASCII文字のみの相対パス（全体1024バイト以下・1要素255バイト以下・32要素以下）。区切り・大文字小文字・正規化・OS上の安全性を取り込み時に検査する。"
           },
           "text_sha256": {
@@ -1772,7 +1772,7 @@ python specs/validate_specs.py
               "type": "string",
               "minLength": 1,
               "maxLength": 1024,
-              "pattern": "^(?:[\\x20-\\x2E\\x30-\\x7E]{1,255}/){0,31}[\\x20-\\x2E\\x30-\\x7E]{1,255}$",
+              "pattern": "^(?:[\\x20-\\x2E\\x30-\\x7E]{1,255}/){0,31}[\\x20-\\x2E\\x30-\\x7E]{1,255}(?![\\s\\S])",
               "description": "印字可能ASCII文字のみの相対パス（全体1024バイト以下・1要素255バイト以下・32要素以下）。区切り・大文字小文字・正規化・OS上の安全性を取り込み時に検査する。"
             },
             "minItems": 1,
@@ -3213,8 +3213,11 @@ def validate_model_path_printable_ascii_contract() -&gt; None:
             "/".join(["a"] * 32),
         ):
             validator.validate(path)
+        # A terminal newline can be accepted before `$`; require the schema
+        # pattern to assert the actual end of the string.
         for path in (
             "bad" + chr(0x7f) + "name",
+            "weights.bin\n",
             "bad" + chr(0x1f) + "name",
             "café.txt",
             "a" * 256,

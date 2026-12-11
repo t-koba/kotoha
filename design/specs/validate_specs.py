@@ -579,8 +579,11 @@ def validate_model_path_printable_ascii_contract() -> None:
             "/".join(["a"] * 32),
         ):
             validator.validate(path)
+        # A terminal newline can be accepted before `$`; require the schema
+        # pattern to assert the actual end of the string.
         for path in (
             "bad" + chr(0x7f) + "name",
+            "weights.bin\n",
             "bad" + chr(0x1f) + "name",
             "café.txt",
             "a" * 256,
