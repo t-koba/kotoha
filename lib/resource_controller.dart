@@ -133,12 +133,39 @@ class ResourceConfig {
   }
 }
 
+/// Opaque per-job completion handle returned by an admitted
+/// [ResourceController.requestJob] and required by
+/// [ResourceController.completeJob].
+///
+/// Handles carry no job identity, model detail or other sensitive content:
+/// the only valid handle for a job is the instance returned with its
+/// admission. Handles are compared by identity, so a handle from another
+/// controller never matches. Constructing one outside this module is not
+/// possible.
+final class ResourceJobHandle {
+  ResourceJobHandle._();
+}
+
+/// Admission result for [ResourceController.requestJob]: the reported
+/// decision plus the completion handle when the job was admitted. [handle]
+/// is non-null if and only if [decision] is [ResourceDecision.admit].
+final class ResourceAdmission {
+  const ResourceAdmission._(this.decision, [this.handle]);
+
+  /// The reported decision, with the same meaning as before.
+  final ResourceDecision decision;
+
+  /// The opaque handle identifying the admitted job, or null when the job
+  /// was not admitted.
+  final ResourceJobHandle? handle;
+}
+
 /// Pure in-memory resource-control contract: a first step for F34, not F34
-/// closure. It records a logical model reference, ordered admissions, a
+/// closure. It records a logical model reference, handle-keyed admissions, a
 /// caller-reported lifecycle state and a reload-needed flag, and reports
 /// decisions. A release requested while a model-requiring job is admitted is
-/// deferred until that job completes, so no caller is told to unload bytes
-/// under a live job.
+/// deferred until the last such job completes, so no caller is told to unload
+/// bytes under a live job.
 ///
 /// This is a contract only. It does not measure memory before or after a
 /// release, load or unload a model, cancel jobs, read/advertise platform
@@ -160,18 +187,19 @@ class ResourceController {
   bool _reloadNeeded = false;
   bool _releasePending = false;
 
-  /// One entry per admitted job in admission order. [completeJob] matches the
-  /// oldest admission and removes its entry; model entries identify jobs that
-  /// a pending release must wait for.
-  final List<bool> _admissions = <bool>[];
+  /// One entry per admitted job, keyed by its opaque completion handle.
+  /// [completeJob] removes only the entry for the presented handle, in any
+  /// order; model entries identify jobs that a pending release must wait for.
+  final Map<ResourceJobHandle, bool> _admissions =
+      Map<ResourceJobHandle, bool>.identity();
 
   ResourceState get state => _state;
 
   /// Whether this controller currently records a held model reference. It is
   /// set when a model-requiring job is admitted or a reload is acknowledged,
   /// and cleared only by a release: an immediate [enterBackground] or
-  /// [observeIdle], or [completeJob] finishing the last model-requiring job
-  /// after a deferred release request.
+  /// [observeIdle], or [completeJob] finishing the last admitted
+  /// model-requiring job after a deferred release request.
   bool get holdsModelReference => _holdsModelReference;
 
   /// Whether the model must be reloaded by the caller before another
@@ -269,7 +297,11 @@ class ResourceController {
   /// pending a model-requiring job is refused with [hold], and once the
   /// reference is actually released with [reloadNeeded], so a refused job
   /// cannot extend the reference.
-  ResourceDecision requestJob({
+  ///
+  /// An admitted job returns its opaque completion handle in
+  /// [ResourceAdmission.handle]; any other decision returns a null handle.
+  /// The caller presents that exact handle to [completeJob], in any order.
+  ResourceAdmission requestJob({
     required bool requiresModel,
     ResourceObservation observation = const ResourceObservation(),
   }) {
@@ -291,33 +323,45 @@ class ResourceController {
         _state,
       );
     }
-    if (_state == ResourceState.background) return ResourceDecision.hold;
+    if (_state == ResourceState.background) {
+      return const ResourceAdmission._(ResourceDecision.hold);
+    }
     if (_hasCallerReportedPressure(observation)) {
-      return ResourceDecision.retreat;
+      return const ResourceAdmission._(ResourceDecision.retreat);
     }
     if (requiresModel) {
-      if (_reloadNeeded) return ResourceDecision.reloadNeeded;
-      if (_releasePending) return ResourceDecision.hold;
+      if (_reloadNeeded) {
+        return const ResourceAdmission._(ResourceDecision.reloadNeeded);
+      }
+      if (_releasePending) {
+        return const ResourceAdmission._(ResourceDecision.hold);
+      }
     }
-    _admissions.add(requiresModel);
+    final handle = ResourceJobHandle._();
+    _admissions[handle] = requiresModel;
     if (requiresModel) _holdsModelReference = true;
-    return ResourceDecision.admit;
+    return ResourceAdmission._(ResourceDecision.admit, handle);
   }
 
-  /// Record completion of one admitted job, matched to the oldest admission.
-  /// Normally only the queue depth changes. If a deferred release is pending
-  /// and this completion is the last model-requiring admission, the reference
-  /// is released, a reload is marked needed and [ResourceDecision.release] is
-  /// returned so the caller can act on it.
-  ResourceDecision completeJob() {
-    if (_admissions.isEmpty) {
+  /// Record completion of one admitted job identified by its [handle].
+  /// Completions may arrive in any order. Normally only the queue depth
+  /// changes. If a deferred release is pending and this completion is the
+  /// last admitted model-requiring job, the reference is released, a reload
+  /// is marked needed and [ResourceDecision.release] is returned so the
+  /// caller can act on it.
+  ///
+  /// A null, foreign, already-completed or otherwise unknown handle throws
+  /// [ResourceFailure.invalidTransition] without changing state.
+  ResourceDecision completeJob(ResourceJobHandle? handle) {
+    final requiresModel = _admissions[handle];
+    if (handle == null || requiresModel == null) {
       throw ResourceException(
         ResourceFailure.invalidTransition,
         'completeJob',
         _state,
       );
     }
-    final requiresModel = _admissions.removeAt(0);
+    _admissions.remove(handle);
     if (_releasePending && requiresModel && !_hasAdmittedModelJob) {
       return _releaseReference();
     }
@@ -339,7 +383,7 @@ class ResourceController {
     return ResourceDecision.admit;
   }
 
-  bool get _hasAdmittedModelJob => _admissions.contains(true);
+  bool get _hasAdmittedModelJob => _admissions.values.contains(true);
 
   ResourceDecision _releaseOrReport() {
     if (_releasePending) return ResourceDecision.hold;

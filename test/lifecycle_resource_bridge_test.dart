@@ -108,13 +108,11 @@ void main() {
     test('decisions from the controller are relayed unchanged', () {
       final controller = ResourceController(_config());
       final bridge = LifecycleResourceBridge(controller);
-      expect(
-        controller.requestJob(requiresModel: true),
-        ResourceDecision.admit,
-      );
+      final admission = controller.requestJob(requiresModel: true);
+      expect(admission.decision, ResourceDecision.admit);
       // A model reference remains held after its job completes; only then can
       // a background transition release it without stranding a live job.
-      expect(controller.completeJob(), ResourceDecision.admit);
+      expect(controller.completeJob(admission.handle), ResourceDecision.admit);
 
       expect(
         bridge.onLifecycleChange(AppLifecycleState.paused),

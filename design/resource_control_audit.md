@@ -11,12 +11,18 @@ come from the caller as `ResourceObservation`, and unknown values are never
 inferred. Null is the only absence marker for memory readings; negative byte
 counts are rejected rather than treated as under budget. Known pressure makes
 `observe` advise `retreat` and makes `requestJob`
-return `retreat` without admitting. A release is requested by an explicit
-background transition or a caller-supplied idle interval at or beyond the
-configured duration, but is deferred while a model-requiring job is admitted:
-the last such job reports the release on completion, and new model-requiring
-jobs are refused until the reference is released. A reload needs explicit
-acknowledgement.
+return `retreat` without admitting. An admitted `requestJob` returns a
+`ResourceAdmission` carrying the decision plus an opaque per-job completion
+handle; any other decision carries a null handle. Completion requires the
+exact handle (`completeJob(handle)`), may arrive in any order, and releases
+only after the last admitted model-requiring job completes: a null,
+foreign, repeated or otherwise unknown handle is refused fail-closed as
+`invalidTransition` without changing state. A release is requested by an
+explicit background transition or a caller-supplied idle interval at or
+beyond the configured duration, but is deferred while a model-requiring job
+is admitted: the last such job reports the release on completion, and new
+model-requiring jobs are refused until the reference is released. A reload
+needs explicit acknowledgement.
 
 `lib/lifecycle_resource_bridge.dart` maps `resumed` to a foreground report and
 `paused`, `hidden` and `detached` to a background report. `inactive` and unknown

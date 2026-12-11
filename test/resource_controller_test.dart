@@ -16,8 +16,12 @@ ResourceConfig config({
 );
 
 /// Admit one model-requiring job so later decisions have a reference to act on.
-ResourceController holdingController() =>
-    ResourceController(config())..requestJob(requiresModel: true);
+({ResourceController controller, ResourceJobHandle handle}) holdingAdmission() {
+  final controller = ResourceController(config());
+  final admission = controller.requestJob(requiresModel: true);
+  assert(admission.decision == ResourceDecision.admit);
+  return (controller: controller, handle: admission.handle!);
+}
 
 void expectInvalid(String attempted, void Function() action) {
   expect(
@@ -74,7 +78,8 @@ void main() {
   });
 
   test('unknown advisory signals never fabricate a release', () {
-    final controller = holdingController();
+    final held = holdingAdmission();
+    final controller = held.controller;
     final decision = controller.observe(const ResourceObservation());
     expect(decision, ResourceDecision.admit);
     expect(controller.holdsModelReference, isTrue);
@@ -107,7 +112,9 @@ void main() {
       priority: AdvisoryPriority.background,
     );
     expect(
-      controller.requestJob(requiresModel: true, observation: observation),
+      controller
+          .requestJob(requiresModel: true, observation: observation)
+          .decision,
       ResourceDecision.retreat,
     );
     expect(controller.queuedJobs, 0);
@@ -117,15 +124,17 @@ void main() {
 
     // Unknown signals still admit, as do known-but-non-pressure signals.
     expect(
-      controller.requestJob(
-        requiresModel: false,
-        observation: const ResourceObservation(
-          thermal: AdvisoryThermal.warm,
-          power: AdvisoryPower.external,
-          load: AdvisoryLoad.moderate,
-          priority: AdvisoryPriority.normal,
-        ),
-      ),
+      controller
+          .requestJob(
+            requiresModel: false,
+            observation: const ResourceObservation(
+              thermal: AdvisoryThermal.warm,
+              power: AdvisoryPower.external,
+              load: AdvisoryLoad.moderate,
+              priority: AdvisoryPriority.normal,
+            ),
+          )
+          .decision,
       ResourceDecision.admit,
     );
     expect(controller.queuedJobs, 1);
@@ -133,7 +142,9 @@ void main() {
 
   test('queue depth refuses further jobs and frees a slot on completion', () {
     final controller = ResourceController(config(maxQueuedJobs: 1));
-    expect(controller.requestJob(requiresModel: true), ResourceDecision.admit);
+    final first = controller.requestJob(requiresModel: true);
+    expect(first.decision, ResourceDecision.admit);
+    expect(first.handle, isNotNull);
     expect(
       () => controller.requestJob(requiresModel: false),
       throwsA(
@@ -147,13 +158,15 @@ void main() {
     expect(controller.queuedJobs, 1);
     expect(controller.holdsModelReference, isTrue);
 
-    expect(controller.completeJob(), ResourceDecision.admit);
+    expect(controller.completeJob(first.handle), ResourceDecision.admit);
     expect(controller.queuedJobs, 0);
-    expect(controller.requestJob(requiresModel: false), ResourceDecision.admit);
+    final second = controller.requestJob(requiresModel: false);
+    expect(second.decision, ResourceDecision.admit);
+    expect(second.handle, isNotNull);
     expect(controller.queuedJobs, 1);
-    expect(controller.completeJob(), ResourceDecision.admit);
+    expect(controller.completeJob(second.handle), ResourceDecision.admit);
     expect(
-      controller.completeJob,
+      () => controller.completeJob(second.handle),
       throwsA(
         isA<ResourceException>().having(
           (e) => e.failure,
@@ -193,10 +206,12 @@ void main() {
       ResourceDecision.retreat,
     );
     expect(
-      controller.requestJob(
-        requiresModel: true,
-        observation: const ResourceObservation(hostMemoryBytes: 1000),
-      ),
+      controller
+          .requestJob(
+            requiresModel: true,
+            observation: const ResourceObservation(hostMemoryBytes: 1000),
+          )
+          .decision,
       ResourceDecision.admit,
     );
     expect(controller.queuedJobs, 1);
@@ -242,21 +257,25 @@ void main() {
   });
 
   test('background releases the reference and marks reload needed', () {
-    final controller = holdingController();
-    expect(controller.completeJob(), ResourceDecision.admit);
+    final held = holdingAdmission();
+    final controller = held.controller;
+    expect(controller.completeJob(held.handle), ResourceDecision.admit);
     expect(controller.enterBackground(), ResourceDecision.release);
     expect(controller.state, ResourceState.background);
     expect(controller.holdsModelReference, isFalse);
     expect(controller.reloadNeeded, isTrue);
     // Jobs are not admitted in the background and the queue is unchanged.
-    expect(controller.requestJob(requiresModel: false), ResourceDecision.hold);
+    final refused = controller.requestJob(requiresModel: false);
+    expect(refused.decision, ResourceDecision.hold);
+    expect(refused.handle, isNull);
     expect(controller.queuedJobs, 0);
     expect(controller.enterBackground(), ResourceDecision.reloadNeeded);
   });
 
   test('idle release uses the caller-configured duration only', () {
-    final controller = holdingController();
-    expect(controller.completeJob(), ResourceDecision.admit);
+    final held = holdingAdmission();
+    final controller = held.controller;
+    expect(controller.completeJob(held.handle), ResourceDecision.admit);
     expect(
       controller.observeIdle(const Duration(seconds: 29)),
       ResourceDecision.hold,
@@ -269,10 +288,14 @@ void main() {
     expect(controller.holdsModelReference, isFalse);
     expect(controller.reloadNeeded, isTrue);
 
-    final shortIdle =
-        ResourceController(config(idleDuration: const Duration(seconds: 5)))
-          ..requestJob(requiresModel: true)
-          ..completeJob();
+    final shortIdle = ResourceController(
+      config(idleDuration: const Duration(seconds: 5)),
+    );
+    final shortAdmission = shortIdle.requestJob(requiresModel: true);
+    expect(
+      shortIdle.completeJob(shortAdmission.handle),
+      ResourceDecision.admit,
+    );
     expect(
       shortIdle.observeIdle(const Duration(seconds: 5)),
       ResourceDecision.release,
@@ -281,7 +304,8 @@ void main() {
   });
 
   test('background defers release while a model job is admitted', () {
-    final controller = holdingController();
+    final held = holdingAdmission();
+    final controller = held.controller;
     expect(controller.enterBackground(), ResourceDecision.hold);
     expect(controller.state, ResourceState.background);
     expect(controller.holdsModelReference, isTrue);
@@ -293,39 +317,42 @@ void main() {
     expect(controller.holdsModelReference, isTrue);
     expect(controller.reloadNeeded, isFalse);
 
-    expect(controller.completeJob(), ResourceDecision.release);
+    expect(controller.completeJob(held.handle), ResourceDecision.release);
     expect(controller.holdsModelReference, isFalse);
     expect(controller.reloadNeeded, isTrue);
     expect(controller.queuedJobs, 0);
     expect(controller.enterBackground(), ResourceDecision.reloadNeeded);
   });
 
-  test('deferred release waits for the last model admission in order', () {
-    final controller = ResourceController(config(maxQueuedJobs: 3))
-      ..requestJob(requiresModel: false)
-      ..requestJob(requiresModel: true)
-      ..requestJob(requiresModel: true);
+  test('deferred release waits for the last model admission in any order', () {
+    final controller = ResourceController(config(maxQueuedJobs: 3));
+    final plain = controller.requestJob(requiresModel: false);
+    final modelA = controller.requestJob(requiresModel: true);
+    final modelB = controller.requestJob(requiresModel: true);
     expect(controller.enterBackground(), ResourceDecision.hold);
 
-    // Completions match admissions in order: the non-model job and the first
-    // model job cannot release while another model job is still admitted.
-    expect(controller.completeJob(), ResourceDecision.admit);
+    // Each completion is matched by its handle: the non-model job and the
+    // first model job cannot release while another model job is admitted,
+    // whatever order completions arrive in.
+    expect(controller.completeJob(plain.handle), ResourceDecision.admit);
     expect(controller.holdsModelReference, isTrue);
     expect(controller.reloadNeeded, isFalse);
-    expect(controller.completeJob(), ResourceDecision.admit);
+    expect(controller.completeJob(modelA.handle), ResourceDecision.admit);
     expect(controller.holdsModelReference, isTrue);
     expect(controller.reloadNeeded, isFalse);
-    expect(controller.completeJob(), ResourceDecision.release);
+    expect(controller.completeJob(modelB.handle), ResourceDecision.release);
     expect(controller.holdsModelReference, isFalse);
     expect(controller.reloadNeeded, isTrue);
   });
 
   test('idle release is deferred while a model job is admitted', () {
-    final controller = holdingController();
+    final held = holdingAdmission();
+    final controller = held.controller;
     expect(
       controller.observeIdle(const Duration(seconds: 30)),
       ResourceDecision.hold,
     );
+    expect(controller.queuedJobs, 1);
     expect(controller.holdsModelReference, isTrue);
     expect(controller.reloadNeeded, isFalse);
     expect(
@@ -334,14 +361,14 @@ void main() {
     );
     expect(controller.holdsModelReference, isTrue);
     expect(controller.reloadNeeded, isFalse);
-    expect(controller.completeJob(), ResourceDecision.release);
+    expect(controller.completeJob(held.handle), ResourceDecision.release);
     expect(controller.holdsModelReference, isFalse);
     expect(controller.reloadNeeded, isTrue);
   });
 
   test('a pending release refuses new model jobs without extending the reference', () {
-    final controller = ResourceController(config(maxQueuedJobs: 3))
-      ..requestJob(requiresModel: true);
+    final controller = ResourceController(config(maxQueuedJobs: 3));
+    final model = controller.requestJob(requiresModel: true);
     expect(controller.enterBackground(), ResourceDecision.hold);
     expect(controller.returnToForeground(), ResourceDecision.hold);
 
@@ -359,43 +386,49 @@ void main() {
         ),
       ),
     );
-    expect(controller.requestJob(requiresModel: true), ResourceDecision.hold);
+    final refused = controller.requestJob(requiresModel: true);
+    expect(refused.decision, ResourceDecision.hold);
+    expect(refused.handle, isNull);
     expect(controller.queuedJobs, 1);
     expect(controller.holdsModelReference, isTrue);
     expect(controller.reloadNeeded, isFalse);
 
     // A job that does not need the model is unaffected by the pending release.
-    expect(controller.requestJob(requiresModel: false), ResourceDecision.admit);
+    final extra = controller.requestJob(requiresModel: false);
+    expect(extra.decision, ResourceDecision.admit);
+    expect(extra.handle, isNotNull);
     expect(controller.queuedJobs, 2);
 
     // The refused model job did not extend the reference: the original
     // completion still performs the deferred release.
-    expect(controller.completeJob(), ResourceDecision.release);
+    expect(controller.completeJob(model.handle), ResourceDecision.release);
     expect(controller.holdsModelReference, isFalse);
     expect(controller.reloadNeeded, isTrue);
     expect(
-      controller.requestJob(requiresModel: true),
+      controller.requestJob(requiresModel: true).decision,
       ResourceDecision.reloadNeeded,
     );
     expect(controller.queuedJobs, 1);
   });
 
   test('foreground and next model job report reload until acknowledgement', () {
-    final controller = holdingController();
+    final held = holdingAdmission();
+    final controller = held.controller;
     expect(controller.enterBackground(), ResourceDecision.hold);
-    expect(controller.completeJob(), ResourceDecision.release);
+    expect(controller.completeJob(held.handle), ResourceDecision.release);
     expect(controller.returnToForeground(), ResourceDecision.reloadNeeded);
     expect(controller.state, ResourceState.active);
     expect(controller.reloadNeeded, isTrue);
 
-    expect(
-      controller.requestJob(requiresModel: true),
-      ResourceDecision.reloadNeeded,
-    );
+    final needsReload = controller.requestJob(requiresModel: true);
+    expect(needsReload.decision, ResourceDecision.reloadNeeded);
+    expect(needsReload.handle, isNull);
     expect(controller.queuedJobs, 0);
     // A job that does not need the model can still be admitted.
-    expect(controller.requestJob(requiresModel: false), ResourceDecision.admit);
-    expect(controller.requestJob(requiresModel: false), ResourceDecision.admit);
+    final first = controller.requestJob(requiresModel: false);
+    expect(first.decision, ResourceDecision.admit);
+    final second = controller.requestJob(requiresModel: false);
+    expect(second.decision, ResourceDecision.admit);
     expect(controller.queuedJobs, 2);
 
     expect(controller.acknowledgeReload(), ResourceDecision.admit);
@@ -414,18 +447,120 @@ void main() {
       ),
     );
     expect(controller.queuedJobs, 2);
-    controller.completeJob();
-    expect(controller.requestJob(requiresModel: true), ResourceDecision.admit);
+    expect(controller.completeJob(first.handle), ResourceDecision.admit);
+    expect(
+      controller.requestJob(requiresModel: true).decision,
+      ResourceDecision.admit,
+    );
   });
 
   test(
     'reload acknowledgement fails closed in background or when not needed',
     () {
-      final controller = holdingController();
+      final held = holdingAdmission();
+      final controller = held.controller;
       expect(controller.acknowledgeReload, throwsA(isA<ResourceException>()));
       controller.enterBackground();
       expect(controller.acknowledgeReload, throwsA(isA<ResourceException>()));
-      expect(controller.completeJob(), ResourceDecision.release);
+      expect(controller.completeJob(held.handle), ResourceDecision.release);
+      expect(controller.reloadNeeded, isTrue);
+    },
+  );
+
+  test('handles are bound to admit decisions only', () {
+    final controller = ResourceController(config());
+    final admitted = controller.requestJob(requiresModel: true);
+    expect(admitted.decision, ResourceDecision.admit);
+    expect(admitted.handle, isNotNull);
+
+    final pressured = controller.requestJob(
+      requiresModel: true,
+      observation: const ResourceObservation(thermal: AdvisoryThermal.critical),
+    );
+    expect(pressured.decision, ResourceDecision.retreat);
+    expect(pressured.handle, isNull);
+    expect(controller.queuedJobs, 1);
+
+    // Release the reference so the next model job reports reload-needed.
+    expect(controller.completeJob(admitted.handle), ResourceDecision.admit);
+    expect(controller.enterBackground(), ResourceDecision.release);
+    expect(controller.returnToForeground(), ResourceDecision.reloadNeeded);
+    final reload = controller.requestJob(requiresModel: true);
+    expect(reload.decision, ResourceDecision.reloadNeeded);
+    expect(reload.handle, isNull);
+    expect(controller.queuedJobs, 0);
+  });
+
+  test(
+    'out-of-order completion keeps the reference until the last model job',
+    () {
+      final controller = ResourceController(config(maxQueuedJobs: 3));
+      final model = controller.requestJob(requiresModel: true);
+      final plain = controller.requestJob(requiresModel: false);
+      expect(controller.enterBackground(), ResourceDecision.hold);
+
+      // The non-model job was admitted after the model job but completes
+      // first: it must not release while the model job remains. Matching
+      // the oldest admission instead of the presented handle would release
+      // the model admission here.
+      expect(controller.completeJob(plain.handle), ResourceDecision.admit);
+      expect(controller.holdsModelReference, isTrue);
+      expect(controller.reloadNeeded, isFalse);
+      expect(controller.queuedJobs, 1);
+
+      expect(controller.completeJob(model.handle), ResourceDecision.release);
+      expect(controller.holdsModelReference, isFalse);
+      expect(controller.reloadNeeded, isTrue);
+      expect(controller.queuedJobs, 0);
+    },
+  );
+
+  test(
+    'foreign, repeated and null completions fail closed without mutation',
+    () {
+      final controller = ResourceController(config());
+      final other = ResourceController(config());
+      final model = controller.requestJob(requiresModel: true);
+      final foreign = other.requestJob(requiresModel: true);
+
+      void expectRejectedCompletion(ResourceJobHandle? handle) {
+        expect(
+          () => controller.completeJob(handle),
+          throwsA(
+            isA<ResourceException>()
+                .having(
+                  (e) => e.failure,
+                  'failure',
+                  ResourceFailure.invalidTransition,
+                )
+                .having((e) => e.attempted, 'attempted', 'completeJob'),
+          ),
+        );
+      }
+
+      // A handle from another controller and a null handle change nothing.
+      expectRejectedCompletion(foreign.handle);
+      expectRejectedCompletion(null);
+      expect(controller.queuedJobs, 1);
+      expect(controller.holdsModelReference, isTrue);
+      expect(controller.reloadNeeded, isFalse);
+      expect(controller.state, ResourceState.active);
+
+      // The first completion succeeds; repeating it is stale and changes
+      // nothing beyond the already-completed queue depth.
+      expect(controller.completeJob(model.handle), ResourceDecision.admit);
+      expect(controller.queuedJobs, 0);
+      expectRejectedCompletion(model.handle);
+      expect(controller.queuedJobs, 0);
+      expect(controller.holdsModelReference, isTrue);
+      expect(controller.reloadNeeded, isFalse);
+
+      // A stale handle stays rejected after the reference is released.
+      expect(controller.enterBackground(), ResourceDecision.release);
+      expect(controller.holdsModelReference, isFalse);
+      expect(controller.reloadNeeded, isTrue);
+      expectRejectedCompletion(model.handle);
+      expect(controller.holdsModelReference, isFalse);
       expect(controller.reloadNeeded, isTrue);
     },
   );
