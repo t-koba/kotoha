@@ -293,10 +293,17 @@ def _collect_cases(
     max_total_bytes: int,
 ) -> dict[str, str]:
     try:
-        if results_dir.is_symlink() or not results_dir.is_dir():
-            raise _Unavailable("results_root_unavailable")
+        root_stat = results_dir.lstat()
+    except FileNotFoundError:
+        raise _Unavailable("results_root_missing")
+    except NotADirectoryError:
+        raise _Unavailable("results_root_not_directory")
     except OSError:
         raise _Unavailable("results_unreadable")
+    if stat.S_ISLNK(root_stat.st_mode):
+        raise _Unavailable("results_root_symlink")
+    if not stat.S_ISDIR(root_stat.st_mode):
+        raise _Unavailable("results_root_not_directory")
     try:
         entries = sorted(results_dir.iterdir())
     except OSError:

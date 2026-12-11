@@ -211,12 +211,16 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
     def test_unavailable_or_unreadable_results_root_has_fixed_reason(self):
         self.results.rmdir()
         result = self.capture()
-        self.assert_unavailable(result, "results_root_unavailable")
+        self.assert_unavailable(result, "results_root_missing")
         target = self.tmp / "linked-results"
         target.mkdir()
         self.results.symlink_to(target, target_is_directory=True)
         result = self.capture()
-        self.assert_unavailable(result, "results_root_unavailable")
+        self.assert_unavailable(result, "results_root_symlink")
+        self.results.unlink()
+        self.results.write_text("not a directory", encoding="utf-8")
+        result = self.capture()
+        self.assert_unavailable(result, "results_root_not_directory")
         self.results.unlink()
         self.results.mkdir()
         with patch.object(Path, "iterdir", side_effect=PermissionError):
