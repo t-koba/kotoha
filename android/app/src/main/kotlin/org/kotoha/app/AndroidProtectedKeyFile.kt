@@ -80,14 +80,21 @@ internal class AndroidProtectedKeyFile(private val directory: File) {
         return published
     }
 
+    private fun removePending() {
+        // remove(3) can remove empty directories too; only remove our regular marker.
+        check(S_ISREG(Os.lstat(pending).st_mode))
+        Os.remove(pending)
+    }
+
     fun create(bytes: ByteArray) {
         require(bytes.size <= maxBytes)
         val input = bytes.copyOf()
         require(valid(input))
         checkPending()
         if (present(committed)) throw KeyFileFailure("already_exists")
-        val parent = Os.open(directory.path, O_RDONLY or O_CLOEXEC or O_DIRECTORY or O_NOFOLLOW, 0)
+        val parent = Os.open(directory.path, O_RDONLY or O_CLOEXEC or O_NOFOLLOW, 0)
         try {
+            check(S_ISDIR(Os.fstat(parent).st_mode))
             val exclusive = O_WRONLY or O_CLOEXEC or O_CREAT or O_EXCL
             val marker = try {
                 Os.open(pending, exclusive, PRIVATE_MODE)
@@ -102,7 +109,7 @@ internal class AndroidProtectedKeyFile(private val directory: File) {
                 Os.open(committed, exclusive, PRIVATE_MODE)
             } catch (error: ErrnoException) {
                 if (error.errno != EEXIST) throw error
-                Os.unlink(pending) // definitive conflict; this marker is still ours
+                removePending() // definitive conflict; this marker is still ours
                 throw KeyFileFailure("already_exists")
             }
             try {
@@ -119,7 +126,7 @@ internal class AndroidProtectedKeyFile(private val directory: File) {
             Os.fsync(parent)
             // Publication point. On an uncertain write, flush or close, leave
             // the marker in place. No reader accepts even a complete-looking file.
-            Os.unlink(pending)
+            removePending()
             Os.fsync(parent)
         } finally {
             Os.close(parent)

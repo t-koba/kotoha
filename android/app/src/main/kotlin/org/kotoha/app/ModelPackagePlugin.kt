@@ -888,8 +888,9 @@ class ModelPackagePlugin :
     }
 
     private fun syncDirectory(directory: File) {
-        val fd = Os.open(directory.path, OsConstants.O_RDONLY or OsConstants.O_DIRECTORY, 0)
+        val fd = Os.open(directory.path, OsConstants.O_RDONLY, 0)
         try {
+            check(OsConstants.S_ISDIR(Os.fstat(fd).st_mode))
             Os.fsync(fd)
         } finally {
             Os.close(fd)
