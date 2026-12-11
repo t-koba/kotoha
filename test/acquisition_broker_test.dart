@@ -645,9 +645,10 @@ void main() {
       ).requiresNewConsent,
       isTrue,
     );
+    final grant = consents.bindingFor(receipt)!;
     expect(
       consents.revokeForChangedConditions(
-        priorReceipt: receipt,
+        binding: grant,
         manifestDigest: _otherDigest,
         termsDigest: _termsDigest,
         purpose: ConsentPurpose.translation,
@@ -762,9 +763,10 @@ void main() {
       expect(report.requiresNewConsent, isTrue);
       // The other party's request needs fresh consent but must not retire the
       // original receipt; activeFor already denies the new party.
+      final grant = consents.bindingFor(receipt)!;
       expect(
         consents.revokeForChangedConditions(
-          priorReceipt: receipt,
+          binding: grant,
           manifestDigest: receipt.manifestDigest,
           termsDigest: receipt.termsDigest,
           purpose: receipt.purpose,

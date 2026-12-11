@@ -352,31 +352,40 @@ final class ConsentStore {
   }
 
   /// Retires the stored receipt when the currently supplied declarations
-  /// show changed manifest or terms in the same context as [priorReceipt]
+  /// show changed manifest or terms in the same context as [binding]
   /// (design §7.4).
   ///
+  /// [binding] must have been issued by this exact store via [bindingFor] or
+  /// [activeBindingFor] and still be current (see
+  /// [ConsentGrantBinding.isCurrent]). A stale binding (revoked, superseded,
+  /// retired, replaced under the same id, cleared, or superseded by a
+  /// same-value regrant with a fresh grant token) or a foreign binding issued
+  /// by another store never mutates this store and returns false. The
+  /// binding's stored receipt is the comparison baseline; the caller owns the
+  /// freshness of the supplied current declarations.
+  ///
   /// The current manifest, terms, purpose, model, capability and party values
-  /// are reclassified against the stored record at mutation time with the same
-  /// rule as [classifyConsentChange], which remains presentation-only and is
-  /// never consulted here. A stale report computed against older declarations
-  /// therefore cannot retire a fresh grant: when the supplied declarations
-  /// match the stored receipt nothing is retired. Revocation happens only when
-  /// the recomputed comparison shows a manifest or terms change while the
-  /// current purpose, model, capability and party still match the stored
-  /// active record, and [priorReceipt] exactly matches that stored record.
-  /// A request for another capability, purpose, model or party never retires
-  /// the stored receipt: [classifyConsentChange] still reports such a switch
-  /// as requiring new consent, and [activeFor] already denies the new use, so
-  /// callers must obtain fresh consent for the new context while the stored
-  /// receipt keeps covering its original scope. An unknown, revoked or
-  /// mismatched receipt, currently matching declarations, or a bare context
-  /// switch leaves existing consent intact. Malformed current declarations
-  /// throw [ArgumentError] like [classifyConsentChange] and retire nothing,
-  /// so callers must treat them as requiring fresh consent. This is record
-  /// maintenance only: no consent is granted, and no engine, file or network
-  /// operation occurs.
+  /// are reclassified against the binding's stored receipt at mutation time
+  /// with the same rule as [classifyConsentChange], which remains
+  /// presentation-only and is never consulted here. A stale report computed
+  /// against older declarations therefore cannot retire a fresh grant: when
+  /// the supplied declarations match the stored receipt nothing is retired.
+  /// Revocation happens only when the recomputed comparison shows a manifest
+  /// or terms change while the current purpose, model, capability and party
+  /// still match the stored active record. A request for another capability,
+  /// purpose, model or party never retires the stored receipt:
+  /// [classifyConsentChange] still reports such a switch as requiring new
+  /// consent, and [activeFor] already denies the new use, so callers must
+  /// obtain fresh consent for the new context while the stored receipt keeps
+  /// covering its original scope. A stale or foreign binding, currently
+  /// matching declarations, or a bare context switch leaves existing consent
+  /// intact. Malformed current declarations throw [ArgumentError] like
+  /// [classifyConsentChange] and retire nothing, even for a stale or foreign
+  /// binding, so callers must treat them as requiring fresh consent. This is
+  /// record maintenance only: no consent is granted, and no engine, file or
+  /// network operation occurs.
   bool revokeForChangedConditions({
-    required ConsentReceipt priorReceipt,
+    required ConsentGrantBinding binding,
     required String manifestDigest,
     required String termsDigest,
     required ConsentPurpose purpose,
@@ -384,21 +393,26 @@ final class ConsentStore {
     required String capabilityId,
     required String partyId,
   }) {
-    // Reject malformed current declarations even when the prior receipt is
-    // stale or absent; a no-op result must never stand in for validation.
+    // Reject malformed current declarations even when the binding is stale
+    // or foreign; a no-op result must never stand in for validation.
     _requireDigest(manifestDigest, 'manifestDigest');
     _requireDigest(termsDigest, 'termsDigest');
     _requireId(modelId, 'modelId');
     _requireId(capabilityId, 'capabilityId');
     _requireId(partyId, 'partyId');
 
-    if (priorReceipt.revoked) return false;
-    final stored = _records[priorReceipt.id];
-    if (stored == null || stored.revoked || stored != priorReceipt) {
+    // Only a binding issued by this exact store for the currently stored
+    // exact receipt with the same grant token may retire. A same-value
+    // regrant assigns a fresh token, so a value-equal stale binding never
+    // matches; a foreign binding never matches even for the same receipt id.
+    if (!identical(binding._store, this)) return false;
+    if (!binding.isCurrent) return false;
+    final stored = _records[binding._receipt.id];
+    if (stored == null || stored.revoked || stored != binding._receipt) {
       return false;
     }
     final current = classifyConsentChange(
-      priorReceipt: stored,
+      priorReceipt: binding._receipt,
       manifestDigest: manifestDigest,
       termsDigest: termsDigest,
       purpose: purpose,

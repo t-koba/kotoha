@@ -1063,10 +1063,11 @@ void main() {
     'changed conditions retire the stored receipt and end authorization',
     () {
       final store = ConsentStore()..grant(_receipt(), now: _grantedAt);
+      final binding = store.bindingFor(_receipt())!;
 
       expect(
         store.revokeForChangedConditions(
-          priorReceipt: _receipt(),
+          binding: binding,
           manifestDigest: _manifestDigest,
           termsDigest: _otherDigest,
           purpose: ConsentPurpose.translation,
@@ -1100,7 +1101,7 @@ void main() {
       );
       expect(
         store.revokeForChangedConditions(
-          priorReceipt: _receipt(),
+          binding: binding,
           manifestDigest: _manifestDigest,
           termsDigest: _otherDigest,
           purpose: ConsentPurpose.translation,
@@ -1126,11 +1127,13 @@ void main() {
     final store = ConsentStore()
       ..grant(translation, now: translation.grantedAt)
       ..grant(unrelated, now: unrelated.grantedAt);
+    final translationBinding = store.bindingFor(translation)!;
+    final unrelatedBinding = store.bindingFor(unrelated)!;
 
     // Currently matching declarations leave the other receipt intact.
     expect(
       store.revokeForChangedConditions(
-        priorReceipt: unrelated,
+        binding: unrelatedBinding,
         manifestDigest: _otherDigest,
         termsDigest: _otherDigest,
         purpose: ConsentPurpose.ocr,
@@ -1156,7 +1159,7 @@ void main() {
     );
     expect(
       store.revokeForChangedConditions(
-        priorReceipt: translation,
+        binding: translationBinding,
         manifestDigest: _manifestDigest,
         termsDigest: _otherDigest,
         purpose: ConsentPurpose.translation,
@@ -1170,13 +1173,14 @@ void main() {
   });
 
   test(
-    'unchanged conditions and mismatched prior records preserve consent',
+    'unchanged conditions and stale or foreign bindings preserve consent',
     () {
       final store = ConsentStore()..grant(_receipt(), now: _grantedAt);
+      final binding = store.bindingFor(_receipt())!;
 
       expect(
         store.revokeForChangedConditions(
-          priorReceipt: _receipt(),
+          binding: binding,
           manifestDigest: _manifestDigest,
           termsDigest: _termsDigest,
           purpose: ConsentPurpose.translation,
@@ -1186,9 +1190,13 @@ void main() {
         ),
         isFalse,
       );
+      // A foreign binding issued by another store for the same receipt value
+      // cannot retire this store's receipt, even with changed terms.
+      final foreignStore = ConsentStore()..grant(_receipt(), now: _grantedAt);
+      final foreign = foreignStore.bindingFor(_receipt())!;
       expect(
         store.revokeForChangedConditions(
-          priorReceipt: _receipt(id: 'other-receipt'),
+          binding: foreign,
           manifestDigest: _manifestDigest,
           termsDigest: _otherDigest,
           purpose: ConsentPurpose.translation,
@@ -1198,9 +1206,16 @@ void main() {
         ),
         isFalse,
       );
+      // A value-equal stale binding after a same-value regrant cannot retire
+      // the fresh grant, even with changed terms.
+      final stale = binding;
+      store.grant(_receipt(), now: _grantedAt);
+      expect(stale.isCurrent, isFalse);
+      final fresh = store.bindingFor(_receipt())!;
+      expect(fresh.isCurrent, isTrue);
       expect(
         store.revokeForChangedConditions(
-          priorReceipt: _receipt(grantedAt: DateTime.utc(2030, 1, 1)),
+          binding: stale,
           manifestDigest: _manifestDigest,
           termsDigest: _otherDigest,
           purpose: ConsentPurpose.translation,
@@ -1210,9 +1225,14 @@ void main() {
         ),
         isFalse,
       );
+      // A revoked binding is no longer current and cannot retire.
+      final revokedStore = ConsentStore()..grant(_receipt(), now: _grantedAt);
+      final revokedBinding = revokedStore.bindingFor(_receipt())!;
+      expect(revokedStore.revoke('receipt-1'), isTrue);
+      expect(revokedBinding.isCurrent, isFalse);
       expect(
-        store.revokeForChangedConditions(
-          priorReceipt: _receipt().revoke(),
+        revokedStore.revokeForChangedConditions(
+          binding: revokedBinding,
           manifestDigest: _manifestDigest,
           termsDigest: _otherDigest,
           purpose: ConsentPurpose.translation,
@@ -1245,20 +1265,26 @@ void main() {
       final receipt = _receipt();
       final store = ConsentStore()..grant(receipt, now: _grantedAt);
       final binding = store.bindingFor(receipt)!;
-      final unknown = _receipt(id: 'unknown-receipt');
-      final revoked = receipt.revoke();
+      final foreignStore = ConsentStore()..grant(_receipt(), now: _grantedAt);
+      final foreign = foreignStore.bindingFor(_receipt())!;
+      final staleStore = ConsentStore()..grant(_receipt(), now: _grantedAt);
+      final stale = staleStore.bindingFor(_receipt())!;
+      staleStore.grant(_receipt(), now: _grantedAt);
+      assert(stale.isCurrent == false);
 
       void expectMalformed(
-        ConsentReceipt prior, {
+        ConsentGrantBinding grant, {
+        ConsentStore? target,
         String? manifestDigest,
         String? termsDigest,
         String? modelId,
         String? capabilityId,
         String? partyId,
       }) {
+        final targetStore = target ?? store;
         expect(
-          () => store.revokeForChangedConditions(
-            priorReceipt: prior,
+          () => targetStore.revokeForChangedConditions(
+            binding: grant,
             manifestDigest: manifestDigest ?? _manifestDigest,
             termsDigest: termsDigest ?? _termsDigest,
             purpose: ConsentPurpose.translation,
@@ -1270,16 +1296,19 @@ void main() {
         );
       }
 
-      expectMalformed(unknown, manifestDigest: 'invalid');
-      expectMalformed(unknown, termsDigest: 'invalid');
-      expectMalformed(unknown, modelId: 'Invalid-model');
-      expectMalformed(unknown, capabilityId: 'Invalid-capability');
-      expectMalformed(unknown, partyId: 'Invalid-party');
-      // Revoked prior receipts remain a false no-op only when declarations are
-      // valid; malformed current input must still fail closed.
-      expectMalformed(revoked, manifestDigest: 'invalid');
+      expectMalformed(foreign, manifestDigest: 'invalid');
+      expectMalformed(foreign, termsDigest: 'invalid');
+      expectMalformed(foreign, modelId: 'Invalid-model');
+      expectMalformed(foreign, capabilityId: 'Invalid-capability');
+      expectMalformed(foreign, partyId: 'Invalid-party');
+      // Stale bindings still validate before returning a no-op; malformed
+      // current input must fail closed even when the binding is stale.
+      expectMalformed(stale, target: staleStore, manifestDigest: 'invalid');
+      // The current binding also validates before any retirement check.
+      expectMalformed(binding, manifestDigest: 'invalid');
 
       expect(binding.isCurrent, isTrue);
+      expect(foreign.isCurrent, isTrue);
       expect(store.receipts, [receipt]);
     },
   );
@@ -1297,9 +1326,10 @@ void main() {
         ..grant(translation, now: translation.grantedAt)
         ..grant(ocr, now: ocr.grantedAt);
 
+      final translationBinding = store.bindingFor(translation)!;
       expect(
         store.revokeForChangedConditions(
-          priorReceipt: translation,
+          binding: translationBinding,
           manifestDigest: _manifestDigest,
           termsDigest: _otherDigest,
           purpose: ConsentPurpose.translation,
@@ -1362,12 +1392,13 @@ void main() {
       ConsentBindingChange.purpose,
       ConsentBindingChange.capability,
     });
+    final binding = store.bindingFor(receipt)!;
     // The manifest/terms change arrives with a different purpose and an
     // uncovered capability, so the stored receipt is preserved: the new use
     // needs fresh consent while the original scope keeps its coverage.
     expect(
       store.revokeForChangedConditions(
-        priorReceipt: receipt,
+        binding: binding,
         manifestDigest: _otherDigest,
         termsDigest: _otherDigest,
         purpose: ConsentPurpose.ocr,
@@ -1521,12 +1552,13 @@ void main() {
     expect(changed.partyChanged, isTrue);
     expect(changed.requiresNewConsent, isTrue);
 
+    final binding = store.bindingFor(_receipt())!;
     // A bare party switch is not a changed-conditions retirement: the new
     // party still needs fresh consent while the original receipt keeps its
     // exact-scope coverage.
     expect(
       store.revokeForChangedConditions(
-        priorReceipt: _receipt(),
+        binding: binding,
         manifestDigest: _manifestDigest,
         termsDigest: _termsDigest,
         purpose: ConsentPurpose.translation,
@@ -1586,21 +1618,38 @@ void main() {
     // Presentation computed while terms differed; it is never consulted
     // at the mutation boundary.
     expect(_classify(termsDigest: _otherDigest).requiresNewConsent, isTrue);
-    final firstBinding = store.bindingFor(_receipt());
-    expect(firstBinding?.isCurrent, isTrue);
+    final firstBinding = store.bindingFor(_receipt())!;
+    expect(firstBinding.isCurrent, isTrue);
 
     // Declarations revert to the receipt's digests and the same receipt
     // value is granted again, establishing a fresh grant token.
     store.grant(_receipt(), now: _grantedAt);
-    expect(firstBinding?.isCurrent, isFalse);
-    final freshBinding = store.bindingFor(_receipt());
-    expect(freshBinding?.isCurrent, isTrue);
+    expect(firstBinding.isCurrent, isFalse);
+    final freshBinding = store.bindingFor(_receipt())!;
+    expect(freshBinding.isCurrent, isTrue);
+
+    // A value-equal stale binding cannot retire the fresh grant even when
+    // the current terms differ (grant-generation race fix).
+    expect(
+      store.revokeForChangedConditions(
+        binding: firstBinding,
+        manifestDigest: _manifestDigest,
+        termsDigest: _otherDigest,
+        purpose: ConsentPurpose.translation,
+        modelId: _modelId,
+        capabilityId: 'translation.text',
+        partyId: _partyId,
+      ),
+      isFalse,
+    );
+    expect(store.receipts.single.revoked, isFalse);
+    expect(freshBinding.isCurrent, isTrue);
 
     // Mutation recomputes from the currently supplied matching declarations,
     // so the stale changed-terms presentation cannot retire the fresh grant.
     expect(
       store.revokeForChangedConditions(
-        priorReceipt: _receipt(),
+        binding: freshBinding,
         manifestDigest: _manifestDigest,
         termsDigest: _termsDigest,
         purpose: ConsentPurpose.translation,
@@ -1611,7 +1660,7 @@ void main() {
       isFalse,
     );
     expect(store.receipts.single.revoked, isFalse);
-    expect(freshBinding?.isCurrent, isTrue);
+    expect(freshBinding.isCurrent, isTrue);
     expect(
       store.activeFor(
         _manifestDigest,
@@ -1627,7 +1676,7 @@ void main() {
     // The same fresh grant still retires when current declarations differ.
     expect(
       store.revokeForChangedConditions(
-        priorReceipt: _receipt(),
+        binding: freshBinding,
         manifestDigest: _manifestDigest,
         termsDigest: _otherDigest,
         purpose: ConsentPurpose.translation,
@@ -1638,7 +1687,7 @@ void main() {
       isTrue,
     );
     expect(store.receipts.single.revoked, isTrue);
-    expect(freshBinding?.isCurrent, isFalse);
+    expect(freshBinding.isCurrent, isFalse);
   });
 
   test('context switches preserve the stored receipt while failing closed', () {
@@ -1652,6 +1701,7 @@ void main() {
     }) {
       final store = ConsentStore()..grant(_receipt(), now: _grantedAt);
       final prior = _receipt();
+      final binding = store.bindingFor(prior)!;
       final report = classifyConsentChange(
         priorReceipt: prior,
         manifestDigest: manifestDigest ?? prior.manifestDigest,
@@ -1663,7 +1713,7 @@ void main() {
       );
       expect(report.requiresNewConsent, isTrue);
       final retired = store.revokeForChangedConditions(
-        priorReceipt: prior,
+        binding: binding,
         manifestDigest: manifestDigest ?? prior.manifestDigest,
         termsDigest: termsDigest ?? prior.termsDigest,
         purpose: purpose ?? prior.purpose,
@@ -1723,8 +1773,9 @@ void main() {
       ('both', _otherDigest, _otherDigest),
     ]) {
       final store = ConsentStore()..grant(_receipt(), now: _grantedAt);
+      final binding = store.bindingFor(_receipt())!;
       final report = classifyConsentChange(
-        priorReceipt: _receipt(),
+        priorReceipt: binding.receipt,
         manifestDigest: manifestDigest,
         termsDigest: termsDigest,
         purpose: ConsentPurpose.translation,
@@ -1735,7 +1786,7 @@ void main() {
       expect(report.requiresNewConsent, isTrue, reason: label);
       expect(
         store.revokeForChangedConditions(
-          priorReceipt: _receipt(),
+          binding: binding,
           manifestDigest: manifestDigest,
           termsDigest: termsDigest,
           purpose: ConsentPurpose.translation,
@@ -1764,10 +1815,11 @@ void main() {
 
   test('malformed current declarations throw and retire nothing', () {
     final store = ConsentStore()..grant(_receipt(), now: _grantedAt);
+    final binding = store.bindingFor(_receipt())!;
 
     expect(
       () => store.revokeForChangedConditions(
-        priorReceipt: _receipt(),
+        binding: binding,
         manifestDigest: 'A' * 64,
         termsDigest: _termsDigest,
         purpose: ConsentPurpose.translation,
@@ -1788,6 +1840,199 @@ void main() {
         _partyId,
       ),
       isNotNull,
+    );
+  });
+
+  test(
+    'grant-generation race: stale binding cannot retire the fresh grant',
+    () {
+      final store = ConsentStore()..grant(_receipt(), now: _grantedAt);
+      final oldBinding = store.bindingFor(_receipt())!;
+      expect(oldBinding.isCurrent, isTrue);
+
+      // Same receipt value granted again establishes a fresh grant token.
+      store.grant(_receipt(), now: _grantedAt);
+      expect(oldBinding.isCurrent, isFalse);
+      final freshBinding = store.bindingFor(_receipt())!;
+      expect(freshBinding.isCurrent, isTrue);
+      expect(identical(oldBinding.receipt, freshBinding.receipt), isFalse);
+
+      // The stale value-equal binding cannot retire the fresh grant even
+      // when the current terms differ.
+      expect(
+        store.revokeForChangedConditions(
+          binding: oldBinding,
+          manifestDigest: _manifestDigest,
+          termsDigest: _otherDigest,
+          purpose: ConsentPurpose.translation,
+          modelId: _modelId,
+          capabilityId: 'translation.text',
+          partyId: _partyId,
+        ),
+        isFalse,
+      );
+      expect(store.receipts.single.revoked, isFalse);
+      expect(freshBinding.isCurrent, isTrue);
+
+      // The current binding still retires the same-context terms change.
+      expect(
+        store.revokeForChangedConditions(
+          binding: freshBinding,
+          manifestDigest: _manifestDigest,
+          termsDigest: _otherDigest,
+          purpose: ConsentPurpose.translation,
+          modelId: _modelId,
+          capabilityId: 'translation.text',
+          partyId: _partyId,
+        ),
+        isTrue,
+      );
+      expect(store.receipts.single.revoked, isTrue);
+      expect(freshBinding.isCurrent, isFalse);
+    },
+  );
+
+  test('foreign-store binding cannot retire this store receipt', () {
+    final store = ConsentStore()..grant(_receipt(), now: _grantedAt);
+    final other = ConsentStore()..grant(_receipt(), now: _grantedAt);
+    final foreign = other.bindingFor(_receipt())!;
+    expect(foreign.isCurrent, isTrue);
+
+    // Same receipt value but issued by another store: no mutation even with
+    // changed current terms.
+    expect(
+      store.revokeForChangedConditions(
+        binding: foreign,
+        manifestDigest: _manifestDigest,
+        termsDigest: _otherDigest,
+        purpose: ConsentPurpose.translation,
+        modelId: _modelId,
+        capabilityId: 'translation.text',
+        partyId: _partyId,
+      ),
+      isFalse,
+    );
+    expect(store.receipts.single.revoked, isFalse);
+    expect(store.bindingFor(_receipt())!.isCurrent, isTrue);
+
+    // Malformed declarations still throw for a foreign binding.
+    expect(
+      () => store.revokeForChangedConditions(
+        binding: foreign,
+        manifestDigest: 'invalid',
+        termsDigest: _termsDigest,
+        purpose: ConsentPurpose.translation,
+        modelId: _modelId,
+        capabilityId: 'translation.text',
+        partyId: _partyId,
+      ),
+      throwsA(isA<ArgumentError>()),
+    );
+    expect(store.receipts.single.revoked, isFalse);
+
+    // The local current binding still retires the same-context change.
+    final local = store.bindingFor(_receipt())!;
+    expect(
+      store.revokeForChangedConditions(
+        binding: local,
+        manifestDigest: _otherDigest,
+        termsDigest: _termsDigest,
+        purpose: ConsentPurpose.translation,
+        modelId: _modelId,
+        capabilityId: 'translation.text',
+        partyId: _partyId,
+      ),
+      isTrue,
+    );
+    expect(store.receipts.single.revoked, isTrue);
+  });
+
+  test('binding context switch is a no-op and unrelated coverage survives', () {
+    final translation = _receipt(id: 'translation-receipt');
+    final unrelated = _receipt(
+      id: 'unrelated-receipt',
+      manifestDigest: _otherDigest,
+      termsDigest: _otherDigest,
+      purpose: ConsentPurpose.ocr,
+      modelId: 'other-model',
+      capabilityIds: {'ocr.text'},
+    );
+    final store = ConsentStore()
+      ..grant(translation, now: translation.grantedAt)
+      ..grant(unrelated, now: unrelated.grantedAt);
+    final translationBinding = store.bindingFor(translation)!;
+    final unrelatedBinding = store.bindingFor(unrelated)!;
+
+    // A bare capability switch in the same store never retires.
+    expect(
+      store.revokeForChangedConditions(
+        binding: translationBinding,
+        manifestDigest: _manifestDigest,
+        termsDigest: _termsDigest,
+        purpose: ConsentPurpose.translation,
+        modelId: _modelId,
+        capabilityId: 'ocr.text',
+        partyId: _partyId,
+      ),
+      isFalse,
+    );
+    // A bare party switch never retires either.
+    expect(
+      store.revokeForChangedConditions(
+        binding: translationBinding,
+        manifestDigest: _manifestDigest,
+        termsDigest: _termsDigest,
+        purpose: ConsentPurpose.translation,
+        modelId: _modelId,
+        capabilityId: 'translation.text',
+        partyId: _otherPartyId,
+      ),
+      isFalse,
+    );
+    expect(store.receipts.map((receipt) => receipt.revoked), [false, false]);
+    expect(translationBinding.isCurrent, isTrue);
+    expect(unrelatedBinding.isCurrent, isTrue);
+
+    // Malformed declarations still throw for the current binding.
+    expect(
+      () => store.revokeForChangedConditions(
+        binding: translationBinding,
+        manifestDigest: 'invalid',
+        termsDigest: _termsDigest,
+        purpose: ConsentPurpose.translation,
+        modelId: _modelId,
+        capabilityId: 'translation.text',
+        partyId: _partyId,
+      ),
+      throwsA(isA<ArgumentError>()),
+    );
+
+    // Unrelated receipt coverage survives the no-ops.
+    expect(
+      store
+          .activeFor(
+            _otherDigest,
+            _otherDigest,
+            ConsentPurpose.ocr,
+            'ocr.text',
+            'other-model',
+            _partyId,
+          )
+          ?.id,
+      'unrelated-receipt',
+    );
+    expect(
+      store
+          .activeFor(
+            _manifestDigest,
+            _termsDigest,
+            ConsentPurpose.translation,
+            'translation.text',
+            _modelId,
+            _partyId,
+          )
+          ?.id,
+      'translation-receipt',
     );
   });
 }
