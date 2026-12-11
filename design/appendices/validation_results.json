@@ -1,6 +1,6 @@
 {
-  "checks": 138,
-  "passed": 138,
+  "checks": 139,
+  "passed": 139,
   "results": [
     {
       "name": "Schema: model_manifest",
@@ -14,6 +14,11 @@
     },
     {
       "name": "Schema: engine_event",
+      "status": "pass",
+      "case": "compatible"
+    },
+    {
+      "name": "Schema: absolute-end pattern contract",
       "status": "pass",
       "case": "compatible"
     },

@@ -6,12 +6,12 @@
   "properties": {
     "job_id": {
       "type": "string",
-      "pattern": "^[a-z][a-z0-9._-]*$",
+      "pattern": "^[a-z][a-z0-9._-]*(?![\\s\\S])",
       "minLength": 1
     },
     "run_id": {
       "type": "string",
-      "pattern": "^[a-z][a-z0-9._-]*$",
+      "pattern": "^[a-z][a-z0-9._-]*(?![\\s\\S])",
       "minLength": 1
     },
     "sequence": {
@@ -58,12 +58,12 @@
             "properties": {
               "segment_id": {
                 "type": "string",
-                "pattern": "^[a-z][a-z0-9._-]*$",
+                "pattern": "^[a-z][a-z0-9._-]*(?![\\s\\S])",
                 "minLength": 1
               },
               "input_snapshot": {
                 "type": "string",
-                "pattern": "^[a-f0-9]{64}$",
+                "pattern": "^[a-f0-9]{64}(?![\\s\\S])",
                 "description": "A newly accepted correction requires explicit caller-supplied current input snapshot context keyed by its (job_id, segment_id) pair. When revalidating history, the caller identifies the previously validated and accepted event prefix; current context applies only to corrections after that prefix. Missing or mismatched context rejects a new correction."
               },
               "base_result": {
@@ -92,7 +92,7 @@
               },
               "source_language": {
                 "type": "string",
-                "pattern": "^(?:[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*|[xX](?:-[A-Za-z0-9]{1,8})+)$",
+                "pattern": "^(?:[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*|[xX](?:-[A-Za-z0-9]{1,8})+)(?![\\s\\S])",
                 "description": "この pattern は粗い文字列形状のみを検査する。イベント境界の実装時には言語アダプターが共有 LanguageTag.parse で BCP 47 §2.1 の構造と重複 variant/singleton を検査する契約だが、現在その境界はなく、付属検査も検査しない。登録情報・正規形は照合しない。"
               },
               "outputs": {
@@ -102,7 +102,7 @@
                   "properties": {
                     "language": {
                       "type": "string",
-                      "pattern": "^(?:[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*|[xX](?:-[A-Za-z0-9]{1,8})+)$",
+                      "pattern": "^(?:[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*|[xX](?:-[A-Za-z0-9]{1,8})+)(?![\\s\\S])",
                       "description": "この pattern は粗い文字列形状のみを検査する。イベント境界の実装時には言語アダプターが共有 LanguageTag.parse で BCP 47 §2.1 の構造と重複 variant/singleton を検査する契約だが、現在その境界はなく、付属検査も検査しない。登録情報・正規形は照合しない。"
                     },
                     "text": {
@@ -110,7 +110,7 @@
                     },
                     "result_ref": {
                       "type": "string",
-                      "pattern": "^[a-z][a-z0-9._-]*$",
+                      "pattern": "^[a-z][a-z0-9._-]*(?![\\s\\S])",
                       "minLength": 1
                     }
                   },
@@ -194,7 +194,7 @@
               },
               "unit": {
                 "type": "string",
-                "pattern": "^[a-z][a-z0-9._-]*$",
+                "pattern": "^[a-z][a-z0-9._-]*(?![\\s\\S])",
                 "minLength": 1
               }
             },
@@ -225,12 +225,12 @@
             "properties": {
               "code": {
                 "type": "string",
-                "pattern": "^[a-z][a-z0-9._-]*$",
+                "pattern": "^[a-z][a-z0-9._-]*(?![\\s\\S])",
                 "minLength": 1
               },
               "message_key": {
                 "type": "string",
-                "pattern": "^[a-z][a-z0-9._-]*$",
+                "pattern": "^[a-z][a-z0-9._-]*(?![\\s\\S])",
                 "minLength": 1
               },
               "retryable": {
@@ -273,7 +273,7 @@
                 "type": "array",
                 "items": {
                   "type": "string",
-                  "pattern": "^[a-z][a-z0-9._-]*$",
+                  "pattern": "^[a-z][a-z0-9._-]*(?![\\s\\S])",
                   "minLength": 1
                 },
                 "minItems": 0,
@@ -281,7 +281,7 @@
               },
               "reason_code": {
                 "type": "string",
-                "pattern": "^[a-z][a-z0-9._-]*$",
+                "pattern": "^[a-z][a-z0-9._-]*(?![\\s\\S])",
                 "minLength": 1
               }
             },

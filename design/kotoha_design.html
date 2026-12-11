@@ -1299,7 +1299,7 @@ kotoha capabilities --json
 <p>各試験は機能ID、必要能力、言語・形式・資源の条件、入力の内容識別、使用するモデル資産、操作、観測値、受入閾値、結果、確認者を持つ。閾値は用途別の評価設計で定め、結果には測定条件を添える。</p>
 <p>試験実施は設計資料の構造検査、処理実装の契約試験、各環境の統合試験、品質・性能試験、配布物の監査に分けて記録する。</p>
 </div></details><details><summary>検査記録</summary><div class="detail-body"><p class="filepath">appendices/validation_report.md</p><h1>ことは 検査記録</h1>
-<p>設計資料に付属するデータ契約、モデルパスの印字可能ASCII境界、Appleのバンドル情報、保存構造と合成データに対して検査を実行した。</p>
+<p>設計資料に付属するデータ契約、モデルパスの印字可能ASCII境界とJSON Schemaの文字列終端一致、Appleのバンドル情報、保存構造と合成データに対して検査を実行した。</p>
 <h2>実行結果</h2>
 <div class="table-wrap"><table>
 <thead>
@@ -1312,7 +1312,7 @@ kotoha capabilities --json
 <tbody>
 <tr>
 <td>JSON Schemaの構造</td>
-<td style="text-align:right">3</td>
+<td style="text-align:right">4</td>
 <td>通過</td>
 </tr>
 <tr>
@@ -1357,7 +1357,7 @@ kotoha capabilities --json
 </tr>
 <tr>
 <td>合計</td>
-<td style="text-align:right">138</td>
+<td style="text-align:right">139</td>
 <td>通過</td>
 </tr>
 </tbody>
@@ -1481,7 +1481,7 @@ python specs/validate_specs.py
   "properties": {
     "id": {
       "type": "string",
-      "pattern": "^[a-z][a-z0-9._-]*$",
+      "pattern": "^[a-z][a-z0-9._-]*(?![\\s\\S])",
       "minLength": 1
     },
     "display_name": {
@@ -1516,7 +1516,7 @@ python specs/validate_specs.py
           },
           "sha256": {
             "type": "string",
-            "pattern": "^[a-f0-9]{64}$"
+            "pattern": "^[a-f0-9]{64}(?![\\s\\S])"
           },
           "size_bytes": {
             "type": "integer",
@@ -1540,19 +1540,19 @@ python specs/validate_specs.py
       "properties": {
         "engine_id": {
           "type": "string",
-          "pattern": "^[a-z][a-z0-9._-]*$",
+          "pattern": "^[a-z][a-z0-9._-]*(?![\\s\\S])",
           "minLength": 1
         },
         "adapter_id": {
           "type": "string",
-          "pattern": "^[a-z][a-z0-9._-]*$",
+          "pattern": "^[a-z][a-z0-9._-]*(?![\\s\\S])",
           "minLength": 1
         },
         "required_capabilities": {
           "type": "array",
           "items": {
             "type": "string",
-            "pattern": "^[a-z][a-z0-9._-]*$",
+            "pattern": "^[a-z][a-z0-9._-]*(?![\\s\\S])",
             "minLength": 1
           },
           "minItems": 1,
@@ -1573,14 +1573,14 @@ python specs/validate_specs.py
         "properties": {
           "capability": {
             "type": "string",
-            "pattern": "^[a-z][a-z0-9._-]*$",
+            "pattern": "^[a-z][a-z0-9._-]*(?![\\s\\S])",
             "minLength": 1
           },
           "input_types": {
             "type": "array",
             "items": {
               "type": "string",
-              "pattern": "^[a-z][a-z0-9._-]*$",
+              "pattern": "^[a-z][a-z0-9._-]*(?![\\s\\S])",
               "minLength": 1
             },
             "minItems": 1,
@@ -1590,7 +1590,7 @@ python specs/validate_specs.py
             "type": "array",
             "items": {
               "type": "string",
-              "pattern": "^[a-z][a-z0-9._-]*$",
+              "pattern": "^[a-z][a-z0-9._-]*(?![\\s\\S])",
               "minLength": 1
             },
             "minItems": 1,
@@ -1603,7 +1603,7 @@ python specs/validate_specs.py
                 "type": "array",
                 "items": {
                   "type": "string",
-                  "pattern": "^(?:[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*|[xX](?:-[A-Za-z0-9]{1,8})+)$",
+                  "pattern": "^(?:[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*|[xX](?:-[A-Za-z0-9]{1,8})+)(?![\\s\\S])",
                   "description": "BCP 47 §2.1の構造と重複 variant/singleton を検査した言語タグ。レジストリによる登録情報・正規形の照合は行わない。"
                 },
                 "minItems": 0,
@@ -1613,7 +1613,7 @@ python specs/validate_specs.py
                 "type": "array",
                 "items": {
                   "type": "string",
-                  "pattern": "^(?:[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*|[xX](?:-[A-Za-z0-9]{1,8})+)$",
+                  "pattern": "^(?:[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*|[xX](?:-[A-Za-z0-9]{1,8})+)(?![\\s\\S])",
                   "description": "BCP 47 §2.1の構造と重複 variant/singleton を検査した言語タグ。レジストリによる登録情報・正規形の照合は行わない。"
                 },
                 "minItems": 0,
@@ -1626,12 +1626,12 @@ python specs/validate_specs.py
                   "properties": {
                     "source": {
                       "type": "string",
-                      "pattern": "^(?:[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*|[xX](?:-[A-Za-z0-9]{1,8})+)$",
+                      "pattern": "^(?:[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*|[xX](?:-[A-Za-z0-9]{1,8})+)(?![\\s\\S])",
                       "description": "BCP 47 §2.1の構造と重複 variant/singleton を検査した言語タグ。レジストリによる登録情報・正規形の照合は行わない。"
                     },
                     "target": {
                       "type": "string",
-                      "pattern": "^(?:[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*|[xX](?:-[A-Za-z0-9]{1,8})+)$",
+                      "pattern": "^(?:[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*|[xX](?:-[A-Za-z0-9]{1,8})+)(?![\\s\\S])",
                       "description": "BCP 47 §2.1の構造と重複 variant/singleton を検査した言語タグ。レジストリによる登録情報・正規形の照合は行わない。"
                     },
                     "evidence": {
@@ -1733,7 +1733,7 @@ python specs/validate_specs.py
         "properties": {
           "id": {
             "type": "string",
-            "pattern": "^[a-z][a-z0-9._-]*$",
+            "pattern": "^[a-z][a-z0-9._-]*(?![\\s\\S])",
             "minLength": 1
           },
           "text_file": {
@@ -1745,7 +1745,7 @@ python specs/validate_specs.py
           },
           "text_sha256": {
             "type": "string",
-            "pattern": "^[a-f0-9]{64}$"
+            "pattern": "^[a-f0-9]{64}(?![\\s\\S])"
           },
           "consent": {
             "const": "explicit"
@@ -1813,12 +1813,12 @@ python specs/validate_specs.py
   "properties": {
     "id": {
       "type": "string",
-      "pattern": "^[a-z][a-z0-9._-]*$",
+      "pattern": "^[a-z][a-z0-9._-]*(?![\\s\\S])",
       "minLength": 1
     },
     "title_key": {
       "type": "string",
-      "pattern": "^[a-z][a-z0-9._-]*$",
+      "pattern": "^[a-z][a-z0-9._-]*(?![\\s\\S])",
       "minLength": 1
     },
     "nodes": {
@@ -1828,12 +1828,12 @@ python specs/validate_specs.py
         "properties": {
           "id": {
             "type": "string",
-            "pattern": "^[a-z][a-z0-9._-]*$",
+            "pattern": "^[a-z][a-z0-9._-]*(?![\\s\\S])",
             "minLength": 1
           },
           "operation": {
             "type": "string",
-            "pattern": "^[a-z][a-z0-9._-]*$",
+            "pattern": "^[a-z][a-z0-9._-]*(?![\\s\\S])",
             "minLength": 1
           },
           "role": {
@@ -1847,12 +1847,12 @@ python specs/validate_specs.py
             "type": "object",
             "propertyNames": {
               "type": "string",
-              "pattern": "^[a-z][a-z0-9._-]*$",
+              "pattern": "^[a-z][a-z0-9._-]*(?![\\s\\S])",
               "minLength": 1
             },
             "additionalProperties": {
               "type": "string",
-              "pattern": "^[a-z][a-z0-9._-]*$",
+              "pattern": "^[a-z][a-z0-9._-]*(?![\\s\\S])",
               "minLength": 1
             }
           },
@@ -1860,12 +1860,12 @@ python specs/validate_specs.py
             "type": "object",
             "propertyNames": {
               "type": "string",
-              "pattern": "^[a-z][a-z0-9._-]*$",
+              "pattern": "^[a-z][a-z0-9._-]*(?![\\s\\S])",
               "minLength": 1
             },
             "additionalProperties": {
               "type": "string",
-              "pattern": "^[a-z][a-z0-9._-]*$",
+              "pattern": "^[a-z][a-z0-9._-]*(?![\\s\\S])",
               "minLength": 1
             }
           },
@@ -1873,7 +1873,7 @@ python specs/validate_specs.py
             "type": "array",
             "items": {
               "type": "string",
-              "pattern": "^[a-z][a-z0-9._-]*$",
+              "pattern": "^[a-z][a-z0-9._-]*(?![\\s\\S])",
               "minLength": 1
             },
             "minItems": 0,
@@ -1904,22 +1904,22 @@ python specs/validate_specs.py
         "properties": {
           "from_node": {
             "type": "string",
-            "pattern": "^[a-z][a-z0-9._-]*$",
+            "pattern": "^[a-z][a-z0-9._-]*(?![\\s\\S])",
             "minLength": 1
           },
           "from_port": {
             "type": "string",
-            "pattern": "^[a-z][a-z0-9._-]*$",
+            "pattern": "^[a-z][a-z0-9._-]*(?![\\s\\S])",
             "minLength": 1
           },
           "to_node": {
             "type": "string",
-            "pattern": "^[a-z][a-z0-9._-]*$",
+            "pattern": "^[a-z][a-z0-9._-]*(?![\\s\\S])",
             "minLength": 1
           },
           "to_port": {
             "type": "string",
-            "pattern": "^[a-z][a-z0-9._-]*$",
+            "pattern": "^[a-z][a-z0-9._-]*(?![\\s\\S])",
             "minLength": 1
           }
         },
@@ -1936,7 +1936,7 @@ python specs/validate_specs.py
     },
     "view": {
       "type": "string",
-      "pattern": "^[a-z][a-z0-9._-]*$",
+      "pattern": "^[a-z][a-z0-9._-]*(?![\\s\\S])",
       "minLength": 1
     },
     "target_policy": {
@@ -1949,7 +1949,7 @@ python specs/validate_specs.py
       "type": "array",
       "items": {
         "type": "string",
-        "pattern": "^[a-z][a-z0-9._-]*$",
+        "pattern": "^[a-z][a-z0-9._-]*(?![\\s\\S])",
         "minLength": 1
       },
       "minItems": 0,
@@ -1957,7 +1957,7 @@ python specs/validate_specs.py
     },
     "resource_profile": {
       "type": "string",
-      "pattern": "^[a-z][a-z0-9._-]*$",
+      "pattern": "^[a-z][a-z0-9._-]*(?![\\s\\S])",
       "minLength": 1
     },
     "processing_location": {
@@ -1992,12 +1992,12 @@ python specs/validate_specs.py
   "properties": {
     "job_id": {
       "type": "string",
-      "pattern": "^[a-z][a-z0-9._-]*$",
+      "pattern": "^[a-z][a-z0-9._-]*(?![\\s\\S])",
       "minLength": 1
     },
     "run_id": {
       "type": "string",
-      "pattern": "^[a-z][a-z0-9._-]*$",
+      "pattern": "^[a-z][a-z0-9._-]*(?![\\s\\S])",
       "minLength": 1
     },
     "sequence": {
@@ -2044,12 +2044,12 @@ python specs/validate_specs.py
             "properties": {
               "segment_id": {
                 "type": "string",
-                "pattern": "^[a-z][a-z0-9._-]*$",
+                "pattern": "^[a-z][a-z0-9._-]*(?![\\s\\S])",
                 "minLength": 1
               },
               "input_snapshot": {
                 "type": "string",
-                "pattern": "^[a-f0-9]{64}$",
+                "pattern": "^[a-f0-9]{64}(?![\\s\\S])",
                 "description": "A newly accepted correction requires explicit caller-supplied current input snapshot context keyed by its (job_id, segment_id) pair. When revalidating history, the caller identifies the previously validated and accepted event prefix; current context applies only to corrections after that prefix. Missing or mismatched context rejects a new correction."
               },
               "base_result": {
@@ -2078,7 +2078,7 @@ python specs/validate_specs.py
               },
               "source_language": {
                 "type": "string",
-                "pattern": "^(?:[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*|[xX](?:-[A-Za-z0-9]{1,8})+)$",
+                "pattern": "^(?:[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*|[xX](?:-[A-Za-z0-9]{1,8})+)(?![\\s\\S])",
                 "description": "この pattern は粗い文字列形状のみを検査する。イベント境界の実装時には言語アダプターが共有 LanguageTag.parse で BCP 47 §2.1 の構造と重複 variant/singleton を検査する契約だが、現在その境界はなく、付属検査も検査しない。登録情報・正規形は照合しない。"
               },
               "outputs": {
@@ -2088,7 +2088,7 @@ python specs/validate_specs.py
                   "properties": {
                     "language": {
                       "type": "string",
-                      "pattern": "^(?:[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*|[xX](?:-[A-Za-z0-9]{1,8})+)$",
+                      "pattern": "^(?:[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*|[xX](?:-[A-Za-z0-9]{1,8})+)(?![\\s\\S])",
                       "description": "この pattern は粗い文字列形状のみを検査する。イベント境界の実装時には言語アダプターが共有 LanguageTag.parse で BCP 47 §2.1 の構造と重複 variant/singleton を検査する契約だが、現在その境界はなく、付属検査も検査しない。登録情報・正規形は照合しない。"
                     },
                     "text": {
@@ -2096,7 +2096,7 @@ python specs/validate_specs.py
                     },
                     "result_ref": {
                       "type": "string",
-                      "pattern": "^[a-z][a-z0-9._-]*$",
+                      "pattern": "^[a-z][a-z0-9._-]*(?![\\s\\S])",
                       "minLength": 1
                     }
                   },
@@ -2180,7 +2180,7 @@ python specs/validate_specs.py
               },
               "unit": {
                 "type": "string",
-                "pattern": "^[a-z][a-z0-9._-]*$",
+                "pattern": "^[a-z][a-z0-9._-]*(?![\\s\\S])",
                 "minLength": 1
               }
             },
@@ -2211,12 +2211,12 @@ python specs/validate_specs.py
             "properties": {
               "code": {
                 "type": "string",
-                "pattern": "^[a-z][a-z0-9._-]*$",
+                "pattern": "^[a-z][a-z0-9._-]*(?![\\s\\S])",
                 "minLength": 1
               },
               "message_key": {
                 "type": "string",
-                "pattern": "^[a-z][a-z0-9._-]*$",
+                "pattern": "^[a-z][a-z0-9._-]*(?![\\s\\S])",
                 "minLength": 1
               },
               "retryable": {
@@ -2259,7 +2259,7 @@ python specs/validate_specs.py
                 "type": "array",
                 "items": {
                   "type": "string",
-                  "pattern": "^[a-z][a-z0-9._-]*$",
+                  "pattern": "^[a-z][a-z0-9._-]*(?![\\s\\S])",
                   "minLength": 1
                 },
                 "minItems": 0,
@@ -2267,7 +2267,7 @@ python specs/validate_specs.py
               },
               "reason_code": {
                 "type": "string",
-                "pattern": "^[a-z][a-z0-9._-]*$",
+                "pattern": "^[a-z][a-z0-9._-]*(?![\\s\\S])",
                 "minLength": 1
               }
             },
@@ -3191,6 +3191,45 @@ def validate_language_validation_contract() -&gt; None:
     require(f"&lt;p&gt;{LANGUAGE_CONTRACT_SENTENCE}&lt;/p&gt;" in html, "HTML README language contract")
 
 
+def validate_schema_patterns_absolute_end() -&gt; None:
+    """Require every full-string schema pattern to reject a terminal LF."""
+    patterns: set[str] = set()
+
+    def collect(node: Any) -&gt; None:
+        if isinstance(node, dict):
+            pattern = node.get("pattern")
+            if isinstance(pattern, str):
+                patterns.add(pattern)
+            for value in node.values():
+                collect(value)
+        elif isinstance(node, list):
+            for value in node:
+                collect(value)
+
+    for schema in SCHEMAS.values():
+        collect(schema)
+    require(bool(patterns), "schema patterns are present")
+    samples = (
+        (r"[\x20-\x2E", "weights.bin"),
+        ("[a-f0-9]{64}", "a" * 64),
+        ("[A-Za-z]{1,8}", "en-US"),
+        ("[a-z][a-z0-9._-]*", "model"),
+    )
+    for pattern in patterns:
+        require(pattern.startswith("^"), f"schema pattern starts at input: {pattern!r}")
+        require(pattern.endswith(r"(?![\s\S])"),
+                f"schema pattern asserts absolute end: {pattern!r}")
+        candidates = [sample for fragment, sample in samples if fragment in pattern]
+        require(len(candidates) == 1, f"representative sample for schema pattern: {pattern!r}")
+        validator = Draft202012Validator({"type": "string", "pattern": pattern})
+        validator.validate(candidates[0])
+        try:
+            validator.validate(candidates[0] + "\n")
+        except ValidationError:
+            continue
+        raise ValueError(f"schema pattern accepted terminal LF: {pattern!r}")
+
+
 def validate_model_path_printable_ascii_contract() -&gt; None:
     """Keep the manifest path schema's printable-ASCII grammar explicit."""
     properties = SCHEMAS["model_manifest"]["properties"]
@@ -3700,6 +3739,7 @@ def event_tests(events: list[dict[str, Any]]) -&gt; None:
 def main() -&gt; int:
     for name, schema in SCHEMAS.items():
         check(f"Schema: {name}", lambda schema=schema: Draft202012Validator.check_schema(schema))
+    check("Schema: absolute-end pattern contract", validate_schema_patterns_absolute_end)
     model = load("examples/model_manifest.json")
     recipe = load("examples/mode_recipe.json")
     registry = load("examples/operation_registry.json")
@@ -4047,8 +4087,8 @@ if __name__ == "__main__":
   }
 }
 </code></pre></div></details><details><summary>検査結果のデータ</summary><div class="detail-body"><p class="filepath">appendices/validation_results.json</p><pre><code>{
-  "checks": 138,
-  "passed": 138,
+  "checks": 139,
+  "passed": 139,
   "results": [
     {
       "name": "Schema: model_manifest",
@@ -4062,6 +4102,11 @@ if __name__ == "__main__":
     },
     {
       "name": "Schema: engine_event",
+      "status": "pass",
+      "case": "compatible"
+    },
+    {
+      "name": "Schema: absolute-end pattern contract",
       "status": "pass",
       "case": "compatible"
     },

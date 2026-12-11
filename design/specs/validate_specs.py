@@ -557,6 +557,45 @@ def validate_language_validation_contract() -> None:
     require(f"<p>{LANGUAGE_CONTRACT_SENTENCE}</p>" in html, "HTML README language contract")
 
 
+def validate_schema_patterns_absolute_end() -> None:
+    """Require every full-string schema pattern to reject a terminal LF."""
+    patterns: set[str] = set()
+
+    def collect(node: Any) -> None:
+        if isinstance(node, dict):
+            pattern = node.get("pattern")
+            if isinstance(pattern, str):
+                patterns.add(pattern)
+            for value in node.values():
+                collect(value)
+        elif isinstance(node, list):
+            for value in node:
+                collect(value)
+
+    for schema in SCHEMAS.values():
+        collect(schema)
+    require(bool(patterns), "schema patterns are present")
+    samples = (
+        (r"[\x20-\x2E", "weights.bin"),
+        ("[a-f0-9]{64}", "a" * 64),
+        ("[A-Za-z]{1,8}", "en-US"),
+        ("[a-z][a-z0-9._-]*", "model"),
+    )
+    for pattern in patterns:
+        require(pattern.startswith("^"), f"schema pattern starts at input: {pattern!r}")
+        require(pattern.endswith(r"(?![\s\S])"),
+                f"schema pattern asserts absolute end: {pattern!r}")
+        candidates = [sample for fragment, sample in samples if fragment in pattern]
+        require(len(candidates) == 1, f"representative sample for schema pattern: {pattern!r}")
+        validator = Draft202012Validator({"type": "string", "pattern": pattern})
+        validator.validate(candidates[0])
+        try:
+            validator.validate(candidates[0] + "\n")
+        except ValidationError:
+            continue
+        raise ValueError(f"schema pattern accepted terminal LF: {pattern!r}")
+
+
 def validate_model_path_printable_ascii_contract() -> None:
     """Keep the manifest path schema's printable-ASCII grammar explicit."""
     properties = SCHEMAS["model_manifest"]["properties"]
@@ -1066,6 +1105,7 @@ def event_tests(events: list[dict[str, Any]]) -> None:
 def main() -> int:
     for name, schema in SCHEMAS.items():
         check(f"Schema: {name}", lambda schema=schema: Draft202012Validator.check_schema(schema))
+    check("Schema: absolute-end pattern contract", validate_schema_patterns_absolute_end)
     model = load("examples/model_manifest.json")
     recipe = load("examples/mode_recipe.json")
     registry = load("examples/operation_registry.json")

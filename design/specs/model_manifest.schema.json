@@ -6,7 +6,7 @@
   "properties": {
     "id": {
       "type": "string",
-      "pattern": "^[a-z][a-z0-9._-]*$",
+      "pattern": "^[a-z][a-z0-9._-]*(?![\\s\\S])",
       "minLength": 1
     },
     "display_name": {
@@ -41,7 +41,7 @@
           },
           "sha256": {
             "type": "string",
-            "pattern": "^[a-f0-9]{64}$"
+            "pattern": "^[a-f0-9]{64}(?![\\s\\S])"
           },
           "size_bytes": {
             "type": "integer",
@@ -65,19 +65,19 @@
       "properties": {
         "engine_id": {
           "type": "string",
-          "pattern": "^[a-z][a-z0-9._-]*$",
+          "pattern": "^[a-z][a-z0-9._-]*(?![\\s\\S])",
           "minLength": 1
         },
         "adapter_id": {
           "type": "string",
-          "pattern": "^[a-z][a-z0-9._-]*$",
+          "pattern": "^[a-z][a-z0-9._-]*(?![\\s\\S])",
           "minLength": 1
         },
         "required_capabilities": {
           "type": "array",
           "items": {
             "type": "string",
-            "pattern": "^[a-z][a-z0-9._-]*$",
+            "pattern": "^[a-z][a-z0-9._-]*(?![\\s\\S])",
             "minLength": 1
           },
           "minItems": 1,
@@ -98,14 +98,14 @@
         "properties": {
           "capability": {
             "type": "string",
-            "pattern": "^[a-z][a-z0-9._-]*$",
+            "pattern": "^[a-z][a-z0-9._-]*(?![\\s\\S])",
             "minLength": 1
           },
           "input_types": {
             "type": "array",
             "items": {
               "type": "string",
-              "pattern": "^[a-z][a-z0-9._-]*$",
+              "pattern": "^[a-z][a-z0-9._-]*(?![\\s\\S])",
               "minLength": 1
             },
             "minItems": 1,
@@ -115,7 +115,7 @@
             "type": "array",
             "items": {
               "type": "string",
-              "pattern": "^[a-z][a-z0-9._-]*$",
+              "pattern": "^[a-z][a-z0-9._-]*(?![\\s\\S])",
               "minLength": 1
             },
             "minItems": 1,
@@ -128,7 +128,7 @@
                 "type": "array",
                 "items": {
                   "type": "string",
-                  "pattern": "^(?:[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*|[xX](?:-[A-Za-z0-9]{1,8})+)$",
+                  "pattern": "^(?:[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*|[xX](?:-[A-Za-z0-9]{1,8})+)(?![\\s\\S])",
                   "description": "BCP 47 §2.1の構造と重複 variant/singleton を検査した言語タグ。レジストリによる登録情報・正規形の照合は行わない。"
                 },
                 "minItems": 0,
@@ -138,7 +138,7 @@
                 "type": "array",
                 "items": {
                   "type": "string",
-                  "pattern": "^(?:[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*|[xX](?:-[A-Za-z0-9]{1,8})+)$",
+                  "pattern": "^(?:[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*|[xX](?:-[A-Za-z0-9]{1,8})+)(?![\\s\\S])",
                   "description": "BCP 47 §2.1の構造と重複 variant/singleton を検査した言語タグ。レジストリによる登録情報・正規形の照合は行わない。"
                 },
                 "minItems": 0,
@@ -151,12 +151,12 @@
                   "properties": {
                     "source": {
                       "type": "string",
-                      "pattern": "^(?:[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*|[xX](?:-[A-Za-z0-9]{1,8})+)$",
+                      "pattern": "^(?:[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*|[xX](?:-[A-Za-z0-9]{1,8})+)(?![\\s\\S])",
                       "description": "BCP 47 §2.1の構造と重複 variant/singleton を検査した言語タグ。レジストリによる登録情報・正規形の照合は行わない。"
                     },
                     "target": {
                       "type": "string",
-                      "pattern": "^(?:[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*|[xX](?:-[A-Za-z0-9]{1,8})+)$",
+                      "pattern": "^(?:[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*|[xX](?:-[A-Za-z0-9]{1,8})+)(?![\\s\\S])",
                       "description": "BCP 47 §2.1の構造と重複 variant/singleton を検査した言語タグ。レジストリによる登録情報・正規形の照合は行わない。"
                     },
                     "evidence": {
@@ -258,7 +258,7 @@
         "properties": {
           "id": {
             "type": "string",
-            "pattern": "^[a-z][a-z0-9._-]*$",
+            "pattern": "^[a-z][a-z0-9._-]*(?![\\s\\S])",
             "minLength": 1
           },
           "text_file": {
@@ -270,7 +270,7 @@
           },
           "text_sha256": {
             "type": "string",
-            "pattern": "^[a-f0-9]{64}$"
+            "pattern": "^[a-f0-9]{64}(?![\\s\\S])"
           },
           "consent": {
             "const": "explicit"
