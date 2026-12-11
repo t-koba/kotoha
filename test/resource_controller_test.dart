@@ -324,23 +324,27 @@ void main() {
     expect(controller.enterBackground(), ResourceDecision.reloadNeeded);
   });
 
-  test('deferred release waits for the last model admission in any order', () {
+  test('deferred release waits for the last model admission out of order', () {
     final controller = ResourceController(config(maxQueuedJobs: 3));
-    final plain = controller.requestJob(requiresModel: false);
     final modelA = controller.requestJob(requiresModel: true);
     final modelB = controller.requestJob(requiresModel: true);
+    final plain = controller.requestJob(requiresModel: false);
     expect(controller.enterBackground(), ResourceDecision.hold);
+    expect(controller.queuedJobs, 3);
 
-    // Each completion is matched by its handle: the non-model job and the
-    // first model job cannot release while another model job is admitted,
-    // whatever order completions arrive in.
+    // Complete the newer non-model job and then model B before older model A.
+    // Neither may release the reference while model A is still admitted.
     expect(controller.completeJob(plain.handle), ResourceDecision.admit);
+    expect(controller.queuedJobs, 2);
     expect(controller.holdsModelReference, isTrue);
     expect(controller.reloadNeeded, isFalse);
-    expect(controller.completeJob(modelA.handle), ResourceDecision.admit);
+    expect(controller.completeJob(modelB.handle), ResourceDecision.admit);
+    expect(controller.queuedJobs, 1);
     expect(controller.holdsModelReference, isTrue);
     expect(controller.reloadNeeded, isFalse);
-    expect(controller.completeJob(modelB.handle), ResourceDecision.release);
+
+    expect(controller.completeJob(modelA.handle), ResourceDecision.release);
+    expect(controller.queuedJobs, 0);
     expect(controller.holdsModelReference, isFalse);
     expect(controller.reloadNeeded, isTrue);
   });
@@ -490,30 +494,6 @@ void main() {
     expect(reload.handle, isNull);
     expect(controller.queuedJobs, 0);
   });
-
-  test(
-    'out-of-order completion keeps the reference until the last model job',
-    () {
-      final controller = ResourceController(config(maxQueuedJobs: 3));
-      final model = controller.requestJob(requiresModel: true);
-      final plain = controller.requestJob(requiresModel: false);
-      expect(controller.enterBackground(), ResourceDecision.hold);
-
-      // The non-model job was admitted after the model job but completes
-      // first: it must not release while the model job remains. Matching
-      // the oldest admission instead of the presented handle would release
-      // the model admission here.
-      expect(controller.completeJob(plain.handle), ResourceDecision.admit);
-      expect(controller.holdsModelReference, isTrue);
-      expect(controller.reloadNeeded, isFalse);
-      expect(controller.queuedJobs, 1);
-
-      expect(controller.completeJob(model.handle), ResourceDecision.release);
-      expect(controller.holdsModelReference, isFalse);
-      expect(controller.reloadNeeded, isTrue);
-      expect(controller.queuedJobs, 0);
-    },
-  );
 
   test(
     'foreign, repeated and null completions fail closed without mutation',
