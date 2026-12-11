@@ -296,9 +296,15 @@ pinned `vec.h` SHA-256 `6afaaa70b626987e15dc37594e434a0cec28437b02391e8f72367239
 preprocessing witness has `vec.h` source identity only; it does not map `ops.cpp`, prove link
 extraction or retained code, or generalize to other Windows toolchains. The fixed stage summary
 reports the Windows build, smoke, SIMD and linkage stages successful
-(`vcs-read/d60fa12753674176854c167f47125559`). The Android and Windows results remain separate
-bounded checkpoints; neither proves function retention, runtime integration, legal applicability,
-quality, or adoption.
+(`vcs-read/d60fa12753674176854c167f47125559`). The companion `runtime-providers.json` for the
+same `mizu` SHA `09a70fe0f9f82adb40e8bdf21719f522a81d2618` (`vcs-read/b902a816ed1b4b82a11a0153fd5f0d9e`,
+SHA-256 `03285f137055483d83bd89266b606a233bca30a8ffd2bea544418c849bf73dc9`) captures
+`llama-simple.exe --help` at a debug initial breakpoint: 14 direct imports, no delay imports,
+and 11 observed providers, including `msvcp140.dll`, `vcruntime140.dll`, and
+`vcruntime140_1.dll` from that host's `windows/system32`. This is one standalone-probe startup
+capture, not complete product/package closure or Kotoha runtime integration. The Android and
+Windows results remain separate bounded checkpoints; neither proves function retention, legal
+applicability, quality, or adoption.
 A separate SVE function is described as borrowed from OpenVINO's mutable `master` URL
 and guarded by `__ARM_FEATURE_SVE && __aarch64__`; its comment pins no source revision or
 terms. The exact llama.cpp merge patch at commit
