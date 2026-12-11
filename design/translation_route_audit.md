@@ -312,6 +312,7 @@ terms. The exact llama.cpp merge patch at commit
 `expf` functions (patch SHA-256
 `ff162c7d9f8de3719c1ce4e1822a0b109c8980b9593c971d7fd9e8ccd9d3c4d8`; receipt
 `mizu_fetch/ebd47b1a3bc8eeb0d764d1db7704d24bbf0dfe658ba585dd240a596baaf21c59`).
+The PR #7154 description, its 38 issue comments, and one review record yielded no explicit license or copyright terms in bounded scans (`experiments/abb828f9965846f284180b2015a20abc`, `experiments/302bc3d3a4784d9a98b6e0cd1d2852cc`, `experiments/190b86311da440e393d4b9bac6c76296`). This absence does not establish terms or legal applicability; keep the notice gate unresolved.
 The contemporaneous llamafile commit `e2b3cb2cccdfa44e665eaf51e1740c6b3820c2cf`
 (2024-05-02) adds `llamafile/v_expf.c` (commit-patch receipt
 `mizu_fetch/b6f6f333d111b07187017d9fa1846dbd8383c077f38e0ab61e986046a4507968`). The
