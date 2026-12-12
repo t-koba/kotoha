@@ -258,6 +258,71 @@ Android settings declare Flutter plugin loader 1.0.0, AGP 9.1.0, and Kotlin
 and the iOS/macOS generated SwiftPM manifests are ephemeral; native resolved
 identities, complete terms, and artifact membership remain unbound.
 
+### libsodium native sources
+
+`sodium` 4.0.3 (Pub lock SHA-256 `39e680be4e56282ed3545c1d4e2daec0230ee8db6358b3647e1ece89c72728b4`)
+contains `3rdparty/libsodium-1.0.21-stable.tar.gz`. The [package notices](model_terms_import.md#verification-library-and-notices)
+cover the Dart BSD-3-Clause and native root ISC terms, not the following
+additional file terms. SHA-256 of the inspected inputs and bundled text:
+
+| Input | SHA-256 |
+| --- | --- |
+| Nested tar.gz | `d7554ece208ff9a49b27ec9c82fd2c88058655fb8fbed2eebea6011048a24dfd` |
+| `libsodium-stable/LICENSE` | `508a76d186356c0dd807a670ef510964f8724557024796a2c426c6c0e19ab683` |
+| 28 notice-bearing library files below (manifest) | `0b4e4adff7ec1b99d2122a4016f5e70b20817a7ca017b49ec8d2938e14477df4` |
+| `builds/msvc/resource.rc` | `876ca5db69e530881a75a7ad4cddf826fa88ee045fc1b422c800f2e88a0a2a45` |
+| `hook/build.dart`, `lib/src/hooks/{constants.dart,sodium_builder/*.dart}` (10-file manifest) | `56c73ded060f1723ea61c4695f7b3505d457890d605ad35c3874394dfc9ea0f1` |
+| CC0 1.0 Universal legal code (Debian `common-licenses/CC0-1.0`, separate from tar) | `a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499` |
+| `assets/licenses/libsodium-1.0.21-native.txt` | `74198e02b951fcdc03915bda459b1d1bf29e36e84ab0256f350c34c29cf77aeb` |
+
+Manifest hashes use path-sorted UTF-8 lines: lowercase file SHA-256, two
+spaces, path relative to `libsodium-stable/` or the Pub package, LF
+(`commands/6752e342bebb4bccabe1c440247eff45`). The supplemental registry
+entry shares identical conditions and disclaimers, retaining distinct
+copyrights. `test/licenses_test.dart` pins the asset and compares its entire
+whitespace-normalized body to the entry, separately from the ISC pin.
+
+**File terms** under `src/libsodium/` (cumulative where included):
+
+- Permissive BSD two-clause: `crypto_hash/sha{256,512}/cp/hash_sha*_cp.c`
+  and, under `crypto_pwhash/scryptsalsa208sha256/`, `pbkdf2-sha256.{c,h}`
+  (Percival 2005,2007,2009), `crypto_scrypt.h` and the `nosse` implementation
+  (Percival 2009, Peslyak 2013), and the `sse` implementation (Percival 2009,
+  Peslyak 2012,2013). Retain copyright, conditions and disclaimer in source;
+  reproduce them in documentation or other materials accompanying binaries.
+  `crypto_scrypt-common.c` and `scrypt_platform.c` instead carry Peslyak’s
+  2013 unconditional permissive grant and the same disclaimer.
+- `crypto_generichash/blake2b/ref/blake2.h`: select **CC0 1.0** from CC0 OR
+  OpenSSL Licence OR Apache 2.0, not the other branches. Neves’s `blake2b-ref.c`
+  and `blake2b-load-{sse2,sse41}.h` also identify CC0. In `crypto_pwhash/argon2/`,
+  Dinu and Khovratovich’s `argon2.{c,h}`, `argon2-core.{c,h}` and five
+  `argon2-fill-block-*.c` variants, plus Pornin’s `argon2-encoding.c`, use
+  CC0. Include one copy as requested. This public-domain waiver has an
+  unconditional license fallback, not a patent, trademark or third-party grant.
+- Bernstein’s `crypto_core/hsalsa20/ref2/core_hsalsa20_ref2.c` and the four
+  `crypto_stream` reference files for ChaCha20, Salsa20, Salsa2012 and Salsa208
+  state public domain; no separate conditions or explicit fallback are given.
+  Preserve those statements, not an inferred CC0 grant.
+
+**Build scope.** Unless skipped or code assets disabled, the hook uses the
+nested source and emits a static or bundled dynamic code asset by link-mode
+preference. Android, iOS, macOS and Linux builders use configure/make;
+`src/libsodium/Makefile.am` includes SHA-2, BLAKE2 and Argon2, with scrypt
+under `!MINIMAL` (default; hook does not request minimal). Windows uses
+MSBuild `ReleaseLIB` or `ReleaseDLL` with a detected VS project; e.g. the
+VS2022 project lists SHA-256, scrypt including SSE and the Windows resource.
+These are candidate inputs, not proof of architecture selection, linked
+objects, loaded code or delivery of notices in any particular bundle.
+
+**Outside that evidence.** Build machinery (including GPL-family text and
+exceptions in tools such as `build-aux/ltmain.sh`), tests and CI files are
+not the library asset. Review their own terms before redistributing tools or
+the source archive. Do not infer clearance of unverified derivations (e.g.
+`codecs.c` credits CodesInChaos), generated or exported files, or platform
+runtimes. Resolve outstanding provenance and applicable terms and match each
+release’s actual members, linkage and accessible notices before approval;
+unknowns remain blocking.
+
 ### Windows native dependencies
 
 **Windows `jni` 1.1.2 source review.** The Flutter FFI plugin's

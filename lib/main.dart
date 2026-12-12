@@ -73,6 +73,7 @@ void main() {
           'archive-4.7.1-LICENSE-other.md',
       'archive 4.7.1 zlib.js MIT license': 'archive-4.7.1-zlib.js-LICENSE.txt',
       'jni 1.1.2 native sources': 'jni-1.1.2-native.txt',
+      'libsodium 1.0.21 native sources': 'libsodium-1.0.21-native.txt',
     };
     for (final notice in notices.entries) {
       yield LicenseEntryWithLineBreaks([

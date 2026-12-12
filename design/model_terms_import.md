@@ -145,17 +145,29 @@ The following are the selected terms for the added resolved packages under
 [`dependency_policy.json`](specs/dependency_policy.json). Each selected term
 is permissive. The source is the `LICENSE` in each versioned Pub package;
 `pubspec.lock` pins the Pub archive digests. The sodium package's two notice
-sections apply together (BSD-3-Clause **AND** ISC).
+sections apply together (BSD-3-Clause **AND** ISC) but do not describe
+all files in the nested native source archive.
 
 | Source/version | Selected terms | Scope | `LICENSE` SHA-256 |
 | --- | --- | --- | --- |
-| `sodium` 4.0.3 | BSD-3-Clause AND ISC | Dart bindings and bundled native libsodium | `ac7e270595b522be76dc764fee6370fe0506a85fe06319be002d32b19482001d` |
+| `sodium` 4.0.3 | BSD-3-Clause AND ISC | Dart bindings and native root terms | `ac7e270595b522be76dc764fee6370fe0506a85fe06319be002d32b19482001d` |
 | `archive` 4.7.1 | MIT | Native build-hook extraction | `32f97d332eae7453ec4079858e6f1d74be85beeb6d3881068b47d02a379cccea` |
 | `csslib` 1.0.2 | BSD-3-Clause | Transitive web updater tooling | `dfb09c74e29386cd3e2719f32d4995d59526179753931d31840757c77fbf2791` |
 | `freezed_annotation` 3.1.0 | MIT | Dart binding annotations and helpers | `757d9c09a9a2a701144328c0fd596234ea287ff62952b39cd22f9ad4caed1171` |
 | `html` 0.15.7 | MIT | Web updater tooling | `6ed8a26ed0f30589422f86356eed53bb6dacffc3e2fd4feddc944c4331945151` |
 | `json_annotation` 4.12.0 | BSD-3-Clause | Dart binding annotation dependency | `143839f62c9b7f88143ea9f688361c27050888acde7696b34e04414bd254fafc` |
 | `posix` 6.5.4 | MIT | Native tooling and binding dependency | `aaf6271abd048deb3125828613f1797b7556472de6c7acd7103bd43e9cb6a84b` |
+
+Keep the binding copyright, conditions and disclaimer with source and in
+binary distribution materials; do not imply endorsement. Keep Frank Denis’s
+ISC copyright and permission in all copies. In addition to these generated
+notices, the license page supplies `libsodium 1.0.21 native sources`:
+Percival and Peslyak BSD terms for SHA-2, PBKDF2 and scrypt (including the
+separate unconditional grant), Bernstein public-domain statements, BLAKE2
+and Argon2 dedications with CC0 1.0, and Windows resource attribution.
+These cover candidate inputs even when verification calls only a subset of
+the API. See [native evidence and remaining checks](distribution_evidence.md#libsodium-native-sources)
+for file scope, branch selection and redistribution requirements.
 
 `archive` 4.7.1 also publishes `LICENSE-other.md` at tag `v4.7.1`, commit
 `e97951d48d2d19309be87b17d4ef4d2d74994d7d`; the complete source file has
@@ -167,8 +179,8 @@ bundles a full text copy (line endings normalized) as `archive 4.7.1 additional
 upstream notices` in the user-visible license page and verifies its normalized
 hash in `test/licenses_test.dart`. The tag-pinned text is not a byte-for-byte
 join to the Pub archive, and this does not establish which derived components
-are selected or redistributed. The
-native hook ships the built libsodium library, not the Dart extraction tool;
+are selected or redistributed. The native hook outputs a libsodium code
+asset, not the Dart extraction tool;
 web updater tooling and its test fixtures are not part of the native import
 path.
 

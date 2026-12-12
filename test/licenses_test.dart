@@ -306,30 +306,39 @@ void main() {
         await rootBundle.loadString('assets/licenses/Unicode-3.0.txt'),
       ),
     );
-    final jniNative = await rootBundle.loadString(
-      'assets/licenses/jni-1.1.2-native.txt',
-    );
-    expect(
-      sha256.convert(utf8.encode(jniNative)).toString(),
+    Future<String> supplemental(
+      String label,
+      String file,
+      String digest,
+    ) async {
+      final source = await rootBundle.loadString('assets/licenses/$file');
+      expect(
+        sha256.convert(utf8.encode(source)).toString(),
+        digest,
+        reason: file,
+      );
+      final body = normalizeWhitespace(source);
+      expect(await notice(label), body, reason: label);
+      return body;
+    }
+
+    await supplemental(
+      'jni 1.1.2 native sources',
+      'jni-1.1.2-native.txt',
       'b4f093bf3d6352e71a04f807bae457ecb67a2682413524819eaa7da3ef977790',
-      reason: 'JNI Apache 2.0 and Dart native BSD notices',
     );
-    expect(
-      await notice('jni 1.1.2 native sources'),
-      normalizeWhitespace(jniNative),
+    await supplemental(
+      'libsodium 1.0.21 native sources',
+      'libsodium-1.0.21-native.txt',
+      '74198e02b951fcdc03915bda459b1d1bf29e36e84ab0256f350c34c29cf77aeb',
     );
     // The archive notice omits the MIT terms; this pins the complete upstream
     // zlib.js LICENSE body, whose exact derived-code revision is not named.
-    final zlibJsLicenseSource = await rootBundle.loadString(
-      'assets/licenses/archive-4.7.1-zlib.js-LICENSE.txt',
-    );
-    expect(
-      sha256.convert(utf8.encode(zlibJsLicenseSource)).toString(),
+    final zlibJsLicense = await supplemental(
+      'archive 4.7.1 zlib.js MIT license',
+      'archive-4.7.1-zlib.js-LICENSE.txt',
       '131afe3f7bdce1698beb292fb8de1a968de01bce876122a60ef5db230471c866',
-      reason: 'full upstream zlib.js LICENSE source bytes',
     );
-    final zlibJsLicense = normalizeWhitespace(zlibJsLicenseSource);
-    expect(await notice('archive 4.7.1 zlib.js MIT license'), zlibJsLicense);
     expect(
       sha256.convert(utf8.encode(zlibJsLicense)).toString(),
       '966bdf4a8bebb7f3f1bffaa75757aaaece5f0d963d7fdf30fbce533ab4ba6507',
