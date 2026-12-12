@@ -1,3 +1,4 @@
+import gzip
 import hashlib
 from io import BytesIO
 import json
@@ -17,6 +18,7 @@ from tools.release_artifacts import (
     build_manifest,
     main,
     read_package_version,
+    required_notice_packages,
     read_validation_jobs,
     validate_release_tag,
 )
@@ -49,9 +51,18 @@ def inventory(entries):
             for path, data in entries]
 
 
-def package_zip(entries, notices=NOTICES):
+SEPARATOR = b"\n" + b"-" * 80 + b"\n"
+GENERATED_TEXT = (b"flutter\n\nSDK" + SEPARATOR
+                  + "\n".join(sorted(required_notice_packages())).encode() + b"\n\nShared license")
+GENERATED = gzip.compress(GENERATED_TEXT)
+
+
+def package_zip(entries, notices=NOTICES, generated=GENERATED):
     stream = BytesIO()
     with ZipFile(stream, "w", ZIP_DEFLATED) as archive:
+        if generated is not None:
+            prefix = notices[0][0].split("assets/licenses/")[0]
+            archive.writestr(prefix + "NOTICES.Z", generated)
         for name, content in [*entries, *reversed(notices)]:
             archive.writestr(name, content)
     return stream.getvalue()
@@ -442,6 +453,35 @@ class ReleaseArtifactTests(unittest.TestCase):
                     package.write_bytes(package_zip([(path, data)], notices))
                 with self.assertRaisesRegex(ValueError, "duplicate"):
                     build_manifest(**common)
+
+    def test_generated_flutter_notices(self):
+        path = "Release/data/flutter_assets/NOTICES.Z"
+        runner = ("Release/kotoha.exe", b"runner")
+
+        def verify(*entries, generated=None):
+            payload = package_zip([runner, *entries], generated=generated)
+            archive_inventory(BytesIO(payload), "windows")
+
+        with self.assertWarns(UserWarning), self.assertRaisesRegex(ValueError, "duplicate"):
+            verify((path, GENERATED), generated=GENERATED)
+        with self.assertRaisesRegex(ValueError, "not a regular"):
+            verify(symlink(path, GENERATED))
+        with self.assertRaisesRegex(ValueError, "missing"):
+            verify(("other/" + path, GENERATED))
+        policy = json.loads((ROOT / "tools/flutter_notices.json").read_text())
+        for label, data in (
+            ("not gzip", b"bad"), ("truncated", GENERATED[:-1]),
+            ("trailing", GENERATED + b"extra"),
+            ("encoding", gzip.compress(GENERATED_TEXT + b"\xff")),
+            ("empty body", gzip.compress(GENERATED_TEXT.replace(b"SDK", b" "))),
+            ("missing SDK", gzip.compress(GENERATED_TEXT.split(SEPARATOR)[1])),
+            ("missing hosted", gzip.compress(GENERATED_TEXT.replace(b"intl\n", b"") + b" intl")),
+            ("compressed", gzip.compress(GENERATED_TEXT + b"x" * policy["max_gzip_bytes"],
+                                         compresslevel=0)),
+            ("expanded", gzip.compress(GENERATED_TEXT + b"x" * policy["max_text_bytes"])),
+        ):
+            with self.subTest(label=label), self.assertRaises(ValueError):
+                verify(generated=data)
 
     def test_windows_notices_require_exact_paths_and_bytes_once(self):
         runner = ("Release/kotoha.exe", b"runner")

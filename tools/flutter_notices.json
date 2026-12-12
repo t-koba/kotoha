@@ -1,0 +1,5 @@
+{
+  "max_gzip_bytes": 524288,
+  "max_text_bytes": 4194304,
+  "required_sdk_labels": ["flutter"]
+}

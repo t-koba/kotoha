@@ -193,11 +193,58 @@ def windows_path(name: str) -> str:
     return path
 
 
+def required_notice_packages() -> set[str]:
+    # Read only Pub's generated package headings and source fields, not general YAML.
+    lock = (PROJECT / "pubspec.lock").read_text(encoding="utf-8")
+    packages, end, _ = lock.partition("\nsdks:\n")
+    records = re.split(r"^  (?=\S)", packages, flags=re.M)
+    if not end or not records[0].endswith("packages:\n"):
+        raise ValueError("unexpected Pub lock format")
+    required = set()
+    for record in records[1:]:
+        name, _, fields = record.partition(":\n")
+        sources = re.findall(r"^    source: (\w+)$", fields, re.M)
+        if not re.fullmatch(r"\w+", name) or len(sources) != 1:
+            raise ValueError("unexpected Pub package record")
+        if sources != ["sdk"]:
+            required.add(name)
+    if not required:
+        raise ValueError("no external Pub packages")
+    return required
+
+
+def check_flutter_notices(member: BinaryIO) -> None:
+    policy = json.loads((PROJECT / "tools/flutter_notices.json").read_text(encoding="utf-8"))
+    compressed, expanded = policy["max_gzip_bytes"], policy["max_text_bytes"]
+    labels = policy["required_sdk_labels"]
+    if (any(type(n) is not int or n <= 0 for n in (compressed, expanded))
+            or not isinstance(labels, list) or not labels):
+        raise ValueError("invalid Flutter notice policy")
+    data = member.read(compressed + 1)
+    if len(data) > compressed:
+        raise ValueError("oversized compressed Flutter notices")
+    decoder = zlib.decompressobj(wbits=16 + zlib.MAX_WBITS)
+    raw = decoder.decompress(data, expanded + 1)
+    if len(raw) > expanded or not decoder.eof or decoder.unused_data:
+        raise ValueError("invalid or oversized Flutter notices")
+    missing = required_notice_packages().union(labels)
+    # Match ServicesBinding._parseLicenses, including shared license bodies.
+    for section in raw.decode("utf-8").split("\n" + "-" * 80 + "\n"):
+        header, _, body = section.partition("\n\n")
+        if not header.strip() or not body.strip() or "\0" in section:
+            raise ValueError("malformed Flutter notice section")
+        missing.difference_update(header.split("\n"))
+    if missing:
+        raise ValueError("incomplete Flutter notice coverage")
+
+
 def archive_inventory(stream: BinaryIO, platform: str) -> dict[str, list[dict[str, object]]]:
     assets = FLUTTER_ASSETS[platform]
     expected = tracked_notices(assets)
     windows = platform == "windows"
     path_key = str.casefold if windows else str
+    generated = assets + "NOTICES.Z"
+    found_generated = False
     licenses = path_key(assets + "assets/licenses/")
     directories = {path_key(parent.as_posix()) for name in expected
                    for parent in Path(name).parents}
@@ -211,7 +258,11 @@ def archive_inventory(stream: BinaryIO, platform: str) -> dict[str, list[dict[st
                     if not path.endswith("/"):
                         raise ValueError(f"blocked {platform} notice directory: {path!r}")
                     continue
-                if key.startswith(licenses):
+                if key == path_key(generated):
+                    if path != generated or found_generated:
+                        raise ValueError("unexpected or duplicate Flutter notice file")
+                    files = None
+                elif key.startswith(licenses):
                     if path not in expected:
                         raise ValueError(f"unexpected {platform} notice path: {path!r}")
                     files = notices
@@ -221,7 +272,12 @@ def archive_inventory(stream: BinaryIO, platform: str) -> dict[str, list[dict[st
                     continue
                 mode = entry.external_attr >> 16
                 if entry.external_attr & 0x10 or stat.S_IFMT(mode) not in (0, stat.S_IFREG):
-                    raise ValueError(f"not a regular {platform} ZIP file: {path!r}")
+                    raise ValueError(f"not a regular {platform} ZIP file")
+                if files is None:
+                    with archive.open(entry) as member:
+                        check_flutter_notices(member)
+                    found_generated = True
+                    continue
                 if key in files:
                     raise ValueError(f"duplicate {platform} ZIP path: {path!r}")
                 with archive.open(entry) as member:
@@ -241,6 +297,8 @@ def archive_inventory(stream: BinaryIO, platform: str) -> dict[str, list[dict[st
                 files[key] = {"path": path, **identity}
     except (BadZipFile, EOFError, RuntimeError, zlib.error) as error:
         raise ValueError(f"invalid {platform} ZIP artifact") from error
+    if not found_generated:
+        raise ValueError("missing Flutter notice file")
     if len(notices) != len(expected):
         raise ValueError(f"missing {platform} supplemental notices")
     inventory = {"notice_files": [notices[key] for key in sorted(notices)]}

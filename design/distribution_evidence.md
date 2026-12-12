@@ -328,7 +328,7 @@ runtimes. Resolve outstanding provenance and applicable terms and match each
 release’s actual members, linkage and accessible notices before approval;
 unknowns remain blocking.
 
-### Packaged supplemental notices
+### Packaged notices
 
 All four platform manifest jobs compare supplemental notices in
 the final archives byte for byte with all tracked blobs under `assets/licenses/`
@@ -346,7 +346,17 @@ exact case; extra files in the notice directory are rejected.
 - Windows also checks before transfer, at `Release/data/flutter_assets/assets/licenses/`.
   Only Windows normalizes ZIP separators and checks case-insensitive collisions.
 
-CI manifest schema 4 records `notice_files` on every platform. Each entry
+At each `flutter_assets/` root the same check requires one regular `NOTICES.Z`.
+`tools/flutter_notices.json` allows a single gzip stream up to 512 KiB and
+4 MiB of decoded UTF-8 bytes (local build: 100,931 and 1,328,452 bytes).
+Following Flutter's `ServicesBinding`, sections use an 80-hyphen separator
+line and a blank line between package labels and nonempty text. As in
+`test/licenses_test.dart`, all non-SDK packages in the generated `pubspec.lock`
+are required, including dev dependencies: Flutter collects from the entire
+package configuration. The configured SDK label is `flutter`; the local bundle
+covers all 70 external packages and this label, not the other SDK package names.
+
+CI manifest schema 4 records only supplemental files in `notice_files` on every platform. Each entry
 contains the archive-relative `path`, uncompressed `size_bytes` and `sha256`,
 sorted by path (case-insensitive on Windows). `windows_code_files` remains
 Windows-only.
