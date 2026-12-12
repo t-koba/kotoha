@@ -504,6 +504,9 @@ remain unresolved. No paid, unknown or GPL-family term is approved for distribut
 `flutter test --no-pub test/portable_backup_primitives_test.dart` passed both
 known answers locally (`commands/998e3b2650b24d67ac9263c4ff17ebd2`). This
 checks binding behavior, not performance, portability or loaded binary identity.
+Windows CI runs both vectors alongside the CNG draft AEAD tests. A pass
+checks the Flutter test runtime, not the identity of libsodium in the Windows
+Release ZIP, and does not establish release approval.
 
 Pub lock SHA-256 `39e680be4e56282ed3545c1d4e2daec0230ee8db6358b3647e1ece89c72728b4`;
 nested `3rdparty/libsodium-1.0.21-stable.tar.gz` SHA-256

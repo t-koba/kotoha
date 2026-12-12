@@ -11,7 +11,7 @@ STAGE_STEPS = {
     "dependencies": "Resolve locked dependencies",
     "dpapi_test": "Test Windows DPAPI key preservation",
     "key_initializer_test": "Test protected-key initializer outcomes",
-    "draft_aead_test": "Test Windows CNG draft AEAD",
+    "draft_and_backup_crypto_test": "Test Windows CNG draft AEAD and portable backup primitives",
     "draft_file_backend_test": "Test Windows encrypted-draft file backend",
     "text_export_test": "Test Windows text export permissions",
     "disk_read_decode_profile": "Profile desktop disk read and strict decode",

@@ -32,7 +32,7 @@ REQUIRED_VALIDATION_STEP_KEYS = {
     "macos": ("validation_build", "native_export_compile", "native_export_ui_test", "native_keychain_test"),
     "macos_permissions": ("permissions_test",),
     "windows": (
-        "dpapi_test", "key_initializer_test", "draft_aead_test",
+        "dpapi_test", "key_initializer_test", "draft_and_backup_crypto_test",
         "draft_file_backend_test", "text_export_test", "import_summary_test",
         "debug_build", "release_build",
     ),

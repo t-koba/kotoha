@@ -11,7 +11,7 @@ STAGES = (
     "dependencies",
     "dpapi_test",
     "key_initializer_test",
-    "draft_aead_test",
+    "draft_and_backup_crypto_test",
     "draft_file_backend_test",
     "text_export_test",
     "disk_read_decode_profile",

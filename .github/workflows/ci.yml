@@ -1003,10 +1003,10 @@ jobs:
         id: windows-key-initializer-test
         timeout-minutes: 5
         run: flutter test --no-pub test/protected_key_store_test.dart --plain-name "explicit draft key initialization" --reporter expanded
-      - name: Test Windows CNG draft AEAD
-        id: windows-draft-aead-test
+      - name: Test Windows CNG draft AEAD and portable backup primitives
+        id: windows-draft-and-backup-crypto-test
         timeout-minutes: 5
-        run: flutter test --no-pub test/windows_draft_aead_test.dart --reporter expanded
+        run: flutter test --no-pub test/windows_draft_aead_test.dart test/portable_backup_primitives_test.dart --reporter expanded
       - name: Test Windows encrypted-draft file backend
         id: windows-draft-file-backend-test
         timeout-minutes: 5
@@ -1119,7 +1119,7 @@ jobs:
           KOTOHA_WINDOWS_STAGE_DEPENDENCIES: ${{ steps.windows-dependencies.outcome }}
           KOTOHA_WINDOWS_STAGE_DPAPI_TEST: ${{ steps.windows-dpapi-test.outcome }}
           KOTOHA_WINDOWS_STAGE_KEY_INITIALIZER_TEST: ${{ steps.windows-key-initializer-test.outcome }}
-          KOTOHA_WINDOWS_STAGE_DRAFT_AEAD_TEST: ${{ steps.windows-draft-aead-test.outcome }}
+          KOTOHA_WINDOWS_STAGE_DRAFT_AND_BACKUP_CRYPTO_TEST: ${{ steps.windows-draft-and-backup-crypto-test.outcome }}
           KOTOHA_WINDOWS_STAGE_DRAFT_FILE_BACKEND_TEST: ${{ steps.windows-draft-file-backend-test.outcome }}
           KOTOHA_WINDOWS_STAGE_TEXT_EXPORT_TEST: ${{ steps.windows-text-export-test.outcome }}
           KOTOHA_WINDOWS_STAGE_DISK_READ_DECODE_PROFILE: ${{ steps.windows-disk-read-decode-profile.outcome }}
