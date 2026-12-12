@@ -260,6 +260,40 @@ identities, complete terms, and artifact membership remain unbound.
 
 ### Windows native dependencies
 
+**Windows `jni` 1.1.2 source review.** The Flutter FFI plugin's
+`windows/CMakeLists.txt` adds `../src` and exports the `jni` target file in
+`jni_bundled_libraries` only if built. `src/CMakeLists.txt` defaults unset
+`JAVA_INCLUDE_PATH` and its second include path to the package's `third_party`;
+when JNI discovery (JVM component) succeeds, it builds `dartjni.dll` from
+`src/dartjni.c`, `src/third_party/global_jni_env.c` and `src/include/dart_api_dl.c`.
+The native build links the discovered JNI libraries. The ZIP checkpoint below
+shows a DLL with this name, not which headers, import libraries or JDK were
+used. JVM loading, applicable runtime terms and redistribution remain unverified.
+
+For these source files the terms apply together (BSD-3-Clause AND Apache-2.0,
+both permissive, no exception identified). This is not binary approval.
+The supplemental LicenseRegistry entry retains the Dart API (2012, 2013,
+2020) and bridge (2022) notices with the package BSD-3-Clause terms. Retain
+copyrights, conditions and disclaimer in source and reproduce them in binary
+materials; no endorsement without permission. The annotated JNI header and
+NDK-header-generated wrappers carry Android Open Source Project 2006 notices.
+Supply Apache 2.0, mark changed files, retain applicable source notices and
+pass through relevant NOTICE attributions (no separate NOTICE found here).
+
+SHA-256 (raw bytes; Pub API archive digest matches `pubspec.lock`):
+
+| Input or notice | SHA-256 |
+| --- | --- |
+| `jni` 1.1.2 archive | `2e91e6087291affd10b31b6c872f3e3ac7dc5d93b51b5ba485d930c8f08bde6c` |
+| `LICENSE` | `08a004aa8956c3cf3b24f7f69c966247233953e18e6afaa61191ea47b7eb70f6` |
+| `third_party/jni.h` | `121885164802bf76fa6c7b10ffbb7791519d3ece7aec3061addcff046510eb2f` |
+| `src/third_party/global_jni_env.c` | `95c1837e3d1952867a13040b00ae78a7a0de62416afb493b4b64ea3a0772a8a6` |
+| `src/third_party/global_jni_env.h` | `816c2d2c2a9b9390455ee5a1c845c021d3408e23cada36afa99c5ee46fd8efa9` |
+| `src/dartjni.c` | `b49645f2997e7626f6ecf5c30df40790667aaafe4df8cd94021fc455c10ab0da` |
+| `src/include/dart_api_dl.c` | `23ff1b8b9d84bce314a3bd1010d36f1542bf6b618ab220ee8bea48cc7f8c71e4` |
+| Standard Apache text including appendix (`clock` 1.1.3 `LICENSE`) | `58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd` |
+| `assets/licenses/jni-1.1.2-native.txt` | `b4f093bf3d6352e71a04f807bae457ecb67a2682413524819eaa7da3ef977790` |
+
 **Current CI mechanism.** For branch dispatches and `v*` tag pushes, the
 Windows job checks Authenticode status and packages the same Release tree it
 probed. Before transfer, the ZIP inventory must match both probes' executable

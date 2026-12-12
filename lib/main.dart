@@ -67,21 +67,18 @@ class _ModelStatus {
 
 void main() {
   LicenseRegistry.addLicense(() async* {
-    yield LicenseEntryWithLineBreaks([
-      'Unicode Bidi Data',
-    ], await rootBundle.loadString('assets/licenses/Unicode-3.0.txt'));
-    yield LicenseEntryWithLineBreaks(
-      ['archive 4.7.1 additional upstream notices'],
-      await rootBundle.loadString(
-        'assets/licenses/archive-4.7.1-LICENSE-other.md',
-      ),
-    );
-    yield LicenseEntryWithLineBreaks(
-      ['archive 4.7.1 zlib.js MIT license'],
-      await rootBundle.loadString(
-        'assets/licenses/archive-4.7.1-zlib.js-LICENSE.txt',
-      ),
-    );
+    const notices = {
+      'Unicode Bidi Data': 'Unicode-3.0.txt',
+      'archive 4.7.1 additional upstream notices':
+          'archive-4.7.1-LICENSE-other.md',
+      'archive 4.7.1 zlib.js MIT license': 'archive-4.7.1-zlib.js-LICENSE.txt',
+      'jni 1.1.2 native sources': 'jni-1.1.2-native.txt',
+    };
+    for (final notice in notices.entries) {
+      yield LicenseEntryWithLineBreaks([
+        notice.key,
+      ], await rootBundle.loadString('assets/licenses/${notice.value}'));
+    }
   });
   runApp(const KotohaApp());
 }

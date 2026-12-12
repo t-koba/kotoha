@@ -306,6 +306,18 @@ void main() {
         await rootBundle.loadString('assets/licenses/Unicode-3.0.txt'),
       ),
     );
+    final jniNative = await rootBundle.loadString(
+      'assets/licenses/jni-1.1.2-native.txt',
+    );
+    expect(
+      sha256.convert(utf8.encode(jniNative)).toString(),
+      'b4f093bf3d6352e71a04f807bae457ecb67a2682413524819eaa7da3ef977790',
+      reason: 'JNI Apache 2.0 and Dart native BSD notices',
+    );
+    expect(
+      await notice('jni 1.1.2 native sources'),
+      normalizeWhitespace(jniNative),
+    );
     // The archive notice omits the MIT terms; this pins the complete upstream
     // zlib.js LICENSE body, whose exact derived-code revision is not named.
     final zlibJsLicenseSource = await rootBundle.loadString(
@@ -403,6 +415,8 @@ void main() {
         await tester.pumpAndSettle();
       }
       expect(target, findsWidgets);
+      await tester.ensureVisible(target.first);
+      await tester.pumpAndSettle();
     }
 
     final sodiumHeading = find.descendant(
