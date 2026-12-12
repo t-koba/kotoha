@@ -139,6 +139,10 @@ void main() {
         '2d6973164e1bcd2d588bfd097d74f3bcea67b61e2efa6b8f6053abc6e7233393',
       ), // 0.15.7
       (
+        'intl',
+        'df29899a60d13da8bf380129e741ef1a239cb7ee3a3fe5a802d2a1fea7670b00',
+      ), // 0.20.3 BSD-3-Clause; full upstream text is pinned in lib/l10n/README.md
+      (
         'json_annotation',
         'fdb0a6ccce252b05d3ebb85cf41f9356322d5e8ddb37ed0e1f111d5872a4473b',
       ), // 4.12.0
