@@ -1,4 +1,5 @@
 import hashlib
+from io import BytesIO
 import json
 import os
 from pathlib import Path
@@ -6,6 +7,7 @@ import subprocess
 import tempfile
 import unittest
 from unittest import mock
+from zipfile import ZIP_DEFLATED, ZipFile
 
 from tools.check_unsigned_apple_bundle import check_unsigned, code_objects
 from tools.release_artifacts import (
@@ -14,7 +16,16 @@ from tools.release_artifacts import (
     read_package_version,
     read_validation_jobs,
     validate_release_tag,
+    windows_code_files,
 )
+
+
+def windows_zip(entries):
+    stream = BytesIO()
+    with ZipFile(stream, "w", ZIP_DEFLATED) as archive:
+        for name, content in entries:
+            archive.writestr(name, content)
+    return stream.getvalue()
 
 
 SHARED_JOBS = {"design-contracts", "flutter-tests", "linux-portal-runtime-probe"}
@@ -210,8 +221,8 @@ class ReleaseArtifactTests(unittest.TestCase):
 
     def test_manifest_command_records_branch_and_tag_evidence_without_acceptance_claim(self):
         revision = "a" * 40
-        payload = b"bounded package bytes"
-        sha256 = hashlib.sha256(payload).hexdigest()
+        code = [("Release/addon.DLL", b"plugin"), ("Release/kotoha.exe", b"runner"),
+                ("Release/Tools/extra.ExE", b"tool" * 300000)]
         repository = "example/kotoha"
         for (
             source_ref, event_name, platform, architecture, notarization, needs,
@@ -227,6 +238,13 @@ class ReleaseArtifactTests(unittest.TestCase):
                 package = output / (
                     f"kotoha-{platform}-{revision}-attempt-{run_attempt}-unsigned.zip"
                 )
+                payload = b"bounded package bytes"
+                if platform == "windows":
+                    payload = windows_zip([
+                        code[2], (r"Release\kotoha.exe", code[1][1]), code[0],
+                        ("Release/data/", b""), ("Release/data/app.dll.txt", b"asset"),
+                    ])
+                sha256 = hashlib.sha256(payload).hexdigest()
                 package.write_bytes(payload)
                 env = {
                     "GITHUB_REF": source_ref,
@@ -262,6 +280,13 @@ class ReleaseArtifactTests(unittest.TestCase):
                 self.assertEqual(manifest["artifact"], {
                     "filename": package.name, "sha256": sha256, "size_bytes": len(payload),
                 })
+                if platform == "windows":
+                    self.assertEqual(manifest["windows_code_files"], [
+                        {"path": path, "size_bytes": len(data),
+                         "sha256": hashlib.sha256(data).hexdigest()} for path, data in code
+                    ])
+                else:
+                    self.assertNotIn("windows_code_files", manifest)
                 self.assertEqual(manifest["ci"], {
                     "validation_jobs": dict.fromkeys(expected_jobs, "success"),
                     "run_id": 12345,
@@ -280,9 +305,20 @@ class ReleaseArtifactTests(unittest.TestCase):
                 self.assertIn(f"Source ref: {source_ref}\n", disclosure)
                 self.assertEqual((output / "SHA256SUMS").read_text(), f"{sha256}  {package.name}\n")
 
+    def test_windows_inventory_refuses_bad_archives_and_ambiguous_paths(self):
+        runner = ("Release/kotoha.exe", b"runner")
+        valid = windows_zip([runner])
+        for payload in (valid[:-12], windows_zip([("other/kotoha.exe", b"runner")])):
+            with self.assertRaises(ValueError):
+                windows_code_files(BytesIO(payload))
+        for name in (r"release\KOTOHA.EXE", r"Release\..\a.dll", "C:/a.dll",
+                     "/a.dll", "Release//a.dll", "Release/kotoha.exe.", "nul.dll"):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                windows_code_files(BytesIO(windows_zip([runner, (name, b"bad")])))
+
     def test_manifest_distinguishes_attempt_identity_and_artifact_name(self):
         revision = "b" * 40
-        payload = b"same package bytes across attempts"
+        payload = windows_zip([("Release/kotoha.exe", b"same package bytes across attempts")])
         common = dict(
             platform="windows",
             architecture="x86_64",

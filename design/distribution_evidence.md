@@ -254,6 +254,27 @@ Android settings declare Flutter plugin loader 1.0.0, AGP 9.1.0, and Kotlin
 and the iOS/macOS generated SwiftPM manifests are ephemeral; native resolved
 identities, complete terms, and artifact membership remain unbound.
 
+### Windows native dependencies
+
+In run `48941000668` (source `c65bad19119e03c32b11db661cace6959680cc31`),
+the Windows debug job made a separate Release build. Its import summary
+(`vcs-read/dd4ded95aff54da996999cfd38404303`) and loader summary
+(`vcs-read/455d900b0b994fedb68f68f2d92e42f4`) share executable SHA-256
+`f14d51ae27b9516e4b616609a66ce7a88b2084d90c10b1a41eee5cc98fa9fdd9`.
+There were 17 direct imports, no delay imports and six CRT API contracts.
+The initial breakpoint showed 42 providers: `app/file_selector_windows_plugin.dll`,
+`app/flutter_windows.dll` and 40 from System32, including `msvcp140.dll`,
+`vcruntime140.dll` and `vcruntime140_1.dll` at version `14.52.37029.0`.
+This does not establish membership in the separately built unsigned ZIP.
+
+The Windows-only unsigned CI manifest field `windows_code_files` inventories
+`.exe` and `.dll` members directly from the final ZIP without extraction.
+Each record gives the archive-relative `path` with `/` separators, uncompressed
+`size_bytes` and streamed `sha256`. Matching, uniqueness and path ordering are
+case-insensitive; `Release/kotoha.exe` is required. This identifies packaged
+bytes by filename, not binary format or runtime use. Neither inventory nor
+startup observations establish later loads or redistribution rights.
+
 ## CI evidence checkpoints
 
 ### Build and test results — run `48941000668`

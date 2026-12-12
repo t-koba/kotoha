@@ -9,9 +9,13 @@ import json
 import os
 from pathlib import Path
 import re
+import stat
 import subprocess
 import sys
+from typing import BinaryIO
 from urllib.parse import urlsplit
+from zipfile import BadZipFile, ZipFile
+import zlib
 
 VERSION_RE = re.compile(
     r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
@@ -135,6 +139,49 @@ def passed_validation_jobs(
     return results
 
 
+def file_identity(stream: BinaryIO) -> dict[str, object]:
+    digest = hashlib.sha256()
+    size = 0
+    while chunk := stream.read(1024 * 1024):
+        digest.update(chunk)
+        size += len(chunk)
+    return {"sha256": digest.hexdigest(), "size_bytes": size}
+
+
+def windows_code_files(stream: BinaryIO) -> list[dict[str, object]]:
+    files = {}
+    try:
+        with ZipFile(stream) as archive:
+            for entry in archive.infolist():
+                path = entry.orig_filename.replace("\\", "/")
+                parts = path.removesuffix("/").split("/")
+                if any(
+                    not part or part.endswith((".", " "))
+                    or re.search(r'[\x00-\x1f<>:"|?*]', part)
+                    or re.match(r"(?i)^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)", part)
+                    for part in parts
+                ):
+                    raise ValueError(f"unsafe Windows ZIP path: {path!r}")
+                key = path.casefold()
+                if not key.endswith((".exe", ".dll")):
+                    continue
+                mode = entry.external_attr >> 16
+                if entry.external_attr & 0x10 or stat.S_IFMT(mode) not in (0, stat.S_IFREG):
+                    raise ValueError(f"not a regular Windows code file: {path!r}")
+                if key in files:
+                    raise ValueError(f"duplicate Windows code path: {path!r}")
+                with archive.open(entry) as member:
+                    identity = file_identity(member)
+                if identity["size_bytes"] != entry.file_size:
+                    raise ValueError(f"wrong Windows ZIP member size: {path!r}")
+                files[key] = {"path": path, **identity}
+    except (BadZipFile, EOFError, RuntimeError, zlib.error) as error:
+        raise ValueError("invalid Windows ZIP artifact") from error
+    if "release/kotoha.exe" not in files:
+        raise ValueError("Windows ZIP must contain Release/kotoha.exe")
+    return [files[key] for key in sorted(files)]
+
+
 def build_manifest(
     *,
     artifact: Path,
@@ -177,12 +224,9 @@ def build_manifest(
         raise ValueError("artifact retention must be a positive number of days")
     results = passed_validation_jobs(validation_jobs, platform, is_tag)
 
-    digest = hashlib.sha256()
-    size_bytes = 0
     with artifact.open("rb") as stream:
-        while chunk := stream.read(1024 * 1024):
-            digest.update(chunk)
-            size_bytes += len(chunk)
+        package = {"filename": artifact.name, **file_identity(stream)}
+        inventory = windows_code_files(stream) if platform == "windows" else None
 
     notarization_status = "not_notarized" if platform == "macos" else "not_applicable"
     return {
@@ -194,11 +238,8 @@ def build_manifest(
         "platform": platform,
         "architecture": architecture,
         "builder_architecture": builder_architecture,
-        "artifact": {
-            "filename": artifact.name,
-            "sha256": digest.hexdigest(),
-            "size_bytes": size_bytes,
-        },
+        "artifact": package,
+        **({"windows_code_files": inventory} if inventory is not None else {}),
         "ci": {
             "run_id": run_id_number,
             "run_attempt": run_attempt_number,
