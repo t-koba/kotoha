@@ -37,9 +37,13 @@
    or clipboard features; the workspace in the app stays temporary.
 
 Changing the source text or source language (including import or replacement)
-flags every non-empty translation for review. Check each against the new source
-and choose **Mark reviewed**. Editing a flagged translation keeps the reminder;
-clearing it resets the reminder. Copying or exporting a flagged translation or
+flags previously populated translations for review. A new card starts with no
+reminder when you first enter text. Clearing a translation hides the reminder
+while the card is empty. Undoing the clear or typing new text brings back any
+pending reminder. Check the translation against the current source and choose
+**Mark reviewed**.
+
+Copying or exporting a flagged translation or
 the whole workspace asks you to cancel or **Continue anyway** without marking
 anything reviewed. Workspace copy and export (v3) preserve each reminder on
 restore. Since older v2 files lack review state, restoring one flags every

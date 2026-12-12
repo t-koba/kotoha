@@ -482,6 +482,26 @@ void main() {
         await tap('restore-workspace-confirm');
         expect(field('mark-reviewed-0'), findsNothing);
         expect(field('mark-reviewed-1'), findsOneWidget);
+        final body = field('translation-text-1');
+        await tester.ensureVisible(body);
+        await tester.showKeyboard(body);
+        // Give the restored body and the clear separate undo points.
+        await tester.pump(const Duration(seconds: 1));
+        await tester.enterText(body, '');
+        await tester.pump(const Duration(seconds: 1));
+        expect(field('mark-reviewed-1'), findsNothing);
+        final editor = tester.widget<TextField>(body);
+        editor.controller!.selection = const TextSelection.collapsed(
+          offset: 0,
+          affinity: TextAffinity.upstream,
+        );
+        Actions.invoke(
+          editor.focusNode!.context!,
+          const UndoTextIntent(SelectionChangedCause.keyboard),
+        );
+        await tester.pumpAndSettle();
+        expect(editor.controller!.text, 'Hello, 🌏');
+        expect(field('mark-reviewed-1'), findsOneWidget);
         for (final action in ['copy', 'export']) {
           await tap('$action-translation-0');
           expect(field('decline-unreviewed-output'), findsNothing);
@@ -489,6 +509,11 @@ void main() {
           await tap('decline-unreviewed-output');
         }
         expect(writer.writes.last.$2, 'Bonjour');
+        final original = writer.writes.first.$2;
+        writer.writes.clear();
+        await tap('export-workspace');
+        await continueUnreviewed(tester, writer);
+        expect(writer.writes.single.$2, original);
       });
     },
   );

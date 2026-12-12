@@ -2803,9 +2803,12 @@ class _TranslationFields {
     required this.bodyText,
     required this.sourceGeneration,
     required bool needsReview,
-  }) : _reviewedGeneration = needsReview ? null : sourceGeneration.value;
+  }) : _hasBeenPopulated = bodyText.isNotEmpty,
+       _reviewedGeneration = needsReview ? null : sourceGeneration.value;
 
   final ValueListenable<int> sourceGeneration;
+  // An empty editor can still undo a clear. Only a new card starts fresh.
+  bool _hasBeenPopulated;
   int? _reviewedGeneration;
   bool get needsReview =>
       bodyText.isNotEmpty && _reviewedGeneration != sourceGeneration.value;
@@ -2853,8 +2856,11 @@ class _TranslationFields {
     _recordMaterialization();
     return _text ??= _DraftController(inputEnabled, text: bodyText)
       ..addListener(() {
-        if (bodyText.isEmpty) markReviewed();
         bodyText = _text!.text;
+        if (!_hasBeenPopulated && bodyText.isNotEmpty) {
+          _hasBeenPopulated = true;
+          markReviewed();
+        }
       });
   }
 

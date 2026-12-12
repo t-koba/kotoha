@@ -104,7 +104,7 @@ void main() {
   }
 
   testWidgets(
-    'only source changes flag translations until reviewed or cleared',
+    'source changes flag populated translations until explicitly reviewed',
     (tester) async {
       Finder field(String key) => find.byKey(ValueKey(key));
       await pumpWorkspace(tester);
@@ -126,9 +126,16 @@ void main() {
       expect(field('mark-reviewed-0'), findsNothing);
       expect(field('mark-reviewed-1'), findsOneWidget);
       await tester.enterText(field('translation-text-1'), '');
-      await tester.enterText(field('translation-text-1'), 'New');
       await tester.pump();
       expect(find.text('Mark reviewed'), findsNothing);
+      await tester.enterText(field('translation-text-0'), '');
+      await tester.enterText(field('source-text'), 'Changed while empty');
+      await tester.enterText(field('translation-text-0'), 'Edited');
+      await tester.pump();
+      expect(field('mark-reviewed-0'), findsOneWidget);
+      await tester.enterText(field('translation-text-1'), 'New');
+      await tester.pump();
+      expect(field('mark-reviewed-1'), findsOneWidget);
     },
   );
 
