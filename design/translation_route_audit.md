@@ -593,6 +593,20 @@ stays closed. Whether whitespace normalization is acceptable for a future
 host, and which sub-features fail, is open follow-up; no inference or
 adoption is implied either way.
 
+Sub-feature rerun (run `49006330301` at `b212e25e`, job `150734682978`):
+seven nonexact hashes, and offline matching
+(`commands/b492564b5dcf4641b77067a6dcb20dab`) matches every one to a
+carriage-return body: CR alone (leading, trailing, internal), CRLF
+(leading, trailing, internal), and the combined body above. Every non-CR
+whitespace body was byte-exact: leading/trailing/internal and double
+spaces, tab (leading, trailing, internal), LF (leading, trailing,
+internal), and mixed space/tab/LF forms. The failure is therefore CR
+canonicalization only. Decision: criterion 3 stays as written and the
+candidate remains `incompatible` with the host gate closed, because the
+hashes identify the input bodies, not the detokenized mapping; relaxing
+the criterion requires observing that mapping (presumably CR/CRLF to LF)
+in a future host probe. No inference or adoption is implied.
+
 Vocabulary checks:
 
 1. Resolve reserved IDs and inspect their attributes with `llama_vocab_get_attr`
