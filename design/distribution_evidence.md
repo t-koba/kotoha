@@ -351,7 +351,7 @@ exact case; extra files in the notice directory are rejected.
   The check reads these entries directly, not through the framework's
   `Resources` or `Versions/Current` symlinks.
 - Windows also checks before transfer, at `Release/data/flutter_assets/assets/licenses/`.
-  Only Windows normalizes ZIP separators and checks case-insensitive collisions.
+  Only Windows normalizes ZIP separators.
 
 At each `flutter_assets/` root the same check requires one regular `NOTICES.Z`.
 `tools/flutter_notices.json` allows a single gzip stream up to 512 KiB and
@@ -371,7 +371,7 @@ Collapsing whitespace runs to one space and trimming each section matched all
 81 pins in the local test build (`commands/95bbce856173482cab6e5b46222ad1e4`);
 this checks normalized text, not exact formatting or runtime presentation.
 
-CI manifest schema 5 records supplemental files in `notice_files` on every
+CI manifest schema 6 records supplemental files in `notice_files` on every
 platform. Each inventory entry
 contains the archive-relative `path`, uncompressed `size_bytes` and `sha256`,
 sorted by path (case-insensitive on Windows). `windows_code_files` remains
@@ -379,6 +379,18 @@ Windows-only. Android alone includes `android_code_files`, the nonempty regular
 `lib/<abi>/*.so` members of the final APK. At least one is required. Android
 `architecture` lists their distinct directory labels in sorted order, joined by
 commas. Neither the labels nor the hashes verify ELF architecture or derivation.
+
+`ios_code_files` and `macos_code_files` inventory regular Mach-O candidates in
+their respective final `ditto --sequesterRsrc --keepParent` ZIPs. The required
+main paths are `Runner.app/Runner` and `Kotoha.app/Contents/MacOS/Kotoha`.
+The scan uses four-byte thin or universal magic (32/64-bit, either byte order),
+not suffixes or permissions. It hashes versioned framework files directly,
+skipping symlinks and `__MACOSX/` metadata. Duplicate paths (including case
+and canonical Unicode collisions) and non-directory ancestors fail the check.
+Magic can match unrelated or truncated files; this does not validate Mach-O
+structure, slices, signatures or source derivation. The separate pre-ZIP
+unsigned-bundle checks still apply.
+
 These checks establish packaging, not notice completeness or distribution rights.
 
 ### Windows native dependencies

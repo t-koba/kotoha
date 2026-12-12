@@ -14,6 +14,7 @@ import stat
 import subprocess
 import sys
 from typing import BinaryIO
+import unicodedata
 from urllib.parse import urlsplit
 from urllib.request import url2pathname
 from zipfile import BadZipFile, ZipFile
@@ -144,14 +145,21 @@ def passed_validation_jobs(
     return results
 
 
-def file_identity(stream: BinaryIO) -> dict[str, object]:
-    digest = hashlib.sha256()
-    size = 0
+def file_identity(stream: BinaryIO, prefix: bytes = b"") -> dict[str, object]:
+    digest = hashlib.sha256(prefix)
+    size = len(prefix)
     while chunk := stream.read(1024 * 1024):
         digest.update(chunk)
         size += len(chunk)
     return {"sha256": digest.hexdigest(), "size_bytes": size}
 
+
+APPLE_MAIN = {"ios": "Runner.app/Runner", "macos": "Kotoha.app/Contents/MacOS/Kotoha"}
+MACH_O_MAGIC = {
+    magic.to_bytes(4, order)
+    for magic in (0xFEEDFACE, 0xFEEDFACF, 0xCAFEBABE, 0xCAFEBABF)
+    for order in ("big", "little")
+}
 
 FLUTTER_ASSETS = {
     "android": "assets/flutter_assets/",
@@ -294,9 +302,35 @@ def android_library(path: str) -> bool:
     return True
 
 
+def check_apple_paths(archive: ZipFile) -> None:
+    # Include non-code entries: an alias or plain file can shadow code in either order.
+    seen, leaves = set(), set()
+    for entry in archive.infolist():
+        path = entry.orig_filename
+        key = unicodedata.normalize("NFD", path.removesuffix("/").casefold())
+        if "\x00" in path or "\\" in path or any(p in ("", ".", "..") for p in key.split("/")):
+            raise ValueError(f"unsafe Apple ZIP path: {path!r}")
+        if key in seen:
+            raise ValueError(f"duplicate Apple ZIP path: {path!r}")
+        seen.add(key)
+        kind = stat.S_IFMT(entry.external_attr >> 16)
+        if entry.is_dir():
+            if kind not in (0, stat.S_IFDIR) or entry.file_size:
+                raise ValueError(f"invalid Apple ZIP directory: {path!r}")
+        else:
+            leaves.add(key)
+    for key in seen:
+        parent = posixpath.dirname(key)
+        while parent:
+            if parent in leaves:
+                raise ValueError(f"blocked Apple ZIP directory: {parent!r}")
+            parent = posixpath.dirname(parent)
+
+
 def archive_inventory(stream: BinaryIO, platform: str) -> dict[str, list[dict[str, object]]]:
     assets = FLUTTER_ASSETS[platform]
     expected = tracked_notices(assets)
+    main = APPLE_MAIN.get(platform)
     windows = platform == "windows"
     path_key = str.casefold if windows else str
     generated = assets + "NOTICES.Z"
@@ -308,6 +342,8 @@ def archive_inventory(stream: BinaryIO, platform: str) -> dict[str, list[dict[st
     blocked = set()
     try:
         with ZipFile(stream) as archive:
+            if main:
+                check_apple_paths(archive)
             for entry in archive.infolist():
                 path = windows_path(entry.orig_filename) if windows else entry.orig_filename
                 key = path_key(path.removesuffix("/"))
@@ -331,6 +367,11 @@ def archive_inventory(stream: BinaryIO, platform: str) -> dict[str, list[dict[st
                 elif platform == "android" and android_library(path):
                     if not entry.file_size:
                         raise ValueError(f"empty Android library: {path!r}")
+                    files = code
+                elif main:
+                    if (entry.is_dir() or stat.S_ISLNK(entry.external_attr >> 16)
+                            or path.startswith("__MACOSX/")):
+                        continue
                     files = code
                 elif windows and path.casefold().endswith((".exe", ".dll")):
                     files = code
@@ -357,7 +398,10 @@ def archive_inventory(stream: BinaryIO, platform: str) -> dict[str, list[dict[st
                         identity = {"size_bytes": len(source),
                                     "sha256": hashlib.sha256(source).hexdigest()}
                     else:
-                        identity = file_identity(member)
+                        prefix = member.read(4) if main else b""
+                        if main and prefix not in MACH_O_MAGIC:
+                            continue
+                        identity = file_identity(member, prefix)
                 if identity["size_bytes"] != entry.file_size:
                     raise ValueError(f"wrong {platform} ZIP member size: {path!r}")
                 files[key] = {"path": path, **identity}
@@ -368,6 +412,8 @@ def archive_inventory(stream: BinaryIO, platform: str) -> dict[str, list[dict[st
     if len(notices) != len(expected):
         raise ValueError(f"missing {platform} supplemental notices")
     inventory = {"notice_files": [notices[key] for key in sorted(notices)]}
+    if main and main not in code:
+        raise ValueError(f"{platform} ZIP must contain a Mach-O candidate at {main}")
     if windows and "release/kotoha.exe" not in code:
         raise ValueError("Windows ZIP must contain Release/kotoha.exe")
     if platform == "android":
@@ -500,7 +546,7 @@ def build_manifest(
         raise ValueError("artifact architecture is missing or invalid")
     notarization_status = "not_notarized" if platform == "macos" else "not_applicable"
     return {
-        "schema_version": 5,
+        "schema_version": 6,
         "product": "Kotoha",
         "artifact_kind": "unsigned_ci_evidence_only",
         "source_ref": source_ref,

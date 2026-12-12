@@ -36,6 +36,11 @@ def notice_entries(prefix, key=str):
 
 
 NOTICES = notice_entries("Release/data/flutter_assets/", str.casefold)
+IOS_ASSETS = "Runner.app/Frameworks/App.framework/flutter_assets/"
+APPLE_RUNNERS = {
+    "ios": ("Runner.app/Runner", bytes.fromhex("cffaedfe") + b"thin"),
+    "macos": ("Kotoha.app/Contents/MacOS/Kotoha", bytes.fromhex("cafebabe") + b"fat"),
+}
 MAC_FRAMEWORK = "Kotoha.app/Contents/Frameworks/App.framework/"
 MAC_ASSETS = MAC_FRAMEWORK + "Versions/A/Resources/flutter_assets/"
 
@@ -310,11 +315,14 @@ class ReleaseArtifactTests(unittest.TestCase):
                     ], notices)
                 elif platform == "macos":
                     notices = notice_entries(MAC_ASSETS)
+                    framework = (MAC_FRAMEWORK + "Versions/A/App", bytes.fromhex("bfbafeca") + b"app")
                     payload = package_zip([
                         symlink(MAC_FRAMEWORK + "Versions/Current", "A"),
                         symlink(MAC_FRAMEWORK + "Resources", "Versions/Current/Resources"),
                         symlink(MAC_FRAMEWORK + "App", "Versions/Current/App"),
-                        (MAC_FRAMEWORK + "Versions/A/App", b"code"),
+                        APPLE_RUNNERS[platform], framework,
+                        ("__MACOSX/._Kotoha.app", framework[1]),
+                        (MAC_FRAMEWORK + "not-code.dylib", b"asset"),
                     ], notices)
                 else:
                     notices = NOTICES
@@ -350,7 +358,7 @@ class ReleaseArtifactTests(unittest.TestCase):
                     {package.name, "ci-artifact-manifest.json", "SHA256SUMS", "UNSIGNED-DISCLOSURE.txt"},
                 )
                 manifest = json.loads((output / "ci-artifact-manifest.json").read_text(encoding="utf-8"))
-                self.assertEqual(manifest["schema_version"], 5)
+                self.assertEqual(manifest["schema_version"], 6)
                 self.assertEqual(manifest["artifact_kind"], "unsigned_ci_evidence_only")
                 self.assertNotIn("tag", manifest)
                 self.assertEqual(manifest["source_ref"], source_ref)
@@ -366,6 +374,9 @@ class ReleaseArtifactTests(unittest.TestCase):
                     self.assertEqual(manifest["android_code_files"], inventory(LIBRARIES))
                 else:
                     self.assertNotIn("android_code_files", manifest)
+                if platform == "macos":
+                    self.assertEqual(manifest["macos_code_files"],
+                                     inventory([framework, APPLE_RUNNERS[platform]]))
                 self.assertNotIn("windows_notice_files", manifest)
                 if platform == "windows":
                     self.assertEqual(manifest["windows_code_files"], inventory(code))
@@ -458,7 +469,7 @@ class ReleaseArtifactTests(unittest.TestCase):
     def test_non_windows_manifest_requires_exact_notices_once(self):
         for platform, prefix in (
             ("android", "assets/flutter_assets/"),
-            ("ios", "Runner.app/Frameworks/App.framework/flutter_assets/"),
+            ("ios", IOS_ASSETS),
             ("macos", MAC_ASSETS),
         ):
             with self.subTest(platform=platform), tempfile.TemporaryDirectory() as temporary:
@@ -476,6 +487,8 @@ class ReleaseArtifactTests(unittest.TestCase):
                 if platform == "android":
                     entries.extend(LIBRARIES)
                     common.pop("architecture")
+                else:
+                    entries.append(APPLE_RUNNERS[platform])
                 package.write_bytes(package_zip(entries, notices))
                 if platform == "android":
                     with self.assertRaisesRegex(ValueError, "architecture"):
@@ -496,6 +509,28 @@ class ReleaseArtifactTests(unittest.TestCase):
                     package.write_bytes(package_zip(entries + [(path, data)], notices))
                 with self.assertRaisesRegex(ValueError, "duplicate"):
                     build_manifest(**common)
+
+    def test_apple_inventory_requires_unambiguous_main_and_code_paths(self):
+        notices = notice_entries(IOS_ASSETS)
+        runner = APPLE_RUNNERS["ios"]
+        path, thin = runner
+        helper = ("Runner.app/Frameworks/Example.framework/Example", bytes.fromhex("feedface"))
+
+        def scan(*entries):
+            return archive_inventory(BytesIO(package_zip(entries, notices)), "ios")["ios_code_files"]
+
+        self.assertEqual(scan(("Runner.app/", b""), runner, helper, symlink("Runner.app/link", thin)),
+                         inventory([helper, runner]))
+        for entries in (
+            (helper,), (helper, (path, b"text")), (helper, symlink(path, thin)),
+            (runner, (path.lower(), b"shadow")), (runner, (path + "/", b"")),
+            (runner, helper, symlink("Runner.app/Frameworks/Example.framework", "elsewhere")),
+            (runner, ("Runner.app/./Runner", thin)),
+        ):
+            with self.subTest(entries=entries), self.assertRaises(ValueError):
+                scan(*entries)
+        with self.assertWarnsRegex(UserWarning, "Duplicate name"), self.assertRaisesRegex(ValueError, "duplicate"):
+            scan((path, b"text"), runner)
 
     def test_android_library_evidence_requires_unambiguous_regular_files(self):
         def inspect(*entries):
