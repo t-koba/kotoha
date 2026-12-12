@@ -467,6 +467,15 @@ BUILD FAILED in 1s
                 "unrelated bare line after canonical",
                 header + canonical + "unrelated bare line\n" + footer,
             ),
+            ("empty Try", header + canonical + "* Try:\n\n" + footer),
+            (
+                "conflicting second canonical after Try suggestions",
+                header
+                + canonical
+                + GRADLE_TRY_FOOTER
+                + "A problem occurred evaluating project ':other'.\n"
+                + footer,
+            ),
             (
                 "conflicting second canonical",
                 header

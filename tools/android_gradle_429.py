@@ -238,6 +238,20 @@ _GRADLE_LOCATION = re.compile(
 )
 
 
+def _valid_taskless_try_footer(lines: list[str], try_index: int, build_index: int) -> bool:
+    footer = [line for line in lines[try_index + 1 : build_index] if line]
+    notice_start = -len(_GRADLE_9_3_1_DEPRECATION_NOTICE)
+    if tuple(footer[notice_start:]) == _GRADLE_9_3_1_DEPRECATION_NOTICE:
+        footer = footer[:notice_start]
+    has_run = False
+    for line in footer:
+        if _GRADLE_RUN_SUGGESTION.fullmatch(line):
+            has_run = True
+        elif not _GRADLE_HELP_SUGGESTION.fullmatch(line):
+            return False
+    return has_run
+
+
 def _classify_taskless_configuration(
     lines: list[str], markers: list[tuple[int, str]]
 ) -> tuple[str, str] | None:
@@ -265,7 +279,10 @@ def _classify_taskless_configuration(
         return None
     if remaining[0][1] != "* What went wrong:":
         return None
-    if len(remaining) == 3 and remaining[1][1] != "* Try:":
+    if len(remaining) == 3 and (
+        remaining[1][1] != "* Try:"
+        or not _valid_taskless_try_footer(lines, remaining[1][0], remaining[-1][0])
+    ):
         return None
     if not _BUILD_FAILURE.fullmatch(remaining[-1][1]):
         return None
@@ -375,21 +392,8 @@ def _classify_taskless_execution(
     if any(not line.startswith("> ") or not line[2:].strip() for line in details):
         return None
 
-    if try_headers:
-        footer = [line for line in lines[try_index + 1 : build_index] if line]
-        notice_start = -len(_GRADLE_9_3_1_DEPRECATION_NOTICE)
-        if tuple(footer[notice_start:]) == _GRADLE_9_3_1_DEPRECATION_NOTICE:
-            footer = footer[:notice_start]
-        if not any(_GRADLE_RUN_SUGGESTION.fullmatch(line) for line in footer):
-            return None
-        if any(
-            not (
-                _GRADLE_RUN_SUGGESTION.fullmatch(line)
-                or _GRADLE_HELP_SUGGESTION.fullmatch(line)
-            )
-            for line in footer
-        ):
-            return None
+    if try_headers and not _valid_taskless_try_footer(lines, try_index, build_index):
+        return None
 
     for pattern, hint in _TASKLESS_COMPILE_FRONTEND_HINTS:
         if pattern.fullmatch(task):
