@@ -428,7 +428,36 @@ void main() {
     );
   });
 
-  test('only reviewed empty staging can unblock a first save', () async {
+  test(
+    'preserve binds nonempty staging to review and committed absence',
+    () async {
+      final store = build();
+      Future<void> preserve(String revision) =>
+          store.preservePending(pendingRevision: revision);
+      final conflict = throwsA(isA<DraftConflict>());
+      await expectLater(preserve('missing'), conflict);
+      backend.pending[name] = Uint8List(0);
+      await expectLater(preserve((await store.pendingRevision())!), conflict);
+      backend.pending[name] = Uint8List.fromList([1]);
+      final first = (await store.pendingRevision())!;
+      backend.pending[name]![0] = 2;
+      await expectLater(preserve(first), conflict);
+      final next = (await store.pendingRevision())!;
+      await preserve(next);
+      expect(await store.load(), isNull);
+      backend.pending[name] = Uint8List.fromList([1]);
+      await preserve(first);
+      final saved = await store.save(sample(), expectedRevision: null);
+      backend.pending[name] = Uint8List.fromList([3]);
+      await expectLater(preserve((await store.pendingRevision())!), conflict);
+      expect(backend.pending[name], [3]);
+      expect((await store.load())!.revision, saved);
+      expect(backend.retained[(name, first)], [1]);
+      expect(backend.retained[(name, next)], [2]);
+    },
+  );
+
+  test('first-save discard requires reviewed empty staging', () async {
     final store = build();
     Future<void> discard(String reviewed) =>
         store.discardPending(pendingRevision: reviewed, expectedRevision: null);

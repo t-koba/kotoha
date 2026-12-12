@@ -91,6 +91,14 @@ class DraftStore {
     return bytes == null ? null : _revision(bytes);
   }
 
+  /// Set aside the sole nonempty staged copy without authenticating it.
+  /// Serialize as for [save]; the retained bytes are not a committed draft.
+  Future<void> preservePending({required String pendingRevision}) async {
+    final staged = await _reviewed(null, pendingRevision, authenticate: false);
+    if (staged.isEmpty) throw const DraftConflict();
+    await fileStore.preservePending(staged);
+  }
+
   /// Keep a reviewed, authenticated committed draft. Serialize as for [save].
   /// Null requires committed absence and permits only reviewed empty staging.
   Future<void> discardPending({

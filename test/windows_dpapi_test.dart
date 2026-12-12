@@ -75,6 +75,10 @@ void main() {
       await expectLater(client().inspectPending(), busy);
       await expectLater(client().pendingRevision(), busy);
       await expectLater(
+        client().preservePending(pendingRevision: 'reviewed'),
+        busy,
+      );
+      await expectLater(
         client().discardPending(
           pendingRevision: 'reviewed',
           expectedRevision: 'kept',
@@ -104,45 +108,62 @@ void main() {
     expect(await lock.length(), 0);
   }, skip: !Platform.isWindows);
 
-  test(
-    'reviewed empty first-save staging can be cleared with the existing key',
-    () async {
-      final key = await initialize(directory);
-      key.fillRange(0, key.length, 0);
-      final root = Directory('${directory.path}\\drafts');
-      final backend = await WindowsDraftFileBackend.open(directory: root);
-      final pending = File(
-        '${root.path}\\${backend.canonicalKey('draft')}.pending',
-      );
-      await pending.create();
-      final store = client();
-      final empty = (await store.pendingRevision())!;
-      Future<void> discard(String reviewed) => client().discardPending(
-        pendingRevision: reviewed,
-        expectedRevision: null,
-      );
-      final conflict = throwsA(isA<DraftConflict>());
-      await expectLater(discard('stale'), conflict);
-      expect(await pending.length(), 0);
-      await pending.writeAsBytes([1]);
-      await expectLater(discard(empty), conflict);
-      await expectLater(discard((await store.pendingRevision())!), conflict);
-      expect(await pending.readAsBytes(), [1]);
-      await pending.writeAsBytes([]);
-      await discard(empty);
-      expect(await store.load(), isNull);
-      final saved = await store.save(
-        TextWorkspaceDraft.empty(),
-        expectedRevision: null,
-      );
-      expect((await client().load())!.revision, saved);
-      await pending.create();
-      await expectLater(discard(empty), conflict);
-      expect(await pending.length(), 0);
-      expect((await store.load())!.revision, saved);
-    },
-    skip: !Platform.isWindows,
-  );
+  test('first save: discard empty staging but preserve partial bytes without replacement', () async {
+    final key = await initialize(directory);
+    key.fillRange(0, key.length, 0);
+    final root = Directory('${directory.path}\\drafts');
+    final backend = await WindowsDraftFileBackend.open(directory: root);
+    final stem = '${root.path}\\${backend.canonicalKey('draft')}';
+    final pending = File('$stem.pending');
+    await pending.create();
+    final store = client();
+    final empty = (await store.pendingRevision())!;
+    Future<void> discard(String reviewed) => client().discardPending(
+      pendingRevision: reviewed,
+      expectedRevision: null,
+    );
+    final conflict = throwsA(isA<DraftConflict>());
+    await expectLater(discard('stale'), conflict);
+    expect(await pending.length(), 0);
+    await discard(empty);
+    expect(await store.load(), isNull);
+
+    final partial = Uint8List(64 * 1024)..last = 1;
+    await pending.writeAsBytes(partial);
+    await expectLater(discard(empty), conflict);
+    final revision = (await store.pendingRevision())!;
+    await expectLater(discard(revision), conflict);
+    final recovery = File('$stem.$revision.recovery');
+    await recovery.writeAsBytes([9]);
+    Future<void> preserve() =>
+        client().preservePending(pendingRevision: revision);
+    await expectLater(
+      preserve(),
+      throwsA(
+        isA<DraftFileStoreException>().having(
+          (e) => e.failure,
+          'failure',
+          DraftFileFailure.preserve,
+        ),
+      ),
+    );
+    expect(await recovery.readAsBytes(), [9]);
+    expect(await pending.readAsBytes(), partial);
+    await recovery.delete();
+    await preserve();
+    expect(await pending.exists(), isFalse);
+    expect(await store.load(), isNull);
+    final saved = await store.save(
+      TextWorkspaceDraft.empty(),
+      expectedRevision: null,
+    );
+    expect((await client().load())!.revision, saved);
+    expect(await recovery.readAsBytes(), partial);
+    await pending.create();
+    await expectLater(discard(empty), conflict);
+    expect(await pending.length(), 0);
+    expect((await store.load())!.revision, saved);
+  }, skip: !Platform.isWindows);
 
   test(
     'resume publishes reviewed staging and never replaces a missing key',

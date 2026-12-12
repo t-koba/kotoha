@@ -1,10 +1,12 @@
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:kotoha/draft_file_store.dart';
 
 class MemoryDraftBackend implements DraftFileBackend {
   final committed = <String, Uint8List>{};
+  final retained = <(String, String), Uint8List>{};
   final pending = <String, Uint8List>{};
   bool failRead = false;
   Object? saveError;
@@ -45,6 +47,18 @@ class MemoryDraftBackend implements DraftFileBackend {
       throw const DraftFileStoreException(DraftFileFailure.commit);
     }
     committed[key] = pending.remove(key)!;
+  }
+
+  @override
+  Future<void> preserveStaging(String key, Uint8List expected) async {
+    final leaf = (key, sha256.convert(expected).toString());
+    if (expected.isEmpty ||
+        committed.containsKey(key) ||
+        retained.containsKey(leaf) ||
+        !listEquals(pending[key], expected)) {
+      throw const DraftFileStoreException(DraftFileFailure.preserve);
+    }
+    retained[leaf] = pending.remove(key)!;
   }
 
   @override

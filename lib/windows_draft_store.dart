@@ -28,6 +28,14 @@ final class WindowsDraftStore {
   Future<String?> pendingRevision() =>
       _run((store) async => store?.pendingRevision());
 
+  /// Retain a reviewed nonempty first save, even if incomplete, without
+  /// authenticating it or replacing any existing recovery file.
+  Future<void> preservePending({required String pendingRevision}) =>
+      _run((store) {
+        if (store == null) throw const DraftConflict();
+        return store.preservePending(pendingRevision: pendingRevision);
+      });
+
   /// Reject only reviewed staging, keeping the authenticated committed draft.
   /// Null requires committed absence and permits only reviewed empty staging.
   Future<void> discardPending({

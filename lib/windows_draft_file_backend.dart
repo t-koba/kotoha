@@ -137,6 +137,10 @@ class WindowsDraftFileBackend implements DraftFileBackend {
       _stage(key, expected, DraftFileFailure.commit);
 
   @override
+  Future<void> preserveStaging(String key, Uint8List expected) =>
+      _stage(key, expected, DraftFileFailure.preserve);
+
+  @override
   Future<void> discardStaging(String key, {Uint8List? expected}) =>
       _stage(key, expected, DraftFileFailure.discard);
 
@@ -205,7 +209,18 @@ class WindowsDraftFileBackend implements DraftFileBackend {
         if (discard) {
           _deleteOnClose(handle, arena);
         } else {
-          _replace(handle, '$stem.draft', arena);
+          final preserve = failure == DraftFileFailure.preserve;
+          if (preserve && _regularEntry('$stem.draft', failure)) {
+            throw DraftFileStoreException(failure);
+          }
+          _rename(
+            handle,
+            preserve
+                ? '$stem.${sha256.convert(bytes!)}.recovery'
+                : '$stem.draft',
+            arena,
+            preserve: preserve,
+          );
         }
       } finally {
         final closed = CloseHandle(handle);
@@ -253,7 +268,7 @@ class WindowsDraftFileBackend implements DraftFileBackend {
     }
     final size = (info.ref.nFileSizeHigh << 32) | info.ref.nFileSizeLow;
     if ((length != null && size != length) ||
-        (size == 0 && failure == DraftFileFailure.commit) ||
+        (size == 0 && failure != DraftFileFailure.discard) ||
         info.ref.nNumberOfLinks != 1 ||
         info.ref.dwFileAttributes &
                 (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT) !=
@@ -295,13 +310,18 @@ class WindowsDraftFileBackend implements DraftFileBackend {
     }
   }
 
-  static void _replace(HANDLE handle, String destination, Arena arena) {
+  static void _rename(
+    HANDLE handle,
+    String destination,
+    Arena arena, {
+    required bool preserve,
+  }) {
     final path = destination.codeUnits;
     final nameBytes = path.length * sizeOf<Uint16>();
     final size = sizeOf<_FileRenameInfo>() + nameBytes + sizeOf<Uint16>();
     final info = arena.allocate<_FileRenameInfo>(size);
     info.ref
-      ..replaceIfExists = 1
+      ..replaceIfExists = preserve ? 0 : 1
       ..rootDirectory = nullptr
       ..fileNameLength = nameBytes;
     for (var i = 0; i < path.length; i++) {
@@ -318,7 +338,7 @@ class WindowsDraftFileBackend implements DraftFileBackend {
     );
     if (!result.value) {
       throw DraftFileStoreException(
-        DraftFileFailure.commit,
+        preserve ? DraftFileFailure.preserve : DraftFileFailure.commit,
         osError: result.error.code,
       );
     }

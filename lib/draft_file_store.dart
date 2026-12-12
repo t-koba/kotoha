@@ -9,6 +9,7 @@ enum DraftFileFailure {
   savePending,
   commit,
   discard,
+  preserve,
 }
 
 /// Deliberately excludes paths, native messages, and key or content bytes.
@@ -52,6 +53,11 @@ abstract interface class DraftFileBackend {
   /// Compare the entire regular staging file to [expected] under exclusive
   /// ownership, flush and rename that same handle. Never clean up on failure.
   Future<void> commitStaging(String key, Uint8List expected);
+
+  /// Compare and flush as for [commitStaging], but require committed absence
+  /// and move nonempty staging to a revision-specific recovery leaf without
+  /// replacement. Never delete on failure.
+  Future<void> preserveStaging(String key, Uint8List expected);
 
   /// With [expected], require exact bytes (including empty) under exclusive
   /// ownership through deletion; absence fails. Otherwise absence is a no-op.
@@ -121,24 +127,33 @@ class DraftFileStore {
   }
 
   Future<void> resumePending(Uint8List expected) =>
-      _commit(expected, resume: true);
+      _write(expected, _backend.commitStaging, DraftFileFailure.commit);
 
-  Future<void> save(Uint8List envelope) => _commit(envelope, resume: false);
+  Future<void> preservePending(Uint8List expected) =>
+      _write(expected, _backend.preserveStaging, DraftFileFailure.preserve);
 
-  Future<void> _commit(Uint8List envelope, {required bool resume}) async {
-    if (envelope.isEmpty) {
-      throw const DraftFileStoreException(DraftFileFailure.stage);
+  Future<void> save(Uint8List envelope) =>
+      _write(envelope, _backend.writeAndCommit, DraftFileFailure.stage);
+
+  Future<void> _write(
+    Uint8List bytes,
+    Future<void> Function(String, Uint8List) operation,
+    DraftFileFailure phase,
+  ) async {
+    if (bytes.isEmpty) {
+      throw DraftFileStoreException(
+        phase == DraftFileFailure.commit ? DraftFileFailure.stage : phase,
+      );
     }
     try {
-      final commit = resume ? _backend.commitStaging : _backend.writeAndCommit;
-      await commit(_key, Uint8List.fromList(envelope));
+      await operation(_key, Uint8List.fromList(bytes));
     } catch (error) {
       throw _failure(
-        resume ||
+        phase == DraftFileFailure.stage &&
                 error is DraftFileStoreException &&
-                    error.failure == DraftFileFailure.commit
+                error.failure == DraftFileFailure.commit
             ? DraftFileFailure.commit
-            : DraftFileFailure.stage,
+            : phase,
         error,
         allowPending: true,
       );

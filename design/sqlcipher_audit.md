@@ -248,6 +248,16 @@ Success requires confirmed absence after close; on failure reload and inspect
 again, since deletion may already have occurred. The same cooperation and
 replay limits apply as for resume. No UI or last-copy discard is provided.
 
+For nonempty staging alone (such as a partial first write), explicitly call
+`WindowsDraftStore.preservePending(pendingRevision: reviewed)` with the raw
+identity from `pendingRevision()`. Under the same lock with the existing key,
+this requires committed absence and reviewed nonempty bytes. Windows compares
+and flushes the same exclusive regular, single-link, non-reparse handle before
+renaming it to `<stem>.<revision>.recovery` without replacement. A collision
+leaves both files untouched. These are user-retained bytes, not temporary
+files: no automatic cleanup, authentication or recoverability is implied.
+Reload before saving anew. This does not enable production draft persistence.
+
 Windows filesystem tests use synthetic data in isolated temporary directories.
 See the [completion gate](#completion-gate) for revision-specific coverage.
 
