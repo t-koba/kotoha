@@ -151,6 +151,7 @@ def file_identity(stream: BinaryIO) -> dict[str, object]:
 FLUTTER_ASSETS = {
     "android": "assets/flutter_assets/",
     "ios": "Runner.app/Frameworks/App.framework/flutter_assets/",
+    "macos": "Kotoha.app/Contents/Frameworks/App.framework/Versions/A/Resources/flutter_assets/",
     "windows": "Release/data/flutter_assets/",
 }
 
@@ -238,14 +239,12 @@ def archive_inventory(stream: BinaryIO, platform: str) -> dict[str, list[dict[st
         raise ValueError(f"invalid {platform} ZIP artifact") from error
     if len(notices) != len(expected):
         raise ValueError(f"missing {platform} supplemental notices")
-    if not windows:
-        return {}
-    if "release/kotoha.exe" not in code:
-        raise ValueError("Windows ZIP must contain Release/kotoha.exe")
-    return {
-        "windows_code_files": [code[key] for key in sorted(code)],
-        "windows_notice_files": [notices[key] for key in sorted(notices)],
-    }
+    inventory = {"notice_files": [notices[key] for key in sorted(notices)]}
+    if windows:
+        if "release/kotoha.exe" not in code:
+            raise ValueError("Windows ZIP must contain Release/kotoha.exe")
+        inventory["windows_code_files"] = [code[key] for key in sorted(code)]
+    return inventory
 
 
 def bind_windows(stream: BinaryIO, imports: dict, runtime: dict) -> str:
@@ -327,15 +326,13 @@ def build_manifest(
 
     with artifact.open("rb") as stream:
         package = {"filename": artifact.name, **file_identity(stream)}
-        inventory = {}
         if platform == "windows" and package["sha256"] != windows_zip_sha256:
             raise ValueError("Windows ZIP digest does not match the probed build")
-        if platform in FLUTTER_ASSETS:
-            inventory = archive_inventory(stream, platform)
+        inventory = archive_inventory(stream, platform)
 
     notarization_status = "not_notarized" if platform == "macos" else "not_applicable"
     return {
-        "schema_version": 3,
+        "schema_version": 4,
         "product": "Kotoha",
         "artifact_kind": "unsigned_ci_evidence_only",
         "source_ref": source_ref,

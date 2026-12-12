@@ -325,7 +325,7 @@ unknowns remain blocking.
 
 ### Packaged supplemental notices
 
-The Android, iOS and Windows manifest jobs compare supplemental notices in
+All four platform manifest jobs compare supplemental notices in
 the final archives byte for byte with all tracked blobs under `assets/licenses/`
 at checkout HEAD (Git pins LF). Each must appear once as a regular file with
 exact case; extra files in the notice directory are rejected.
@@ -334,12 +334,17 @@ exact case; extra files in the notice directory are rejected.
   APK assets: `assets/flutter_assets/assets/licenses/`.
 - iOS uses `ditto --keepParent` on the Runner target's app. Flutter embeds
   its assets in `Runner.app/Frameworks/App.framework/flutter_assets/assets/licenses/`.
+- macOS likewise preserves the app directory. Flutter writes the files under
+  `Kotoha.app/Contents/Frameworks/App.framework/Versions/A/Resources/flutter_assets/assets/licenses/`.
+  The check reads these entries directly, not through the framework's
+  `Resources` or `Versions/Current` symlinks.
 - Windows also checks before transfer, at `Release/data/flutter_assets/assets/licenses/`.
   Only Windows normalizes ZIP separators and checks case-insensitive collisions.
-  Its `windows_notice_files` lists archive-relative paths, uncompressed byte
-  counts and SHA-256 in case-insensitive path order.
 
-The mobile checks gate manifest creation without adding inventory fields.
+CI manifest schema 4 records `notice_files` on every platform. Each entry
+contains the archive-relative `path`, uncompressed `size_bytes` and `sha256`,
+sorted by path (case-insensitive on Windows). `windows_code_files` remains
+Windows-only.
 These checks establish packaging, not notice completeness or distribution rights.
 
 ### Windows native dependencies

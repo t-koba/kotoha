@@ -3,11 +3,12 @@ from io import BytesIO
 import json
 import os
 from pathlib import Path
+import stat
 import subprocess
 import tempfile
 import unittest
 from unittest import mock
-from zipfile import ZIP_DEFLATED, ZipFile
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 from tools.check_unsigned_apple_bundle import check_unsigned, code_objects
 from tools.release_artifacts import (
@@ -24,14 +25,28 @@ from tools.release_artifacts import (
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def notice_entries(prefix):
+def notice_entries(prefix, key=str):
     return sorted([
         (prefix + path.relative_to(ROOT).as_posix(), path.read_bytes())
         for path in (ROOT / "assets/licenses").rglob("*") if path.is_file()
-    ], key=lambda item: item[0].casefold())
+    ], key=lambda item: key(item[0]))
 
 
-NOTICES = notice_entries("Release/data/flutter_assets/")
+NOTICES = notice_entries("Release/data/flutter_assets/", str.casefold)
+MAC_FRAMEWORK = "Kotoha.app/Contents/Frameworks/App.framework/"
+MAC_ASSETS = MAC_FRAMEWORK + "Versions/A/Resources/flutter_assets/"
+
+
+def symlink(path, target):
+    entry = ZipInfo(path)
+    entry.create_system = 3
+    entry.external_attr = (stat.S_IFLNK | 0o777) << 16
+    return entry, target
+
+
+def inventory(entries):
+    return [{"path": path, "size_bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+            for path, data in entries]
 
 
 def package_zip(entries, notices=NOTICES):
@@ -252,8 +267,16 @@ class ReleaseArtifactTests(unittest.TestCase):
                 package = output / (
                     f"kotoha-{platform}-{revision}-attempt-{run_attempt}-unsigned.zip"
                 )
-                payload = b"bounded package bytes"
-                if platform == "windows":
+                if platform == "macos":
+                    notices = notice_entries(MAC_ASSETS)
+                    payload = package_zip([
+                        symlink(MAC_FRAMEWORK + "Versions/Current", "A"),
+                        symlink(MAC_FRAMEWORK + "Resources", "Versions/Current/Resources"),
+                        symlink(MAC_FRAMEWORK + "App", "Versions/Current/App"),
+                        (MAC_FRAMEWORK + "Versions/A/App", b"code"),
+                    ], notices)
+                else:
+                    notices = NOTICES
                     payload = package_zip([
                         code[2], (r"Release\kotoha.exe", code[1][1]), code[0],
                         ("Release/data/", b""), ("Release/data/app.dll.txt", b"asset"),
@@ -284,7 +307,7 @@ class ReleaseArtifactTests(unittest.TestCase):
                     {package.name, "ci-artifact-manifest.json", "SHA256SUMS", "UNSIGNED-DISCLOSURE.txt"},
                 )
                 manifest = json.loads((output / "ci-artifact-manifest.json").read_text(encoding="utf-8"))
-                self.assertEqual(manifest["schema_version"], 3)
+                self.assertEqual(manifest["schema_version"], 4)
                 self.assertEqual(manifest["artifact_kind"], "unsigned_ci_evidence_only")
                 self.assertNotIn("tag", manifest)
                 self.assertEqual(manifest["source_ref"], source_ref)
@@ -295,16 +318,12 @@ class ReleaseArtifactTests(unittest.TestCase):
                 self.assertEqual(manifest["artifact"], {
                     "filename": package.name, "sha256": sha256, "size_bytes": len(payload),
                 })
+                self.assertEqual(manifest["notice_files"], inventory(notices))
+                self.assertNotIn("windows_notice_files", manifest)
                 if platform == "windows":
-                    for field, entries in (("windows_code_files", code),
-                                           ("windows_notice_files", NOTICES)):
-                        self.assertEqual(manifest[field], [
-                            {"path": path, "size_bytes": len(data),
-                             "sha256": hashlib.sha256(data).hexdigest()} for path, data in entries
-                        ])
+                    self.assertEqual(manifest["windows_code_files"], inventory(code))
                 else:
                     self.assertNotIn("windows_code_files", manifest)
-                    self.assertNotIn("windows_notice_files", manifest)
                 self.assertEqual(manifest["ci"], {
                     "validation_jobs": dict.fromkeys(expected_jobs, "success"),
                     "run_id": 12345,
@@ -345,10 +364,11 @@ class ReleaseArtifactTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "probe"):
             bind_windows(BytesIO(payload), imports, runtime)
 
-    def test_mobile_manifest_requires_exact_notices_once(self):
+    def test_non_windows_manifest_requires_exact_notices_once(self):
         for platform, prefix in (
             ("android", "assets/flutter_assets/"),
             ("ios", "Runner.app/Frameworks/App.framework/flutter_assets/"),
+            ("macos", MAC_ASSETS),
         ):
             with self.subTest(platform=platform), tempfile.TemporaryDirectory() as temporary:
                 package = Path(temporary) / ("app.apk" if platform == "android" else "app.zip")
@@ -362,10 +382,11 @@ class ReleaseArtifactTests(unittest.TestCase):
                 )
                 notices = notice_entries(prefix)
                 package.write_bytes(package_zip([("res/nul.txt", b"asset")], notices))
-                self.assertNotIn("windows_notice_files", build_manifest(**common))
+                self.assertEqual(build_manifest(**common)["notice_files"], inventory(notices))
                 (path, data), *others = notices
                 for reason, replacements in (
                     ("missing", []),
+                    ("not a regular", [symlink(path, "other")]),
                     ("missing", [("other/" + path, data)]),
                     ("changed", [(path, bytes(len(data)))]),
                     ("unexpected", [(path, data), (path + ".extra", data)]),
