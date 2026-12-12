@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -178,17 +179,18 @@ void main() {
     expect(accepts(combined: 43), isFalse);
   });
 
+  final nonce = hexBytes('101112131415161718191a1b1c1d1e1f2021222324252627');
+  final ad = ascii.encode('fixture');
+  final message = utf8.encode('こんにちは\nمرحبا');
+  final expected = hexBytes(
+    'bc2e21c0c190caea850e94a2a6ad725b8fe512ddee814e37644901dbbd78b2d0'
+    '71fa55b3c4e1fec0921e',
+  );
+  final salt = hexBytes('000102030405060708090a0b0c0d0e0f');
+  final password = utf8.encode('月 e\u0301 🌙');
+
   test('Argon2id key authenticates exact UTF-8 input with XChaCha20', () {
     final aead = sodium.crypto.aeadXChaCha20Poly1305IETF;
-    final nonce = hexBytes('101112131415161718191a1b1c1d1e1f2021222324252627');
-    final ad = ascii.encode('fixture');
-    final message = utf8.encode('こんにちは\nمرحبا');
-    final expected = hexBytes(
-      'bc2e21c0c190caea850e94a2a6ad725b8fe512ddee814e37644901dbbd78b2d0'
-      '71fa55b3c4e1fec0921e',
-    );
-    final salt = hexBytes('000102030405060708090a0b0c0d0e0f');
-    final password = utf8.encode('月 e\u0301 🌙');
     final key = sodium.crypto.pwhash(
       outLen: aead.keyBytes,
       password: Int8List.sublistView(password),
@@ -252,5 +254,82 @@ void main() {
     expect(open(combined: changed(expected)), isNull);
     expect(open(combined: changed(expected, expected.length - 1)), isNull);
     expect(open(recovery: utf8.encode('月 é 🌙')), isNull);
+  });
+
+  Future<Uint8List?> read(
+    Stream<List<int>> source, {
+    int length = 42,
+    Uint8List? data,
+  }) => openPortableBackupStream(
+    sodium,
+    local: limits,
+    requested: profile,
+    password: password,
+    salt: salt,
+    nonce: nonce,
+    associatedData: data ?? ad,
+    combinedBytes: length,
+    combined: source,
+  );
+
+  test('stream rejects invalid declarations before listening', () async {
+    final source = StreamController<List<int>>();
+    expect(await read(source.stream, length: 15), isNull);
+    expect(await read(source.stream, length: 43), isNull);
+    expect(await read(source.stream, data: Uint8List(8)), isNull);
+    expect(source.hasListener, isFalse);
+    unawaited(source.close());
+  });
+
+  test('stream snapshots parameters and copies chunks before reuse', () async {
+    final inputs = [password, salt, nonce, ad].map(Uint8List.fromList).toList();
+    Stream<List<int>> chunks() async* {
+      final chunk = expected.sublist(0, 21);
+      yield chunk;
+      chunk.setRange(0, 21, expected, 21);
+      yield [];
+      yield chunk;
+    }
+
+    final result = openPortableBackupStream(
+      sodium,
+      local: limits,
+      requested: profile,
+      password: inputs[0],
+      salt: inputs[1],
+      nonce: inputs[2],
+      associatedData: inputs[3],
+      combinedBytes: expected.length,
+      combined: chunks(),
+    );
+    for (final bytes in inputs) {
+      bytes[0] ^= 1;
+    }
+    expect(await result, message);
+  });
+
+  test('stream requires exact authenticated bytes and clean EOF', () async {
+    for (final data in [
+      expected.sublist(1),
+      Uint8List.fromList(expected)..last ^= 1,
+      [expected.first + 256, ...expected.skip(1)],
+    ]) {
+      expect(await read(Stream.value(data)), isNull);
+    }
+    for (final extra in [true, false]) {
+      var cancelled = false;
+      final source = StreamController<List<int>>(
+        onCancel: () => cancelled = true,
+      )..add(expected);
+      if (extra) {
+        source.add([0]);
+      } else {
+        source.addError(StateError('source detail'));
+      }
+      expect(await read(source.stream), isNull);
+      expect(cancelled, isTrue);
+      await source.close();
+    }
+    expect(await read(Stream.value(expected.toList())), message);
   });
 }

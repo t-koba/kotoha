@@ -93,3 +93,67 @@ Uint8List? openPortableBackupCandidate(
     return null;
   }
 }
+
+/// Buffers exactly [combinedBytes] from [combined] under trusted [local] limits.
+/// The source must bound its own chunks and finish; authentication waits for EOF.
+Future<Uint8List?> openPortableBackupStream(
+  SodiumSumo sodium, {
+  required BackupLimits? local,
+  required BackupProfile requested,
+  required Uint8List password,
+  required Uint8List salt,
+  required Uint8List nonce,
+  required Uint8List associatedData,
+  required int combinedBytes,
+  required Stream<List<int>> combined,
+}) async {
+  if (!admitsPortableBackup(
+    sodium,
+    local: local,
+    requested: requested,
+    passwordBytes: password.length,
+    saltBytes: salt.length,
+    nonceBytes: nonce.length,
+    associatedDataBytes: associatedData.length,
+    combinedBytes: combinedBytes,
+  )) {
+    return null;
+  }
+  final secret = Uint8List.fromList(password);
+  try {
+    final saltCopy = Uint8List.fromList(salt);
+    final nonceCopy = Uint8List.fromList(nonce);
+    final ad = Uint8List.fromList(associatedData);
+    final bytes = Uint8List(combinedBytes);
+    var offset = 0;
+    try {
+      await for (final chunk in combined) {
+        if (chunk.length > combinedBytes - offset) return null;
+        if (chunk is Uint8List) {
+          bytes.setRange(offset, offset + chunk.length, chunk);
+          offset += chunk.length;
+        } else {
+          for (final byte in chunk) {
+            if (byte < 0 || byte > 255) return null;
+            bytes[offset++] = byte;
+          }
+        }
+      }
+    } catch (_) {
+      return null;
+    }
+    if (offset != combinedBytes) return null;
+    return openPortableBackupCandidate(
+      sodium,
+      local: local,
+      requested: requested,
+      password: secret,
+      salt: saltCopy,
+      nonce: nonceCopy,
+      associatedData: ad,
+      combined: bytes,
+    );
+  } finally {
+    secret.fillRange(0, secret.length, 0);
+  }
+}

@@ -573,7 +573,7 @@ remain unresolved. No paid, unknown or GPL-family term is approved for distribut
 [Offline tests](../test/portable_backup_primitives_test.dart) use the existing
 `sodium` 4.0.3 public `sodium_sumo.dart` API, not SQLCipher or device keys.
 `flutter test --no-pub test/portable_backup_primitives_test.dart` passed all
-four cases locally (`commands/06c4a11e6f814d8a9f11052da5804376`). This
+seven cases locally (`commands/2de79555562246bba85f5574ae97873f`). This
 checks binding behavior, not performance, portability or loaded binary identity.
 Windows run `48956031735` passed the two upstream vectors alongside the CNG draft
 AEAD tests (`draft_and_backup_crypto_test`, same checkpoint above). This checks the Flutter test runtime, not the identity of libsodium in the Windows
@@ -627,8 +627,16 @@ data relative to `libsodium-stable/test/default/`):
   lengths with `admitsPortableBackup`, requiring an exact local profile ID,
   passes and memory in bytes, binding KDF ranges, 16-byte salt, 24-byte nonce
   and at least the 16-byte tag. Only the fixture enables it: inclusive maxima
-  of 12 password bytes, 7 AD bytes and 42 combined bytes. A reader must still
-  check counts before allocation and enforce them during reads.
+  of 12 password bytes, 7 AD bytes and 42 combined bytes.
+- `openPortableBackupStream` checks the declared combined length and other
+  inputs against the same limits before allocating buffers or listening. It
+  snapshots password, salt, nonce and AD, copies chunks into one declared-size
+  buffer and clears its password copy in `finally`. Short reads, excess bytes,
+  invalid byte values and stream errors return null without source details;
+  early rejection cancels the subscription. Only exact, clean EOF invokes the
+  buffered candidate. This is not incremental decryption: budget for the full
+  ciphertext, plaintext, native copies and KDF memory. The source must bound
+  chunk size, queuing and read time; a stalled stream can retain the buffers.
 - The candidate passes the derived key directly to XChaCha20-Poly1305 IETF
   and disposes it in `finally`. It returns authenticated plaintext or null
   for preflight rejection or `SodiumException`. Tests reject absent policy,
