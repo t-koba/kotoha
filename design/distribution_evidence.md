@@ -312,6 +312,38 @@ diagnostics report verification success and cleanup of 12 removed items
 evidence only; the consumer macOS release hold is unchanged and no
 platform-support or installability claim follows.
 
+License identification for the 49 Android runtime modules above: Maven hosts
+(`dl.google.com`, `repo1.maven.org`, and mirrors) are not fetch-allowlisted
+here, so exact-version POM `<licenses>` blocks were not collected. Instead the
+source repositories' license files were fetched (Apache License 2.0 header
+verified in each; full-file SHA-256 from fetch receipts):
+AndroidX `LICENSE.txt` on `androidx-main` (raw SHA-256
+`809fa1ed21450f59827d1e9aec720bbc4b687434fa22283c6cb5dd82a47ab9c0`,
+`mizu-fetch/5a81ad59493e64730d3032e3c042af4b117f6f5a2c954001debddc7ffc2c25cd`)
+for the 33 `androidx.*` modules; Kotlinx coroutines `LICENSE.txt` at tag
+`1.7.1` (`b1febe6399dffb10d19d35e7663ab16300c93cb0476a94115df1cc0097a8ffd8`,
+`mizu-fetch/c825d52a6fee54a3d9703bedc256dbd43327bf98d7ff54ec62342b50b28e054f`)
+for the four coroutines 1.7.1 modules; ReLinker `LICENSE` at tag `1.4.5`
+(`91a9b0c4e997e34a8ff7206807d2da9b69a4fb979d417d6cdde550e0cf52aac4`,
+`mizu-fetch/b83144f78192311ac55df41cb19125e6f83d74ce6e5af4e8fff237e48e4f96fb`)
+for `relinker:1.4.5`; JSpecify `LICENSE` at tag `v1.0.0`
+(`cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30`,
+`mizu-fetch/e886eb32c3ce17fd2506163669bd2fb33cb5521d372eee98af2d826101cca5d3`)
+for `jspecify:1.0.0`; JetBrains annotations `LICENSE.txt` at tag `23.0.0`
+(`8c1e966c7855fb54027bcaf6ebe7a43abe4785791e8cf9148c363761d493d097`,
+`mizu-fetch/a40135eefdad963636f8ac4e04652911d136eb6ce360f35c658b8fab83e25a64`)
+for `annotations:23.0.0`; and Guava `LICENSE` on `master`
+(`cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30`,
+`mizu-fetch/7061ff09dc552774e494dab0de3d81f8c6574724d68a2b45a0e327c3dfabde49`)
+for `listenablefuture:1.0`. Exact-version Central metadata indexed by search
+identifies Apache-2.0 for `kotlin-stdlib:2.4.0`
+(`sources/search-6b99dc9ed6d50ff880ccd6ced4036e577a19b5c2887b6da3fc9282e85463812a`);
+the `io.flutter` modules are covered by the Flutter engine pin above. Limits:
+AndroidX and Guava license files were fetched at branch tips, not per-module
+release tags, and `kotlin-stdlib-jdk7/jdk8:1.8.20` metadata was not separately
+fetched. This identifies the license texts; it is not a rights approval and
+does not by itself satisfy notice delivery for any future consumer artifact.
+
 Android CI saves the primary Gradle dependency cache only after both emulator
 suites pass, so it can include test-only downloads. Failed runs can seed
 run/attempt-specific partial entries instead. The unsigned Android build only
