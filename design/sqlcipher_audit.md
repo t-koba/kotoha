@@ -577,7 +577,7 @@ remain unresolved. No paid, unknown or GPL-family term is approved for distribut
 
 [Offline tests](../test/portable_backup_primitives_test.dart) use the existing
 `sodium` 4.0.3 public `sodium_sumo.dart` API, not SQLCipher or device keys.
-All 24 portable backup tests passed offline (`commands/f797fd2838aa4eedaecc5b450feb32c6`).
+All 25 portable backup tests passed offline (`commands/b52fc186ff4f4fdfa6669d131799c10a`).
 They check binding behavior, not performance, portability or loaded binary identity.
 The [Windows checkpoint](#completion-gate) passed both upstream vectors and
 the compound sodium fixture (Argon2id-derived key and XChaCha20-Poly1305
@@ -686,6 +686,18 @@ data relative to `libsodium-stable/test/default/`):
   interleaved empty and single-byte chunks, tampering, truncation, trailing
   data, errors at field boundaries and early cancellation. The same source
   and memory limits apply.
+- The fixed 120-byte restore vector was generated once with Python `struct`
+  and explicitly typed `ctypes` calls to native libsodium 1.0.21, without the
+  Dart writer (`commands/88965b6c0d934409bf00027f04018286`). To reproduce,
+  use `struct.pack('>13sBIB7sIII', b'KOTOHA-BACKUP', 1, 2, 7, b'fixture', 2, 1048576, 42)`
+  as AD. Derive 32 bytes with `crypto_pwhash` (Argon2id13, two passes,
+  1048576 bytes, salt `bytes(range(16))`) from UTF-8 `" 月e\u0301🌙 "`
+  (`20e69c8865cc81f09f8c9920`). Encrypt UTF-8 `"こんにちは\nمرحبا"` with
+  `crypto_aead_xchacha20poly1305_ietf_encrypt` and nonce `bytes(range(16,40))`.
+  Concatenate AD, salt, nonce and combined output. Restore checks authenticated
+  mask `2` and exact payload bytes, not workspace decoding. This independently
+  checks framing, not a second crypto implementation or a stable file format.
+  Fixed inputs and low costs are for public synthetic tests only.
 - The experimental workspace envelope fixture uses `withRecoveryPassphrase`
   separately for sealing and opening with public multilingual text. Without
   trusted limits, or for empty text or unpaired UTF-16 surrogates, it rejects

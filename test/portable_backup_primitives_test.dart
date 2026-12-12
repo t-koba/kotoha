@@ -407,6 +407,27 @@ void main() {
     envelope: input,
   );
 
+  final message = utf8.encode('こんにちは\nمرحبا');
+  test('restores an independently packed public envelope', () async {
+    final envelope = hexBytes(
+      '4b4f544f48412d4241434b555001000000020766697874757265'
+      '00000002001000000000002a'
+      '000102030405060708090a0b0c0d0e0f'
+      '101112131415161718191a1b1c1d1e1f2021222324252627'
+      'd9bbd7555370f7405a285bbda193a2410926d4c9df2168f06c60'
+      'e8fd0caf996cb1474496cb54bd67223a',
+    );
+    final opened = (await withRecoveryPassphrase<OpenedManifest?>(
+      sodium,
+      local: policy,
+      passphrase: phrase,
+      use: (password) =>
+          readEnvelope(Stream.value(envelope), password: password),
+    ))!;
+    expect(opened.requiredCapabilities, 2);
+    expect(opened.plaintext, message);
+  });
+
   group('experimental workspace envelope', () {
     const workspaceBit = 1;
     const local = (
@@ -675,7 +696,6 @@ void main() {
 
   final nonce = hexBytes('101112131415161718191a1b1c1d1e1f2021222324252627');
   final ad = ascii.encode('fixture');
-  final message = utf8.encode('こんにちは\nمرحبا');
   final expected = hexBytes(
     'bc2e21c0c190caea850e94a2a6ad725b8fe512ddee814e37644901dbbd78b2d0'
     '71fa55b3c4e1fec0921e',
