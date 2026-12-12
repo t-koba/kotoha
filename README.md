@@ -74,8 +74,11 @@ the source, preserving formatting and caret position.
 
 - Works only on small documents (bounded source size and value count); larger
   sources show a notice and are edited as plain text instead.
-- Pending entries are kept only while the source stays valid with unchanged
-  paths and values. Editing, reordering, importing, or restoring clears them.
+- Changing indentation keeps pending translations if the JSON stays valid and
+  within the panel limits. Changing the paths, decoded text or order of string
+  values clears **all** pending translations, as does making the JSON invalid
+  or exceeding a limit, even briefly. Importing or restoring a source clears
+  them even if the text is identical.
 
 ## Find and replace
 
