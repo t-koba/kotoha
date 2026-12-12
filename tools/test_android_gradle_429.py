@@ -1183,6 +1183,35 @@ BUILD FAILED in 1s
             self.assertNotIn("SENTINEL", encoded)
             self.assertNotIn(directory, encoded)
 
+    def test_provider_uses_only_confirmed_get_leaves_without_summary(self):
+        leaf = next(line for line in PURE_429.splitlines() if "Could not GET" in line)
+        def causes(*hosts):
+            leaves = [leaf.replace("repo.maven.apache.org", host) for host in hosts]
+            return PURE_429.replace(leaf, "\n".join(leaves))
+
+        for log, expected in (
+            (causes("dl.google.com", "maven.google.com"), "google_maven"),
+            (causes("plugins.gradle.org"), "gradle_plugin_portal"),
+            (causes("storage.googleapis.com"), "google_storage"),
+            (causes("repo1.maven.org", "dl.google.com"), "multiple"),
+            (causes("dl.google.com", "sentinel.invalid"), "multiple"),
+            (causes("dl.google.com.sentinel.invalid"), "unknown"),
+            (causes("sentinel@dl.google.com"), "unknown"),
+            (causes("dl.google.com:bad"), "unknown"),
+            (causes("[broken"), "unknown"),
+            (causes("dl.google.com/%zz"), "unknown"),
+            (PURE_429 + "error: SENTINEL\n", None),
+            (PURE_429 + "Received status code 503 from server: unavailable\n", None),
+        ):
+            stderr = StringIO()
+            with (
+                patch("tools.android_gradle_429.capture_command", return_value=(17, log.encode(), None)),
+                redirect_stderr(stderr),
+            ):
+                self.assertEqual(run_build_command({}, ["gradle"], build_attempt=1), 17)
+            self.assertEqual(stderr.getvalue(),
+                             f"android_gradle_429: HTTP 429 provider={expected}\n" if expected else "")
+
     def test_run_cli_preserves_retryable_429_without_forwarding_log(self):
         command = "import sys; sys.stdout.write(" + repr(PURE_429) + "); sys.exit(17)"
         with TemporaryDirectory() as directory:
@@ -1202,7 +1231,7 @@ BUILD FAILED in 1s
                 ])
             self.assertEqual(result, 17)
             self.assertEqual(stdout.getvalue(), "")
-            self.assertEqual(stderr.getvalue(), "")
+            self.assertEqual(stderr.getvalue(), "android_gradle_429: HTTP 429 provider=maven_central\n")
             report = json.loads(output_path.read_text(encoding="utf-8"))
             self.assertEqual(report["availability"], "available")
             self.assertEqual(report["failure_class"], "dependency_resolution")
@@ -2425,6 +2454,7 @@ class AndroidInstrumentationCaptureTests(unittest.TestCase):
             self.assertEqual(counter.read_text(encoding="utf-8"), "xxx")
             self.assertEqual([call.args for call in sleep.call_args_list], [(7,), (14,)])
             self.assertEqual(stdout.getvalue(), "")
+            self.assertEqual(stderr.getvalue().count("HTTP 429 provider=maven_central\n"), 3)
             self.assertNotIn("protobuf-java", stderr.getvalue())
             self.assertNotIn("repo.maven.apache.org", stderr.getvalue())
             self.assertEqual(stderr.getvalue().count("retrying after backoff"), 2)

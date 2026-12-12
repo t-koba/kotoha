@@ -1,4 +1,9 @@
-"""Capture bounded Gradle output, classify fixed evidence, and retry only pure HTTP 429s."""
+"""Capture bounded Gradle output, classify fixed evidence, and retry only pure HTTP 429s.
+
+Build and instrumentation runners report one fixed provider on stderr per pure
+429 attempt. Only GET leaves count: unrecognized endpoints map to unknown,
+distinct categories to multiple. Attribution never affects retries or JSON.
+"""
 
 from __future__ import annotations
 
@@ -45,13 +50,24 @@ _FAILURE_INDICATOR = re.compile(r"\b(?:failed|failure|error|exception|assertione
 # Gradle's welcome banner labels an informational release-note bullet as an error improvement.
 _NON_FAILURE_INDICATORS = {"- Error and warning improvements"}
 _RATE_LIMIT_CAUSE = re.compile(
-    r"^> Could not GET '.+'\. Received status code 429 from server: Too Many Requests$"
+    r"^> Could not GET '(.+)'\. Received status code 429 from server: Too Many Requests$"
 )
+# Match canonical HTTPS authorities only, without userinfo or custom ports.
+_REPOSITORY_URL = re.compile(
+    r"https://([a-zA-Z0-9.-]+)/[a-zA-Z0-9._~!$&()*+,;=:@/?%-]+"
+)
+_REPOSITORY_PROVIDERS = {
+    "repo.maven.apache.org": "maven_central",
+    "repo1.maven.org": "maven_central",
+    "dl.google.com": "google_maven",
+    "maven.google.com": "google_maven",
+    "plugins.gradle.org": "gradle_plugin_portal",
+    "storage.googleapis.com": "google_storage",
+}
 _ALLOWED_FAILURE_CAUSES = (
     re.compile(r"^> Could not resolve all files for configuration .+\.$"),
     re.compile(r"^> Could not resolve .+\.$"),
     re.compile(r"^> Could not get resource '.+'\.$"),
-    _RATE_LIMIT_CAUSE,
     re.compile(r"^> There are \d+ more failures with identical causes\.$"),
 )
 _UNAVAILABLE_REASONS = frozenset({
@@ -419,7 +435,7 @@ def _task_failure_precedes_summary(
     return task_index < summary_start and (not banners or banners[0] < section_index)
 
 
-def classify_dependency_resolution_429(log: str) -> tuple[bool, str]:
+def classify_dependency_resolution_429(log: str, *, report_provider: bool = False) -> tuple[bool, str]:
     """Return a retry decision and fixed, non-sensitive reason code."""
     text = _ANSI.sub("", log)
     lines = [_TIMESTAMP.sub("", line).strip() for line in text.splitlines()]
@@ -486,17 +502,22 @@ def classify_dependency_resolution_429(log: str) -> tuple[bool, str]:
     if any(code != "429" for code in status_codes):
         return False, "http_status_not_429"
 
-    retryable_leaf = False
+    providers = set()
     for line in failure[1:]:
         if line.startswith(">"):
-            if not any(pattern.fullmatch(line) for pattern in _ALLOWED_FAILURE_CAUSES):
+            if leaf := _RATE_LIMIT_CAUSE.fullmatch(line):
+                endpoint = _REPOSITORY_URL.fullmatch(leaf[1])
+                host = ""
+                if endpoint and not re.search(r"%(?![0-9a-fA-F]{2})", leaf[1]):
+                    host = endpoint[1].lower()
+                providers.add(_REPOSITORY_PROVIDERS.get(host, "unknown"))
+            elif not any(pattern.fullmatch(line) for pattern in _ALLOWED_FAILURE_CAUSES):
                 return False, "unclassified_dependency_cause"
-            retryable_leaf |= bool(_RATE_LIMIT_CAUSE.fullmatch(line))
         elif line == "Required by:" or line.startswith("project "):
             continue
         else:
             return False, "unclassified_dependency_cause"
-    if not retryable_leaf:
+    if not providers:
         return False, "missing_429_cause"
 
     if task_failures[0][1] != execution.group(1):
@@ -516,6 +537,9 @@ def classify_dependency_resolution_429(log: str) -> tuple[bool, str]:
             )
         ):
             return False, "independent_failure_marker"
+    if report_provider:
+        provider = providers.pop() if len(providers) == 1 else "multiple"
+        print(f"android_gradle_429: HTTP 429 provider={provider}", file=sys.stderr)
     return True, "dependency_resolution_http_429"
 
 
@@ -669,7 +693,7 @@ def run_build_command(
     status, captured, unavailable_reason = capture_command(
         command, max_bytes=max_log_bytes
     )
-    if status == 0 or summary_output is None:
+    if status == 0:
         return status
 
     # Overflow still drains and waits for the child. Other capture errors may
@@ -681,9 +705,14 @@ def run_build_command(
             log = captured.decode("utf-8")
         except UnicodeDecodeError:
             unavailable_reason = "invalid_encoding"
+    if summary_output is None:
+        if log is not None:
+            classify_dependency_resolution_429(log, report_provider=True)
+        return status
     try:
         summary = build_diagnostic_summary(
             env,
+            report_provider=True,
             log=log,
             build_attempt=build_attempt,
             max_log_bytes=max_log_bytes,
@@ -769,13 +798,13 @@ def _classify_android_test_compile_failure(lines: list[str]) -> str | None:
     return category
 
 
-def _classify_instrumentation_category(log: str) -> str:
+def _classify_instrumentation_category(log: str, *, report_provider: bool = False) -> str:
     """Map bounded captured output to a fixed allowlisted category.
 
     Never returns log text, paths, identifiers, or payload data; only one
     fixed enum. Unmatched or incomplete evidence maps to ``unknown``.
     """
-    if is_dependency_resolution_429(log):
+    if classify_dependency_resolution_429(log, report_provider=report_provider)[0]:
         return "dependency_resolution_http_429"
     lines = [
         _TIMESTAMP.sub("", line).strip()
@@ -913,8 +942,8 @@ def run_instrumentation_with_429_retries(
                     unavailable_reason="invalid_encoding",
                 )
             return status
-        if not is_dependency_resolution_429(log):
-            category = _classify_instrumentation_category(log)
+        category = _classify_instrumentation_category(log, report_provider=True)
+        if category != "dependency_resolution_http_429":
             print(
                 f"android_gradle_429: instrumentation failure category={category}; not retrying",
                 file=sys.stderr,
@@ -1330,6 +1359,7 @@ def _diagnostic_reference_kinds(log: str) -> list[dict[str, object]]:
 def build_diagnostic_summary(
     env: Mapping[str, str], *, log: str | None, build_attempt: int, max_log_bytes: int = _MAX_LOG_BYTES,
     unavailable_reason: str | None = None, normalized_exit_status: int | None = None,
+    report_provider: bool = False,
 ) -> dict[str, object]:
     """Build a fixed-schema (v8) summary; never return task names or log text."""
     if (not isinstance(build_attempt, int) or build_attempt < 1
@@ -1362,7 +1392,7 @@ def build_diagnostic_summary(
         }
     if not isinstance(log, str):
         raise ValueError
-    retryable, _ = classify_dependency_resolution_429(log)
+    retryable, _ = classify_dependency_resolution_429(log, report_provider=report_provider)
     failure_class, basis = classify_build_failure(log)
     return {
         **common,
