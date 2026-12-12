@@ -691,11 +691,15 @@ data relative to `libsodium-stable/test/default/`):
   even when sealed with valid tags.
 - `sealManifestBackupEnvelope` emits the sealed fields as one experimental
   stream: header, 16-byte salt, 24-byte nonce, then combined ciphertext and tag.
-  `openManifestBackupEnvelope` sizes the header from the trusted profile and
+  `collectManifestBackupEnvelope` sizes the header from the trusted profile and
   rejects missing policy before listening. It checks the complete header and
   declared combined length before allocating the body. The same bounded reader
   as `openPortableBackupStream` keeps one subscription across all fields and
-  waits for exact, clean EOF before key derivation. Tests cover every split,
+  waits for exact, clean EOF without a password or key derivation. The returned
+  candidate owns its buffers but remains untrusted. `openManifestBackupCandidate`
+  rechecks the header, mask and limits and authenticates without another
+  collection buffer. `openManifestBackupEnvelope` checks password length before
+  listening and combines these two operations. Tests cover every split,
   interleaved empty and single-byte chunks, tampering, truncation, trailing
   data, errors at field boundaries and early cancellation. The same source
   and memory limits apply.
@@ -734,7 +738,9 @@ data relative to `libsodium-stable/test/default/`):
   simultaneous initialization, concurrent derivations, cancellation or memory
   admission.
 - The experimental workspace envelope fixture uses `withRecoveryPassphrase`
-  separately for sealing and opening with public multilingual text. Without
+  separately for sealing and opening with public multilingual text. Restore
+  collects the entire envelope before encoding recovery bytes, then opens
+  synchronously inside the callback. Without
   trusted limits, or for empty text or unpaired UTF-16 surrogates, it rejects
   before encoding. It counts exact UTF-8 bytes against the local maximum and
   provider password range before allocating the encoded buffer. No trimming,
@@ -743,7 +749,7 @@ data relative to `libsodium-stable/test/default/`):
   bytes per UTF-16 unit and returns a `sublist` copy without clearing the
   scratch buffer. Instead the helper writes validated scalars directly into
   one exact-size `Uint8List`. Its `finally` overwrites that list on return or
-  throw, including asynchronous failure. Stream and envelope opens each
+  throw, including asynchronous failure. One-step stream and envelope opens each
   take their own snapshot and clear it in `finally`; a stalled read can
   retain both lists. Callbacks must not retain bytes or leave work pending.
   This cannot erase immutable strings or guarantee cleanup on isolate exit.

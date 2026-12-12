@@ -556,12 +556,23 @@ void main() {
       } finally {
         bytes.fillRange(0, bytes.length, 0);
       }
+      final candidate = (await collectManifestBackupEnvelope(
+        sodium,
+        local: local,
+        supportedCapabilities: 3,
+        envelope: envelope,
+      ))!;
       final opened = (await withRecoveryPassphrase<OpenedManifest?>(
         sodium,
         local: local,
         passphrase: phrase,
-        use: (password) =>
-            readEnvelope(envelope, local: local, password: password),
+        use: (password) => openManifestBackupCandidate(
+          sodium,
+          local: local,
+          supportedCapabilities: 3,
+          password: password,
+          candidate: candidate,
+        ),
       ))!;
       final plaintext = opened.plaintext;
       try {
@@ -601,6 +612,33 @@ void main() {
         }
       },
     );
+  });
+
+  test('collection checks framing but only opening authenticates', () async {
+    final fields = await writeEnvelope()!.toList();
+    Future<ManifestBackupCandidate?> collect(List<Uint8List> chunks) =>
+        collectManifestBackupEnvelope(
+          sodium,
+          local: policy,
+          supportedCapabilities: 3,
+          envelope: Stream.fromIterable(chunks),
+        );
+    expect(await collect(fields.sublist(0, 3)), isNull);
+    expect(await collect([...fields, Uint8List(1)]), isNull);
+    fields.last[0] ^= 1;
+    final candidate = (await collect(fields))!;
+    fields.last[0] ^= 1;
+    OpenedManifest? open(int mask) => openManifestBackupCandidate(
+      sodium,
+      local: policy,
+      supportedCapabilities: mask,
+      password: recovery,
+      candidate: candidate,
+    );
+    expect(open(3), isNull);
+    candidate.sealed.combined[0] ^= 1;
+    expect(open(2), isNull);
+    expect(open(3)?.plaintext, payload);
   });
 
   test('envelope survives every split and dense empty chunks', () async {
@@ -646,6 +684,9 @@ void main() {
 
       for (final local in [null, limits]) {
         expect(await readEnvelope(source(), local: local), isNull);
+      }
+      for (final size in [0, policy.maxPasswordBytes + 1]) {
+        expect(await readEnvelope(source(), password: Uint8List(size)), isNull);
       }
       expect(listened, isFalse);
       expect(await readEnvelope(source(), mask: 2), isNull);

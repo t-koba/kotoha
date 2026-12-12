@@ -74,18 +74,42 @@ bool admitsPortableBackup(
   required int associatedDataBytes,
   required int combinedBytes,
 }) {
-  if (local == null || requested != local.profile || requested.id.isEmpty) {
-    return false;
-  }
+  return local != null &&
+      requested == local.profile &&
+      _admitsPassword(sodium, local, passwordBytes) &&
+      _admitsFields(
+        sodium,
+        local,
+        saltBytes: saltBytes,
+        nonceBytes: nonceBytes,
+        associatedDataBytes: associatedDataBytes,
+        combinedBytes: combinedBytes,
+      );
+}
+
+bool _admitsPassword(SodiumSumo sodium, BackupLimits local, int length) {
+  final kdf = sodium.crypto.pwhash;
+  return length >= kdf.passwdMin &&
+      length <= kdf.passwdMax &&
+      length <= local.maxPasswordBytes;
+}
+
+bool _admitsFields(
+  SodiumSumo sodium,
+  BackupLimits local, {
+  required int saltBytes,
+  required int nonceBytes,
+  required int associatedDataBytes,
+  required int combinedBytes,
+}) {
+  final requested = local.profile;
+  if (requested.id.isEmpty) return false;
   final kdf = sodium.crypto.pwhash;
   final aead = sodium.crypto.aeadXChaCha20Poly1305IETF;
   return requested.passes >= kdf.opsLimitMin &&
       requested.passes <= kdf.opsLimitMax &&
       requested.memoryBytes >= kdf.memLimitMin &&
       requested.memoryBytes <= kdf.memLimitMax &&
-      passwordBytes >= kdf.passwdMin &&
-      passwordBytes <= kdf.passwdMax &&
-      passwordBytes <= local.maxPasswordBytes &&
       saltBytes == kdf.saltBytes &&
       nonceBytes == aead.nonceBytes &&
       associatedDataBytes >= 0 &&
@@ -377,13 +401,10 @@ typedef _Manifest = ({BackupProfile profile, Uint8List header, int bits});
 _Manifest? _admitManifest(
   BackupLimits? local,
   int supportedCapabilities,
-  Uint8List password,
   Uint8List header,
   int combinedBytes,
 ) {
-  if (local == null ||
-      password.isEmpty ||
-      header.length < _capabilitiesOffset + 4) {
+  if (local == null || header.length < _capabilitiesOffset + 4) {
     return null;
   }
   final bits = ByteData.sublistView(header).getUint32(_capabilitiesOffset);
@@ -410,24 +431,14 @@ OpenedManifest? openManifestBackupCandidate(
   required ManifestBackupCandidate candidate,
 }) {
   final (:header, :sealed) = candidate;
+  if (password.isEmpty) return null;
   final admitted = _admitManifest(
     local,
     supportedCapabilities,
-    password,
     header,
     sealed.combined.length,
   );
   if (admitted == null) return null;
-  return _openManifest(sodium, local, password, admitted, sealed);
-}
-
-OpenedManifest? _openManifest(
-  SodiumSumo sodium,
-  BackupLimits? local,
-  Uint8List password,
-  _Manifest admitted,
-  SealedBackupCandidate sealed,
-) {
   final plaintext = openPortableBackupCandidate(
     sodium,
     local: local,
@@ -456,10 +467,10 @@ Future<OpenedManifest?> openManifestBackupStream(
   required int combinedBytes,
   required Stream<List<int>> combined,
 }) async {
+  if (password.isEmpty) return null;
   final admitted = _admitManifest(
     local,
     supportedCapabilities,
-    password,
     header,
     combinedBytes,
   );
@@ -508,16 +519,17 @@ Stream<Uint8List>? sealManifestBackupEnvelope(
   ]);
 }
 
-/// One experimental envelope, with the same source requirements as
-/// [openPortableBackupStream]. Only local policy determines the header size.
-Future<OpenedManifest?> openManifestBackupEnvelope(
+/// Collect one experimental envelope without a password or key derivation.
+/// Supply trusted limits and mask, and a bounded source as for
+/// [openPortableBackupStream]. Even after exact EOF all fields are untrusted:
+/// authenticate with [openManifestBackupCandidate] before using any content.
+Future<ManifestBackupCandidate?> collectManifestBackupEnvelope(
   SodiumSumo sodium, {
   required BackupLimits? local,
   required int supportedCapabilities,
-  required Uint8List password,
   required Stream<List<int>> envelope,
 }) async {
-  if (local == null || password.isEmpty) return null;
+  if (local == null) return null;
   final aead = sodium.crypto.aeadXChaCha20Poly1305IETF;
   final saltBytes = sodium.crypto.pwhash.saltBytes;
   final header = _manifestHeader(
@@ -527,11 +539,9 @@ Future<OpenedManifest?> openManifestBackupEnvelope(
     aead.aBytes,
   );
   if (header == null) return null;
-  bool admits(int length) => admitsPortableBackup(
+  bool admits(int length) => _admitsFields(
     sodium,
-    local: local,
-    requested: local.profile,
-    passwordBytes: password.length,
+    local,
     saltBytes: saltBytes,
     nonceBytes: aead.nonceBytes,
     associatedDataBytes: header.length,
@@ -539,8 +549,6 @@ Future<OpenedManifest?> openManifestBackupEnvelope(
   );
   if (!admits(aead.aBytes)) return null;
 
-  final secret = Uint8List.fromList(password);
-  late final _Manifest admitted;
   late final SealedBackupCandidate sealed;
   Iterable<Uint8List> fields() sync* {
     yield header;
@@ -548,14 +556,12 @@ Future<OpenedManifest?> openManifestBackupEnvelope(
     final manifest = _admitManifest(
       local,
       supportedCapabilities,
-      secret,
       header,
       length,
     );
     if (manifest == null || !admits(length)) {
       throw const FormatException();
     }
-    admitted = manifest;
     sealed = (
       salt: Uint8List(saltBytes),
       nonce: Uint8List(aead.nonceBytes),
@@ -566,9 +572,40 @@ Future<OpenedManifest?> openManifestBackupEnvelope(
     yield sealed.combined;
   }
 
+  if (!await _readExact(envelope, fields())) return null;
+  return (header: header, sealed: sealed);
+}
+
+/// Snapshots the password before listening. To avoid holding a secret while
+/// waiting for EOF, use [collectManifestBackupEnvelope] first instead.
+Future<OpenedManifest?> openManifestBackupEnvelope(
+  SodiumSumo sodium, {
+  required BackupLimits? local,
+  required int supportedCapabilities,
+  required Uint8List password,
+  required Stream<List<int>> envelope,
+}) async {
+  if (local == null ||
+      password.isEmpty ||
+      !_admitsPassword(sodium, local, password.length)) {
+    return null;
+  }
+  final secret = Uint8List.fromList(password);
   try {
-    if (!await _readExact(envelope, fields())) return null;
-    return _openManifest(sodium, local, secret, admitted, sealed);
+    final candidate = await collectManifestBackupEnvelope(
+      sodium,
+      local: local,
+      supportedCapabilities: supportedCapabilities,
+      envelope: envelope,
+    );
+    if (candidate == null) return null;
+    return openManifestBackupCandidate(
+      sodium,
+      local: local,
+      supportedCapabilities: supportedCapabilities,
+      password: secret,
+      candidate: candidate,
+    );
   } finally {
     secret.fillRange(0, secret.length, 0);
   }
