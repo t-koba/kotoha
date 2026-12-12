@@ -278,6 +278,27 @@ list. Platforms may appear without packaged code; file dependencies, native
 assets and build tools need separate evidence. It does not bind artifact bytes,
 complete terms, or membership after shrinking and packaging.
 
+Run `49001993202` on source `99735bdc` (publication `05616910...`) observed
+49 external modules and three projects (`:app`, `:jni`, `:jni_flutter`) in the
+unsigned Android job log (`vcs-read/71590ade5bd6431781fc7884ccbbeda6`): the
+AndroidX activity/annotation/arch/core/collection/concurrent/core/customview/
+exifinterface/fragment/interpolator/lifecycle/loader/profileinstaller/
+savedstate/startup/tracing/versionedparcelable/viewpager/window family at the
+versions printed there, `com.getkeepsafe.relinker:relinker:1.4.5`,
+`com.google.guava:listenablefuture:1.0`, the four `io.flutter` release modules
+at engine `1.0.0-89c39edfdfae2949f6806e4a315c0c08522238b7`, Kotlin stdlib
+2.4.0/1.8.20, coroutines 1.7.1, `org.jetbrains:annotations:23.0.0`, and
+`org.jspecify:jspecify:1.0.0`. This closes the per-run identity capture only;
+license/notice review for these modules remains under the dependency-closure
+work. The same run's schema-7 manifests record the packaged identities the
+graph cannot: Android `classes.dex` (581,704 bytes, SHA-256
+`897c7103ade61a82bf9e8617963824960c113e476e44b2c00c5f5561caffb112`,
+`vcs-read/e7ecbd44d55d4cf99f6fd72a094e67b6`) and Windows `Release/data/app.so`
+(6,472,584 bytes, SHA-256
+`6660ab8fbcab4329e52abe9ba26067599f20d21e1e595d11add39fdba2c5c373`,
+`vcs-read/5e88678e0cdf4f57b67b14b253800fea`). Neither manifest identity proves
+DEX/AOT format validity, loading, or runtime execution.
+
 Android CI saves the primary Gradle dependency cache only after both emulator
 suites pass, so it can include test-only downloads. Failed runs can seed
 run/attempt-specific partial entries instead. The unsigned Android build only
