@@ -681,7 +681,7 @@ void main() {
   );
 
   testWidgets(
-    'removing a middle translation keeps focus on the field that shifts in',
+    'removing a middle translation preserves focus and undo on the shifted field',
     (tester) async {
       tester.view.physicalSize = const Size(1000, 2400);
       tester.view.devicePixelRatio = 1;
@@ -711,14 +711,35 @@ void main() {
       );
       await tester.pumpAndSettle();
       final survivor = find.byKey(const ValueKey('translation-text-1'));
-      final survivorFocus = tester
-          .widget<EditableText>(
-            find.descendant(of: survivor, matching: find.byType(EditableText)),
-          )
-          .focusNode;
-      expect(survivorFocus.hasFocus, isTrue);
-      expect(tester.widget<TextField>(survivor).controller!.text, 'last');
+      final editable = find.descendant(
+        of: survivor,
+        matching: find.byType(EditableText),
+      );
+      final field = tester.widget<EditableText>(editable);
+      expect(field.focusNode.hasFocus, isTrue);
+      expect(field.controller.text, 'last');
       expect(find.byKey(const ValueKey('translation-text-2')), findsNothing);
+
+      // Let each edit enter the undo history before dismissing the notice.
+      for (final text in ['first edit', 'second edit']) {
+        await tester.enterText(survivor, text);
+        await tester.pump(const Duration(seconds: 1));
+      }
+      await tester.tap(find.byTooltip('元に戻す操作を閉じる'));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('undo-translation-removal')),
+        findsNothing,
+      );
+      Actions.invoke(
+        tester.widget<EditableText>(editable).focusNode.context!,
+        const UndoTextIntent(SelectionChangedCause.keyboard),
+      );
+      await tester.pump();
+      expect(
+        tester.widget<EditableText>(editable).controller.text,
+        'first edit',
+      );
       expect(tester.takeException(), isNull);
     },
   );

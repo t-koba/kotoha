@@ -2570,29 +2570,29 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
             ),
           );
     final removal = _lastRemoval;
-    if (removal == null || removal.index != index) return child;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Wrap(
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Semantics(
-              liveRegion: true,
-              child: Text(strings.translationRemoved),
-            ),
-            TextButton(
-              key: const ValueKey('undo-translation-removal'),
-              onPressed: () => _finishRemoval(removal.draft, undo: true),
-              child: Text(strings.undoTranslationRemoval),
-            ),
-            IconButton(
-              tooltip: strings.dismissTranslationRemoval,
-              onPressed: () => _finishRemoval(removal.draft, undo: false),
-              icon: const Icon(Icons.close),
-            ),
-          ],
-        ),
+        if (removal != null && removal.index == index)
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Semantics(
+                liveRegion: true,
+                child: Text(strings.translationRemoved),
+              ),
+              TextButton(
+                key: const ValueKey('undo-translation-removal'),
+                onPressed: () => _finishRemoval(removal.draft, undo: true),
+                child: Text(strings.undoTranslationRemoval),
+              ),
+              IconButton(
+                tooltip: strings.dismissTranslationRemoval,
+                onPressed: () => _finishRemoval(removal.draft, undo: false),
+                icon: const Icon(Icons.close),
+              ),
+            ],
+          ),
         child,
       ],
     );
