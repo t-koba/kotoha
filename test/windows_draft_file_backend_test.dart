@@ -44,6 +44,38 @@ void main() {
     );
   }, skip: Platform.isWindows);
 
+  test('only ambiguous attribute failures get one fresh observation', () {
+    const unknown = Win32Result(value: 0xffffffff, error: ERROR_SUCCESS);
+    const missing = Win32Result(value: 0xffffffff, error: ERROR_FILE_NOT_FOUND);
+    const parent = Win32Result(value: 0xffffffff, error: ERROR_PATH_NOT_FOUND);
+    bool check(List<Win32Result<int>> results) =>
+        WindowsDraftFileBackend.regularEntryFromProbe(
+          () => results.removeAt(0),
+          DraftFileFailure.read,
+        );
+
+    expect(check([unknown, missing]), isFalse);
+    expect(
+      () => check([unknown, unknown]),
+      throwsA(
+        isA<DraftFileStoreException>()
+            .having((e) => e.failure, 'phase', DraftFileFailure.read)
+            .having((e) => e.osError, 'OS code', 0),
+      ),
+    );
+    expect(() => check([parent]), _fails(DraftFileFailure.read));
+    expect(
+      () => check([
+        unknown,
+        const Win32Result(
+          value: FILE_ATTRIBUTE_REPARSE_POINT,
+          error: ERROR_SUCCESS,
+        ),
+      ]),
+      _fails(DraftFileFailure.read, native: false),
+    );
+  });
+
   group('Windows filesystem', skip: !Platform.isWindows, () {
     const name = '../\\COM1:日本語. \u0000';
     final first = Uint8List.fromList([0, 9, 255, 7]);

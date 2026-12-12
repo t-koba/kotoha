@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:ffi/ffi.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:path_provider/path_provider.dart';
 import 'package:win32/win32.dart';
 
@@ -98,19 +99,33 @@ class WindowsDraftFileBackend implements DraftFileBackend {
     DraftFileFailure failure = DraftFileFailure.read,
   ]) {
     return using((arena) {
-      final result = GetFileAttributes(_nativePath(path, arena));
-      // INVALID_FILE_ATTRIBUTES is a DWORD with all bits set.
-      if (result.value == 0xffffffff) {
-        if (result.error == ERROR_FILE_NOT_FOUND) return false;
-        throw DraftFileStoreException(failure, osError: result.error.code);
-      }
-      if (result.value &
-              (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT) !=
-          0) {
-        throw DraftFileStoreException(failure);
-      }
-      return true;
+      final native = _nativePath(path, arena);
+      return regularEntryFromProbe(() => GetFileAttributes(native), failure);
     });
+  }
+
+  @visibleForTesting
+  static bool regularEntryFromProbe(
+    Win32Result<int> Function() probe,
+    DraftFileFailure failure,
+  ) {
+    const invalidAttributes = 0xffffffff; // INVALID_FILE_ATTRIBUTES (DWORD)
+    var result = probe();
+    // win32 reads thread-local last error in a separate FFI call. Recheck
+    // only a contradictory result, never infer absence from a zero code.
+    if (result.value == invalidAttributes && result.error == ERROR_SUCCESS) {
+      result = probe();
+    }
+    if (result.value == invalidAttributes) {
+      if (result.error == ERROR_FILE_NOT_FOUND) return false;
+      throw DraftFileStoreException(failure, osError: result.error.code);
+    }
+    if (result.value &
+            (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT) !=
+        0) {
+      throw DraftFileStoreException(failure);
+    }
+    return true;
   }
 
   @override

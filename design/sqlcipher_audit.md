@@ -189,6 +189,11 @@ name's UTF-16LE code units gives a fixed lowercase filename stem with separate
 `.draft` and `.pending` suffixes. The digest avoids exposing raw names in paths;
 it is not encryption and does not conceal guessable names. Only a missing leaf
 means absence; access, sharing and missing storage-directory errors are failures.
+The win32 6.4.0 binding reads thread-local last error separately from
+`GetFileAttributesW`. Only `INVALID_FILE_ATTRIBUTES` with `ERROR_SUCCESS`
+triggers one fresh attribute lookup. A second ambiguous result fails closed;
+valid attributes still undergo directory and reparse checks. This does not
+retry byte reads or mutations, or make the lookup and open atomic.
 Errors expose an operation and, when available, a numeric OS code, not a path.
 
 The backend owns the full write/commit lifetime. A Win32 `CREATE_NEW` handle
