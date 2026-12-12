@@ -727,6 +727,26 @@ data relative to `libsodium-stable/test/default/`):
   in `finally`. This does not erase caller-owned Dart data or prove erasure
   of copies. Only public fixture data is used.
 
+**Synchronous cost.** `_withBackupKey` calls Argon2id13 on the calling
+isolate, even after asynchronous stream intake. In a shared Linux x86_64
+sandbox, the local Flutter native asset (libsodium 1.0.21, SHA-256
+`43ea5a19e3f33348d74478e292e3311498ec87f952fafa7454f510d5b02a272c`)
+reported interactive limits of two passes and 64 MiB. With two passes at
+both sizes, three sequential `crypto_pwhash` calls per fresh Python process
+(typed `ctypes`, ASCII `public probe`, salt bytes 0–15, 32-byte result) gave:
+
+| Memory parameter | Wall time per call (ms) | Process peak RSS before → after (KiB) |
+|---|---|---|
+| 1 MiB fixture | 3.72, 8.53, 3.92 | 15,552 → 16,468 |
+| 64 MiB interactive reference | 193.65, 359.21, 458.97 | 15,540 → 81,160 |
+
+Even the shortest reference call exceeded eleven 60 Hz frame intervals.
+Before UI integration, move derivation off the UI isolate and budget concurrent
+work, including buffered payloads, before admission. An isolate does not
+reduce process memory or contain a native abort. These are scheduling-sensitive
+native observations, not Flutter frame measurements, per-call allocation
+counts, target limits or a recommendation to use either profile.
+
 **Salt and nonce source (native FFI only).** Run `flutter pub get --offline
 --enforce-lockfile`, locate `sodium` in `.dart_tool/package_config.json` and
 check the archive above with `sha256sum` before extracting it. Under
