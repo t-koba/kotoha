@@ -93,10 +93,15 @@ prove bytes or licences are present in a Kotoha release.
 ## Current dependency and notice evidence
 
 `pubspec.lock` currently has 74 package records: 70 non-SDK packages and four
-Flutter/Dart SDK packages. `test/licenses_test.dart` requires every non-SDK
-package to appear with nonempty text in `LicenseRegistry`, and hashes complete
-normalized notice bodies for the nine direct hosted `direct main` packages
-plus selected transitive notices. The direct-package hashes cover their
+Flutter/Dart SDK packages. Following the root's non-dev dependencies in
+`flutter pub deps --json` reaches 55 package records (52 hosted, three SDK);
+the development-only closure adds 19 (18 hosted, one SDK). This is source-graph
+evidence only: it does not establish compiled or packaged membership, generated,
+plugin, native, or platform-provider closure, or distribution rights.
+`test/licenses_test.dart` requires every non-SDK package to appear with nonempty
+text in `LicenseRegistry`, and hashes complete normalized notice bodies for the
+nine direct hosted `direct main` packages plus selected transitive notices.
+The direct-package hashes cover their
 locked versions, including separate BSD-3-Clause and ISC texts for `sodium`
 and `libsodium`; the `sodium` version page labels its license metadata
 unknown while exposing both complete texts, so classify from the BSD-3-Clause
