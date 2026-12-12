@@ -182,6 +182,39 @@ def windows_code_files(stream: BinaryIO) -> list[dict[str, object]]:
     return [files[key] for key in sorted(files)]
 
 
+def bind_windows(stream: BinaryIO, imports: dict, runtime: dict) -> str:
+    """Return the transfer digest only for the probed runner and loaded app DLLs."""
+    digest = file_identity(stream)["sha256"]
+    files = {item["path"].casefold(): item for item in windows_code_files(stream)}
+
+    def match(relative, record):
+        member = files.get("release/" + relative.casefold())
+        if (not member or type(record.get("size")) is not int
+                or member["size_bytes"] != record["size"]
+                or member["sha256"] != record.get("sha256")):
+            raise ValueError(f"Windows ZIP does not match probe for {relative}")
+
+    try:
+        exe = runtime["exe"]
+        if (imports["exe"] != "kotoha.exe" or exe["basename"] != "kotoha.exe"
+                or exe["classified_path"] != "app/kotoha.exe"):
+            raise ValueError("unexpected Windows probe executable")
+        match("kotoha.exe", imports)
+        match("kotoha.exe", exe)
+        providers = runtime["providers"]
+        if not isinstance(providers, list) or len(providers) != runtime["counts"]["providers"]:
+            raise ValueError("incomplete Windows provider list")
+        for provider in providers:
+            root, _, relative = provider["classified_path"].partition("/")
+            if root == "app":
+                match(relative, provider)
+            elif root not in ("windows", "redacted"):
+                raise ValueError("unknown Windows provider classification")
+    except (KeyError, TypeError, AttributeError) as error:
+        raise ValueError("malformed Windows probe evidence") from error
+    return digest
+
+
 def build_manifest(
     *,
     artifact: Path,
@@ -196,6 +229,7 @@ def build_manifest(
     retention_days: int,
     validation_jobs: dict[str, object],
     builder_architecture: str,
+    windows_zip_sha256: str | None = None,
 ) -> dict[str, object]:
     is_tag = tag_evidence_route(source_ref, event_name)
     if not GIT_SHA_RE.fullmatch(source_revision):
@@ -226,7 +260,11 @@ def build_manifest(
 
     with artifact.open("rb") as stream:
         package = {"filename": artifact.name, **file_identity(stream)}
-        inventory = windows_code_files(stream) if platform == "windows" else None
+        inventory = None
+        if platform == "windows":
+            if package["sha256"] != windows_zip_sha256:
+                raise ValueError("Windows ZIP digest does not match the probed build")
+            inventory = windows_code_files(stream)
 
     notarization_status = "not_notarized" if platform == "macos" else "not_applicable"
     return {
@@ -353,6 +391,7 @@ def manifest_command(args: argparse.Namespace) -> None:
         retention_days=args.retention_days,
         validation_jobs=validation_jobs,
         builder_architecture=builder_architecture,
+        windows_zip_sha256=os.environ.get("WINDOWS_ZIP_SHA256"),
     )
     write_manifest_files(manifest, Path(args.artifact), Path(args.output_dir))
 
@@ -362,6 +401,9 @@ def main() -> int:
     subparsers = parser.add_subparsers(dest="command", required=True)
     subparsers.add_parser("validate-tag", help="check a tag's version and main ancestry")
     subparsers.add_parser("plan", help="emit a matrix of eligible unsigned CI artifact builds")
+    bind = subparsers.add_parser("bind-windows", help="compare ZIP with Windows probes")
+    for name in ("artifact", "imports", "runtime"):
+        bind.add_argument(f"--{name}", type=Path, required=True)
     manifest_parser = subparsers.add_parser("manifest", help="write artifact hash and disclosure records")
     manifest_parser.add_argument("--artifact", required=True)
     manifest_parser.add_argument("--platform", choices=sorted(PLATFORM_VALIDATION_JOBS), required=True)
@@ -374,6 +416,12 @@ def main() -> int:
             validate_tag_command()
         elif args.command == "plan":
             plan_command()
+        elif args.command == "bind-windows":
+            with args.artifact.open("rb") as stream:
+                digest = bind_windows(stream, json.loads(args.imports.read_text(encoding="utf-8")),
+                                      json.loads(args.runtime.read_text(encoding="utf-8")))
+            with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+                output.write(f"sha256={digest}\n")
         else:
             manifest_command(args)
     except (OSError, ValueError, KeyError) as error:

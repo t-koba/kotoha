@@ -22,6 +22,8 @@ STAGE_STEPS = {
     "import_upload": "Retain sanitized Release runner import summary",
     "runtime_provider_capture": "Capture sanitized Release runtime providers before entrypoint",
     "runtime_provider_upload": "Retain sanitized Release runtime provider evidence",
+    "package": "Check signatures and bind Windows ZIP to both Release probes",
+    "transfer": "Transfer probed Windows ZIP for unsigned evidence",
 }
 
 

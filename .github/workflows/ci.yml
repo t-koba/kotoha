@@ -974,6 +974,8 @@ jobs:
     runs-on: windows-latest
     needs: [design-contracts, flutter-tests]
     timeout-minutes: 30
+    outputs:
+      zip_sha256: ${{ steps.windows-package.outputs.sha256 }}
     steps:
       - name: Check out source
         id: windows-checkout
@@ -1072,6 +1074,37 @@ jobs:
             windows-release-runtime-providers/runtime-providers.json
             windows-release-runtime-providers/runtime-summary.txt
           if-no-files-found: error
+      - name: Check signatures and bind Windows ZIP to both Release probes
+        id: windows-package
+        if: >-
+          (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch') ||
+          (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $release = 'build/windows/x64/runner/Release'
+          $exe = Join-Path $release 'kotoha.exe'
+          if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw 'Windows app executable is missing' }
+          $codeFiles = Get-ChildItem -LiteralPath $release -Recurse -File | Where-Object { $_.Extension -in @('.exe', '.dll') }
+          if (-not $codeFiles) { throw 'Windows bundle has no executable code to inspect' }
+          foreach ($codeFile in $codeFiles) {
+            $signature = Get-AuthenticodeSignature -FilePath $codeFile.FullName
+            if ($signature.Status -ne 'NotSigned') { throw "Windows code has a signature: $($codeFile.Name)" }
+          }
+          $package = Join-Path $env:RUNNER_TEMP 'unsigned-ci-only.zip'
+          Compress-Archive -Path $release -DestinationPath $package -Force
+          python tools/release_artifacts.py bind-windows --artifact $package --imports windows-release-import-summary.json --runtime windows-release-runtime-providers/runtime-providers.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Transfer probed Windows ZIP for unsigned evidence
+        id: windows-transfer
+        if: steps.windows-package.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-unsigned-ci-transfer-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/unsigned-ci-only.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
       - name: Write sanitized Windows CI stage summary
         if: ${{ always() && steps.windows-checkout.outcome == 'success' }}
         continue-on-error: true
@@ -1096,6 +1129,8 @@ jobs:
           KOTOHA_WINDOWS_STAGE_IMPORT_CAPTURE: ${{ steps.windows-import-capture.outcome }}
           KOTOHA_WINDOWS_STAGE_IMPORT_UPLOAD: ${{ steps.windows-import-upload.outcome }}
           KOTOHA_WINDOWS_STAGE_RUNTIME_PROVIDER_CAPTURE: ${{ steps.windows-runtime-provider-capture.outcome }}
+          KOTOHA_WINDOWS_STAGE_PACKAGE: ${{ steps.windows-package.outcome }}
+          KOTOHA_WINDOWS_STAGE_TRANSFER: ${{ steps.windows-transfer.outcome }}
           KOTOHA_WINDOWS_STAGE_RUNTIME_PROVIDER_UPLOAD: ${{ steps.windows-runtime-provider-upload.outcome }}
         shell: pwsh
         run: python tools/windows_ci_summary.py --output "$env:RUNNER_TEMP/windows-ci-stage-summary.json"
@@ -1351,6 +1386,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
+      windows_zip_sha256: ${{ needs.windows.outputs.zip_sha256 }}
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1384,6 +1420,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Set up Flutter
+        if: matrix.platform != 'windows'
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           channel: stable
@@ -1417,10 +1454,8 @@ jobs:
       - name: Enable macOS target
         if: matrix.platform == 'macos'
         run: flutter config --enable-macos-desktop
-      - name: Enable Windows target
-        if: matrix.platform == 'windows'
-        run: flutter config --enable-windows-desktop
       - name: Resolve locked dependencies
+        if: matrix.platform != 'windows'
         run: flutter pub get --enforce-lockfile
       - name: Build unsigned Android APK
         if: matrix.platform == 'android'
@@ -1436,9 +1471,6 @@ jobs:
           FLUTTER_XCODE_CODE_SIGNING_ALLOWED: 'YES'
           FLUTTER_XCODE_CODE_SIGNING_REQUIRED: 'YES'
         run: flutter build macos --release --no-pub
-      - name: Build unsigned Windows app
-        if: matrix.platform == 'windows'
-        run: flutter build windows --release --no-pub
       - name: Package Android APK and record provenance
         if: matrix.platform == 'android'
         shell: bash
@@ -1546,24 +1578,22 @@ jobs:
           python3 tools/release_artifacts.py manifest \
             --artifact "$package" --platform macos --architecture "$architectures" \
             --output-dir "$output" --retention-days "$ARTIFACT_RETENTION_DAYS"
-      - name: Package unsigned Windows app and record provenance
+      - name: Download probed Windows ZIP from this attempt
+        if: matrix.platform == 'windows'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-unsigned-ci-transfer-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/windows-transfer
+      - name: Verify Windows ZIP and record provenance
         if: matrix.platform == 'windows'
         shell: pwsh
+        env:
+          WINDOWS_ZIP_SHA256: ${{ needs.unsigned-ci-plan.outputs.windows_zip_sha256 }}
         run: |
-          $ErrorActionPreference = 'Stop'
-          $release = 'build/windows/x64/runner/Release'
-          $exe = Join-Path $release 'kotoha.exe'
-          if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw 'Windows app executable is missing' }
-          $codeFiles = Get-ChildItem -LiteralPath $release -Recurse -File | Where-Object { $_.Extension -in @('.exe', '.dll') }
-          if (-not $codeFiles) { throw 'Windows bundle has no executable code to inspect' }
-          foreach ($codeFile in $codeFiles) {
-            $signature = Get-AuthenticodeSignature -FilePath $codeFile.FullName
-            if ($signature.Status -ne 'NotSigned') { throw "Windows code has a signature: $($codeFile.Name)" }
-          }
-          $output = Join-Path $env:RUNNER_TEMP 'kotoha-unsigned-ci\windows'
+          $output = Join-Path $env:RUNNER_TEMP 'kotoha-unsigned-ci/windows'
           New-Item -ItemType Directory -Force -Path $output | Out-Null
           $package = Join-Path $output "$($env:ARTIFACT_NAME).zip"
-          Compress-Archive -Path 'build/windows/x64/runner/Release' -DestinationPath $package -Force
+          Move-Item -LiteralPath "$env:RUNNER_TEMP/windows-transfer/unsigned-ci-only.zip" -Destination $package
           python tools/release_artifacts.py manifest --artifact $package --platform windows --architecture x86_64 --output-dir $output --retention-days $env:ARTIFACT_RETENTION_DAYS
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Retain macOS unsigned signature diagnostics

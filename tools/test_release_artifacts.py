@@ -11,6 +11,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 from tools.check_unsigned_apple_bundle import check_unsigned, code_objects
 from tools.release_artifacts import (
+    bind_windows,
     build_manifest,
     main,
     read_package_version,
@@ -248,6 +249,7 @@ class ReleaseArtifactTests(unittest.TestCase):
                 package.write_bytes(payload)
                 env = {
                     "GITHUB_REF": source_ref,
+                    "WINDOWS_ZIP_SHA256": sha256,
                     "GITHUB_EVENT_NAME": event_name,
                     "GITHUB_SHA": revision,
                     "GITHUB_SERVER_URL": "https://github.com",
@@ -305,6 +307,28 @@ class ReleaseArtifactTests(unittest.TestCase):
                 self.assertIn(f"Source ref: {source_ref}\n", disclosure)
                 self.assertEqual((output / "SHA256SUMS").read_text(), f"{sha256}  {package.name}\n")
 
+    def test_windows_binding_checks_both_exes_and_only_observed_app_providers(self):
+        payload = windows_zip([("Release/kotoha.exe", b"runner"),
+                               (r"Release\Bin\Plugin.DLL", b"plugin"),
+                               ("Release/later.dll", b"unobserved")])
+        runner = {"size": 6, "sha256": hashlib.sha256(b"runner").hexdigest()}
+        imports = {"exe": "kotoha.exe", **runner}
+        exe = {"basename": "kotoha.exe", "classified_path": "app/kotoha.exe", **runner}
+        plugin = {"classified_path": "app/bin/plugin.dll", "size": 6,
+                  "sha256": hashlib.sha256(b"plugin").hexdigest()}
+        runtime = {"exe": exe, "counts": {"providers": 2}, "providers": [
+            plugin, {"classified_path": "windows/system32/system.dll"},
+        ]}
+        self.assertEqual(bind_windows(BytesIO(payload), imports, runtime),
+                         hashlib.sha256(payload).hexdigest())
+        for record in (imports, exe, plugin):
+            for mismatch in ({"sha256": "0" * 64}, {"size": 7}):
+                with mock.patch.dict(record, mismatch), self.assertRaisesRegex(ValueError, "probe"):
+                    bind_windows(BytesIO(payload), imports, runtime)
+        plugin["classified_path"] = "app/plugin.dll"
+        with self.assertRaisesRegex(ValueError, "probe"):
+            bind_windows(BytesIO(payload), imports, runtime)
+
     def test_windows_inventory_refuses_bad_archives_and_ambiguous_paths(self):
         runner = ("Release/kotoha.exe", b"runner")
         valid = windows_zip([runner])
@@ -329,6 +353,7 @@ class ReleaseArtifactTests(unittest.TestCase):
             run_url="https://github.com/example/kotoha/actions/runs/12345",
             retention_days=90,
             validation_jobs=successful_needs(WINDOWS_JOBS),
+            windows_zip_sha256=hashlib.sha256(payload).hexdigest(),
             builder_architecture="x86_64",
         )
         with tempfile.TemporaryDirectory() as temporary:
@@ -342,6 +367,10 @@ class ReleaseArtifactTests(unittest.TestCase):
                 manifests.append(build_manifest(
                     artifact=package, run_attempt=attempt, **common,
                 ))
+            for digest in (None, "0" * 64):
+                with self.assertRaisesRegex(ValueError, "ZIP digest"):
+                    build_manifest(artifact=package, run_attempt="2",
+                                   **(common | {"windows_zip_sha256": digest}))
             first, second = manifests
             self.assertEqual(first["artifact"], second["artifact"])
             self.assertNotEqual(first, second)

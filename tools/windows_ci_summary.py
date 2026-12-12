@@ -22,6 +22,8 @@ STAGES = (
     "import_upload",
     "runtime_provider_capture",
     "runtime_provider_upload",
+    "package",
+    "transfer",
 )
 
 

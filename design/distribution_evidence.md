@@ -260,7 +260,22 @@ identities, complete terms, and artifact membership remain unbound.
 
 ### Windows native dependencies
 
-Run `48947310882`, attempt 1, source `5d12d4ce9e92da3042e38542e77f3c813e8d4072`
+**Current CI mechanism.** For branch dispatches and `v*` tag pushes, the
+Windows job checks Authenticode status and packages the same Release tree it
+probed. Before transfer, the ZIP inventory must match both probes' executable
+sizes and SHA-256 values and every `app/` loader provider by relative path,
+size and SHA-256. System providers are not required in the ZIP, and a DLL need not
+load at the initial breakpoint to appear in the ZIP.
+
+The one-day `windows-unsigned-ci-transfer-<attempt>` artifact is intermediate,
+not validated distribution evidence. The usual plan and tag gates still apply.
+The eligible matrix job downloads only that run's current attempt and checks
+the ZIP against the producer digest passed through the plan before writing
+the manifest. It neither rebuilds nor extracts or executes the app. A retry
+needs a Windows producer in the same attempt; rerun the whole workflow if
+necessary. This mechanism does not retroactively bind earlier evidence.
+
+**Previous checkpoint.** Run `48947310882`, attempt 1, source `5d12d4ce9e92da3042e38542e77f3c813e8d4072`
 produced a 12,494,136-byte unsigned ZIP (SHA-256
 `7f91ee0c4281a1dbca053006f780e94495f0c4db0c1e693c16367091ba2b78d6`).
 The CI manifest (`vcs-read/553f4fbedf8945f5a33e51a82ce92422`) lists five
