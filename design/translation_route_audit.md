@@ -530,6 +530,18 @@ not establish any Hy-MT3 marker's attributes:
 - `include/llama.h:1209,1276–1286,1301–1314` (SHA-256 `f07ffbabd3fbe9ef21d97b4d4ce8328d9c2a123ccbf5266f04a3146d70ce4f91`, `experiments/f89dfa13838a4a2ba8147a3d30182ade`).
 - `src/llama-vocab.cpp:3424,3645–3655` (SHA-256 `ac6fd43eca27c67a213a98e27b87e8ca1f26d8d82a63e79543a06ca64ef10a95`, `experiments/ba8b18eb614b44048ceee13a3dc893a7`, `experiments/5dc47d862c0e44938ed7d115a06606f0`).
 
+**Assembly check, not vocabulary evidence.** A synthetic host check
+(`experiments/aed3d11bab9941499684a1c6c3b3a59c`) extracted the six distinct markers
+from the hash-checked API template and assigned them IDs disjoint from literal
+UTF-8 bytes. With direct ID assembly the text collision above yielded distinct
+streams with the expected framing. All 17 bodies (collision, six markers and
+their ASCII-bar variants, two Japanese forms, whitespace and embedded NUL)
+remained distinct. The checker rejected simulated reserved, control and unknown
+IDs, NUL truncation, trimming and normalization. This works **by construction**;
+it does not show the candidate vocabulary has such an encoding. The existing
+manual probe hashes the stream and renders API metadata without loading a
+vocabulary. Keep the host gate closed.
+
 Host acceptance on the pinned vocabulary (not run):
 
 1. Resolve reserved IDs and inspect their attributes with `llama_vocab_get_attr`
