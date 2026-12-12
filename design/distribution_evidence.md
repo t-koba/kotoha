@@ -90,6 +90,26 @@ questions, see [translation-route audit](translation_route_audit.md),
 [archived engine-probe audit](archive/engine_probe.md). Those records do not
 prove bytes or licences are present in a Kotoha release.
 
+## Current dependency and notice evidence
+
+`pubspec.lock` currently has 74 package records: 70 non-SDK packages and four
+Flutter/Dart SDK packages. `test/licenses_test.dart` requires every non-SDK
+package to appear with nonempty text in `LicenseRegistry`, and hashes complete
+normalized notice bodies for the nine direct hosted `direct main` packages
+plus selected transitive notices. The direct-package hashes cover their
+locked versions, including separate BSD-3-Clause and ISC texts for `sodium`
+and `libsodium`; the `sodium` version page labels its license metadata
+unknown while exposing both complete texts, so classify from the BSD-3-Clause
+and ISC terms rather than that metadata.
+`lib/l10n/README.md` binds `intl` 0.20.3's full upstream BSD-3-Clause text,
+source metadata, and lockfile archive digest.
+
+This establishes user-accessible notice presence and selected body identity,
+not complete term/exception review, rights approval, distribution membership,
+or full transitive and SDK/runtime closure. The tracked source has no
+`Podfile`, `Podfile.lock`, or Gradle `gradle.lockfile`, so native resolved
+dependency identities and their license scope also remain unbound.
+
 ## Latest exact CI checkpoint
 
 Publication `1fed1d13fc568b876fcf6b0afd1cc6a39903627ddb03a28d0882c1e264810f0`,

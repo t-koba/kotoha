@@ -114,14 +114,13 @@ void main() {
         await rootBundle.loadString('assets/licenses/Unicode-3.0.txt'),
       ),
     );
-    expect(
-      await notice('crypto'),
-      contains('Copyright 2015, the Dart project authors.'),
-    );
-
     // Full version-pinned package notice bodies, normalized only for Flutter's
     // whitespace reflow. Lockfile updates must revalidate these source texts.
     for (final (package, digest) in [
+      (
+        'crypto',
+        '4f31d21986fa3cd04dcf6b832c80b0286138171813a685b8ab12d654612a5523',
+      ), // 3.0.8 BSD-3-Clause
       (
         'archive',
         '4057c4680873fcbc3c8ee1db86257827614f1e70c49ed4947e6f5c102a27985d',
@@ -135,6 +134,10 @@ void main() {
         '4c09a7b01e2de5ff612e9d998aa41ffb86ada529bc6782191d693b52d27d158d',
       ), // 3.1.0
       (
+        'ffi',
+        'f7864e97fa9193a33ca94ac10e64c64ee64c91b2baf124a0d5c79aeee7caf452',
+      ), // 2.2.0 BSD-3-Clause
+      (
         'html',
         '2d6973164e1bcd2d588bfd097d74f3bcea67b61e2efa6b8f6053abc6e7233393',
       ), // 0.15.7
@@ -143,9 +146,25 @@ void main() {
         'df29899a60d13da8bf380129e741ef1a239cb7ee3a3fe5a802d2a1fea7670b00',
       ), // 0.20.3 BSD-3-Clause; full upstream text is pinned in lib/l10n/README.md
       (
+        'file_selector_macos',
+        '1c16df050b1d003b7ab39837586ea37d6e0dc864b2e8fe43c8ff7caceffa97e4',
+      ), // 0.9.5+2 BSD-3-Clause
+      (
+        'file_selector_platform_interface',
+        '1c16df050b1d003b7ab39837586ea37d6e0dc864b2e8fe43c8ff7caceffa97e4',
+      ), // 2.7.0 BSD-3-Clause
+      (
+        'file_selector_windows',
+        '1c16df050b1d003b7ab39837586ea37d6e0dc864b2e8fe43c8ff7caceffa97e4',
+      ), // 0.9.3+6 BSD-3-Clause
+      (
         'json_annotation',
         'fdb0a6ccce252b05d3ebb85cf41f9356322d5e8ddb37ed0e1f111d5872a4473b',
       ), // 4.12.0
+      (
+        'path_provider',
+        '1c16df050b1d003b7ab39837586ea37d6e0dc864b2e8fe43c8ff7caceffa97e4',
+      ), // 2.1.6 BSD-3-Clause
       (
         'posix',
         '7758ad1f6f776fe0494ae469b3457be83994c6dcd4e88b212aaee1ac9107ab9f',
@@ -158,6 +177,10 @@ void main() {
         'libsodium',
         'c212b0372fbdacdd9447ea6e279570622ca01c28bf54bd116a738889e57efc4f',
       ), // ISC
+      (
+        'win32',
+        '4b526277a9e26ebb309f6f2ca366c02cc339508a0a5da0b4e7b118d63575ac5f',
+      ), // 6.4.0 BSD-3-Clause
     ]) {
       expect(
         sha256.convert(utf8.encode(await notice(package))).toString(),
