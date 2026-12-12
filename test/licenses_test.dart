@@ -114,6 +114,23 @@ void main() {
         await rootBundle.loadString('assets/licenses/Unicode-3.0.txt'),
       ),
     );
+    // The archive notice omits the MIT terms; this pins the complete upstream
+    // zlib.js LICENSE body, whose exact derived-code revision is not named.
+    final zlibJsLicenseSource = await rootBundle.loadString(
+      'assets/licenses/archive-4.7.1-zlib.js-LICENSE.txt',
+    );
+    expect(
+      sha256.convert(utf8.encode(zlibJsLicenseSource)).toString(),
+      '131afe3f7bdce1698beb292fb8de1a968de01bce876122a60ef5db230471c866',
+      reason: 'full upstream zlib.js LICENSE source bytes',
+    );
+    final zlibJsLicense = normalizeWhitespace(zlibJsLicenseSource);
+    expect(await notice('archive 4.7.1 zlib.js MIT license'), zlibJsLicense);
+    expect(
+      sha256.convert(utf8.encode(zlibJsLicense)).toString(),
+      '966bdf4a8bebb7f3f1bffaa75757aaaece5f0d963d7fdf30fbce533ab4ba6507',
+      reason: 'full upstream zlib.js MIT license body',
+    );
     // Full version-pinned package notice bodies, normalized only for Flutter's
     // whitespace reflow. Lockfile updates must revalidate these source texts.
     for (final (package, digest) in [
@@ -124,15 +141,15 @@ void main() {
       (
         'archive',
         '4057c4680873fcbc3c8ee1db86257827614f1e70c49ed4947e6f5c102a27985d',
-      ), // 4.7.1 primary LICENSE
+      ), // 4.7.1 MIT LICENSE
       (
         'csslib',
         'df29899a60d13da8bf380129e741ef1a239cb7ee3a3fe5a802d2a1fea7670b00',
-      ), // 1.0.2
+      ), // 1.0.2 BSD-3-Clause
       (
         'freezed_annotation',
         '4c09a7b01e2de5ff612e9d998aa41ffb86ada529bc6782191d693b52d27d158d',
-      ), // 3.1.0
+      ), // 3.1.0 MIT
       (
         'ffi',
         'f7864e97fa9193a33ca94ac10e64c64ee64c91b2baf124a0d5c79aeee7caf452',
@@ -140,7 +157,7 @@ void main() {
       (
         'html',
         '2d6973164e1bcd2d588bfd097d74f3bcea67b61e2efa6b8f6053abc6e7233393',
-      ), // 0.15.7
+      ), // 0.15.7 MIT body; Pub.dev expression is unknown
       (
         'intl',
         'df29899a60d13da8bf380129e741ef1a239cb7ee3a3fe5a802d2a1fea7670b00',
@@ -160,7 +177,7 @@ void main() {
       (
         'json_annotation',
         'fdb0a6ccce252b05d3ebb85cf41f9356322d5e8ddb37ed0e1f111d5872a4473b',
-      ), // 4.12.0
+      ), // 4.12.0 BSD-3-Clause
       (
         'path_provider',
         '1c16df050b1d003b7ab39837586ea37d6e0dc864b2e8fe43c8ff7caceffa97e4',
@@ -168,7 +185,7 @@ void main() {
       (
         'posix',
         '7758ad1f6f776fe0494ae469b3457be83994c6dcd4e88b212aaee1ac9107ab9f',
-      ), // 6.5.4
+      ), // 6.5.4 MIT
       (
         'sodium',
         '39fde6d7eb35c160ba246b797e0f9fc75afb53fef8bb8035b043aa155df06367',

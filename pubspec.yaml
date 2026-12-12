@@ -33,3 +33,4 @@ flutter:
   assets:
     - assets/licenses/Unicode-3.0.txt
     - assets/licenses/archive-4.7.1-LICENSE-other.md
+    - assets/licenses/archive-4.7.1-zlib.js-LICENSE.txt

@@ -76,6 +76,12 @@ void main() {
         'assets/licenses/archive-4.7.1-LICENSE-other.md',
       ),
     );
+    yield LicenseEntryWithLineBreaks(
+      ['archive 4.7.1 zlib.js MIT license'],
+      await rootBundle.loadString(
+        'assets/licenses/archive-4.7.1-zlib.js-LICENSE.txt',
+      ),
+    );
   });
   runApp(const KotohaApp());
 }

@@ -102,7 +102,28 @@ and `libsodium`; the `sodium` version page labels its license metadata
 unknown while exposing both complete texts, so classify from the BSD-3-Clause
 and ISC terms rather than that metadata.
 `lib/l10n/README.md` binds `intl` 0.20.3's full upstream BSD-3-Clause text,
-source metadata, and lockfile archive digest.
+source metadata, and lockfile archive digest. Versioned Pub.dev license-page
+bodies for the selected transitive packages also match the notice hashes:
+`archive` 4.7.1 MIT, `csslib` 1.0.2 BSD-3-Clause, `freezed_annotation`
+3.1.0 MIT, `html` 0.15.7 MIT (despite unknown license metadata),
+`json_annotation` 4.12.0 BSD-3-Clause, and `posix` 6.5.4 MIT. Their archive
+SHA-256 values match the exact version records in `pubspec.lock`.
+
+For `archive` 4.7.1, package archive SHA-256
+`2fda90592c0afd219c5e285618a98da835cd10df38372666093d25dfe457a2d0` matches
+both `pubspec.lock` and the Pub.dev version API. Its full MIT license body
+and upstream `LICENSE-other.md` body are pinned in the notice test; the latter
+comes from tag commit `e97951d48d2d19309be87b17d4ef4d2d74994d7d` (raw SHA-256
+`b8861b258b8eedd1605f5203b0f51e8022c5c156cb97da1c465e4e355672738b`; its
+normalized body digest is pinned in the test). That file gives
+permissive terms for zlib.js, JCraft JZlib, bzip2 1.0.6, zlib-ng CRC32, and
+Zstandard/xxh64 1.5.7. The short zlib.js attribution omitted its full MIT
+conditions, so Kotoha now adds the complete upstream `LICENSE` text,
+identical at zlib.js tags 0.1.0 and 0.3.1, as a separate accessible notice
+(raw SHA-256
+`131afe3f7bdce1698beb292fb8de1a968de01bce876122a60ef5db230471c866`). The
+archive notice does not name the exact zlib.js-derived source revision, so
+that code provenance remains open.
 
 This establishes user-accessible notice presence and selected body identity,
 not complete term/exception review, rights approval, distribution membership,
