@@ -98,6 +98,10 @@ void main() {
       try {
         await expectLater(store.load(), _fails(DraftFileFailure.read));
         await expectLater(store.save(second), _fails(DraftFileFailure.commit));
+        await expectLater(
+          store.resumePending(second),
+          _fails(DraftFileFailure.commit),
+        );
       } finally {
         CloseHandle(lock);
       }
@@ -107,10 +111,23 @@ void main() {
         store.save(first),
         _fails(DraftFileFailure.savePending),
       );
+      final changed = Uint8List.fromList(second);
+      changed.last ^= 1;
+      for (final reviewed in [changed, second.sublist(0, second.length - 1)]) {
+        await expectLater(
+          store.resumePending(reviewed),
+          _fails(DraftFileFailure.commit, native: false),
+        );
+      }
       expect(await pending.readAsBytes(), second);
+      expect(await store.load(), first);
       await store.discardPending();
       expect(await pending.exists(), isFalse);
       expect(await store.load(), first);
+      await pending.writeAsBytes(second);
+      await store.resumePending(second);
+      expect(await pending.exists(), isFalse);
+      expect(await store.load(), second);
     });
 
     test(
@@ -145,6 +162,10 @@ void main() {
           await expectLater(
             store.load(),
             _fails(DraftFileFailure.savePending, native: false),
+          );
+          await expectLater(
+            store.resumePending(first),
+            _fails(DraftFileFailure.savePending),
           );
           await expectLater(
             store.inspectPending(),
@@ -186,6 +207,10 @@ void main() {
         await expectLater(
           store.inspectPending(),
           _fails(DraftFileFailure.read, native: false),
+        );
+        await expectLater(
+          store.resumePending(first),
+          _fails(DraftFileFailure.commit),
         );
         await notAFile.delete();
         final subdir = await root.createTemp('gone-');

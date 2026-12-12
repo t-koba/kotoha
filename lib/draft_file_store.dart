@@ -49,6 +49,10 @@ abstract interface class DraftFileBackend {
   /// failed commit leaves the staging entry pending.
   Future<void> writeAndCommit(String key, Uint8List bytes);
 
+  /// Compare the entire regular staging file to [expected] under exclusive
+  /// ownership, flush and rename that same handle. Never clean up on failure.
+  Future<void> commitStaging(String key, Uint8List expected);
+
   /// Removes abandoned staging only; absence is not an error. Refuses with
   /// [DraftFileFailure.savePending] while a live writer owns the entry, even
   /// across backend instances, isolates and processes.
@@ -88,10 +92,14 @@ class DraftFileStore {
     return null;
   }
 
-  /// Snapshot staging independently of any committed entry.
-  Future<Uint8List?> inspectPending() async {
+  /// Check committed state independently when resolving a pending save.
+  Future<Uint8List?> readCommitted() => _snapshot(_backend.readCommitted);
+
+  Future<Uint8List?> inspectPending() => _snapshot(_backend.readStaging);
+
+  Future<Uint8List?> _snapshot(Future<Uint8List?> Function(String) read) async {
     try {
-      final bytes = await _backend.readStaging(_key);
+      final bytes = await read(_key);
       return bytes == null ? null : Uint8List.fromList(bytes);
     } catch (error) {
       throw _failure(DraftFileFailure.read, error, allowPending: true);
@@ -108,16 +116,23 @@ class DraftFileStore {
     }
   }
 
-  Future<void> save(Uint8List envelope) async {
+  Future<void> resumePending(Uint8List expected) =>
+      _commit(expected, resume: true);
+
+  Future<void> save(Uint8List envelope) => _commit(envelope, resume: false);
+
+  Future<void> _commit(Uint8List envelope, {required bool resume}) async {
     if (envelope.isEmpty) {
       throw const DraftFileStoreException(DraftFileFailure.stage);
     }
     try {
-      await _backend.writeAndCommit(_key, Uint8List.fromList(envelope));
+      final commit = resume ? _backend.commitStaging : _backend.writeAndCommit;
+      await commit(_key, Uint8List.fromList(envelope));
     } catch (error) {
       throw _failure(
-        error is DraftFileStoreException &&
-                error.failure == DraftFileFailure.commit
+        resume ||
+                error is DraftFileStoreException &&
+                    error.failure == DraftFileFailure.commit
             ? DraftFileFailure.commit
             : DraftFileFailure.stage,
         error,

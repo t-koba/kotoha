@@ -24,6 +24,18 @@ final class WindowsDraftStore {
   Future<DraftSnapshot?> inspectPending() =>
       _run((store) async => store?.inspectPending());
 
+  /// Publish reviewed staging under the profile lock, without creating a key.
+  Future<String> resumePending({
+    required String pendingRevision,
+    required String? expectedRevision,
+  }) => _run((store) {
+    if (store == null) throw const DraftConflict();
+    return store.resumePending(
+      pendingRevision: pendingRevision,
+      expectedRevision: expectedRevision,
+    );
+  });
+
   /// Null expects absence. Only creation can initialize a missing key.
   Future<String> save(
     TextWorkspaceDraft draft, {

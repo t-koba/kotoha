@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:kotoha/draft_file_store.dart';
 
 class MemoryDraftBackend implements DraftFileBackend {
@@ -36,6 +37,14 @@ class MemoryDraftBackend implements DraftFileBackend {
       throw const DraftFileStoreException(DraftFileFailure.savePending);
     }
     committed[key] = bytes;
+  }
+
+  @override
+  Future<void> commitStaging(String key, Uint8List expected) async {
+    if (!listEquals(pending[key], expected)) {
+      throw const DraftFileStoreException(DraftFileFailure.commit);
+    }
+    committed[key] = pending.remove(key)!;
   }
 
   @override

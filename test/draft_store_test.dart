@@ -91,11 +91,22 @@ class _FaultyBackend extends MemoryDraftBackend {
   Future<void> writeAndCommit(String key, Uint8List bytes) async {
     writes++;
     await super.writeAndCommit(key, bytes);
+    _damage(key);
+  }
+
+  @override
+  Future<void> commitStaging(String key, Uint8List expected) async {
+    writes++;
+    await super.commitStaging(key, expected);
+    _damage(key);
+  }
+
+  void _damage(String key) {
     switch (fault) {
       case DraftReadbackFailure.missing:
         committed.remove(key);
       case DraftReadbackFailure.mismatch:
-        bytes.last ^= 1;
+        committed[key]!.last ^= 1;
       case DraftReadbackFailure.unreadable:
         failRead = true;
     }
@@ -285,6 +296,48 @@ void main() {
     );
   });
 
+  test(
+    'resume authenticates both revisions and publishes only reviewed bytes',
+    () async {
+      final store = build();
+      final first = await store.save(sample(), expectedRevision: null);
+      final prior = backend.committed[name]!;
+      final next = await store.save(
+        sample().copyWith(sourceText: 'edited'),
+        expectedRevision: first,
+      );
+      Future<String> resume(String? expected, {String? reviewed}) =>
+          store.resumePending(
+            pendingRevision: reviewed ?? next,
+            expectedRevision: expected,
+          );
+      final conflict = throwsA(isA<DraftConflict>());
+      await expectLater(resume(next), conflict);
+      final staged = backend.pending[name] = backend.committed.remove(name)!;
+      await expectLater(resume(first), conflict);
+      expect(await resume(null), next);
+      expect(backend.pending, isEmpty);
+      backend.pending[name] = staged;
+      backend.committed[name] = prior;
+      await expectLater(resume(null), conflict);
+      await expectLater(resume(next), conflict);
+      await expectLater(resume(first, reviewed: first), conflict);
+      for (final bytes in [prior, staged]) {
+        bytes.last ^= 1;
+        await expectLater(
+          resume(first),
+          throwsA(isA<DraftEnvelopeException>()),
+        );
+        bytes.last ^= 1;
+      }
+      expect(backend.pending[name], same(staged));
+      expect(backend.committed[name], same(prior));
+      expect(await resume(first), next);
+      expect(backend.pending, isEmpty);
+      expect((await store.load())?.draft.sourceText, 'edited');
+    },
+  );
+
   test('inspection authenticates only staging and never resolves it', () async {
     final store = build();
     final first = await store.save(sample(), expectedRevision: null);
@@ -418,6 +471,21 @@ void main() {
         );
         expect(faulty.writes, 1);
         expect(faulty.discards, 0);
+
+        backend = MemoryDraftBackend();
+        final revision = await build().save(sample(), expectedRevision: null);
+        final interrupted = _FaultyBackend(fault)
+          ..pending.addAll(backend.committed);
+        backend = interrupted;
+        await expectLater(
+          build().resumePending(
+            pendingRevision: revision,
+            expectedRevision: null,
+          ),
+          throwsA(fault),
+        );
+        expect(interrupted.writes, 1);
+        expect(interrupted.discards, 0);
       },
     );
   }

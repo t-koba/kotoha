@@ -200,7 +200,7 @@ refused while a writer holds that handle, regardless of isolate or process. A
 failed replacement leaves prior committed bytes intact and staging pending;
 loading never promotes or discards staging. This assumes inherited app-profile
 ACLs and does not defend against same-user tampering, provide power-loss
-durability, or implement recovery or backup.
+durability, or implement automatic recovery or backup.
 
 `WindowsDraftStore.inspectPending()` takes the same profile lock and uses only
 an existing protected key. With a usable key it returns null for absent staging,
@@ -211,6 +211,18 @@ report `draftExists` for committed data or `savePending` for staging alone.
 Inspection rejects live writers, directories and reparse points (the attribute
 check and read assume cooperating profile users). It may create directories and
 the lock file but never promotes, discards or repairs data. No UI invokes it.
+
+`WindowsDraftStore.resumePending` is an explicit non-UI operation. Supply the
+reviewed `pendingRevision` and an `expectedRevision` for committed data (null
+requires absence). Under the same profile lock it uses only the existing key,
+reauthenticates and decodes both entries when present, and checks both revisions.
+It opens existing staging exclusively without following reparse points, rejects
+unsafe attributes or any length/content difference, then flushes and renames
+that handle. Precommit failures leave both entries alone. As for save, failed
+readback means the outcome is uncertain: reload rather than retry blindly.
+The lock serializes cooperating clients, not arbitrary filesystem changes;
+review does not establish recency or prevent replay. This is not automatic
+recovery, a backup or a power-loss guarantee.
 
 Windows filesystem tests use synthetic data in isolated temporary directories.
 `test/windows_dpapi_test.dart` exercises `WindowsDraftStore` under lock contention

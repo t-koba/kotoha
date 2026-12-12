@@ -113,19 +113,25 @@ class WindowsDraftFileBackend implements DraftFileBackend {
     final stem = _stem(key, DraftFileFailure.stage);
     // Synchronous native operations keep one handle throughout, but the write
     // and flush must not block the calling isolate.
-    await Isolate.run(() => _writeAndCommit(stem, bytes));
+    await Isolate.run(() => _commit(stem, bytes, resume: false));
   }
 
-  static void _writeAndCommit(String stem, Uint8List bytes) {
-    const stage = DraftFileFailure.stage;
+  @override
+  Future<void> commitStaging(String key, Uint8List expected) async {
+    final stem = _stem(key, DraftFileFailure.commit);
+    await Isolate.run(() => _commit(stem, expected, resume: true));
+  }
+
+  static void _commit(String stem, Uint8List bytes, {required bool resume}) {
+    final failure = resume ? DraftFileFailure.commit : DraftFileFailure.stage;
     using((arena) {
       final opened = CreateFile(
         _nativePath('$stem.pending', arena),
-        GENERIC_WRITE | DELETE,
+        resume ? GENERIC_READ | GENERIC_WRITE | DELETE : GENERIC_WRITE | DELETE,
         FILE_SHARE_NONE,
         null,
-        CREATE_NEW,
-        FILE_ATTRIBUTE_NORMAL,
+        resume ? OPEN_EXISTING : CREATE_NEW,
+        resume ? FILE_FLAG_OPEN_REPARSE_POINT : FILE_ATTRIBUTE_NORMAL,
         null,
       );
       final handle = opened.value;
@@ -136,14 +142,20 @@ class WindowsDraftFileBackend implements DraftFileBackend {
                   code == ERROR_ALREADY_EXISTS ||
                   code == ERROR_SHARING_VIOLATION
               ? DraftFileFailure.savePending
-              : stage,
+              : failure,
           osError: code.code,
         );
       }
       try {
         try {
-          _writeFlushed(handle, bytes, arena);
+          if (resume) _checkStaging(handle, bytes.length, arena);
+          _transfer(handle, bytes, arena, compare: resume);
+          final flushed = FlushFileBuffers(handle);
+          if (!flushed.value) {
+            throw DraftFileStoreException(failure, osError: flushed.error.code);
+          }
         } catch (_) {
+          if (resume) rethrow;
           // FILE_DISPOSITION_INFO.DeleteFile is a BOOLEAN. Mark our open
           // file for deletion on close; never clean up by reopening a path.
           SetFileInformationByHandle(
@@ -163,25 +175,53 @@ class WindowsDraftFileBackend implements DraftFileBackend {
     });
   }
 
-  static void _writeFlushed(HANDLE handle, Uint8List bytes, Arena arena) {
-    const stage = DraftFileFailure.stage;
+  static void _checkStaging(HANDLE handle, int length, Arena arena) {
+    const failure = DraftFileFailure.commit;
+    final info = arena<BY_HANDLE_FILE_INFORMATION>();
+    final result = GetFileInformationByHandle(handle, info);
+    if (!result.value) {
+      throw DraftFileStoreException(failure, osError: result.error.code);
+    }
+    final size = (info.ref.nFileSizeHigh << 32) | info.ref.nFileSizeLow;
+    if (size != length ||
+        size == 0 ||
+        info.ref.dwFileAttributes &
+                (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT) !=
+            0) {
+      throw const DraftFileStoreException(failure);
+    }
+  }
+
+  static void _transfer(
+    HANDLE handle,
+    Uint8List bytes,
+    Arena arena, {
+    required bool compare,
+  }) {
+    final failure = compare ? DraftFileFailure.commit : DraftFileFailure.stage;
     final capacity = min(bytes.length, 64 * 1024);
     final buffer = arena<Uint8>(capacity);
     final chunk = buffer.asTypedList(capacity);
-    final written = arena<Uint32>();
+    final transferred = arena<Uint32>();
     for (var offset = 0; offset < bytes.length;) {
       final count = min(capacity, bytes.length - offset);
-      chunk.setRange(0, count, bytes, offset);
-      final result = WriteFile(handle, buffer, count, written, null);
+      if (!compare) chunk.setRange(0, count, bytes, offset);
+      final result = compare
+          ? ReadFile(handle, buffer, count, transferred, null)
+          : WriteFile(handle, buffer, count, transferred, null);
       if (!result.value) {
-        throw DraftFileStoreException(stage, osError: result.error.code);
+        throw DraftFileStoreException(failure, osError: result.error.code);
       }
-      if (written.value == 0) throw const DraftFileStoreException(stage);
-      offset += written.value;
-    }
-    final flushed = FlushFileBuffers(handle);
-    if (!flushed.value) {
-      throw DraftFileStoreException(stage, osError: flushed.error.code);
+      final n = transferred.value;
+      if (n == 0) throw DraftFileStoreException(failure);
+      if (compare) {
+        for (var i = 0; i < n; i++) {
+          if (chunk[i] != bytes[offset + i]) {
+            throw DraftFileStoreException(failure);
+          }
+        }
+      }
+      offset += n;
     }
   }
 

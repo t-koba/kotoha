@@ -73,6 +73,13 @@ void main() {
       );
       await expectLater(client().load(), busy);
       await expectLater(client().inspectPending(), busy);
+      await expectLater(
+        client().resumePending(
+          pendingRevision: 'reviewed',
+          expectedRevision: null,
+        ),
+        busy,
+      );
       await expectLater(saveInPeer(directory.path), busy);
       expect(await file.exists(), isFalse);
       await owner.unlock(0, 1);
@@ -90,7 +97,7 @@ void main() {
   }, skip: !Platform.isWindows);
 
   test(
-    'inspection preserves both entries and never replaces a missing key',
+    'resume publishes reviewed staging and never replaces a missing key',
     () async {
       final store = client();
       expect(await store.inspectPending() == null, isTrue);
@@ -119,6 +126,13 @@ void main() {
       await expectLater(store.load(), interrupted);
       expect((await store.inspectPending())?.revision, next);
       expect(await committed.exists(), isFalse);
+      Future<String> resume(String? expected) => client().resumePending(
+        pendingRevision: next,
+        expectedRevision: expected,
+      );
+      expect(await resume(null), next);
+      expect(await pending.exists(), isFalse);
+      await committed.rename(pending.path);
       await committed.writeAsBytes(prior);
       expect(
         (await store.inspectPending())?.draft.sourceText == 'edited',
@@ -126,6 +140,11 @@ void main() {
       );
       expect((await store.load())?.revision, first);
       expect(listEquals(await pending.readAsBytes(), candidate), isTrue);
+      await expectLater(resume(null), throwsA(isA<DraftConflict>()));
+      expect(await resume(first), next);
+      expect(listEquals(await committed.readAsBytes(), candidate), isTrue);
+      expect(await pending.exists(), isFalse);
+      await committed.writeAsBytes(prior);
       candidate.last ^= 1;
       await pending.writeAsBytes(candidate);
       await expectLater(
@@ -136,6 +155,7 @@ void main() {
       await committed.delete();
       await file.delete();
       await expectLater(store.inspectPending(), interrupted);
+      await expectLater(resume(null), interrupted);
       expect(await file.exists(), isFalse);
       expect(await File('${file.path}.pending').exists(), isFalse);
       expect(listEquals(await pending.readAsBytes(), candidate), isTrue);

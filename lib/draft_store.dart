@@ -55,9 +55,7 @@ class DraftStore {
     final Uint8List sealed;
     Uint8List? input;
     try {
-      if ((await load())?.revision != expectedRevision) {
-        throw const DraftConflict();
-      }
+      _requireRevision(await load(), expectedRevision);
       // Keep the comparison bytes private even if the provider mutates its input.
       input = Uint8List.fromList(captured);
       sealed = envelope.seal(key: _key, plaintext: input).asUnmodifiableView();
@@ -67,7 +65,30 @@ class DraftStore {
       if (input != null) input.fillRange(0, input.length, 0);
     }
     await fileStore.save(sealed);
+    return _readback(sealed);
+  }
 
+  /// Requires the same external serialization as [save]. Null expects no
+  /// committed entry; [pendingRevision] comes from [inspectPending].
+  Future<String> resumePending({
+    required String pendingRevision,
+    required String? expectedRevision,
+  }) async {
+    _requireRevision(
+      _snapshot(await fileStore.readCommitted()),
+      expectedRevision,
+    );
+    final staged = await fileStore.inspectPending();
+    _requireRevision(_snapshot(staged), pendingRevision);
+    await fileStore.resumePending(staged!);
+    return _readback(staged);
+  }
+
+  static void _requireRevision(DraftSnapshot? current, String? expected) {
+    if (current?.revision != expected) throw const DraftConflict();
+  }
+
+  Future<String> _readback(Uint8List sealed) async {
     final Uint8List? committed;
     try {
       committed = await fileStore.load();
