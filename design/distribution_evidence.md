@@ -390,6 +390,17 @@ sizes and SHA-256 values and every `app/` loader provider by relative path,
 size and SHA-256. System providers are not required in the ZIP, and a DLL need not
 load at the initial breakpoint to appear in the ZIP.
 
+Independently of loader observations, `bind-windows` resolves `sodium` from
+`.dart_tool/package_config.json` and checks the nested tar.gz against the
+[reviewed SHA-256](#libsodium-native-sources). Flutter's `tool_backend.dart`
+sets output to `build`; its native asset target stages bundled DLLs by basename
+in `build/native_assets/windows/`. `windows/flutter/CMakeLists.txt` and
+`windows/CMakeLists.txt` install that directory's contents at the bundle root.
+The producer requires staged `libsodium.dll` to match `Release/libsodium.dll`
+in the ZIP by size and SHA-256. This establishes reviewed input presence and
+staging-to-ZIP handoff, not derivation from that input, which code loaded,
+or redistribution clearance. No package cache path is recorded.
+
 The one-day `windows-unsigned-ci-transfer-<attempt>` artifact is intermediate,
 not validated distribution evidence. The usual plan and tag gates still apply.
 The eligible matrix job downloads only that run's current attempt and checks

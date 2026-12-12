@@ -14,9 +14,13 @@ import subprocess
 import sys
 from typing import BinaryIO
 from urllib.parse import urlsplit
+from urllib.request import url2pathname
 from zipfile import BadZipFile, ZipFile
 import zlib
 
+PROJECT = Path(__file__).resolve().parents[1]
+# Reviewed nested archive, not the Pub package (design/distribution_evidence.md).
+SODIUM_ARCHIVE_SHA256 = "d7554ece208ff9a49b27ec9c82fd2c88058655fb8fbed2eebea6011048a24dfd"
 VERSION_RE = re.compile(
     r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
     r"(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?\Z"
@@ -160,7 +164,7 @@ def tracked_notices(assets: str) -> dict[str, str]:
     """Map exact ZIP paths to committed blobs, not generated or modified files."""
     tree = subprocess.check_output(
         ["git", "ls-tree", "-rz", "HEAD", "--", "assets/licenses/"],
-        cwd=Path(__file__).resolve().parents[1],
+        cwd=PROJECT,
     )
     notices = {}
     for record in tree.decode().split("\0"):
@@ -224,7 +228,7 @@ def archive_inventory(stream: BinaryIO, platform: str) -> dict[str, list[dict[st
                     if files is notices:
                         source = subprocess.check_output(
                             ["git", "cat-file", "blob", expected[path]],
-                            cwd=Path(__file__).resolve().parents[1],
+                            cwd=PROJECT,
                         )
                         if member.read(len(source) + 1) != source:
                             raise ValueError(f"changed {platform} notice: {path!r}")
@@ -247,11 +251,41 @@ def archive_inventory(stream: BinaryIO, platform: str) -> dict[str, list[dict[st
     return inventory
 
 
-def bind_windows(stream: BinaryIO, imports: dict, runtime: dict) -> str:
-    """Return the transfer digest only for the probed runner and loaded app DLLs."""
+def staged_sodium(project: Path) -> dict:
+    config = project / ".dart_tool/package_config.json"
+    try:
+        packages = json.loads(config.read_text(encoding="utf-8"))["packages"]
+        root, = (p["rootUri"] for p in packages if p["name"] == "sodium")
+        uri = urlsplit(root)
+        if not root or uri.scheme not in ("", "file") or uri.netloc or uri.query or uri.fragment:
+            raise ValueError
+        package = Path(url2pathname(uri.path))
+        if package.is_absolute() != bool(uri.scheme):
+            raise ValueError
+        archive = config.parent / package / "3rdparty/libsodium-1.0.21-stable.tar.gz"
+        with archive.open("rb") as source:
+            digest = file_identity(source)["sha256"]
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        raise ValueError("cannot resolve or read sodium source archive") from None
+    if digest != SODIUM_ARCHIVE_SHA256:
+        raise ValueError("sodium source archive differs from reviewed input")
+    try:
+        with (project / "build/native_assets/windows/libsodium.dll").open("rb") as dll:
+            return file_identity(dll)
+    except OSError:
+        raise ValueError("cannot read staged libsodium.dll") from None
+
+
+def bind_windows(stream: BinaryIO, imports: dict, runtime: dict, *, project: Path = PROJECT) -> str:
+    """Bind the transfer digest to Windows probes and the sodium handoff."""
     digest = file_identity(stream)["sha256"]
     inventory = archive_inventory(stream, "windows")
     files = {item["path"].casefold(): item for item in inventory["windows_code_files"]}
+
+    staged = staged_sodium(project)
+    path = "Release/libsodium.dll"
+    if not staged["size_bytes"] or files.get(path.casefold()) != {"path": path, **staged}:
+        raise ValueError("Windows ZIP does not match staged libsodium.dll")
 
     def match(relative, record):
         member = files.get("release/" + relative.casefold())

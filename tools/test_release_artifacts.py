@@ -342,9 +342,13 @@ class ReleaseArtifactTests(unittest.TestCase):
                 self.assertIn(f"Source ref: {source_ref}\n", disclosure)
                 self.assertEqual((output / "SHA256SUMS").read_text(), f"{sha256}  {package.name}\n")
 
-    def test_windows_binding_checks_both_exes_and_only_observed_app_providers(self):
+    @mock.patch("tools.release_artifacts.staged_sodium", return_value={
+        "size_bytes": 3, "sha256": hashlib.sha256(b"dll").hexdigest(),
+    })
+    def test_windows_binding_checks_both_exes_and_observed_app_providers(self, _stage):
         payload = package_zip([("Release/kotoha.exe", b"runner"),
                                (r"Release\Bin\Plugin.DLL", b"plugin"),
+                               ("Release/libsodium.dll", b"dll"),
                                ("Release/later.dll", b"unobserved")])
         runner = {"size": 6, "sha256": hashlib.sha256(b"runner").hexdigest()}
         imports = {"exe": "kotoha.exe", **runner}
@@ -363,6 +367,46 @@ class ReleaseArtifactTests(unittest.TestCase):
         plugin["classified_path"] = "app/plugin.dll"
         with self.assertRaisesRegex(ValueError, "probe"):
             bind_windows(BytesIO(payload), imports, runtime)
+
+    @mock.patch("tools.release_artifacts.SODIUM_ARCHIVE_SHA256", hashlib.sha256(b"tar").hexdigest())
+    def test_windows_sodium_handoff_without_loader_observation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            config = project / ".dart_tool/package_config.json"
+            config.parent.mkdir()
+            package = project / "private cache"
+            archive = package / "3rdparty/libsodium-1.0.21-stable.tar.gz"
+            archive.parent.mkdir(parents=True)
+            dll = project / "build/native_assets/windows/libsodium.dll"
+            dll.parent.mkdir(parents=True)
+            runner = {"size": 3, "sha256": hashlib.sha256(b"exe").hexdigest()}
+            exe = {**runner, "basename": "kotoha.exe", "classified_path": "app/kotoha.exe"}
+            runtime = {"exe": exe, "counts": {"providers": 0}, "providers": []}
+
+            def bind(name="Release/libsodium.dll", data=b"dll"):
+                payload = package_zip([("Release/kotoha.exe", b"exe"), (name, data)])
+                return bind_windows(BytesIO(payload), {**runner, "exe": "kotoha.exe"},
+                                    runtime, project=project)
+
+            entry = {"name": "sodium", "rootUri": package.as_uri()}
+            archive.write_bytes(b"tar")
+            for packages in ([], [entry, entry]):
+                config.write_text(json.dumps({"packages": packages}))
+                with self.assertRaisesRegex(ValueError, "^cannot resolve or read sodium source archive$"):
+                    bind()
+            config.write_text(json.dumps({"packages": [entry]}))
+            archive.write_bytes(b"bad")
+            with self.assertRaisesRegex(ValueError, "reviewed input"):
+                bind()
+            archive.write_bytes(b"tar")
+            with self.assertRaisesRegex(ValueError, "^cannot read staged libsodium.dll$"):
+                bind()
+            dll.write_bytes(b"dll")
+            bind()
+            with self.assertRaisesRegex(ValueError, "staged libsodium"):
+                bind(name="Release/bin/libsodium.dll")
+            with self.assertRaisesRegex(ValueError, "staged libsodium"):
+                bind(data=b"bad")
 
     def test_non_windows_manifest_requires_exact_notices_once(self):
         for platform, prefix in (
