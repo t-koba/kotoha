@@ -166,7 +166,11 @@ void main() {
     sourceText: '月がきれいです。🌙',
     translations: const [
       ManualTranslationDraft(targetLanguage: 'en', text: 'The moon is lovely.'),
-      ManualTranslationDraft(targetLanguage: 'fr', text: 'La lune est belle.'),
+      ManualTranslationDraft(
+        targetLanguage: 'fr',
+        text: 'La lune est belle.',
+        needsReview: true,
+      ),
     ],
   );
 
@@ -200,6 +204,7 @@ void main() {
     );
     await store.save(edited, expectedRevision: snapshot.revision);
     final second = (await build().load())!.draft;
+    expect(second.translations.map((card) => card.needsReview), [false, true]);
     expect(second.sourceText, '月がきれいです。🌙');
     expect(second.translations.map((entry) => entry.targetLanguage), [
       'en',

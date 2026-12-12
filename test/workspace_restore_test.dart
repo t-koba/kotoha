@@ -148,7 +148,7 @@ void main() {
     );
   }
 
-  testWidgets('restores every field from a v2 document', (tester) async {
+  testWidgets('restores every field from a v3 document', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     try {
       picker.pick = () async => _File(formatWorkspaceExport(restoredDraft()));
@@ -192,7 +192,7 @@ void main() {
     }
   });
 
-  testWidgets('restores a v2 document saved with CRLF line endings', (
+  testWidgets('restores a v3 document saved with CRLF line endings', (
     tester,
   ) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
@@ -437,7 +437,7 @@ void main() {
     }
   });
 
-  testWidgets('restores a v2 document with a UTF-8 BOM', (tester) async {
+  testWidgets('restores a v3 document with a UTF-8 BOM', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     try {
       final bytes = Uint8List.fromList([
@@ -508,7 +508,7 @@ void main() {
       await restore(tester);
 
       expect(
-        find.text('This file is not a Kotoha v2 workspace export.'),
+        find.text('This file is not a Kotoha v3 or v2 workspace export.'),
         findsOneWidget,
       );
       expect(textOf(tester, 'source-language'), 'current-language');
@@ -531,7 +531,7 @@ void main() {
       await restore(tester);
 
       expect(
-        find.text('This file is not a Kotoha v2 workspace export.'),
+        find.text('This file is not a Kotoha v3 or v2 workspace export.'),
         findsOneWidget,
       );
       expect(textOf(tester, 'source-text'), 'keep me');
@@ -811,7 +811,10 @@ void main() {
 
       await restore(tester);
 
-      expect(find.text('このファイルはKotoha v2の作業エクスポートではありません。'), findsOneWidget);
+      expect(
+        find.text('このファイルはKotoha v3またはv2の作業エクスポートではありません。'),
+        findsOneWidget,
+      );
     } finally {
       debugDefaultTargetPlatformOverride = null;
     }

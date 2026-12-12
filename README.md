@@ -37,8 +37,9 @@ flags every non-empty translation for review. Check each against the new source
 and choose **Mark reviewed**. Editing a flagged translation keeps the reminder;
 clearing it resets the reminder. Copying or exporting a flagged translation or
 the whole workspace asks you to cancel or **Continue anyway** without marking
-anything reviewed. Reminders last only for this session: workspace v2 files
-contain no review state, and restoring starts fresh.
+anything reviewed. Workspace copy and export (v3) preserve each reminder on
+restore. Since older v2 files lack review state, restoring one flags every
+non-empty translation. The ambiguous v1 format is not supported.
 
 ## Bring text in: Import text or Markdown
 
@@ -108,18 +109,18 @@ source field and every translation field.
 | Action | Where | What it writes or reads |
 |---|---|---|
 | **Export translation {N}** | macOS, Windows only | Only that translation, as UTF-8 text, to a file you choose. |
-| **Export workspace** | macOS, Windows only | Source language, source text, and every translation as one reversible **v2** document (LF endings). Mobile builds have no export action. |
-| **Restore workspace** | All platforms | Reads a v2 export through the same text picker (`.txt`, `.md`, `.markdown`) and replaces the in-memory source and translations. |
+| **Export workspace** | macOS, Windows only | Source language, source text, and every translation as one reversible **v3** document (LF endings). Mobile builds have no export action. |
+| **Restore workspace** | All platforms | Reads a v3 or v2 export through the same text picker (`.txt`, `.md`, `.markdown`) and replaces the in-memory source and translations. |
 
 - Removing a translation while its save picker is open cancels that export.
 - Export asks its own in-app **Replace existing file?** confirmation when the
   chosen path already exists; **Cancel** writes nothing.
-- A workspace whose UTF-8 v2 bytes exceed what Restore accepts (8 MiB) is
+- A workspace whose UTF-8 v3 bytes exceed what Restore accepts (8 MiB) is
   disclosed before saving: the file can still be saved as text with **Save
   anyway**, but the success notice says Kotoha cannot restore it.
 - If the current workspace holds text or a card, **Restore workspace** first
   asks **Replace the current workspace?** (**Replace workspace** continues).
-- Restoring a v2 file containing unpaired UTF-16 code units triggers an
+- Restoring a workspace file containing unpaired UTF-16 code units triggers an
   **Unpaired characters in export** disclosure: editable fields will show
   U+FFFD, the selected file stays unchanged, and cancelling keeps the current
   workspace.

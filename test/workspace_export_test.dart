@@ -12,6 +12,14 @@ import 'package:kotoha/workspace.dart';
 import 'package:kotoha/workspace_export.dart';
 
 class _Selector extends FileSelectorPlatform {
+  XFile? input;
+  @override
+  Future<XFile?> openFile({
+    List<XTypeGroup>? acceptedTypeGroups,
+    String? initialDirectory,
+    String? confirmButtonText,
+  }) async => input;
+
   FileSaveLocation? result;
   Completer<FileSaveLocation?>? pending;
   int calls = 0;
@@ -125,6 +133,7 @@ void main() {
         const ManualTranslationDraft(
           targetLanguage: 'en',
           text: 'line one\nline two',
+          needsReview: true,
         ),
         const ManualTranslationDraft(
           targetLanguage: 'he',
@@ -136,16 +145,18 @@ void main() {
     final output = formatWorkspaceExport(draft);
     expect(
       output,
-      'Kotoha workspace export v2\n'
+      'Kotoha workspace export v3\n'
       'Source language: ja\n'
       r'Source text: 一行目\n二行目 🌏'
       '\n'
       'Translation 1 language: en\n'
       r'Translation text: line one\nline two'
       '\n'
+      'Needs review: true\n'
       'Translation 2 language: he\n'
       r'Translation text: שלום 🌷\nline two'
-      '\n',
+      '\n'
+      'Needs review: false\n',
     );
     expect(parseWorkspaceExport(output).toJson(), draft.toJson());
   });
@@ -162,7 +173,7 @@ void main() {
     final output = formatWorkspaceExport(draft);
     expect(
       output,
-      'Kotoha workspace export v2\n'
+      'Kotoha workspace export v3\n'
       r'Source language: a\\b\nc\rd'
       '\n'
       r'Source text: keep\nthis'
@@ -170,7 +181,8 @@ void main() {
       r'Translation 1 language: x\\y\nz'
       '\n'
       r'Translation text: 🌏\r\n'
-      '\n',
+      '\n'
+      'Needs review: false\n',
     );
     expect(parseWorkspaceExport(output).toJson(), draft.toJson());
   });
@@ -179,11 +191,12 @@ void main() {
     final output = formatWorkspaceExport(TextWorkspaceDraft.empty());
     expect(
       output,
-      'Kotoha workspace export v2\n'
+      'Kotoha workspace export v3\n'
       'Source language: \n'
       'Source text: \n'
       'Translation 1 language: \n'
-      'Translation text: \n',
+      'Translation text: \n'
+      'Needs review: false\n',
     );
     expect(
       parseWorkspaceExport(output).toJson(),
@@ -262,7 +275,13 @@ void main() {
     final draft = TextWorkspaceDraft(
       sourceLanguage: 'x$high-y',
       sourceText: '$high$low A $high 🌏',
-      translations: [ManualTranslationDraft(targetLanguage: low, text: 'body')],
+      translations: [
+        ManualTranslationDraft(
+          targetLanguage: low,
+          text: 'body',
+          needsReview: true,
+        ),
+      ],
     );
     final normalized = normalizeWorkspaceDraftForEditing(draft);
     expect(normalized, isNotNull);
@@ -279,6 +298,7 @@ void main() {
       0xDF0F,
     ]);
     expect(normalized.translations.single.targetLanguage.codeUnits, [0xFFFD]);
+    expect(normalized.translations.single.needsReview, isTrue);
     expect(normalized.translations.single.text, 'body');
     expect(draft.sourceText.codeUnits.first, 0xD800);
     expect(normalizeWorkspaceDraftForEditing(normalized), isNull);
@@ -349,10 +369,33 @@ void main() {
     }
   });
 
+  test('v2 flags nonempty translations and rejects v3 state lines', () {
+    const legacy =
+        'Kotoha workspace export v2\n'
+        'Source language: ja\nSource text: 月\n'
+        'Translation 1 language: en\nTranslation text: moon\n'
+        'Translation 2 language: fr\nTranslation text: \n';
+    expect(
+      parseWorkspaceExport(legacy).translations.map((card) => card.needsReview),
+      [true, false],
+    );
+    expect(
+      () => parseWorkspaceExport('${legacy}Needs review: false\n'),
+      throwsFormatException,
+    );
+    expect(
+      () => parseWorkspaceExport(legacy.replaceFirst('v2', 'v1')),
+      throwsFormatException,
+    );
+  });
+
   test('rejects malformed documents instead of guessing fields', () {
     final valid = formatWorkspaceExport(_draft());
     final documents = <String>[
-      valid.replaceFirst('v2', 'v1'),
+      valid.replaceFirst('v3', 'v1'),
+      valid.replaceFirst('Needs review: false\n', ''),
+      valid.replaceFirst('Needs review: false', 'Needs review: FALSE'),
+      valid.replaceFirst('Needs review: false', r'Needs review: \u0066alse'),
       valid.substring(0, valid.length - 1),
       valid.replaceFirst('Source text: ', 'Source body: '),
       '$valid extra line\n',
@@ -412,6 +455,44 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets(
+    'continuing export preserves only the pending review on restore',
+    (tester) async {
+      await withPlatform(TargetPlatform.macOS, () async {
+        final writer = _Writer();
+        selector.result = FileSaveLocation('/user/chosen/workspace.txt');
+        await openWorkspace(tester, writer);
+        Future<void> tap(String key) async {
+          await tester.ensureVisible(field(key));
+          await tester.tap(field(key));
+          await tester.pumpAndSettle();
+        }
+
+        await tester.enterText(field('source-text'), 'Changed');
+        await tester.pumpAndSettle();
+        await tap('mark-reviewed-0');
+        await tap('export-workspace');
+        await continueUnreviewed(tester, writer);
+        selector.input = XFile.fromData(
+          utf8.encode(writer.writes.single.$2),
+          path: 'workspace.txt',
+        );
+        await tap('mark-reviewed-1');
+        await tap('restore-workspace');
+        await tap('restore-workspace-confirm');
+        expect(field('mark-reviewed-0'), findsNothing);
+        expect(field('mark-reviewed-1'), findsOneWidget);
+        for (final action in ['copy', 'export']) {
+          await tap('$action-translation-0');
+          expect(field('decline-unreviewed-output'), findsNothing);
+          await tap('$action-translation-1');
+          await tap('decline-unreviewed-output');
+        }
+        expect(writer.writes.last.$2, 'Bonjour');
+      });
+    },
+  );
+
   testWidgets('workspace export writes text edited while the picker is open', (
     tester,
   ) async {
@@ -441,7 +522,10 @@ void main() {
             TextWorkspaceDraft(
               sourceLanguage: 'ja',
               sourceText: 'Picker 中',
-              translations: _draft().translations,
+              translations: [
+                for (final card in _draft().translations)
+                  card.copyWith(needsReview: true),
+              ],
             ),
           ),
           false,
@@ -487,7 +571,10 @@ void main() {
             TextWorkspaceDraft(
               sourceLanguage: 'ja',
               sourceText: '改文',
-              translations: _draft().translations,
+              translations: [
+                for (final card in _draft().translations)
+                  card.copyWith(needsReview: true),
+              ],
             ),
           ),
           false,
@@ -909,8 +996,13 @@ void main() {
     _Writer writer,
   ) async {
     await pumpWorkspace(tester, writer);
+    // Exactly one byte over the cap, including the current review line.
+    final overhead = utf8
+        .encode(formatWorkspaceExport(TextWorkspaceDraft.empty()))
+        .length;
+    final bytes = maxTextImportBytes + 1 - overhead;
     tester.widget<TextField>(field('source-text')).controller!.text =
-        '\\' * (maxTextImportBytes ~/ 2 + 1);
+        '\\' * (bytes ~/ 2) + 'x' * (bytes % 2);
   }
 
   testWidgets('an over-limit export warns before saving and can be canceled', (
@@ -954,7 +1046,11 @@ void main() {
       expect(writer.writes, hasLength(1));
       expect(
         writer.writes.single.$2,
-        startsWith('Kotoha workspace export v2\n'),
+        startsWith('Kotoha workspace export v3\n'),
+      );
+      expect(
+        utf8.encode(writer.writes.single.$2).length,
+        maxTextImportBytes + 1,
       );
       expect(
         find.text('Saved as text, but too large for Kotoha to restore.'),

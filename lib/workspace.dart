@@ -3,6 +3,7 @@ class ManualTranslationDraft {
   const ManualTranslationDraft({
     required this.targetLanguage,
     required this.text,
+    this.needsReview = false,
   });
 
   factory ManualTranslationDraft.empty() =>
@@ -10,29 +11,40 @@ class ManualTranslationDraft {
 
   final String targetLanguage;
   final String text;
+  final bool needsReview;
 
-  ManualTranslationDraft copyWith({String? targetLanguage, String? text}) =>
-      ManualTranslationDraft(
-        targetLanguage: targetLanguage ?? this.targetLanguage,
-        text: text ?? this.text,
-      );
+  ManualTranslationDraft copyWith({
+    String? targetLanguage,
+    String? text,
+    bool? needsReview,
+  }) => ManualTranslationDraft(
+    targetLanguage: targetLanguage ?? this.targetLanguage,
+    text: text ?? this.text,
+    needsReview: needsReview ?? this.needsReview,
+  );
 
   Map<String, Object> toJson() => {
     'target_language': targetLanguage,
     'text': text,
+    'needs_review': needsReview,
   };
 
-  factory ManualTranslationDraft.fromJson(Object? value) {
+  factory ManualTranslationDraft.fromJson(
+    Object? value, {
+    bool legacy = false,
+  }) {
     if (value is! Map<String, dynamic> ||
-        value.keys.toSet().difference({'target_language', 'text'}).isNotEmpty ||
-        value.keys.toSet().length != 2 ||
+        value.length != (legacy ? 2 : 3) ||
+        (!legacy && value['needs_review'] is! bool) ||
         value['target_language'] is! String ||
         value['text'] is! String) {
       throw const FormatException('Invalid manual translation draft.');
     }
+    final text = value['text'] as String;
     return ManualTranslationDraft(
       targetLanguage: value['target_language'] as String,
-      text: value['text'] as String,
+      text: text,
+      needsReview: legacy ? text.isNotEmpty : value['needs_review'] as bool,
     );
   }
 }
@@ -50,6 +62,7 @@ class TextWorkspaceDraft {
            (translation) => ManualTranslationDraft(
              targetLanguage: translation.targetLanguage,
              text: translation.text,
+             needsReview: translation.needsReview,
            ),
          ),
        ) {
@@ -68,7 +81,7 @@ class TextWorkspaceDraft {
     translations: [ManualTranslationDraft.empty()],
   );
 
-  static const int currentFormatVersion = 1;
+  static const int currentFormatVersion = 2;
 
   final String sourceLanguage;
   final String sourceText;
@@ -103,7 +116,8 @@ class TextWorkspaceDraft {
         }).isNotEmpty ||
         value.keys.toSet().length != 4 ||
         value['format_version'] is! int ||
-        value['format_version'] != currentFormatVersion ||
+        (value['format_version'] != 1 &&
+            value['format_version'] != currentFormatVersion) ||
         value['source_language'] is! String ||
         value['source_text'] is! String ||
         value['translations'] is! List) {
@@ -111,7 +125,12 @@ class TextWorkspaceDraft {
     }
 
     final translations = (value['translations'] as List)
-        .map(ManualTranslationDraft.fromJson)
+        .map(
+          (entry) => ManualTranslationDraft.fromJson(
+            entry,
+            legacy: value['format_version'] == 1,
+          ),
+        )
         .toList(growable: false);
     if (translations.isEmpty) {
       throw const FormatException(

@@ -94,7 +94,8 @@ bool _sameWorkspaceDraft(TextWorkspaceDraft a, TextWorkspaceDraft b) {
     final left = a.translations[index];
     final right = b.translations[index];
     if (left.targetLanguage != right.targetLanguage ||
-        left.text != right.text) {
+        left.text != right.text ||
+        left.needsReview != right.needsReview) {
       return false;
     }
   }
@@ -353,6 +354,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
       _TranslationFields(
         inputEnabled: () => _appResumed,
         sourceGeneration: _sourceGeneration,
+        needsReview: draft?.needsReview ?? false,
         languageText: draft?.targetLanguage ?? '',
         bodyText: draft?.text ?? '',
       );
@@ -1289,6 +1291,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
         ManualTranslationDraft(
           targetLanguage: fields.languageText,
           text: fields.bodyText,
+          needsReview: fields.needsReview,
         ),
     ],
   );
@@ -2609,7 +2612,10 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
                         ),
                         TextButton(
                           key: ValueKey('mark-reviewed-$index'),
-                          onPressed: () => setState(fields.markReviewed),
+                          onPressed: () => setState(() {
+                            fields.markReviewed();
+                            _workspaceMutationCount++;
+                          }),
                           child: Text(strings.markReviewed),
                         ),
                       ],
@@ -2746,10 +2752,11 @@ class _TranslationFields {
     required this.languageText,
     required this.bodyText,
     required this.sourceGeneration,
-  }) : _reviewedGeneration = sourceGeneration.value;
+    required bool needsReview,
+  }) : _reviewedGeneration = needsReview ? null : sourceGeneration.value;
 
   final ValueListenable<int> sourceGeneration;
-  int _reviewedGeneration;
+  int? _reviewedGeneration;
   bool get needsReview =>
       bodyText.isNotEmpty && _reviewedGeneration != sourceGeneration.value;
   void markReviewed() => _reviewedGeneration = sourceGeneration.value;

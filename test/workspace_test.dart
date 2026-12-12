@@ -12,7 +12,11 @@ void main() {
         sourceText: 'こんにちは 👋',
         translations: const [
           ManualTranslationDraft(targetLanguage: 'en', text: 'Hello 👋'),
-          ManualTranslationDraft(targetLanguage: 'fr', text: 'Bonjour 👋'),
+          ManualTranslationDraft(
+            targetLanguage: 'fr',
+            text: 'Bonjour 👋',
+            needsReview: true,
+          ),
         ],
       );
 
@@ -20,6 +24,10 @@ void main() {
         jsonDecode(jsonEncode(draft.toJson())),
       );
 
+      expect(restored.translations.map((card) => card.needsReview), [
+        false,
+        true,
+      ]);
       expect(restored.sourceText, 'こんにちは 👋');
       expect(restored.translations.map((entry) => entry.targetLanguage), [
         'en',
@@ -33,14 +41,47 @@ void main() {
     },
   );
 
+  test('only v1 infers review from nonempty translations', () {
+    final legacy = TextWorkspaceDraft.empty().toJson()
+      ..['format_version'] = 1
+      ..['translations'] = [
+        {'target_language': 'ja', 'text': ' '},
+        {'target_language': 'en', 'text': ''},
+      ];
+    final migrated = TextWorkspaceDraft.fromJson(legacy);
+    expect(migrated.translations.map((card) => card.needsReview), [
+      true,
+      false,
+    ]);
+    final current = migrated.toJson();
+    expect(current['format_version'], 2);
+    final card = migrated.translations.first.toJson();
+    for (final invalid in [
+      {...legacy, 'format_version': 2},
+      {...current, 'format_version': 1},
+      for (final field in [
+        {'needs_review': 'true'},
+        {'extra': false},
+      ])
+        {
+          ...current,
+          'translations': [
+            {...card, ...field},
+          ],
+        },
+    ]) {
+      expect(() => TextWorkspaceDraft.fromJson(invalid), throwsFormatException);
+    }
+  });
+
   test('rejects unsupported formats and empty translation collections', () {
-    final invalid = TextWorkspaceDraft.empty().toJson()..['format_version'] = 2;
+    final invalid = TextWorkspaceDraft.empty().toJson()..['format_version'] = 3;
     expect(() => TextWorkspaceDraft.fromJson(invalid), throwsFormatException);
 
     // A double that compares numerically equal to the int version is not a
     // supported format version; every other scalar field is strictly typed.
     final doubleVersion = TextWorkspaceDraft.empty().toJson()
-      ..['format_version'] = 1.0;
+      ..['format_version'] = 2.0;
     expect(
       () => TextWorkspaceDraft.fromJson(doubleVersion),
       throwsFormatException,

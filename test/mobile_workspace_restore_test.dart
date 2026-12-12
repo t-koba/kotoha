@@ -96,7 +96,7 @@ void main() {
       });
     }
 
-    mobileTest('restores a v2 document with all fields', (tester) async {
+    mobileTest('restores a v3 document with all fields', (tester) async {
       reply = () async =>
           document(formatWorkspaceExport(draft()), name: 'workspace.MaRkDoWn');
       await open(tester);
@@ -261,7 +261,7 @@ void main() {
       await restore(tester);
 
       expect(
-        find.text('This file is not a Kotoha v2 workspace export.'),
+        find.text('This file is not a Kotoha v3 or v2 workspace export.'),
         findsOneWidget,
       );
       expect(textOf(tester, 'source-text'), 'keep me');
@@ -355,7 +355,7 @@ void main() {
       expect(textOf(tester, 'source-text'), '残す原文');
     });
 
-    mobileTest('restores a v2 document with a UTF-8 BOM', (tester) async {
+    mobileTest('restores a v3 document with a UTF-8 BOM', (tester) async {
       reply = () async => bytes(
         Uint8List.fromList([
           0xef,
@@ -406,7 +406,7 @@ void main() {
       await restore(tester);
 
       expect(
-        find.text('This file is not a Kotoha v2 workspace export.'),
+        find.text('This file is not a Kotoha v3 or v2 workspace export.'),
         findsOneWidget,
       );
       expect(textOf(tester, 'source-text'), 'existing source');

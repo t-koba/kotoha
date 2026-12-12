@@ -26,7 +26,7 @@ class TextDocumentTooLarge extends FormatException {
 }
 
 // The OS file filter is advisory. Callers reject unsupported names themselves;
-// this type lets restore distinguish a wrong file type from a bad v2 document.
+// this type lets restore distinguish a wrong file type from a malformed workspace document.
 class UnsupportedTextDocument extends FormatException {
   const UnsupportedTextDocument() : super('Unsupported text document.');
 }

@@ -227,7 +227,7 @@ abstract class AppLocalizations {
   /// No description provided for @reviewOutputQuestion.
   ///
   /// In ja, this message translates to:
-  /// **'原文または原文の言語が変更されました。古い可能性のある訳文を含めたまま続けますか？'**
+  /// **'古い可能性のある訳文を含めたまま続けますか？'**
   String get reviewOutputQuestion;
 
   /// No description provided for @continueAnyway.
@@ -371,7 +371,7 @@ abstract class AppLocalizations {
   /// 復元が現在の作業内容をファイルから置き換える旨の案内。
   ///
   /// In ja, this message translates to:
-  /// **'復元するとKotoha v2の作業ファイルを読み込み、現在の原文と訳文を置き換えます。'**
+  /// **'復元するとKotoha v3またはv2の作業ファイルを読み込み、現在の原文と訳文を置き換えます。'**
   String get restoreWorkspaceNotice;
 
   /// 作業内容の置き換え前に表示する確認ダイアログのタイトル。
@@ -404,10 +404,10 @@ abstract class AppLocalizations {
   /// **'作業内容を復元できませんでした。'**
   String get restoreWorkspaceFailureNotice;
 
-  /// v2の作業エクスポートとして解析できないファイルの案内。
+  /// v3またはv2の作業エクスポートとして解析できないファイルの案内。
   ///
   /// In ja, this message translates to:
-  /// **'このファイルはKotoha v2の作業エクスポートではありません。'**
+  /// **'このファイルはKotoha v3またはv2の作業エクスポートではありません。'**
   String get restoreWorkspaceUnsupportedNotice;
 
   /// 作業ファイルがサイズ上限を超えたときの案内。

@@ -79,7 +79,7 @@ and closed until evidence is tied to the same release artifact:
   editing, not automatic translation; model assets remain separately
   user-managed.
 - Saved-format conversion, encrypted persistence, update/restore recovery,
-  diagnostics, and release instructions. The current v2 export/restore path is
+  diagnostics, and release instructions. The current v3 export/restore path is
   in-memory; saved-storage, migration, backup/restore, and update recovery are
   not verified.
 

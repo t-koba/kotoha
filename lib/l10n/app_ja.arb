@@ -30,7 +30,7 @@
   "@translationNeedsReview": {"placeholders": {"number": {"type": "int"}}},
   "markReviewed": "確認済みにする",
   "reviewOutputTitle": "訳文の確認が必要です",
-  "reviewOutputQuestion": "原文または原文の言語が変更されました。古い可能性のある訳文を含めたまま続けますか？",
+  "reviewOutputQuestion": "古い可能性のある訳文を含めたまま続けますか？",
   "continueAnyway": "このまま続ける",
   "copyTranslationNumber": "{number}件目の訳文をコピー",
   "@copyTranslationNumber": {
@@ -119,7 +119,7 @@
   "@restoreWorkspace": {
     "description": "以前エクスポートした作業全体を復元する操作のラベル。"
   },
-  "restoreWorkspaceNotice": "復元するとKotoha v2の作業ファイルを読み込み、現在の原文と訳文を置き換えます。",
+  "restoreWorkspaceNotice": "復元するとKotoha v3またはv2の作業ファイルを読み込み、現在の原文と訳文を置き換えます。",
   "@restoreWorkspaceNotice": {
     "description": "復元が現在の作業内容をファイルから置き換える旨の案内。"
   },
@@ -143,9 +143,9 @@
   "@restoreWorkspaceFailureNotice": {
     "description": "ファイルの読み取りや選択に失敗したときの案内。"
   },
-  "restoreWorkspaceUnsupportedNotice": "このファイルはKotoha v2の作業エクスポートではありません。",
+  "restoreWorkspaceUnsupportedNotice": "このファイルはKotoha v3またはv2の作業エクスポートではありません。",
   "@restoreWorkspaceUnsupportedNotice": {
-    "description": "v2の作業エクスポートとして解析できないファイルの案内。"
+    "description": "v3またはv2の作業エクスポートとして解析できないファイルの案内。"
   },
   "restoreWorkspaceTooLargeNotice": "このファイルは大きすぎて復元できません。小さい作業エクスポートを選んでください。",
   "@restoreWorkspaceTooLargeNotice": {
