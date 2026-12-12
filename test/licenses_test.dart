@@ -47,9 +47,9 @@ void main() {
       );
     }
 
-    // The complete non-SDK lockfile set must remain visible through Flutter's
-    // user-accessible LicenseRegistry, not just the individually pinned bodies
-    // below. SDK-provided packages are reviewed separately.
+    // Every non-SDK lockfile package must have nonempty text in Flutter's
+    // user-accessible LicenseRegistry. This checks notice presence, not legal
+    // approval or exact upstream text; SDK packages are reviewed separately.
     final packageNames = <String>{};
     final packageSources = <String, String>{};
     String? packageName;
@@ -80,7 +80,8 @@ void main() {
         .map((entry) => entry.key)
         .toSet();
     expect(externalPackages, isNotEmpty);
-    final surfacedPackages = (await LicenseRegistry.licenses.toList())
+    final licenseEntries = await LicenseRegistry.licenses.toList();
+    final surfacedPackages = licenseEntries
         .expand((entry) => entry.packages)
         .toSet();
     final missingNotices = externalPackages.difference(surfacedPackages);
@@ -89,6 +90,22 @@ void main() {
       isEmpty,
       reason:
           'Non-SDK packages in pubspec.lock must have user-accessible notices',
+    );
+    final packagesWithNoticeText = licenseEntries
+        .where(
+          (entry) => normalizeWhitespace(
+            entry.paragraphs.map((paragraph) => paragraph.text).join(' '),
+          ).isNotEmpty,
+        )
+        .expand((entry) => entry.packages)
+        .toSet();
+    final missingNoticeText = externalPackages.difference(
+      packagesWithNoticeText,
+    );
+    expect(
+      missingNoticeText,
+      isEmpty,
+      reason: 'Non-SDK locked packages must have nonempty notice text',
     );
 
     expect(
