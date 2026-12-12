@@ -366,6 +366,15 @@ sizes and SHA-256 values and every `app/` loader provider by relative path,
 size and SHA-256. System providers are not required in the ZIP, and a DLL need not
 load at the initial breakpoint to appear in the ZIP.
 
+Both the producer and the manifest job compare the ZIP's supplemental notices
+byte for byte with all tracked blobs under `assets/licenses/` at checkout HEAD.
+Git pins LF for this subtree. Each must appear once as a
+regular file under `Release/data/flutter_assets/assets/licenses/` with exact
+case (ZIP separators normalized); extra files there are rejected. The manifest's
+`windows_notice_files` lists only archive-relative paths, uncompressed byte
+counts and SHA-256 in case-insensitive path order. This checks packaging, not
+notice completeness or distribution rights.
+
 The one-day `windows-unsigned-ci-transfer-<attempt>` artifact is intermediate,
 not validated distribution evidence. The usual plan and tag gates still apply.
 The eligible matrix job downloads only that run's current attempt and checks

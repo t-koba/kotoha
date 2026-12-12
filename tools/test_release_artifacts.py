@@ -17,14 +17,21 @@ from tools.release_artifacts import (
     read_package_version,
     read_validation_jobs,
     validate_release_tag,
-    windows_code_files,
+    windows_inventory,
 )
 
 
-def windows_zip(entries):
+ROOT = Path(__file__).resolve().parents[1]
+NOTICES = sorted([
+    ("Release/data/flutter_assets/" + path.relative_to(ROOT).as_posix(), path.read_bytes())
+    for path in (ROOT / "assets/licenses").rglob("*") if path.is_file()
+], key=lambda item: item[0].casefold())
+
+
+def windows_zip(entries, notices=NOTICES):
     stream = BytesIO()
     with ZipFile(stream, "w", ZIP_DEFLATED) as archive:
-        for name, content in entries:
+        for name, content in [*entries, *reversed(notices)]:
             archive.writestr(name, content)
     return stream.getvalue()
 
@@ -283,12 +290,15 @@ class ReleaseArtifactTests(unittest.TestCase):
                     "filename": package.name, "sha256": sha256, "size_bytes": len(payload),
                 })
                 if platform == "windows":
-                    self.assertEqual(manifest["windows_code_files"], [
-                        {"path": path, "size_bytes": len(data),
-                         "sha256": hashlib.sha256(data).hexdigest()} for path, data in code
-                    ])
+                    for field, entries in (("windows_code_files", code),
+                                           ("windows_notice_files", NOTICES)):
+                        self.assertEqual(manifest[field], [
+                            {"path": path, "size_bytes": len(data),
+                             "sha256": hashlib.sha256(data).hexdigest()} for path, data in entries
+                        ])
                 else:
                     self.assertNotIn("windows_code_files", manifest)
+                    self.assertNotIn("windows_notice_files", manifest)
                 self.assertEqual(manifest["ci"], {
                     "validation_jobs": dict.fromkeys(expected_jobs, "success"),
                     "run_id": 12345,
@@ -329,16 +339,26 @@ class ReleaseArtifactTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "probe"):
             bind_windows(BytesIO(payload), imports, runtime)
 
+    def test_windows_notices_require_exact_paths_and_bytes_once(self):
+        runner = ("Release/kotoha.exe", b"runner")
+        (path, data), *others = NOTICES
+        for replacements in ([], [(path, bytes(len(data)))], [(path.lower(), data)],
+                             [(path, data), (path.upper(), data)],
+                             [(path, data), (path.replace("/", "\\"), data)],
+                             [(path, data), (path + "/", b"")]):
+            with self.subTest(paths=[p for p, _ in replacements]), self.assertRaises(ValueError):
+                windows_inventory(BytesIO(windows_zip([runner], others + replacements)))
+
     def test_windows_inventory_refuses_bad_archives_and_ambiguous_paths(self):
         runner = ("Release/kotoha.exe", b"runner")
         valid = windows_zip([runner])
         for payload in (valid[:-12], windows_zip([("other/kotoha.exe", b"runner")])):
             with self.assertRaises(ValueError):
-                windows_code_files(BytesIO(payload))
+                windows_inventory(BytesIO(payload))
         for name in (r"release\KOTOHA.EXE", r"Release\..\a.dll", "C:/a.dll",
                      "/a.dll", "Release//a.dll", "Release/kotoha.exe.", "nul.dll"):
             with self.subTest(name=name), self.assertRaises(ValueError):
-                windows_code_files(BytesIO(windows_zip([runner, (name, b"bad")])))
+                windows_inventory(BytesIO(windows_zip([runner, (name, b"bad")])))
 
     def test_manifest_distinguishes_attempt_identity_and_artifact_name(self):
         revision = "b" * 40

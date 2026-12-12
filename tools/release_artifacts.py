@@ -148,8 +148,35 @@ def file_identity(stream: BinaryIO) -> dict[str, object]:
     return {"sha256": digest.hexdigest(), "size_bytes": size}
 
 
-def windows_code_files(stream: BinaryIO) -> list[dict[str, object]]:
-    files = {}
+WINDOWS_ASSETS = "Release/data/flutter_assets/"
+WINDOWS_LICENSES = WINDOWS_ASSETS + "assets/licenses/"
+
+
+def tracked_notices() -> dict[str, str]:
+    """Map exact ZIP paths to committed blobs, not generated or modified files."""
+    tree = subprocess.check_output(
+        ["git", "ls-tree", "-rz", "HEAD", "--", "assets/licenses/"],
+        cwd=Path(__file__).resolve().parents[1],
+    )
+    notices = {}
+    for record in tree.decode().split("\0"):
+        if not record:
+            continue
+        metadata, name = record.split("\t", 1)
+        mode, _, blob = metadata.split()
+        if mode not in ("100644", "100755"):
+            raise ValueError("expected regular tracked notice files")
+        notices[WINDOWS_ASSETS + name] = blob
+    if not notices:
+        raise ValueError("no tracked supplemental notices")
+    return notices
+
+
+def windows_inventory(stream: BinaryIO) -> dict[str, list[dict[str, object]]]:
+    expected = tracked_notices()
+    directories = {parent.as_posix().casefold() for name in expected
+                   for parent in Path(name).parents}
+    code, notices = {}, {}
     try:
         with ZipFile(stream) as archive:
             for entry in archive.infolist():
@@ -162,30 +189,55 @@ def windows_code_files(stream: BinaryIO) -> list[dict[str, object]]:
                     for part in parts
                 ):
                     raise ValueError(f"unsafe Windows ZIP path: {path!r}")
-                key = path.casefold()
-                if not key.endswith((".exe", ".dll")):
+                key = path.removesuffix("/").casefold()
+                if key in directories:
+                    if not path.endswith("/"):
+                        raise ValueError(f"blocked Windows notice directory: {path!r}")
+                    continue
+                if key.startswith(WINDOWS_LICENSES.casefold()):
+                    if path not in expected:
+                        raise ValueError(f"unexpected Windows notice path: {path!r}")
+                    files = notices
+                elif path.casefold().endswith((".exe", ".dll")):
+                    files = code
+                else:
                     continue
                 mode = entry.external_attr >> 16
                 if entry.external_attr & 0x10 or stat.S_IFMT(mode) not in (0, stat.S_IFREG):
-                    raise ValueError(f"not a regular Windows code file: {path!r}")
+                    raise ValueError(f"not a regular Windows ZIP file: {path!r}")
                 if key in files:
-                    raise ValueError(f"duplicate Windows code path: {path!r}")
+                    raise ValueError(f"duplicate Windows ZIP path: {path!r}")
                 with archive.open(entry) as member:
-                    identity = file_identity(member)
+                    if files is notices:
+                        source = subprocess.check_output(
+                            ["git", "cat-file", "blob", expected[path]],
+                            cwd=Path(__file__).resolve().parents[1],
+                        )
+                        if member.read(len(source) + 1) != source:
+                            raise ValueError(f"changed Windows notice: {path!r}")
+                        identity = {"size_bytes": len(source),
+                                    "sha256": hashlib.sha256(source).hexdigest()}
+                    else:
+                        identity = file_identity(member)
                 if identity["size_bytes"] != entry.file_size:
                     raise ValueError(f"wrong Windows ZIP member size: {path!r}")
                 files[key] = {"path": path, **identity}
     except (BadZipFile, EOFError, RuntimeError, zlib.error) as error:
         raise ValueError("invalid Windows ZIP artifact") from error
-    if "release/kotoha.exe" not in files:
+    if len(notices) != len(expected):
+        raise ValueError("missing Windows supplemental notices")
+    if "release/kotoha.exe" not in code:
         raise ValueError("Windows ZIP must contain Release/kotoha.exe")
-    return [files[key] for key in sorted(files)]
+    return {
+        "windows_code_files": [code[key] for key in sorted(code)],
+        "windows_notice_files": [notices[key] for key in sorted(notices)],
+    }
 
 
 def bind_windows(stream: BinaryIO, imports: dict, runtime: dict) -> str:
     """Return the transfer digest only for the probed runner and loaded app DLLs."""
     digest = file_identity(stream)["sha256"]
-    files = {item["path"].casefold(): item for item in windows_code_files(stream)}
+    files = {item["path"].casefold(): item for item in windows_inventory(stream)["windows_code_files"]}
 
     def match(relative, record):
         member = files.get("release/" + relative.casefold())
@@ -260,11 +312,11 @@ def build_manifest(
 
     with artifact.open("rb") as stream:
         package = {"filename": artifact.name, **file_identity(stream)}
-        inventory = None
+        inventory = {}
         if platform == "windows":
             if package["sha256"] != windows_zip_sha256:
                 raise ValueError("Windows ZIP digest does not match the probed build")
-            inventory = windows_code_files(stream)
+            inventory = windows_inventory(stream)
 
     notarization_status = "not_notarized" if platform == "macos" else "not_applicable"
     return {
@@ -277,7 +329,7 @@ def build_manifest(
         "architecture": architecture,
         "builder_architecture": builder_architecture,
         "artifact": package,
-        **({"windows_code_files": inventory} if inventory is not None else {}),
+        **inventory,
         "ci": {
             "run_id": run_id_number,
             "run_attempt": run_attempt_number,
@@ -424,7 +476,7 @@ def main() -> int:
                 output.write(f"sha256={digest}\n")
         else:
             manifest_command(args)
-    except (OSError, ValueError, KeyError) as error:
+    except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
         print(f"Unsigned CI artifact evidence refused: {error}", file=sys.stderr)
         return 1
     return 0
