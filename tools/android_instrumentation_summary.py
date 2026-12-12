@@ -1,10 +1,10 @@
 """Write fixed, privacy-safe Android instrumentation outcomes.
 
 Parses only Gradle instrumentation result XML (JUnit format) under a
-results directory and reports validated allowlisted test class/test IDs
-with outcome states and counts. Never emits failure messages, stack
-traces, arbitrary text, paths, source filenames, commands, raw logs,
-package contents, or test output text.
+results directory and reports validated allowlisted test IDs, outcomes,
+counts, and (when present) the exact failing test method's bounded source
+line. Never emits failure messages, stack traces, arbitrary text, paths,
+source filenames, commands, raw logs, package contents, or test output.
 """
 from __future__ import annotations
 
@@ -24,8 +24,8 @@ from tools.ci_summary import run_metadata
 #   android/app/src/androidTest/java/org/kotoha/app/TextImportTest.java
 #   android/app/src/androidTest/java/org/kotoha/app/ModelPackageTest.java
 #   android/app/src/androidTest/java/org/kotoha/app/ProtectedKeyProviderTest.java
-# Keys are "ClassName#methodName"; values are fixed public slugs. Only slugs
-# and fixed outcome/count fields are ever emitted.
+# Keys are "ClassName#methodName"; values are fixed public slugs. Case rows
+# contain only the slug/outcome and, when found, the exact method's line number.
 _EXISTING_CASES = {
     "org.kotoha.app.MainActivityPrivacyTest#testSecureFlagTracksPauseResume": (
         "privacy-secure-flag-pause-resume"
@@ -169,6 +169,12 @@ SUITES = {
     "android-existing": _EXISTING_CASES,
     "android-protected-key": _PROTECTED_KEY_CASES,
 }
+_FAILURE_FRAME = re.compile(
+    r"(?m)^[\t ]*at (?P<class>org\.kotoha\.app\.[A-Za-z][A-Za-z0-9_]*)\."
+    r"(?P<method>[A-Za-z][A-Za-z0-9_]*)\("
+    r"(?P<file>[A-Za-z][A-Za-z0-9_]*\.java):(?P<line>[1-9][0-9]{0,4})\)"
+)
+
 
 class _Unavailable(Exception):
     """An internal, fixed reason code, never XML or tool text."""
@@ -213,7 +219,24 @@ def _read_result_file(path: Path, *, max_file_bytes: int) -> bytes:
         raise _Unavailable("unsupported_result")
 
 
-def _parse_cases_in_document(raw: bytes, allowlist: Mapping[str, str], cases: dict[str, str]) -> None:
+def _failure_test_line(text: str, classname: str, name: str) -> int | None:
+    expected_file = classname.rsplit(".", 1)[-1] + ".java"
+    for frame in _FAILURE_FRAME.finditer(text):
+        if (
+            frame.group("class") == classname
+            and frame.group("method") == name
+            and frame.group("file") == expected_file
+        ):
+            return int(frame.group("line"))
+    return None
+
+
+def _parse_cases_in_document(
+    raw: bytes,
+    allowlist: Mapping[str, str],
+    cases: dict[str, str],
+    failure_test_lines: dict[str, int],
+) -> None:
     # Require strict UTF-8 before the DTD/entity scan so non-UTF-8
     # encodings (for example UTF-16) cannot smuggle DOCTYPE/ENTITY past
     # an ASCII scan. NUL bytes never occur in valid UTF-8 Gradle JUnit
@@ -262,14 +285,17 @@ def _parse_cases_in_document(raw: bytes, allowlist: Mapping[str, str], cases: di
             raise ValueError
         failed = False
         skipped = False
+        failure_test_line = None
         for child in list(element):
             if not isinstance(child.tag, str):
                 raise ValueError
             child_tag = _local_name(child.tag)
-            # Only the outcome-bearing tag names are interpreted. Their
-            # messages, attributes, and text are never read or emitted.
             if child_tag == "failure" or child_tag == "error":
                 failed = True
+                if failure_test_line is None:
+                    failure_test_line = _failure_test_line(
+                        "".join(child.itertext()), classname, name
+                    )
             elif child_tag == "skipped":
                 skipped = True
         if failed:
@@ -279,6 +305,8 @@ def _parse_cases_in_document(raw: bytes, allowlist: Mapping[str, str], cases: di
         else:
             outcome = "passed"
         cases[slug] = outcome
+        if failure_test_line is not None:
+            failure_test_lines[slug] = failure_test_line
         seen_in_document += 1
         if seen_in_document > len(allowlist):
             raise ValueError
@@ -291,6 +319,7 @@ def _collect_cases(
     max_files: int,
     max_file_bytes: int,
     max_total_bytes: int,
+    failure_test_lines: dict[str, int],
 ) -> dict[str, str]:
     try:
         root_stat = results_dir.lstat()
@@ -350,7 +379,7 @@ def _collect_cases(
         )
         total += len(raw)
         try:
-            _parse_cases_in_document(raw, allowlist, cases)
+            _parse_cases_in_document(raw, allowlist, cases, failure_test_lines)
         except (ValueError, RecursionError):
             raise _Unavailable("unsupported_result")
     if not cases:
@@ -374,14 +403,17 @@ def build_summary(
     if allowlist is None or max_files <= 0 or max_file_bytes <= 0 or max_total_bytes <= 0:
         raise ValueError
     cases: dict[str, str] = {}
+    failure_test_lines: dict[str, int] = {}
     availability = "unavailable"
     reason: str | None = None
     try:
         cases = _collect_cases(
             results_dir, allowlist,
             max_files=max_files, max_file_bytes=max_file_bytes, max_total_bytes=max_total_bytes,
+            failure_test_lines=failure_test_lines,
         )
     except _Unavailable as error:
+        failure_test_lines.clear()
         reason = error.args[0]
     else:
         if set(cases) == set(allowlist.values()):
@@ -389,7 +421,12 @@ def build_summary(
         else:
             availability = "incomplete"
             reason = "incomplete_case_set"
-    ordered = [{"id": slug, "outcome": cases[slug]} for slug in sorted(cases)]
+    ordered = []
+    for slug in sorted(cases):
+        item = {"id": slug, "outcome": cases[slug]}
+        if slug in failure_test_lines:
+            item["failure_test_line"] = failure_test_lines[slug]
+        ordered.append(item)
     counts = {
         "total": len(ordered),
         "passed": sum(1 for item in ordered if item["outcome"] == "passed"),
@@ -397,7 +434,7 @@ def build_summary(
         "skipped": sum(1 for item in ordered if item["outcome"] == "skipped"),
     }
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         **metadata,
         "suite": suite,
         "availability": availability,

@@ -24,15 +24,18 @@ def _split_key(key):
     return classname, name
 
 
-def testcase(key, outcome="passed", extra_children="", attrs=""):
+def testcase(
+    key, outcome="passed", extra_children="", attrs="", failure_frame=None
+):
     classname, name = _split_key(key)
     if outcome == "passed":
         body = f"{extra_children}"
     elif outcome == "failed":
+        frame = failure_frame or f"{PRIVATE_MARKER}.java:1"
         body = (
             f"<failure message=\"{PRIVATE_MESSAGE} {PRIVATE_MARKER}\" "
             f"type=\"junit.framework.AssertionFailedError\">{PRIVATE_MESSAGE} "
-            f"{PRIVATE_MARKER}\n\tat {PRIVATE_MARKER}.java:1</failure>{extra_children}"
+            f"{PRIVATE_MARKER}\n\tat {frame}</failure>{extra_children}"
         )
     elif outcome == "error":
         body = f"<error message=\"{PRIVATE_MESSAGE}\">{PRIVATE_MARKER}</error>{extra_children}"
@@ -49,8 +52,14 @@ def testcase(key, outcome="passed", extra_children="", attrs=""):
     )
 
 
-def suite_xml(keys_with_outcomes, suite_name="org.kotoha.app.Synthetic"):
-    cases = "".join(testcase(key, outcome) for key, outcome in keys_with_outcomes)
+def suite_xml(
+    keys_with_outcomes, suite_name="org.kotoha.app.Synthetic", failure_frames=None
+):
+    failure_frames = failure_frames or {}
+    cases = "".join(
+        testcase(key, outcome, failure_frame=failure_frames.get(key))
+        for key, outcome in keys_with_outcomes
+    )
     return (
         "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
         f"<testsuite name=\"{suite_name}\" tests=\"{len(keys_with_outcomes)}\" "
@@ -126,7 +135,7 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
 
     def assert_unavailable(self, result, reason, suite="android-protected-key"):
         self.assertEqual(result, {
-            "schema_version": 1, "run_id": 123456, "attempt": 2, "sha": "a" * 40,
+            "schema_version": 2, "run_id": 123456, "attempt": 2, "sha": "a" * 40,
             "suite": suite, "availability": "unavailable", "reason": reason,
             "counts": {"total": 0, "passed": 0, "failed": 0, "skipped": 0},
             "cases": [],
@@ -153,7 +162,7 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
         )
         # "error" maps to "failed".
         self.assertEqual(payload, {
-            "schema_version": 1, "run_id": 123456, "attempt": 2, "sha": "a" * 40,
+            "schema_version": 2, "run_id": 123456, "attempt": 2, "sha": "a" * 40,
             "suite": "android-protected-key", "availability": "available", "reason": None,
             "counts": {
                 "total": 5,
@@ -190,6 +199,66 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
         result = self.capture()
         self.assert_unavailable(result, "unsupported_result")
         self.assertNotIn(PRIVATE_MARKER, json.dumps(result))
+
+    def test_failure_reports_only_exact_allowlisted_test_method_line(self):
+        key = next(
+            key for key in EXISTING_IDS
+            if key.endswith("#testIndexMigrationAndJournalRecovery")
+        )
+        classname, name = _split_key(key)
+        source_file = classname.rsplit(".", 1)[-1] + ".java"
+        payload = suite_xml(
+            [(case, "failed" if case == key else "passed") for case in EXISTING_IDS],
+            failure_frames={key: f"{classname}.{name}({source_file}:137)"},
+        )
+        self.write_xml("TEST-line.xml", payload)
+
+        result = self.capture(suite="android-existing")
+        slug = summary.SUITES["android-existing"][key]
+        failed = next(case for case in result["cases"] if case["id"] == slug)
+        self.assertEqual(
+            failed,
+            {
+                "id": slug,
+                "outcome": "failed",
+                "failure_test_line": 137,
+            },
+        )
+        encoded = json.dumps(result)
+        self.assertNotIn(classname, encoded)
+        self.assertNotIn(source_file, encoded)
+        self.assertNotIn(PRIVATE_MARKER, encoded)
+        self.assertNotIn(PRIVATE_MESSAGE, encoded)
+
+    def test_failure_line_rejects_untrusted_or_mismatched_frames(self):
+        key = next(
+            key for key in EXISTING_IDS
+            if key.endswith("#testIndexMigrationAndJournalRecovery")
+        )
+        classname, name = _split_key(key)
+        source_file = classname.rsplit(".", 1)[-1] + ".java"
+        frames = (
+            f"{classname}.otherMethod({source_file}:137)",
+            f"{classname}.{name}(/tmp/{source_file}:137)",
+            f"org.kotoha.app.OtherTest.{name}(OtherTest.java:137)",
+            f"{classname}.{name}(Other.java:137)",
+            f"{classname}.{name}({source_file}:100000)",
+        )
+        for index, frame in enumerate(frames):
+            with self.subTest(index=index):
+                for child in self.results.iterdir():
+                    child.unlink()
+                payload = suite_xml(
+                    [(case, "failed" if case == key else "passed") for case in EXISTING_IDS],
+                    failure_frames={key: frame},
+                )
+                self.write_xml("TEST-line.xml", payload)
+                result = self.capture(suite="android-existing")
+                slug = summary.SUITES["android-existing"][key]
+                failed = next(case for case in result["cases"] if case["id"] == slug)
+                self.assertEqual(failed["outcome"], "failed")
+                self.assertNotIn("failure_test_line", failed)
+                self.assertNotIn("/tmp", json.dumps(result))
 
     def test_failure_text_paths_and_output_never_leak(self):
         key = PROTECTED_IDS[0]
