@@ -241,6 +241,7 @@ def _archive_objects(query, path, selected, build):
 # Recognize CMake's C/C++ Unity namespace but parse only its plain generated
 # wrapper format (marker and literal absolute source includes, no injected code).
 _UNITY_PATH = re.compile(r'(?:.*/)?CMakeFiles/[^/]+\.dir/Unity/unity_[^/]+_(?:c\.c|cxx\.cxx)')
+_UNITY_NOLINT = b'/* NOLINTNEXTLINE(bugprone-suspicious-include,misc-include-cleaner) */\n'
 _UNITY_INCLUDE = re.compile(rb'[ \t]*#[ \t]*include[ \t]+"([^"\\?\x00-\x1f\x7f]+)"[ \t]*')
 _C_SOURCES = ('.c', '.cc', '.cpp', '.cxx')
 
@@ -267,10 +268,11 @@ def _source_projection(build, source, source_root, source_path, source_hash, ali
     prefix = os.fsencode(source) + b'/'
     includes = {}
     for line in lines:
-        line = line.rstrip(b'\n')
-        if not line.strip(b' \t'):
+        if not line.strip(b' \t\n'):
             continue
-        match = _UNITY_INCLUDE.fullmatch(line)
+        if line == _UNITY_NOLINT:
+            line = lines.readline()
+        match = _UNITY_INCLUDE.fullmatch(line.rstrip(b'\n'))
         _capture_require(match is not None, stage, 'include_syntax_invalid',
                          'unsupported CMake Unity include syntax')
         _capture_require(match[1].startswith(prefix), stage, 'include_outside_source',

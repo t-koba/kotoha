@@ -275,6 +275,13 @@ emission, retention or notice applicability. The job failed separately in Unity 
 (`include_syntax_invalid`, `vcs-read/9b78efa480ee43d98930d4b51e0eebe1`); do not combine
 this witness with another run's member/source join or infer runtime closure.
 
+Android Unity projection accepts direct quoted absolute source includes under the pinned
+root. Each may immediately follow one exact LF-terminated line:
+`/* NOLINTNEXTLINE(bugprone-suspicious-include,misc-include-cleaner) */`
+(CMake 4.2.0 `WriteUnitySourceInclude`, experiment `24f129bbbf544e028e5a6105aecd8f3c`).
+No other comments beyond the generated wrapper marker are accepted. This records post-build
+source hashes, not header closure, and does not identify the hosted syntax failure's cause.
+
 Android replay accepts only the contiguous forwarding pair `-Xclang -fno-pch-timestamp`, unchanged.
 Pinned llama.cpp `31424b7cf14604ca65a9195123da1413f31c4472` adds it to Clang CXX before ggml
 (root `CMakeLists.txt:206-210,225`, receipt

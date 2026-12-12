@@ -13,6 +13,9 @@ import ninja_reads
 from linker_contribution_audit import AuditError
 
 
+UNITY_NOLINT = '/* NOLINTNEXTLINE(bugprone-suspicious-include,misc-include-cleaner) */\n'
+
+
 def ar_header(name, size):
     return f"{name:16}{0:12}{0:6}{0:6}{644:8}{size:<10}`\n".encode('ascii')
 
@@ -331,6 +334,18 @@ class NinjaReadsTest(unittest.TestCase):
             build_member_sources.write_report(self.build, report, len(payload) - 1)
         self.assertFalse(output.exists())
 
+    def test_unity_nolint_preserves_direct_includes(self):
+        wrapper, _, _, _, query = self.unity_fixture()
+
+        def projection():
+            return self.unity_report(query)['archives'][0]['members'][0]['source_projection']
+
+        plain = projection()
+        wrapper.write_text(wrapper.read_text().replace('#include', UNITY_NOLINT + '#include'))
+        annotated = projection()
+        self.assertEqual(annotated['includes'], plain['includes'])
+        self.assertEqual(annotated['wrapper']['sha256'], hashlib.sha256(wrapper.read_bytes()).hexdigest())
+
     def test_unity_projection_rejects_unsafe_unknown_and_over_bound_inputs(self):
         wrapper, other, member, _, query = self.unity_fixture()
         key = 'generated/' + wrapper.relative_to(self.build).as_posix()
@@ -342,6 +357,12 @@ class NinjaReadsTest(unittest.TestCase):
         max_bytes = 4096
         valid = self.unity_wrapper(self.cpp, other)
         cases = (
+            ('comment', valid.replace('#include', '/* comment */\n#include'), 'include_syntax_invalid'),
+            ('variant', valid.replace('#include', ' ' + UNITY_NOLINT + '#include'), 'include_syntax_invalid'),
+            ('repeated', valid.replace('#include', UNITY_NOLINT * 2 + '#include'), 'include_syntax_invalid'),
+            ('gap', valid.replace('#include', UNITY_NOLINT + '\n#include'), 'include_syntax_invalid'),
+            ('dangling', valid + UNITY_NOLINT, 'include_syntax_invalid'),
+            ('annotated macro', valid + UNITY_NOLINT + '#include MACRO\n', 'include_syntax_invalid'),
             ('traversal', self.unity_wrapper(f'{self.source}/subdir/../selected.cpp'), 'include_path_invalid'),
             ('outside', self.unity_wrapper(self.root / 'private.cpp'), 'include_outside_source'),
             ('relative', self.unity_wrapper('selected.cpp'), 'include_outside_source'),
