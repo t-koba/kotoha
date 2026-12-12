@@ -148,11 +148,14 @@ def file_identity(stream: BinaryIO) -> dict[str, object]:
     return {"sha256": digest.hexdigest(), "size_bytes": size}
 
 
-WINDOWS_ASSETS = "Release/data/flutter_assets/"
-WINDOWS_LICENSES = WINDOWS_ASSETS + "assets/licenses/"
+FLUTTER_ASSETS = {
+    "android": "assets/flutter_assets/",
+    "ios": "Runner.app/Frameworks/App.framework/flutter_assets/",
+    "windows": "Release/data/flutter_assets/",
+}
 
 
-def tracked_notices() -> dict[str, str]:
+def tracked_notices(assets: str) -> dict[str, str]:
     """Map exact ZIP paths to committed blobs, not generated or modified files."""
     tree = subprocess.check_output(
         ["git", "ls-tree", "-rz", "HEAD", "--", "assets/licenses/"],
@@ -166,47 +169,56 @@ def tracked_notices() -> dict[str, str]:
         mode, _, blob = metadata.split()
         if mode not in ("100644", "100755"):
             raise ValueError("expected regular tracked notice files")
-        notices[WINDOWS_ASSETS + name] = blob
+        notices[assets + name] = blob
     if not notices:
         raise ValueError("no tracked supplemental notices")
     return notices
 
 
-def windows_inventory(stream: BinaryIO) -> dict[str, list[dict[str, object]]]:
-    expected = tracked_notices()
-    directories = {parent.as_posix().casefold() for name in expected
+def windows_path(name: str) -> str:
+    path = name.replace("\\", "/")
+    parts = path.removesuffix("/").split("/")
+    if any(
+        not part or part.endswith((".", " "))
+        or re.search(r'[\x00-\x1f<>:"|?*]', part)
+        or re.match(r"(?i)^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)", part)
+        for part in parts
+    ):
+        raise ValueError(f"unsafe Windows ZIP path: {path!r}")
+    return path
+
+
+def archive_inventory(stream: BinaryIO, platform: str) -> dict[str, list[dict[str, object]]]:
+    assets = FLUTTER_ASSETS[platform]
+    expected = tracked_notices(assets)
+    windows = platform == "windows"
+    path_key = str.casefold if windows else str
+    licenses = path_key(assets + "assets/licenses/")
+    directories = {path_key(parent.as_posix()) for name in expected
                    for parent in Path(name).parents}
     code, notices = {}, {}
     try:
         with ZipFile(stream) as archive:
             for entry in archive.infolist():
-                path = entry.orig_filename.replace("\\", "/")
-                parts = path.removesuffix("/").split("/")
-                if any(
-                    not part or part.endswith((".", " "))
-                    or re.search(r'[\x00-\x1f<>:"|?*]', part)
-                    or re.match(r"(?i)^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)", part)
-                    for part in parts
-                ):
-                    raise ValueError(f"unsafe Windows ZIP path: {path!r}")
-                key = path.removesuffix("/").casefold()
+                path = windows_path(entry.orig_filename) if windows else entry.orig_filename
+                key = path_key(path.removesuffix("/"))
                 if key in directories:
                     if not path.endswith("/"):
-                        raise ValueError(f"blocked Windows notice directory: {path!r}")
+                        raise ValueError(f"blocked {platform} notice directory: {path!r}")
                     continue
-                if key.startswith(WINDOWS_LICENSES.casefold()):
+                if key.startswith(licenses):
                     if path not in expected:
-                        raise ValueError(f"unexpected Windows notice path: {path!r}")
+                        raise ValueError(f"unexpected {platform} notice path: {path!r}")
                     files = notices
-                elif path.casefold().endswith((".exe", ".dll")):
+                elif windows and path.casefold().endswith((".exe", ".dll")):
                     files = code
                 else:
                     continue
                 mode = entry.external_attr >> 16
                 if entry.external_attr & 0x10 or stat.S_IFMT(mode) not in (0, stat.S_IFREG):
-                    raise ValueError(f"not a regular Windows ZIP file: {path!r}")
+                    raise ValueError(f"not a regular {platform} ZIP file: {path!r}")
                 if key in files:
-                    raise ValueError(f"duplicate Windows ZIP path: {path!r}")
+                    raise ValueError(f"duplicate {platform} ZIP path: {path!r}")
                 with archive.open(entry) as member:
                     if files is notices:
                         source = subprocess.check_output(
@@ -214,18 +226,20 @@ def windows_inventory(stream: BinaryIO) -> dict[str, list[dict[str, object]]]:
                             cwd=Path(__file__).resolve().parents[1],
                         )
                         if member.read(len(source) + 1) != source:
-                            raise ValueError(f"changed Windows notice: {path!r}")
+                            raise ValueError(f"changed {platform} notice: {path!r}")
                         identity = {"size_bytes": len(source),
                                     "sha256": hashlib.sha256(source).hexdigest()}
                     else:
                         identity = file_identity(member)
                 if identity["size_bytes"] != entry.file_size:
-                    raise ValueError(f"wrong Windows ZIP member size: {path!r}")
+                    raise ValueError(f"wrong {platform} ZIP member size: {path!r}")
                 files[key] = {"path": path, **identity}
     except (BadZipFile, EOFError, RuntimeError, zlib.error) as error:
-        raise ValueError("invalid Windows ZIP artifact") from error
+        raise ValueError(f"invalid {platform} ZIP artifact") from error
     if len(notices) != len(expected):
-        raise ValueError("missing Windows supplemental notices")
+        raise ValueError(f"missing {platform} supplemental notices")
+    if not windows:
+        return {}
     if "release/kotoha.exe" not in code:
         raise ValueError("Windows ZIP must contain Release/kotoha.exe")
     return {
@@ -237,7 +251,8 @@ def windows_inventory(stream: BinaryIO) -> dict[str, list[dict[str, object]]]:
 def bind_windows(stream: BinaryIO, imports: dict, runtime: dict) -> str:
     """Return the transfer digest only for the probed runner and loaded app DLLs."""
     digest = file_identity(stream)["sha256"]
-    files = {item["path"].casefold(): item for item in windows_inventory(stream)["windows_code_files"]}
+    inventory = archive_inventory(stream, "windows")
+    files = {item["path"].casefold(): item for item in inventory["windows_code_files"]}
 
     def match(relative, record):
         member = files.get("release/" + relative.casefold())
@@ -313,10 +328,10 @@ def build_manifest(
     with artifact.open("rb") as stream:
         package = {"filename": artifact.name, **file_identity(stream)}
         inventory = {}
-        if platform == "windows":
-            if package["sha256"] != windows_zip_sha256:
-                raise ValueError("Windows ZIP digest does not match the probed build")
-            inventory = windows_inventory(stream)
+        if platform == "windows" and package["sha256"] != windows_zip_sha256:
+            raise ValueError("Windows ZIP digest does not match the probed build")
+        if platform in FLUTTER_ASSETS:
+            inventory = archive_inventory(stream, platform)
 
     notarization_status = "not_notarized" if platform == "macos" else "not_applicable"
     return {

@@ -11,24 +11,30 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 from tools.check_unsigned_apple_bundle import check_unsigned, code_objects
 from tools.release_artifacts import (
+    archive_inventory,
     bind_windows,
     build_manifest,
     main,
     read_package_version,
     read_validation_jobs,
     validate_release_tag,
-    windows_inventory,
 )
 
 
 ROOT = Path(__file__).resolve().parents[1]
-NOTICES = sorted([
-    ("Release/data/flutter_assets/" + path.relative_to(ROOT).as_posix(), path.read_bytes())
-    for path in (ROOT / "assets/licenses").rglob("*") if path.is_file()
-], key=lambda item: item[0].casefold())
 
 
-def windows_zip(entries, notices=NOTICES):
+def notice_entries(prefix):
+    return sorted([
+        (prefix + path.relative_to(ROOT).as_posix(), path.read_bytes())
+        for path in (ROOT / "assets/licenses").rglob("*") if path.is_file()
+    ], key=lambda item: item[0].casefold())
+
+
+NOTICES = notice_entries("Release/data/flutter_assets/")
+
+
+def package_zip(entries, notices=NOTICES):
     stream = BytesIO()
     with ZipFile(stream, "w", ZIP_DEFLATED) as archive:
         for name, content in [*entries, *reversed(notices)]:
@@ -248,7 +254,7 @@ class ReleaseArtifactTests(unittest.TestCase):
                 )
                 payload = b"bounded package bytes"
                 if platform == "windows":
-                    payload = windows_zip([
+                    payload = package_zip([
                         code[2], (r"Release\kotoha.exe", code[1][1]), code[0],
                         ("Release/data/", b""), ("Release/data/app.dll.txt", b"asset"),
                     ])
@@ -318,7 +324,7 @@ class ReleaseArtifactTests(unittest.TestCase):
                 self.assertEqual((output / "SHA256SUMS").read_text(), f"{sha256}  {package.name}\n")
 
     def test_windows_binding_checks_both_exes_and_only_observed_app_providers(self):
-        payload = windows_zip([("Release/kotoha.exe", b"runner"),
+        payload = package_zip([("Release/kotoha.exe", b"runner"),
                                (r"Release\Bin\Plugin.DLL", b"plugin"),
                                ("Release/later.dll", b"unobserved")])
         runner = {"size": 6, "sha256": hashlib.sha256(b"runner").hexdigest()}
@@ -339,6 +345,39 @@ class ReleaseArtifactTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "probe"):
             bind_windows(BytesIO(payload), imports, runtime)
 
+    def test_mobile_manifest_requires_exact_notices_once(self):
+        for platform, prefix in (
+            ("android", "assets/flutter_assets/"),
+            ("ios", "Runner.app/Frameworks/App.framework/flutter_assets/"),
+        ):
+            with self.subTest(platform=platform), tempfile.TemporaryDirectory() as temporary:
+                package = Path(temporary) / ("app.apk" if platform == "android" else "app.zip")
+                common = dict(
+                    artifact=package, platform=platform, architecture="arm64",
+                    source_ref=BRANCH_REF, event_name="workflow_dispatch",
+                    source_revision="a" * 40, run_id="1", run_attempt="1",
+                    run_url="https://github.com/example/kotoha/actions/runs/1",
+                    retention_days=90, builder_architecture="arm64",
+                    validation_jobs=successful_needs(PLATFORM_JOBS[platform]),
+                )
+                notices = notice_entries(prefix)
+                package.write_bytes(package_zip([("res/nul.txt", b"asset")], notices))
+                self.assertNotIn("windows_notice_files", build_manifest(**common))
+                (path, data), *others = notices
+                for reason, replacements in (
+                    ("missing", []),
+                    ("missing", [("other/" + path, data)]),
+                    ("changed", [(path, bytes(len(data)))]),
+                    ("unexpected", [(path, data), (path + ".extra", data)]),
+                ):
+                    package.write_bytes(package_zip(replacements, others))
+                    with self.assertRaisesRegex(ValueError, reason):
+                        build_manifest(**common)
+                with self.assertWarnsRegex(UserWarning, "Duplicate name"):
+                    package.write_bytes(package_zip([(path, data)], notices))
+                with self.assertRaisesRegex(ValueError, "duplicate"):
+                    build_manifest(**common)
+
     def test_windows_notices_require_exact_paths_and_bytes_once(self):
         runner = ("Release/kotoha.exe", b"runner")
         (path, data), *others = NOTICES
@@ -347,22 +386,22 @@ class ReleaseArtifactTests(unittest.TestCase):
                              [(path, data), (path.replace("/", "\\"), data)],
                              [(path, data), (path + "/", b"")]):
             with self.subTest(paths=[p for p, _ in replacements]), self.assertRaises(ValueError):
-                windows_inventory(BytesIO(windows_zip([runner], others + replacements)))
+                archive_inventory(BytesIO(package_zip([runner], others + replacements)), "windows")
 
     def test_windows_inventory_refuses_bad_archives_and_ambiguous_paths(self):
         runner = ("Release/kotoha.exe", b"runner")
-        valid = windows_zip([runner])
-        for payload in (valid[:-12], windows_zip([("other/kotoha.exe", b"runner")])):
+        valid = package_zip([runner])
+        for payload in (valid[:-12], package_zip([("other/kotoha.exe", b"runner")])):
             with self.assertRaises(ValueError):
-                windows_inventory(BytesIO(payload))
+                archive_inventory(BytesIO(payload), "windows")
         for name in (r"release\KOTOHA.EXE", r"Release\..\a.dll", "C:/a.dll",
                      "/a.dll", "Release//a.dll", "Release/kotoha.exe.", "nul.dll"):
             with self.subTest(name=name), self.assertRaises(ValueError):
-                windows_inventory(BytesIO(windows_zip([runner, (name, b"bad")])))
+                archive_inventory(BytesIO(package_zip([runner, (name, b"bad")])), "windows")
 
     def test_manifest_distinguishes_attempt_identity_and_artifact_name(self):
         revision = "b" * 40
-        payload = windows_zip([("Release/kotoha.exe", b"same package bytes across attempts")])
+        payload = package_zip([("Release/kotoha.exe", b"same package bytes across attempts")])
         common = dict(
             platform="windows",
             architecture="x86_64",
