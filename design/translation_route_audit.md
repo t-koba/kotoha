@@ -564,7 +564,22 @@ Host acceptance on the pinned vocabulary (not run):
 
 ### Three-family comparison status (evidence only, no selection)
 
-The pinned records permit a limited evidence comparison, not a model ranking or adoption decision:
+The pinned GGUF repositories’ `gguf.architecture` API fields match model
+constructors in llama.cpp `31424b7cf14604ca65a9195123da1413f31c4472`:
+
+| Repository revision | Label → constructor | API check |
+|---|---|---|
+| `tencent/Hy-MT2-1.8B-GGUF@a0c709d9fac510f2c807aa3af52872340dc37a4a` | `hunyuan-dense` → `llama_model_hunyuan_dense` | `7588f059fda448b083d2e12f9958dd53` |
+| `tencent/Hy-MT3-1.8B-GGUF@02969629feae5b30a9c084179517a5de188f8862` | `hunyuan-dense` → `llama_model_hunyuan_dense` | `5fbbd92936eb473693175b71daf25638` |
+| `IndexTeam/Index-Translate-2B-GGUF@3a0eca6ce931d88d00614d427ab3ed8ff0743902` | `qwen35` → `llama_model_qwen35` | `5ba0fcec41424c448187348f785aa2ae` |
+
+`src/llama-arch.cpp:45,133` maps the labels to enums (`74bef0de8e114c14a56871c1b287408d`);
+`src/llama-model.cpp:309–310,351–352` dispatches those enums (`748f839822c74484a29575e39631cf34`).
+Registration does not verify any file’s contents, tensor layout, tokenizer,
+projector or successful loading. Prioritize **Hy-MT3 with this pin for further
+qualification**: it shares the Hy-MT2 constructor but already has verified stream
+identity and a reproducible template collision to test. Keep the smaller Hy-MT2
+as a footprint comparator and defer Index pending artifact-level terms.
 
 - **Q4_K_M artifact bytes:** Hy-MT2 is 1,133,080,448 bytes and Index-Translate-2B is 1,312,164,352 bytes from registry declarations only. Hy-MT3's 1,348,432,160-byte stream was verified against its pinned SHA-256 in the manual CI run above; no model bytes were stored locally or retained. None of these sizes is a runtime-memory measurement.
 - **Documented task prompts and template evidence:** Hy-MT3's first-party card documents terminology, style, delimiter and structured-data prompts; Index-Translate's card documents hard glossary and format-preservation constraints. The Hy-MT3 GGUF API template has been rendered with synthetic adversarial messages in CI, but none of these upstream instructions has been exercised by Kotoha. Every candidate still needs host-side proof of its exact template handling and adversarial instruction/source separation.
