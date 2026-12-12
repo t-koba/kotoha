@@ -41,12 +41,15 @@ flags previously populated translations for review. A new card starts with no
 reminder when you first enter text. Clearing a translation hides the reminder
 while the card is empty. Undoing the clear or typing new text brings back any
 pending reminder. Check the translation against the current source and choose
-**Mark reviewed**.
+**Mark reviewed**. This approves only the current wording. Any change to the
+translation text, including Undo or Redo, requires another review, even if you
+return to the approved wording. Moving the cursor or selecting text does not.
 
 Copying or exporting a flagged translation or
 the whole workspace asks you to cancel or **Continue anyway** without marking
 anything reviewed. Workspace copy and export (v3) preserve each reminder on
-restore. Since older v2 files lack review state, restoring one flags every
+restore, not the history of approvals. An unflagged restored translation edits
+like a new draft. Since older v2 files lack review state, restoring one flags every
 non-empty translation. The ambiguous v1 format is not supported.
 
 ## Bring text in: Import text or Markdown

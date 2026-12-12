@@ -11,6 +11,9 @@ class ManualTranslationDraft {
 
   final String targetLanguage;
   final String text;
+
+  /// Pending reminder only. Explicit approval of unchanged wording belongs
+  /// to the live editor, not the workspace format.
   final bool needsReview;
 
   ManualTranslationDraft copyWith({

@@ -514,6 +514,40 @@ void main() {
         await tap('export-workspace');
         await continueUnreviewed(tester, writer);
         expect(writer.writes.single.$2, original);
+
+        // Approval must not travel back through the editor's undo history.
+        await tester.enterText(body, 'Corrected');
+        await tester.pump(const Duration(seconds: 1));
+        await tap('mark-reviewed-1');
+        await tester.showKeyboard(body);
+        final controller = editor.controller!;
+        controller.selection = const TextSelection.collapsed(offset: 2);
+        controller.value = controller.value.copyWith(
+          composing: const TextRange(start: 0, end: 2),
+        );
+        controller.clearComposing();
+        await tester.pumpAndSettle();
+        expect(field('mark-reviewed-1'), findsNothing);
+        Actions.invoke(
+          editor.focusNode!.context!,
+          const UndoTextIntent(SelectionChangedCause.keyboard),
+        );
+        await tester.pumpAndSettle();
+        expect(controller.text, 'Hello, 🌏');
+        expect(field('mark-reviewed-1'), findsOneWidget);
+        writer.writes.clear();
+        await tap('export-workspace');
+        await continueUnreviewed(tester, writer);
+        expect(writer.writes.single.$2, original);
+
+        await tester.showKeyboard(body);
+        Actions.invoke(
+          editor.focusNode!.context!,
+          const RedoTextIntent(SelectionChangedCause.keyboard),
+        );
+        await tester.pumpAndSettle();
+        expect(controller.text, 'Corrected');
+        expect(field('mark-reviewed-1'), findsOneWidget);
       });
     },
   );

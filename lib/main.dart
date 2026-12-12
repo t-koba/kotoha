@@ -2793,19 +2793,21 @@ class _TemporaryDraftNotice extends StatelessWidget {
   }
 }
 
+// A null baseline means the card has never contained text. A null generation
+// means review is pending, even if a clear temporarily hides the reminder.
+typedef _ReviewBaseline = ({int? generation, bool explicit});
+
 // Unlike a saved draft, undo retains review history even for a cleared body.
 final class _RemovedTranslation {
   _RemovedTranslation(this.index, _TranslationFields fields)
     : language = fields.languageText,
       body = fields.bodyText,
-      hasBeenPopulated = fields._hasBeenPopulated,
-      reviewedGeneration = fields._reviewedGeneration;
+      baseline = fields._baseline;
 
   final int index;
   final String language;
   final String body;
-  final bool hasBeenPopulated;
-  final int? reviewedGeneration;
+  final _ReviewBaseline? baseline;
 }
 
 class _TranslationFields {
@@ -2815,8 +2817,12 @@ class _TranslationFields {
     required this.bodyText,
     required this.sourceGeneration,
     required bool needsReview,
-  }) : _hasBeenPopulated = bodyText.isNotEmpty,
-       _reviewedGeneration = needsReview ? null : sourceGeneration.value;
+  }) : _baseline = bodyText.isEmpty
+           ? null
+           : (
+               generation: needsReview ? null : sourceGeneration.value,
+               explicit: false,
+             );
 
   _TranslationFields.restore(
     _RemovedTranslation removal, {
@@ -2824,21 +2830,19 @@ class _TranslationFields {
     required this.sourceGeneration,
   }) : languageText = removal.language,
        bodyText = removal.body,
-       _hasBeenPopulated = removal.hasBeenPopulated,
-       _reviewedGeneration = removal.reviewedGeneration;
+       _baseline = removal.baseline;
 
   final ValueListenable<int> sourceGeneration;
-  // An empty editor can still undo a clear. Only a new card starts fresh.
-  bool _hasBeenPopulated;
-  int? _reviewedGeneration;
+  _ReviewBaseline? _baseline;
   bool get needsReview =>
-      bodyText.isNotEmpty && _reviewedGeneration != sourceGeneration.value;
+      bodyText.isNotEmpty && _baseline?.generation != sourceGeneration.value;
   ManualTranslationDraft get draft => ManualTranslationDraft(
     targetLanguage: languageText,
     text: bodyText,
     needsReview: needsReview,
   );
-  void markReviewed() => _reviewedGeneration = sourceGeneration.value;
+  void markReviewed() =>
+      _baseline = (generation: sourceGeneration.value, explicit: true);
 
   final bool Function() inputEnabled;
   String languageText;
@@ -2877,10 +2881,13 @@ class _TranslationFields {
     _recordMaterialization();
     return _text ??= _DraftController(inputEnabled, text: bodyText)
       ..addListener(() {
-        bodyText = _text!.text;
-        if (!_hasBeenPopulated && bodyText.isNotEmpty) {
-          _hasBeenPopulated = true;
-          markReviewed();
+        final next = _text!.text;
+        if (next == bodyText) return;
+        bodyText = next;
+        if (_baseline == null) {
+          _baseline = (generation: sourceGeneration.value, explicit: false);
+        } else if (_baseline!.explicit) {
+          _baseline = (generation: null, explicit: false);
         }
       });
   }
