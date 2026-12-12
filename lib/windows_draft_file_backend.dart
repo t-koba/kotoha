@@ -153,6 +153,30 @@ class WindowsDraftFileBackend implements DraftFileBackend {
     await Isolate.run(() => _operate(stem, bytes, phase));
   }
 
+  @visibleForTesting
+  static void handleOpenFailure(
+    DraftFileFailure failure,
+    Uint8List? bytes,
+    WIN32_ERROR code,
+    Win32Result<int> Function() probe,
+  ) {
+    // Only an unreviewed discard can succeed without an open handle.
+    if (failure == DraftFileFailure.discard && bytes == null) {
+      if (code == ERROR_FILE_NOT_FOUND) return;
+      if (code == ERROR_SUCCESS && !regularEntryFromProbe(probe, failure)) {
+        return;
+      }
+    }
+    throw DraftFileStoreException(
+      code == ERROR_FILE_EXISTS ||
+              code == ERROR_ALREADY_EXISTS ||
+              code == ERROR_SHARING_VIOLATION
+          ? DraftFileFailure.savePending
+          : failure,
+      osError: code.code,
+    );
+  }
+
   static void _operate(
     String stem,
     Uint8List? bytes,
@@ -176,15 +200,11 @@ class WindowsDraftFileBackend implements DraftFileBackend {
       );
       final handle = opened.value;
       if (handle == INVALID_HANDLE_VALUE) {
-        final code = opened.error;
-        if (discard && bytes == null && code == ERROR_FILE_NOT_FOUND) return;
-        throw DraftFileStoreException(
-          code == ERROR_FILE_EXISTS ||
-                  code == ERROR_ALREADY_EXISTS ||
-                  code == ERROR_SHARING_VIOLATION
-              ? DraftFileFailure.savePending
-              : failure,
-          osError: code.code,
+        return handleOpenFailure(
+          failure,
+          bytes,
+          opened.error,
+          () => GetFileAttributes(path),
         );
       }
       try {

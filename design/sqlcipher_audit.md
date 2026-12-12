@@ -192,11 +192,17 @@ name's UTF-16LE code units gives a fixed lowercase filename stem with separate
 `.draft` and `.pending` suffixes. The digest avoids exposing raw names in paths;
 it is not encryption and does not conceal guessable names. Only a missing leaf
 means absence; access, sharing and missing storage-directory errors are failures.
-The win32 6.4.0 binding reads thread-local last error separately from
-`GetFileAttributesW`. Only `INVALID_FILE_ATTRIBUTES` with `ERROR_SUCCESS`
-triggers one fresh attribute lookup. A second ambiguous result fails closed;
-valid attributes still undergo directory and reparse checks. This does not
-retry byte reads or mutations, or make the lookup and open atomic.
+
+Windows CI reported discard failure with OS code 0 before the first save.
+The win32 6.4.0 binding reads thread-local last error separately from both
+`CreateFileW` and `GetFileAttributesW`; the log does not establish why the
+code was zero. An invalid handle with `ERROR_SUCCESS` proves nothing about
+absence. Only discard without reviewed bytes can then succeed, and only if
+a fresh read-only attribute check explicitly reports `ERROR_FILE_NOT_FOUND`.
+An existing entry still fails. Attribute checks repeat once only for
+`INVALID_FILE_ATTRIBUTES` with `ERROR_SUCCESS`; repeated ambiguity, directories
+and reparse points fail closed. No open, byte read or mutation is retried.
+These observations are not atomic.
 Errors expose an operation and, when available, a numeric OS code, not a path.
 
 The backend owns the full write/commit lifetime. A Win32 `CREATE_NEW` handle

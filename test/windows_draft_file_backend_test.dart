@@ -76,6 +76,45 @@ void main() {
     );
   });
 
+  test(
+    'only unreviewed discard can confirm absence after an ambiguous open',
+    () {
+      const discard = DraftFileFailure.discard;
+      const missing = Win32Result(
+        value: 0xffffffff,
+        error: ERROR_FILE_NOT_FOUND,
+      );
+      const present = Win32Result(
+        value: FILE_ATTRIBUTE_NORMAL,
+        error: ERROR_SUCCESS,
+      );
+      void check(
+        WIN32_ERROR code, {
+        Uint8List? expected,
+        Win32Result<int>? attributes,
+      }) => WindowsDraftFileBackend.handleOpenFailure(
+        discard,
+        expected,
+        code,
+        () => attributes!,
+      );
+      final ambiguous = throwsA(
+        isA<DraftFileStoreException>()
+            .having((e) => e.failure, 'phase', discard)
+            .having((e) => e.osError, 'OS code', 0),
+      );
+
+      check(ERROR_FILE_NOT_FOUND);
+      check(ERROR_SUCCESS, attributes: missing);
+      expect(() => check(ERROR_SUCCESS, attributes: present), ambiguous);
+      expect(() => check(ERROR_SUCCESS, expected: Uint8List(0)), ambiguous);
+      expect(
+        () => check(ERROR_SHARING_VIOLATION),
+        _fails(DraftFileFailure.savePending),
+      );
+    },
+  );
+
   group('Windows filesystem', skip: !Platform.isWindows, () {
     const name = '../\\COM1:日本語. \u0000';
     final first = Uint8List.fromList([0, 9, 255, 7]);
