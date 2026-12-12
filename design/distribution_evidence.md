@@ -299,6 +299,19 @@ graph cannot: Android `classes.dex` (581,704 bytes, SHA-256
 `vcs-read/5e88678e0cdf4f57b67b14b253800fea`). Neither manifest identity proves
 DEX/AOT format validity, loading, or runtime execution.
 
+The same run's macOS and iOS unsigned manifests (schema 7,
+`vcs-read/f9593344b10645deab374a8fffc02ebe` and
+`vcs-read/d9ba7213083c451b967c6c1541bc763c`) record five code files each
+(App, Flutter, objective_c and sodium frameworks plus the executable) with
+streamed identities, the same five supplemental notice files, and
+unsigned disclosures: macOS is unsigned and not notarized with normal
+launch not verified, iOS has no provisioning profile. The macOS signature
+diagnostics report verification success and cleanup of 12 removed items
+(`vcs-read/4be9e71026eb40fcb091ad3c1d38ddde`,
+`vcs-read/14311617046741099d359709c897765d`). These remain unsigned CI
+evidence only; the consumer macOS release hold is unchanged and no
+platform-support or installability claim follows.
+
 Android CI saves the primary Gradle dependency cache only after both emulator
 suites pass, so it can include test-only downloads. Failed runs can seed
 run/attempt-specific partial entries instead. The unsigned Android build only
