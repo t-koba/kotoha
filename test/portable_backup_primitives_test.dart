@@ -312,6 +312,132 @@ void main() {
     expect(await readManifest(candidate, Stream.value(bytes)), isNull);
   });
 
+  Stream<Uint8List>? writeEnvelope({BackupLimits? local = policy}) =>
+      sealManifestBackupEnvelope(
+        sodium,
+        local: local,
+        supportedCapabilities: 3,
+        requiredCapabilities: 1,
+        password: recovery,
+        plaintext: payload,
+      );
+
+  Future<OpenedManifest?> readEnvelope(
+    Stream<List<int>> input, {
+    BackupLimits? local = policy,
+    int mask = 3,
+    Uint8List? password,
+  }) => openManifestBackupEnvelope(
+    sodium,
+    local: local,
+    supportedCapabilities: mask,
+    password: password ?? recovery,
+    envelope: input,
+  );
+
+  test('envelope survives every split and dense empty chunks', () async {
+    final fields = await writeEnvelope()!.toList();
+    expect(fields.map((field) => field.length), [38, 16, 24, 19]);
+    final bytes = Uint8List.fromList(fields.expand((field) => field).toList());
+    Future<void> check(Stream<List<int>> stream) async {
+      final result = (await readEnvelope(stream))!;
+      expect(result.requiredCapabilities, 1);
+      expect(result.plaintext, payload);
+    }
+
+    for (var i = 0; i <= bytes.length; i++) {
+      await check(Stream.fromIterable([bytes.sublist(0, i), bytes.sublist(i)]));
+    }
+    await check(
+      Stream.fromIterable([
+        for (final byte in bytes) ...[
+          <int>[],
+          [byte],
+        ],
+      ]),
+    );
+    final password = Uint8List.fromList(recovery);
+    final source = StreamController<List<int>>(onListen: () => password[0] ^= 1)
+      ..add(bytes);
+    final result = readEnvelope(source.stream, password: password);
+    await source.close();
+    expect((await result)?.plaintext, payload);
+  });
+
+  test(
+    'envelope requires policy, exact framing and authenticated fields',
+    () async {
+      expect(writeEnvelope(local: null), isNull);
+      final fields = await writeEnvelope()!.toList();
+      final bytes = fields.expand((field) => field).toList();
+      var listened = false;
+      Stream<List<int>> source() async* {
+        listened = true;
+        yield bytes;
+      }
+
+      for (final local in [null, limits]) {
+        expect(await readEnvelope(source(), local: local), isNull);
+      }
+      expect(listened, isFalse);
+      expect(await readEnvelope(source(), mask: 2), isNull);
+      expect(await readEnvelope(source(), password: payload), isNull);
+      for (final i in [0, 17, 18, 37, 38, 54, 78, bytes.length - 1]) {
+        expect(await readEnvelope(Stream.value(bytes.sublist(0, i))), isNull);
+        expect(
+          await readEnvelope(Stream.value(bytes.toList()..[i] ^= 1)),
+          isNull,
+        );
+        expect(
+          await readEnvelope(Stream.value(bytes.toList()..[i] += 256)),
+          isNull,
+        );
+      }
+      expect(await readEnvelope(Stream.value([...bytes, 0])), isNull);
+    },
+  );
+
+  test(
+    'envelope cancels on bad header, excess or error at any boundary',
+    () async {
+      final fields = await writeEnvelope()!.toList();
+      final header = fields.first;
+      Future<void> rejected(
+        List<List<int>> chunks, {
+        bool error = false,
+      }) async {
+        var cancelled = false;
+        final source = StreamController<List<int>>(
+          onCancel: () => cancelled = true,
+        );
+        for (final chunk in chunks) {
+          source.add(chunk);
+        }
+        if (error) {
+          source.addError(StateError('source detail'));
+          for (final field in fields.skip(chunks.length)) {
+            source.add(field);
+          }
+        }
+        expect(await readEnvelope(source.stream), isNull);
+        expect(cancelled, isTrue);
+        await source.close();
+      }
+
+      for (var i = 0; i <= fields.length; i++) {
+        await rejected(fields.take(i).toList(), error: true);
+      }
+      await rejected([header.toList()..[0] ^= 1]);
+      for (final length in [15, 43]) {
+        await rejected([header.toList()..last = length]);
+      }
+      await rejected([
+        ...fields,
+        [0],
+      ]);
+    },
+  );
+
   test('preflight requires exact local costs and bounded byte counts', () {
     bool accepts({
       BackupLimits? local = limits,

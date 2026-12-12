@@ -578,7 +578,7 @@ remain unresolved. No paid, unknown or GPL-family term is approved for distribut
 [Offline tests](../test/portable_backup_primitives_test.dart) use the existing
 `sodium` 4.0.3 public `sodium_sumo.dart` API, not SQLCipher or device keys.
 `flutter test --no-pub test/portable_backup_primitives_test.dart` passed all
-12 cases locally (`commands/83b2b8c551bd45c18f5b62e7d24ae358`). This
+18 cases locally (`commands/7f25eb14619341abb7ae7cd8be3e33f4`). This
 checks binding behavior, not performance, portability or loaded binary identity.
 The [Windows checkpoint](#completion-gate) passed both upstream vectors and
 the compound sodium fixture (Argon2id-derived key and XChaCha20-Poly1305
@@ -669,15 +669,25 @@ data relative to `libsodium-stable/test/default/`):
   to be encrypted. The header reveals size, costs and required features.
 - All manifest helpers require nonempty recovery bytes, trusted local limits and
   an explicit trusted u32 supported mask covering every required bit. Before
-  derivation, both opens compare the full header with its canonical encoding
+  derivation, all opens compare the full header with its canonical encoding
   from the local profile, admitted bits and buffered or declared combined length.
   `openManifestBackupStream` passes that owned encoding to `openPortableBackupStream`;
   header and limit checks precede ciphertext allocation and subscription. The
   declared length must match the bytes received at clean EOF. Only successful
   authentication releases plaintext and required bits together. Tests pin
   the bytes, substitute another supported mask and reject malformed headers
-  even when sealed with valid tags. This defines neither production capability
-  assignments nor a file format, UI, persistence or restore path.
+  even when sealed with valid tags.
+- `sealManifestBackupEnvelope` emits the sealed fields as one experimental
+  stream: header, 16-byte salt, 24-byte nonce, then combined ciphertext and tag.
+  `openManifestBackupEnvelope` sizes the header from the trusted profile and
+  rejects missing policy before listening. It checks the complete header and
+  declared combined length before allocating the body. The same bounded reader
+  as `openPortableBackupStream` keeps one subscription across all fields and
+  waits for exact, clean EOF before key derivation. Tests cover every split,
+  interleaved empty and single-byte chunks, tampering, truncation, trailing
+  data, errors at field boundaries and early cancellation. The same source
+  and memory limits apply. This experiment defines no production file format,
+  capability assignments, UI, persistence or restore path.
 - `PwhashFFI` disposes temporary native password and salt buffers in `finally`
   and the allocated output on error. Only the upstream KDF test reads derived bytes
   via `runUnlockedSync`. Tests dispose returned and copied `SecureKey` handles

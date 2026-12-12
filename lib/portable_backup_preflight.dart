@@ -1,3 +1,4 @@
+import 'dart:math' show min;
 import 'dart:typed_data';
 
 import 'package:sodium/sodium_sumo.dart';
@@ -191,24 +192,7 @@ Future<Uint8List?> openPortableBackupStream(
     final nonceCopy = Uint8List.fromList(nonce);
     final ad = Uint8List.fromList(associatedData);
     final bytes = Uint8List(combinedBytes);
-    var offset = 0;
-    try {
-      await for (final chunk in combined) {
-        if (chunk.length > combinedBytes - offset) return null;
-        if (chunk is Uint8List) {
-          bytes.setRange(offset, offset + chunk.length, chunk);
-          offset += chunk.length;
-        } else {
-          for (final byte in chunk) {
-            if (byte < 0 || byte > 255) return null;
-            bytes[offset++] = byte;
-          }
-        }
-      }
-    } catch (_) {
-      return null;
-    }
-    if (offset != combinedBytes) return null;
+    if (!await _readExact(combined, [bytes])) return null;
     return openPortableBackupCandidate(
       sodium,
       local: local,
@@ -221,6 +205,45 @@ Future<Uint8List?> openPortableBackupStream(
     );
   } finally {
     secret.fillRange(0, secret.length, 0);
+  }
+}
+
+// One subscription through EOF. Advance immediately on filling a field so
+// even a chunk ending exactly at an invalid header triggers cancellation.
+Future<bool> _readExact(
+  Stream<List<int>> source,
+  Iterable<Uint8List> fields,
+) async {
+  final buffers = fields.iterator;
+  var more = buffers.moveNext();
+  var offset = 0;
+  try {
+    await for (final chunk in source) {
+      var start = 0;
+      while (start < chunk.length) {
+        if (!more) return false;
+        final target = buffers.current;
+        final count = min(chunk.length - start, target.length - offset);
+        if (chunk is Uint8List) {
+          target.setRange(offset, offset + count, chunk, start);
+        } else {
+          for (var i = 0; i < count; i++) {
+            final byte = chunk[start + i];
+            if (byte < 0 || byte > 255) return false;
+            target[offset + i] = byte;
+          }
+        }
+        start += count;
+        offset += count;
+        if (offset == target.length) {
+          more = buffers.moveNext();
+          offset = 0;
+        }
+      }
+    }
+    return !more;
+  } catch (_) {
+    return false;
   }
 }
 
@@ -299,7 +322,9 @@ ManifestBackupCandidate? sealManifestBackupCandidate(
 
 typedef OpenedManifest = ({int requiredCapabilities, Uint8List plaintext});
 
-({BackupProfile profile, Uint8List header, int bits})? _admitManifest(
+typedef _Manifest = ({BackupProfile profile, Uint8List header, int bits});
+
+_Manifest? _admitManifest(
   BackupLimits? local,
   int supportedCapabilities,
   Uint8List password,
@@ -343,6 +368,16 @@ OpenedManifest? openManifestBackupCandidate(
     sealed.combined.length,
   );
   if (admitted == null) return null;
+  return _openManifest(sodium, local, password, admitted, sealed);
+}
+
+OpenedManifest? _openManifest(
+  SodiumSumo sodium,
+  BackupLimits? local,
+  Uint8List password,
+  _Manifest admitted,
+  SealedBackupCandidate sealed,
+) {
   final plaintext = openPortableBackupCandidate(
     sodium,
     local: local,
@@ -393,4 +428,98 @@ Future<OpenedManifest?> openManifestBackupStream(
   return plaintext == null
       ? null
       : (requiredCapabilities: admitted.bits, plaintext: plaintext);
+}
+
+/// Experimental framing only. Seal synchronously and emit the owned fields
+/// in order without concatenating them into a second ciphertext buffer.
+Stream<Uint8List>? sealManifestBackupEnvelope(
+  SodiumSumo sodium, {
+  required BackupLimits? local,
+  required int supportedCapabilities,
+  required int requiredCapabilities,
+  required Uint8List password,
+  required Uint8List plaintext,
+}) {
+  final candidate = sealManifestBackupCandidate(
+    sodium,
+    local: local,
+    supportedCapabilities: supportedCapabilities,
+    requiredCapabilities: requiredCapabilities,
+    password: password,
+    plaintext: plaintext,
+  );
+  if (candidate == null) return null;
+  final (:header, :sealed) = candidate;
+  return Stream.fromIterable([
+    header,
+    sealed.salt,
+    sealed.nonce,
+    sealed.combined,
+  ]);
+}
+
+/// One experimental envelope, with the same source requirements as
+/// [openPortableBackupStream]. Only local policy determines the header size.
+Future<OpenedManifest?> openManifestBackupEnvelope(
+  SodiumSumo sodium, {
+  required BackupLimits? local,
+  required int supportedCapabilities,
+  required Uint8List password,
+  required Stream<List<int>> envelope,
+}) async {
+  if (local == null || password.isEmpty) return null;
+  final aead = sodium.crypto.aeadXChaCha20Poly1305IETF;
+  final saltBytes = sodium.crypto.pwhash.saltBytes;
+  final header = _manifestHeader(
+    local.profile,
+    supportedCapabilities,
+    0,
+    aead.aBytes,
+  );
+  if (header == null) return null;
+  bool admits(int length) => admitsPortableBackup(
+    sodium,
+    local: local,
+    requested: local.profile,
+    passwordBytes: password.length,
+    saltBytes: saltBytes,
+    nonceBytes: aead.nonceBytes,
+    associatedDataBytes: header.length,
+    combinedBytes: length,
+  );
+  if (!admits(aead.aBytes)) return null;
+
+  final secret = Uint8List.fromList(password);
+  late final _Manifest admitted;
+  late final SealedBackupCandidate sealed;
+  Iterable<Uint8List> fields() sync* {
+    yield header;
+    final length = ByteData.sublistView(header).getUint32(header.length - 4);
+    final manifest = _admitManifest(
+      local,
+      supportedCapabilities,
+      secret,
+      header,
+      length,
+    );
+    if (manifest == null || !admits(length)) {
+      throw const FormatException();
+    }
+    admitted = manifest;
+    sealed = (
+      salt: Uint8List(saltBytes),
+      nonce: Uint8List(aead.nonceBytes),
+      combined: Uint8List(length),
+    );
+    yield sealed.salt;
+    yield sealed.nonce;
+    yield sealed.combined;
+  }
+
+  try {
+    if (!await _readExact(envelope, fields())) return null;
+    return _openManifest(sodium, local, secret, admitted, sealed);
+  } finally {
+    secret.fillRange(0, secret.length, 0);
+  }
 }
