@@ -35,6 +35,8 @@ def notice_entries(prefix, key=str):
     ], key=lambda item: key(item[0]))
 
 
+RUNNER = ("Release/kotoha.exe", b"runner")
+AOT = ("Release/data/app.so", b"dart")
 NOTICES = notice_entries("Release/data/flutter_assets/", str.casefold)
 IOS_ASSETS = "Runner.app/Frameworks/App.framework/flutter_assets/"
 APPLE_RUNNERS = {
@@ -287,7 +289,7 @@ class ReleaseArtifactTests(unittest.TestCase):
 
     def test_manifest_command_records_branch_and_tag_evidence_without_acceptance_claim(self):
         revision = "a" * 40
-        code = [("Release/addon.DLL", b"plugin"), ("Release/kotoha.exe", b"runner"),
+        code = [("Release/addon.DLL", b"plugin"), ("Release/Data/APP.SO", AOT[1]), RUNNER,
                 ("Release/Tools/extra.ExE", b"tool" * 300000)]
         repository = "example/kotoha"
         for (
@@ -327,7 +329,8 @@ class ReleaseArtifactTests(unittest.TestCase):
                 else:
                     notices = NOTICES
                     payload = package_zip([
-                        code[2], (r"Release\kotoha.exe", code[1][1]), code[0],
+                        code[3], (r"Release\kotoha.exe", RUNNER[1]), code[0],
+                        (r"Release\Data\APP.SO", AOT[1]), ("Release/other.so", b"asset"),
                         ("Release/data/", b""), ("Release/data/app.dll.txt", b"asset"),
                     ])
                 sha256 = hashlib.sha256(payload).hexdigest()
@@ -404,7 +407,7 @@ class ReleaseArtifactTests(unittest.TestCase):
         "size_bytes": 3, "sha256": hashlib.sha256(b"dll").hexdigest(),
     })
     def test_windows_binding_checks_both_exes_and_observed_app_providers(self, _stage):
-        payload = package_zip([("Release/kotoha.exe", b"runner"),
+        payload = package_zip([RUNNER, AOT,
                                (r"Release\Bin\Plugin.DLL", b"plugin"),
                                ("Release/libsodium.dll", b"dll"),
                                ("Release/later.dll", b"unobserved")])
@@ -442,7 +445,7 @@ class ReleaseArtifactTests(unittest.TestCase):
             runtime = {"exe": exe, "counts": {"providers": 0}, "providers": []}
 
             def bind(name="Release/libsodium.dll", data=b"dll"):
-                payload = package_zip([("Release/kotoha.exe", b"exe"), (name, data)])
+                payload = package_zip([AOT, ("Release/kotoha.exe", b"exe"), (name, data)])
                 return bind_windows(BytesIO(payload), {**runner, "exe": "kotoha.exe"},
                                     runtime, project=project)
 
@@ -552,10 +555,9 @@ class ReleaseArtifactTests(unittest.TestCase):
 
     def test_generated_flutter_notices(self):
         path = "Release/data/flutter_assets/NOTICES.Z"
-        runner = ("Release/kotoha.exe", b"runner")
 
         def verify(*entries, generated=None):
-            payload = package_zip([runner, *entries], generated=generated)
+            payload = package_zip([RUNNER, AOT, *entries], generated=generated)
             archive_inventory(BytesIO(payload), "windows")
 
         with self.assertWarns(UserWarning), self.assertRaisesRegex(ValueError, "duplicate"):
@@ -590,29 +592,39 @@ class ReleaseArtifactTests(unittest.TestCase):
                 verify(generated=data)
 
     def test_windows_notices_require_exact_paths_and_bytes_once(self):
-        runner = ("Release/kotoha.exe", b"runner")
         (path, data), *others = NOTICES
         for replacements in ([], [(path, bytes(len(data)))], [(path.lower(), data)],
                              [(path, data), (path.upper(), data)],
                              [(path, data), (path.replace("/", "\\"), data)],
                              [(path, data), (path + "/", b"")]):
             with self.subTest(paths=[p for p, _ in replacements]), self.assertRaises(ValueError):
-                archive_inventory(BytesIO(package_zip([runner], others + replacements)), "windows")
+                archive_inventory(BytesIO(package_zip([RUNNER, AOT], others + replacements)), "windows")
+
+    def test_windows_requires_one_nonempty_regular_aot_file(self):
+        path, data = AOT
+        for entries, error in [
+            ([("Release/app.so", data)], "must contain"),
+            ([(path, b"")], "nonempty"),
+            ([symlink(path, data)], "not a regular"),
+            ([AOT, (path + "/", b"")], "nonempty"),
+            ([AOT, (r"release\DATA\app.SO", data)], "duplicate"),
+        ]:
+            with self.subTest(entries=entries), self.assertRaisesRegex(ValueError, error):
+                archive_inventory(BytesIO(package_zip([RUNNER, *entries])), "windows")
 
     def test_windows_inventory_refuses_bad_archives_and_ambiguous_paths(self):
-        runner = ("Release/kotoha.exe", b"runner")
-        valid = package_zip([runner])
-        for payload in (valid[:-12], package_zip([("other/kotoha.exe", b"runner")])):
+        valid = package_zip([RUNNER, AOT])
+        for payload in (valid[:-12], package_zip([AOT, ("other/kotoha.exe", b"runner")])):
             with self.assertRaises(ValueError):
                 archive_inventory(BytesIO(payload), "windows")
         for name in (r"release\KOTOHA.EXE", r"Release\..\a.dll", "C:/a.dll",
                      "/a.dll", "Release//a.dll", "Release/kotoha.exe.", "nul.dll"):
             with self.subTest(name=name), self.assertRaises(ValueError):
-                archive_inventory(BytesIO(package_zip([runner, (name, b"bad")])), "windows")
+                archive_inventory(BytesIO(package_zip([RUNNER, AOT, (name, b"bad")])), "windows")
 
     def test_manifest_distinguishes_attempt_identity_and_artifact_name(self):
         revision = "b" * 40
-        payload = package_zip([("Release/kotoha.exe", b"same package bytes across attempts")])
+        payload = package_zip([RUNNER, AOT])
         common = dict(
             platform="windows",
             architecture="x86_64",

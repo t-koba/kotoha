@@ -412,8 +412,14 @@ this checks normalized text, not exact formatting or runtime presentation.
 CI manifest schema 6 records supplemental files in `notice_files` on every
 platform. Each inventory entry
 contains the archive-relative `path`, uncompressed `size_bytes` and `sha256`,
-sorted by path (case-insensitive on Windows). `windows_code_files` remains
-Windows-only. Android alone includes `android_code_files`, the nonempty regular
+sorted by path (case-insensitive on Windows). Windows-only `windows_code_files`
+streams hashes from the final ZIP for `.exe` and `.dll` members and the Flutter
+AOT file `Release/data/app.so`, not arbitrary `.so` files. Paths use `/` and
+must be unique ignoring case. Both `Release/kotoha.exe` and the AOT file are
+required regular files; the AOT file must be nonempty. Its identity does not
+establish format, signature or runtime loading.
+
+Android alone includes `android_code_files`, the nonempty regular
 `lib/<abi>/*.so` members of the final APK. At least one is required. Android
 `architecture` lists their distinct directory labels in sorted order, joined by
 commas. Neither the labels nor the hashes verify ELF architecture or derivation.
@@ -499,10 +505,8 @@ unsigned artifact checks (jobs `150559949608` and `150571145417`). The
 12,491,699-byte ZIP has SHA-256
 `e046fa2f027647b9c5bd58efc7438e18b2aec02ad2f7dea7b03189b15b880bb7`
 according to its manifest (`vcs-read/c43f093f16e346529dee91cb6dc1f407`).
-This run predates the supplemental notice check. Its `windows_code_files`
-records archive-relative paths, uncompressed sizes and streamed SHA-256 from
-the final ZIP. Suffixes, uniqueness and ordering are case-insensitive;
-`Release/kotoha.exe` is required. This is not binary format detection.
+This run predates the supplemental notice and AOT checks. Its
+`windows_code_files` covered only `.exe` and `.dll` members.
 
 | Member under `Release/` | Bytes | Comparison with Release probes |
 |---|---:|---|

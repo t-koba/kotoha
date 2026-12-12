@@ -189,6 +189,9 @@ def tracked_notices(assets: str) -> dict[str, str]:
     return notices
 
 
+WINDOWS_AOT = "Release/data/app.so"
+
+
 def windows_path(name: str) -> str:
     path = name.replace("\\", "/")
     parts = path.removesuffix("/").split("/")
@@ -374,6 +377,10 @@ def archive_inventory(stream: BinaryIO, platform: str) -> dict[str, list[dict[st
                             or path.startswith("__MACOSX/")):
                         continue
                     files = code
+                elif windows and key == WINDOWS_AOT.casefold():
+                    if path.endswith("/") or not entry.file_size:
+                        raise ValueError(f"expected nonempty Windows AOT file: {path!r}")
+                    files = code
                 elif windows and path.casefold().endswith((".exe", ".dll")):
                     files = code
                 else:
@@ -415,8 +422,10 @@ def archive_inventory(stream: BinaryIO, platform: str) -> dict[str, list[dict[st
     inventory = {"notice_files": [notices[key] for key in sorted(notices)]}
     if main and main not in code:
         raise ValueError(f"{platform} ZIP must contain a Mach-O candidate at {main}")
-    if windows and "release/kotoha.exe" not in code:
-        raise ValueError("Windows ZIP must contain Release/kotoha.exe")
+    if windows:
+        for required in ("Release/kotoha.exe", WINDOWS_AOT):
+            if required.casefold() not in code:
+                raise ValueError(f"Windows ZIP must contain {required}")
     if platform == "android":
         if not code:
             raise ValueError("APK has no native libraries")
