@@ -91,15 +91,19 @@ class DraftStore {
   }
 
   /// Keep a reviewed, authenticated committed draft. Serialize as for [save].
+  /// Null requires committed absence and permits only reviewed empty staging.
   Future<void> discardPending({
     required String pendingRevision,
-    required String expectedRevision,
+    required String? expectedRevision,
   }) async {
     final staged = await _reviewed(
       expectedRevision,
       pendingRevision,
       authenticate: false,
     );
+    if (expectedRevision == null && staged.isNotEmpty) {
+      throw const DraftConflict();
+    }
     await fileStore.discardPending(expected: staged);
   }
 

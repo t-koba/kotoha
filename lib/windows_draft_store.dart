@@ -29,9 +29,10 @@ final class WindowsDraftStore {
       _run((store) async => store?.pendingRevision());
 
   /// Reject only reviewed staging, keeping the authenticated committed draft.
+  /// Null requires committed absence and permits only reviewed empty staging.
   Future<void> discardPending({
     required String pendingRevision,
-    required String expectedRevision,
+    required String? expectedRevision,
   }) => _run((store) {
     if (store == null) throw const DraftConflict();
     return store.discardPending(

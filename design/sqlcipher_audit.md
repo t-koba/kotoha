@@ -230,9 +230,13 @@ from inspection. If staging cannot be decoded, `pendingRevision()` returns its
 SHA-256 identity even for an empty file (null for absence). This digest neither
 authenticates data nor proves corruption. Confirm loss of those exact bytes;
 never automatically retry with a refreshed digest. Under the profile lock and
-with the existing key, discard authenticates and decodes the committed draft,
-checks both identities and compares staging again on the exclusive handle used
-for deletion. It refuses directories, reparse points and multiply linked staging.
+with the existing key, discard authenticates and decodes the committed draft
+and checks its revision. For an interrupted first save, explicitly passing
+`expectedRevision: null` instead requires verified committed absence and allows
+only zero-byte staging, never a nonempty sole copy. After clearing it, reload
+before saving anew. Both paths check the reviewed staging digest and compare
+the exact bytes again on the exclusive handle used for deletion. Windows
+refuses directories, reparse points and multiply linked staging.
 Success requires confirmed absence after close; on failure reload and inspect
 again, since deletion may already have occurred. The same cooperation and
 replay limits apply as for resume. No UI or last-copy discard is provided.

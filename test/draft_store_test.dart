@@ -403,6 +403,30 @@ void main() {
     );
   });
 
+  test('only reviewed empty staging can unblock a first save', () async {
+    final store = build();
+    Future<void> discard(String reviewed) =>
+        store.discardPending(pendingRevision: reviewed, expectedRevision: null);
+    final conflict = throwsA(isA<DraftConflict>());
+    backend.pending[name] = Uint8List(0);
+    final empty = (await store.pendingRevision())!;
+    await expectLater(discard('stale'), conflict);
+    expect(backend.pending[name], isEmpty);
+    backend.pending[name] = Uint8List.fromList([1]);
+    await expectLater(discard(empty), conflict);
+    await expectLater(discard((await store.pendingRevision())!), conflict);
+    expect(backend.pending[name], [1]);
+    backend.pending[name] = Uint8List(0);
+    await discard(empty);
+    expect(await store.load(), isNull);
+    final saved = await store.save(sample(), expectedRevision: null);
+    expect((await store.load())!.revision, saved);
+    backend.pending[name] = Uint8List(0);
+    await expectLater(discard(empty), conflict);
+    expect(backend.pending[name], isEmpty);
+    expect((await store.load())!.revision, saved);
+  });
+
   test(
     'discard binds both revisions and never removes the only draft',
     () async {
@@ -419,6 +443,10 @@ void main() {
       expect(
         await store.pendingRevision(),
         (await store.inspectPending())!.revision,
+      );
+      await expectLater(
+        store.discardPending(pendingRevision: revision, expectedRevision: null),
+        conflict,
       );
       await expectLater(discard(revision), conflict);
       expect(backend.pending[name], same(prior));
