@@ -135,9 +135,12 @@ neither crash durability nor a valid key/draft pair.
 revision: SHA-256 (hex) of the exact authenticated encrypted envelope, with no
 additional stored metadata. `save` requires `expectedRevision`: null for creation,
 otherwise the revision the edit was based on. Read, authentication and decoding
-errors take precedence over comparison. UTF-8, JSON and schema failures on
+errors take precedence over comparison. Before accepting a draft, the store
+rejects repeated JSON member names within each object, including translation
+entries and names equivalent after unescaping. UTF-8, JSON and schema failures on
 authenticated plaintext surface as a fixed `FormatException` without source
-bytes or text, including during save preflight. A mismatch raises `DraftConflict` before
+bytes or text, including during save preflight, pending inspection and resume.
+A mismatch raises `DraftConflict` before
 writing; reload and reconcile rather than retrying the stale edit. Identical
 bytes restored later are indistinguishable; this is not rollback protection.
 Before writing, the store authenticates and decodes

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
@@ -362,13 +363,21 @@ void main() {
   });
 
   const sentinel = 'PRIVATE_SENTINEL';
+  final valid = jsonEncode(sample().toJson());
+  List<int> duplicate(String field, String spelling) => utf8.encode(
+    valid.replaceFirst('"$field":', '"$spelling":"$sentinel","$field":'),
+  );
   for (final entry in {
     'UTF-8': [...sentinel.codeUnits, 0xff],
     'JSON': '{"text":"$sentinel",}'.codeUnits,
     'schema': '{}'.codeUnits,
+    'duplicate source': duplicate('source_text', 'source_text'),
+    'duplicate translation': duplicate('text', 'text'),
+    'escaped duplicate source': duplicate('source_text', r'source_\u0074ext'),
+    'escaped duplicate translation': duplicate('text', r't\u0065xt'),
   }.entries) {
     test(
-      'invalid ${entry.key} is private on load and save preflight',
+      'invalid ${entry.key} fails privately on load, save preflight and pending review',
       () async {
         final store = build();
         backend.committed[name] = store.envelope.seal(
@@ -384,8 +393,24 @@ void main() {
             );
         await expectLater(store.load(), throwsA(failure));
         await expectRefused(store, failure);
-        backend.pending[name] = backend.committed.remove(name)!;
+        final invalid = backend.committed.remove(name)!;
+        final revision = await store.save(sample(), expectedRevision: null);
+        backend.pending[name] = invalid;
+        final pending = (await store.pendingRevision())!;
         await expectLater(store.inspectPending(), throwsA(failure));
+        await expectLater(
+          store.resumePending(
+            pendingRevision: pending,
+            expectedRevision: revision,
+          ),
+          throwsA(failure),
+        );
+        expect(backend.pending[name], same(invalid));
+        await store.discardPending(
+          pendingRevision: pending,
+          expectedRevision: revision,
+        );
+        expect((await store.load())!.revision, revision);
       },
     );
   }

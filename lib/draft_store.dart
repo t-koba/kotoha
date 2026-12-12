@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart';
 
 import 'draft_envelope.dart';
 import 'draft_file_store.dart';
+import 'unique_json.dart';
 import 'workspace.dart';
 
 /// The backend reported success but the committed state is uncertain.
@@ -155,7 +156,9 @@ class DraftStore {
       if (expected != null && !_sameBytes(expected, plaintext)) {
         throw const DraftEnvelopeException('candidate payload mismatch');
       }
-      return TextWorkspaceDraft.fromJson(jsonDecode(utf8.decode(plaintext)));
+      return TextWorkspaceDraft.fromJson(
+        decodeUniqueJson(utf8.decode(plaintext)),
+      );
     } on FormatException {
       throw const FormatException('Invalid draft payload.');
     } finally {
