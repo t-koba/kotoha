@@ -6,7 +6,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kotoha/portable_backup_preflight.dart';
 import 'package:kotoha/workspace.dart';
-import 'package:kotoha/workspace_payload.dart';
+import 'package:kotoha/workspace_backup.dart';
 import 'package:sodium/sodium_sumo.dart';
 
 import 'support/hex_bytes.dart';
@@ -536,69 +536,101 @@ void main() {
       ],
     );
 
-    Future<TextWorkspaceDraft?> roundTrip(
-      Uint8List bytes, {
+    Future<Stream<Uint8List>?> seal({
+      BackupLimits? limits = local,
       int bits = workspaceBit,
-    }) async {
-      final Stream<Uint8List> envelope;
-      try {
-        envelope = (await withRecoveryPassphrase<Stream<Uint8List>?>(
+    }) => sealWorkspaceBackupEnvelope(
+      sodium,
+      local: limits,
+      workspaceCapabilities: bits,
+      passphrase: phrase,
+      draft: draft,
+    );
+
+    Future<ManifestBackupCandidate> collect(Stream<Uint8List> envelope) async =>
+        (await collectManifestBackupEnvelope(
           sodium,
           local: local,
-          passphrase: phrase,
-          use: (password) => writeEnvelope(
+          supportedCapabilities: 3,
+          envelope: envelope,
+        ))!;
+
+    Future<TextWorkspaceDraft?> restore(
+      ManifestBackupCandidate candidate, {
+      BackupLimits? limits = local,
+      int bits = workspaceBit,
+      String text = phrase,
+    }) => restoreWorkspaceBackupCandidate(
+      sodium,
+      local: limits,
+      workspaceCapabilities: bits,
+      passphrase: text,
+      candidate: candidate,
+    );
+
+    Future<ManifestBackupCandidate> authenticated(
+      String data, {
+      int bits = workspaceBit,
+    }) async {
+      final envelope = await _withFixturePassword<Stream<Uint8List>>(sodium, (
+        password,
+      ) {
+        final bytes = utf8.encode(data);
+        try {
+          return writeEnvelope(
             local: local,
             bits: bits,
             plaintext: bytes,
             password: password,
-          ),
-        ))!;
-      } finally {
-        bytes.fillRange(0, bytes.length, 0);
-      }
-      final candidate = (await collectManifestBackupEnvelope(
-        sodium,
-        local: local,
-        supportedCapabilities: 3,
-        envelope: envelope,
-      ))!;
-      final opened = (await withRecoveryPassphrase<OpenedManifest?>(
-        sodium,
-        local: local,
-        passphrase: phrase,
-        use: (password) => openManifestBackupCandidate(
-          sodium,
-          local: local,
-          supportedCapabilities: 3,
-          password: password,
-          candidate: candidate,
-        ),
-      ))!;
-      final plaintext = opened.plaintext;
-      try {
-        if (opened.requiredCapabilities != workspaceBit) return null;
-        return decodeWorkspacePayload(plaintext);
-      } finally {
-        plaintext.fillRange(0, plaintext.length, 0);
-      }
+          );
+        } finally {
+          bytes.fillRange(0, bytes.length, 0);
+        }
+      });
+      return collect(envelope);
     }
 
     test('preserves multilingual text and individual review states', () async {
-      final restored = await roundTrip(
-        encodeWorkspacePayload(
-          draft,
-          maxBytes:
-              local.maxCombinedBytes -
-              sodium.crypto.aeadXChaCha20Poly1305IETF.aBytes,
-        ),
+      final candidate = await collect((await seal())!);
+      expect((await restore(candidate))?.toJson(), draft.toJson());
+      expect(await restore(candidate, text: phrase.trim()), isNull);
+      candidate.sealed.combined[0] ^= 1;
+      expect(await restore(candidate), isNull);
+    });
+
+    test('requires trusted limits and a nonzero uint32 identity', () async {
+      final candidate = await collect((await seal())!);
+      expect(await seal(limits: null), isNull);
+      expect(await restore(candidate, limits: null), isNull);
+      for (final bits in [-1, 0, 0x100000000]) {
+        expect(await seal(bits: bits), isNull);
+        expect(await restore(candidate, bits: bits), isNull);
+      }
+    });
+
+    test('reserves tag space before encoding', () async {
+      BackupLimits limit(int size) => (
+        profile: profile,
+        maxPasswordBytes: local.maxPasswordBytes,
+        maxAssociatedDataBytes: local.maxAssociatedDataBytes,
+        maxCombinedBytes: size,
       );
-      expect(restored?.toJson(), draft.toJson());
+      final tag = sodium.crypto.aeadXChaCha20Poly1305IETF.aBytes;
+      final size = utf8.encode(jsonEncode(draft.toJson())).length + tag;
+      expect(await seal(limits: limit(-0x8000000000000000)), isNull);
+      expect(await seal(limits: limit(tag)), isNull);
+      await expectLater(seal(limits: limit(size - 1)), throwsFormatException);
+      expect(await seal(limits: limit(size)), isNotNull);
     });
 
     test('requires exact authenticated identity before parsing', () async {
       for (final bits in [0, 2, 3]) {
-        expect(await roundTrip(utf8.encode('not JSON'), bits: bits), isNull);
+        expect(
+          await restore(await authenticated('not JSON', bits: bits)),
+          isNull,
+        );
       }
+      expect(await restore(await authenticated('not JSON'), bits: 3), isNull);
     });
 
     test(
@@ -613,8 +645,16 @@ void main() {
           }),
         ]) {
           await expectLater(
-            roundTrip(utf8.encode(invalid)),
-            throwsFormatException,
+            restore(await authenticated(invalid)),
+            throwsA(
+              isA<FormatException>()
+                  .having((e) => e.source, 'source', isNull)
+                  .having(
+                    (e) => e.message,
+                    'message',
+                    'Invalid draft payload.',
+                  ),
+            ),
           );
         }
       },

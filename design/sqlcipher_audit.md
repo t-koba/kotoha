@@ -738,12 +738,14 @@ data relative to `libsodium-stable/test/default/`):
   not establish the crash mechanism or cover
   simultaneous initialization, concurrent derivations, cancellation or memory
   admission.
-- The experimental workspace envelope fixture uses `withRecoveryPassphrase`
-  separately for sealing and opening with public multilingual text. Restore
-  collects the entire envelope before encoding recovery bytes, then opens
-  synchronously inside the callback. Without
-  trusted limits, or for empty text or unpaired UTF-16 surrogates, it rejects
-  before encoding. It counts exact UTF-8 bytes against the local maximum and
+- The [experimental workspace helpers](../lib/workspace_backup.dart) require
+  explicit trusted limits and a nonzero uint32 workspace capability mask.
+  `sealWorkspaceBackupEnvelope` emits encrypted fields; for restore, finish
+  `collectManifestBackupEnvelope` before calling `restoreWorkspaceBackupCandidate`.
+  A stalled stream therefore cannot retain encoded recovery bytes on this path.
+  Both operations use `withRecoveryPassphrase` synchronously inside its callback.
+  Without trusted limits, or for empty text or unpaired UTF-16 surrogates,
+  the helper rejects before encoding. It counts exact UTF-8 bytes against the local maximum and
   provider password range before allocating the encoded buffer. No trimming,
   normalization or replacement occurs. Dart 3.13.7 `lib/convert/utf.dart`
   routes `utf8.encode` through `Utf8Encoder.convert`, which allocates three
@@ -754,15 +756,18 @@ data relative to `libsodium-stable/test/default/`):
   take their own snapshot and clear it in `finally`; a stalled read can
   retain both lists. Callbacks must not retain bytes or leave work pending.
   This cannot erase immutable strings or guarantee cleanup on isolate exit.
-- In memory, the fixture profile and supported mask `3` let the test open
-  envelopes with required bits `0` through `3`. Only authenticated value `1`
-  selects the [draft payload codec](../lib/workspace_payload.dart); the others
-  are rejected before JSON parsing. Multilingual fields and mixed translation
-  review states survive a round trip. Even authenticated payloads fail decoding
-  with duplicate members or an unsupported workspace version. These are test
-  assignments only, not a production format, UI, persistence or restore path.
-- The workspace fixture caps JSON UTF-8 output at the trusted combined-byte
-  limit minus the provider’s tag size. DraftStore leaves encoding uncapped.
+- Restore uses the configured identity as the supported mask and requires
+  exact equality after authentication, before [draft decoding](../lib/workspace_payload.dart).
+  The tests collect with mask `3` but select workspace `1`: `0` authenticates
+  without selecting a codec, and `2` and `3` are unsupported on open. Wrong
+  recovery text, tampering and mask mismatches return null. Duplicate members
+  and unsupported versions under the right identity raise a `FormatException`
+  without source data. Multilingual fields and mixed review states round-trip.
+  No production assignments, UI or persistence are provided.
+- Seal checks for room beyond the tag before subtracting its size from the
+  trusted combined-byte limit. Excess JSON UTF-8 raises a sanitized
+  `FormatException`. Both helpers clear owned plaintext in `finally`.
+  DraftStore leaves encoding uncapped.
   `JsonUtf8Encoder` avoids a full JSON string. Each slice is checked before
   copying; the sink clears emitted slices even on rejection and clears owned
   chunks after assembly or failure. Successful assembly holds both chunks and
