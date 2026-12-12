@@ -36,6 +36,10 @@ abstract interface class DraftFileBackend {
   /// Returns false only for confirmed absence; never reads uncommitted bytes.
   Future<bool> stagingExists(String key);
 
+  /// Reads staging only, refusing live writers with [DraftFileFailure.savePending].
+  /// Null means confirmed absence, not an unreadable or unsafe entry.
+  Future<Uint8List?> readStaging(String key);
+
   /// Exclusively creates staging, writes and flushes it, and atomically moves
   /// that very entry over the committed entry on the same volume. Ownership
   /// spans all steps, including any best-effort cleanup on a stage failure.
@@ -82,6 +86,16 @@ class DraftFileStore {
       throw const DraftFileStoreException(DraftFileFailure.savePending);
     }
     return null;
+  }
+
+  /// Snapshot staging independently of any committed entry.
+  Future<Uint8List?> inspectPending() async {
+    try {
+      final bytes = await _backend.readStaging(_key);
+      return bytes == null ? null : Uint8List.fromList(bytes);
+    } catch (error) {
+      throw _failure(DraftFileFailure.read, error, allowPending: true);
+    }
   }
 
   /// Explicitly discards abandoned staging, leaving committed bytes alone.

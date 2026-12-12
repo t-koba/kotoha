@@ -102,7 +102,7 @@ void main() {
         CloseHandle(lock);
       }
       expect(await store.load(), first);
-      expect(await pending.readAsBytes(), second);
+      expect(await store.inspectPending(), second);
       await expectLater(
         store.save(first),
         _fails(DraftFileFailure.savePending),
@@ -147,6 +147,10 @@ void main() {
             _fails(DraftFileFailure.savePending, native: false),
           );
           await expectLater(
+            store.inspectPending(),
+            _fails(DraftFileFailure.savePending),
+          );
+          await expectLater(
             store.save(first),
             _fails(DraftFileFailure.savePending),
           );
@@ -178,6 +182,10 @@ void main() {
         await expectLater(
           store.discardPending(),
           _fails(DraftFileFailure.discard),
+        );
+        await expectLater(
+          store.inspectPending(),
+          _fails(DraftFileFailure.read, native: false),
         );
         await notAFile.delete();
         final subdir = await root.createTemp('gone-');

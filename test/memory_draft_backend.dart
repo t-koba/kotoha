@@ -20,6 +20,12 @@ class MemoryDraftBackend implements DraftFileBackend {
   }
 
   @override
+  Future<Uint8List?> readStaging(String key) async {
+    if (failRead) throw StateError('synthetic private path');
+    return pending[key];
+  }
+
+  @override
   Future<bool> stagingExists(String key) async =>
       await onPendingCheck?.call(key) ?? pending.containsKey(key);
 

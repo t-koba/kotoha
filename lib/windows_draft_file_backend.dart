@@ -63,15 +63,28 @@ class WindowsDraftFileBackend implements DraftFileBackend {
   // The support directory must already exist. PATH_NOT_FOUND, unlike a
   // missing leaf, is also a storage-location fault and is not treated as empty.
   @override
-  Future<Uint8List?> readCommitted(String key) async {
-    const failure = DraftFileFailure.read;
-    final path = '${_stem(key, failure)}.draft';
+  Future<Uint8List?> readCommitted(String key) => _read(key, staging: false);
+
+  @override
+  Future<Uint8List?> readStaging(String key) => _read(key, staging: true);
+
+  Future<Uint8List?> _read(String key, {required bool staging}) async {
+    // Reject directories and reparse points before opening staging. A live
+    // writer's no-sharing handle denies this read even outside the profile lock.
+    if (staging && !await stagingExists(key)) return null;
+    final stem = _stem(key, DraftFileFailure.read);
+    final path = staging ? '$stem.pending' : '$stem.draft';
     try {
       return await File(path).readAsBytes();
     } on FileSystemException catch (error) {
       final code = error.osError?.errorCode;
       if (code == ERROR_FILE_NOT_FOUND) return null;
-      throw DraftFileStoreException(failure, osError: code);
+      throw DraftFileStoreException(
+        staging && code == ERROR_SHARING_VIOLATION
+            ? DraftFileFailure.savePending
+            : DraftFileFailure.read,
+        osError: code,
+      );
     }
   }
 

@@ -20,6 +20,10 @@ final class WindowsDraftStore {
 
   Future<DraftSnapshot?> load() => _run((store) async => store?.load());
 
+  /// Inspect staging under the profile lock without initializing a key.
+  Future<DraftSnapshot?> inspectPending() =>
+      _run((store) async => store?.inspectPending());
+
   /// Null expects absence. Only creation can initialize a missing key.
   Future<String> save(
     TextWorkspaceDraft draft, {

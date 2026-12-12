@@ -202,6 +202,16 @@ loading never promotes or discards staging. This assumes inherited app-profile
 ACLs and does not defend against same-user tampering, provide power-loss
 durability, or implement recovery or backup.
 
+`WindowsDraftStore.inspectPending()` takes the same profile lock and uses only
+an existing protected key. With a usable key it returns null for absent staging,
+or authenticates and decodes staging even alongside a committed draft. Its
+revision identifies the staged envelope, not a save precondition or proof of
+freshness. Normal load still prefers committed data. Missing-key checks still
+report `draftExists` for committed data or `savePending` for staging alone.
+Inspection rejects live writers, directories and reparse points (the attribute
+check and read assume cooperating profile users). It may create directories and
+the lock file but never promotes, discards or repairs data. No UI invokes it.
+
 Windows filesystem tests use synthetic data in isolated temporary directories.
 `test/windows_dpapi_test.dart` exercises `WindowsDraftStore` under lock contention
 (including another isolate), after failures and with exact multilingual content

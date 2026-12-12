@@ -285,6 +285,29 @@ void main() {
     );
   });
 
+  test('inspection authenticates only staging and never resolves it', () async {
+    final store = build();
+    final first = await store.save(sample(), expectedRevision: null);
+    final prior = backend.committed[name]!;
+    expect(await store.inspectPending(), isNull);
+    final next = await store.save(
+      sample().copyWith(sourceText: 'edited'),
+      expectedRevision: first,
+    );
+    final staged = backend.pending[name] = backend.committed.remove(name)!;
+    expect((await store.inspectPending())?.revision, next);
+    expect(backend.committed, isEmpty);
+    backend.committed[name] = prior;
+    expect((await store.inspectPending())?.draft.sourceText, 'edited');
+    staged.last ^= 1;
+    await expectLater(
+      store.inspectPending(),
+      throwsA(isA<DraftEnvelopeException>()),
+    );
+    expect(backend.pending[name], same(staged));
+    expect((await store.load())?.revision, first);
+  });
+
   const sentinel = 'PRIVATE_SENTINEL';
   for (final entry in {
     'UTF-8': [...sentinel.codeUnits, 0xff],
@@ -308,6 +331,8 @@ void main() {
             );
         await expectLater(store.load(), throwsA(failure));
         await expectRefused(store, failure);
+        backend.pending[name] = backend.committed.remove(name)!;
+        await expectLater(store.inspectPending(), throwsA(failure));
       },
     );
   }

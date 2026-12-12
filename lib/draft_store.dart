@@ -86,12 +86,16 @@ class DraftStore {
 
   /// Returns null when nothing has been saved. Authentication, file and format
   /// failures propagate to the caller as the typed exceptions of the layers.
-  Future<DraftSnapshot?> load() async {
-    final sealed = await fileStore.load();
-    return sealed == null
-        ? null
-        : (draft: _decode(sealed), revision: _revision(sealed));
-  }
+  Future<DraftSnapshot?> load() async => _snapshot(await fileStore.load());
+
+  /// Authenticate staging without resolving it. Its revision identifies only
+  /// the pending bytes, not the committed revision required by [save].
+  Future<DraftSnapshot?> inspectPending() async =>
+      _snapshot(await fileStore.inspectPending());
+
+  DraftSnapshot? _snapshot(Uint8List? sealed) => sealed == null
+      ? null
+      : (draft: _decode(sealed), revision: _revision(sealed));
 
   TextWorkspaceDraft _decode(Uint8List sealed, {Uint8List? expected}) {
     final plaintext = envelope.open(key: _key, envelope: sealed);

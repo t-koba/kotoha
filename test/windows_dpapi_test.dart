@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kotoha/draft_envelope.dart';
 import 'package:kotoha/draft_file_store.dart';
 import 'package:kotoha/draft_store.dart';
 import 'package:kotoha/protected_key_store.dart';
@@ -71,6 +72,7 @@ void main() {
         ),
       );
       await expectLater(client().load(), busy);
+      await expectLater(client().inspectPending(), busy);
       await expectLater(saveInPeer(directory.path), busy);
       expect(await file.exists(), isFalse);
       await owner.unlock(0, 1);
@@ -86,6 +88,60 @@ void main() {
     expect((await client().load())?.draft.sourceText == 'before', isTrue);
     expect(await lock.length(), 0);
   }, skip: !Platform.isWindows);
+
+  test(
+    'inspection preserves both entries and never replaces a missing key',
+    () async {
+      final store = client();
+      expect(await store.inspectPending() == null, isTrue);
+      expect(await file.exists(), isFalse);
+      final draft = TextWorkspaceDraft.empty();
+      final first = await store.save(draft, expectedRevision: null);
+      final data = await draftFile(directory);
+      final prior = (await data.load())!;
+      final next = await store.save(
+        draft.copyWith(sourceText: 'edited'),
+        expectedRevision: first,
+      );
+      final candidate = (await data.load())!;
+      final root = Directory('${directory.path}\\drafts');
+      final backend = await WindowsDraftFileBackend.open(directory: root);
+      final stem = '${root.path}\\${backend.canonicalKey('draft')}';
+      final committed = File('$stem.draft');
+      final pending = await committed.rename('$stem.pending');
+      final interrupted = throwsA(
+        isA<DraftFileStoreException>().having(
+          (e) => e.failure,
+          'failure',
+          DraftFileFailure.savePending,
+        ),
+      );
+      await expectLater(store.load(), interrupted);
+      expect((await store.inspectPending())?.revision, next);
+      expect(await committed.exists(), isFalse);
+      await committed.writeAsBytes(prior);
+      expect(
+        (await store.inspectPending())?.draft.sourceText == 'edited',
+        isTrue,
+      );
+      expect((await store.load())?.revision, first);
+      expect(listEquals(await pending.readAsBytes(), candidate), isTrue);
+      candidate.last ^= 1;
+      await pending.writeAsBytes(candidate);
+      await expectLater(
+        store.inspectPending(),
+        throwsA(isA<DraftEnvelopeException>()),
+      );
+      expect(listEquals(await committed.readAsBytes(), prior), isTrue);
+      await committed.delete();
+      await file.delete();
+      await expectLater(store.inspectPending(), interrupted);
+      expect(await file.exists(), isFalse);
+      expect(await File('${file.path}.pending').exists(), isFalse);
+      expect(listEquals(await pending.readAsBytes(), candidate), isTrue);
+    },
+    skip: !Platform.isWindows,
+  );
 
   test(
     'DPAPI and CNG draft survives edits and blocks missing-key reset',
