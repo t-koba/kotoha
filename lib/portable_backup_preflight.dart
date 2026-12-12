@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:math' show min;
 import 'dart:typed_data';
 
@@ -30,22 +29,36 @@ Future<T?> withRecoveryPassphrase<T>(
   for (final rune in passphrase.runes) {
     // Runes combines valid pairs but exposes lone surrogates unchanged.
     if (rune >= 0xd800 && rune <= 0xdfff) return null;
-    length += switch (rune) {
-      <= 0x7f => 1,
-      <= 0x7ff => 2,
-      <= 0xffff => 3,
-      _ => 4,
-    };
+    length += _utf8Width(rune);
     if (length > limit) return null;
   }
   if (length < kdf.passwdMin) return null;
-  final bytes = utf8.encode(passphrase);
+  // Utf8Encoder.convert copies from a scratch buffer we cannot clear.
+  final bytes = Uint8List(length);
   try {
+    var offset = 0;
+    for (var rune in passphrase.runes) {
+      final width = _utf8Width(rune);
+      // Fill continuation bytes from the low six bits, then the lead byte.
+      for (var i = width - 1; i > 0; i--) {
+        bytes[offset + i] = 0x80 | (rune & 0x3f);
+        rune >>= 6;
+      }
+      bytes[offset] = const [0, 0, 0xc0, 0xe0, 0xf0][width] | rune;
+      offset += width;
+    }
     return await use(bytes);
   } finally {
     bytes.fillRange(0, bytes.length, 0);
   }
 }
+
+int _utf8Width(int scalar) => switch (scalar) {
+  <= 0x7f => 1,
+  <= 0x7ff => 2,
+  <= 0xffff => 3,
+  _ => 4,
+};
 
 /// Argon2id13 + XChaCha20-Poly1305 IETF only. Supply [local] from trusted
 /// configuration, never from the input. Null disables this path.

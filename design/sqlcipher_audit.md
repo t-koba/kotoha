@@ -727,7 +727,10 @@ data relative to `libsodium-stable/test/default/`):
   `Isolate.run`, and open a worker-sealed candidate in the caller. Each worker
   initializes its own sodium after test-isolate initialization. Only Dart data
   returns; the caller checks mask `2` and exact plaintext and clears it in
-  `finally`. These tests do not establish the crash mechanism or cover
+  `finally`. Workers encode a public constant locally, not a passphrase sent
+  from a UI. Isolates share a process; these tests show neither secret
+  isolation nor cleanup of UI, keyboard, message or runtime copies. They do
+  not establish the crash mechanism or cover
   simultaneous initialization, concurrent derivations, cancellation or memory
   admission.
 - The experimental workspace envelope fixture uses `withRecoveryPassphrase`
@@ -735,10 +738,15 @@ data relative to `libsodium-stable/test/default/`):
   trusted limits, or for empty text or unpaired UTF-16 surrogates, it rejects
   before encoding. It counts exact UTF-8 bytes against the local maximum and
   provider password range before allocating the encoded buffer. No trimming,
-  normalization or replacement occurs. The operation borrows the bytes only
-  until completion; `finally` clears them even on asynchronous failure. This
-  cannot erase immutable Dart strings or guarantee erasure of runtime or
-  provider copies. Operations must not retain the bytes or leave work pending.
+  normalization or replacement occurs. Dart 3.13.7 `lib/convert/utf.dart`
+  routes `utf8.encode` through `Utf8Encoder.convert`, which allocates three
+  bytes per UTF-16 unit and returns a `sublist` copy without clearing the
+  scratch buffer. Instead the helper writes validated scalars directly into
+  one exact-size `Uint8List`. Its `finally` overwrites that list on return or
+  throw, including asynchronous failure. Stream and envelope opens each
+  take their own snapshot and clear it in `finally`; a stalled read can
+  retain both lists. Callbacks must not retain bytes or leave work pending.
+  This cannot erase immutable strings or guarantee cleanup on isolate exit.
 - In memory, the fixture profile and supported mask `3` let the test open
   envelopes with required bits `0` through `3`. Only authenticated value `1`
   selects the [draft payload codec](../lib/workspace_payload.dart); the others
@@ -746,11 +754,29 @@ data relative to `libsodium-stable/test/default/`):
   review states survive a round trip. Even authenticated payloads fail decoding
   with duplicate members or an unsupported workspace version. These are test
   assignments only, not a production format, UI, persistence or restore path.
-- `PwhashFFI` disposes temporary native password and salt buffers in `finally`
-  and the allocated output on error. Only the upstream KDF test reads derived bytes
-  via `runUnlockedSync`. Tests dispose returned and copied `SecureKey` handles
-  in `finally`. This does not erase caller-owned Dart data or prove erasure
-  of copies. Only public fixture data is used.
+- `_withBackupKey` passes an `Int8List.sublistView`, not another copy.
+  In `lib/src/ffi/`, `api/sumo/pwhash_ffi.dart` validates before allocation,
+  then `bindings/sodium_pointer.dart` (`fromList`, `fill`) copies password
+  and salt to `sodium_allocarray` storage and requests read-only protection.
+  Setup errors dispose the affected pointer. `PwhashFFI.call` disposes both
+  acquired inputs in `finally` and its allocated `SecureKeyFFI` on exceptions
+  including a failed native status. On success the app disposes the returned
+  key in `finally` even if AEAD fails. Only the upstream KDF vector test
+  reads the derived bytes with `runUnlockedSync`.
+- Disposal (`api/secure_key_ffi.dart`, `SodiumPointer.dispose`) calls
+  `sodium_free`. In the pinned archive's `src/libsodium/sodium/utils.c`,
+  the `HAVE_ALIGNED_MALLOC` path calls `sodium_munlock`, which calls
+  `sodium_memzero` before attempting unlock. Locking is best effort. The
+  fallback just calls `free`; disposal alone does not prove a wipe.
+- Under `src/libsodium/crypto_pwhash/argon2/`, `pwhash_argon2id.c` zeros
+  output on entry. `argon2.c` borrows the password and wipes its temporary
+  hash before freeing it both after copying success output and on
+  `argon2_ctx` error. `argon2.h` sets `ARGON2_DEFAULT_FLAGS` to zero:
+  `argon2-core.c` does not clear the input password or wipe the block region
+  and pseudo-random array before release. Workspace allocation failures
+  precede initial hashing and release acquired workspace. Explicit seed and
+  final block wipes do not establish erasure of all intermediates. These
+  are source paths, not target binary or crash-cleanup guarantees.
 
 **Synchronous cost.** `_withBackupKey` calls Argon2id13 on the calling
 isolate, even after asynchronous stream intake. In a shared Linux x86_64
@@ -821,8 +847,8 @@ separate scopes. The fixtures use data, not upstream test code; the native
 review does not clear redistribution of the test suite. Exact target build,
 linkage, runtime terms and accessible notices still require verification.
 No profile is approved. Keep portable backup unavailable pending dependency
-approval, passphrase encoding and lifetime review, versioned authenticated
-manifest and encryption format, target RNG verification, target cost and
+approval, end-to-end UI and worker passphrase lifetime review, versioned
+authenticated manifest and encryption format, target RNG verification, target cost and
 resource limits enforced before allocation or derivation, and cross-target
 restore and failure tests.
 

@@ -388,6 +388,25 @@ void main() {
     },
   );
 
+  test('recovery matches SDK UTF-8 at scalar boundaries', () async {
+    for (final text in [
+      '\x00\x7f\u0080\u07ff\u0800\ud7ff',
+      '\ue000\uffff\u{10000}',
+      '\u{10ffff}',
+    ]) {
+      final accepted = await withRecoveryPassphrase(
+        sodium,
+        local: policy,
+        passphrase: text,
+        use: (bytes) {
+          expect(bytes, utf8.encode(text));
+          return true;
+        },
+      );
+      expect(accepted, isTrue);
+    }
+  });
+
   test('invalid recovery input never reaches the operation', () async {
     Future<void> reject(String text, {BackupLimits? local = policy}) async {
       expect(
