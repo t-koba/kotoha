@@ -261,9 +261,10 @@ user-accessible notice set as the conservative project default; neither the
 root ggml MIT license nor this source match settles legal clearance or adoption.
 An earlier Android API 35 x86_64 capture on publication `701c77c96ee05c7daaf5d69cf0ed0023655b09cc8468303fa21db241d51ff92a` / SHA `b7b3508b3c21a5e69d37d95b24b85abec46647b9` establishes selected `vec.h`, the capture-time `ops.cpp.o` source/member join, and an object-level nonzero `.text` contribution to standalone `llama-simple`; it does not establish the `__SSE2__` branch or whether `ggml_v_expf` itself survives.
 
-For Android API 35 x86_64, **the compile-input branch is SSE2**. Native run `48978278605`
-on `mizu` SHA `b16a190d6cfca8d8d7f49cf403137890acd0fab8` (source `5222051`) produced
-`android-simd.json` (`vcs-read/7009d7ecb6d0434a935e652aaba968ab`, schema 1, SHA-256
+For Android API 35 x86_64, **the compile-input branch is SSE2**. Native run `48980524784`
+on `mizu` SHA `8dd6faeb3daac2d2cb8affaf95ec1f20dc6f8217` (source `c9c4d16`) passed the
+Android and Windows jobs (`vcs-read/497b93f26fc648d3bf640e1c6e09d18e`). Its Android
+`android-simd.json` (`vcs-read/8227a9f1d03b477cb114f037ae74c9b9`, schema 1, SHA-256
 `9b672ceb41d622212f4f950606b44afea3f18dd13416f228e4166bf0d492d04d`). With NDK
 `28.2.13676358`, Clang 19.0.1 targeting `x86_64-linux-android35` reported only `__SSE2__`
 true among the tested macros for `ggml-cpu` (compile-input SHA-256
@@ -271,9 +272,10 @@ true among the tested macros for `ggml-cpu` (compile-input SHA-256
 match the pin below: `ops.cpp` SHA-256 `071c64257e4b625abd22e7c4670290d8477e220c8e684871b8d9c16abf867a73`
 and `vec.h` SHA-256 `6afaaa70b626987e15dc37594e434a0cec28437b02391e8f72367239654ec768`.
 This selects a `ggml_v_expf` conditional under replay, not proof of header inclusion,
-emission, retention or notice applicability. The job failed separately in Unity projection
-(`include_syntax_invalid`, `vcs-read/9b78efa480ee43d98930d4b51e0eebe1`); do not combine
-this witness with another run's member/source join or infer runtime closure.
+emission, retention or notice applicability. The same report digest appeared in run
+`48978278605` (`vcs-read/7009d7ecb6d0434a935e652aaba968ab`) despite a separate Unity
+projection failure (`include_syntax_invalid`, `vcs-read/9b78efa480ee43d98930d4b51e0eebe1`).
+Do not combine different runs’ source joins or infer runtime closure.
 
 Android Unity projection accepts direct quoted absolute source includes under the pinned
 root. Each may immediately follow one exact LF-terminated line:
