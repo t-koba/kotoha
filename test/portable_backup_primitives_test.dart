@@ -188,39 +188,15 @@ void main() {
       '71fa55b3c4e1fec0921e',
     );
     final salt = hexBytes('000102030405060708090a0b0c0d0e0f');
-    SecureKey derive(String input) {
-      final password = utf8.encode(input);
-      expect(
-        admitsPortableBackup(
-          sodium,
-          local: limits,
-          requested: profile,
-          passwordBytes: password.length,
-          saltBytes: salt.length,
-          nonceBytes: nonce.length,
-          associatedDataBytes: ad.length,
-          combinedBytes: expected.length,
-        ),
-        isTrue,
-      );
-      return sodium.crypto.pwhash(
-        outLen: aead.keyBytes,
-        password: Int8List.sublistView(password),
-        salt: salt,
-        opsLimit: limits.profile.passes,
-        memLimit: limits.profile.memoryBytes,
-        alg: CryptoPwhashAlgorithm.argon2id13,
-      );
-    }
-
-    Uint8List decrypt(SecureKey key) => aead.decrypt(
-      cipherText: expected,
-      nonce: nonce,
-      key: key,
-      additionalData: ad,
+    final password = utf8.encode('月 e\u0301 🌙');
+    final key = sodium.crypto.pwhash(
+      outLen: aead.keyBytes,
+      password: Int8List.sublistView(password),
+      salt: salt,
+      opsLimit: profile.passes,
+      memLimit: profile.memoryBytes,
+      alg: CryptoPwhashAlgorithm.argon2id13,
     );
-
-    final key = derive('月 e\u0301 🌙');
     try {
       expect(
         aead.encrypt(
@@ -231,15 +207,50 @@ void main() {
         ),
         expected,
       );
-      expect(decrypt(key), message);
     } finally {
       key.dispose();
     }
-    final alternate = derive('月 é 🌙');
-    try {
-      expect(() => decrypt(alternate), throwsA(isA<SodiumException>()));
-    } finally {
-      alternate.dispose();
-    }
+
+    Uint8List? open({
+      BackupLimits? local = limits,
+      Uint8List? recovery,
+      Uint8List? inputSalt,
+      Uint8List? inputNonce,
+      Uint8List? data,
+      Uint8List? combined,
+    }) => openPortableBackupCandidate(
+      sodium,
+      local: local,
+      requested: profile,
+      password: recovery ?? password,
+      salt: inputSalt ?? salt,
+      nonce: inputNonce ?? nonce,
+      associatedData: data ?? ad,
+      combined: combined ?? expected,
+    );
+
+    Uint8List changed(Uint8List bytes, [int index = 0]) =>
+        Uint8List.fromList(bytes)..[index] ^= 1;
+
+    expect(open(), message);
+    expect(open(local: null), isNull);
+    // The authentic input is one byte too large under this policy.
+    expect(
+      open(
+        local: (
+          profile: profile,
+          maxPasswordBytes: limits.maxPasswordBytes,
+          maxAssociatedDataBytes: limits.maxAssociatedDataBytes,
+          maxCombinedBytes: expected.length - 1,
+        ),
+      ),
+      isNull,
+    );
+    expect(open(inputSalt: changed(salt)), isNull);
+    expect(open(inputNonce: changed(nonce)), isNull);
+    expect(open(data: changed(ad)), isNull);
+    expect(open(combined: changed(expected)), isNull);
+    expect(open(combined: changed(expected, expected.length - 1)), isNull);
+    expect(open(recovery: utf8.encode('月 é 🌙')), isNull);
   });
 }

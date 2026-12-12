@@ -568,12 +568,12 @@ source-level selections do not approve a bundled candidate: source/build provena
 the complete embedded component set, platform-runtime terms and native notice delivery
 remain unresolved. No paid, unknown or GPL-family term is approved for distribution.
 
-## §9.5 portable backup: primitive evidence only
+## §9.5 portable backup: primitives and in-memory candidate
 
 [Offline tests](../test/portable_backup_primitives_test.dart) use the existing
 `sodium` 4.0.3 public `sodium_sumo.dart` API, not SQLCipher or device keys.
 `flutter test --no-pub test/portable_backup_primitives_test.dart` passed all
-four cases locally (`commands/9f67873ad0a3421d8f9ff662595d4d2c`). This
+four cases locally (`commands/06c4a11e6f814d8a9f11052da5804376`). This
 checks binding behavior, not performance, portability or loaded binary identity.
 Windows run `48956031735` passed the two upstream vectors alongside the CNG draft
 AEAD tests (`draft_and_backup_crypto_test`, same checkpoint above). This checks the Flutter test runtime, not the identity of libsodium in the Windows
@@ -622,16 +622,19 @@ data relative to `libsodium-stable/test/default/`):
   and decrypts the reference to UTF-8 `こんにちは\nمرحبا`. Deriving with
   precomposed `é` instead fails authentication. This tests byte sensitivity,
   not a normalization policy, backup format or production cost profile.
-- The [preflight](../lib/portable_backup_preflight.dart) takes counts, not
-  buffers. Sodium's validators operate on actual inputs and cannot enforce a
-  local budget. Before derivation the compound test checks the exact local
-  profile ID, passes and memory in bytes (even a one-byte difference fails),
-  using binding getters for KDF ranges, salt, nonce and minimum tag length.
-  Only the fixture configures inclusive maxima: 12 UTF-8 password bytes,
-  7 AD bytes and 42 combined bytes including the tag. Count-only tests reject
-  missing policy, unknown ID, changed costs, invalid lengths and one byte over
-  each cap without running either primitive. The fixture already has its bytes;
-  a reader must check counts before allocation and enforce them during reads.
+- [openPortableBackupCandidate](../lib/portable_backup_preflight.dart) runs
+  synchronously on already buffered bytes. Before Argon2id13 it checks actual
+  lengths with `admitsPortableBackup`, requiring an exact local profile ID,
+  passes and memory in bytes, binding KDF ranges, 16-byte salt, 24-byte nonce
+  and at least the 16-byte tag. Only the fixture enables it: inclusive maxima
+  of 12 password bytes, 7 AD bytes and 42 combined bytes. A reader must still
+  check counts before allocation and enforce them during reads.
+- The candidate passes the derived key directly to XChaCha20-Poly1305 IETF
+  and disposes it in `finally`. It returns authenticated plaintext or null
+  for preflight rejection or `SodiumException`. Tests reject absent policy,
+  a 41-byte combined cap on the valid vector, and individual changes to salt,
+  nonce, AD, ciphertext, tag or recovery bytes. Only supplied AD is used;
+  there is no manifest encoding, UI, persistence or restore path.
 - `PwhashFFI` disposes temporary native password and salt buffers in `finally`
   and the allocated output on error. Only the upstream KDF test reads derived bytes
   via `runUnlockedSync`. Tests dispose returned and copied `SecureKey` handles
