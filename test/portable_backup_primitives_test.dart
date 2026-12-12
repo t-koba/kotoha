@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:isolate';
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kotoha/portable_backup_preflight.dart';
 import 'package:kotoha/workspace.dart';
@@ -24,15 +23,32 @@ const phrase = ' 月e\u0301🌙 '; // 12 UTF-8 bytes, including both spaces.
 
 final message = utf8.encode('こんにちは\nمرحبا');
 
-Future<(int, bool)> _restoreFixtureInWorker() async {
-  final opened = await _restoreFixture(await SodiumSumoInit.init());
-  // Keep the provider buffer in its originating isolate.
-  final plaintext = opened.plaintext;
-  try {
-    return (opened.requiredCapabilities, listEquals(plaintext, message));
-  } finally {
-    plaintext.fillRange(0, plaintext.length, 0);
-  }
+Future<T> _withFixturePassword<T extends Object>(
+  SodiumSumo sodium,
+  FutureOr<T?> Function(Uint8List) use,
+) async => (await withRecoveryPassphrase<T?>(
+  sodium,
+  local: policy,
+  passphrase: phrase,
+  use: use,
+))!;
+
+Future<OpenedManifest> _restoreFixtureInWorker() async =>
+    _restoreFixture(await SodiumSumoInit.init());
+
+Future<ManifestBackupCandidate> _sealFixtureInWorker() async {
+  final sodium = await SodiumSumoInit.init();
+  return _withFixturePassword<ManifestBackupCandidate>(
+    sodium,
+    (password) => sealManifestBackupCandidate(
+      sodium,
+      local: policy,
+      supportedCapabilities: 3,
+      requiredCapabilities: 2,
+      password: password,
+      plaintext: message,
+    ),
+  );
 }
 
 Future<OpenedManifest> _restoreFixture(SodiumSumo sodium) async {
@@ -44,18 +60,16 @@ Future<OpenedManifest> _restoreFixture(SodiumSumo sodium) async {
     'd9bbd7555370f7405a285bbda193a2410926d4c9df2168f06c60'
     'e8fd0caf996cb1474496cb54bd67223a',
   );
-  return (await withRecoveryPassphrase<OpenedManifest?>(
+  return _withFixturePassword<OpenedManifest>(
     sodium,
-    local: policy,
-    passphrase: phrase,
-    use: (password) => openManifestBackupEnvelope(
+    (password) => openManifestBackupEnvelope(
       sodium,
       local: policy,
       supportedCapabilities: 3,
       password: password,
       envelope: Stream.value(envelope),
     ),
-  ))!;
+  );
 }
 
 void main() {
@@ -446,8 +460,7 @@ void main() {
     envelope: input,
   );
 
-  test('restores an independently packed public envelope', () async {
-    final opened = await _restoreFixture(sodium);
+  void checkFixture(OpenedManifest opened) {
     final plaintext = opened.plaintext;
     try {
       expect(opened.requiredCapabilities, 2);
@@ -455,10 +468,32 @@ void main() {
     } finally {
       plaintext.fillRange(0, plaintext.length, 0);
     }
+  }
+
+  test('restores an independently packed public envelope', () async {
+    checkFixture(await _restoreFixture(sodium));
   });
 
-  test('restores the same envelope with worker-local sodium', () async {
-    expect(await Isolate.run(_restoreFixtureInWorker), (2, true));
+  test(
+    'returns authenticated fixture bytes from worker-local sodium',
+    () async {
+      checkFixture(await Isolate.run(_restoreFixtureInWorker));
+    },
+  );
+
+  test('opens a candidate sealed with worker-local sodium', () async {
+    final candidate = await Isolate.run(_sealFixtureInWorker);
+    final opened = await _withFixturePassword<OpenedManifest>(
+      sodium,
+      (password) => openManifestBackupCandidate(
+        sodium,
+        local: policy,
+        supportedCapabilities: 3,
+        password: password,
+        candidate: candidate,
+      ),
+    );
+    checkFixture(opened);
   });
 
   group('experimental workspace envelope', () {

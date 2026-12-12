@@ -112,8 +112,9 @@ SealedBackupCandidate? sealPortableBackupCandidate(
     return null;
   }
   try {
-    final salt = sodium.randombytes.buf(saltBytes);
-    final nonce = sodium.randombytes.buf(aead.nonceBytes);
+    // sodium FFI returns native views for both random bytes and AEAD output.
+    final salt = Uint8List.fromList(sodium.randombytes.buf(saltBytes));
+    final nonce = Uint8List.fromList(sodium.randombytes.buf(aead.nonceBytes));
     final combined = _withBackupKey(
       sodium,
       local.profile,
@@ -126,14 +127,14 @@ SealedBackupCandidate? sealPortableBackupCandidate(
         additionalData: associatedData,
       ),
     );
-    return (salt: salt, nonce: nonce, combined: combined);
+    return (salt: salt, nonce: nonce, combined: Uint8List.fromList(combined));
   } on SodiumException {
     return null;
   }
 }
 
 /// Opens one already buffered candidate using trusted [local] limits.
-/// Returns null on rejection or sodium failure. The caller owns all buffers.
+/// Returns null on rejection or sodium failure. Clear the returned Dart copy after use.
 Uint8List? openPortableBackupCandidate(
   SodiumSumo sodium, {
   required BackupLimits? local,
@@ -157,18 +158,19 @@ Uint8List? openPortableBackupCandidate(
     return null;
   }
   try {
-    return _withBackupKey(
-      sodium,
-      requested,
-      password,
-      salt,
-      (key) => sodium.crypto.aeadXChaCha20Poly1305IETF.decrypt(
+    return _withBackupKey(sodium, requested, password, salt, (key) {
+      final plaintext = sodium.crypto.aeadXChaCha20Poly1305IETF.decrypt(
         cipherText: combined,
         nonce: nonce,
         key: key,
         additionalData: associatedData,
-      ),
-    );
+      );
+      try {
+        return Uint8List.fromList(plaintext);
+      } finally {
+        plaintext.fillRange(0, plaintext.length, 0);
+      }
+    });
   } on SodiumException {
     return null;
   }

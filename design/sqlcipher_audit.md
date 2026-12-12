@@ -711,22 +711,25 @@ data relative to `libsodium-stable/test/default/`):
   mask `2` and exact payload bytes, not workspace decoding. This independently
   checks framing, not a second crypto implementation or a stable file format.
   Fixed inputs and low costs are for public synthetic tests only.
-- The Linux Flutter test restores that vector directly and via `Isolate.run`.
-  After test-isolate initialization, a capture-free top-level callback calls
-  `SodiumSumoInit.init()` again in the worker (locked `sodium` 4.0.3). UTF-8
-  encoding, native derivation, authentication and byte comparison all run
-  there. Only the authenticated mask and exact equality flag return. No
-  provider, key handle or plaintext crosses isolates. Both paths clear the
-  returned plaintext in `finally` after checking it. An exploratory return of
-  `OpenedManifest` itself instead crashed the Flutter test process with a
-  segmentation fault, including when run alone (`commands/21266e0ed51b484d8fcd2d426a0a5b6b`);
-  the native cause is unconfirmed. In `lib/src/ffi/api/aead_base_ffi.dart`,
-  `decrypt` returns a sublist view over `asListView(owned: true)`, not a
-  Dart-owned copy. `bindings/sodium_pointer.dart` attaches `sodium_freePtr`
-  as the typed list finalizer. Keep provider buffers local: decode and clear
-  inside the worker, returning only detached application values.
-  One worker after initialization does not test simultaneous initialization,
-  concurrent derivations, cancellation or memory admission.
+- In locked `sodium` 4.0.3, `lib/src/ffi/api/randombytes_ffi.dart` (`buf`)
+  and `aead_base_ffi.dart` (`encrypt`, `decrypt`) return native views via
+  `asListView(owned: true)` (a sublist view for decryption). `bindings/sodium_pointer.dart`
+  attaches `sodium_freePtr` as the typed list finalizer. Returning a native-backed
+  `OpenedManifest` from `Isolate.run` crashed the Linux Flutter test process
+  even in isolation (`commands/21266e0ed51b484d8fcd2d426a0a5b6b`). The native
+  cause remains unconfirmed.
+- The buffered helpers copy each result once into Dart-owned bytes. Budget
+  for an extra combined ciphertext and tag plus 40 bytes of salt and nonce
+  on seal, or an extra full plaintext on open, alongside native allocations.
+  Open clears provider plaintext in `finally`; callers must clear the returned
+  copy after use. This does not guarantee erasure of all copies.
+- Linux Flutter tests restore the independent vector directly and via
+  `Isolate.run`, and open a worker-sealed candidate in the caller. Each worker
+  initializes its own sodium after test-isolate initialization. Only Dart data
+  returns; the caller checks mask `2` and exact plaintext and clears it in
+  `finally`. These tests do not establish the crash mechanism or cover
+  simultaneous initialization, concurrent derivations, cancellation or memory
+  admission.
 - The experimental workspace envelope fixture uses `withRecoveryPassphrase`
   separately for sealing and opening with public multilingual text. Without
   trusted limits, or for empty text or unpaired UTF-16 surrogates, it rejects
