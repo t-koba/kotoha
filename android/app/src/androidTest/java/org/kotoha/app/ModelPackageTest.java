@@ -25,6 +25,7 @@ import io.flutter.plugin.common.MethodChannel;
 import io.flutter.plugin.common.StandardMethodCodec;
 import java.io.DataInputStream;
 import java.io.File;
+import java.io.FileDescriptor;
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
@@ -1326,7 +1327,7 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
                 long deadline = SystemClock.elapsedRealtime() + 1000;
                 while (SystemClock.elapsedRealtime() < deadline) {
                     try {
-                        int writer = Os.open(fifo.getPath(), OsConstants.O_WRONLY
+                        FileDescriptor writer = Os.open(fifo.getPath(), OsConstants.O_WRONLY
                                 | OsConstants.O_NONBLOCK, 0);
                         Os.close(writer);
                         break;
