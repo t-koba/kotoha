@@ -1269,6 +1269,7 @@ BUILD FAILED in 1s
               command mktemp "$@"
             }
             python3() {
+              if [ "$1" = tools/android_ndk.py ]; then return 0; fi
               if [ "$2" = retryable ]; then
                 printf '%s\n' "$5" >> "$RETRY_PATHS"
               fi
