@@ -2645,7 +2645,11 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
               ],
             ),
             ListenableBuilder(
-              listenable: Listenable.merge([_sourceGeneration, fields.text]),
+              listenable: Listenable.merge([
+                _sourceGeneration,
+                fields.text,
+                fields.language,
+              ]),
               builder: (context, _) => !fields.needsReview
                   ? const SizedBox.shrink()
                   : Wrap(
@@ -2873,7 +2877,13 @@ class _TranslationFields {
     _recordMaterialization();
     return _language ??= _DraftController(inputEnabled, text: languageText)
       ..addListener(() {
-        languageText = _language!.text;
+        final next = _language!.text;
+        if (next == languageText) return;
+        languageText = next;
+        if (_baseline != null &&
+            _baseline!.generation == sourceGeneration.value) {
+          _baseline = (generation: null, explicit: false);
+        }
       });
   }
 

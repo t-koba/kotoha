@@ -165,6 +165,68 @@ void main() {
     },
   );
 
+  testWidgets('changing only the target language invalidates review approval', (
+    tester,
+  ) async {
+    Finder field(String key) => find.byKey(ValueKey(key));
+    final calls = <MethodCall>[];
+    mockClipboard(tester, calls);
+    await pumpWorkspace(tester);
+    tester.view.physicalSize = const Size(1200, 3200);
+    await fillWorkspace(tester);
+    await tester.enterText(field('source-text'), 'Changed');
+    await tester.pumpAndSettle();
+    expect(find.text('Mark reviewed'), findsNWidgets(2));
+    await tester.tap(field('mark-reviewed-0'));
+    await tester.pumpAndSettle();
+    await tester.tap(field('mark-reviewed-1'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mark reviewed'), findsNothing);
+    expect(find.text('Translation 1 needs review'), findsNothing);
+    expect(find.text('Translation 2 needs review'), findsNothing);
+
+    // Approved workspace copies without confirmation and flags nothing.
+    await tapCopy(tester);
+    await tester.pumpAndSettle();
+    expect(calls, hasLength(1));
+    var exported = parseWorkspaceExport(
+      calls.single.arguments!['text'] as String,
+    );
+    expect(exported.translations[0].needsReview, isFalse);
+    expect(exported.translations[1].needsReview, isFalse);
+    expect(exported.translations[1].targetLanguage, 'fr');
+    calls.clear();
+
+    // Changing only the language relabels fr -> ja and must invalidate
+    // that card's approval while leaving the other card approved.
+    await tester.enterText(field('target-language-1'), 'ja');
+    await tester.pumpAndSettle();
+    expect(find.text('Translation 2 needs review'), findsOneWidget);
+    expect(field('mark-reviewed-1'), findsOneWidget);
+    expect(field('mark-reviewed-0'), findsNothing);
+    await tapCopy(tester);
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('decline-unreviewed-output')),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Continue anyway'));
+    await tester.pumpAndSettle();
+    expect(calls, hasLength(1));
+    exported = parseWorkspaceExport(calls.single.arguments!['text'] as String);
+    expect(exported.translations[0].needsReview, isFalse);
+    expect(exported.translations[1].needsReview, isTrue);
+    expect(exported.translations[1].targetLanguage, 'ja');
+    calls.clear();
+
+    // Restoring the previous label does not restore approval.
+    await tester.enterText(field('target-language-1'), 'fr');
+    await tester.pumpAndSettle();
+    expect(find.text('Translation 2 needs review'), findsOneWidget);
+    expect(field('mark-reviewed-1'), findsOneWidget);
+    expect(field('mark-reviewed-0'), findsNothing);
+  });
+
   testWidgets('clipboard confirmation applies to this output only', (
     tester,
   ) async {
