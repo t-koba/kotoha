@@ -70,6 +70,10 @@ def package_zip(entries, notices=NOTICES, generated=GENERATED):
 
 
 SHARED_JOBS = {"design-contracts", "flutter-tests", "linux-portal-runtime-probe"}
+ANDROID_NOTICES = notice_entries("assets/flutter_assets/")
+LIBRARIES = [("lib/arm64-v8a/libapp.so", b"app"),
+             ("lib/arm64-v8a/libc++_shared.so", b"runtime"),
+             ("lib/x86_64/libapp.so", b"other")]
 ANDROID_JOBS = SHARED_JOBS | {"android"}
 WINDOWS_JOBS = SHARED_JOBS | {"windows"}
 IOS_JOBS = SHARED_JOBS | {"ios", "ios-xcui-runtime"}
@@ -285,6 +289,8 @@ class ReleaseArtifactTests(unittest.TestCase):
             source_ref, event_name, platform, architecture, notarization, needs,
             expected_jobs, run_attempt,
         ) in (
+            (BRANCH_REF, "workflow_dispatch", "android", "arm64-v8a,x86_64", "not_applicable",
+             successful_needs(ANDROID_JOBS), ANDROID_JOBS, "1"),
             (BRANCH_REF, "workflow_dispatch", "windows", "x86_64", "not_applicable",
              mixed_branch_needs(), WINDOWS_JOBS, "2"),
             (TAG_REF, "push", "macos", "arm64", "not_notarized",
@@ -295,7 +301,14 @@ class ReleaseArtifactTests(unittest.TestCase):
                 package = output / (
                     f"kotoha-{platform}-{revision}-attempt-{run_attempt}-unsigned.zip"
                 )
-                if platform == "macos":
+                if platform == "android":
+                    package = package.with_suffix(".apk")
+                    notices = ANDROID_NOTICES
+                    payload = package_zip([
+                        ("lib/", b""), ("lib/arm64-v8a/", b""), *reversed(LIBRARIES),
+                        ("lib/other/wrap.sh", b"script"), ("assets/example.so", b"asset"),
+                    ], notices)
+                elif platform == "macos":
                     notices = notice_entries(MAC_ASSETS)
                     payload = package_zip([
                         symlink(MAC_FRAMEWORK + "Versions/Current", "A"),
@@ -324,9 +337,11 @@ class ReleaseArtifactTests(unittest.TestCase):
                 }
                 argv = [
                     "release_artifacts.py", "manifest", "--artifact", str(package),
-                    "--platform", platform, "--architecture", architecture,
+                    "--platform", platform,
                     "--output-dir", str(output), "--retention-days", "90",
                 ]
+                if platform != "android":
+                    argv.extend(["--architecture", architecture])
                 with mock.patch.dict(os.environ, env), mock.patch("sys.argv", argv):
                     self.assertEqual(main(), 0)
 
@@ -335,7 +350,7 @@ class ReleaseArtifactTests(unittest.TestCase):
                     {package.name, "ci-artifact-manifest.json", "SHA256SUMS", "UNSIGNED-DISCLOSURE.txt"},
                 )
                 manifest = json.loads((output / "ci-artifact-manifest.json").read_text(encoding="utf-8"))
-                self.assertEqual(manifest["schema_version"], 4)
+                self.assertEqual(manifest["schema_version"], 5)
                 self.assertEqual(manifest["artifact_kind"], "unsigned_ci_evidence_only")
                 self.assertNotIn("tag", manifest)
                 self.assertEqual(manifest["source_ref"], source_ref)
@@ -347,6 +362,10 @@ class ReleaseArtifactTests(unittest.TestCase):
                     "filename": package.name, "sha256": sha256, "size_bytes": len(payload),
                 })
                 self.assertEqual(manifest["notice_files"], inventory(notices))
+                if platform == "android":
+                    self.assertEqual(manifest["android_code_files"], inventory(LIBRARIES))
+                else:
+                    self.assertNotIn("android_code_files", manifest)
                 self.assertNotIn("windows_notice_files", manifest)
                 if platform == "windows":
                     self.assertEqual(manifest["windows_code_files"], inventory(code))
@@ -453,7 +472,14 @@ class ReleaseArtifactTests(unittest.TestCase):
                     validation_jobs=successful_needs(PLATFORM_JOBS[platform]),
                 )
                 notices = notice_entries(prefix)
-                package.write_bytes(package_zip([("res/nul.txt", b"asset")], notices))
+                entries = [("res/nul.txt", b"asset")]
+                if platform == "android":
+                    entries.extend(LIBRARIES)
+                    common.pop("architecture")
+                package.write_bytes(package_zip(entries, notices))
+                if platform == "android":
+                    with self.assertRaisesRegex(ValueError, "architecture"):
+                        build_manifest(**common, architecture="arm64")
                 self.assertEqual(build_manifest(**common)["notice_files"], inventory(notices))
                 (path, data), *others = notices
                 for reason, replacements in (
@@ -463,13 +489,30 @@ class ReleaseArtifactTests(unittest.TestCase):
                     ("changed", [(path, bytes(len(data)))]),
                     ("unexpected", [(path, data), (path + ".extra", data)]),
                 ):
-                    package.write_bytes(package_zip(replacements, others))
+                    package.write_bytes(package_zip(entries + replacements, others))
                     with self.assertRaisesRegex(ValueError, reason):
                         build_manifest(**common)
                 with self.assertWarnsRegex(UserWarning, "Duplicate name"):
-                    package.write_bytes(package_zip([(path, data)], notices))
+                    package.write_bytes(package_zip(entries + [(path, data)], notices))
                 with self.assertRaisesRegex(ValueError, "duplicate"):
                     build_manifest(**common)
+
+    def test_android_library_evidence_requires_unambiguous_regular_files(self):
+        def inspect(*entries):
+            return archive_inventory(BytesIO(package_zip(entries, ANDROID_NOTICES)), "android")
+
+        with self.assertRaisesRegex(ValueError, "no native libraries"):
+            inspect(("lib/x86/", b""), ("lib/x86/wrap.sh", b"script"), ("assets/x.so", b"x"))
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            with self.assertWarnsRegex(UserWarning, "Duplicate name"):
+                inspect(*LIBRARIES, LIBRARIES[0])
+        for entry in (symlink("lib/x86_64", "other"), ("lib", b"file"),
+                      symlink("lib/x86/link.so", "other"), ("lib/x86/empty.so", b""),
+                      ("lib/x86/dir.so/", b""), ("lib/x86/sub/x.so", b"x"),
+                      ("lib//x.so", b"x"), ("lib/../x.so", b"x"), ("lib/x,y/x.so", b"x"),
+                      (r"lib\x86\x.so", b"x"), ("./lib/x86/x.so", b"x")):
+            with self.subTest(entry=entry), self.assertRaises(ValueError):
+                inspect(*LIBRARIES, entry)
 
     def test_generated_flutter_notices(self):
         path = "Release/data/flutter_assets/NOTICES.Z"
@@ -574,6 +617,10 @@ class ReleaseArtifactTests(unittest.TestCase):
             "attempt-${{ github.run_attempt }}-unsigned"
         )
         self.assertIn(expected_name, workflow)
+        android = workflow.split("- name: Package Android APK")[1].split("- name:")[0]
+        self.assertIn('--artifact "$package" --platform android', android)
+        self.assertNotIn("--architecture", android)
+        self.assertNotIn("ZipFile", android)
 
     def test_manifest_refuses_invalid_provenance(self):
         with tempfile.TemporaryDirectory() as temporary:

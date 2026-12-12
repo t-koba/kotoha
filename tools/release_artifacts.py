@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import posixpath
 import re
 import stat
 import subprocess
@@ -280,6 +281,19 @@ def check_flutter_notices(member: BinaryIO) -> None:
         raise ValueError("incomplete Flutter notice coverage")
 
 
+def android_library(path: str) -> bool:
+    # Detect aliases, but never use a repaired name as evidence.
+    name = path.partition("\0")[0].replace("\\", "/")
+    if not name.rstrip("/").lower().endswith(".so"):
+        return False
+    canonical = posixpath.normpath("/" + name).lstrip("/")
+    if not (name.startswith("lib/") or canonical.startswith("lib/")):
+        return False
+    if not re.fullmatch(r"lib/[A-Za-z0-9][A-Za-z0-9_-]*/[A-Za-z0-9_+.-]+\.so", path):
+        raise ValueError(f"invalid Android library path: {path!r}")
+    return True
+
+
 def archive_inventory(stream: BinaryIO, platform: str) -> dict[str, list[dict[str, object]]]:
     assets = FLUTTER_ASSETS[platform]
     expected = tracked_notices(assets)
@@ -291,11 +305,17 @@ def archive_inventory(stream: BinaryIO, platform: str) -> dict[str, list[dict[st
     directories = {path_key(parent.as_posix()) for name in expected
                    for parent in Path(name).parents}
     code, notices = {}, {}
+    blocked = set()
     try:
         with ZipFile(stream) as archive:
             for entry in archive.infolist():
                 path = windows_path(entry.orig_filename) if windows else entry.orig_filename
                 key = path_key(path.removesuffix("/"))
+                if platform == "android" and (key == "lib" or key.startswith("lib/")):
+                    if key.count("/") < 2 and (
+                        not entry.is_dir() or stat.S_IFMT(entry.external_attr >> 16) not in (0, stat.S_IFDIR)
+                    ):
+                        blocked.add(key)
                 if key in directories:
                     if not path.endswith("/"):
                         raise ValueError(f"blocked {platform} notice directory: {path!r}")
@@ -308,6 +328,10 @@ def archive_inventory(stream: BinaryIO, platform: str) -> dict[str, list[dict[st
                     if path not in expected:
                         raise ValueError(f"unexpected {platform} notice path: {path!r}")
                     files = notices
+                elif platform == "android" and android_library(path):
+                    if not entry.file_size:
+                        raise ValueError(f"empty Android library: {path!r}")
+                    files = code
                 elif windows and path.casefold().endswith((".exe", ".dll")):
                     files = code
                 else:
@@ -344,10 +368,15 @@ def archive_inventory(stream: BinaryIO, platform: str) -> dict[str, list[dict[st
     if len(notices) != len(expected):
         raise ValueError(f"missing {platform} supplemental notices")
     inventory = {"notice_files": [notices[key] for key in sorted(notices)]}
-    if windows:
-        if "release/kotoha.exe" not in code:
-            raise ValueError("Windows ZIP must contain Release/kotoha.exe")
-        inventory["windows_code_files"] = [code[key] for key in sorted(code)]
+    if windows and "release/kotoha.exe" not in code:
+        raise ValueError("Windows ZIP must contain Release/kotoha.exe")
+    if platform == "android":
+        if not code:
+            raise ValueError("APK has no native libraries")
+        if "lib" in blocked or any(path.rpartition("/")[0] in blocked for path in code):
+            raise ValueError("blocked Android library directory")
+    if code:
+        inventory[f"{platform}_code_files"] = [code[key] for key in sorted(code)]
     return inventory
 
 
@@ -419,7 +448,7 @@ def build_manifest(
     *,
     artifact: Path,
     platform: str,
-    architecture: str,
+    architecture: str | None = None,
     source_ref: str,
     event_name: str,
     source_revision: str,
@@ -436,8 +465,8 @@ def build_manifest(
         raise ValueError("source revision must be a full lowercase Git object ID")
     if not artifact.is_file() or artifact.is_symlink() or artifact.stat().st_size == 0:
         raise ValueError("artifact must be a nonempty regular file")
-    if not architecture or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._,+ -]{0,63}", architecture):
-        raise ValueError("artifact architecture is missing or invalid")
+    if platform == "android" and architecture is not None:
+        raise ValueError("Android architecture is derived from the APK")
     if (
         not builder_architecture
         or builder_architecture == "unknown"
@@ -464,9 +493,14 @@ def build_manifest(
             raise ValueError("Windows ZIP digest does not match the probed build")
         inventory = archive_inventory(stream, platform)
 
+    if platform == "android":
+        libraries = inventory["android_code_files"]
+        architecture = ",".join(sorted({item["path"].split("/")[1] for item in libraries}))
+    if not architecture or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._,+ -]{0,63}", architecture):
+        raise ValueError("artifact architecture is missing or invalid")
     notarization_status = "not_notarized" if platform == "macos" else "not_applicable"
     return {
-        "schema_version": 4,
+        "schema_version": 5,
         "product": "Kotoha",
         "artifact_kind": "unsigned_ci_evidence_only",
         "source_ref": source_ref,
@@ -605,7 +639,7 @@ def main() -> int:
     manifest_parser = subparsers.add_parser("manifest", help="write artifact hash and disclosure records")
     manifest_parser.add_argument("--artifact", required=True)
     manifest_parser.add_argument("--platform", choices=sorted(PLATFORM_VALIDATION_JOBS), required=True)
-    manifest_parser.add_argument("--architecture", required=True)
+    manifest_parser.add_argument("--architecture", help="required except on Android (derived from APK)")
     manifest_parser.add_argument("--output-dir", required=True)
     manifest_parser.add_argument("--retention-days", type=int, required=True)
     args = parser.parse_args()

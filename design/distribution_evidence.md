@@ -371,10 +371,14 @@ Collapsing whitespace runs to one space and trimming each section matched all
 81 pins in the local test build (`commands/95bbce856173482cab6e5b46222ad1e4`);
 this checks normalized text, not exact formatting or runtime presentation.
 
-CI manifest schema 4 records only supplemental files in `notice_files` on every platform. Each entry
+CI manifest schema 5 records supplemental files in `notice_files` on every
+platform. Each inventory entry
 contains the archive-relative `path`, uncompressed `size_bytes` and `sha256`,
 sorted by path (case-insensitive on Windows). `windows_code_files` remains
-Windows-only.
+Windows-only. Android alone includes `android_code_files`, the nonempty regular
+`lib/<abi>/*.so` members of the final APK. At least one is required. Android
+`architecture` lists their distinct directory labels in sorted order, joined by
+commas. Neither the labels nor the hashes verify ELF architecture or derivation.
 These checks establish packaging, not notice completeness or distribution rights.
 
 ### Windows native dependencies

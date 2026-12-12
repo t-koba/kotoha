@@ -1494,27 +1494,12 @@ jobs:
           apk=build/app/outputs/flutter-apk/app-release.apk
           test -s "$apk"
           python3 tools/check_unsigned_android_apk.py "$apk"
-          architectures="$(python3 - "$apk" <<'PYTHON'
-          from zipfile import ZipFile
-          import sys
-
-          with ZipFile(sys.argv[1]) as apk:
-              abis = sorted({
-                  name.split('/')[1]
-                  for name in apk.namelist()
-                  if name.startswith('lib/') and len(name.split('/')) > 2
-              })
-          if not abis:
-              raise SystemExit('APK has no native ABI entries to identify')
-          print(','.join(abis))
-          PYTHON
-          )"
           output="$RUNNER_TEMP/kotoha-unsigned-ci/android"
           mkdir -p "$output"
           package="$output/${ARTIFACT_NAME}.apk"
           cp "$apk" "$package"
           python3 tools/release_artifacts.py manifest \
-            --artifact "$package" --platform android --architecture "$architectures" \
+            --artifact "$package" --platform android \
             --output-dir "$output" --retention-days "$ARTIFACT_RETENTION_DAYS"
       - name: Package unsigned iOS app and record provenance
         if: matrix.platform == 'ios'
