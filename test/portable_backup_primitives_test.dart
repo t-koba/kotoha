@@ -104,6 +104,136 @@ void main() {
     maxCombinedBytes: 42,
   );
 
+  const policy = (
+    profile: profile,
+    maxPasswordBytes: 12,
+    maxAssociatedDataBytes: 300,
+    maxCombinedBytes: 42,
+  );
+  final recovery = ascii.encode('fixture');
+  final payload = ascii.encode('abc');
+  ManifestBackupCandidate? sealManifest({
+    BackupLimits? local = policy,
+    int bits = 1,
+    int mask = 3,
+    Uint8List? password,
+  }) => sealManifestBackupCandidate(
+    sodium,
+    local: local,
+    supportedCapabilities: mask,
+    requiredCapabilities: bits,
+    password: password ?? recovery,
+    plaintext: payload,
+  );
+
+  test(
+    'manifest pins encoding and authenticates even supported bit changes',
+    () {
+      final candidate = sealManifest()!;
+      expect(
+        candidate.header,
+        hexBytes(
+          '4b4f544f48412d4241434b5550'
+          '01'
+          '00000001'
+          '07'
+          '66697874757265'
+          '00000002'
+          '00100000'
+          '00000013',
+        ),
+      );
+      final result = openManifestBackupCandidate(
+        sodium,
+        local: policy,
+        supportedCapabilities: 3,
+        password: recovery,
+        candidate: candidate,
+      )!;
+      expect(result.requiredCapabilities, 1);
+      expect(result.plaintext, payload);
+      final other = sealManifest(bits: 2)!;
+      expect(
+        openManifestBackupCandidate(
+          sodium,
+          local: policy,
+          supportedCapabilities: 3,
+          password: recovery,
+          candidate: (header: other.header, sealed: candidate.sealed),
+        ),
+        isNull,
+      );
+    },
+  );
+
+  test(
+    'manifest rejects missing or unrepresentable policy and empty recovery',
+    () {
+      final candidate = sealManifest()!;
+      void rejects(BackupLimits? local, {int mask = 3, Uint8List? password}) {
+        expect(
+          sealManifest(local: local, mask: mask, password: password),
+          isNull,
+        );
+        expect(
+          openManifestBackupCandidate(
+            sodium,
+            local: local,
+            supportedCapabilities: mask,
+            password: password ?? recovery,
+            candidate: candidate,
+          ),
+          isNull,
+        );
+      }
+
+      rejects(null);
+      rejects(limits); // AD cap below header size
+      rejects(policy, password: Uint8List(0));
+      for (final mask in [-1, 2, 0x100000001]) {
+        rejects(policy, mask: mask);
+      }
+      expect(sealManifest(bits: 0x100000001), isNull);
+      for (final id in ['', 'é', 'x\n', 'a' * 256]) {
+        rejects((
+          profile: (id: id, passes: 2, memoryBytes: 1048576),
+          maxPasswordBytes: 12,
+          maxAssociatedDataBytes: 300,
+          maxCombinedBytes: 42,
+        ));
+      }
+    },
+  );
+
+  test('even authentic noncanonical or mismatched headers are rejected', () {
+    final valid = sealManifest()!.header;
+    for (final header in [
+      valid.sublist(0, 10),
+      valid.sublist(0, valid.length - 1),
+      Uint8List.fromList([...valid, 0]),
+      // Magic, version, ID length, case, passes, memory and combined length.
+      for (final index in [0, 13, 18, 19, 29, 33, 37])
+        Uint8List.fromList(valid)..[index] ^= 0x20,
+    ]) {
+      final sealed = sealPortableBackupCandidate(
+        sodium,
+        local: policy,
+        password: recovery,
+        associatedData: header,
+        plaintext: payload,
+      )!;
+      expect(
+        openManifestBackupCandidate(
+          sodium,
+          local: policy,
+          supportedCapabilities: 3,
+          password: recovery,
+          candidate: (header: header, sealed: sealed),
+        ),
+        isNull,
+      );
+    }
+  });
   test('preflight requires exact local costs and bounded byte counts', () {
     bool accepts({
       BackupLimits? local = limits,

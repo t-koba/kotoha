@@ -560,7 +560,7 @@ remain unresolved. No paid, unknown or GPL-family term is approved for distribut
 [Offline tests](../test/portable_backup_primitives_test.dart) use the existing
 `sodium` 4.0.3 public `sodium_sumo.dart` API, not SQLCipher or device keys.
 `flutter test --no-pub test/portable_backup_primitives_test.dart` passed all
-nine cases locally (`commands/28e63513bd0d41fea265599dd91ea983`). This
+12 cases locally (`commands/83b2b8c551bd45c18f5b62e7d24ae358`). This
 checks binding behavior, not performance, portability or loaded binary identity.
 The [Windows checkpoint](#completion-gate) passed both upstream vectors and
 the compound sodium fixture (Argon2id-derived key and XChaCha20-Poly1305
@@ -637,8 +637,26 @@ data relative to `libsodium-stable/test/default/`):
   preflight rejection or `SodiumException`. Open returns only authenticated
   plaintext on success. Tests reject absent policy,
   a 41-byte combined cap on the valid vector, and individual changes to salt,
-  nonce, AD, ciphertext, tag or recovery bytes. Only supplied AD is used;
-  there is no manifest encoding, UI, persistence or restore path.
+  nonce, AD, ciphertext, tag or recovery bytes. The raw helpers use only supplied AD.
+- `sealManifestBackupCandidate` and `openManifestBackupCandidate` wrap those
+  buffered helpers. The entire public header is the exact AEAD associated
+  data. In order, without padding or trailing bytes, it contains ASCII
+  `KOTOHA-BACKUP` (13 bytes), version 1 (u8), required capability mask (u32),
+  profile ID byte count (u8), that many case-sensitive ASCII bytes matching
+  `[A-Za-z0-9._-]{1,255}`, passes (u32), memory bytes (u32), then combined
+  ciphertext-plus-tag length (u32). Integers are unsigned big-endian; values
+  outside their fields are rejected, not truncated. Salt and nonce remain
+  separate inputs to the KDF and AEAD respectively. Use only public profile
+  names and capability flags; private metadata belongs inside the plaintext
+  to be encrypted. The header reveals size, costs and required features.
+- Both wrappers require nonempty recovery bytes, trusted local limits and
+  an explicit trusted u32 supported mask covering every required bit. Before
+  derivation, open compares the full header with its canonical encoding from
+  the local profile, admitted bits and actual combined length. Only successful
+  authentication releases plaintext and required bits together. Tests pin
+  the bytes, substitute another supported mask and reject malformed headers
+  even when sealed with valid tags. This defines neither production capability
+  assignments nor a file format, UI, persistence or restore path.
 - `PwhashFFI` disposes temporary native password and salt buffers in `finally`
   and the allocated output on error. Only the upstream KDF test reads derived bytes
   via `runUnlockedSync`. Tests dispose returned and copied `SecureKey` handles

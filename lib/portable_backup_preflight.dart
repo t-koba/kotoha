@@ -223,3 +223,117 @@ Future<Uint8List?> openPortableBackupStream(
     secret.fillRange(0, secret.length, 0);
   }
 }
+
+typedef ManifestBackupCandidate = ({
+  Uint8List header,
+  SealedBackupCandidate sealed,
+});
+
+const _magic = 'KOTOHA-BACKUP';
+const _capabilitiesOffset = _magic.length + 1;
+
+bool _uint32(int value) => value >= 0 && value <= 0xffffffff;
+
+// Reconstruct from trusted costs and actual size rather than parsing costs
+// from untrusted bytes. ByteData defaults to big endian.
+Uint8List? _manifestHeader(
+  BackupProfile profile,
+  int supported,
+  int requiredBits,
+  int combinedBytes,
+) {
+  final id = profile.id;
+  if (!_uint32(supported) ||
+      !_uint32(requiredBits) ||
+      (requiredBits & supported) != requiredBits ||
+      !_uint32(profile.passes) ||
+      !_uint32(profile.memoryBytes) ||
+      !_uint32(combinedBytes) ||
+      id.isEmpty ||
+      id.length > 255 ||
+      RegExp(r'[^A-Za-z0-9._-]').hasMatch(id)) {
+    return null;
+  }
+  const idOffset = _capabilitiesOffset + 5;
+  final costs = idOffset + id.length;
+  final bytes = Uint8List(costs + 12)
+    ..setAll(0, _magic.codeUnits)
+    ..[_magic.length] = 1
+    ..[idOffset - 1] = id.length
+    ..setAll(idOffset, id.codeUnits);
+  ByteData.sublistView(bytes)
+    ..setUint32(_capabilitiesOffset, requiredBits)
+    ..setUint32(costs, profile.passes)
+    ..setUint32(costs + 4, profile.memoryBytes)
+    ..setUint32(costs + 8, combinedBytes);
+  return bytes;
+}
+
+/// In-memory experiment only. Both local limits and the supported mask must
+/// come from trusted configuration. Use only public profile identifiers.
+ManifestBackupCandidate? sealManifestBackupCandidate(
+  SodiumSumo sodium, {
+  required BackupLimits? local,
+  required int supportedCapabilities,
+  required int requiredCapabilities,
+  required Uint8List password,
+  required Uint8List plaintext,
+}) {
+  if (local == null || password.isEmpty) return null;
+  final header = _manifestHeader(
+    local.profile,
+    supportedCapabilities,
+    requiredCapabilities,
+    plaintext.length + sodium.crypto.aeadXChaCha20Poly1305IETF.aBytes,
+  );
+  if (header == null) return null;
+  final sealed = sealPortableBackupCandidate(
+    sodium,
+    local: local,
+    password: password,
+    associatedData: header,
+    plaintext: plaintext,
+  );
+  return sealed == null ? null : (header: header, sealed: sealed);
+}
+
+/// Requires trusted limits and supported mask. Returns capabilities only
+/// after authenticating the exact supplied header.
+({int requiredCapabilities, Uint8List plaintext})? openManifestBackupCandidate(
+  SodiumSumo sodium, {
+  required BackupLimits? local,
+  required int supportedCapabilities,
+  required Uint8List password,
+  required ManifestBackupCandidate candidate,
+}) {
+  final (:header, :sealed) = candidate;
+  if (local == null ||
+      password.isEmpty ||
+      header.length < _capabilitiesOffset + 4) {
+    return null;
+  }
+  final bits = ByteData.sublistView(header).getUint32(_capabilitiesOffset);
+  final expected = _manifestHeader(
+    local.profile,
+    supportedCapabilities,
+    bits,
+    sealed.combined.length,
+  );
+  if (expected == null || expected.length != header.length) return null;
+  for (var i = 0; i < expected.length; i++) {
+    if (expected[i] != header[i]) return null;
+  }
+  final plaintext = openPortableBackupCandidate(
+    sodium,
+    local: local,
+    requested: local.profile,
+    password: password,
+    salt: sealed.salt,
+    nonce: sealed.nonce,
+    associatedData: header,
+    combined: sealed.combined,
+  );
+  return plaintext == null
+      ? null
+      : (requiredCapabilities: bits, plaintext: plaintext);
+}
