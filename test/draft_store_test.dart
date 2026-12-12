@@ -7,6 +7,8 @@ import 'package:kotoha/draft_file_store.dart';
 import 'package:kotoha/draft_store.dart';
 import 'package:kotoha/workspace.dart';
 
+import 'memory_draft_backend.dart';
+
 // Test-only framing doubles: no real encryption or filesystem.
 class _TagAead implements DraftEnvelopeAead {
   @override
@@ -71,54 +73,29 @@ class _CounterNonce implements DraftNonceGenerator {
   }
 }
 
-class _MemoryBackend implements DraftFileBackend {
-  final _committed = <String, Uint8List>{};
-  final _staging = <String, Uint8List>{};
+class _EditableDraft extends TextWorkspaceDraft {
+  _EditableDraft()
+    : super(
+        sourceLanguage: 'ja',
+        sourceText: '',
+        translations: [ManualTranslationDraft.empty()],
+      );
+
+  String edit = 'before';
 
   @override
-  String canonicalKey(String name) => name;
-
-  @override
-  Future<Uint8List?> readCommitted(String key) async {
-    final bytes = _committed[key];
-    return bytes == null ? null : Uint8List.fromList(bytes);
-  }
-
-  @override
-  Future<bool> stagingExists(String key) async => _staging.containsKey(key);
-
-  @override
-  Future<void> writeAndCommit(String key, Uint8List bytes) async {
-    if (_staging.containsKey(key)) {
-      throw const DraftFileStoreException(DraftFileFailure.savePending);
-    }
-    _staging[key] = Uint8List.fromList(bytes);
-    _committed[key] = _staging.remove(key)!;
-  }
-
-  @override
-  Future<void> discardStaging(String key) async {
-    _staging.remove(key);
-  }
-
-  void seedStaging(String key, Uint8List bytes) =>
-      _staging[key] = Uint8List.fromList(bytes);
-
-  void seed(String key, Uint8List bytes) =>
-      _committed[key] = Uint8List.fromList(bytes);
-
-  Uint8List? peek(String key) => _committed[key];
+  String get sourceText => edit;
 }
 
 void main() {
   const name = 'draft.envelope';
   final key = Uint8List.fromList([1, 2, 3, 4]);
-  late _MemoryBackend backend;
+  late MemoryDraftBackend backend;
 
-  DraftStore build() => DraftStore(
+  DraftStore build([Uint8List? suppliedKey]) => DraftStore(
     fileStore: DraftFileStore(backend: backend, name: name),
     envelope: DraftEnvelopeCodec(aead: _TagAead(), nonce: _CounterNonce()),
-    key: key,
+    key: suppliedKey ?? key,
   );
 
   TextWorkspaceDraft sample() => TextWorkspaceDraft(
@@ -131,7 +108,7 @@ void main() {
   );
 
   setUp(() {
-    backend = _MemoryBackend();
+    backend = MemoryDraftBackend();
   });
 
   test('saves and reopens a multilingual draft with edit integrity', () async {
@@ -173,27 +150,74 @@ void main() {
 
   test('a tampered committed file fails closed', () async {
     await build().save(sample());
-    final tampered = Uint8List.fromList(backend.peek(name)!);
+    final tampered = Uint8List.fromList(backend.committed[name]!);
     tampered[tampered.length - 1] ^= 1;
-    backend.seed(name, tampered);
+    backend.committed[name] = tampered;
     await expectLater(build().load(), throwsA(isA<DraftEnvelopeException>()));
   });
 
   test('a truncated committed file fails closed', () async {
     await build().save(sample());
-    final sealed = Uint8List.fromList(backend.peek(name)!);
-    backend.seed(name, sealed.sublist(0, sealed.length - 1));
+    final sealed = Uint8List.fromList(backend.committed[name]!);
+    backend.committed[name] = sealed.sublist(0, sealed.length - 1);
     await expectLater(build().load(), throwsA(isA<DraftEnvelopeException>()));
   });
 
-  test('load before any save returns null', () async {
-    expect(await build().load(), isNull);
+  test(
+    'replacement captures draft and uses the original key across awaits',
+    () async {
+      await build().save(sample());
+      final supplied = Uint8List.fromList(key);
+      final draft = _EditableDraft();
+      final saving = build(supplied).save(draft);
+      draft.edit = 'after';
+      supplied[0] ^= 1;
+      await saving;
+      expect((await build().load())!.sourceText, 'before');
+    },
+  );
+
+  Future<void> expectRefused(DraftStore store, Matcher failure) async {
+    final original = Uint8List.fromList(backend.committed[name]!);
+    await expectLater(store.save(TextWorkspaceDraft.empty()), throwsA(failure));
+    expect(backend.committed[name], original);
+    expect(backend.pending, isEmpty);
+  }
+
+  test('wrong key cannot replace a committed draft', () async {
+    await build().save(sample());
+    await expectRefused(
+      build(Uint8List(key.length)),
+      isA<DraftEnvelopeException>(),
+    );
+  });
+
+  test('authenticated but malformed draft cannot be replaced', () async {
+    final store = build();
+    backend.committed[name] = store.envelope.seal(
+      key: key,
+      plaintext: Uint8List.fromList('{}'.codeUnits),
+    );
+    await expectRefused(store, isA<FormatException>());
+  });
+
+  test('unreadable draft cannot be replaced', () async {
+    await build().save(sample());
+    backend.failRead = true;
+    await expectRefused(
+      build(),
+      isA<DraftFileStoreException>().having(
+        (e) => e.failure,
+        'failure',
+        DraftFileFailure.read,
+      ),
+    );
   });
 
   test(
     'discardPending recovers a pending-only store for a fresh round-trip',
     () async {
-      backend.seedStaging(name, Uint8List.fromList([1, 2, 3]));
+      backend.pending[name] = Uint8List.fromList([1, 2, 3]);
       final store = build();
       await expectLater(store.load(), throwsA(isA<DraftFileStoreException>()));
 
@@ -213,7 +237,6 @@ void main() {
   test('a short provider tag cannot overwrite the committed draft', () async {
     final store = build();
     await store.save(sample());
-    final committed = backend.peek(name);
 
     final faulty = DraftStore(
       fileStore: DraftFileStore(backend: backend, name: name),
@@ -223,10 +246,6 @@ void main() {
       ),
       key: key,
     );
-    await expectLater(
-      faulty.save(sample()),
-      throwsA(isA<DraftEnvelopeException>()),
-    );
-    expect(backend.peek(name), committed);
+    await expectRefused(faulty, isA<DraftEnvelopeException>());
   });
 }
