@@ -79,11 +79,10 @@ complete; missing storage, invalid frames and I/O failures are not absence.
 An interrupted write can leave the marker and file in place; there is no reset
 or recovery path. This is not a power-loss durability or hardware-backing claim.
 
-Dart tests exercise the channel contract with synthetic bytes. The native
-synthetic-byte suite is configured for API-35 emulator CI; native build,
-Keystore and filesystem behavior remain unverified here. This provider is not
-connected to app startup, `DraftStore`, or the workspace UI. It changes neither
-backup policy nor user-facing persistence or platform support.
+Dart tests exercise the channel contract with synthetic bytes. Native evidence
+is limited to the [API-35 emulator checkpoint](#completion-gate). The provider
+is not connected to app startup, `DraftStore` or the workspace UI and changes
+neither backup policy nor user-facing persistence or platform support.
 
 Selection is for implementation only. Production user writes remain disabled until
 the completion gate passes: exact round-trip and edit integrity, a fresh nonce per
@@ -242,19 +241,7 @@ again, since deletion may already have occurred. The same cooperation and
 replay limits apply as for resume. No UI or last-copy discard is provided.
 
 Windows filesystem tests use synthetic data in isolated temporary directories.
-`test/windows_dpapi_test.dart` exercises `WindowsDraftStore` under lock contention
-(including another isolate), after failures and with exact multilingual content
-across competing creates, stale edits, refresh and save with independent clients. Removing the
-key must then yield `draftExists` without recreating the key or changing the
-committed bytes.
-
-Windows job `150575161349` in run `48956031735`, attempt 1, at
-`04fe5a47460d74d08bed91419a2f6e7088578f50` passed the DPAPI, key initializer,
-draft file backend and combined crypto stages (`windows-ci-stage-summary-1`,
-`vcs-read/4d4583033eec417493f31d207d935bc2`). That DPAPI test covered CNG
-save, edit, reopen and missing-key refusal. It predates the profile lock and
-revision checks; those still require a native pass on their own revision.
-Production drafts remain in memory.
+See the [completion gate](#completion-gate) for revision-specific coverage.
 
 **SQLCipher status: blocked; not approved for distribution or draft persistence.**
 This is a static review of 17 vendor-prebuilt SQLCipher candidates pinned by
@@ -575,9 +562,10 @@ remain unresolved. No paid, unknown or GPL-family term is approved for distribut
 `flutter test --no-pub test/portable_backup_primitives_test.dart` passed all
 seven cases locally (`commands/2de79555562246bba85f5574ae97873f`). This
 checks binding behavior, not performance, portability or loaded binary identity.
-Windows run `48956031735` passed the two upstream vectors alongside the CNG draft
-AEAD tests (`draft_and_backup_crypto_test`, same checkpoint above). This checks the Flutter test runtime, not the identity of libsodium in the Windows
-Release ZIP, and does not establish release approval.
+The [Windows checkpoint](#completion-gate) passed both upstream vectors and
+the compound sodium fixture (Argon2id-derived key and XChaCha20-Poly1305
+with exact UTF-8 input) alongside CNG draft AEAD tests. This checks the Flutter
+test runtime, not libsodium identity in the Windows Release ZIP or release approval.
 
 Pub lock SHA-256 `39e680be4e56282ed3545c1d4e2daec0230ee8db6358b3647e1ece89c72728b4`;
 nested `3rdparty/libsodium-1.0.21-stable.tar.gz` SHA-256
@@ -686,7 +674,27 @@ revision; native Windows key generation, DPAPI reopen, no-replace publication,
 missing-key/interrupted-save behavior, retention/recovery, encrypted
 backup/restore and end-to-end save/edit/reopen must pass.
 
-Revision-bound native checkpoint: CI run `47488686290` for publication
+**Windows and Android.** Both jobs passed in CI run `48963464674`, attempt 1,
+SHA `e3622a309d0db9abc279f473788bc056ffb0bede` (source `9e4654b`, status
+`vcs-read/12ae0367f71f4c37a3335ddee4ba3a6a`). These are job results only.
+
+- Windows `150598946748`: `dpapi_test`, `key_initializer_test`,
+  `draft_file_backend_test`, `draft_and_backup_crypto_test`, packaging and
+  transfer passed (`vcs-read/c3dd25ada9b045d3b179dcd5c515892e`). Tests covered
+  DPAPI/CNG save, multilingual edit and reopen, missing-key refusal, profile
+  lock contention across isolates, competing creates and stale revisions.
+  Recovery cases included reviewed resume, discard of empty first-save staging
+  and refusal to resume or discard multiply linked staging. This checkpoint
+  does not cover later preflight or opening changes.
+- Android `150598946825`: both API-35 emulator instrumentation stages passed
+  (`vcs-read/d282066a90c84b32bd4bc333bb8b3f57`), with no skips: protected-key
+  5/5 (`vcs-read/2b251183fe6146c6a721c7120d302f8b`) and existing suite 40/40
+  (`vcs-read/ad4a4ed80bf547918706b7bf1a780430`). The five cases exercised
+  Keystore round-trip, reuse and tamper rejection, missing and incompatible
+  aliases, concurrent first use and no-replace, fail-closed file handling.
+  This does not establish physical-device behavior or hardware backing.
+
+**Apple.** CI run `47488686290` for publication
 `d9dc35bbc8cdf956b8ae901b4bd86f4820adc4fef7a899de91fdc6e60ca13f6b`, SHA
 `7ef3211c814ac6c409109ebee6f6def9fbb78d5e`, code digest
 `d1461e79500bb9781255a558ec2c92f2ff05435b7fee95a2127298f8de1be09c`
@@ -706,12 +714,7 @@ the Keychain test command successful but skips the native export UI test
 Keychain operations succeeded. These results validate only the runner-limited
 skip policy, not successful macOS Keychain semantics.
 
-Android debug in this exact run failed unclassified; the fixed failure and
-stage summaries show build failure after setup/dependency restore and skipped
-emulator, existing instrumentation and protected-key instrumentation
-(`vcs-read/2159e0920acb4ac3b82b1a5c68d40496`,
-`vcs-read/5fcd5b2213dc4dbca08c2e2a1a8cf848`). No failure cause or Android
-storage/provider/runtime behavior is established. No successful macOS
+No successful macOS
 operation, physical-device behavior, app integration, encrypted production
 save/reopen or consumer acceptance is established; the Apple adapter remains
 gated and unwired, and production Keychain semantics are unchanged.
