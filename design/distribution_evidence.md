@@ -183,6 +183,29 @@ unsigned jobs do not establish artifact/package membership, rights,
 installability, support, user acceptance, or release readiness. The strict
 macOS release hold remains, and no package ZIP contents were inspected.
 
+The separate Android protected-key summary reports five named cases passed,
+zero failed, and zero skipped (`vcs-read/633c985635eb4a20a8a4dfcaa4f8e998`);
+this is evidence only for those cases. The complete artifact inventory
+(`vcs-read/fc1051547a10402f9c185a6d4e19445c`) lists an Android APK plus iOS,
+macOS, and Windows bundles. For each, the manifest hash is repeated in `SHA256SUMS` and disclosure, and the
+manifest size matches the inventory entry:
+
+| CI artifact | SHA-256 in manifest/sums/disclosure | Size (bytes) | Manifest / sums / disclosure |
+| --- | --- | ---: | --- |
+| Android APK | `aea98fa8ba402e5e5a7e5e8c1f3628a20767b6317f50ef252d1e9df9061b26f1` | 54,367,049 | `vcs-read/7e8d9f39261245b4952d46bd6254d66c`, `vcs-read/8033f61f07fa43c7b844e2879874b916`, `vcs-read/878a72867dd74577bd81400f90acae18` |
+| iOS arm64 bundle | `b27ee12c73f3915b39cd8061c2be5301c0f47113df63675d1db24c7e4eb4d7bc` | 7,331,742 | `vcs-read/85e13dd4f584463983e56072d7a5077f`, `vcs-read/6bb367d6bbb34f1783b2a5a6b8605ee6`, `vcs-read/0ce0c09e2378478f83f1037ea8d0adad` |
+| macOS x86_64/arm64 bundle | `3aede9271baa6dc1227a87673eb83c85ee94186f4b457749fa455a18f1a7fe1b` | 18,413,684 | `vcs-read/ceeb59dc050e4de0ba71823ceee988f0`, `vcs-read/95728819b67f447db5a49eaa6dd2e9ab`, `vcs-read/56c37fe49c50463ea626d92b76f39da6` |
+| Windows x86_64 bundle | `b3c8a30a65be2f442d86a6ab9689403bad39e19f49ab443213107ff707a6a6f7` | 12,494,135 | `vcs-read/f838328bc4fe4ae099decee03f557973`, `vcs-read/0e18b05b46f842cda332ae172354ca8d`, `vcs-read/c07e68bafc824c82977f5db78a371632` |
+
+Each manifest declares `unsigned_ci_evidence_only`, binds run `48924133450`
+attempt 1 to `refs/heads/mizu` and source SHA
+`f3712b209efa0952cc987a1e839545c12cc83ad6`, and says installability is not
+verified and support/acceptance are not established; the macOS manifest also
+says not notarized. These are metadata consistency checks, not artifact-byte
+verification: no APK/ZIP contents were read or rehashed, so byte integrity,
+package/runtime membership, rights, installability, support, acceptance, and
+release readiness remain unestablished.
+
 ### Earlier CI and artifact evidence
 
 Publication `1fed1d13fc568b876fcf6b0afd1cc6a39903627ddb03a28d0882c1e264810f0`,
