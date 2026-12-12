@@ -836,21 +836,25 @@ jobs:
         timeout-minutes: 5
         env:
           PROFILE_BYTES: ${{ inputs.profile_bytes }}
-        run: flutter test --no-pub tools/profile_text_import_test.dart --dart-define=PROFILE_BYTES="$PROFILE_BYTES" --dart-define=PROFILE_STAGE=decode
+          PROFILE_STAGE: decode
+        run: >-
+          flutter test --no-pub --reporter expanded tools/profile_text_import_test.dart
+          --dart-define=PROFILE_BYTES="$PROFILE_BYTES"
       - name: Profile macOS debug editor with external watchdog
         id: macos-profile-editor
         if: github.event_name == 'workflow_dispatch' && inputs.profile_bytes != '' && inputs.profile_editor
         timeout-minutes: 5
         env:
           PROFILE_BYTES: ${{ inputs.profile_bytes }}
+          PROFILE_STAGE: editor
           PROFILE_SECONDS: ${{ inputs.profile_seconds }}
           PROFILE_RSS_MIB: ${{ inputs.profile_rss_mib }}
           PROFILE_POLL_SECONDS: ${{ inputs.profile_poll_seconds }}
         run: >-
           python3 tools/watch_import_profile.py --seconds "$PROFILE_SECONDS"
           --rss-mib "$PROFILE_RSS_MIB" --poll-seconds "$PROFILE_POLL_SECONDS" --
-          flutter test --no-pub tools/profile_text_import_test.dart
-          --dart-define=PROFILE_BYTES="$PROFILE_BYTES" --dart-define=PROFILE_STAGE=editor
+          flutter test --no-pub --reporter expanded tools/profile_text_import_test.dart
+          --dart-define=PROFILE_BYTES="$PROFILE_BYTES"
       - name: Build macOS debug validation app
         id: validation-build
         run: flutter build macos --debug --no-pub

@@ -23,16 +23,19 @@ class _SelectedFile extends FileSelectorPlatform {
 
 void main() {
   const requested = int.fromEnvironment('PROFILE_BYTES');
-  const stage = String.fromEnvironment('PROFILE_STAGE', defaultValue: 'decode');
+  const definedStage = String.fromEnvironment('PROFILE_STAGE');
+  final stage = Platform.environment['PROFILE_STAGE'] ?? definedStage;
+  if (!['decode', 'editor'].contains(stage) ||
+      (const bool.hasEnvironment('PROFILE_STAGE') && definedStage != stage)) {
+    throw ArgumentError('Specify one PROFILE_STAGE: decode or editor');
+  }
   final chunk = utf8.encode('${'a' * 1003}日本語 مرحبا\n');
   const maximumProfileBytes = 16 * 1024 * 1024;
   const maximumEditorBytes = 2 * 1024 * 1024;
   final maximumBytes = stage == 'editor'
       ? maximumEditorBytes
       : maximumProfileBytes;
-  if (requested < chunk.length ||
-      requested > maximumBytes ||
-      !['decode', 'editor'].contains(stage)) {
+  if (requested < chunk.length || requested > maximumBytes) {
     throw ArgumentError(
       'Set PROFILE_BYTES between ${chunk.length} and $maximumBytes for stage $stage',
     );
@@ -42,6 +45,8 @@ void main() {
       'PROFILE_BYTES must be divisible by the ${chunk.length}-byte UTF-8 fixture chunk',
     );
   }
+  // ignore: avoid_print
+  print('PROFILE entered dart-$stage');
   final length = requested;
   testWidgets('synthetic import memory profile', (tester) async {
     try {
@@ -80,6 +85,8 @@ void main() {
         addTearDown(() => tester.binding.setSurfaceSize(null));
         await tester.pumpWidget(const KotohaApp());
       }
+      // ignore: avoid_print
+      print('PROFILE measuring dart-$stage');
       final beforeRss = ProcessInfo.currentRss;
       final beforePeak = ProcessInfo.maxRss;
       final watch = Stopwatch()..start();

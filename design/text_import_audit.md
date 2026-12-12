@@ -846,21 +846,35 @@ than hard real-time: scheduler/teardown latency can add time, and SIGKILL cannot
 be intercepted. Its sampled group peak is a safety estimate, not a process
 high-water metric; short peaks can be missed. The CI step's five-minute outer
 timeout is separate.
-No large editor trial runs on the shared sandbox. Small local smoke command:
+
+In macOS debug job `150598946767`, 64 KiB decode took about 108 s overall
+but measured only 17,242 µs. The subsequent editor command hit the 60 s wall
+budget (sampled group peak 847,760 KiB) without a result. That does not locate
+the delay. Both macOS processes now use identical Flutter arguments and build
+defines to avoid changing compiler/native asset cache inputs just to select a
+stage. `PROFILE_STAGE` is inherited at runtime; `--dart-define=PROFILE_STAGE=...`
+also works for local and Windows runs. Missing, invalid or conflicting stages
+fail rather than defaulting to decode. Expanded output shows `PROFILE entered`
+at test registration and `PROFILE measuring` after fixture and any app setup,
+before timing. The watchdog still covers startup. Cache reuse and completion
+on hosted macOS are unconfirmed; the macOS release hold remains.
+
+No large editor trial runs on the shared sandbox. Small sequential smoke:
 
 ```sh
-python3 tools/watch_import_profile.py --seconds 45 --rss-mib 1536 --poll-seconds 0.2 -- \
-  flutter test --no-pub tools/profile_text_import_test.dart \
-  --dart-define=PROFILE_BYTES=8192 --dart-define=PROFILE_STAGE=editor
+set -- flutter test --no-pub --reporter expanded tools/profile_text_import_test.dart \
+  --dart-define=PROFILE_BYTES=65536
+PROFILE_STAGE=decode "$@" &&
+  PROFILE_STAGE=editor python3 tools/watch_import_profile.py --seconds 60 \
+    --rss-mib 4096 --poll-seconds 0.5 -- "$@"
 ```
 
-Local harness validation only: the exact 65,536-byte fixture completed both
-decode and editor stages with 64,832 code units on Linux. These debug runs validate fixture sizing
-and stage execution, not supported-platform memory behavior. Editor/decode
-smoke, wall-time clipping, SIGTERM child termination and fixture cleanup, RSS
-stop behavior, design validation (93/93), and all four watchdog tests passed. A 768 MiB group budget stopped startup
-before measurement, demonstrating that the
-budget includes compilation, not only editor memory.
+On Linux both stages reported 65,536 bytes and 64,832 code units. Decode
+completed in 36.254 s overall (44,252 µs measured), editor in 54.864 s
+including the watchdog (876,747 µs measured; sampled group peak 825,312 KiB).
+This validates stage selection and fixture sizing, not a speedup or supported-
+platform memory behavior. A prior 768 MiB group budget stopped startup before
+measurement.
 
 All stage peaks are process-wide and may include startup, fixture preparation,
 framework work and unrelated allocations. Zero peak delta does not mean zero
