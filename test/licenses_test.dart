@@ -247,6 +247,46 @@ void main() {
         'b2dfea7ab0058a675a30e3bb36d3a7747546565c370128d10be6d883e117a3a2',
       ), // 1.1.0 BSD-3-Clause, copyright notice variant
       (
+        'args',
+        'df29899a60d13da8bf380129e741ef1a239cb7ee3a3fe5a802d2a1fea7670b00',
+      ), // 2.7.0 BSD-3-Clause
+      (
+        'async',
+        '4f31d21986fa3cd04dcf6b832c80b0286138171813a685b8ab12d654612a5523',
+      ), // 2.13.1 BSD-3-Clause
+      (
+        'characters',
+        'f7864e97fa9193a33ca94ac10e64c64ee64c91b2baf124a0d5c79aeee7caf452',
+      ), // 1.4.1 BSD-3-Clause
+      (
+        'clock',
+        '0ffddef9e48f8a09aed5caf2d44f7ba1c1be2d9b8e0a6f693b1635b2d5566645',
+      ), // 1.1.3 Apache-2.0, full text and appendix
+      (
+        'collection',
+        '4f31d21986fa3cd04dcf6b832c80b0286138171813a685b8ab12d654612a5523',
+      ), // 1.19.1 BSD-3-Clause
+      (
+        'http',
+        '5f14aa861adda1518a6309d8daae54147b26b4616002953934a90738d54b08c5',
+      ), // 1.6.0 BSD-3-Clause
+      (
+        'http_parser',
+        '5f14aa861adda1518a6309d8daae54147b26b4616002953934a90738d54b08c5',
+      ), // 4.1.2 BSD-3-Clause
+      (
+        'logging',
+        'df29899a60d13da8bf380129e741ef1a239cb7ee3a3fe5a802d2a1fea7670b00',
+      ), // 1.3.0 BSD-3-Clause
+      (
+        'material_color_utilities',
+        '33d0d686f37999e6ea09b87e506102ef301f11ac76eeca1ce1a88f191f2653bb',
+      ), // 0.13.0 Apache-2.0, full text and package appendix
+      (
+        'meta',
+        '38dd2067d2d31ecdcaa3cf262bbadc70edb397fbef64206ac7d5f3f2b53b4952',
+      ), // 1.18.3 BSD-3-Clause
+      (
         'posix',
         '7758ad1f6f776fe0494ae469b3457be83994c6dcd4e88b212aaee1ac9107ab9f',
       ), // 6.5.4 MIT

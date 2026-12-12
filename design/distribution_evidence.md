@@ -101,6 +101,10 @@ plugin, native, or platform-provider closure, or distribution rights.
 `test/licenses_test.dart` requires every non-SDK package to appear with nonempty
 text in `LicenseRegistry`, and hashes complete normalized notice bodies for the
 nine direct hosted `direct main` packages plus selected transitive notices.
+From the measured `flutter pub deps --json` main closure, 41 of 52 hosted names
+now have body pins; 11 remain unpinned: `package_config`, `path`, `platform`,
+`pub_semver`, `source_span`, `string_scanner`, `term_glyph`, `typed_data`,
+`vector_math`, `web`, and `yaml`.
 The direct-package hashes cover their locked versions, including separate
 BSD-3-Clause and ISC texts for `sodium` and `libsodium`; the `sodium` version
 page labels its license metadata unknown while exposing both complete texts,
@@ -127,8 +131,38 @@ path-provider packages; `b2dfea7ab0058a675a30e3bb36d3a7747546565c370128d10be6d88
 for the Windows path-provider and platform-interface notices; and
 `53664486029b771b56c9a6809725f15a08f4dd5a5ce151eb3a3ed5a52e179141` for
 `jni`. These source-level terms and notice hashes do not establish rights
-approval or actual package membership in an artifact. The same exact-version
-process covers `objective_c` 9.5.0, `jni_flutter` 1.0.4+1, `jni_util` 1.0.0,
+approval or actual package membership in an artifact. The exact-version
+process also covers `args` 2.7.0, `async` 2.13.1, `characters` 1.4.1,
+`clock` 1.1.3, and `collection` 1.19.1; every Pub API archive digest matches
+`pubspec.lock`. Their full versioned pages identify BSD-3-Clause terms for
+`args`, `async`, `characters`, and `collection`, and Apache-2.0 for `clock`.
+Their complete normalized notice digests are pinned in the test:
+`df29899a60d13da8bf380129e741ef1a239cb7ee3a3fe5a802d2a1fea7670b00` for
+`args`,
+`4f31d21986fa3cd04dcf6b832c80b0286138171813a685b8ab12d654612a5523` for
+`async` and `collection`,
+`f7864e97fa9193a33ca94ac10e64c64ee64c91b2baf124a0d5c79aeee7caf452` for
+`characters`, and
+`0ffddef9e48f8a09aed5caf2d44f7ba1c1be2d9b8e0a6f693b1635b2d5566645` for the
+full `clock` license including its appendix. The same process covers `http`
+1.6.0, `http_parser` 4.1.2, `logging` 1.3.0,
+`material_color_utilities` 0.13.0, and `meta` 1.18.3; each Pub API archive
+digest matches `pubspec.lock`. Their full versioned pages identify BSD-3-Clause
+terms for `http`, `http_parser`, `logging`, and `meta`, and Apache-2.0 for
+`material_color_utilities`. The test pins normalized full-body digests
+`5f14aa861adda1518a6309d8daae54147b26b4616002953934a90738d54b08c5` for
+`http` and `http_parser`,
+`df29899a60d13da8bf380129e741ef1a239cb7ee3a3fe5a802d2a1fea7670b00` for
+`logging`,
+`33d0d686f37999e6ea09b87e506102ef301f11ac76eeca1ce1a88f191f2653bb` for the
+full `material_color_utilities` license and package appendix, and
+`38dd2067d2d31ecdcaa3cf262bbadc70edb397fbef64206ac7d5f3f2b53b4952` for
+`meta`. Both Apache-2.0 packages include the conditional NOTICE-file term;
+whether either package contains a separate NOTICE remains unverified because
+no source archives were inspected.
+
+The same exact-version process covers `objective_c` 9.5.0,
+`jni_flutter` 1.0.4+1, `jni_util` 1.0.0,
 `code_assets` 1.2.1, `hooks` 2.0.2, `record_use` 0.6.0,
 `ffi_leak_tracker` 0.1.2, and `xdg_directories` 1.1.0; each Pub API archive
 digest matches `pubspec.lock`. Their complete pages classify as BSD-3-Clause;
