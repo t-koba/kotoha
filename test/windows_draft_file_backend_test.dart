@@ -1,3 +1,4 @@
+import 'dart:ffi';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
@@ -137,6 +138,41 @@ void main() {
       expect(await pending.exists(), isFalse);
       expect(await store.load(), second);
     });
+
+    test(
+      'resume and reviewed discard refuse multiply linked staging',
+      () async {
+        await store.save(first);
+        await pending.writeAsBytes(second);
+        final alias = File('${pending.path}.alias');
+        final createLink = DynamicLibrary.open('kernel32.dll')
+            .lookupFunction<
+              Int32 Function(Pointer<Utf16>, Pointer<Utf16>, Pointer<Void>),
+              int Function(Pointer<Utf16>, Pointer<Utf16>, Pointer<Void>)
+            >('CreateHardLinkW');
+        using((arena) {
+          expect(
+            createLink(
+              alias.path.toNativeUtf16(allocator: arena),
+              pending.path.toNativeUtf16(allocator: arena),
+              nullptr,
+            ),
+            isNot(0),
+          );
+        });
+        await expectLater(
+          store.resumePending(second),
+          _fails(DraftFileFailure.commit, native: false),
+        );
+        await expectLater(
+          store.discardPending(expected: second),
+          _fails(DraftFileFailure.discard, native: false),
+        );
+        expect(await pending.readAsBytes(), second);
+        expect(await alias.readAsBytes(), second);
+        expect(await store.load(), first);
+      },
+    );
 
     test(
       'save and discard cannot take staging held in another isolate',
