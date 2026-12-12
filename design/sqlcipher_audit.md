@@ -205,8 +205,14 @@ Windows filesystem tests use synthetic data in isolated temporary directories.
 (including another isolate), after failures and with exact multilingual content
 across competing creates, stale edits, refresh and save with independent clients. Removing the
 key must then yield `draftExists` without recreating the key or changing the
-committed bytes. Evidence for this composition and for rename, sharing and
-failure behavior requires passing native Windows tests on the exact revision.
+committed bytes.
+
+Windows job `150575161349` in run `48956031735`, attempt 1, at
+`04fe5a47460d74d08bed91419a2f6e7088578f50` passed the DPAPI, key initializer,
+draft file backend and combined crypto stages (`windows-ci-stage-summary-1`,
+`vcs-read/4d4583033eec417493f31d207d935bc2`). That DPAPI test covered CNG
+save, edit, reopen and missing-key refusal. It predates the profile lock and
+revision checks; those still require a native pass on their own revision.
 Production drafts remain in memory.
 
 **SQLCipher status: blocked; not approved for distribution or draft persistence.**
@@ -528,8 +534,8 @@ remain unresolved. No paid, unknown or GPL-family term is approved for distribut
 `flutter test --no-pub test/portable_backup_primitives_test.dart` passed both
 known answers locally (`commands/998e3b2650b24d67ac9263c4ff17ebd2`). This
 checks binding behavior, not performance, portability or loaded binary identity.
-Windows CI runs both vectors alongside the CNG draft AEAD tests. A pass
-checks the Flutter test runtime, not the identity of libsodium in the Windows
+Windows run `48956031735` passed both vectors alongside the CNG draft
+AEAD tests (`draft_and_backup_crypto_test`, same checkpoint above). This checks the Flutter test runtime, not the identity of libsodium in the Windows
 Release ZIP, and does not establish release approval.
 
 Pub lock SHA-256 `39e680be4e56282ed3545c1d4e2daec0230ee8db6358b3647e1ece89c72728b4`;
