@@ -7,6 +7,7 @@ import 'package:kotoha/draft_envelope.dart';
 import 'package:kotoha/draft_file_store.dart';
 import 'package:kotoha/draft_store.dart';
 import 'package:kotoha/workspace.dart';
+import 'package:kotoha/workspace_payload.dart';
 
 import 'memory_draft_backend.dart';
 
@@ -151,6 +152,31 @@ class _EditableDraft extends TextWorkspaceDraft {
 }
 
 void main() {
+  test('payload limit counts exact UTF-8 wire bytes across chunks', () {
+    final draft = TextWorkspaceDraft(
+      sourceLanguage: 'ja',
+      sourceText: '月🌙e\u0301"\\\n\u0000\ud800' * 512,
+      translations: [ManualTranslationDraft.empty()],
+    );
+    final expected = utf8.encode(jsonEncode(draft.toJson()));
+    expect(encodeWorkspacePayload(draft), expected);
+    expect(encodeWorkspacePayload(draft, maxBytes: expected.length), expected);
+    for (final limit in [expected.length - 1, 0, -1]) {
+      expect(
+        () => encodeWorkspacePayload(draft, maxBytes: limit),
+        throwsA(
+          isA<FormatException>()
+              .having(
+                (e) => e.message,
+                'message',
+                'Draft payload exceeds byte limit.',
+              )
+              .having((e) => e.source, 'source', isNull),
+        ),
+      );
+    }
+  });
+
   const name = 'draft.envelope';
   final key = Uint8List.fromList([1, 2, 3, 4]);
   late MemoryDraftBackend backend;

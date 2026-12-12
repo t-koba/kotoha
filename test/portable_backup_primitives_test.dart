@@ -584,7 +584,14 @@ void main() {
     }
 
     test('preserves multilingual text and individual review states', () async {
-      final restored = await roundTrip(encodeWorkspacePayload(draft));
+      final restored = await roundTrip(
+        encodeWorkspacePayload(
+          draft,
+          maxBytes:
+              local.maxCombinedBytes -
+              sodium.crypto.aeadXChaCha20Poly1305IETF.aBytes,
+        ),
+      );
       expect(restored?.toJson(), draft.toJson());
     });
 

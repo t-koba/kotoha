@@ -679,7 +679,8 @@ data relative to `libsodium-stable/test/default/`):
   separate inputs to the KDF and AEAD respectively. Use only public profile
   names and capability flags; private metadata belongs inside the plaintext
   to be encrypted. The header reveals size, costs and required features.
-- All manifest helpers require nonempty recovery bytes, trusted local limits and
+- Manifest sealing and opening require nonempty recovery bytes; collection
+  needs no secret. All three require trusted local limits and
   an explicit trusted u32 supported mask covering every required bit. Before
   derivation, all opens compare the full header with its canonical encoding
   from the local profile, admitted bits and buffered or declared combined length.
@@ -760,6 +761,16 @@ data relative to `libsodium-stable/test/default/`):
   review states survive a round trip. Even authenticated payloads fail decoding
   with duplicate members or an unsupported workspace version. These are test
   assignments only, not a production format, UI, persistence or restore path.
+- The workspace fixture caps JSON UTF-8 output at the trusted combined-byte
+  limit minus the provider’s tag size. DraftStore leaves encoding uncapped.
+  `JsonUtf8Encoder` avoids a full JSON string. Each slice is checked before
+  copying; the sink clears emitted slices even on rejection and clears owned
+  chunks after assembly or failure. Successful assembly holds both chunks and
+  exact output (roughly twice the encoded bytes plus bookkeeping); the caller
+  clears the output. The cap does not bound process memory: the draft, eager
+  `toJson()` maps and translation list, encoder scratch (including a chunk
+  crossing the limit), and decode strings and objects are separate. Clearing
+  is best effort, not guaranteed erasure of managed or SDK-internal copies.
 - `_withBackupKey` passes an `Int8List.sublistView`, not another copy.
   In `lib/src/ffi/`, `api/sumo/pwhash_ffi.dart` validates before allocation,
   then `bindings/sodium_pointer.dart` (`fromList`, `fill`) copies password
