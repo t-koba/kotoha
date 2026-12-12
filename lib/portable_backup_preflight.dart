@@ -329,7 +329,8 @@ typedef ManifestBackupCandidate = ({
 const _magic = 'KOTOHA-BACKUP';
 const _capabilitiesOffset = _magic.length + 1;
 
-bool _uint32(int value) => value >= 0 && value <= 0xffffffff;
+const _maxUint32 = 0xffffffff;
+bool _uint32(int value) => value >= 0 && value <= _maxUint32;
 
 // Reconstruct from trusted costs and combined size rather than parsing costs
 // from untrusted bytes. ByteData defaults to big endian.
@@ -519,6 +520,47 @@ Stream<Uint8List>? sealManifestBackupEnvelope(
   ]);
 }
 
+bool _admitsEnvelopeFields(
+  SodiumSumo sodium,
+  BackupLimits local,
+  Uint8List header,
+  int length,
+) => _admitsFields(
+  sodium,
+  local,
+  saltBytes: sodium.crypto.pwhash.saltBytes,
+  nonceBytes: sodium.crypto.aeadXChaCha20Poly1305IETF.nonceBytes,
+  associatedDataBytes: header.length,
+  combinedBytes: length,
+);
+
+// Size the collector buffer and check policy against a tag-only envelope.
+Uint8List? _preflightHeader(
+  SodiumSumo sodium,
+  BackupLimits local,
+  int supported,
+) {
+  final tag = sodium.crypto.aeadXChaCha20Poly1305IETF.aBytes;
+  final header = _manifestHeader(local.profile, supported, 0, tag);
+  return header != null && _admitsEnvelopeFields(sodium, local, header, tag)
+      ? header
+      : null;
+}
+
+/// Maximum plaintext under trusted policy and wire limits, or null on rejection.
+/// Zero permits only an empty message. Final sealing still checks actual fields.
+int? manifestPayloadCapacity(
+  SodiumSumo sodium,
+  BackupLimits local,
+  int supportedCapabilities,
+) {
+  if (_preflightHeader(sodium, local, supportedCapabilities) == null) {
+    return null;
+  }
+  return min(local.maxCombinedBytes, _maxUint32) -
+      sodium.crypto.aeadXChaCha20Poly1305IETF.aBytes;
+}
+
 /// Collect one experimental envelope without a password or key derivation.
 /// Supply trusted limits and mask, and a bounded source as for
 /// [openPortableBackupStream]. Even after exact EOF all fields are untrusted:
@@ -532,22 +574,8 @@ Future<ManifestBackupCandidate?> collectManifestBackupEnvelope(
   if (local == null) return null;
   final aead = sodium.crypto.aeadXChaCha20Poly1305IETF;
   final saltBytes = sodium.crypto.pwhash.saltBytes;
-  final header = _manifestHeader(
-    local.profile,
-    supportedCapabilities,
-    0,
-    aead.aBytes,
-  );
+  final header = _preflightHeader(sodium, local, supportedCapabilities);
   if (header == null) return null;
-  bool admits(int length) => _admitsFields(
-    sodium,
-    local,
-    saltBytes: saltBytes,
-    nonceBytes: aead.nonceBytes,
-    associatedDataBytes: header.length,
-    combinedBytes: length,
-  );
-  if (!admits(aead.aBytes)) return null;
 
   late final SealedBackupCandidate sealed;
   Iterable<Uint8List> fields() sync* {
@@ -559,7 +587,8 @@ Future<ManifestBackupCandidate?> collectManifestBackupEnvelope(
       header,
       length,
     );
-    if (manifest == null || !admits(length)) {
+    if (manifest == null ||
+        !_admitsEnvelopeFields(sodium, local, header, length)) {
       throw const FormatException();
     }
     sealed = (

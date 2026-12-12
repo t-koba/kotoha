@@ -608,20 +608,45 @@ void main() {
       }
     });
 
-    test('reserves tag space before encoding', () async {
-      BackupLimits limit(int size) => (
-        profile: profile,
-        maxPasswordBytes: local.maxPasswordBytes,
-        maxAssociatedDataBytes: local.maxAssociatedDataBytes,
-        maxCombinedBytes: size,
-      );
-      final tag = sodium.crypto.aeadXChaCha20Poly1305IETF.aBytes;
-      final size = utf8.encode(jsonEncode(draft.toJson())).length + tag;
-      expect(await seal(limits: limit(-0x8000000000000000)), isNull);
-      expect(await seal(limits: limit(tag)), isNull);
-      await expectLater(seal(limits: limit(size - 1)), throwsFormatException);
-      expect(await seal(limits: limit(size)), isNotNull);
-    });
+    test(
+      'checks manifest policy and reserves tag space before encoding',
+      () async {
+        BackupLimits limit(
+          int size, {
+          BackupProfile cost = profile,
+          int ad = 300,
+        }) => (
+          profile: cost,
+          maxPasswordBytes: local.maxPasswordBytes,
+          maxAssociatedDataBytes: ad,
+          maxCombinedBytes: size,
+        );
+        final tag = sodium.crypto.aeadXChaCha20Poly1305IETF.aBytes;
+        final size = utf8.encode(jsonEncode(draft.toJson())).length + tag;
+        expect(
+          manifestPayloadCapacity(sodium, limit(0x100000000), workspaceBit),
+          0xffffffff - tag,
+        );
+        // One byte of capacity would throw if the encoder ran.
+        final tiny = tag + 1;
+        await expectLater(seal(limits: limit(tiny)), throwsFormatException);
+        for (final invalid in [
+          limit(tiny, cost: (id: 'bad id', passes: 2, memoryBytes: 1048576)),
+          limit(tiny, cost: (id: 'fixture', passes: 0, memoryBytes: 1048576)),
+          limit(
+            tiny,
+            cost: (id: 'fixture', passes: 2, memoryBytes: 0x100000000),
+          ),
+          limit(tiny, ad: 1),
+        ]) {
+          expect(await seal(limits: invalid), isNull);
+        }
+        expect(await seal(limits: limit(-0x8000000000000000)), isNull);
+        expect(await seal(limits: limit(tag)), isNull);
+        await expectLater(seal(limits: limit(size - 1)), throwsFormatException);
+        expect(await seal(limits: limit(size)), isNotNull);
+      },
+    );
 
     test('requires exact authenticated identity before parsing', () async {
       for (final bits in [0, 2, 3]) {

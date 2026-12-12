@@ -19,17 +19,18 @@ Future<Stream<Uint8List>?> sealWorkspaceBackupEnvelope(
   required TextWorkspaceDraft draft,
 }) async {
   if (local == null || !_validIdentity(workspaceCapabilities)) return null;
-  final tagBytes = sodium.crypto.aeadXChaCha20Poly1305IETF.aBytes;
-  if (local.maxCombinedBytes <= tagBytes) return null;
+  final capacity = manifestPayloadCapacity(
+    sodium,
+    local,
+    workspaceCapabilities,
+  );
+  if (capacity == null || capacity == 0) return null;
   return withRecoveryPassphrase<Stream<Uint8List>?>(
     sodium,
     local: local,
     passphrase: passphrase,
     use: (password) {
-      final bytes = encodeWorkspacePayload(
-        draft,
-        maxBytes: local.maxCombinedBytes - tagBytes,
-      );
+      final bytes = encodeWorkspacePayload(draft, maxBytes: capacity);
       try {
         return sealManifestBackupEnvelope(
           sodium,

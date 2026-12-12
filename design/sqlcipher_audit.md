@@ -764,8 +764,11 @@ data relative to `libsodium-stable/test/default/`):
   and unsupported versions under the right identity raise a `FormatException`
   without source data. Multilingual fields and mixed review states round-trip.
   No production assignments, UI or persistence are provided.
-- Seal checks for room beyond the tag before subtracting its size from the
-  trusted combined-byte limit. Excess JSON UTF-8 raises a sanitized
+- Before serializing a draft, seal shares collection’s password-free check of
+  the manifest ID, wire and provider cost ranges, supported mask, header AD
+  budget and room for the tag. Seal requires positive payload capacity:
+  the lesser of the configured combined limit and uint32 maximum minus the
+  tag. Final admission checks the actual fields. Excess JSON UTF-8 raises a sanitized
   `FormatException`. Both helpers clear owned plaintext in `finally`.
   DraftStore leaves encoding uncapped.
   `JsonUtf8Encoder` avoids a full JSON string. Each slice is checked before
