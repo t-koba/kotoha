@@ -254,9 +254,26 @@ Android settings declare Flutter plugin loader 1.0.0, AGP 9.1.0, and Kotlin
 and the iOS/macOS generated SwiftPM manifests are ephemeral; native resolved
 identities, complete terms, and artifact membership remain unbound.
 
-## Latest completed CI run and Android follow-up
+## Latest CI observation and Android follow-up
 
-The latest completed CI run used publication
+A newer exact CI run used publication
+`f1710291933e00329d2c62cfd6fe38ccc78058f8bb5a42e71bf6aaf8ce1303a`, source
+SHA `c65bad19119e03c32b11db661cace6959680cc31`, and run `48941000668`.
+The receipt-pinned status (`vcs-read/dafd17b712cf4f2abf4a75b703436f4c`)
+records Android debug, Flutter, Design, Linux portal, and Windows debug success;
+macOS debug/export-permission and iOS simulator/XCUI checks were still queued
+at that observation. The fixed Android stage summary reports build and emulator
+boot success (`vcs-read/3c4bd3de779746a9b79834c8d1a953d0`); its existing
+instrumentation summary reports 40 passed, zero failed or skipped, including
+`safe-path-length-depth-bounds` (`vcs-read/96ad6047e3d548d1a0a25f48a9472081`),
+and its protected-key summary reports five passed (`vcs-read/351522fa403e4e10ad09730c7e972543`).
+This verifies those named cases on the CI emulator only. It does not establish
+filesystem `PATH_MAX`, arbitrary SAF-provider behavior, artifact membership,
+installability, support, product acceptance, or release readiness. The run was
+not complete when observed; it does not supersede the fully completed CI and
+artifact evidence below.
+
+The latest fully completed workflow run used publication
 `cffe30eae2b61c2d5a049f2b5f743616acd508ac9d76e1bfdb14eefc27f29d39`, source
 SHA `f3712b209efa0952cc987a1e839545c12cc83ad6`, and run `48924133450`. The
 receipt-pinned status (`vcs-read/9675b40e806a4ee7baec51875c08d9e3`) records
