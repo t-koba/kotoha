@@ -409,7 +409,7 @@ Collapsing whitespace runs to one space and trimming each section matched all
 81 pins in the local test build (`commands/95bbce856173482cab6e5b46222ad1e4`);
 this checks normalized text, not exact formatting or runtime presentation.
 
-CI manifest schema 6 records supplemental files in `notice_files` on every
+CI manifest schema 7 records supplemental files in `notice_files` on every
 platform. Each inventory entry
 contains the archive-relative `path`, uncompressed `size_bytes` and `sha256`,
 sorted by path (case-insensitive on Windows). Windows-only `windows_code_files`
@@ -423,6 +423,12 @@ Android alone includes `android_code_files`, the nonempty regular
 `lib/<abi>/*.so` members of the final APK. At least one is required. Android
 `architecture` lists their distinct directory labels in sorted order, joined by
 commas. Neither the labels nor the hashes verify ELF architecture or derivation.
+
+Android also streams bytecode identities into `android_dex_files` from the APK
+root: `classes.dex` is required; secondary names use decimal indices from 2
+without leading zeros (`classes2.dex`, `classes10.dex`, etc.). Each must be
+unique, regular and nonempty. Nested assets and unrelated `.dex` names are
+excluded. This is not DEX validation or proof of which code loads at runtime.
 
 `ios_code_files` and `macos_code_files` inventory regular Mach-O candidates in
 their respective final `ditto --sequesterRsrc --keepParent` ZIPs. The required

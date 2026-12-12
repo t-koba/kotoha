@@ -292,17 +292,24 @@ def check_flutter_notices(member: BinaryIO) -> None:
         raise ValueError("incomplete Flutter notice coverage")
 
 
-def android_library(path: str) -> bool:
+def android_code_kind(path: str) -> str | None:
     # Detect aliases, but never use a repaired name as evidence.
     name = path.partition("\0")[0].replace("\\", "/")
-    if not name.rstrip("/").lower().endswith(".so"):
-        return False
+    suffix = name.rstrip("/").lower()
+    if not suffix.endswith((".so", ".dex")):
+        return None
     canonical = posixpath.normpath("/" + name).lstrip("/")
+    if suffix.endswith(".dex"):
+        if not re.fullmatch(r"classes\d*\.dex", canonical.lower()):
+            return None
+        if not re.fullmatch(r"classes(?:[2-9]|[1-9][0-9]+)?\.dex", path):
+            raise ValueError(f"invalid Android DEX path: {path!r}")
+        return "DEX"
     if not (name.startswith("lib/") or canonical.startswith("lib/")):
-        return False
+        return None
     if not re.fullmatch(r"lib/[A-Za-z0-9][A-Za-z0-9_-]*/[A-Za-z0-9_+.-]+\.so", path):
         raise ValueError(f"invalid Android library path: {path!r}")
-    return True
+    return "library"
 
 
 def check_apple_paths(archive: ZipFile) -> None:
@@ -342,7 +349,7 @@ def archive_inventory(stream: BinaryIO, platform: str) -> dict[str, list[dict[st
     licenses = path_key(assets + "assets/licenses/")
     directories = {path_key(parent.as_posix()) for name in expected
                    for parent in Path(name).parents}
-    code, notices = {}, {}
+    code, dex, notices = {}, {}, {}
     blocked = set()
     try:
         with ZipFile(stream) as archive:
@@ -368,10 +375,10 @@ def archive_inventory(stream: BinaryIO, platform: str) -> dict[str, list[dict[st
                     if path not in expected:
                         raise ValueError(f"unexpected {platform} notice path: {path!r}")
                     files = notices
-                elif platform == "android" and android_library(path):
+                elif platform == "android" and (kind := android_code_kind(path)):
                     if not entry.file_size:
-                        raise ValueError(f"empty Android library: {path!r}")
-                    files = code
+                        raise ValueError(f"empty Android {kind}: {path!r}")
+                    files = dex if kind == "DEX" else code
                 elif main:
                     if (entry.is_dir() or stat.S_ISLNK(entry.external_attr >> 16)
                             or path.startswith("__MACOSX/")):
@@ -431,6 +438,9 @@ def archive_inventory(stream: BinaryIO, platform: str) -> dict[str, list[dict[st
             raise ValueError("APK has no native libraries")
         if "lib" in blocked or any(path.rpartition("/")[0] in blocked for path in code):
             raise ValueError("blocked Android library directory")
+        if "classes.dex" not in dex:
+            raise ValueError("APK must contain classes.dex")
+        inventory["android_dex_files"] = [dex[key] for key in sorted(dex)]
     if code:
         inventory[f"{platform}_code_files"] = [code[key] for key in sorted(code)]
     return inventory
@@ -556,7 +566,7 @@ def build_manifest(
         raise ValueError("artifact architecture is missing or invalid")
     notarization_status = "not_notarized" if platform == "macos" else "not_applicable"
     return {
-        "schema_version": 6,
+        "schema_version": 7,
         "product": "Kotoha",
         "artifact_kind": "unsigned_ci_evidence_only",
         "source_ref": source_ref,

@@ -78,6 +78,7 @@ def package_zip(entries, notices=NOTICES, generated=GENERATED):
 
 SHARED_JOBS = {"design-contracts", "flutter-tests", "linux-portal-runtime-probe"}
 ANDROID_NOTICES = notice_entries("assets/flutter_assets/")
+DEX = [("classes.dex", b"primary"), ("classes10.dex", b"ten"), ("classes2.dex", b"two")]
 LIBRARIES = [("lib/arm64-v8a/libapp.so", b"app"),
              ("lib/arm64-v8a/libc++_shared.so", b"runtime"),
              ("lib/x86_64/libapp.so", b"other")]
@@ -313,6 +314,7 @@ class ReleaseArtifactTests(unittest.TestCase):
                     notices = ANDROID_NOTICES
                     payload = package_zip([
                         ("lib/", b""), ("lib/arm64-v8a/", b""), *reversed(LIBRARIES),
+                        *reversed(DEX), ("assets/classes.dex", b"asset"), ("other.dex", b"other"),
                         ("lib/other/wrap.sh", b"script"), ("assets/example.so", b"asset"),
                     ], notices)
                 elif platform == "macos":
@@ -361,7 +363,7 @@ class ReleaseArtifactTests(unittest.TestCase):
                     {package.name, "ci-artifact-manifest.json", "SHA256SUMS", "UNSIGNED-DISCLOSURE.txt"},
                 )
                 manifest = json.loads((output / "ci-artifact-manifest.json").read_text(encoding="utf-8"))
-                self.assertEqual(manifest["schema_version"], 6)
+                self.assertEqual(manifest["schema_version"], 7)
                 self.assertEqual(manifest["artifact_kind"], "unsigned_ci_evidence_only")
                 self.assertNotIn("tag", manifest)
                 self.assertEqual(manifest["source_ref"], source_ref)
@@ -374,8 +376,10 @@ class ReleaseArtifactTests(unittest.TestCase):
                 })
                 self.assertEqual(manifest["notice_files"], inventory(notices))
                 if platform == "android":
+                    self.assertEqual(manifest["android_dex_files"], inventory(DEX))
                     self.assertEqual(manifest["android_code_files"], inventory(LIBRARIES))
                 else:
+                    self.assertNotIn("android_dex_files", manifest)
                     self.assertNotIn("android_code_files", manifest)
                 if platform == "macos":
                     self.assertEqual(manifest["macos_code_files"],
@@ -488,7 +492,7 @@ class ReleaseArtifactTests(unittest.TestCase):
                 notices = notice_entries(prefix)
                 entries = [("res/nul.txt", b"asset")]
                 if platform == "android":
-                    entries.extend(LIBRARIES)
+                    entries.extend([*LIBRARIES, DEX[0]])
                     common.pop("architecture")
                 else:
                     entries.append(APPLE_RUNNERS[platform])
@@ -536,22 +540,28 @@ class ReleaseArtifactTests(unittest.TestCase):
         with self.assertWarnsRegex(UserWarning, "Duplicate name"), self.assertRaisesRegex(ValueError, "duplicate"):
             scan((path, b"text"), runner)
 
-    def test_android_library_evidence_requires_unambiguous_regular_files(self):
+    def test_android_code_evidence_requires_unambiguous_regular_files(self):
         def inspect(*entries):
             return archive_inventory(BytesIO(package_zip(entries, ANDROID_NOTICES)), "android")
 
         with self.assertRaisesRegex(ValueError, "no native libraries"):
-            inspect(("lib/x86/", b""), ("lib/x86/wrap.sh", b"script"), ("assets/x.so", b"x"))
-        with self.assertRaisesRegex(ValueError, "duplicate"):
-            with self.assertWarnsRegex(UserWarning, "Duplicate name"):
-                inspect(*LIBRARIES, LIBRARIES[0])
-        for entry in (symlink("lib/x86_64", "other"), ("lib", b"file"),
+            inspect(DEX[0], ("lib/x86/", b""), ("lib/x86/wrap.sh", b"script"), ("assets/x.so", b"x"))
+        with self.assertRaisesRegex(ValueError, "classes.dex"):
+            inspect(*LIBRARIES, DEX[2], ("assets/classes.dex", b"asset"))
+        for duplicate in (LIBRARIES[0], DEX[0], DEX[1]):
+            with self.subTest(duplicate=duplicate), self.assertRaisesRegex(ValueError, "duplicate"):
+                with self.assertWarnsRegex(UserWarning, "Duplicate name"):
+                    inspect(*LIBRARIES, *DEX, duplicate)
+        for entry in (symlink("classes2.dex", "other"), ("classes3.dex", b""),
+                      ("classes2.dex/", b""), ("./classes.dex", b"x"), ("Classes.dex", b"x"),
+                      ("classes0.dex", b"x"), ("classes1.dex", b"x"), ("classes02.dex", b"x"),
+                      symlink("lib/x86_64", "other"), ("lib", b"file"),
                       symlink("lib/x86/link.so", "other"), ("lib/x86/empty.so", b""),
                       ("lib/x86/dir.so/", b""), ("lib/x86/sub/x.so", b"x"),
                       ("lib//x.so", b"x"), ("lib/../x.so", b"x"), ("lib/x,y/x.so", b"x"),
                       (r"lib\x86\x.so", b"x"), ("./lib/x86/x.so", b"x")):
             with self.subTest(entry=entry), self.assertRaises(ValueError):
-                inspect(*LIBRARIES, entry)
+                inspect(*LIBRARIES, DEX[0], entry)
 
     def test_generated_flutter_notices(self):
         path = "Release/data/flutter_assets/NOTICES.Z"
