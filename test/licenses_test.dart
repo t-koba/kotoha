@@ -47,6 +47,50 @@ void main() {
       );
     }
 
+    // The complete non-SDK lockfile set must remain visible through Flutter's
+    // user-accessible LicenseRegistry, not just the individually pinned bodies
+    // below. SDK-provided packages are reviewed separately.
+    final packageNames = <String>{};
+    final packageSources = <String, String>{};
+    String? packageName;
+    var inPackages = false;
+    for (final line in File('pubspec.lock').readAsLinesSync()) {
+      if (line == 'packages:') {
+        inPackages = true;
+        continue;
+      }
+      if (inPackages && line == 'sdks:') break;
+      if (!inPackages) continue;
+      final packageHeader = RegExp(r'^  ([a-z0-9_+-]+):$').firstMatch(line);
+      if (packageHeader != null) {
+        packageName = packageHeader.group(1)!;
+        packageNames.add(packageName);
+      } else if (packageName != null && line.startsWith('    source: ')) {
+        packageSources[packageName] = line.substring('    source: '.length);
+      }
+    }
+    expect(packageNames, isNotEmpty, reason: 'pubspec.lock package section');
+    expect(
+      packageSources.keys,
+      packageNames,
+      reason: 'every locked package has a resolved source',
+    );
+    final externalPackages = packageSources.entries
+        .where((entry) => entry.value != 'sdk')
+        .map((entry) => entry.key)
+        .toSet();
+    expect(externalPackages, isNotEmpty);
+    final surfacedPackages = (await LicenseRegistry.licenses.toList())
+        .expand((entry) => entry.packages)
+        .toSet();
+    final missingNotices = externalPackages.difference(surfacedPackages);
+    expect(
+      missingNotices,
+      isEmpty,
+      reason:
+          'Non-SDK packages in pubspec.lock must have user-accessible notices',
+    );
+
     expect(
       await notice('Unicode Bidi Data'),
       normalizeWhitespace(
