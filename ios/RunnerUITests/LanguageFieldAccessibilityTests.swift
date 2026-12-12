@@ -32,33 +32,31 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
     let buttons = app.buttons.matching(identifier: "Cancel")
     for index in 0..<buttons.count {
       let button = buttons.element(boundBy: index)
-      if button.isHittable { return button }
+      if button.exists && button.isHittable { return button }
     }
     let candidates = app.descendants(matching: .any).matching(
       NSPredicate(format: "label == %@", "Cancel"))
     for index in 0..<candidates.count {
       let candidate = candidates.element(boundBy: index)
-      if candidate.isHittable { return candidate }
+      if candidate.exists && candidate.isHittable { return candidate }
     }
     let direct = buttons.firstMatch
     return direct.exists ? direct : candidates.firstMatch
   }
 
-  // Re-resolve the bounded Cancel candidates until one is hittable. The hosted
-  // run above observed an existing but non-hittable Cancel immediately after
-  // the existence wait; this bounded pause does not alter any assertion.
-  private func waitForHittableCancel(timeout: TimeInterval) -> XCUIElement {
-    guard timeout > 0, timeout.isFinite else { return pickerCancel }
-    var hittable: XCUIElement?
+  // Rebuild both queries on every poll: the first lookup may find neither
+  // shape, and a visible candidate may not yet be hittable.
+  private func waitForCancel(timeout: TimeInterval, requireHittable: Bool) -> XCUIElement? {
+    var match: XCUIElement?
     let predicate = NSPredicate { [self] _, _ in
       let candidate = pickerCancel
-      guard candidate.exists && candidate.isHittable else { return false }
-      hittable = candidate
+      guard candidate.exists, !requireHittable || candidate.isHittable else { return false }
+      match = candidate
       return true
     }
     let expectation = XCTNSPredicateExpectation(predicate: predicate, object: nil)
     _ = XCTWaiter.wait(for: [expectation], timeout: timeout)
-    return hittable ?? pickerCancel
+    return match
   }
 
   override func setUpWithError() throws {
@@ -165,9 +163,8 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
     // UIKit presentation from XCUI accessibility discovery. Keep the 30 s
     // floor; the presentation, Cancel and draft assertions stay unchanged.
     let pickerTimeout = max(timeout, 30)
-    var presented = false
+    var presented: XCUIElement?
     var lastAttempt = 0
-    var cancel = pickerCancel
     var request = "pending"
     var presentation = "pending"
     var cancelLookup = "pending"
@@ -175,7 +172,7 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
     for attempt in 1...2 {
       lastAttempt = attempt
       let importButton = app.buttons[importID]
-      if !importButton.isHittable { app.swipeDown() }
+      if !importButton.exists || !importButton.isHittable { app.swipeDown() }
       XCTAssertTrue(importButton.waitForExistence(timeout: timeout))
       let requestExists = importButton.exists
       let requestEnabled = requestExists && importButton.isEnabled
@@ -183,21 +180,16 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
       let tapped = requestEnabled && requestHittable
       if tapped { importButton.tap() }
       // Always allow the full wait: a presentation may already be opening.
-      cancel = pickerCancel
-      let didWait = cancel.waitForExistence(timeout: pickerTimeout)
-      // CI 46233174639 recorded wait=false but an existing, non-hittable Cancel
-      // immediately afterward. Treat an observed Cancel as a presentation
-      // attempt and re-resolve a hittable candidate before deciding it failed.
-      // The presentation and hittability assertions below remain unchanged.
-      let cancelObserved = didWait || cancel.exists
-      if cancelObserved {
-        cancel = waitForHittableCancel(timeout: min(timeout, 10))
+      let observed = waitForCancel(timeout: pickerTimeout, requireHittable: false)
+      // CI 46233174639 saw a non-hittable Cancel just after the wait expired.
+      // Check once more before deciding whether to wait for hittability.
+      let didWait = observed != nil
+      var cancel = observed ?? pickerCancel
+      if didWait || cancel.exists {
+        cancel = waitForCancel(timeout: min(timeout, 10), requireHittable: true) ?? pickerCancel
       }
-      let didPresent = cancel.exists && cancel.isHittable
-      // Bounded state read before deciding on a re-tap: a disabled importer
-      // means a re-tap would auto-fail and hide why no Cancel was observed.
       let cancelExists = cancel.exists
-      let cancelHittable = cancel.isHittable
+      let cancelHittable = cancelExists && cancel.isHittable
       let alertCount = app.alerts.count
       let errorNotice = app.descendants(matching: .any).matching(NSPredicate(
         format: "label == %@",
@@ -209,21 +201,20 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
       cancelLookup = "cancelButtons=\(app.buttons.matching(identifier: "Cancel").count), "
         + "cancelButtonHittable=\(cancelButton.exists && cancelButton.isHittable), "
         + "cancelElements=\(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Cancel'")).count), "
-        + "cancelType=\(String(describing: cancel.elementType)), cancelIdentifier=\(cancel.identifier), "
         + "cancelHittable=\(cancelHittable)"
       signals = "alerts=\(alertCount), errorNotice=\(errorNotice)"
-      if didPresent { presented = true; break }
+      if cancelHittable { presented = cancel; break }
       // Only an enabled, hittable importer is eligible for the bounded re-tap.
-      guard requestExists, importButton.isEnabled, importButton.isHittable else { break }
+      guard requestExists, importButton.exists, importButton.isEnabled, importButton.isHittable else { break }
     }
-    guard presented else {
+    guard let cancel = presented else {
       XCTFail("System document picker must be presented; "
         + importDiagnostics(transaction: transaction, attempt: lastAttempt, request: request,
                             presentation: presentation, cancelLookup: cancelLookup,
                             signals: signals))
       return
     }
-    XCTAssertTrue(cancel.isHittable,
+    XCTAssertTrue(cancel.exists && cancel.isHittable,
                   "System document picker Cancel control must be hittable; "
                     + importDiagnostics(transaction: transaction, attempt: lastAttempt, request: request,
                                         presentation: presentation, cancelLookup: cancelLookup,
@@ -482,21 +473,23 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
         return
       }
       // Keep failure details bounded while preserving scalar-level clues.
-      let actual = current.value as? String
+      let exists = current.exists
+      let observedValue = exists ? current.value : nil
+      let actual = observedValue as? String
       let scalarPrefix = actual.map { text in
         text.unicodeScalars.prefix(32)
           .map { String($0.value, radix: 16) }
           .joined(separator: " ")
       } ?? "<non-string>"
       let scalarCount = actual?.unicodeScalars.count ?? 0
-      let valueType = current.value.map { String(describing: type(of: $0)) } ?? "nil"
+      let valueType = observedValue.map { String(describing: type(of: $0)) } ?? "nil"
       let focusedField = app.descendants(matching: .any).matching(NSPredicate(
         format: "identifier == %@ AND hasKeyboardFocus == 1", id)).firstMatch
       let keyboardVisible = app.keyboards.firstMatch.exists
       XCTFail(
         "Expected native field \(label) value=\(value); wait=\(result). "
-          + "Post-wait observation: exists=\(current.exists), enabled=\(current.isEnabled), "
-          + "label=\(current.label), valueType=\(valueType), "
+          + "Post-wait observation: exists=\(exists), enabled=\(exists && current.isEnabled), "
+          + "label=\(exists ? current.label : "<absent>"), valueType=\(valueType), "
           + "scalarPrefix=[\(scalarPrefix)], scalarCount=\(scalarCount), "
           + "fieldKeyboardFocus=\(focusedField.exists), keyboardVisible=\(keyboardVisible)"
           + (context.isEmpty ? "" : ", \(context)"))
