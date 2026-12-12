@@ -787,6 +787,10 @@ jobs:
           set -euo pipefail
           test "$(uname -m)" = "$EXPECTED_ARCH"
           flutter test --no-pub test/text_export_test.dart --reporter expanded
+      - name: Test macOS portable backup primitives
+        id: macos-permissions-backup-primitives-test
+        timeout-minutes: 5
+        run: flutter test --no-pub --reporter expanded test/portable_backup_primitives_test.dart
       - name: Write sanitized macOS permissions CI stage summary
         if: ${{ always() && steps.macos-permissions-checkout.outcome == 'success' }}
         continue-on-error: true
@@ -800,6 +804,7 @@ jobs:
           KOTOHA_MACOS_PERMISSIONS_STAGE_ENABLE_MACOS: ${{ steps.macos-permissions-enable-macos.outcome }}
           KOTOHA_MACOS_PERMISSIONS_STAGE_DEPENDENCIES: ${{ steps.macos-permissions-dependencies.outcome }}
           KOTOHA_MACOS_PERMISSIONS_STAGE_PERMISSIONS_TEST: ${{ steps.macos-permissions-test.outcome }}
+          KOTOHA_MACOS_PERMISSIONS_STAGE_BACKUP_PRIMITIVES_TEST: ${{ steps.macos-permissions-backup-primitives-test.outcome }}
         run: python3 tools/macos_permissions_ci_summary.py --output "$RUNNER_TEMP/macos-permissions-ci-stage-summary-${{ matrix.arch }}.json"
       - name: Retain sanitized macOS permissions CI stage summary
         if: ${{ always() && steps.macos-permissions-checkout.outcome == 'success' }}

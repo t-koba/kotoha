@@ -10,6 +10,7 @@ STAGES = (
     "enable_macos",
     "dependencies",
     "permissions_test",
+    "backup_primitives_test",
 )
 
 

@@ -2,7 +2,7 @@
 import re
 import unittest
 
-from tools.test_ci_summary import WORKFLOW, assert_summary_steps, run_platform_summary
+from tools.test_ci_summary import WORKFLOW, _step_block_by_id, assert_summary_steps, run_platform_summary
 
 STAGE_STEPS_IOS = {
     "checkout": "ios-checkout",
@@ -40,6 +40,7 @@ STAGE_STEPS_MACOS_PERMISSIONS = {
     "enable_macos": "macos-permissions-enable-macos",
     "dependencies": "macos-permissions-dependencies",
     "permissions_test": "macos-permissions-test",
+    "backup_primitives_test": "macos-permissions-backup-primitives-test",
 }
 
 
@@ -113,10 +114,11 @@ class AppleCiSummaryTests(unittest.TestCase):
             "validation_build": "failure", "voiceover_probe": "success",
         })
 
-    def test_macos_permissions_wrapper_captures_only_permissions_stages(self):
+    def test_macos_permissions_wrapper_distinguishes_backup_failure(self):
         summary = run_platform_summary("macos_permissions", {
             "KOTOHA_MACOS_PERMISSIONS_JOB_STATUS": "failure",
-            "KOTOHA_MACOS_PERMISSIONS_STAGE_PERMISSIONS_TEST": "failure",
+            "KOTOHA_MACOS_PERMISSIONS_STAGE_PERMISSIONS_TEST": "success",
+            "KOTOHA_MACOS_PERMISSIONS_STAGE_BACKUP_PRIMITIVES_TEST": "failure",
             "KOTOHA_MACOS_PERMISSIONS_STAGE_DEPENDENCIES": "success",
             "KOTOHA_MACOS_STAGE_CHECKOUT": "success",
         })
@@ -124,7 +126,8 @@ class AppleCiSummaryTests(unittest.TestCase):
         self.assertEqual(
             summary["stages"],
             dict.fromkeys(STAGE_STEPS_MACOS_PERMISSIONS, "unknown") | {
-                "permissions_test": "failure", "dependencies": "success",
+                "permissions_test": "success", "backup_primitives_test": "failure",
+                "dependencies": "success",
             },
         )
 
@@ -189,6 +192,13 @@ class AppleCiSummaryTests(unittest.TestCase):
         self.assertCountEqual(
             re.findall(r"^        id: ([\w-]+)$", recorded, re.M),
             STAGE_STEPS_MACOS_PERMISSIONS.values(),
+        )
+        backup = _step_block_by_id(recorded, STAGE_STEPS_MACOS_PERMISSIONS["backup_primitives_test"])
+        self.assertNotIn("        if:", backup)
+        self.assertRegex(backup, r"(?m)^        timeout-minutes: [1-9][0-9]*$")
+        self.assertIn(
+            "run: flutter test --no-pub --reporter expanded test/portable_backup_primitives_test.dart",
+            backup,
         )
         assert_summary_steps(
             self, "macos_permissions", STAGE_STEPS_MACOS_PERMISSIONS, writer, uploader,

@@ -584,6 +584,12 @@ the compound sodium fixture (Argon2id-derived key and XChaCha20-Poly1305
 with exact UTF-8 input) alongside CNG draft AEAD tests. This checks the Flutter
 test runtime, not libsodium identity in the Windows Release ZIP or release approval.
 
+The macOS export permissions matrix schedules the primitive tests after the
+architecture and permissions checks on arm64 and x86_64. Each architecture's
+stage summary records `backup_primitives_test` separately from `permissions_test`.
+This configuration is not a hosted result. Passing fixtures would not establish
+entropy quality, release binary identity or production approval.
+
 Pub lock SHA-256 `39e680be4e56282ed3545c1d4e2daec0230ee8db6358b3647e1ece89c72728b4`;
 nested `3rdparty/libsodium-1.0.21-stable.tar.gz` SHA-256
 `d7554ece208ff9a49b27ec9c82fd2c88058655fb8fbed2eebea6011048a24dfd`.
