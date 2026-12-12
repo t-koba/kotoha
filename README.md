@@ -27,7 +27,11 @@
    and type into **Manual translation**.
 3. Use **Copy translation {N}** to copy one translation to the OS clipboard, or
    **Remove translation {N}** to discard a card. Removing a non-empty card asks
-   **Remove translation?** first; **Keep** cancels.
+   **Remove translation?** first; **Keep** cancels. After confirming, choose **Undo removal**
+   at the former card position to restore the language, text and review status.
+   If the source changed meanwhile, restored text needs review. The option has
+   no timer and lasts only in memory until used, dismissed, another card is
+   removed (even an empty one), or a workspace is restored.
 4. **Copy workspace** copies the source and all translations as one document to
    the OS clipboard. Copied text may be accessed, retained, or shared by the OS
    or clipboard features; the workspace in the app stays temporary.

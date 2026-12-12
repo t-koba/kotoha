@@ -620,47 +620,63 @@ void main() {
   });
 
   testWidgets(
-    'removing a middle target keeps the surviving translations aligned',
+    'undo removal restores position and tracks review across source edits',
     (tester) async {
-      tester.view.physicalSize = const Size(1000, 2400);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.binding.setSurfaceSize(const Size(1000, 2600));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(const KotohaApp());
-
-      await tester.tap(find.text('訳先を追加'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('訳先を追加'));
-      await tester.pumpAndSettle();
-      for (final entry in const <(String, String)>[
-        ('translation-text-0', 'first'),
-        ('translation-text-1', 'middle'),
-        ('translation-text-2', 'last'),
-      ]) {
-        await tester.enterText(find.byKey(ValueKey(entry.$1)), entry.$2);
+      Finder field(String key) => find.byKey(ValueKey(key));
+      String text(String key) =>
+          tester.widget<TextField>(field(key)).controller!.text;
+      Future<void> tap(Finder button) async {
+        await tester.tap(button);
+        await tester.pumpAndSettle();
       }
-      await tester.tap(find.byKey(const ValueKey('remove-translation-1')));
-      await tester.pumpAndSettle();
-      await tester.tap(
-        find.byKey(const ValueKey('remove-translation-confirm')),
-      );
-      await tester.pumpAndSettle();
 
-      expect(
-        tester
-            .widget<TextField>(find.byKey(const ValueKey('translation-text-0')))
-            .controller!
-            .text,
-        'first',
-      );
-      expect(
-        tester
-            .widget<TextField>(find.byKey(const ValueKey('translation-text-1')))
-            .controller!
-            .text,
-        'last',
-      );
-      expect(find.byKey(const ValueKey('translation-text-2')), findsNothing);
+      Future<void> removeMiddle() async {
+        await tap(field('remove-translation-1'));
+        await tap(field('remove-translation-confirm'));
+      }
+
+      final add = find.text('訳先を追加');
+      final undo = field('undo-translation-removal');
+      final review = field('mark-reviewed-1');
+      await tap(add);
+      await tap(add);
+      await tester.enterText(field('translation-text-0'), 'first');
+      await tester.enterText(field('target-language-1'), 'en');
+      await tester.enterText(field('translation-text-1'), 'middle');
+      await tester.enterText(field('translation-text-2'), 'last');
+      await removeMiddle();
+      expect(text('translation-text-0'), 'first');
+      expect(text('translation-text-1'), 'last');
+      expect(field('translation-text-2'), findsNothing);
+      final stale = tester.widget<TextButton>(undo).onPressed!;
+      await tap(undo);
+      expect(text('target-language-1'), 'en');
+      expect(text('translation-text-1'), 'middle');
+      expect(text('translation-text-2'), 'last');
+      expect(review, findsNothing);
+
+      await removeMiddle();
+      stale();
+      await tester.enterText(field('source-text'), 'changed');
+      await tester.pumpAndSettle();
+      await tap(undo);
+      expect(review, findsOneWidget);
+      await removeMiddle();
+      await tap(undo);
+      expect(review, findsOneWidget);
+
+      await removeMiddle();
+      await tap(find.byTooltip('元に戻す操作を閉じる'));
+      expect(undo, findsNothing);
+      await tester.enterText(field('translation-text-0'), '');
+      await tap(add);
+      await removeMiddle();
+      await tap(field('remove-translation-0'));
+      expect(undo, findsNothing);
+      expect(text('translation-text-0'), '');
     },
   );
 

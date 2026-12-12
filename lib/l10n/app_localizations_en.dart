@@ -111,7 +111,16 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get removeTranslationQuestion =>
-      'The language and text in this translation will be discarded. This cannot be undone.';
+      'Remove the language and text from this workspace?';
+
+  @override
+  String get translationRemoved => 'Translation removed.';
+
+  @override
+  String get undoTranslationRemoval => 'Undo removal';
+
+  @override
+  String get dismissTranslationRemoval => 'Dismiss undo option';
 
   @override
   String get removeTranslationConfirm => 'Remove';

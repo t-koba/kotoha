@@ -63,9 +63,21 @@
   "@removeTranslationTitle": {
     "description": "入力済みの訳文を削除する確認ダイアログのタイトル。"
   },
-  "removeTranslationQuestion": "この訳文の言語とテキストは破棄されます。元に戻せません。",
+  "removeTranslationQuestion": "この訳文の言語とテキストを作業スペースから削除しますか？",
   "@removeTranslationQuestion": {
-    "description": "訳文を破棄すると元に戻せないことを伝える警告。"
+    "description": "訳文の削除前の確認。"
+  },
+  "translationRemoved": "訳文を削除しました。",
+  "@translationRemoved": {
+    "description": "削除した位置で読み上げる通知。"
+  },
+  "undoTranslationRemoval": "削除を元に戻す",
+  "@undoTranslationRemoval": {
+    "description": "直前に削除した訳文を復元するボタン。"
+  },
+  "dismissTranslationRemoval": "元に戻す操作を閉じる",
+  "@dismissTranslationRemoval": {
+    "description": "削除通知を閉じるボタンの説明。"
   },
   "removeTranslationConfirm": "削除",
   "@removeTranslationConfirm": {

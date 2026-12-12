@@ -260,11 +260,29 @@ abstract class AppLocalizations {
   /// **'訳文を削除しますか？'**
   String get removeTranslationTitle;
 
-  /// 訳文を破棄すると元に戻せないことを伝える警告。
+  /// 訳文の削除前の確認。
   ///
   /// In ja, this message translates to:
-  /// **'この訳文の言語とテキストは破棄されます。元に戻せません。'**
+  /// **'この訳文の言語とテキストを作業スペースから削除しますか？'**
   String get removeTranslationQuestion;
+
+  /// 削除した位置で読み上げる通知。
+  ///
+  /// In ja, this message translates to:
+  /// **'訳文を削除しました。'**
+  String get translationRemoved;
+
+  /// 直前に削除した訳文を復元するボタン。
+  ///
+  /// In ja, this message translates to:
+  /// **'削除を元に戻す'**
+  String get undoTranslationRemoval;
+
+  /// 削除通知を閉じるボタンの説明。
+  ///
+  /// In ja, this message translates to:
+  /// **'元に戻す操作を閉じる'**
+  String get dismissTranslationRemoval;
 
   /// 訳文の削除を確定するボタン。
   ///

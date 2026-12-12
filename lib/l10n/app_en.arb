@@ -63,9 +63,21 @@
   "@removeTranslationTitle": {
     "description": "Title of the nonempty translation removal dialog."
   },
-  "removeTranslationQuestion": "The language and text in this translation will be discarded. This cannot be undone.",
+  "removeTranslationQuestion": "Remove the language and text from this workspace?",
   "@removeTranslationQuestion": {
-    "description": "Warning that discarding the translation cannot be undone."
+    "description": "Confirmation before removing a translation card."
+  },
+  "translationRemoved": "Translation removed.",
+  "@translationRemoved": {
+    "description": "Live announcement at the removed card’s position."
+  },
+  "undoTranslationRemoval": "Undo removal",
+  "@undoTranslationRemoval": {
+    "description": "Restores the most recently removed translation."
+  },
+  "dismissTranslationRemoval": "Dismiss undo option",
+  "@dismissTranslationRemoval": {
+    "description": "Tooltip for closing the translation removal notice."
   },
   "removeTranslationConfirm": "Remove",
   "@removeTranslationConfirm": {

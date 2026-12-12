@@ -105,7 +105,16 @@ class AppLocalizationsJa extends AppLocalizations {
   String get removeTranslationTitle => '訳文を削除しますか？';
 
   @override
-  String get removeTranslationQuestion => 'この訳文の言語とテキストは破棄されます。元に戻せません。';
+  String get removeTranslationQuestion => 'この訳文の言語とテキストを作業スペースから削除しますか？';
+
+  @override
+  String get translationRemoved => '訳文を削除しました。';
+
+  @override
+  String get undoTranslationRemoval => '削除を元に戻す';
+
+  @override
+  String get dismissTranslationRemoval => '元に戻す操作を閉じる';
 
   @override
   String get removeTranslationConfirm => '削除';

@@ -348,6 +348,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
     debugLabel: 'model-status-visibility',
   );
   final _sourceGeneration = ValueNotifier(0);
+  ({ManualTranslationDraft draft, int index, int generation})? _lastRemoval;
   late List<_TranslationFields> _translations = [_newTranslation()];
 
   _TranslationFields _newTranslation([ManualTranslationDraft? draft]) =>
@@ -1286,14 +1287,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
   TextWorkspaceDraft _workspaceDraft() => TextWorkspaceDraft(
     sourceLanguage: _sourceLanguage.text,
     sourceText: _sourceText.text,
-    translations: [
-      for (final fields in _translations)
-        ManualTranslationDraft(
-          targetLanguage: fields.languageText,
-          text: fields.bodyText,
-          needsReview: fields.needsReview,
-        ),
-    ],
+    translations: [for (final fields in _translations) fields.draft],
   );
 
   // Snapshot the in-memory fields once for both output routes. Null means
@@ -1429,6 +1423,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
           }
           old.dispose();
         }
+        _lastRemoval = null;
         _translations = target.translations.map(_newTranslation).toList();
       });
       if (!mounted) return;
@@ -1727,6 +1722,13 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
         _selectedFindTarget = null;
         _clearFindFeedback();
       }
+      _lastRemoval = removed.languageText.isEmpty && removed.bodyText.isEmpty
+          ? null
+          : (
+              draft: removed.draft,
+              index: currentIndex,
+              generation: _sourceGeneration.value,
+            );
       _translations.removeAt(currentIndex).dispose();
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1736,6 +1738,22 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
       } else {
         _addTranslationFocusNode.requestFocus();
       }
+    });
+  }
+
+  void _finishRemoval(ManualTranslationDraft draft, {required bool undo}) {
+    final removal = _lastRemoval;
+    // Each removal snapshots a fresh draft, even for identical content.
+    if (!mounted || removal == null || !identical(removal.draft, draft)) return;
+    setState(() {
+      _lastRemoval = null;
+      if (!undo) return;
+      final sourceChanged = removal.generation != _sourceGeneration.value;
+      final restored = sourceChanged && draft.text.isNotEmpty
+          ? draft.copyWith(needsReview: true)
+          : draft;
+      _translations.insert(removal.index, _newTranslation(restored));
+      _workspaceMutationCount++;
     });
   }
 
@@ -2095,22 +2113,11 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
                           ),
                         ],
                         const SizedBox(height: 12),
-                        _translationCard(context, 0),
+                        _translationSlot(context, 0),
                       ],
                     );
                   }
-                  if (index < _translations.length) {
-                    return _translationCard(context, index);
-                  }
-                  return Align(
-                    alignment: Alignment.centerLeft,
-                    child: OutlinedButton.icon(
-                      focusNode: _addTranslationFocusNode,
-                      onPressed: _addTranslation,
-                      icon: const Icon(Icons.add),
-                      label: Text(strings.addTranslation),
-                    ),
-                  );
+                  return _translationSlot(context, index);
                 },
               ),
             ),
@@ -2549,6 +2556,48 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
     ],
   );
 
+  Widget _translationSlot(BuildContext context, int index) {
+    final strings = AppLocalizations.of(context)!;
+    final child = index < _translations.length
+        ? _translationCard(context, index)
+        : Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              focusNode: _addTranslationFocusNode,
+              onPressed: _addTranslation,
+              icon: const Icon(Icons.add),
+              label: Text(strings.addTranslation),
+            ),
+          );
+    final removal = _lastRemoval;
+    if (removal == null || removal.index != index) return child;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Semantics(
+              liveRegion: true,
+              child: Text(strings.translationRemoved),
+            ),
+            TextButton(
+              key: const ValueKey('undo-translation-removal'),
+              onPressed: () => _finishRemoval(removal.draft, undo: true),
+              child: Text(strings.undoTranslationRemoval),
+            ),
+            IconButton(
+              tooltip: strings.dismissTranslationRemoval,
+              onPressed: () => _finishRemoval(removal.draft, undo: false),
+              icon: const Icon(Icons.close),
+            ),
+          ],
+        ),
+        child,
+      ],
+    );
+  }
+
   Widget _translationCard(BuildContext context, int index) {
     assert(() {
       _debugTranslationCardBuildCount++;
@@ -2759,6 +2808,11 @@ class _TranslationFields {
   int? _reviewedGeneration;
   bool get needsReview =>
       bodyText.isNotEmpty && _reviewedGeneration != sourceGeneration.value;
+  ManualTranslationDraft get draft => ManualTranslationDraft(
+    targetLanguage: languageText,
+    text: bodyText,
+    needsReview: needsReview,
+  );
   void markReviewed() => _reviewedGeneration = sourceGeneration.value;
 
   final bool Function() inputEnabled;

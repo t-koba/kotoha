@@ -272,10 +272,26 @@ void main() {
       await open(tester);
       await tester.enterText(field('source-text'), 'old');
 
+      await tester.tap(find.text('Add translation'));
+      await tester.pumpAndSettle();
+      await tester.enterText(field('target-language-1'), 'ko');
+      await tester.tap(field('remove-translation-1'));
+      await tester.pumpAndSettle();
+      await tester.tap(field('remove-translation-confirm'));
+      await tester.pumpAndSettle();
+      final undo = field('undo-translation-removal');
+      final stale = tester.widget<TextButton>(undo).onPressed!;
       await restore(tester);
       await tester.tap(field('restore-workspace-confirm'));
       await tester.pumpAndSettle();
 
+      expect(undo, findsNothing);
+      stale();
+      await tester.pump();
+      expect(
+        field('translation-text-${restoredDraft().translations.length}'),
+        findsNothing,
+      );
       expect(textOf(tester, 'source-text'), '第一行\nsecond 🌏');
       expect(find.text('Workspace restored.'), findsOneWidget);
     } finally {
