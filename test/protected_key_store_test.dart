@@ -25,10 +25,13 @@ class MemoryKeyFile implements ProtectedKeyFile {
   Exception? createError;
   Exception? afterCreateError;
   FutureOr<void> Function()? beforeCreate;
+  void Function()? afterCreate;
+  int reads = 0;
   int creates = 0;
 
   @override
   Future<Uint8List?> read() async {
+    reads++;
     if (readError != null) throw readError!;
     return bytes == null ? null : Uint8List.fromList(bytes!);
   }
@@ -42,6 +45,7 @@ class MemoryKeyFile implements ProtectedKeyFile {
       throw const ProtectedKeyStoreException(KeyStoreFailure.alreadyExists);
     }
     bytes = Uint8List.fromList(ciphertext);
+    afterCreate?.call();
     if (afterCreateError != null) throw afterCreateError!;
   }
 }
@@ -148,6 +152,7 @@ void main() {
 
   group('explicit draft key initialization', () {
     late int generations;
+    late Uint8List generated;
 
     Future<Uint8List> initialize({ProtectedKeyStore? using, int marker = 7}) =>
         initializeDraftKey(
@@ -156,7 +161,8 @@ void main() {
           generate: (length) {
             generations++;
             expect(length, 32);
-            return Uint8List(length)..fillRange(0, length, marker);
+            generated = Uint8List(length)..fillRange(0, length, marker);
+            return generated;
           },
         );
 
@@ -205,6 +211,8 @@ void main() {
         expect(file.creates, 0);
         final first = await initialize();
         expect(first, List.filled(32, 7));
+        expect(protector.decrypts, 1);
+        expect(generated, everyElement(0));
         expect(file.bytes, isNot(equals(first)));
         final original = Uint8List.fromList(file.bytes!);
         final reopened = ProtectedKeyStore(file: file, protector: protector);
@@ -213,6 +221,53 @@ void main() {
         expect(file.bytes, original);
         expect(file.creates, 1);
         expect(generations, 1);
+      },
+    );
+
+    for (final failure in [
+      KeyStoreFailure.create,
+      KeyStoreFailure.format,
+      KeyStoreFailure.read,
+      KeyStoreFailure.unprotect,
+    ]) {
+      test('reported success requires protected readback: $failure', () async {
+        file.afterCreate = () {
+          switch (failure) {
+            case KeyStoreFailure.create:
+              file.bytes = null;
+            case KeyStoreFailure.format:
+              file.bytes = file.bytes!.sublist(0, file.bytes!.length - 1);
+            case KeyStoreFailure.read:
+              file.readError = const FileSystemException('private diagnostic');
+            case KeyStoreFailure.unprotect:
+              protector.unprotectError = const FormatException(
+                'private diagnostic',
+              );
+            default:
+              fail('unexpected fault');
+          }
+        };
+        await expectLater(initialize(), fails(failure));
+        expect(file.reads, 2);
+        expect(file.creates, 1);
+        expect(generations, 1);
+        expect(generated, everyElement(0));
+      });
+    }
+
+    test(
+      'even matching mutations of input and publication fail closed',
+      () async {
+        file.afterCreate = () {
+          generated.last ^= 1;
+          file.bytes!.last ^= 1;
+        };
+        await expectLater(initialize(), fails(KeyStoreFailure.create));
+        expect(file.reads, 2);
+        expect(file.creates, 1);
+        expect(generations, 1);
+        expect(generated, everyElement(0));
+        expect((await store.load())!.last, 6);
       },
     );
 

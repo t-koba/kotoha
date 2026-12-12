@@ -123,8 +123,15 @@ These API references do not establish runtime or distribution support.
 absent does it check the draft: committed bytes (even empty) block generation
 with `draftExists`; pending-only or unreadable storage propagates the file
 failure. None of these cases writes either store. This preflight is not atomic:
-integration must synchronize initialization through publication with all draft
-writers and restores across processes. Loading a key does not validate the pair;
+integration must synchronize initialization through protected readback with all
+draft writers and restores across processes. After reported create success,
+the initializer loads once through the protected store and compares all 32 bytes
+with a private snapshot taken before publication. Absence or mismatch fails with
+`KeyStoreFailure.create`; read, format and unprotect failures propagate. No
+failure triggers a rewrite or deletion. Temporary initializer buffers are cleared
+best effort, not guaranteed erased from managed memory. This check establishes
+neither crash durability nor a valid key/draft pair.
+
 `DraftStore.save` requires confirmed absence or a committed draft that authenticates
 and decodes with the supplied key. Before writing, it authenticates and decodes
 the candidate and requires the exact JSON bytes captured at invocation. After a

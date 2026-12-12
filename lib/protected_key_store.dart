@@ -32,6 +32,8 @@ class ProtectedKeyStoreException implements Exception {
 /// Platform boundary; implementations must never mutate input buffers.
 abstract interface class KeyProtector {
   FutureOr<Uint8List> protect(Uint8List key);
+
+  /// Return a fresh buffer owned by the caller, which may clear it after use.
   FutureOr<Uint8List> unprotect(Uint8List ciphertext);
 }
 
@@ -54,6 +56,7 @@ class ProtectedKeyStore {
   /// File-format constant: ASCII KKEY followed by format version 1.
   static const fileHeader = [0x4b, 0x4b, 0x45, 0x59, 1];
 
+  /// Transfers ownership of any recovered key to the caller.
   Future<Uint8List?> load() async {
     final bytes = await _checked(KeyStoreFailure.read, file.read);
     if (bytes == null) return null;
