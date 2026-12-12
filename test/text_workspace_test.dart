@@ -720,7 +720,8 @@ void main() {
       expect(field.controller.text, 'last');
       expect(find.byKey(const ValueKey('translation-text-2')), findsNothing);
 
-      // Let each edit enter the undo history before dismissing the notice.
+      // Record the shifted text and each edit as separate undo points.
+      await tester.pump(const Duration(seconds: 1));
       for (final text in ['first edit', 'second edit']) {
         await tester.enterText(survivor, text);
         await tester.pump(const Duration(seconds: 1));
@@ -731,15 +732,14 @@ void main() {
         find.byKey(const ValueKey('undo-translation-removal')),
         findsNothing,
       );
-      Actions.invoke(
-        tester.widget<EditableText>(editable).focusNode.context!,
-        const UndoTextIntent(SelectionChangedCause.keyboard),
-      );
-      await tester.pump();
-      expect(
-        tester.widget<EditableText>(editable).controller.text,
-        'first edit',
-      );
+      for (final expected in ['first edit', 'last']) {
+        Actions.invoke(
+          tester.widget<EditableText>(editable).focusNode.context!,
+          const UndoTextIntent(SelectionChangedCause.keyboard),
+        );
+        await tester.pump();
+        expect(tester.widget<EditableText>(editable).controller.text, expected);
+      }
       expect(tester.takeException(), isNull);
     },
   );

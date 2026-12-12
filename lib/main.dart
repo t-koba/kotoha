@@ -2606,6 +2606,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
     final strings = AppLocalizations.of(context)!;
     final fields = _translations[index];
     return Card(
+      key: ObjectKey(fields),
       margin: const EdgeInsets.only(bottom: 12),
       child: Padding(
         padding: const EdgeInsets.all(16),
