@@ -125,7 +125,15 @@ with `draftExists`; pending-only or unreadable storage propagates the file
 failure. None of these cases writes either store. This preflight is not atomic:
 integration must synchronize initialization through publication with all draft
 writers and restores across processes. Loading a key does not validate the pair;
-a committed draft must authenticate with that key before use or replacement.
+`DraftStore.save` requires confirmed absence or a committed draft that authenticates
+and decodes with the supplied key. Before writing, it authenticates and decodes
+the candidate and requires the exact JSON bytes captured at invocation. After a
+reported commit, only byte-identical envelope readback counts as success.
+`DraftReadbackFailure` (missing, mismatch or unreadable) means the previous draft
+may already be replaced; there is no automatic retry, rollback or staging cleanup.
+Callers must serialize the entire operation through readback across stores,
+isolates and processes. This check does not reopen the protected key or establish
+crash durability.
 
 `initializeWindowsDraftKey` (`lib/windows_protected_key_store.dart`) is the
 explicit Windows-only entry point. It loads the app-support `db-key.dpapi`

@@ -52,14 +52,65 @@ class _TagAead implements DraftEnvelopeAead {
   ).convert([...header, ...ciphertext]).bytes.take(tagLength).toList();
 }
 
-class _ShortResultAead extends _TagAead {
+enum _SealFault { shortTag, badTag, mutatePayload }
+
+class _FaultyAead extends _TagAead {
+  _FaultyAead(this.fault);
+  final _SealFault fault;
+
   @override
   Uint8List seal({
     required Uint8List key,
     required Uint8List nonce,
     required Uint8List associatedData,
     required Uint8List plaintext,
-  }) => Uint8List(1);
+  }) {
+    if (fault == _SealFault.shortTag) return Uint8List(1);
+    if (fault == _SealFault.mutatePayload) {
+      // Change "before" to "Before", still valid draft JSON.
+      plaintext[plaintext.indexOf(0x62)] = 0x42;
+    }
+    final bytes = super.seal(
+      key: key,
+      nonce: nonce,
+      associatedData: associatedData,
+      plaintext: plaintext,
+    );
+    if (fault == _SealFault.badTag) bytes.last ^= 1;
+    return bytes;
+  }
+}
+
+class _FaultyBackend extends MemoryDraftBackend {
+  _FaultyBackend(this.fault);
+  final DraftReadbackFailure fault;
+  int writes = 0;
+  int discards = 0;
+
+  @override
+  Future<void> writeAndCommit(String key, Uint8List bytes) async {
+    writes++;
+    await super.writeAndCommit(key, bytes);
+    switch (fault) {
+      case DraftReadbackFailure.missing:
+        committed.remove(key);
+      case DraftReadbackFailure.mismatch:
+        bytes.last ^= 1;
+      case DraftReadbackFailure.unreadable:
+        failRead = true;
+    }
+  }
+
+  @override
+  Future<void> discardStaging(String key) {
+    discards++;
+    return super.discardStaging(key);
+  }
+}
+
+class _InvalidDraft extends _EditableDraft {
+  @override
+  Map<String, Object> toJson() => {};
 }
 
 class _CounterNonce implements DraftNonceGenerator {
@@ -177,9 +228,16 @@ void main() {
     },
   );
 
-  Future<void> expectRefused(DraftStore store, Matcher failure) async {
+  Future<void> expectRefused(
+    DraftStore store,
+    Matcher failure, [
+    TextWorkspaceDraft? draft,
+  ]) async {
     final original = Uint8List.fromList(backend.committed[name]!);
-    await expectLater(store.save(TextWorkspaceDraft.empty()), throwsA(failure));
+    await expectLater(
+      store.save(draft ?? TextWorkspaceDraft.empty()),
+      throwsA(failure),
+    );
     expect(backend.committed[name], original);
     expect(backend.pending, isEmpty);
   }
@@ -234,18 +292,46 @@ void main() {
       ]);
     },
   );
-  test('a short provider tag cannot overwrite the committed draft', () async {
-    final store = build();
-    await store.save(sample());
 
-    final faulty = DraftStore(
-      fileStore: DraftFileStore(backend: backend, name: name),
-      envelope: DraftEnvelopeCodec(
-        aead: _ShortResultAead(),
-        nonce: _CounterNonce(),
-      ),
-      key: key,
+  for (final fault in _SealFault.values) {
+    test('candidate $fault cannot overwrite a valid draft', () async {
+      final store = build();
+      await store.save(sample());
+      final faulty = DraftStore(
+        fileStore: store.fileStore,
+        envelope: DraftEnvelopeCodec(
+          aead: _FaultyAead(fault),
+          nonce: _CounterNonce(),
+        ),
+        key: key,
+      );
+      await expectRefused(
+        faulty,
+        isA<DraftEnvelopeException>(),
+        _EditableDraft(),
+      );
+    });
+  }
+
+  test(
+    'authenticated candidate must decode as a draft before commit',
+    () async {
+      final store = build();
+      await store.save(sample());
+      await expectRefused(store, isA<FormatException>(), _InvalidDraft());
+    },
+  );
+
+  for (final fault in DraftReadbackFailure.values) {
+    test(
+      'reported commit with $fault is uncertain, not retried or cleaned up',
+      () async {
+        final faulty = _FaultyBackend(fault);
+        backend = faulty;
+        await expectLater(build().save(sample()), throwsA(fault));
+        expect(faulty.writes, 1);
+        expect(faulty.discards, 0);
+      },
     );
-    await expectRefused(faulty, isA<DraftEnvelopeException>());
-  });
+  }
 }
