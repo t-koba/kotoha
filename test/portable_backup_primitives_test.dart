@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kotoha/portable_backup_preflight.dart';
 import 'package:kotoha/workspace.dart';
@@ -11,6 +13,51 @@ import 'package:sodium/sodium_sumo.dart';
 import 'support/hex_bytes.dart';
 
 // Public fixture data only. See design/sqlcipher_audit.md.
+const profile = (id: 'fixture', passes: 2, memoryBytes: 1048576);
+const policy = (
+  profile: profile,
+  maxPasswordBytes: 12,
+  maxAssociatedDataBytes: 300,
+  maxCombinedBytes: 42,
+);
+const phrase = ' 月e\u0301🌙 '; // 12 UTF-8 bytes, including both spaces.
+
+final message = utf8.encode('こんにちは\nمرحبا');
+
+Future<(int, bool)> _restoreFixtureInWorker() async {
+  final opened = await _restoreFixture(await SodiumSumoInit.init());
+  // Keep the provider buffer in its originating isolate.
+  final plaintext = opened.plaintext;
+  try {
+    return (opened.requiredCapabilities, listEquals(plaintext, message));
+  } finally {
+    plaintext.fillRange(0, plaintext.length, 0);
+  }
+}
+
+Future<OpenedManifest> _restoreFixture(SodiumSumo sodium) async {
+  final envelope = hexBytes(
+    '4b4f544f48412d4241434b555001000000020766697874757265'
+    '00000002001000000000002a'
+    '000102030405060708090a0b0c0d0e0f'
+    '101112131415161718191a1b1c1d1e1f2021222324252627'
+    'd9bbd7555370f7405a285bbda193a2410926d4c9df2168f06c60'
+    'e8fd0caf996cb1474496cb54bd67223a',
+  );
+  return (await withRecoveryPassphrase<OpenedManifest?>(
+    sodium,
+    local: policy,
+    passphrase: phrase,
+    use: (password) => openManifestBackupEnvelope(
+      sodium,
+      local: policy,
+      supportedCapabilities: 3,
+      password: password,
+      envelope: Stream.value(envelope),
+    ),
+  ))!;
+}
+
 void main() {
   late SodiumSumo sodium;
   setUpAll(() async {
@@ -98,7 +145,6 @@ void main() {
     }
   });
 
-  const profile = (id: 'fixture', passes: 2, memoryBytes: 1048576);
   const limits = (
     profile: profile,
     maxPasswordBytes: 12,
@@ -106,12 +152,6 @@ void main() {
     maxCombinedBytes: 42,
   );
 
-  const policy = (
-    profile: profile,
-    maxPasswordBytes: 12,
-    maxAssociatedDataBytes: 300,
-    maxCombinedBytes: 42,
-  );
   final recovery = ascii.encode('fixture');
   final payload = ascii.encode('abc');
   ManifestBackupCandidate? sealManifest({
@@ -314,7 +354,6 @@ void main() {
     expect(await readManifest(candidate, Stream.value(bytes)), isNull);
   });
 
-  const phrase = ' 月e\u0301🌙 '; // 12 UTF-8 bytes, including both spaces.
   test(
     'recovery preserves exact UTF-8 through completion then clears it',
     () async {
@@ -407,25 +446,19 @@ void main() {
     envelope: input,
   );
 
-  final message = utf8.encode('こんにちは\nمرحبا');
   test('restores an independently packed public envelope', () async {
-    final envelope = hexBytes(
-      '4b4f544f48412d4241434b555001000000020766697874757265'
-      '00000002001000000000002a'
-      '000102030405060708090a0b0c0d0e0f'
-      '101112131415161718191a1b1c1d1e1f2021222324252627'
-      'd9bbd7555370f7405a285bbda193a2410926d4c9df2168f06c60'
-      'e8fd0caf996cb1474496cb54bd67223a',
-    );
-    final opened = (await withRecoveryPassphrase<OpenedManifest?>(
-      sodium,
-      local: policy,
-      passphrase: phrase,
-      use: (password) =>
-          readEnvelope(Stream.value(envelope), password: password),
-    ))!;
-    expect(opened.requiredCapabilities, 2);
-    expect(opened.plaintext, message);
+    final opened = await _restoreFixture(sodium);
+    final plaintext = opened.plaintext;
+    try {
+      expect(opened.requiredCapabilities, 2);
+      expect(plaintext, message);
+    } finally {
+      plaintext.fillRange(0, plaintext.length, 0);
+    }
+  });
+
+  test('restores the same envelope with worker-local sodium', () async {
+    expect(await Isolate.run(_restoreFixtureInWorker), (2, true));
   });
 
   group('experimental workspace envelope', () {

@@ -705,6 +705,22 @@ data relative to `libsodium-stable/test/default/`):
   mask `2` and exact payload bytes, not workspace decoding. This independently
   checks framing, not a second crypto implementation or a stable file format.
   Fixed inputs and low costs are for public synthetic tests only.
+- The Linux Flutter test restores that vector directly and via `Isolate.run`.
+  After test-isolate initialization, a capture-free top-level callback calls
+  `SodiumSumoInit.init()` again in the worker (locked `sodium` 4.0.3). UTF-8
+  encoding, native derivation, authentication and byte comparison all run
+  there. Only the authenticated mask and exact equality flag return. No
+  provider, key handle or plaintext crosses isolates. Both paths clear the
+  returned plaintext in `finally` after checking it. An exploratory return of
+  `OpenedManifest` itself instead crashed the Flutter test process with a
+  segmentation fault, including when run alone (`commands/21266e0ed51b484d8fcd2d426a0a5b6b`);
+  the native cause is unconfirmed. In `lib/src/ffi/api/aead_base_ffi.dart`,
+  `decrypt` returns a sublist view over `asListView(owned: true)`, not a
+  Dart-owned copy. `bindings/sodium_pointer.dart` attaches `sodium_freePtr`
+  as the typed list finalizer. Keep provider buffers local: decode and clear
+  inside the worker, returning only detached application values.
+  One worker after initialization does not test simultaneous initialization,
+  concurrent derivations, cancellation or memory admission.
 - The experimental workspace envelope fixture uses `withRecoveryPassphrase`
   separately for sealing and opening with public multilingual text. Without
   trusted limits, or for empty text or unpaired UTF-16 surrogates, it rejects
