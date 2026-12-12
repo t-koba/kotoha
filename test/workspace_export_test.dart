@@ -694,6 +694,33 @@ void main() {
   });
 
   testWidgets(
+    'removing a translation after a source edit cancels its pending export',
+    (tester) async {
+      await withPlatform(TargetPlatform.macOS, () async {
+        final writer = _Writer();
+        final picker = Completer<FileSaveLocation?>();
+        selector.pending = picker;
+        await openWorkspace(tester, writer);
+        await tester.tap(field('export-translation-1'));
+        await tester.pump();
+        await tester.enterText(field('source-text'), 'Changed');
+        await tester.pumpAndSettle();
+        expect(selector.calls, 1);
+        await tester.tap(field('remove-translation-1'));
+        await tester.pumpAndSettle();
+        await tester.tap(field('remove-translation-confirm'));
+        await tester.pumpAndSettle();
+        expect(field('translation-text-1'), findsNothing);
+
+        picker.complete(FileSaveLocation('/user/chosen/translation.txt'));
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(writer.writes, isEmpty);
+      });
+    },
+  );
+
+  testWidgets(
     'translation export writes the text edited while the picker is open',
     (tester) async {
       await withPlatform(TargetPlatform.macOS, () async {

@@ -111,6 +111,7 @@ source field and every translation field.
 | **Export workspace** | macOS, Windows only | Source language, source text, and every translation as one reversible **v2** document (LF endings). Mobile builds have no export action. |
 | **Restore workspace** | All platforms | Reads a v2 export through the same text picker (`.txt`, `.md`, `.markdown`) and replaces the in-memory source and translations. |
 
+- Removing a translation while its save picker is open cancels that export.
 - Export asks its own in-app **Replace existing file?** confirmation when the
   chosen path already exists; **Cancel** writes nothing.
 - A workspace whose UTF-8 v2 bytes exceed what Restore accepts (8 MiB) is

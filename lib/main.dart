@@ -1261,18 +1261,16 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
   Future<void> _exportTranslation(_TranslationFields fields) async {
     if (!_translations.contains(fields)) return;
     final strings = AppLocalizations.of(context)!;
-    final text = fields.bodyText;
-    if (text.isEmpty) {
+    if (fields.bodyText.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(strings.emptyTranslationExportNotice)),
       );
       return;
     }
 
-    final original = (content: text, needsReview: fields.needsReview);
     await _exportToFile(
       snapshot: () => fields.isDisposed
-          ? original
+          ? null
           : (content: fields.bodyText, needsReview: fields.needsReview),
       suggestedName: 'translation.txt',
       successNoticeFor: (_) => strings.exportedTranslationNotice,
@@ -1621,7 +1619,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
   // One owner for the save-location, write and notice contract shared by the
   // single-translation and whole-workspace exports.
   Future<void> _exportToFile({
-    required ({String content, bool needsReview}) Function() snapshot,
+    required ({String content, bool needsReview})? Function() snapshot,
     Future<bool> Function(String content)? confirmBeforeWrite,
     required String suggestedName,
     required String Function(String content) successNoticeFor,
@@ -1644,6 +1642,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
       );
       if (!mounted || location == null) return;
       final output = snapshot();
+      if (output == null) return;
       content = output.content;
       if (content.isEmpty) {
         if (mounted) {
