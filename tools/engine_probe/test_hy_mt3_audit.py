@@ -60,6 +60,9 @@ class HyMt3AuditTests(unittest.TestCase):
                 self.assertEqual(result['status'], 'incompatible' if failure else 'qualified')
                 if failure:
                     self.assertFalse(result[failure])
+                expected_hashes = ([hashlib.sha256('A\0B'.encode()).hexdigest()]
+                                   if failure == 'literal_bytes_exact' else [])
+                self.assertEqual(result['literal_nonexact_sha256'], expected_hashes)
 
     def test_stream_hashes_incrementally_and_rejects_mismatches(self):
         data = b"synthetic stream"

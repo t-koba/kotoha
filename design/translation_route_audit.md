@@ -542,7 +542,7 @@ remained distinct. The checker rejected simulated reserved, control and unknown
 IDs, NUL truncation, trimming and normalization. This works **by construction**;
 it does not show the candidate vocabulary has such an encoding. Keep the host gate closed.
 
-**Manual vocabulary qualification (not run).** Dispatch **Hy-MT3 vocabulary**
+**Manual vocabulary qualification (first run incompatible).** Dispatch **Hy-MT3 vocabulary**
 (`hy-mt3-vocab.yml`) on the revision to check. This manual dispatch is the
 opt-in; there are no inputs. A push touching this workflow or
 `tools/engine_probe/**` only runs its offline tests and registers the
@@ -564,6 +564,18 @@ that the vocabulary checks below passed, not that Kotoha has a working host.
 `incompatible` (exit 2) records failed checks and the marker IDs and attribute
 masks in Unicode marker sort order. Transfer, integrity, rendering, loader or
 helper errors fail the job without a vocabulary verdict.
+
+First dispatch (run `49000337112` at `b3146446`, job `150715313991`): the
+stream verified 1,348,432,160 bytes with SHA-256
+`bae6e591103654ff43ef0de7d1492f6e6df1f955505f6bb2cc52e86fc399a942`.
+The verdict was `incompatible` solely because `literal_bytes_exact` was
+false; `unique_exact_markers`, `sequence_boundaries`,
+`literal_no_framing_ids`, `literal_no_control_or_unknown` and
+`segmented_streams_distinct` were all true, as were the template checks.
+The aggregate did not identify which synthetic body failed the byte-exact
+detokenize round-trip, so the report now also lists the SHA-256 of each
+nonexact literal text for offline identification. Until that body is known,
+the candidate does not qualify and the host gate stays closed.
 
 Vocabulary checks:
 

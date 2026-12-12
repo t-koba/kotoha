@@ -193,7 +193,14 @@ def vocabulary_report(template, render, run):
     return {'status': 'qualified' if all(checks.values()) else 'incompatible',
             'rendered_text_collision': True,
             'rendered_special_matches_segmented_multi': rows[True, single]['ids'] == assemble(many),
-            'marker_ids_and_attributes': [[r['ids'], r['attrs']] for r in framing], **checks}
+            'marker_ids_and_attributes': [[r['ids'], r['attrs']] for r in framing],
+            # Hashes only: which synthetic bodies failed byte-exact round-trip,
+            # identifiable offline, without emitting body text in the report.
+            'literal_nonexact_sha256': sorted(
+                hashlib.sha256(text.encode()).hexdigest()
+                for (special, text), row in rows.items()
+                if not special and not row['exact']),
+            **checks}
 
 
 def verified_vocabulary(helper, template, render):
