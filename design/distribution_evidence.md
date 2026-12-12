@@ -240,8 +240,15 @@ the private root but not the store; `createPackageMetadata` requires the
 parent directory for `target.mkdir()`, while the first `listStored` operation
 creates it only afterward. This source evidence points to a test-fixture
 precondition failure before migration assertions, not a reproduced product
-journal-recovery defect. The local correction explicitly creates the legacy
-store directory before seeding and leaves all assertions unchanged; it has not
-yet been published or exercised by Android CI. The local sandbox has no Android
-SDK/adb, so confirm it only on a new published SHA. No package/archive contents
-or raw CI logs were inspected.
+journal-recovery defect. Commit `5fef751` creates the legacy store directory
+before seeding and leaves all assertions unchanged. On published SHA
+`f3712b209efa0952cc987a1e839545c12cc83ad6` (publication
+`cffe30eae2b61c2d5a049f2b5f743616acd508ac9d76e1bfdb14eefc27f29d39`), exact CI
+run `48924133450` passed Android debug build; the sanitized existing
+instrumentation summary reports 40 passed, zero failed, zero skipped, including
+`index-migration-journal-recovery` (`vcs-read/fe8fde7645b049abb819c7df51dd7973`,
+`vcs-read/79e5f7532e974c2ca0debba4fe9941db`). At the receipt-pinned status read,
+iOS language-field XCUI also succeeded while unsigned artifact jobs remained in
+progress, so this confirms the test-fixture correction on that SHA only, not an
+artifact or release. The local sandbox has no Android SDK/adb; no package or
+archive contents or raw CI logs were inspected.
