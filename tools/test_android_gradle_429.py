@@ -2423,7 +2423,7 @@ class AndroidInstrumentationCaptureTests(unittest.TestCase):
 
     def test_unrelated_failure_and_capture_loss_are_non_retryable(self):
         for result_tuple, expected_message in (
-            ((23, b"SYNTHETIC_PRIVATE_SENTINEL", None), "not dependency-resolution-only"),
+            ((23, b"SYNTHETIC_PRIVATE_SENTINEL", None), "category=unknown; not retrying"),
             ((17, b"SYNTHETIC_PRIVATE_SENTINEL", "capture_failure"), "capture unavailable"),
         ):
             with self.subTest(expected_message=expected_message):
@@ -2469,7 +2469,9 @@ class AndroidInstrumentationCaptureTests(unittest.TestCase):
         self.assertEqual(result, 19)
         self.assertEqual(stdout.getvalue(), "")
         self.assertNotIn("SYNTHETIC_PRIVATE_SENTINEL", stderr.getvalue())
-        self.assertIn("not dependency-resolution-only", stderr.getvalue())
+        self.assertIn(
+            "instrumentation failure category=unknown; not retrying", stderr.getvalue()
+        )
 
 
 class AndroidInstrumentationFailureSummaryTests(unittest.TestCase):
@@ -2482,7 +2484,7 @@ class AndroidInstrumentationFailureSummaryTests(unittest.TestCase):
         self.assertEqual(
             summary,
             {
-                "schema_version": 1,
+                "schema_version": 2,
                 "run_id": 123456,
                 "attempt": 2,
                 "sha": "a" * 40,
@@ -2508,6 +2510,7 @@ class AndroidInstrumentationFailureSummaryTests(unittest.TestCase):
             VALID_ENV, suite="android-existing", log=failing
         )
         self.assertEqual(summary["category"], "gradle_invocation_failed")
+        self.assertEqual(summary["schema_version"], 2)
         encoded = json.dumps(summary)
         self.assertNotIn("SYNTHETIC_PRIVATE_SENTINEL", encoded)
         self.assertNotIn("connectedDebugAndroidTest", encoded)
@@ -2530,6 +2533,59 @@ class AndroidInstrumentationFailureSummaryTests(unittest.TestCase):
                 self.assertEqual(unknown["category"], "unknown")
                 self.assertEqual(unknown["suite"], "android-protected-key")
                 self.assertNotIn("test_failure", json.dumps(unknown))
+
+    def test_android_test_java_file_descriptor_mismatch_has_fixed_category(self):
+        private = "SYNTHETIC_PRIVATE_PATH_SENTINEL"
+        log = (
+            "> Task :app:compileDebugAndroidTestJavaWithJavac FAILED\n"
+            f"/runner/{private}/ModelPackageTest.java:12: error: incompatible types: "
+            "FileDescriptor cannot be converted to int\n"
+            f"/runner/{private}/ModelPackageTest.java:13: error: incompatible types: "
+            "int cannot be converted to FileDescriptor\n"
+            "FAILURE: Build failed with an exception.\n\n"
+            "* What went wrong:\n"
+            "Execution failed for task ':app:compileDebugAndroidTestJavaWithJavac'.\n"
+            "> Compilation failed; see compiler output below.\n"
+            "BUILD FAILED in 11s\n"
+        )
+        self.assertEqual(
+            _classify_instrumentation_category(log),
+            "android_test_java_file_descriptor_mismatch",
+        )
+        summary = build_instrumentation_failure_summary(
+            VALID_ENV, suite="android-existing", log=log
+        )
+        self.assertEqual(
+            summary["category"], "android_test_java_file_descriptor_mismatch"
+        )
+        encoded = json.dumps(summary)
+        self.assertEqual(summary["schema_version"], 2)
+        for forbidden in (private, "ModelPackageTest", "FileDescriptor", "/runner/"):
+            self.assertNotIn(forbidden, encoded)
+        self.assertNotIn("android_test_java_file_descriptor_mismatch", log)
+
+    def test_android_test_compiler_categories_require_matching_complete_task_summary(self):
+        java_failure = (
+            "> Task :app:compileDebugAndroidTestJavaWithJavac FAILED\n"
+            "* What went wrong:\n"
+            "Execution failed for task ':app:compileDebugAndroidTestJavaWithJavac'.\n"
+            "BUILD FAILED in 2s\n"
+        )
+        self.assertEqual(
+            _classify_instrumentation_category(java_failure),
+            "android_test_java_compile_failed",
+        )
+        for malformed in (
+            java_failure.replace("BUILD FAILED in 2s", "BUILD FAILED"),
+            java_failure.replace("compileDebugAndroidTestJavaWithJavac", "compileDebugJavaWithJavac"),
+            java_failure.replace("Execution failed for task", "Execution failed elsewhere"),
+            java_failure + "> Task :app:test FAILED\n",
+        ):
+            with self.subTest(log=malformed):
+                self.assertNotEqual(
+                    _classify_instrumentation_category(malformed),
+                    "android_test_java_compile_failed",
+                )
 
     def test_unavailable_and_missing_evidence_map_to_unknown(self):
         for kwargs in (
@@ -2592,6 +2648,7 @@ class AndroidInstrumentationFailureSummaryTests(unittest.TestCase):
             self.assertEqual(stdout.getvalue(), "")
             self.assertNotIn(private, stderr.getvalue())
             payload = json.loads(output.read_bytes())
+            self.assertEqual(payload["schema_version"], 2)
             self.assertEqual(payload["category"], "gradle_invocation_failed")
             self.assertEqual(payload["suite"], "android-existing")
             self.assertEqual(payload["run_id"], 123456)

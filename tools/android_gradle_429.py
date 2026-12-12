@@ -420,7 +420,9 @@ def classify_dependency_resolution_429(log: str) -> tuple[bool, str]:
     text = _ANSI.sub("", log)
     lines = [_TIMESTAMP.sub("", line).strip() for line in text.splitlines()]
 
-    sections = [index for index, line in enumerate(lines) if line == "* What went wrong:"]
+    sections = [
+        index for index, line in enumerate(lines) if line == "* What went wrong:"
+    ]
     build_failures = [
         index for index, line in enumerate(lines) if _BUILD_FAILURE.fullmatch(line)
     ]
@@ -515,7 +517,10 @@ def classify_dependency_resolution_429(log: str) -> tuple[bool, str]:
 
 def classify_build_failure(log: str) -> tuple[str, str]:
     """Report a fixed failed-task family or the structure that prevented classification."""
-    lines = [_TIMESTAMP.sub("", line).strip() for line in _ANSI.sub("", log).splitlines()]
+    lines = [
+        _TIMESTAMP.sub("", line).strip()
+        for line in _ANSI.sub("", log).splitlines()
+    ]
     markers = []
     task_markers = []
     for index, line in enumerate(lines):
@@ -687,12 +692,70 @@ def run_build_command(
     return status
 
 
-_INSTRUMENTATION_SCHEMA_VERSION = 1
+_INSTRUMENTATION_SCHEMA_VERSION = 2
 _INSTRUMENTATION_SUITES = frozenset({"android-existing", "android-protected-key"})
-_INSTRUMENTATION_CATEGORIES = frozenset(
-    {"dependency_resolution_http_429", "gradle_invocation_failed", "unknown"}
+_INSTRUMENTATION_CATEGORIES = frozenset({
+    "android_test_java_file_descriptor_mismatch",
+    "android_test_java_compile_failed",
+    "android_test_kotlin_compile_failed",
+    "dependency_resolution_http_429",
+    "gradle_invocation_failed",
+    "unknown",
+})
+_ANDROID_TEST_COMPILER_TASKS = {
+    ":app:compileDebugAndroidTestJavaWithJavac": "android_test_java_compile_failed",
+    ":app:compileDebugAndroidTestKotlin": "android_test_kotlin_compile_failed",
+}
+_ANDROID_TEST_JAVA_MISMATCHES = (
+    "incompatible types: FileDescriptor cannot be converted to int",
+    "incompatible types: int cannot be converted to FileDescriptor",
 )
 _INSTRUMENTATION_UNKNOWN = "unknown"
+
+
+def _classify_android_test_compile_failure(lines: list[str]) -> str | None:
+    """Classify one complete, exact Android test-compiler failure shape."""
+    task_failures = [
+        (index, match.group(1))
+        for index, line in enumerate(lines)
+        if (match := _TASK_FAILURE.fullmatch(line)) is not None
+    ]
+    sections = [
+        index for index, line in enumerate(lines) if line == "* What went wrong:"
+    ]
+    executions = [
+        (index, match.group(1))
+        for index, line in enumerate(lines)
+        if (match := _EXECUTION_FAILURE.fullmatch(line)) is not None
+    ]
+    build_failures = [
+        index for index, line in enumerate(lines) if _BUILD_FAILURE.fullmatch(line)
+    ]
+    if (
+        len(task_failures) != 1
+        or len(sections) != 1
+        or len(executions) != 1
+        or len(build_failures) != 1
+    ):
+        return None
+    task_index, task = task_failures[0]
+    if task not in _ANDROID_TEST_COMPILER_TASKS:
+        return None
+    section = sections[0]
+    execution_index, execution_task = executions[0]
+    if (
+        execution_task != task
+        or not _task_failure_precedes_summary(lines, task_index, section)
+        or not section < execution_index < build_failures[0]
+    ):
+        return None
+    category = _ANDROID_TEST_COMPILER_TASKS[task]
+    failure_text = "\n".join(lines[:build_failures[0]])
+    if task == ":app:compileDebugAndroidTestJavaWithJavac" and all(
+        marker in failure_text for marker in _ANDROID_TEST_JAVA_MISMATCHES
+    ):
+        return "android_test_java_file_descriptor_mismatch"
+    return category
 
 
 def _classify_instrumentation_category(log: str) -> str:
@@ -703,16 +766,21 @@ def _classify_instrumentation_category(log: str) -> str:
     """
     if is_dependency_resolution_429(log):
         return "dependency_resolution_http_429"
-    text = _ANSI.sub("", log)
-    lines = [_TIMESTAMP.sub("", line).strip() for line in text.splitlines()]
+    lines = [
+        _TIMESTAMP.sub("", line).strip()
+        for line in _ANSI.sub("", log).splitlines()
+    ]
     if not any(line for line in lines):
         return _INSTRUMENTATION_UNKNOWN
+    compiler_failure = _classify_android_test_compile_failure(lines)
+    if compiler_failure is not None:
+        return compiler_failure
     for line in lines:
-        if line == "FAILURE: Build failed with an exception.":
-            return "gradle_invocation_failed"
-        if _BUILD_FAILURE.fullmatch(line) is not None:
-            return "gradle_invocation_failed"
-        if _TASK_FAILURE.fullmatch(line) is not None:
+        if (
+            line == "FAILURE: Build failed with an exception."
+            or _BUILD_FAILURE.fullmatch(line) is not None
+            or _TASK_FAILURE.fullmatch(line) is not None
+        ):
             return "gradle_invocation_failed"
     return _INSTRUMENTATION_UNKNOWN
 
@@ -835,9 +903,9 @@ def run_instrumentation_with_429_retries(
                 )
             return status
         if not is_dependency_resolution_429(log):
+            category = _classify_instrumentation_category(log)
             print(
-                "android_gradle_429: instrumentation failure is not dependency-resolution-only "
-                "HTTP 429; not retrying",
+                f"android_gradle_429: instrumentation failure category={category}; not retrying",
                 file=sys.stderr,
             )
             if summary_output is not None:
@@ -931,7 +999,10 @@ def _diagnostic_family(log: str, failure_class: str) -> str:
     """Derive a fixed family from bounded failure structure, never log content."""
     if failure_class != "unknown":
         return _DIAGNOSTIC_FAMILY_RECOGNIZED
-    lines = [_TIMESTAMP.sub("", line).strip() for line in _ANSI.sub("", log).splitlines()]
+    lines = [
+        _TIMESTAMP.sub("", line).strip()
+        for line in _ANSI.sub("", log).splitlines()
+    ]
     if any(_FAILED_TASK_MARKER.match(line) for line in lines):
         return _DIAGNOSTIC_FAMILY_TASKFUL_UNRECOGNIZED
     markers = [
@@ -942,7 +1013,9 @@ def _diagnostic_family(log: str, failure_class: str) -> str:
     if not markers:
         return _DIAGNOSTIC_FAMILY_NO_MARKER
 
-    sections = [index for index, line in enumerate(lines) if line == "* What went wrong:"]
+    sections = [
+        index for index, line in enumerate(lines) if line == "* What went wrong:"
+    ]
     if len(sections) != 1:
         return _DIAGNOSTIC_FAMILY_TASKLESS_GENERIC
     section = sections[0]
