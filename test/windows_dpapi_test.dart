@@ -1,49 +1,127 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kotoha/draft_envelope.dart';
 import 'package:kotoha/draft_file_store.dart';
+import 'package:kotoha/draft_store.dart';
 import 'package:kotoha/protected_key_store.dart';
+import 'package:kotoha/windows_draft_aead.dart';
 import 'package:kotoha/windows_draft_file_backend.dart';
 import 'package:kotoha/windows_protected_key_store.dart';
+import 'package:kotoha/workspace.dart';
+
+Future<DraftFileStore> draftFile(Directory directory) async => DraftFileStore(
+  backend: await WindowsDraftFileBackend.open(directory: directory),
+  name: 'draft',
+);
 
 Future<Uint8List> initialize(Directory directory) async =>
     initializeWindowsDraftKey(
       directory: directory,
-      draft: DraftFileStore(
-        backend: await WindowsDraftFileBackend.open(directory: directory),
-        name: 'draft',
-      ),
+      draft: await draftFile(directory),
     );
 
+Future<DraftStore> openDraft(Directory directory) async {
+  const cng = WindowsDraftAead();
+  final file = await draftFile(directory);
+  return DraftStore(
+    fileStore: file,
+    envelope: const DraftEnvelopeCodec(aead: cng, nonce: cng),
+    key: await initializeWindowsDraftKey(directory: directory, draft: file),
+  );
+}
+
 void main() {
-  test('real CNG key initialization, DPAPI reopen, and corruption preservation', () async {
-    final directory = await Directory.systemTemp.createTemp('kotoha-dpapi-');
+  late Directory directory;
+  late File file;
+  setUp(() async {
+    directory = await Directory.systemTemp.createTemp('kotoha-dpapi-');
     addTearDown(() => directory.delete(recursive: true));
+    file = File('${directory.path}${Platform.pathSeparator}db-key.dpapi');
+  });
+
+  test(
+    'DPAPI and CNG draft survives edits and blocks missing-key reset',
+    () async {
+      final draft = TextWorkspaceDraft(
+        sourceLanguage: 'ja',
+        sourceText: ' 月の光 🌙\n',
+        translations: const [
+          ManualTranslationDraft(targetLanguage: 'ar', text: 'ضوء القمر'),
+          ManualTranslationDraft(targetLanguage: 'fr', text: 'Clair de lune'),
+        ],
+      );
+      // Compare privately: matcher failures must not print drafts or key bytes.
+      Future<TextWorkspaceDraft> check(
+        DraftStore store,
+        TextWorkspaceDraft expected,
+      ) async {
+        final actual = await store.load();
+        expect(jsonEncode(actual) == jsonEncode(expected), isTrue);
+        return actual!;
+      }
+
+      try {
+        await (await openDraft(directory)).save(draft);
+        final editor = await openDraft(directory);
+        final loaded = await check(editor, draft);
+        final edited = loaded.copyWith(sourceText: '月明かり 🌙');
+        await editor.save(edited);
+        final reopened = await openDraft(directory);
+        await check(reopened, edited);
+
+        final committed = (await reopened.fileStore.load())!;
+        await file.delete();
+        await expectLater(
+          openDraft(directory),
+          throwsA(
+            isA<ProtectedKeyStoreException>().having(
+              (e) => e.failure,
+              'failure',
+              KeyStoreFailure.draftExists,
+            ),
+          ),
+        );
+        expect(await file.exists(), isFalse);
+        expect(await File('${file.path}.pending').exists(), isFalse);
+        expect(
+          listEquals(await (await draftFile(directory)).load(), committed),
+          isTrue,
+        );
+      } on FormatException {
+        fail('Draft decoding failed');
+      }
+    },
+    skip: !Platform.isWindows,
+  );
+
+  test('real CNG key initialization, DPAPI reopen, and corruption preservation', () async {
     final store = await openWindowsProtectedKeyStore(directory: directory);
-    expect(await store.load(), isNull);
+    expect(await store.load() == null, isTrue);
     final key = await initialize(directory);
-    expect(key, hasLength(32));
-    final file = File('${directory.path}${Platform.pathSeparator}db-key.dpapi');
+    expect(key.length, 32);
     final original = await file.readAsBytes();
-    expect(original, isNot(equals(key)));
+    expect(listEquals(original, key), isFalse);
     final reopened = await openWindowsProtectedKeyStore(directory: directory);
-    expect(await reopened.load(), key);
-    expect(await initialize(directory), key);
+    expect(listEquals(await reopened.load(), key), isTrue);
+    expect(listEquals(await initialize(directory), key), isTrue);
     await expectLater(
       reopened.create(Uint8List(32)),
       throwsA(isA<ProtectedKeyStoreException>()),
     );
-    expect(await file.readAsBytes(), original);
-    expect(await reopened.load(), key);
+    expect(listEquals(await file.readAsBytes(), original), isTrue);
+    expect(listEquals(await reopened.load(), key), isTrue);
     expect(await File('${file.path}.pending').exists(), isFalse);
 
     // Keep the format header valid, but truncate the authenticated DPAPI blob.
     final corrupt = Uint8List.fromList(original.take(6).toList());
     await file.writeAsBytes(corrupt, flush: true);
     await expectLater(
-      initialize(directory),
+      initialize(directory).then<void>((_) {}),
       throwsA(
         isA<ProtectedKeyStoreException>().having(
           (e) => e.failure,
@@ -52,19 +130,15 @@ void main() {
         ),
       ),
     );
-    expect(await file.readAsBytes(), corrupt);
+    expect(listEquals(await file.readAsBytes(), corrupt), isTrue);
     await expectLater(
       reopened.create(key),
       throwsA(isA<ProtectedKeyStoreException>()),
     );
-    expect(await file.readAsBytes(), corrupt);
+    expect(listEquals(await file.readAsBytes(), corrupt), isTrue);
   }, skip: !Platform.isWindows);
 
   test('real key-store and initializer races; pending staging blocks reset', () async {
-    final directory = await Directory.systemTemp.createTemp(
-      'kotoha-dpapi-race-',
-    );
-    addTearDown(() => directory.delete(recursive: true));
     final stores = await Future.wait(
       List.generate(
         2,
@@ -83,10 +157,11 @@ void main() {
       }),
     );
     expect(results.where((won) => won), hasLength(1));
-    expect(await stores[0].load(), keys[results.indexOf(true)]);
-    final pending = File(
-      '${directory.path}${Platform.pathSeparator}db-key.dpapi.pending',
+    expect(
+      listEquals(await stores[0].load(), keys[results.indexOf(true)]),
+      isTrue,
     );
+    final pending = File('${file.path}.pending');
     expect(await pending.exists(), isFalse);
 
     final interruptedDirectory = await directory.createTemp('interrupted-');
@@ -104,10 +179,16 @@ void main() {
         KeyStoreFailure.creationPending,
       ),
     );
-    await expectLater(interrupted.load(), pendingFailure);
+    await expectLater(interrupted.load().then<void>((_) {}), pendingFailure);
     await expectLater(interrupted.create(keys[0]), pendingFailure);
-    await expectLater(initialize(interruptedDirectory), pendingFailure);
-    expect(await interruptedPending.readAsBytes(), [1, 2, 3]);
+    await expectLater(
+      initialize(interruptedDirectory).then<void>((_) {}),
+      pendingFailure,
+    );
+    expect(
+      listEquals(await interruptedPending.readAsBytes(), [1, 2, 3]),
+      isTrue,
+    );
     expect(
       await File(
         '${interruptedDirectory.path}${Platform.pathSeparator}db-key.dpapi',
@@ -129,15 +210,15 @@ void main() {
     start.complete();
     final initialized = await Future.wait(attempts);
     final successful = initialized.whereType<Uint8List>().toList();
-    expect(successful, isNotEmpty);
+    expect(successful.isNotEmpty, isTrue);
     for (final key in successful) {
-      expect(key, successful.first);
+      expect(listEquals(key, successful.first), isTrue);
     }
-    expect(successful.first, hasLength(32));
+    expect(successful.first.length, 32);
     final initializedStore = await openWindowsProtectedKeyStore(
       directory: initializationDirectory,
     );
-    expect(await initializedStore.load(), successful.first);
+    expect(listEquals(await initializedStore.load(), successful.first), isTrue);
     expect(
       await File(
         '${initializationDirectory.path}${Platform.pathSeparator}db-key.dpapi.pending',

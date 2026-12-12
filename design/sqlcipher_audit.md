@@ -153,8 +153,8 @@ length. If it encounters pending creation, a conflict, or an uncertain create
 result, it reloads once for a valid committed key. With none available, it fails
 without retrying creation. An existing `.pending` file is not an empty store and
 is never promoted or discarded by the initializer. Corruption or unreadable
-storage never authorizes replacement. This boundary is not connected
-to `DraftStore`, the workspace UI or app startup. It provides no recovery,
+storage never authorizes replacement. Only tests connect this boundary
+to `DraftStore`; neither the workspace UI nor app startup uses it. It provides no recovery,
 backup/restore, or cross-platform persistence.
 
 `lib/windows_draft_file_backend.dart` supplies the Windows-only opaque-byte
@@ -176,10 +176,14 @@ loading never promotes or discards staging. This assumes inherited app-profile
 ACLs and does not defend against same-user tampering, provide power-loss
 durability, or implement recovery or backup.
 
-The Windows filesystem tests use only synthetic bytes and temporary directories.
-They require a passing native Windows run on the exact revision for evidence of
-rename, sharing and failure behavior. The backend is not connected to the
-workspace or envelope/key providers, and production drafts remain in memory.
+Windows filesystem tests use synthetic data in isolated temporary directories.
+`test/windows_dpapi_test.dart` composes DPAPI key initialization, the CNG envelope,
+the Windows file backend and `DraftStore`. It checks exact multilingual content
+across save, reopen, edit and a second reopen with fresh stores. Removing the
+key must then yield `draftExists` without recreating the key or changing the
+committed bytes. Evidence for this composition and for rename, sharing and
+failure behavior requires passing native Windows tests on the exact revision.
+Production drafts remain in memory.
 
 **SQLCipher status: blocked; not approved for distribution or draft persistence.**
 This is a static review of 17 vendor-prebuilt SQLCipher candidates pinned by
