@@ -762,8 +762,24 @@ data relative to `libsodium-stable/test/default/`):
   without selecting a codec, and `2` and `3` are unsupported on open. Wrong
   recovery text, tampering and mask mismatches return null. Duplicate members
   and unsupported versions under the right identity raise a `FormatException`
-  without source data. Multilingual fields and mixed review states round-trip.
-  No production assignments, UI or persistence are provided.
+  without source data. No production assignments, UI or persistence are provided.
+- The workspace round-trip and a fixed 342-byte public synthetic envelope
+  check source fields and ordered translation languages, text and review flags
+  directly, without `toJson`. The latter was packed once without Dart using
+  Python `struct`, `json` and typed `ctypes` against the Linux Flutter test
+  asset (libsodium 1.0.21, `commands/4c10cc29089d4d3c82093fd20f877981`).
+  Repeat the 120-byte recipe with mask `1`, combined length `264`, salt
+  `bytes(range(40,56))` and nonce `bytes(range(56,80))`. Base64 encodes the
+  complete test envelope only. The 248 plaintext bytes are UTF-8 of the
+  following line without newline (`json.dumps` with `ensure_ascii=False`,
+  `separators=(',', ':')`, in shown order):
+
+  ```json
+  {"format_version":2,"source_language":"日本語","source_text":"こんにちは🌏","translations":[{"target_language":"العربية","text":"مرحبا","needs_review":false},{"target_language":"Français","text":"Salut","needs_review":true}]}
+  ```
+
+  This checks one experimental workspace decode, not independent crypto,
+  canonical JSON, product format approval or production KDF parameters.
 - Before serializing a draft, seal shares collection’s password-free check of
   the manifest ID, wire and provider cost ranges, supported mask, header AD
   budget and room for the tag. Seal requires positive payload capacity:

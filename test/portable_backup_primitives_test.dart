@@ -527,7 +527,11 @@ void main() {
       sourceLanguage: '日本語',
       sourceText: 'こんにちは🌏',
       translations: const [
-        ManualTranslationDraft(targetLanguage: 'العربية', text: 'مرحبا'),
+        ManualTranslationDraft(
+          targetLanguage: 'العربية',
+          text: 'مرحبا',
+          needsReview: false,
+        ),
         ManualTranslationDraft(
           targetLanguage: 'Français',
           text: 'Salut',
@@ -590,9 +594,31 @@ void main() {
       return collect(envelope);
     }
 
-    test('preserves multilingual text and individual review states', () async {
+    Future<void> checkDraft(ManifestBackupCandidate candidate) async {
+      final opened = (await restore(candidate))!;
+      expect(opened.sourceLanguage, draft.sourceLanguage);
+      expect(opened.sourceText, draft.sourceText);
+      (String, String, bool) fields(ManualTranslationDraft t) =>
+          (t.targetLanguage, t.text, t.needsReview);
+      expect(opened.translations.map(fields), draft.translations.map(fields));
+    }
+
+    test('restores independently packed multilingual workspace', () async {
+      final bytes = base64Decode(
+        'S09UT0hBLUJBQ0tVUAEAAAABB2ZpeHR1cmUAAAACABAAAAAAAQgoKSorLC0uLzAxMjM0'
+        'NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5PABrqUXKcsDnqjfggdhPAltKo3CQuHEVX'
+        'AEJyEMlDgzbVvdBW07jem7Tn121hzkYKhOBXqGiXso4+MYYlKzEiBVZ6qBdlfq27mMjV'
+        'ddtRhI26iAtuPWOsKgTVgNcdK30Epz1Z2/VeW/C2XE8SYd68PKPfiUPi2MUUJQCsNdqV'
+        '75EQuGP+Yp8PMVdgdulfFPGvouz8UI54rsU5pPSu7d0+vCTztmQoDvQyCOvoK3LDc8yH'
+        '9cYWwvTxMRnnvN+3QsCvTD81p15vQU3ax/veI2xE/n0ZhuRYV/Wl5ypa68+/FWCQW/wv'
+        'C0eNFAxWZliDgFh9HGG1y9O1ktnIq4RI8CXuyQkvTEaBrh+I',
+      );
+      await checkDraft(await collect(Stream.value(bytes)));
+    });
+
+    test('round-trips and rejects changed recovery or ciphertext', () async {
       final candidate = await collect((await seal())!);
-      expect((await restore(candidate))?.toJson(), draft.toJson());
+      await checkDraft(candidate);
       expect(await restore(candidate, text: phrase.trim()), isNull);
       candidate.sealed.combined[0] ^= 1;
       expect(await restore(candidate), isNull);
