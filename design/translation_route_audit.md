@@ -260,32 +260,20 @@ retain the Arm attribution and include the pinned license text in the
 user-accessible notice set as the conservative project default; neither the
 root ggml MIT license nor this source match settles legal clearance or adoption.
 An earlier Android API 35 x86_64 capture on publication `701c77c96ee05c7daaf5d69cf0ed0023655b09cc8468303fa21db241d51ff92a` / SHA `b7b3508b3c21a5e69d37d95b24b85abec46647b9` establishes selected `vec.h`, the capture-time `ops.cpp.o` source/member join, and an object-level nonzero `.text` contribution to standalone `llama-simple`; it does not establish the `__SSE2__` branch or whether `ggml_v_expf` itself survives.
-The published Native checkpoint on `mizu` SHA `fb89c4e4bd1c0b8d69f36047e455563ae880d63d` is
-publication `908eef1b2cf279b550f81905749e40dddb2ac454d8c4b3219b7c741046ae4ae0` (source commit
-`d06f0b0e6905b9e9d7d5eaddf87d86346f621e14`, code digest
-`0fd662990c362a4302ba63ded9af3674290595bf1db905ec13e051efddbbbff5`). Exact run `47514501786` records
-Windows x64 success, Android API 35 x86_64 capture failure, and skipped Hy-MT3 evidence
-(`vcs-read/45e5273d3b9c4499b53d98f3a95d0d5a`). The Android fixed reason report is
-`compile_flag_unsupported`, not a branch witness (`vcs-read/0601c6e75864424f9c9aa98ca90aca07`); the
-exact artifact inventory contains no `android-simd.json`
-(`vcs-read/2e671f78505b4295841bb38bb7c2fea4`). An earlier path-validation failure
-(`compile_input_path_invalid`, `vcs-read/75c5c8625044471ca05c08794aea16f3`) is a separate result and
-is not reclassified by later code.
 
-A subsequent exact checkpoint is publication
-`01ccf8255a238f3837c94bf6987ff39fdd5904211326ce08a0fdb4c6a49cdc30`, source commit
-`abfe8a365b275a7763aee80f75767abeddad5442`, code digest
-`80de48ba42fca48be16b5d343c546a0a6ba40d6fb5b4bd09b558ac3afa682cfd`, published on `mizu` SHA
-`09a70fe0f9f82adb40e8bdf21719f522a81d2618` (`vcs-read/6fa3a09190404531b72470dd626de849`). Native run
-`47516784849` records Android API 35 x86_64 capture failure and Windows x64 success. The fixed
-Android reason report records `stage=android_simd_capture`,
-`reason_code=compile_flag_driver_forwarding_unsupported`, and `raw_input_retained=false` /
-`raw_output_retained=false` (`vcs-read/9ae95c0f2e8045afb8001f0d632eb35a`); the wrapper's only
-category is `probe_validation_error`, with exit code 1 and no retained raw output
-(`vcs-read/391c55eb0bc74223a229578339e23cbc`). The complete exact artifact inventory has no
-`android-simd.json` (`vcs-read/16a5d790332f43f5b2e54bc57587c868`), while the separate thin-archive
-self-test passed (`vcs-read/8a3ebc97a7f24a3090f071fd0d0404be`). This exercises a closed
-driver-forwarding reason family in published CI. Do not inspect raw compile commands.
+For Android API 35 x86_64, **the compile-input branch is SSE2**. Native run `48978278605`
+on `mizu` SHA `b16a190d6cfca8d8d7f49cf403137890acd0fab8` (source `5222051`) produced
+`android-simd.json` (`vcs-read/7009d7ecb6d0434a935e652aaba968ab`, schema 1, SHA-256
+`9b672ceb41d622212f4f950606b44afea3f18dd13416f228e4166bf0d492d04d`). With NDK
+`28.2.13676358`, Clang 19.0.1 targeting `x86_64-linux-android35` reported only `__SSE2__`
+true among the tested macros for `ggml-cpu` (compile-input SHA-256
+`0807f75450e8bfc2bdf915b7e3f268f4f108f0805fc25f0caded500665881ce7`). Both source hashes
+match the pin below: `ops.cpp` SHA-256 `071c64257e4b625abd22e7c4670290d8477e220c8e684871b8d9c16abf867a73`
+and `vec.h` SHA-256 `6afaaa70b626987e15dc37594e434a0cec28437b02391e8f72367239654ec768`.
+This selects a `ggml_v_expf` conditional under replay, not proof of header inclusion,
+emission, retention or notice applicability. The job failed separately in Unity projection
+(`include_syntax_invalid`, `vcs-read/9b78efa480ee43d98930d4b51e0eebe1`); do not combine
+this witness with another run's member/source join or infer runtime closure.
 
 Android replay accepts only the contiguous forwarding pair `-Xclang -fno-pch-timestamp`, unchanged.
 Pinned llama.cpp `31424b7cf14604ca65a9195123da1413f31c4472` adds it to Clang CXX before ggml
@@ -295,9 +283,9 @@ Pinned llama.cpp `31424b7cf14604ca65a9195123da1413f31c4472` adds it to Clang CXX
 (`llvmorg-19.1.7` `clang/include/clang/Driver/Options.td:7771-73`, experiment
 `21454f5e12294afdbb7abe4ee373b84b`). Local Clang 14.0.6 C++ predefined macros were identical
 with and without the pair (`--target=x86_64-none-linux-android35 -E -dM`, experiment
-`faaac848e6dc427da643e06be9220ec6`). Neither the rejected token nor the hosted SIMD branch is known.
+`faaac848e6dc427da643e06be9220ec6`). This does not identify any earlier rejected token.
 
-On this subsequent run, the Windows `windows-simd.json` report (SHA-256
+On `mizu` SHA `09a70fe0f9f82adb40e8bdf21719f522a81d2618`, the Windows `windows-simd.json` report (SHA-256
 `538dbdf5eb13b139add284f897ae342e490f37a69260a8d765cb159623dfb1b1`,
 `vcs-read/e1691d3806e04a70880068605d0b80e5`) still reports MSVC 19.52.37029, Release `ggml-cpu`,
 pinned `vec.h` SHA-256 `6afaaa70b626987e15dc37594e434a0cec28437b02391e8f72367239654ec768`,
