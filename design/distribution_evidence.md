@@ -127,7 +127,23 @@ path-provider packages; `b2dfea7ab0058a675a30e3bb36d3a7747546565c370128d10be6d88
 for the Windows path-provider and platform-interface notices; and
 `53664486029b771b56c9a6809725f15a08f4dd5a5ce151eb3a3ed5a52e179141` for
 `jni`. These source-level terms and notice hashes do not establish rights
-approval or actual package membership in an artifact.
+approval or actual package membership in an artifact. The same exact-version
+process covers `objective_c` 9.5.0, `jni_flutter` 1.0.4+1, `jni_util` 1.0.0,
+`code_assets` 1.2.1, `hooks` 2.0.2, `record_use` 0.6.0,
+`ffi_leak_tracker` 0.1.2, and `xdg_directories` 1.1.0; each Pub API archive
+digest matches `pubspec.lock`. Their complete pages classify as BSD-3-Clause;
+`objective_c` and `hooks` metadata are unknown, but their full text contains
+the three BSD conditions and disclaimer. The normalized notice digests are
+pinned in the test: `055e8d59d98eec50f62953071daa1ae44ddfa80d43eb76e11d43b0b285656031`
+for `objective_c` and `record_use`,
+`d6b499d3653fc8550f3daa7bccfae1fc993a729afff69633a8c1afbb77c96c08` for
+`jni_flutter` and `jni_util`,
+`00c09d79ddff24537cf48ec799e4264cb5dba5123f80ac42ca7c2f32a5098f70` for
+`code_assets` and `hooks`,
+`59801726fc3375779531735312634ef1c2eed470cb0160daa1667dda3e519d42` for
+`ffi_leak_tracker`, and the existing Flutter copyright-variant digest for
+`xdg_directories`. These source-level terms and notice hashes still do not
+establish rights approval or actual package membership in an artifact.
 
 For `archive` 4.7.1, package archive SHA-256
 `2fda90592c0afd219c5e285618a98da835cd10df38372666093d25dfe457a2d0` matches

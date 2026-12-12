@@ -215,6 +215,38 @@ void main() {
         'b2dfea7ab0058a675a30e3bb36d3a7747546565c370128d10be6d883e117a3a2',
       ), // 2.1.8 BSD-3-Clause, copyright notice variant
       (
+        'code_assets',
+        '00c09d79ddff24537cf48ec799e4264cb5dba5123f80ac42ca7c2f32a5098f70',
+      ), // 1.2.1 BSD-3-Clause
+      (
+        'ffi_leak_tracker',
+        '59801726fc3375779531735312634ef1c2eed470cb0160daa1667dda3e519d42',
+      ), // 0.1.2 BSD-3-Clause with license-title line
+      (
+        'hooks',
+        '00c09d79ddff24537cf48ec799e4264cb5dba5123f80ac42ca7c2f32a5098f70',
+      ), // 2.0.2 BSD-3-Clause body; Pub.dev metadata unknown
+      (
+        'jni_flutter',
+        'd6b499d3653fc8550f3daa7bccfae1fc993a729afff69633a8c1afbb77c96c08',
+      ), // 1.0.4+1 BSD-3-Clause
+      (
+        'jni_util',
+        'd6b499d3653fc8550f3daa7bccfae1fc993a729afff69633a8c1afbb77c96c08',
+      ), // 1.0.0 BSD-3-Clause
+      (
+        'objective_c',
+        '055e8d59d98eec50f62953071daa1ae44ddfa80d43eb76e11d43b0b285656031',
+      ), // 9.5.0 BSD-3-Clause body; Pub.dev metadata unknown
+      (
+        'record_use',
+        '055e8d59d98eec50f62953071daa1ae44ddfa80d43eb76e11d43b0b285656031',
+      ), // 0.6.0 BSD-3-Clause
+      (
+        'xdg_directories',
+        'b2dfea7ab0058a675a30e3bb36d3a7747546565c370128d10be6d883e117a3a2',
+      ), // 1.1.0 BSD-3-Clause, copyright notice variant
+      (
         'posix',
         '7758ad1f6f776fe0494ae469b3457be83994c6dcd4e88b212aaee1ac9107ab9f',
       ), // 6.5.4 MIT
