@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
+
 import 'draft_envelope.dart';
 import 'draft_file_store.dart';
 import 'workspace.dart';
@@ -9,10 +11,18 @@ import 'workspace.dart';
 /// Neither preservation of the previous draft nor safe retry is implied.
 enum DraftReadbackFailure implements Exception { missing, mismatch, unreadable }
 
+typedef DraftSnapshot = ({TextWorkspaceDraft draft, String revision});
+
+/// Reload and reconcile edits before trying again.
+final class DraftConflict implements Exception {
+  const DraftConflict();
+}
+
+String _revision(Uint8List sealed) => sha256.convert(sealed).toString();
+
 /// Composes the envelope and file layers into a full draft save/reopen path.
 /// The default constructor takes an immutable copy of the supplied key for its lifetime.
-/// It never generates or persists keys. It is framing/composition only: no cryptography, filesystem,
-/// native or cross-platform behavior is implemented or claimed here.
+/// It never generates or persists keys. Encryption and storage are delegated to the supplied layers.
 class DraftStore {
   DraftStore({
     required this.fileStore,
@@ -32,16 +42,22 @@ class DraftStore {
   final DraftEnvelopeCodec envelope;
   final Uint8List _key;
 
-  /// Captures [draft] immediately. Writes only if [load] confirms absence or
-  /// authenticates and decodes the committed draft. Preflight and commit are
+  /// Captures [draft] immediately. Pass null for creation, otherwise the
+  /// revision from [load] or the last successful save. A different authenticated
+  /// state raises [DraftConflict]. Preflight and commit are
   /// not atomic: callers must serialize operations on the same file across
   /// stores, isolates and processes, through candidate verification, commit and readback.
-  Future<void> save(TextWorkspaceDraft draft) async {
+  Future<String> save(
+    TextWorkspaceDraft draft, {
+    required String? expectedRevision,
+  }) async {
     final captured = utf8.encode(jsonEncode(draft.toJson()));
     final Uint8List sealed;
     Uint8List? input;
     try {
-      await load();
+      if ((await load())?.revision != expectedRevision) {
+        throw const DraftConflict();
+      }
       // Keep the comparison bytes private even if the provider mutates its input.
       input = Uint8List.fromList(captured);
       sealed = envelope.seal(key: _key, plaintext: input).asUnmodifiableView();
@@ -60,6 +76,7 @@ class DraftStore {
     }
     if (committed == null) throw DraftReadbackFailure.missing;
     if (!_sameBytes(sealed, committed)) throw DraftReadbackFailure.mismatch;
+    return _revision(committed);
   }
 
   /// Explicitly clears an interrupted pending save so this store can be
@@ -69,9 +86,11 @@ class DraftStore {
 
   /// Returns null when nothing has been saved. Authentication, file and format
   /// failures propagate to the caller as the typed exceptions of the layers.
-  Future<TextWorkspaceDraft?> load() async {
+  Future<DraftSnapshot?> load() async {
     final sealed = await fileStore.load();
-    return sealed == null ? null : _decode(sealed);
+    return sealed == null
+        ? null
+        : (draft: _decode(sealed), revision: _revision(sealed));
   }
 
   TextWorkspaceDraft _decode(Uint8List sealed, {Uint8List? expected}) {

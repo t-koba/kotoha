@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kotoha/draft_file_store.dart';
+import 'package:kotoha/draft_store.dart';
 import 'package:kotoha/protected_key_store.dart';
 import 'package:kotoha/windows_draft_file_backend.dart';
 import 'package:kotoha/windows_draft_store.dart';
@@ -26,10 +27,10 @@ Future<Uint8List> initialize(Directory directory) async =>
       draft: await draftFile(directory),
     );
 
-Future<void> saveInPeer(String path) => Isolate.run(
+Future<String> saveInPeer(String path) => Isolate.run(
   () =>
       WindowsDraftStore(directory: Directory(path))
-          .save(TextWorkspaceDraft.empty()),
+          .save(TextWorkspaceDraft.empty(), expectedRevision: null),
 );
 
 class _EditingDraft extends TextWorkspaceDraft {
@@ -79,10 +80,10 @@ void main() {
     expect(await client().load() == null, isTrue);
     expect(await file.exists(), isFalse);
     final editing = _EditingDraft();
-    final saving = client().save(editing);
+    final saving = client().save(editing, expectedRevision: null);
     editing.edit = 'after';
     await saving;
-    expect((await client().load())?.sourceText == 'before', isTrue);
+    expect((await client().load())?.draft.sourceText == 'before', isTrue);
     expect(await lock.length(), 0);
   }, skip: !Platform.isWindows);
 
@@ -98,26 +99,47 @@ void main() {
         ],
       );
       // Compare privately: matcher failures must not print drafts or key bytes.
-      Future<TextWorkspaceDraft> check(
+      Future<DraftSnapshot> check(
         WindowsDraftStore store,
         TextWorkspaceDraft expected,
       ) async {
         final actual = await store.load();
-        expect(jsonEncode(actual) == jsonEncode(expected), isTrue);
+        expect(jsonEncode(actual?.draft) == jsonEncode(expected), isTrue);
         return actual!;
       }
 
       try {
-        await client().save(draft);
-        final editor = client();
-        final loaded = await check(editor, draft);
-        final edited = loaded.copyWith(sourceText: '月明かり 🌙');
-        await editor.save(edited);
-        final reopened = client();
-        await check(reopened, edited);
-
-        final committed = (await (await draftFile(directory)).load())!;
+        final editor = client(), peer = client();
+        final created = await editor.save(draft, expectedRevision: null);
         final protected = await file.readAsBytes();
+        final conflict = throwsA(isA<DraftConflict>());
+        await expectLater(
+          peer.save(TextWorkspaceDraft.empty(), expectedRevision: null),
+          conflict,
+        );
+        final loaded = await check(editor, draft);
+        final stale = await check(peer, draft);
+        expect(stale.revision, created);
+        final edited = loaded.draft.copyWith(sourceText: '月明かり 🌙');
+        final next = await editor.save(
+          edited,
+          expectedRevision: loaded.revision,
+        );
+        final data = await draftFile(directory);
+        final before = await data.load();
+        await expectLater(
+          peer.save(draft, expectedRevision: stale.revision),
+          conflict,
+        );
+        expect(listEquals(await data.load(), before), isTrue);
+        expect(listEquals(await file.readAsBytes(), protected), isTrue);
+        final fresh = await check(peer, edited);
+        expect(fresh.revision, next);
+        final merged = fresh.draft.copyWith(sourceText: '月明かり 🌙!');
+        final saved = await peer.save(merged, expectedRevision: fresh.revision);
+        final reopened = client();
+        expect((await check(reopened, merged)).revision, saved);
+        final committed = (await data.load())!;
         await file.delete();
         final missing = throwsA(
           isA<ProtectedKeyStoreException>().having(
@@ -127,7 +149,10 @@ void main() {
           ),
         );
         await expectLater(reopened.load(), missing);
-        await expectLater(client().save(draft), missing);
+        await expectLater(
+          client().save(draft, expectedRevision: saved),
+          missing,
+        );
         expect(await file.exists(), isFalse);
         expect(await File('${file.path}.pending').exists(), isFalse);
         expect(
@@ -135,7 +160,14 @@ void main() {
           isTrue,
         );
         await file.writeAsBytes(protected, flush: true);
-        await check(client(), edited);
+        await check(client(), merged);
+
+        await file.delete();
+        await Directory('${directory.path}\\drafts').delete(recursive: true);
+        await expectLater(peer.save(draft, expectedRevision: saved), conflict);
+        expect(await file.exists(), isFalse);
+        expect(await File('${file.path}.pending').exists(), isFalse);
+        expect(await (await draftFile(directory)).load() == null, isTrue);
       } on FormatException {
         fail('Draft decoding failed');
       }

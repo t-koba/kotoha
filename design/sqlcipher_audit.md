@@ -132,10 +132,16 @@ failure triggers a rewrite or deletion. Temporary initializer buffers are cleare
 best effort, not guaranteed erased from managed memory. This check establishes
 neither crash durability nor a valid key/draft pair.
 
-`DraftStore.save` requires confirmed absence or a committed draft that authenticates
-and decodes with the supplied key. Before writing, it authenticates and decodes
+`DraftStore.load` returns null for confirmed absence or a decoded draft with its
+revision: SHA-256 (hex) of the exact authenticated encrypted envelope, with no
+additional stored metadata. `save` requires `expectedRevision`: null for creation,
+otherwise the revision the edit was based on. Read, authentication and decoding
+errors take precedence over comparison. A mismatch raises `DraftConflict` before
+writing; reload and reconcile rather than retrying the stale edit. Identical
+bytes restored later are indistinguishable; this is not rollback protection.
+Before writing, the store authenticates and decodes
 the candidate and requires the exact JSON bytes captured at invocation. After a
-reported commit, only byte-identical envelope readback counts as success.
+reported commit, only byte-identical envelope readback returns the new revision.
 `DraftReadbackFailure` (missing, mismatch or unreadable) means the previous draft
 may already be replaced; there is no automatic retry, rollback or staging cleanup.
 Callers must serialize the entire operation through readback across stores,
@@ -154,8 +160,11 @@ creates a key. Save captures the draft at invocation. The operation borrows
 its recovered key only until completion and clears the owned bytes best effort.
 
 Only cooperating clients are serialized; direct lower-layer access and any
-future restore must respect the same guard. It does not span editing sessions:
-a later save of a stale edit can overwrite newer work. Key and draft publication
+future restore must respect the same guard. The lock covers revision comparison
+and publication, not the editing session. Only a save expecting absence can
+initialize a key. If both files disappear, a stale update conflicts without
+recreating either; a draft without its key still fails with `draftExists`.
+Key and draft publication
 are not a single transaction; interruption can leave a key without a draft or
 pending files. No automatic recovery, backup or power-loss durability is implied.
 
@@ -194,7 +203,7 @@ durability, or implement recovery or backup.
 Windows filesystem tests use synthetic data in isolated temporary directories.
 `test/windows_dpapi_test.dart` exercises `WindowsDraftStore` under lock contention
 (including another isolate), after failures and with exact multilingual content
-across save, reopen, edit and a second reopen with fresh stores. Removing the
+across competing creates, stale edits, refresh and save with independent clients. Removing the
 key must then yield `draftExists` without recreating the key or changing the
 committed bytes. Evidence for this composition and for rename, sharing and
 failure behavior requires passing native Windows tests on the exact revision.

@@ -166,10 +166,10 @@ void main() {
     final store = build();
     expect(await store.load(), isNull);
 
-    await store.save(sample());
-    final first = await build().load();
-    expect(first, isNotNull);
-    expect(first!.sourceLanguage, 'ja');
+    await store.save(sample(), expectedRevision: null);
+    final snapshot = (await build().load())!;
+    final first = snapshot.draft;
+    expect(first.sourceLanguage, 'ja');
     expect(first.sourceText, '月がきれいです。🌙');
     expect(first.translations.map((entry) => entry.targetLanguage), [
       'en',
@@ -186,9 +186,9 @@ void main() {
         first.translations[1].copyWith(text: 'La lune est magnifique. 🌙'),
       ],
     );
-    await store.save(edited);
-    final second = await build().load();
-    expect(second!.sourceText, '月がきれいです。🌙');
+    await store.save(edited, expectedRevision: snapshot.revision);
+    final second = (await build().load())!.draft;
+    expect(second.sourceText, '月がきれいです。🌙');
     expect(second.translations.map((entry) => entry.targetLanguage), [
       'en',
       'fr',
@@ -199,8 +199,57 @@ void main() {
     ]);
   });
 
+  Future<void> expectRefused(
+    DraftStore store,
+    Matcher failure, [
+    TextWorkspaceDraft? draft,
+    String? revision,
+  ]) async {
+    final original = Uint8List.fromList(backend.committed[name]!);
+    await expectLater(
+      store.save(
+        draft ?? TextWorkspaceDraft.empty(),
+        expectedRevision: revision,
+      ),
+      throwsA(failure),
+    );
+    expect(backend.committed[name], original);
+    expect(backend.pending, isEmpty);
+  }
+
+  test('independent editors must refresh after an envelope changes', () async {
+    final a = build(), b = build();
+    final created = await a.save(sample(), expectedRevision: null);
+    expect(created, sha256.convert(backend.committed[name]!).toString());
+    await expectRefused(b, isA<DraftConflict>());
+    final left = (await a.load())!, right = (await b.load())!;
+    expect(right.revision, created);
+    // Same plaintext, different nonce: the sealed bytes define the revision.
+    final next = await a.save(left.draft, expectedRevision: left.revision);
+    expect(next, isNot(created));
+    final original = Uint8List.fromList(backend.committed[name]!);
+    final edit = right.draft.copyWith(sourceText: 'edit');
+    await expectLater(
+      b.save(edit, expectedRevision: right.revision),
+      throwsA(isA<DraftConflict>()),
+    );
+    expect(backend.committed[name], original);
+    final refreshed = (await b.load())!;
+    expect(refreshed.revision, next);
+    final saved = await b.save(edit, expectedRevision: refreshed.revision);
+    final reopened = (await a.load())!;
+    expect(reopened.revision, saved);
+    expect(reopened.draft.sourceText, 'edit');
+    backend.committed.clear();
+    await expectLater(
+      b.save(edit, expectedRevision: saved),
+      throwsA(isA<DraftConflict>()),
+    );
+    expect(backend.committed, isEmpty);
+  });
+
   test('a tampered committed file fails closed', () async {
-    await build().save(sample());
+    await build().save(sample(), expectedRevision: null);
     final tampered = Uint8List.fromList(backend.committed[name]!);
     tampered[tampered.length - 1] ^= 1;
     backend.committed[name] = tampered;
@@ -208,7 +257,7 @@ void main() {
   });
 
   test('a truncated committed file fails closed', () async {
-    await build().save(sample());
+    await build().save(sample(), expectedRevision: null);
     final sealed = Uint8List.fromList(backend.committed[name]!);
     backend.committed[name] = sealed.sublist(0, sealed.length - 1);
     await expectLater(build().load(), throwsA(isA<DraftEnvelopeException>()));
@@ -217,33 +266,19 @@ void main() {
   test(
     'replacement captures draft and uses the original key across awaits',
     () async {
-      await build().save(sample());
+      final revision = await build().save(sample(), expectedRevision: null);
       final supplied = Uint8List.fromList(key);
       final draft = _EditableDraft();
-      final saving = build(supplied).save(draft);
+      final saving = build(supplied).save(draft, expectedRevision: revision);
       draft.edit = 'after';
       supplied[0] ^= 1;
       await saving;
-      expect((await build().load())!.sourceText, 'before');
+      expect((await build().load())!.draft.sourceText, 'before');
     },
   );
 
-  Future<void> expectRefused(
-    DraftStore store,
-    Matcher failure, [
-    TextWorkspaceDraft? draft,
-  ]) async {
-    final original = Uint8List.fromList(backend.committed[name]!);
-    await expectLater(
-      store.save(draft ?? TextWorkspaceDraft.empty()),
-      throwsA(failure),
-    );
-    expect(backend.committed[name], original);
-    expect(backend.pending, isEmpty);
-  }
-
   test('wrong key cannot replace a committed draft', () async {
-    await build().save(sample());
+    await build().save(sample(), expectedRevision: null);
     await expectRefused(
       build(Uint8List(key.length)),
       isA<DraftEnvelopeException>(),
@@ -260,7 +295,7 @@ void main() {
   });
 
   test('unreadable draft cannot be replaced', () async {
-    await build().save(sample());
+    await build().save(sample(), expectedRevision: null);
     backend.failRead = true;
     await expectRefused(
       build(),
@@ -282,9 +317,9 @@ void main() {
       await store.discardPending();
       expect(await build().load(), isNull);
 
-      await store.save(sample());
-      final reopened = await build().load();
-      expect(reopened!.sourceLanguage, 'ja');
+      await store.save(sample(), expectedRevision: null);
+      final reopened = (await build().load())!.draft;
+      expect(reopened.sourceLanguage, 'ja');
       expect(reopened.sourceText, '月がきれいです。🌙');
       expect(reopened.translations.map((entry) => entry.text), [
         'The moon is lovely.',
@@ -296,7 +331,7 @@ void main() {
   for (final fault in _SealFault.values) {
     test('candidate $fault cannot overwrite a valid draft', () async {
       final store = build();
-      await store.save(sample());
+      final revision = await store.save(sample(), expectedRevision: null);
       final faulty = DraftStore(
         fileStore: store.fileStore,
         envelope: DraftEnvelopeCodec(
@@ -309,6 +344,7 @@ void main() {
         faulty,
         isA<DraftEnvelopeException>(),
         _EditableDraft(),
+        revision,
       );
     });
   }
@@ -317,8 +353,13 @@ void main() {
     'authenticated candidate must decode as a draft before commit',
     () async {
       final store = build();
-      await store.save(sample());
-      await expectRefused(store, isA<FormatException>(), _InvalidDraft());
+      final revision = await store.save(sample(), expectedRevision: null);
+      await expectRefused(
+        store,
+        isA<FormatException>(),
+        _InvalidDraft(),
+        revision,
+      );
     },
   );
 
@@ -328,7 +369,10 @@ void main() {
       () async {
         final faulty = _FaultyBackend(fault);
         backend = faulty;
-        await expectLater(build().save(sample()), throwsA(fault));
+        await expectLater(
+          build().save(sample(), expectedRevision: null),
+          throwsA(fault),
+        );
         expect(faulty.writes, 1);
         expect(faulty.discards, 0);
       },

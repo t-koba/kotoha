@@ -18,13 +18,24 @@ final class WindowsDraftStore {
 
   final Directory? _directory;
 
-  Future<TextWorkspaceDraft?> load() => _run(null);
+  Future<DraftSnapshot?> load() => _run((store) async => store?.load());
 
-  Future<void> save(TextWorkspaceDraft draft) async {
-    await _run(draft.copyWith());
+  /// Null expects absence. Only creation can initialize a missing key.
+  Future<String> save(
+    TextWorkspaceDraft draft, {
+    required String? expectedRevision,
+  }) async {
+    final captured = draft.copyWith();
+    return _run((store) {
+      if (store == null) throw const DraftConflict();
+      return store.save(captured, expectedRevision: expectedRevision);
+    }, create: expectedRevision == null);
   }
 
-  Future<TextWorkspaceDraft?> _run(TextWorkspaceDraft? saving) async {
+  Future<T> _run<T>(
+    Future<T> Function(DraftStore?) operation, {
+    bool create = false,
+  }) async {
     if (!Platform.isWindows) {
       throw const DraftFileStoreException(DraftFileFailure.unsupportedPlatform);
     }
@@ -44,7 +55,7 @@ final class WindowsDraftStore {
       try {
         await handle.lock(FileLock.exclusive, 0, 1);
         try {
-          return await _locked(support, saving);
+          return await _locked(support, operation, create);
         } finally {
           await handle.unlock(0, 1);
         }
@@ -59,9 +70,10 @@ final class WindowsDraftStore {
     }
   }
 
-  Future<TextWorkspaceDraft?> _locked(
+  Future<T> _locked<T>(
     Directory support,
-    TextWorkspaceDraft? saving,
+    Future<T> Function(DraftStore?) operation,
+    bool create,
   ) async {
     final file = DraftFileStore(
       backend: await WindowsDraftFileBackend.open(
@@ -69,13 +81,13 @@ final class WindowsDraftStore {
       ),
       name: 'draft',
     );
-    final key = saving == null
+    final key = !create
         ? await loadDraftKey(
             await openWindowsProtectedKeyStore(directory: support),
             file,
           )
         : await initializeWindowsDraftKey(directory: support, draft: file);
-    if (key == null) return null;
+    if (key == null) return operation(null);
     try {
       const cng = WindowsDraftAead();
       final store = DraftStore.borrowingKey(
@@ -83,9 +95,7 @@ final class WindowsDraftStore {
         envelope: const DraftEnvelopeCodec(aead: cng, nonce: cng),
         key: key,
       );
-      if (saving == null) return await store.load();
-      await store.save(saving);
-      return null;
+      return await operation(store);
     } finally {
       key.fillRange(0, key.length, 0);
     }
