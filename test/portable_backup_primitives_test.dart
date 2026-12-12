@@ -123,6 +123,30 @@ void main() {
       combinedBytes: combined,
     );
 
+    bool matching(int passes, int memoryBytes) {
+      final cost = (id: profile.id, passes: passes, memoryBytes: memoryBytes);
+      return accepts(
+        local: (
+          profile: cost,
+          maxPasswordBytes: limits.maxPasswordBytes,
+          maxAssociatedDataBytes: limits.maxAssociatedDataBytes,
+          maxCombinedBytes: limits.maxCombinedBytes,
+        ),
+        requested: cost,
+      );
+    }
+
+    final kdf = sodium.crypto.pwhash;
+    for (final (ops, mem, outside) in [
+      (kdf.opsLimitMin, kdf.memLimitMin, -1),
+      (kdf.opsLimitMax, kdf.memLimitMax, 1),
+    ]) {
+      expect(matching(ops, profile.memoryBytes), isTrue);
+      expect(matching(ops + outside, profile.memoryBytes), isFalse);
+      expect(matching(profile.passes, mem), isTrue);
+      expect(matching(profile.passes, mem + outside), isFalse);
+    }
+
     expect(accepts(), isTrue);
     expect(accepts(ad: 0, combined: 16), isTrue);
     expect(accepts(local: null), isFalse);
