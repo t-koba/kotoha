@@ -1,18 +1,27 @@
 import 'dart:typed_data';
 
+import 'draft_file_store.dart';
 import 'protected_key_store.dart';
 
 const _draftKeyLength = 32; // AES-256 key size in bytes.
 
 /// Explicit first-use initialization. [generate] supplies cryptographically
 /// secure random bytes; it is never called when loading an existing key fails.
+/// Only absence of both key and paired [draft] permits generation. Callers
+/// must serialize this check and publication with draft writes and restores,
+/// and authenticate any existing draft before treating the pair as usable.
 /// The store must publish exclusively, never replacing a committed key.
 Future<Uint8List> initializeDraftKey(
   ProtectedKeyStore store, {
+  required DraftFileStore draft,
   required Uint8List Function(int length) generate,
 }) async {
   final committed = await _loadDraftKey(store);
   if (committed != null) return committed;
+
+  if (await draft.load() != null) {
+    throw const ProtectedKeyStoreException(KeyStoreFailure.draftExists);
+  }
 
   final candidate = _generateDraftKey(generate);
   var retainCandidate = false;

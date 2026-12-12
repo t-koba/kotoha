@@ -3,8 +3,11 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kotoha/apple_protected_key_store.dart';
+import 'package:kotoha/draft_file_store.dart';
 import 'package:kotoha/draft_key_initializer.dart';
 import 'package:kotoha/protected_key_store.dart';
+
+import 'memory_draft_backend.dart';
 
 Matcher fails(KeyStoreFailure failure) => throwsA(
   isA<ProtectedKeyStoreException>().having(
@@ -89,6 +92,12 @@ class FakeKeychain {
 }
 
 void main() {
+  late MemoryDraftBackend backend;
+  late DraftFileStore draft;
+  setUp(() {
+    backend = MemoryDraftBackend();
+    draft = DraftFileStore(backend: backend, name: 'draft');
+  });
   TestWidgetsFlutterBinding.ensureInitialized();
   const channelName = 'org.kotoha/protected_key';
   late MethodChannel channel;
@@ -225,14 +234,17 @@ void main() {
       expect(await store.load(), isNull);
       final first = await initializeDraftKey(
         store,
+        draft: draft,
         generate: (length) {
           expect(length, 32);
           return Uint8List(length)..fillRange(0, length, 7);
         },
       );
       expect(first, List.filled(32, 7));
+      backend.failRead = true; // Key reuse does not inspect draft storage.
       final reopened = await initializeDraftKey(
         store,
+        draft: draft,
         generate: (_) => fail('must not generate for a committed key'),
       );
       expect(reopened, first);
@@ -253,6 +265,7 @@ void main() {
     var generated = 0;
     final committed = await initializeDraftKey(
       store,
+      draft: draft,
       generate: (length) {
         generated++;
         return Uint8List(length)..fillRange(0, length, 7);

@@ -3,42 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kotoha/draft_file_store.dart';
 
-class _MemoryBackend implements DraftFileBackend {
-  final committed = <String, Uint8List>{};
-  final pending = <String, Uint8List>{};
-  bool failRead = false;
-  Object? saveError;
-  Object? discardError;
-  Future<bool> Function(String)? onPendingCheck;
-
-  @override
-  String canonicalKey(String name) => name.toLowerCase();
-
-  @override
-  Future<Uint8List?> readCommitted(String key) async {
-    if (failRead) throw StateError('synthetic private path');
-    return committed[key];
-  }
-
-  @override
-  Future<bool> stagingExists(String key) async =>
-      await onPendingCheck?.call(key) ?? pending.containsKey(key);
-
-  @override
-  Future<void> writeAndCommit(String key, Uint8List bytes) async {
-    if (saveError case final error?) throw error;
-    if (pending.containsKey(key)) {
-      throw const DraftFileStoreException(DraftFileFailure.savePending);
-    }
-    committed[key] = bytes;
-  }
-
-  @override
-  Future<void> discardStaging(String key) async {
-    if (discardError case final error?) throw error;
-    pending.remove(key);
-  }
-}
+import 'memory_draft_backend.dart';
 
 Matcher _failure(DraftFileFailure failure, {int? osError}) => throwsA(
   isA<DraftFileStoreException>().having(
@@ -49,12 +14,12 @@ Matcher _failure(DraftFileFailure failure, {int? osError}) => throwsA(
 );
 
 void main() {
-  late _MemoryBackend backend;
+  late MemoryDraftBackend backend;
   late DraftFileStore store;
   final bytes = Uint8List.fromList([1, 4, 9]);
 
   setUp(() {
-    backend = _MemoryBackend();
+    backend = MemoryDraftBackend();
     store = DraftFileStore(backend: backend, name: 'draft');
   });
 

@@ -11,9 +11,9 @@ OS-provided AEAD (Windows CNG AES-GCM first), whose random data key is held by t
 existing Windows user-scope DPAPI `ProtectedKeyStore`. Kotoha owns the file protocol
 and key lifecycle, not the cipher primitive. The vendor-prebuilt SQLCipher binaries
 audited below remain **unselected**: their source-to-binary provenance and notice
-closure cannot be established from the published artifacts. `TextWorkspaceDraft` has
-JSON model methods, but production code has no draft-serialization call site yet;
-drafts remain in memory until the storage components are integrated and gated.
+closure cannot be established from the published artifacts. `DraftStore` serializes
+`TextWorkspaceDraft` as JSON inside the encrypted envelope. The workspace does
+not call it; drafts remain in memory.
 Explicit selected-text export is separate. Draft-key generation is available only
 through explicit initialization, not through opening or loading a key store or
 launching the app. Windows uses `initializeWindowsDraftKey`; iOS and macOS now have
@@ -119,10 +119,18 @@ and [BCryptGenRandom](https://learn.microsoft.com/en-us/windows/win32/api/bcrypt
 SHA-256 `463e775dbf5107abd7453a9e620af323eb2a04a5511b39d5f8bfe3880c9ec4ff`).
 These API references do not establish runtime or distribution support.
 
+`initializeDraftKey` requires the paired `DraftFileStore`. Only if the key is
+absent does it check the draft: committed bytes (even empty) block generation
+with `draftExists`; pending-only or unreadable storage propagates the file
+failure. None of these cases writes either store. This preflight is not atomic:
+integration must synchronize initialization through publication with all draft
+writers and restores across processes. Loading a key does not validate the pair;
+a committed draft must authenticate with that key before use or replacement.
+
 `initializeWindowsDraftKey` (`lib/windows_protected_key_store.dart`) is the
 explicit Windows-only entry point. It loads the app-support `db-key.dpapi`
-through the user-scope DPAPI `ProtectedKeyStore`. Only confirmed absence permits
-generating a 32-byte AES-256 key with the same CNG RNG used for envelope nonces.
+through the user-scope DPAPI `ProtectedKeyStore`. If key and draft are absent,
+it generates a 32-byte AES-256 key with the CNG RNG used for envelope nonces.
 Concurrent callers may generate candidates, but the store publishes at most one
 key without replacing a destination. The initializer reuses the committed key on
 reopen and rejects invalid framing, failed unprotect, or a key of any other

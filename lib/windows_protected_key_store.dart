@@ -6,6 +6,7 @@ import 'package:ffi/ffi.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:win32/win32.dart';
 
+import 'draft_file_store.dart';
 import 'draft_key_initializer.dart';
 import 'protected_key_store.dart';
 import 'windows_draft_aead.dart';
@@ -36,9 +37,16 @@ Future<ProtectedKeyStore> openWindowsProtectedKeyStore({
 
 /// Explicitly initializes the Windows draft key or returns the committed key.
 /// This is never called by opening the store, loading it, or starting the app.
-Future<Uint8List> initializeWindowsDraftKey({Directory? directory}) async {
+Future<Uint8List> initializeWindowsDraftKey({
+  required DraftFileStore draft,
+  Directory? directory,
+}) async {
   final store = await openWindowsProtectedKeyStore(directory: directory);
-  return initializeDraftKey(store, generate: windowsCngRandomBytes);
+  return initializeDraftKey(
+    store,
+    draft: draft,
+    generate: windowsCngRandomBytes,
+  );
 }
 
 /// Direct user-scope DPAPI. No CRYPTPROTECT_LOCAL_MACHINE flag, entropy,

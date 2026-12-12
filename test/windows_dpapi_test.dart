@@ -3,8 +3,19 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kotoha/draft_file_store.dart';
 import 'package:kotoha/protected_key_store.dart';
+import 'package:kotoha/windows_draft_file_backend.dart';
 import 'package:kotoha/windows_protected_key_store.dart';
+
+Future<Uint8List> initialize(Directory directory) async =>
+    initializeWindowsDraftKey(
+      directory: directory,
+      draft: DraftFileStore(
+        backend: await WindowsDraftFileBackend.open(directory: directory),
+        name: 'draft',
+      ),
+    );
 
 void main() {
   test('real CNG key initialization, DPAPI reopen, and corruption preservation', () async {
@@ -12,14 +23,14 @@ void main() {
     addTearDown(() => directory.delete(recursive: true));
     final store = await openWindowsProtectedKeyStore(directory: directory);
     expect(await store.load(), isNull);
-    final key = await initializeWindowsDraftKey(directory: directory);
+    final key = await initialize(directory);
     expect(key, hasLength(32));
     final file = File('${directory.path}${Platform.pathSeparator}db-key.dpapi');
     final original = await file.readAsBytes();
     expect(original, isNot(equals(key)));
     final reopened = await openWindowsProtectedKeyStore(directory: directory);
     expect(await reopened.load(), key);
-    expect(await initializeWindowsDraftKey(directory: directory), key);
+    expect(await initialize(directory), key);
     await expectLater(
       reopened.create(Uint8List(32)),
       throwsA(isA<ProtectedKeyStoreException>()),
@@ -32,7 +43,7 @@ void main() {
     final corrupt = Uint8List.fromList(original.take(6).toList());
     await file.writeAsBytes(corrupt, flush: true);
     await expectLater(
-      initializeWindowsDraftKey(directory: directory),
+      initialize(directory),
       throwsA(
         isA<ProtectedKeyStoreException>().having(
           (e) => e.failure,
@@ -95,10 +106,7 @@ void main() {
     );
     await expectLater(interrupted.load(), pendingFailure);
     await expectLater(interrupted.create(keys[0]), pendingFailure);
-    await expectLater(
-      initializeWindowsDraftKey(directory: interruptedDirectory),
-      pendingFailure,
-    );
+    await expectLater(initialize(interruptedDirectory), pendingFailure);
     expect(await interruptedPending.readAsBytes(), [1, 2, 3]);
     expect(
       await File(
@@ -112,9 +120,7 @@ void main() {
     final attempts = List.generate(2, (_) async {
       await start.future;
       try {
-        return await initializeWindowsDraftKey(
-          directory: initializationDirectory,
-        );
+        return await initialize(initializationDirectory);
       } on ProtectedKeyStoreException catch (error) {
         expect(error.failure, KeyStoreFailure.creationPending);
         return null;

@@ -11,6 +11,7 @@ enum KeyStoreFailure {
   format,
   protect,
   unprotect,
+  draftExists,
   generate,
   create,
   alreadyExists,

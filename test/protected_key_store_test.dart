@@ -3,9 +3,12 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kotoha/draft_file_store.dart';
 import 'package:kotoha/draft_key_initializer.dart';
 import 'package:kotoha/protected_key_store.dart';
 import 'package:kotoha/windows_protected_key_store.dart';
+
+import 'memory_draft_backend.dart';
 
 Matcher fails(KeyStoreFailure failure) => throwsA(
   isA<ProtectedKeyStoreException>().having(
@@ -126,6 +129,12 @@ class PublishingFile extends Fake implements File {
 }
 
 void main() {
+  late MemoryDraftBackend backend;
+  late DraftFileStore draft;
+  setUp(() {
+    backend = MemoryDraftBackend();
+    draft = DraftFileStore(backend: backend, name: 'draft');
+  });
   final key = Uint8List.fromList(List.generate(32, (i) => i));
   late MemoryKeyFile file;
   late SyntheticProtector protector;
@@ -143,6 +152,7 @@ void main() {
     Future<Uint8List> initialize({ProtectedKeyStore? using, int marker = 7}) =>
         initializeDraftKey(
           using ?? store,
+          draft: draft,
           generate: (length) {
             generations++;
             expect(length, 32);
@@ -151,6 +161,42 @@ void main() {
         );
 
     setUp(() => generations = 0);
+
+    test('missing key requires confirmed draft absence', () async {
+      Future<void> refused(Matcher failure) async {
+        await expectLater(initialize(), failure);
+        expect(generations, 0);
+        expect(file.creates, 0);
+        expect(file.bytes, isNull);
+      }
+
+      for (final bytes in [
+        Uint8List(0),
+        Uint8List.fromList([1]),
+      ]) {
+        backend.committed['draft'] = bytes;
+        await refused(fails(KeyStoreFailure.draftExists));
+        expect(backend.committed.remove('draft'), same(bytes));
+      }
+      backend.pending['draft'] = Uint8List.fromList([2]);
+      for (final failure in [
+        DraftFileFailure.savePending,
+        DraftFileFailure.read,
+      ]) {
+        backend.failRead = failure == DraftFileFailure.read;
+        await refused(
+          throwsA(
+            isA<DraftFileStoreException>().having(
+              (e) => e.failure,
+              'failure',
+              failure,
+            ),
+          ),
+        );
+        expect(backend.pending['draft'], [2]);
+        expect(backend.committed, isEmpty);
+      }
+    });
 
     test(
       'only explicit initialization generates; reopen uses the committed key',
@@ -262,7 +308,7 @@ void main() {
           (_) => Uint8List(31),
         ]) {
           await expectLater(
-            initializeDraftKey(store, generate: generate),
+            initializeDraftKey(store, draft: draft, generate: generate),
             fails(KeyStoreFailure.generate),
           );
         }
@@ -429,6 +475,7 @@ void main() {
       await expectLater(
         initializeDraftKey(
           diskStore,
+          draft: draft,
           generate: (_) => throw StateError('must not generate while pending'),
         ),
         fails(KeyStoreFailure.creationPending),
@@ -444,7 +491,7 @@ void main() {
       fails(KeyStoreFailure.unsupportedPlatform),
     );
     await expectLater(
-      initializeWindowsDraftKey(),
+      initializeWindowsDraftKey(draft: draft),
       fails(KeyStoreFailure.unsupportedPlatform),
     );
     expect(
