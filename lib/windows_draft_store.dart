@@ -24,6 +24,22 @@ final class WindowsDraftStore {
   Future<DraftSnapshot?> inspectPending() =>
       _run((store) async => store?.inspectPending());
 
+  /// Unauthenticated identity for review, including malformed staging.
+  Future<String?> pendingRevision() =>
+      _run((store) async => store?.pendingRevision());
+
+  /// Reject only reviewed staging, keeping the authenticated committed draft.
+  Future<void> discardPending({
+    required String pendingRevision,
+    required String expectedRevision,
+  }) => _run((store) {
+    if (store == null) throw const DraftConflict();
+    return store.discardPending(
+      pendingRevision: pendingRevision,
+      expectedRevision: expectedRevision,
+    );
+  });
+
   /// Publish reviewed staging under the profile lock, without creating a key.
   Future<String> resumePending({
     required String pendingRevision,

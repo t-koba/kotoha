@@ -48,8 +48,11 @@ class MemoryDraftBackend implements DraftFileBackend {
   }
 
   @override
-  Future<void> discardStaging(String key) async {
+  Future<void> discardStaging(String key, {Uint8List? expected}) async {
     if (discardError case final error?) throw error;
+    if (expected != null && !listEquals(pending[key], expected)) {
+      throw const DraftFileStoreException(DraftFileFailure.discard);
+    }
     pending.remove(key);
   }
 }

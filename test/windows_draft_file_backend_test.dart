@@ -118,10 +118,18 @@ void main() {
           store.resumePending(reviewed),
           _fails(DraftFileFailure.commit, native: false),
         );
+        await expectLater(
+          store.discardPending(expected: reviewed),
+          _fails(DraftFileFailure.discard, native: false),
+        );
       }
       expect(await pending.readAsBytes(), second);
       expect(await store.load(), first);
-      await store.discardPending();
+      await store.discardPending(expected: second);
+      await expectLater(
+        store.discardPending(expected: second),
+        _fails(DraftFileFailure.discard),
+      );
       expect(await pending.exists(), isFalse);
       expect(await store.load(), first);
       await pending.writeAsBytes(second);
@@ -176,7 +184,7 @@ void main() {
             _fails(DraftFileFailure.savePending),
           );
           await expectLater(
-            store.discardPending(),
+            store.discardPending(expected: Uint8List(0)),
             _fails(DraftFileFailure.savePending),
           );
         } finally {
@@ -185,7 +193,7 @@ void main() {
         }
         expect(await pending.readAsBytes(), isEmpty);
         expect(await committed.exists(), isFalse);
-        await store.discardPending();
+        await store.discardPending(expected: Uint8List(0));
         expect(await store.load(), isNull);
         await store.save(first);
         expect(await store.load(), first);

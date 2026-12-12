@@ -73,6 +73,14 @@ void main() {
       );
       await expectLater(client().load(), busy);
       await expectLater(client().inspectPending(), busy);
+      await expectLater(client().pendingRevision(), busy);
+      await expectLater(
+        client().discardPending(
+          pendingRevision: 'reviewed',
+          expectedRevision: 'kept',
+        ),
+        busy,
+      );
       await expectLater(
         client().resumePending(
           pendingRevision: 'reviewed',
@@ -152,8 +160,30 @@ void main() {
         throwsA(isA<DraftEnvelopeException>()),
       );
       expect(listEquals(await committed.readAsBytes(), prior), isTrue);
-      await committed.delete();
+      Future<void> discard(String reviewed) => client().discardPending(
+        pendingRevision: reviewed,
+        expectedRevision: first,
+      );
+      final malformed = (await store.pendingRevision())!;
+      await expectLater(discard(next), throwsA(isA<DraftConflict>()));
+      await discard(malformed);
+      expect(await pending.exists(), isFalse);
+      expect(listEquals(await committed.readAsBytes(), prior), isTrue);
+      await store.save(draft, expectedRevision: first);
+      await committed.writeAsBytes(prior);
+      await pending.writeAsBytes(candidate);
       await file.delete();
+      await expectLater(
+        discard(malformed),
+        throwsA(
+          isA<ProtectedKeyStoreException>().having(
+            (e) => e.failure,
+            'failure',
+            KeyStoreFailure.draftExists,
+          ),
+        ),
+      );
+      await committed.delete();
       await expectLater(store.inspectPending(), interrupted);
       await expectLater(resume(null), interrupted);
       expect(await file.exists(), isFalse);

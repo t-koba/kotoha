@@ -69,11 +69,11 @@ class WindowsDraftFileBackend implements DraftFileBackend {
   Future<Uint8List?> readStaging(String key) => _read(key, staging: true);
 
   Future<Uint8List?> _read(String key, {required bool staging}) async {
-    // Reject directories and reparse points before opening staging. A live
+    // Reject directories and reparse points before opening either entry. A live
     // writer's no-sharing handle denies this read even outside the profile lock.
-    if (staging && !await stagingExists(key)) return null;
     final stem = _stem(key, DraftFileFailure.read);
     final path = staging ? '$stem.pending' : '$stem.draft';
+    if (!_regularEntry(path)) return null;
     try {
       return await File(path).readAsBytes();
     } on FileSystemException catch (error) {
@@ -90,8 +90,13 @@ class WindowsDraftFileBackend implements DraftFileBackend {
 
   @override
   Future<bool> stagingExists(String key) async {
-    const failure = DraftFileFailure.read;
-    final path = '${_stem(key, failure)}.pending';
+    return _regularEntry('${_stem(key, DraftFileFailure.read)}.pending');
+  }
+
+  static bool _regularEntry(
+    String path, [
+    DraftFileFailure failure = DraftFileFailure.read,
+  ]) {
     return using((arena) {
       final result = GetFileAttributes(_nativePath(path, arena));
       // INVALID_FILE_ATTRIBUTES is a DWORD with all bits set.
@@ -102,41 +107,58 @@ class WindowsDraftFileBackend implements DraftFileBackend {
       if (result.value &
               (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT) !=
           0) {
-        throw const DraftFileStoreException(failure);
+        throw DraftFileStoreException(failure);
       }
       return true;
     });
   }
 
   @override
-  Future<void> writeAndCommit(String key, Uint8List bytes) async {
-    final stem = _stem(key, DraftFileFailure.stage);
-    // Synchronous native operations keep one handle throughout, but the write
-    // and flush must not block the calling isolate.
-    await Isolate.run(() => _commit(stem, bytes, resume: false));
-  }
+  Future<void> writeAndCommit(String key, Uint8List bytes) =>
+      _stage(key, bytes, DraftFileFailure.stage);
 
   @override
-  Future<void> commitStaging(String key, Uint8List expected) async {
-    final stem = _stem(key, DraftFileFailure.commit);
-    await Isolate.run(() => _commit(stem, expected, resume: true));
+  Future<void> commitStaging(String key, Uint8List expected) =>
+      _stage(key, expected, DraftFileFailure.commit);
+
+  @override
+  Future<void> discardStaging(String key, {Uint8List? expected}) =>
+      _stage(key, expected, DraftFileFailure.discard);
+
+  Future<void> _stage(
+    String key,
+    Uint8List? bytes,
+    DraftFileFailure phase,
+  ) async {
+    final stem = _stem(key, phase);
+    await Isolate.run(() => _operate(stem, bytes, phase));
   }
 
-  static void _commit(String stem, Uint8List bytes, {required bool resume}) {
-    final failure = resume ? DraftFileFailure.commit : DraftFileFailure.stage;
+  static void _operate(
+    String stem,
+    Uint8List? bytes,
+    DraftFileFailure failure,
+  ) {
+    final create = failure == DraftFileFailure.stage;
+    final discard = failure == DraftFileFailure.discard;
     using((arena) {
+      final path = _nativePath('$stem.pending', arena);
+      var access = DELETE;
+      if (!create) access |= GENERIC_READ;
+      if (!discard) access |= GENERIC_WRITE;
       final opened = CreateFile(
-        _nativePath('$stem.pending', arena),
-        resume ? GENERIC_READ | GENERIC_WRITE | DELETE : GENERIC_WRITE | DELETE,
+        path,
+        access,
         FILE_SHARE_NONE,
         null,
-        resume ? OPEN_EXISTING : CREATE_NEW,
-        resume ? FILE_FLAG_OPEN_REPARSE_POINT : FILE_ATTRIBUTE_NORMAL,
+        create ? CREATE_NEW : OPEN_EXISTING,
+        create ? FILE_ATTRIBUTE_NORMAL : FILE_FLAG_OPEN_REPARSE_POINT,
         null,
       );
       final handle = opened.value;
       if (handle == INVALID_HANDLE_VALUE) {
         final code = opened.error;
+        if (discard && bytes == null && code == ERROR_FILE_NOT_FOUND) return;
         throw DraftFileStoreException(
           code == ERROR_FILE_EXISTS ||
                   code == ERROR_ALREADY_EXISTS ||
@@ -147,58 +169,91 @@ class WindowsDraftFileBackend implements DraftFileBackend {
         );
       }
       try {
+        if (!create) _checkStaging(handle, bytes?.length, arena, failure);
         try {
-          if (resume) _checkStaging(handle, bytes.length, arena);
-          _transfer(handle, bytes, arena, compare: resume);
-          final flushed = FlushFileBuffers(handle);
-          if (!flushed.value) {
-            throw DraftFileStoreException(failure, osError: flushed.error.code);
+          if (bytes != null && bytes.isNotEmpty) {
+            _transfer(handle, bytes, arena, failure);
+          }
+          if (!discard) {
+            final flushed = FlushFileBuffers(handle);
+            if (!flushed.value) {
+              throw DraftFileStoreException(
+                failure,
+                osError: flushed.error.code,
+              );
+            }
           }
         } catch (_) {
-          if (resume) rethrow;
-          // FILE_DISPOSITION_INFO.DeleteFile is a BOOLEAN. Mark our open
-          // file for deletion on close; never clean up by reopening a path.
-          SetFileInformationByHandle(
-            handle,
-            FileDispositionInfo,
-            arena<Uint8>()..value = 1,
-            sizeOf<Uint8>(),
-          );
+          if (create) _deleteOnClose(handle, arena, bestEffort: true);
           rethrow;
         }
-        _replace(handle, '$stem.draft', arena);
+        if (discard) {
+          _deleteOnClose(handle, arena);
+        } else {
+          _replace(handle, '$stem.draft', arena);
+        }
       } finally {
-        // A successful rename is already committed; closing the handle is
-        // not a commit step and cannot turn success into a reported failure.
-        CloseHandle(handle);
+        final closed = CloseHandle(handle);
+        // Rename already committed, but disposition requires a successful close.
+        if (discard && !closed.value) {
+          throw DraftFileStoreException(failure, osError: closed.error.code);
+        }
+      }
+      if (discard && _regularEntry('$stem.pending', failure)) {
+        throw DraftFileStoreException(failure);
       }
     });
   }
 
-  static void _checkStaging(HANDLE handle, int length, Arena arena) {
-    const failure = DraftFileFailure.commit;
+  static void _deleteOnClose(
+    HANDLE handle,
+    Arena arena, {
+    bool bestEffort = false,
+  }) {
+    // Pass a zero-padded true flag for FILE_DISPOSITION_INFO.DeleteFile.
+    final result = SetFileInformationByHandle(
+      handle,
+      FileDispositionInfo,
+      arena<Int32>()..value = 1,
+      sizeOf<Int32>(),
+    );
+    if (!result.value && !bestEffort) {
+      throw DraftFileStoreException(
+        DraftFileFailure.discard,
+        osError: result.error.code,
+      );
+    }
+  }
+
+  static void _checkStaging(
+    HANDLE handle,
+    int? length,
+    Arena arena,
+    DraftFileFailure failure,
+  ) {
     final info = arena<BY_HANDLE_FILE_INFORMATION>();
     final result = GetFileInformationByHandle(handle, info);
     if (!result.value) {
       throw DraftFileStoreException(failure, osError: result.error.code);
     }
     final size = (info.ref.nFileSizeHigh << 32) | info.ref.nFileSizeLow;
-    if (size != length ||
-        size == 0 ||
+    if ((length != null && size != length) ||
+        (size == 0 && failure == DraftFileFailure.commit) ||
+        info.ref.nNumberOfLinks != 1 ||
         info.ref.dwFileAttributes &
                 (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT) !=
             0) {
-      throw const DraftFileStoreException(failure);
+      throw DraftFileStoreException(failure);
     }
   }
 
   static void _transfer(
     HANDLE handle,
     Uint8List bytes,
-    Arena arena, {
-    required bool compare,
-  }) {
-    final failure = compare ? DraftFileFailure.commit : DraftFileFailure.stage;
+    Arena arena,
+    DraftFileFailure failure,
+  ) {
+    final compare = failure != DraftFileFailure.stage;
     final capacity = min(bytes.length, 64 * 1024);
     final buffer = arena<Uint8>(capacity);
     final chunk = buffer.asTypedList(capacity);
@@ -252,24 +307,6 @@ class WindowsDraftFileBackend implements DraftFileBackend {
         osError: result.error.code,
       );
     }
-  }
-
-  @override
-  Future<void> discardStaging(String key) async {
-    const failure = DraftFileFailure.discard;
-    final path = '${_stem(key, failure)}.pending';
-    using((arena) {
-      // DeleteFile needs DELETE access. The live writer's CREATE_NEW handle
-      // denies sharing, so this cannot delete its file in any process.
-      final result = DeleteFile(_nativePath(path, arena));
-      if (result.value || result.error == ERROR_FILE_NOT_FOUND) return;
-      throw DraftFileStoreException(
-        result.error == ERROR_SHARING_VIOLATION
-            ? DraftFileFailure.savePending
-            : failure,
-        osError: result.error.code,
-      );
-    });
   }
 
   static PCWSTR _nativePath(String path, Arena arena) =>

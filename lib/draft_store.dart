@@ -74,14 +74,46 @@ class DraftStore {
     required String pendingRevision,
     required String? expectedRevision,
   }) async {
-    _requireRevision(
-      _snapshot(await fileStore.readCommitted()),
+    final staged = await _reviewed(
       expectedRevision,
+      pendingRevision,
+      authenticate: true,
     );
-    final staged = await fileStore.inspectPending();
-    _requireRevision(_snapshot(staged), pendingRevision);
-    await fileStore.resumePending(staged!);
+    await fileStore.resumePending(staged);
     return _readback(staged);
+  }
+
+  /// Content identity only, even for empty or invalid staging. Unlike
+  /// [inspectPending], this does not establish authenticity or validity.
+  Future<String?> pendingRevision() async {
+    final bytes = await fileStore.inspectPending();
+    return bytes == null ? null : _revision(bytes);
+  }
+
+  /// Keep a reviewed, authenticated committed draft. Serialize as for [save].
+  Future<void> discardPending({
+    required String pendingRevision,
+    required String expectedRevision,
+  }) async {
+    final staged = await _reviewed(
+      expectedRevision,
+      pendingRevision,
+      authenticate: false,
+    );
+    await fileStore.discardPending(expected: staged);
+  }
+
+  Future<Uint8List> _reviewed(
+    String? committed,
+    String pending, {
+    required bool authenticate,
+  }) async {
+    _requireRevision(_snapshot(await fileStore.readCommitted()), committed);
+    final staged = await fileStore.inspectPending();
+    if (staged == null) throw const DraftConflict();
+    if (authenticate) _decode(staged);
+    if (_revision(staged) != pending) throw const DraftConflict();
+    return staged;
   }
 
   static void _requireRevision(DraftSnapshot? current, String? expected) {
@@ -99,11 +131,6 @@ class DraftStore {
     if (!_sameBytes(sealed, committed)) throw DraftReadbackFailure.mismatch;
     return _revision(committed);
   }
-
-  /// Explicitly clears an interrupted pending save so this store can be
-  /// reopened or saved again. Does not load, authenticate or delete committed
-  /// data; the caller decides the pending bytes are not worth recovering.
-  Future<void> discardPending() => fileStore.discardPending();
 
   /// Returns null when nothing has been saved. Authentication, file and format
   /// failures propagate to the caller as the typed exceptions of the layers.

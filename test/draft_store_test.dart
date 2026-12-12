@@ -113,9 +113,9 @@ class _FaultyBackend extends MemoryDraftBackend {
   }
 
   @override
-  Future<void> discardStaging(String key) {
+  Future<void> discardStaging(String key, {Uint8List? expected}) {
     discards++;
-    return super.discardStaging(key);
+    return super.discardStaging(key, expected: expected);
   }
 }
 
@@ -404,16 +404,43 @@ void main() {
   });
 
   test(
-    'discardPending recovers a pending-only store for a fresh round-trip',
+    'discard binds both revisions and never removes the only draft',
     () async {
-      backend.pending[name] = Uint8List.fromList([1, 2, 3]);
       final store = build();
-      await expectLater(store.load(), throwsA(isA<DraftFileStoreException>()));
-
-      await store.discardPending();
-      expect(await build().load(), isNull);
-
-      await store.save(sample(), expectedRevision: null);
+      final revision = await store.save(sample(), expectedRevision: null);
+      final prior = backend.committed.remove(name)!;
+      backend.pending[name] = prior;
+      Future<void> discard(String reviewed, {String? committed}) =>
+          store.discardPending(
+            pendingRevision: reviewed,
+            expectedRevision: committed ?? revision,
+          );
+      final conflict = throwsA(isA<DraftConflict>());
+      expect(
+        await store.pendingRevision(),
+        (await store.inspectPending())!.revision,
+      );
+      await expectLater(discard(revision), conflict);
+      expect(backend.pending[name], same(prior));
+      backend.committed[name] = prior;
+      await expectLater(discard(revision, committed: 'stale'), conflict);
+      await discard(revision);
+      expect(await store.pendingRevision(), isNull);
+      await expectLater(discard(revision), conflict);
+      backend.pending[name] = Uint8List.fromList([1, 2, 3]);
+      final malformed = (await store.pendingRevision())!;
+      prior.last ^= 1;
+      await expectLater(
+        discard(malformed),
+        throwsA(isA<DraftEnvelopeException>()),
+      );
+      prior.last ^= 1;
+      expect(await store.pendingRevision(), malformed);
+      backend.pending[name] = Uint8List(0);
+      await expectLater(discard(malformed), conflict);
+      await discard((await store.pendingRevision())!);
+      expect(backend.committed[name], same(prior));
+      await store.save(sample(), expectedRevision: revision);
       final reopened = (await build().load())!.draft;
       expect(reopened.sourceLanguage, 'ja');
       expect(reopened.sourceText, '月がきれいです。🌙');

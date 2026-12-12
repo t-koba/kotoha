@@ -224,6 +224,19 @@ The lock serializes cooperating clients, not arbitrary filesystem changes;
 review does not establish recency or prevent replay. This is not automatic
 recovery, a backup or a power-loss guarantee.
 
+To keep the committed draft, explicitly call `WindowsDraftStore.discardPending`
+with its non-null `expectedRevision` from load and the reviewed `pendingRevision`
+from inspection. If staging cannot be decoded, `pendingRevision()` returns its
+SHA-256 identity even for an empty file (null for absence). This digest neither
+authenticates data nor proves corruption. Confirm loss of those exact bytes;
+never automatically retry with a refreshed digest. Under the profile lock and
+with the existing key, discard authenticates and decodes the committed draft,
+checks both identities and compares staging again on the exclusive handle used
+for deletion. It refuses directories, reparse points and multiply linked staging.
+Success requires confirmed absence after close; on failure reload and inspect
+again, since deletion may already have occurred. The same cooperation and
+replay limits apply as for resume. No UI or last-copy discard is provided.
+
 Windows filesystem tests use synthetic data in isolated temporary directories.
 `test/windows_dpapi_test.dart` exercises `WindowsDraftStore` under lock contention
 (including another isolate), after failures and with exact multilingual content

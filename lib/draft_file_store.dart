@@ -53,10 +53,11 @@ abstract interface class DraftFileBackend {
   /// ownership, flush and rename that same handle. Never clean up on failure.
   Future<void> commitStaging(String key, Uint8List expected);
 
-  /// Removes abandoned staging only; absence is not an error. Refuses with
-  /// [DraftFileFailure.savePending] while a live writer owns the entry, even
+  /// With [expected], require exact bytes (including empty) under exclusive
+  /// ownership through deletion; absence fails. Otherwise absence is a no-op.
+  /// Refuses with [DraftFileFailure.savePending] while a live writer owns the entry, even
   /// across backend instances, isolates and processes.
-  Future<void> discardStaging(String key);
+  Future<void> discardStaging(String key, {Uint8List? expected});
 }
 
 /// File-commit framing only: does not parse, encrypt or generate keys.
@@ -108,9 +109,12 @@ class DraftFileStore {
 
   /// Explicitly discards abandoned staging, leaving committed bytes alone.
   /// The caller decides whether to discard; [load] never does so on its own.
-  Future<void> discardPending() async {
+  Future<void> discardPending({Uint8List? expected}) async {
     try {
-      await _backend.discardStaging(_key);
+      await _backend.discardStaging(
+        _key,
+        expected: expected == null ? null : Uint8List.fromList(expected),
+      );
     } catch (error) {
       throw _failure(DraftFileFailure.discard, error, allowPending: true);
     }
