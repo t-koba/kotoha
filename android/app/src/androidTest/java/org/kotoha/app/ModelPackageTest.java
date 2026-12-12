@@ -1472,6 +1472,8 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
             String signature = (String) f.args.get("signatureSha256");
             String terms = (String) f.args.get("termsDigest");
             String legacy = testDigest(101);
+            // Legacy package data predates the first operation that creates the store.
+            assertTrue(f.store.mkdir());
             createPackageMetadata(f.store, legacy, "legacy-model", signature, terms);
             Map<?, ?> migrated = (Map<?, ?>) succeeded(f.plugin, "listStored", null);
             assertEquals(1, pageItems(migrated).size());

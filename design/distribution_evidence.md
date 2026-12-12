@@ -101,11 +101,10 @@ plugin, native, or platform-provider closure, or distribution rights.
 `test/licenses_test.dart` requires every non-SDK package to appear with nonempty
 text in `LicenseRegistry`, and hashes complete normalized notice bodies for the
 nine direct hosted `direct main` packages plus selected transitive notices.
-The direct-package hashes cover their
-locked versions, including separate BSD-3-Clause and ISC texts for `sodium`
-and `libsodium`; the `sodium` version page labels its license metadata
-unknown while exposing both complete texts, so classify from the BSD-3-Clause
-and ISC terms rather than that metadata.
+The direct-package hashes cover their locked versions, including separate
+BSD-3-Clause and ISC texts for `sodium` and `libsodium`; the `sodium` version
+page labels its license metadata unknown while exposing both complete texts,
+so classify from the BSD-3-Clause and ISC terms rather than that metadata.
 `lib/l10n/README.md` binds `intl` 0.20.3's full upstream BSD-3-Clause text,
 source metadata, and lockfile archive digest. Versioned Pub.dev license-page
 bodies for the selected transitive packages also match the notice hashes:
@@ -136,7 +135,7 @@ or full transitive and SDK/runtime closure. The tracked source has no
 `Podfile`, `Podfile.lock`, or Gradle `gradle.lockfile`, so native resolved
 dependency identities and their license scope also remain unbound.
 
-## Latest exact CI checkpoint
+## Latest completed CI run and Android follow-up
 
 Publication `1fed1d13fc568b876fcf6b0afd1cc6a39903627ddb03a28d0882c1e264810f0`,
 source SHA `7b8e0284e8165841fcb3f54d579c1fefd9c22dda`, CI run `48906292581`,
@@ -190,3 +189,27 @@ allowlisted build-input match. Preserve the strict macOS release hold. No
 manifest, cleanup count, CI success, or signature field establishes rights,
 package/runtime closure, normal launch, installability, support, acceptance,
 or release readiness.
+
+A newer exact run used publication
+`4261ad67e81289fff0841b016769223068dfe07ebf74e41c64cba0ee9bed77f8`, source
+SHA `cf6c79db0dfdfa6f46bceba24dffdae9d8f54b77`, and CI run `48919260460`.
+At the receipt-pinned status read (`vcs-read/73f64d6ff1384ca6a5cdec77665404bd`),
+Design, Flutter, Linux portal, both macOS export-permission checks, the macOS
+debug build, iOS language-field XCUI, and Windows debug build succeeded; the
+Android debug build failed and iOS debug/simulator tests remained in progress.
+Thus `48906292581` remains the latest completed full CI run; `48919260460` was
+not complete at that observation.
+
+The sanitized Android outcome artifact reports 39 passed, one failed
+(`index-migration-journal-recovery`) at test source line 1475
+(`vcs-read/74780bd6c3ed4d4fb1458f31d74bfc62`). That line seeds a legacy package
+before the test creates its `model-packages` directory: `StorageFixture` creates
+the private root but not the store; `createPackageMetadata` requires the
+parent directory for `target.mkdir()`, while the first `listStored` operation
+creates it only afterward. This source evidence points to a test-fixture
+precondition failure before migration assertions, not a reproduced product
+journal-recovery defect. The local correction explicitly creates the legacy
+store directory before seeding and leaves all assertions unchanged; it has not
+yet been published or exercised by Android CI. The local sandbox has no Android
+SDK/adb, so confirm it only on a new published SHA. No package/archive contents
+or raw CI logs were inspected.
