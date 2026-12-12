@@ -92,42 +92,55 @@ prove bytes or licences are present in a Kotoha release.
 
 ## Latest exact CI checkpoint
 
-On publication `227d4305be4003ef34677823df454685c257023c7b188e0bde01d134ecea6d0c`,
-source SHA `3ba6b664886be68d61547291c4a5f1da4924863e`, CI run `48842531146`, the
-branch ref was `refs/heads/mizu`; release-tag validation was skipped. Exact
-status (`vcs-read/88260ab24fb745d6bdcd086b906d52ff`) records the shared design,
-Flutter, Linux, iOS, macOS, and Windows checks passed; Android debug build
-failed. The CI log (`vcs-read/9a55cd72b00541ebb8627d5a3267224a`) shows the cause:
-`:app:compileDebugAndroidTestJavaWithJavac` failed in
-`ModelPackageTest.java` because `Os.open` returns `FileDescriptor` but the test
-assigns it to `int`, then passes that `int` to `Os.close`, which expects a
-`FileDescriptor`. This is an Android instrumentation-test compilation defect,
-not evidence of test-case failures or missing Android runtime behavior; the
-fixed instrumentation summaries report `results_root_missing` with zero cases
-(`vcs-read/6552e5b1f9e545a3bb6dd0bf3fa2a396`,
-`vcs-read/143f77d774164ad99cf26ee45e25f984`). On that run the Gradle helper
-reported only a non-retryable, non-429 failure. Its current schema-v2 summary
-now emits `android_test_java_file_descriptor_mismatch` for this complete,
-exact compiler-failure shape; raw diagnostics remain available when needed.
-That classification does not turn the failed build into passing instrumentation.
-The FIFO test now uses the `FileDescriptor` returned by `Os.open` when calling
-`Os.close` (commit `d7634a6`). This sandbox has no Android SDK or Gradle cache,
-so compilation could not be repeated locally; the corrected source still needs
-a new exact Android CI result before instrumentation can be counted as passing.
+Publication `1fed1d13fc568b876fcf6b0afd1cc6a39903627ddb03a28d0882c1e264810f0`,
+source SHA `7b8e0284e8165841fcb3f54d579c1fefd9c22dda`, CI run `48906292581`,
+used branch ref `refs/heads/mizu`; release-tag validation was skipped. The
+exact status records the Android debug-build job failed while the Design,
+Flutter, Linux, iOS, macOS, and Windows jobs completed successfully
+(`vcs-read/eba5991a99f64a1aa40e653df4946d30`).
 
-The same run produced iOS, macOS, and Windows manifests, all bound to the branch
-SHA and explicitly `unsigned_ci_evidence_only`. For example, the macOS manifest
-records SHA-256 `eefe88f5a5a2432fbe9b5cb2e0b206a84be7f9ba67cda6a492a2c99176ffba0a`,
-size 18,412,631, `unsigned`, `not_notarized`, and unverified launch/support/
-acceptance (`vcs-read/b1d1154b97e147adbb948785ba956bc7`). The iOS and Windows
-manifests make the same CI-only distinction (`vcs-read/82d4c4e1bed24938b64154d36ff2dcaf`,
-`vcs-read/0a48c893d0b841fc96c9df7de37e389c`). These are not consumer releases.
+The Android build and emulator setup stages succeeded, and the instrumentation
+summary reports 39 passed, one failed, and no skipped cases. The failing case is
+`index-migration-journal-recovery`; the run therefore confirms that the earlier
+`FileDescriptor` test-compilation error is gone, but it does not make Android
+instrumentation pass. The retained summary and log expose no failing assertion
+or stack trace, so this separate behavior failure remains open
+(`vcs-read/d864ed558b8d4786b492fcdaf4b219d4`,
+`vcs-read/81e3d76dbe754434b83d915f901b5c31`,
+`vcs-read/859072eeac5b45798e99afbc4437c991`).
 
-On macOS, the native export UI test was skipped and the Keychain summary reports
-`missing_entitlement` (creation cases skipped); those results establish no
-native-panel or successful Keychain-create behavior
-(`vcs-read/16dd75b2ce1545f780643d30c4be794f`,
-`vcs-read/3438890f30914179b86857ffef6e89b6`). They do not make signing or
-VoiceOver availability a universal prerequisite for an unsigned release, and
-they do not satisfy the corresponding accessibility, export, or Keychain
-acceptance gates.
+The unsigned iOS, macOS, and Windows artifact jobs succeeded. Their manifests
+and `SHA256SUMS` agree on the recorded hash, their user disclosures repeat it,
+and the manifest sizes match the artifact inventory. These are metadata
+consistency checks only; the ZIP bytes were not read or rehashed. Each manifest
+identifies its output as `unsigned_ci_evidence_only`, binds it to the same run,
+branch, and source SHA, and states that installability is unverified and
+platform support and product acceptance are not established. The disclosures
+say these CI artifacts are not consumer releases:
+
+- iOS arm64: SHA-256
+  `5ce17944b31f828d1a380562d17f9d448e567c64c0de26cf3888fc8940989699`,
+  7,330,486 bytes (`vcs-read/7a57a5fdf1004734837a6cbc9601000e`,
+  `vcs-read/0b93ad68d972471295d7b55d756c287a`,
+  `vcs-read/1eabb64206434a8193ac9ec96f5b7325`).
+- macOS x86_64/arm64: SHA-256
+  `aab63ffbeafc56628dd25b193d1aab12aff4ea709593037c223a405b7ce7424c`,
+  18,412,631 bytes; it is unsigned and not notarized
+  (`vcs-read/e6b954c16a2b4047aaf884589000b829`,
+  `vcs-read/0c43267791f341cda5d61e58e999f721`,
+  `vcs-read/7ff6ac05e3154d908f6e153e196f74ba`).
+- Windows x86_64: SHA-256
+  `7f2e2ce28e6668a2244bcda30e4b83b1ce138403e51239348160d982ce45d7d0`,
+  12,493,023 bytes (`vcs-read/2129b47c3aef4195aa79ebed00ac9ca2`,
+  `vcs-read/717398291f914ebdb7aea24343a6dbf5`,
+  `vcs-read/014233e131084b2ca8763d01402dc18f`).
+
+The complete artifact inventory for this run has no Android artifact. The
+macOS fixed-schema signature diagnostics report successful cleanup of 12
+ad-hoc signatures and successful unsigned verification
+(`vcs-read/f28ec13bb6f640f89e2a5517799b51c7`,
+`vcs-read/bfbd412cc7a44d78ab34b7104b9301f6`); they do not identify a unique
+allowlisted build-input match. Preserve the strict macOS release hold. No
+manifest, cleanup count, CI success, or signature field establishes rights,
+package/runtime closure, normal launch, installability, support, acceptance,
+or release readiness.
