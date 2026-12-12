@@ -346,13 +346,30 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
   final GlobalKey _modelStatusVisibilityKey = GlobalKey(
     debugLabel: 'model-status-visibility',
   );
-  late List<_TranslationFields> _translations = [
-    _TranslationFields(inputEnabled: () => _appResumed),
-  ];
+  final _sourceGeneration = ValueNotifier(0);
+  late List<_TranslationFields> _translations = [_newTranslation()];
+
+  _TranslationFields _newTranslation([ManualTranslationDraft? draft]) =>
+      _TranslationFields(
+        inputEnabled: () => _appResumed,
+        sourceGeneration: _sourceGeneration,
+        languageText: draft?.targetLanguage ?? '',
+        bodyText: draft?.text ?? '',
+      );
 
   @override
   void initState() {
     super.initState();
+    // Controller changes include imports and replacements, but selection and
+    // composing range updates alone do not invalidate translations.
+    for (final controller in [_sourceText, _sourceLanguage]) {
+      var previous = controller.text;
+      controller.addListener(() {
+        if (controller.text == previous) return;
+        previous = controller.text;
+        _sourceGeneration.value++;
+      });
+    }
     _findQuery.addListener(_onFindQueryChanged);
     _selectedFindTarget ??= _FindTargetSource.source;
     WidgetsBinding.instance.addObserver(this);
@@ -397,6 +414,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
     _modelStatusTimer?.cancel();
     _sourceLanguage.dispose();
     _sourceText.dispose();
+    _sourceGeneration.dispose();
     _findQuery.removeListener(_onFindQueryChanged);
     _findQuery.dispose();
     _findReplacement.dispose();
@@ -415,11 +433,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
 
   void _addTranslation() {
     _workspaceMutationCount++;
-    setState(
-      () => _translations.add(
-        _TranslationFields(inputEnabled: () => _appResumed),
-      ),
-    );
+    setState(() => _translations.add(_newTranslation()));
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _addTranslationFocusNode.requestFocus();
     });
@@ -884,7 +898,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
     var selectionRequested = false;
     String? message;
     try {
-      if (!await _confirmModelAction(
+      if (!await _confirmAction(
             key: 'model-copy-consent',
             title: strings.modelCopyConsentTitle,
             description:
@@ -956,7 +970,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
         return;
       }
       try {
-        if (!await _confirmModelAction(
+        if (!await _confirmAction(
               key: 'delete-stored-model',
               title: strings.modelDeleteTitle,
               description: strings.modelDeleteConfirmation(
@@ -1011,7 +1025,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
     }
   }
 
-  Future<bool> _confirmModelAction({
+  Future<bool> _confirmAction({
     required String key,
     required String title,
     required String description,
@@ -1211,6 +1225,19 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
     });
   }
 
+  bool get _workspaceNeedsReview =>
+      _translations.any((card) => card.needsReview);
+
+  Future<bool> _confirmUnreviewedOutput() {
+    final strings = AppLocalizations.of(context)!;
+    return _confirmAction(
+      key: 'unreviewed-output',
+      title: strings.reviewOutputTitle,
+      description: strings.reviewOutputQuestion,
+      confirm: strings.continueAnyway,
+    );
+  }
+
   Future<void> _copyTranslation(_TranslationFields fields) async {
     // The rendered button keeps its card; a callback made stale by a removal
     // must no-op before reading a controller at an index that no longer exists.
@@ -1226,6 +1253,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
     }
     await _copyToClipboard(
       content: text,
+      needsReview: fields.needsReview,
       successNotice: AppLocalizations.of(context)!.copiedTranslationNotice,
     );
   }
@@ -1241,9 +1269,11 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
       return;
     }
 
+    final original = (content: text, needsReview: fields.needsReview);
     await _exportToFile(
-      contentBuilder: () =>
-          _translations.contains(fields) ? fields.bodyText : text,
+      snapshot: () => fields.isDisposed
+          ? original
+          : (content: fields.bodyText, needsReview: fields.needsReview),
       suggestedName: 'translation.txt',
       successNoticeFor: (_) => strings.exportedTranslationNotice,
       emptyNotice: strings.emptyTranslationExportNotice,
@@ -1389,14 +1419,6 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
       }
 
       final target = editable ?? restored;
-      final fields = [
-        for (final translation in target.translations)
-          _TranslationFields(
-            inputEnabled: () => _appResumed,
-            languageText: translation.targetLanguage,
-            bodyText: translation.text,
-          ),
-      ];
       setState(() {
         _sourceLanguage.replaceText(target.sourceLanguage);
         _replaceDocumentText(_sourceText, target.sourceText);
@@ -1406,7 +1428,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
           }
           old.dispose();
         }
-        _translations = fields;
+        _translations = target.translations.map(_newTranslation).toList();
       });
       if (!mounted) return;
       _showRestoreNotice(strings.restoredWorkspaceNotice, generation);
@@ -1491,11 +1513,14 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
     }
     final disclosedOverLimit = tooLarge;
     await _exportToFile(
-      contentBuilder: () {
+      snapshot: () {
         // The workspace can be cleared while the save picker is open. Write
         // only what exists at write time; an empty workspace writes nothing.
         final current = _nonEmptyWorkspaceDraft();
-        return current == null ? '' : formatWorkspaceExport(current);
+        return (
+          content: current == null ? '' : formatWorkspaceExport(current),
+          needsReview: _workspaceNeedsReview,
+        );
       },
       confirmBeforeWrite: (written) async {
         if (disclosedOverLimit ||
@@ -1526,6 +1551,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
     }
     await _copyToClipboard(
       content: formatWorkspaceExport(draft),
+      needsReview: _workspaceNeedsReview,
       successNotice: strings.copiedWorkspaceNotice,
     );
   }
@@ -1534,6 +1560,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
   // decide what to copy and which success notice to report.
   Future<void> _copyToClipboard({
     required String content,
+    required bool needsReview,
     required String successNotice,
   }) async {
     // Win32 CF_UNICODETEXT is NUL-terminated, so pasting a raw NUL would
@@ -1549,6 +1576,8 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
       );
       return;
     }
+    if (needsReview && !await _confirmUnreviewedOutput()) return;
+    if (!mounted) return;
     try {
       await Clipboard.setData(ClipboardData(text: content));
     } on Exception {
@@ -1592,7 +1621,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
   // One owner for the save-location, write and notice contract shared by the
   // single-translation and whole-workspace exports.
   Future<void> _exportToFile({
-    required String Function() contentBuilder,
+    required ({String content, bool needsReview}) Function() snapshot,
     Future<bool> Function(String content)? confirmBeforeWrite,
     required String suggestedName,
     required String Function(String content) successNoticeFor,
@@ -1614,7 +1643,8 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
         ),
       );
       if (!mounted || location == null) return;
-      content = contentBuilder();
+      final output = snapshot();
+      content = output.content;
       if (content.isEmpty) {
         if (mounted) {
           ScaffoldMessenger.of(context)
@@ -1631,6 +1661,9 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
       if (confirmBeforeWrite != null && !await confirmBeforeWrite(content)) {
         return;
       }
+      if (!mounted) return;
+      if (output.needsReview && !await _confirmUnreviewedOutput()) return;
+      if (!mounted) return;
       await widget.exportText(location.path, content, replaceExisting);
     } on Exception {
       if (!mounted) return;
@@ -2562,6 +2595,27 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
                   ),
               ],
             ),
+            ListenableBuilder(
+              listenable: Listenable.merge([_sourceGeneration, fields.text]),
+              builder: (context, _) => !fields.needsReview
+                  ? const SizedBox.shrink()
+                  : Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            strings.translationNeedsReview(index + 1),
+                          ),
+                        ),
+                        TextButton(
+                          key: ValueKey('mark-reviewed-$index'),
+                          onPressed: () => setState(fields.markReviewed),
+                          child: Text(strings.markReviewed),
+                        ),
+                      ],
+                    ),
+            ),
             const SizedBox(height: 12),
             _manualTextField(
               key: ValueKey('translation-text-$index'),
@@ -2690,9 +2744,16 @@ class _TemporaryDraftNotice extends StatelessWidget {
 class _TranslationFields {
   _TranslationFields({
     required this.inputEnabled,
-    this.languageText = '',
-    this.bodyText = '',
-  });
+    required this.languageText,
+    required this.bodyText,
+    required this.sourceGeneration,
+  }) : _reviewedGeneration = sourceGeneration.value;
+
+  final ValueListenable<int> sourceGeneration;
+  int _reviewedGeneration;
+  bool get needsReview =>
+      bodyText.isNotEmpty && _reviewedGeneration != sourceGeneration.value;
+  void markReviewed() => _reviewedGeneration = sourceGeneration.value;
 
   final bool Function() inputEnabled;
   String languageText;
@@ -2731,6 +2792,7 @@ class _TranslationFields {
     _recordMaterialization();
     return _text ??= _DraftController(inputEnabled, text: bodyText)
       ..addListener(() {
+        if (bodyText.isEmpty) markReviewed();
         bodyText = _text!.text;
       });
   }

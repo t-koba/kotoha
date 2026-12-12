@@ -26,6 +26,12 @@
       }
     }
   },
+  "translationNeedsReview": "{number}件目の訳文は要確認です",
+  "@translationNeedsReview": {"placeholders": {"number": {"type": "int"}}},
+  "markReviewed": "確認済みにする",
+  "reviewOutputTitle": "訳文の確認が必要です",
+  "reviewOutputQuestion": "原文または原文の言語が変更されました。古い可能性のある訳文を含めたまま続けますか？",
+  "continueAnyway": "このまま続ける",
   "copyTranslationNumber": "{number}件目の訳文をコピー",
   "@copyTranslationNumber": {
     "description": "番号付き訳文のコピー操作ラベル。",

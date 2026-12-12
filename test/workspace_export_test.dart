@@ -406,6 +406,12 @@ void main() {
     });
   }
 
+  Future<void> continueUnreviewed(WidgetTester tester, _Writer writer) async {
+    expect(writer.writes, isEmpty);
+    await tester.tap(find.text('Continue anyway'));
+    await tester.pumpAndSettle();
+  }
+
   testWidgets('workspace export writes text edited while the picker is open', (
     tester,
   ) async {
@@ -427,6 +433,7 @@ void main() {
       picker.complete(FileSaveLocation('/user/chosen/workspace.txt'));
       await tester.pumpAndSettle();
 
+      await continueUnreviewed(tester, writer);
       expect(writer.writes, [
         (
           '/user/chosen/workspace.txt',
@@ -472,6 +479,7 @@ void main() {
       await tester.tap(exportButton);
       await tester.pumpAndSettle();
 
+      await continueUnreviewed(tester, writer);
       expect(writer.writes, [
         (
           '/user/chosen/workspace.txt',
@@ -553,6 +561,7 @@ void main() {
       await tester.tap(field('workspace-export-too-large-confirm'));
       await tester.pumpAndSettle();
 
+      await continueUnreviewed(tester, writer);
       expect(writer.writes, hasLength(1));
       expect(
         utf8.encode(writer.writes.single.$2).length,
@@ -662,6 +671,25 @@ void main() {
       expect(writer.writes, [(destination.path, utf8.decode(expected), true)]);
       expect(destination.readAsBytesSync(), expected);
       expect(find.text('Workspace exported.'), findsOneWidget);
+    });
+  });
+
+  testWidgets('cancel translation export after a source edit in the picker', (
+    tester,
+  ) async {
+    await withPlatform(TargetPlatform.macOS, () async {
+      final writer = _Writer();
+      final picker = Completer<FileSaveLocation?>();
+      selector.pending = picker;
+      await openWorkspace(tester, writer);
+      await tester.tap(field('export-translation-1'));
+      await tester.pump();
+      await tester.enterText(field('source-text'), 'Changed');
+      picker.complete(FileSaveLocation('/user/chosen/translation.txt'));
+      await tester.pumpAndSettle();
+      await tester.tap(field('decline-unreviewed-output'));
+      await tester.pumpAndSettle();
+      expect(writer.writes, isEmpty);
     });
   });
 

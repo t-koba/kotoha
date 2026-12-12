@@ -70,6 +70,24 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String translationNeedsReview(int number) {
+    return '$number件目の訳文は要確認です';
+  }
+
+  @override
+  String get markReviewed => '確認済みにする';
+
+  @override
+  String get reviewOutputTitle => '訳文の確認が必要です';
+
+  @override
+  String get reviewOutputQuestion =>
+      '原文または原文の言語が変更されました。古い可能性のある訳文を含めたまま続けますか？';
+
+  @override
+  String get continueAnyway => 'このまま続ける';
+
+  @override
   String copyTranslationNumber(int number) {
     return '$number件目の訳文をコピー';
   }

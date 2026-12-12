@@ -26,6 +26,12 @@
       }
     }
   },
+  "translationNeedsReview": "Translation {number} needs review",
+  "@translationNeedsReview": {"placeholders": {"number": {"type": "int"}}},
+  "markReviewed": "Mark reviewed",
+  "reviewOutputTitle": "Review needed",
+  "reviewOutputQuestion": "The source text or language changed. Continue with translations that may be out of date?",
+  "continueAnyway": "Continue anyway",
   "copyTranslationNumber": "Copy translation {number}",
   "@copyTranslationNumber": {
     "description": "Label for copying the numbered translation.",

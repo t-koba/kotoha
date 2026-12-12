@@ -206,6 +206,36 @@ abstract class AppLocalizations {
   /// **'{number}件目の訳先の言語'**
   String targetLanguageNumber(int number);
 
+  /// No description provided for @translationNeedsReview.
+  ///
+  /// In ja, this message translates to:
+  /// **'{number}件目の訳文は要確認です'**
+  String translationNeedsReview(int number);
+
+  /// No description provided for @markReviewed.
+  ///
+  /// In ja, this message translates to:
+  /// **'確認済みにする'**
+  String get markReviewed;
+
+  /// No description provided for @reviewOutputTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'訳文の確認が必要です'**
+  String get reviewOutputTitle;
+
+  /// No description provided for @reviewOutputQuestion.
+  ///
+  /// In ja, this message translates to:
+  /// **'原文または原文の言語が変更されました。古い可能性のある訳文を含めたまま続けますか？'**
+  String get reviewOutputQuestion;
+
+  /// No description provided for @continueAnyway.
+  ///
+  /// In ja, this message translates to:
+  /// **'このまま続ける'**
+  String get continueAnyway;
+
   /// 番号付き訳文のコピー操作ラベル。
   ///
   /// In ja, this message translates to:

@@ -32,6 +32,14 @@
    the OS clipboard. Copied text may be accessed, retained, or shared by the OS
    or clipboard features; the workspace in the app stays temporary.
 
+Changing the source text or source language (including import or replacement)
+flags every non-empty translation for review. Check each against the new source
+and choose **Mark reviewed**. Editing a flagged translation keeps the reminder;
+clearing it resets the reminder. Copying or exporting a flagged translation or
+the whole workspace asks you to cancel or **Continue anyway** without marking
+anything reviewed. Reminders last only for this session: workspace v2 files
+contain no review state, and restoring starts fresh.
+
 ## Bring text in: Import text or Markdown
 
 Choose **Import text or Markdown** to pick a UTF-8 `.txt`, `.md`, or

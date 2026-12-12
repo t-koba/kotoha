@@ -103,6 +103,60 @@ void main() {
     await tester.pump();
   }
 
+  testWidgets(
+    'only source changes flag translations until reviewed or cleared',
+    (tester) async {
+      Finder field(String key) => find.byKey(ValueKey(key));
+      await pumpWorkspace(tester);
+      await fillWorkspace(tester);
+      final source = tester.widget<TextField>(field('source-text')).controller!;
+      source.value = source.value.copyWith(
+        selection: const TextSelection.collapsed(offset: 1),
+        composing: const TextRange(start: 0, end: 2),
+      );
+      await tester.pump();
+      expect(find.text('Mark reviewed'), findsNothing);
+      await tester.enterText(field('source-language'), 'en');
+      await tester.enterText(field('translation-text-0'), 'Edited');
+      await tester.pumpAndSettle();
+      expect(find.text('Translation 1 needs review'), findsOneWidget);
+      expect(find.text('Mark reviewed'), findsNWidgets(2));
+      await tester.tap(field('mark-reviewed-0'));
+      await tester.pumpAndSettle();
+      expect(field('mark-reviewed-0'), findsNothing);
+      expect(field('mark-reviewed-1'), findsOneWidget);
+      await tester.enterText(field('translation-text-1'), '');
+      await tester.enterText(field('translation-text-1'), 'New');
+      await tester.pump();
+      expect(find.text('Mark reviewed'), findsNothing);
+    },
+  );
+
+  testWidgets('clipboard confirmation applies to this output only', (
+    tester,
+  ) async {
+    final calls = <MethodCall>[];
+    mockClipboard(tester, calls);
+    await pumpWorkspace(tester);
+    await fillWorkspace(tester);
+    await tester.enterText(
+      find.byKey(const ValueKey('source-text')),
+      'Changed',
+    );
+    await tester.pumpAndSettle();
+    await tapCopy(tester);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('decline-unreviewed-output')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('copy-translation-0')));
+    await tester.pumpAndSettle();
+    expect(calls, isEmpty);
+    await tester.tap(find.text('Continue anyway'));
+    await tester.pumpAndSettle();
+    expect(calls.single.arguments, {'text': 'Bonjour'});
+    expect(find.text('Mark reviewed'), findsNWidgets(2));
+  });
+
   for (final platform in [TargetPlatform.macOS, TargetPlatform.android]) {
     testWidgets('$platform copies the whole workspace verbatim', (
       tester,

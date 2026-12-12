@@ -74,6 +74,24 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String translationNeedsReview(int number) {
+    return 'Translation $number needs review';
+  }
+
+  @override
+  String get markReviewed => 'Mark reviewed';
+
+  @override
+  String get reviewOutputTitle => 'Review needed';
+
+  @override
+  String get reviewOutputQuestion =>
+      'The source text or language changed. Continue with translations that may be out of date?';
+
+  @override
+  String get continueAnyway => 'Continue anyway';
+
+  @override
   String copyTranslationNumber(int number) {
     return 'Copy translation $number';
   }

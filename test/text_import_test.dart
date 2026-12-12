@@ -251,6 +251,8 @@ void main() {
         expect(controller(tester, 'translation-text-0').text, 'Manual one');
         expect(controller(tester, 'target-language-1').text, 'fr');
         expect(controller(tester, 'translation-text-1').text, 'Manual two');
+        expect(field('mark-reviewed-0'), findsOneWidget);
+        expect(field('mark-reviewed-1'), findsOneWidget);
         expect(find.byType(AlertDialog), findsNothing);
         // Existing manual editing remains available after importing.
         await tester.enterText(field('source-text'), 'edited');
