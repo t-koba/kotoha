@@ -544,7 +544,11 @@ it does not show the candidate vocabulary has such an encoding. Keep the host ga
 
 **Manual vocabulary qualification (not run).** Dispatch **Hy-MT3 vocabulary**
 (`hy-mt3-vocab.yml`) on the revision to check. This manual dispatch is the
-opt-in; there are no inputs. The native probe’s `run_model_smoke` option
+opt-in; there are no inputs. A push touching this workflow or
+`tools/engine_probe/**` only runs its offline tests and registers the
+workflow, so it can then be requested by name; provider registration never
+comes from promotion. The candidate transfer and native build stay
+dispatch-only and are not implied by a push run. The native probe’s `run_model_smoke` option
 controls only Windows and Android. The **Check literal framing** job
 (`hy-mt3-template`) builds `hy-mt3-vocab` on Linux
 using the same `fixtures.json` archive and CPU configuration as the native

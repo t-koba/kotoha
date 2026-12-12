@@ -1,13 +1,39 @@
 name: Hy-MT3 vocabulary
 
-on: workflow_dispatch
+# A push touching this workflow or the probe sources registers it with the
+# provider so an explicit dispatch can be requested. That push runs only
+# offline tests: no candidate is fetched or built and no qualification is
+# implied. The actual probe runs only on workflow_dispatch.
+on:
+  push:
+    branches: [mizu]
+    paths:
+      - .github/workflows/hy-mt3-vocab.yml
+      - tools/engine_probe/**
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
+  offline-tests:
+    name: Run offline framing tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run offline framing and workflow tests
+        timeout-minutes: 3
+        run: |
+          cd tools/engine_probe
+          python3 -m unittest test_hy_mt3_audit test_workflow_retention
+
   hy-mt3-template:
     name: Check literal framing
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 26
     steps:
