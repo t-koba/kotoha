@@ -17,6 +17,7 @@ from tools.release_artifacts import (
     bind_windows,
     build_manifest,
     main,
+    notice_fingerprint,
     read_package_version,
     required_notice_packages,
     read_validation_jobs,
@@ -52,8 +53,8 @@ def inventory(entries):
 
 
 SEPARATOR = b"\n" + b"-" * 80 + b"\n"
-GENERATED_TEXT = (b"flutter\n\nSDK" + SEPARATOR
-                  + "\n".join(sorted(required_notice_packages())).encode() + b"\n\nShared license")
+GENERATED_TEXT = (b"flutter\n\nSDK" + SEPARATOR + b"libsodium\n\nISC" + SEPARATOR
+                  + "\n".join(sorted(required_notice_packages())).encode() + b"\n\nShared \n license")
 GENERATED = gzip.compress(GENERATED_TEXT)
 
 
@@ -115,6 +116,18 @@ def mixed_branch_needs():
 
 
 class ReleaseArtifactTests(unittest.TestCase):
+    def setUp(self):
+        # Synthetic ZIPs share one reflowed package body; bind it to a real lock entry.
+        def digest(text):
+            return hashlib.sha256(text.encode()).hexdigest()
+
+        args = notice_fingerprint("args", required_notice_packages()["args"], digest("Shared license"))
+        reviews = {"flutter": [digest("SDK")], "libsodium": digest("ISC"),
+                   "hosted": {"args": {"fingerprint": args}}}
+        patch = mock.patch("tools.release_artifacts.notice_reviews", return_value=reviews)
+        patch.start()
+        self.addCleanup(patch.stop)
+
     def test_release_tag_matches_pubspec_and_main_ancestry(self):
         self.assertEqual(
             validate_release_tag("v0.1.0", "a" * 40, "0.1.0+1", True), "0.1.0"
@@ -468,13 +481,20 @@ class ReleaseArtifactTests(unittest.TestCase):
             verify(symlink(path, GENERATED))
         with self.assertRaisesRegex(ValueError, "missing"):
             verify(("other/" + path, GENERATED))
+        verify(generated=GENERATED)
+        for body in (b"SDK", b"ISC", b"Shared"):
+            with self.subTest(body=body), self.assertRaisesRegex(ValueError, "changed Flutter"):
+                verify(generated=gzip.compress(GENERATED_TEXT.replace(body, b"substitute")))
+        with self.assertRaisesRegex(ValueError, "duplicate Flutter"):
+            verify(generated=gzip.compress(GENERATED_TEXT + SEPARATOR + b"args\n\nShared license"))
         policy = json.loads((ROOT / "tools/flutter_notices.json").read_text())
         for label, data in (
             ("not gzip", b"bad"), ("truncated", GENERATED[:-1]),
             ("trailing", GENERATED + b"extra"),
             ("encoding", gzip.compress(GENERATED_TEXT + b"\xff")),
             ("empty body", gzip.compress(GENERATED_TEXT.replace(b"SDK", b" "))),
-            ("missing SDK", gzip.compress(GENERATED_TEXT.split(SEPARATOR)[1])),
+            ("blank normalized body", gzip.compress(GENERATED_TEXT + SEPARATOR + b"extra\n\n\xef\xbb\xbf")),
+            ("missing SDK", gzip.compress(GENERATED_TEXT.split(SEPARATOR, 1)[1])),
             ("missing hosted", gzip.compress(GENERATED_TEXT.replace(b"intl\n", b"") + b" intl")),
             ("compressed", gzip.compress(GENERATED_TEXT + b"x" * policy["max_gzip_bytes"],
                                          compresslevel=0)),

@@ -356,6 +356,16 @@ are required, including dev dependencies: Flutter collects from the entire
 package configuration. The configured SDK label is `flutter`; the local bundle
 covers all 70 external packages and this label, not the other SDK package names.
 
+The archive check and registry test share `tools/notice_reviews.json`. The
+archive check requires one body per reviewed hosted package (recomputing the
+source-bound fingerprint from Pub's generated lock fields), one `libsodium`
+ISC body and the ten `flutter` bodies, independent of order. A shared section
+counts for each of its labels. Collapsing whitespace runs to one space and
+trimming each section matched all 63 registry pins in the local test build;
+this checks normalized text, not exact formatting or runtime presentation.
+The other 18 external packages require nonempty text only. The registry test,
+not the archive parser, establishes which hosted packages require review.
+
 CI manifest schema 4 records only supplemental files in `notice_files` on every platform. Each entry
 contains the archive-relative `path`, uncompressed `size_bytes` and `sha256`,
 sorted by path (case-insensitive on Windows). `windows_code_files` remains

@@ -193,24 +193,39 @@ def windows_path(name: str) -> str:
     return path
 
 
-def required_notice_packages() -> set[str]:
+def required_notice_packages() -> dict[str, str]:
     # Read only Pub's generated package headings and source fields, not general YAML.
     lock = (PROJECT / "pubspec.lock").read_text(encoding="utf-8")
     packages, end, _ = lock.partition("\nsdks:\n")
     records = re.split(r"^  (?=\S)", packages, flags=re.M)
     if not end or not records[0].endswith("packages:\n"):
         raise ValueError("unexpected Pub lock format")
-    required = set()
+    required = {}
     for record in records[1:]:
         name, _, fields = record.partition(":\n")
         sources = re.findall(r"^    source: (\w+)$", fields, re.M)
         if not re.fullmatch(r"\w+", name) or len(sources) != 1:
             raise ValueError("unexpected Pub package record")
         if sources != ["sdk"]:
-            required.add(name)
+            required[name] = fields
     if not required:
         raise ValueError("no external Pub packages")
     return required
+
+
+def notice_reviews() -> dict:
+    return json.loads((PROJECT / "tools/notice_reviews.json").read_text(encoding="utf-8"))
+
+
+def notice_fingerprint(name: str, fields: str, digest: str) -> str:
+    # Only Pub-generated hosted records. Pub may quote a hexadecimal scalar.
+    def field(key):
+        value, = re.findall(rf"^{key}: (.+)$", fields, re.M)
+        return json.loads(value) if value.startswith('"') else value
+
+    identity = [name, field("    source"), field("      url"), field("    version"),
+                field("      sha256"), digest]
+    return hashlib.sha256(json.dumps(identity, separators=(",", ":")).encode()).hexdigest()
 
 
 def check_flutter_notices(member: BinaryIO) -> None:
@@ -227,13 +242,40 @@ def check_flutter_notices(member: BinaryIO) -> None:
     raw = decoder.decompress(data, expanded + 1)
     if len(raw) > expanded or not decoder.eof or decoder.unused_data:
         raise ValueError("invalid or oversized Flutter notices")
-    missing = required_notice_packages().union(labels)
+    locked = required_notice_packages()
+    reviews = notice_reviews()
+    hosted = reviews["hosted"]
+    if not hosted or not hosted.keys() <= locked.keys() or not reviews["flutter"]:
+        raise ValueError("invalid Flutter notice reviews")
+    missing = set(locked).union(labels, {"libsodium"})
+    flutter = []
     # Match ServicesBinding._parseLicenses, including shared license bodies.
     for section in raw.decode("utf-8").split("\n" + "-" * 80 + "\n"):
         header, _, body = section.partition("\n\n")
-        if not header.strip() or not body.strip() or "\0" in section:
+        if not header.strip() or "\0" in section:
             raise ValueError("malformed Flutter notice section")
-        missing.difference_update(header.split("\n"))
+        packages = header.split("\n")
+        # Dart RegExp whitespace: include BOM, exclude Python-only controls.
+        normalized = re.sub(r"[\t-\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+",
+                            " ", body).strip(" ")
+        if not normalized:
+            raise ValueError("empty Flutter notice body")
+        digest = hashlib.sha256(normalized.encode()).hexdigest()
+        for name in packages:
+            if name == "flutter":
+                flutter.append(digest)
+            elif name in hosted or name == "libsodium":
+                if name not in missing:
+                    raise ValueError(f"duplicate Flutter notice: {name}")
+                if name in hosted:
+                    matches = notice_fingerprint(name, locked[name], digest) == hosted[name]["fingerprint"]
+                else:
+                    matches = digest == reviews[name]
+                if not matches:
+                    raise ValueError(f"changed Flutter notice: {name}")
+            missing.discard(name)
+    if sorted(flutter) != sorted(reviews["flutter"]):
+        raise ValueError("changed Flutter SDK notices")
     if missing:
         raise ValueError("incomplete Flutter notice coverage")
 
