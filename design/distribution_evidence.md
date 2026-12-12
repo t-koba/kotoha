@@ -169,6 +169,22 @@ dependency identities and their license scope also remain unbound.
 
 ## Latest completed CI run and Android follow-up
 
+The latest completed CI run used publication
+`cffe30eae2b61c2d5a049f2b5f743616acd508ac9d76e1bfdb14eefc27f29d39`, source
+SHA `f3712b209efa0952cc987a1e839545c12cc83ad6`, and run `48924133450`. The
+receipt-pinned status (`vcs-read/9675b40e806a4ee7baec51875c08d9e3`) records
+success for Android debug, Flutter tests, Design, Linux portal, iOS simulator
+and language-field XCUI, Windows debug, both macOS permission checks, and all
+four unsigned CI artifact jobs; release-tag validation was skipped. The
+sanitized Android instrumentation summary reports 40 passed, zero failed, zero
+skipped, including `index-migration-journal-recovery`
+(`vcs-read/79e5f7532e974c2ca0debba4fe9941db`). These are CI results only: the
+unsigned jobs do not establish artifact/package membership, rights,
+installability, support, user acceptance, or release readiness. The strict
+macOS release hold remains, and no package ZIP contents were inspected.
+
+### Earlier CI and artifact evidence
+
 Publication `1fed1d13fc568b876fcf6b0afd1cc6a39903627ddb03a28d0882c1e264810f0`,
 source SHA `7b8e0284e8165841fcb3f54d579c1fefd9c22dda`, CI run `48906292581`,
 used branch ref `refs/heads/mizu`; release-tag validation was skipped. The
@@ -229,8 +245,8 @@ At the receipt-pinned status read (`vcs-read/73f64d6ff1384ca6a5cdec77665404bd`),
 Design, Flutter, Linux portal, both macOS export-permission checks, the macOS
 debug build, iOS language-field XCUI, and Windows debug build succeeded; the
 Android debug build failed and iOS debug/simulator tests remained in progress.
-Thus `48906292581` remains the latest completed full CI run; `48919260460` was
-not complete at that observation.
+This earlier run was not complete at that observation and is superseded by
+`48924133450`, whose completed status and Android outcome are recorded above.
 
 The sanitized Android outcome artifact reports 39 passed, one failed
 (`index-migration-journal-recovery`) at test source line 1475
@@ -247,8 +263,7 @@ before seeding and leaves all assertions unchanged. On published SHA
 run `48924133450` passed Android debug build; the sanitized existing
 instrumentation summary reports 40 passed, zero failed, zero skipped, including
 `index-migration-journal-recovery` (`vcs-read/fe8fde7645b049abb819c7df51dd7973`,
-`vcs-read/79e5f7532e974c2ca0debba4fe9941db`). At the receipt-pinned status read,
-iOS language-field XCUI also succeeded while unsigned artifact jobs remained in
-progress, so this confirms the test-fixture correction on that SHA only, not an
-artifact or release. The local sandbox has no Android SDK/adb; no package or
-archive contents or raw CI logs were inspected.
+`vcs-read/79e5f7532e974c2ca0debba4fe9941db`). The later receipt-pinned status
+shows the unsigned CI artifact jobs succeeded and release-tag validation was
+skipped; neither fact proves a consumer release. The local sandbox has no
+Android SDK/adb; no package or archive contents or raw CI logs were inspected.
