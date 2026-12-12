@@ -100,6 +100,8 @@ class DraftStore {
         throw const DraftEnvelopeException('candidate payload mismatch');
       }
       return TextWorkspaceDraft.fromJson(jsonDecode(utf8.decode(plaintext)));
+    } on FormatException {
+      throw const FormatException('Invalid draft payload.');
     } finally {
       plaintext.fillRange(0, plaintext.length, 0);
     }

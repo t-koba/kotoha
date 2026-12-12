@@ -285,14 +285,32 @@ void main() {
     );
   });
 
-  test('authenticated but malformed draft cannot be replaced', () async {
-    final store = build();
-    backend.committed[name] = store.envelope.seal(
-      key: key,
-      plaintext: Uint8List.fromList('{}'.codeUnits),
+  const sentinel = 'PRIVATE_SENTINEL';
+  for (final entry in {
+    'UTF-8': [...sentinel.codeUnits, 0xff],
+    'JSON': '{"text":"$sentinel",}'.codeUnits,
+    'schema': '{}'.codeUnits,
+  }.entries) {
+    test(
+      'invalid ${entry.key} is private on load and save preflight',
+      () async {
+        final store = build();
+        backend.committed[name] = store.envelope.seal(
+          key: key,
+          plaintext: Uint8List.fromList(entry.value),
+        );
+        final failure = isA<FormatException>()
+            .having((e) => e.source, 'source', isNull)
+            .having(
+              (e) => e.toString(),
+              'description',
+              'FormatException: Invalid draft payload.',
+            );
+        await expectLater(store.load(), throwsA(failure));
+        await expectRefused(store, failure);
+      },
     );
-    await expectRefused(store, isA<FormatException>());
-  });
+  }
 
   test('unreadable draft cannot be replaced', () async {
     await build().save(sample(), expectedRevision: null);
