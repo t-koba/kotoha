@@ -228,6 +228,17 @@
   },
   "modelTermsTitle": "Terms for {name}",
   "modelRuntimeDisabled": "Reviewing and accepting terms does not install a model or enable runtime use. Only the manifest and declared terms are read.",
+  "modelCoveredFiles": "View files covered by {id} ({count})",
+  "@modelCoveredFiles": {
+    "placeholders": {
+      "id": { "type": "String" },
+      "count": { "type": "int" }
+    }
+  },
+  "modelCoveredFilesTitle": "Files declared for {id} (package-relative paths)",
+  "@modelCoveredFilesTitle": {
+    "placeholders": { "id": { "type": "String" } }
+  },
   "modelUsageRequirements": "Usage requirements",
   "modelAttributions": "Required attributions",
   "modelAccept": "Accept for this session",

@@ -578,6 +578,18 @@ abstract class AppLocalizations {
   /// **'利用条件の確認・同意はモデルのインストールや実行を有効にしません。マニフェストと宣言された利用条件のみを読み込みます。'**
   String get modelRuntimeDisabled;
 
+  /// No description provided for @modelCoveredFiles.
+  ///
+  /// In ja, this message translates to:
+  /// **'{id} の対象ファイルを表示（{count}件）'**
+  String modelCoveredFiles(String id, int count);
+
+  /// No description provided for @modelCoveredFilesTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'{id} の対象として宣言されたファイル（パッケージ内の相対パス）'**
+  String modelCoveredFilesTitle(String id);
+
   /// No description provided for @modelUsageRequirements.
   ///
   /// In ja, this message translates to:

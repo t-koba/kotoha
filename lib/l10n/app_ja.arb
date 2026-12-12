@@ -228,6 +228,17 @@
   },
   "modelTermsTitle": "{name} の利用条件",
   "modelRuntimeDisabled": "利用条件の確認・同意はモデルのインストールや実行を有効にしません。マニフェストと宣言された利用条件のみを読み込みます。",
+  "modelCoveredFiles": "{id} の対象ファイルを表示（{count}件）",
+  "@modelCoveredFiles": {
+    "placeholders": {
+      "id": { "type": "String" },
+      "count": { "type": "int" }
+    }
+  },
+  "modelCoveredFilesTitle": "{id} の対象として宣言されたファイル（パッケージ内の相対パス）",
+  "@modelCoveredFilesTitle": {
+    "placeholders": { "id": { "type": "String" } }
+  },
   "modelUsageRequirements": "利用要件",
   "modelAttributions": "必要な帰属表示",
   "modelAccept": "このセッションで同意",

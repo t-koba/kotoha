@@ -601,6 +601,14 @@ void main() {
       expect(seen!.documents, hasLength(2));
       // Reviewer saw both verified documents.
       expect(seen!.documents.map((d) => d.text), [first, second]);
+      expect(seen!.documents.map((d) => d.coveredFiles), [
+        ['weights.bin', 'license/terms.txt'],
+        ['license/more.txt', 'weights.bin'],
+      ]);
+      expect(
+        () => seen!.documents.first.coveredFiles.clear(),
+        throwsUnsupportedError,
+      );
       // Both terms files were read before the reviewer ran.
       expect(seenRequestsAtReview.single, [
         ...manifestRequests,

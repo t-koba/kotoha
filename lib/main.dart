@@ -505,6 +505,55 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
     }
   }
 
+  Future<void> _showCoveredFiles(BuildContext context, TermsDocument document) {
+    final title = AppLocalizations.of(context)!
+        .modelCoveredFilesTitle(document.id);
+    return showDialog<void>(
+      context: context,
+      builder: (context) => Dialog(
+        child: SizedBox(
+          width: 560,
+          child: Column(
+            children: [
+              Expanded(
+                child: ListView.builder(
+                  padding: const EdgeInsets.all(20),
+                  itemCount: document.coveredFiles.length + 1,
+                  itemBuilder: (context, index) {
+                    if (index == 0) {
+                      return Semantics(
+                        namesRoute: true,
+                        header: true,
+                        child: Text(
+                          title,
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                      );
+                    }
+                    // Quotes cannot occur in validated paths. Keep spaces and
+                    // punctuation literal and each path in its own row.
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Text(
+                        '"${document.coveredFiles[index - 1]}"',
+                        textDirection: TextDirection.ltr,
+                        style: const TextStyle(fontFamily: 'monospace'),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: Text(MaterialLocalizations.of(context).closeButtonLabel),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<bool> _reviewModelTerms(
     VerifiedTerms review, {
     bool inspectOnly = false,
@@ -597,6 +646,15 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
                     Text(
                       document.id,
                       style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    TextButton(
+                      onPressed: () => _showCoveredFiles(context, document),
+                      child: Text(
+                        strings.modelCoveredFiles(
+                          document.id,
+                          document.coveredFiles.length,
+                        ),
+                      ),
                     ),
                     SelectableText(document.text),
                     if (document.usageRequirements.isNotEmpty) ...[

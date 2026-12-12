@@ -99,9 +99,13 @@ class TermsDocument {
     this.text,
     this.usageRequirements,
     this.attributions,
+    this.coveredFiles,
   );
   final String id, text;
   final List<String> usageRequirements, attributions;
+
+  /// Validated package-relative paths in this entry's manifest order.
+  final List<String> coveredFiles;
 }
 
 /// Issued only by [ModelTermsImport.run] after explicit acceptance. It does
@@ -268,6 +272,7 @@ class ModelTermsImport {
           List<String>.unmodifiable(
             (entry['required_attributions'] as List).cast<String>(),
           ),
+          List<String>.unmodifiable(entry['covered_files'] as List),
         ),
       );
     }

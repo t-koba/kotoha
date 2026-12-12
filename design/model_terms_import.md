@@ -57,6 +57,9 @@ bound are rejected before traversal or storage. It reads each declared terms fil
 exact length and SHA-256, and decodes it as strict UTF-8 before presenting full
 text, usage requirements, attributions, and the verified file count. Multiple
 terms records can refer to the same file; unreferenced terms files fail.
+Both initial and offline reviews retain each record’s validated `covered_files`
+separately. The file list opens on demand and shows quoted package-relative
+paths in manifest order, not a verification of license scope or file contents.
 Manifest and terms reads default to 1 MiB each, with 4 MiB total unique terms
 bytes. The native metadata-read ceiling is 4 MiB; reads consume at most one
 sentinel byte beyond the supplied bound to detect an oversized file.

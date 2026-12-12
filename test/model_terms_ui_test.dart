@@ -401,6 +401,49 @@ void main() {
     expect(find.byKey(const ValueKey('model-binding-active')), findsNothing);
   });
 
+  Future<void> inspectCoverage(
+    WidgetTester tester,
+    String id,
+    int count,
+  ) async {
+    final strings = AppLocalizationsEn();
+    final button = find.text(strings.modelCoveredFiles(id, count));
+    await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(find.text(strings.modelCoveredFilesTitle(id)), findsOneWidget);
+    expect(find.text('"license/terms.txt"'), findsOneWidget);
+    expect(
+      find.text('"weights.bin"'),
+      count == 2 ? findsOneWidget : findsNothing,
+    );
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+  }
+
+  testAndroid('entries sharing terms text retain distinct coverage', (
+    tester,
+  ) async {
+    const terms = 'Shared license';
+    installFixture(terms);
+    final manifest = fullManifest(terms);
+    final entries = manifest['terms'] as List;
+    entries.add({
+      ...entries.single as Map<String, Object>,
+      'id': 'notice',
+      'covered_files': ['license/terms.txt'],
+    });
+    package = reader(manifest, {'license/terms.txt': terms}).files;
+    await openAndroid(tester);
+    await tapVisible(tester, reviewButton());
+    await tester.pumpAndSettle();
+    await inspectCoverage(tester, 'notice', 1);
+    await inspectCoverage(tester, 'test-license', 2);
+    expect(requests, [...manifestRequests, 'license/terms.txt']);
+    expect(find.byKey(const ValueKey('accept-model-terms')), findsOneWidget);
+  });
+
   testAndroid('stored terms are verified offline without recording consent', (
     tester,
   ) async {
@@ -420,6 +463,7 @@ void main() {
     await tester.tap(find.text(strings.reviewStoredModel));
     await tester.pumpAndSettle();
 
+    await inspectCoverage(tester, 'test-license', 2);
     expect(find.text(terms), findsOneWidget);
     expect(find.byKey(const ValueKey('accept-model-terms')), findsNothing);
     expect(listRequests, [

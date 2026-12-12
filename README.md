@@ -196,6 +196,9 @@ so the default build rejects review before opening the provider folder picker or
 **Review model package terms** reads a selected package's
 `model_manifest.json` and declared terms files, shows the declared (unverified)
 publisher and usage/attribution terms, and offers **Accept for this session**.
+In both this review and **Review terms offline**, choose **View files covered by…**
+under a terms ID to see the paths the manifest lists for that entry, relative
+to the package root. Viewing the list neither opens model weights nor grants consent.
 Acceptance records a session-scoped authorization and digest metadata in
 volatile memory. **Clear session consent** withdraws that authorization when no
 active binding or lease prevents it; it does not remove a separately stored
