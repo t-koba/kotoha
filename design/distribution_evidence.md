@@ -99,16 +99,11 @@ the development-only closure adds 19 (18 hosted, one SDK). This is source-graph
 evidence only: it does not establish compiled or packaged membership, generated,
 plugin, native, or platform-provider closure, or distribution rights.
 `test/licenses_test.dart` requires every non-SDK package to appear with nonempty
-text in `LicenseRegistry`, and hashes complete normalized notice bodies for the
-nine direct hosted `direct main` packages plus selected transitive notices.
-From the measured `flutter pub deps --json` main closure, 41 of 52 hosted names
-now have body pins; 11 remain unpinned: `package_config`, `path`, `platform`,
-`pub_semver`, `source_span`, `string_scanner`, `term_glyph`, `typed_data`,
-`vector_math`, `web`, and `yaml`.
-The direct-package hashes cover their locked versions, including separate
-BSD-3-Clause and ISC texts for `sodium` and `libsodium`; the `sodium` version
-page labels its license metadata unknown while exposing both complete texts,
-so classify from the BSD-3-Clause and ISC terms rather than that metadata.
+text in `LicenseRegistry` and hashes complete normalized notice bodies for all
+52 hosted names in the declared main closure at their locked versions. It also
+pins `libsodium`'s ISC notice outside that closure. `sodium`'s exact-version page
+exposes complete BSD-3-Clause and ISC texts despite unknown license metadata;
+do not infer its license expression or approval from that label.
 `lib/l10n/README.md` binds `intl` 0.20.3's full upstream BSD-3-Clause text,
 source metadata, and lockfile archive digest. Versioned Pub.dev license-page
 bodies for the selected transitive packages also match the notice hashes:
@@ -177,7 +172,15 @@ for `objective_c` and `record_use`,
 `59801726fc3375779531735312634ef1c2eed470cb0160daa1667dda3e519d42` for
 `ffi_leak_tracker`, and the existing Flutter copyright-variant digest for
 `xdg_directories`. These source-level terms and notice hashes still do not
-establish rights approval or actual package membership in an artifact.
+establish rights approval or actual package membership in an artifact. The
+remaining hosted main-closure records are now pinned too: `package_config`
+2.2.0, `path` 1.9.1, `platform` 3.2.0, `pub_semver` 2.2.1, `source_span`
+1.10.2, `string_scanner` 1.4.1, `term_glyph` 1.2.2, `typed_data` 1.4.0,
+`vector_math` 2.4.0, `web` 1.1.2, and `yaml` 3.1.4. Each exact-version Pub API
+archive digest matches the lock entry. Their full pages classify the first ten
+as BSD-3-Clause and `yaml` as MIT; `vector_math`'s page metadata is unknown,
+but its full text contains the BSD-3-Clause terms. These source-text pins do
+not establish distribution membership, rights, or SDK/native/runtime closure.
 
 For `archive` 4.7.1, package archive SHA-256
 `2fda90592c0afd219c5e285618a98da835cd10df38372666093d25dfe457a2d0` matches
@@ -195,9 +198,11 @@ identical at zlib.js tags 0.1.0 and 0.3.1, as a separate accessible notice
 archive notice does not name the exact zlib.js-derived source revision, so
 that code provenance remains open.
 
-This establishes user-accessible notice presence and selected body identity,
-not complete term/exception review, rights approval, distribution membership,
-or full transitive and SDK/runtime closure. The tracked source has no
+The test verifies accessible notice text and now pins normalized notice
+bodies for all 52 hosted names in the declared main Pub closure. This does not
+establish complete term/exception review, rights approval, actual
+artifact/runtime membership, or SDK/native/platform-provider closure. The
+tracked source has no
 `Podfile`, `Podfile.lock`, or Gradle `gradle.lockfile`, so native resolved
 dependency identities and their license scope also remain unbound.
 

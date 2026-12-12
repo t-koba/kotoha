@@ -287,6 +287,50 @@ void main() {
         '38dd2067d2d31ecdcaa3cf262bbadc70edb397fbef64206ac7d5f3f2b53b4952',
       ), // 1.18.3 BSD-3-Clause
       (
+        'package_config',
+        'f7864e97fa9193a33ca94ac10e64c64ee64c91b2baf124a0d5c79aeee7caf452',
+      ), // 2.2.0 BSD-3-Clause
+      (
+        'path',
+        '5f14aa861adda1518a6309d8daae54147b26b4616002953934a90738d54b08c5',
+      ), // 1.9.1 BSD-3-Clause
+      (
+        'platform',
+        'fdb0a6ccce252b05d3ebb85cf41f9356322d5e8ddb37ed0e1f111d5872a4473b',
+      ), // 3.2.0 BSD-3-Clause, with All rights reserved text
+      (
+        'pub_semver',
+        '5f14aa861adda1518a6309d8daae54147b26b4616002953934a90738d54b08c5',
+      ), // 2.2.1 BSD-3-Clause
+      (
+        'source_span',
+        '5f14aa861adda1518a6309d8daae54147b26b4616002953934a90738d54b08c5',
+      ), // 1.10.2 BSD-3-Clause
+      (
+        'string_scanner',
+        '5f14aa861adda1518a6309d8daae54147b26b4616002953934a90738d54b08c5',
+      ), // 1.4.1 BSD-3-Clause
+      (
+        'term_glyph',
+        'd17b393b9faa7742797982991327486d1f7ff8dfd95ef3dce83d017283222f22',
+      ), // 1.2.2 BSD-3-Clause
+      (
+        'typed_data',
+        '4f31d21986fa3cd04dcf6b832c80b0286138171813a685b8ab12d654612a5523',
+      ), // 1.4.0 BSD-3-Clause
+      (
+        'vector_math',
+        '1c16df050b1d003b7ab39837586ea37d6e0dc864b2e8fe43c8ff7caceffa97e4',
+      ), // 2.4.0 full BSD-3-Clause text; Pub.dev metadata unknown
+      (
+        'web',
+        '78c350049541fea91b2870c234af89477cf9eaac8f65ab987236bd7c4f6d0238',
+      ), // 1.1.2 BSD-3-Clause
+      (
+        'yaml',
+        '3de266935886bc204b4dc4b12e511bcecd7fd7aff3b6b44ed08b87d7a5d8f9e9',
+      ), // 3.1.4 MIT, includes both copyright lines
+      (
         'posix',
         '7758ad1f6f776fe0494ae469b3457be83994c6dcd4e88b212aaee1ac9107ab9f',
       ), // 6.5.4 MIT
