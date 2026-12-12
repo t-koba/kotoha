@@ -67,6 +67,7 @@ class AndroidSimdTest(unittest.TestCase):
             '1' if name in macros else '0' for name in MACRO_NAMES)).encode('ascii')
 
     def test_exact_compile_input_and_redacted_schema(self):
+        self.flags[5:5] = ['-Xclang', '-fno-pch-timestamp']
         self.database(self.row(source=self.cpu / 'not-ops.cpp', obj='unselected.o'), self.row())
 
         def run(argv, *limits, **options):
@@ -138,7 +139,7 @@ class AndroidSimdTest(unittest.TestCase):
 
     def test_missing_ambiguous_or_unsupported_input_never_invokes_clang(self):
         row = self.row()
-        bad_flags = (self.flags[0], self.flags[1], '@private.rsp', '-Xclang', '-include',
+        bad_flags = (self.flags[0], self.flags[1], '@private.rsp', '-include',
                      '-D__ANDROID_MIN_SDK_VERSION__=35', '-I')
         for rows in [(), (row, row), (row, self.row(obj='another.o')),
                      (self.row(source=self.cpu / 'other.cpp'),),
@@ -187,7 +188,12 @@ class AndroidSimdTest(unittest.TestCase):
 
     def test_unsupported_flag_families_are_fixed_and_redacted(self):
         cases = (
-            ('-Xclang', 'compile_flag_driver_forwarding_unsupported'),
+            *((flag, 'compile_flag_driver_forwarding_unsupported') for flag in (
+                '-Xclang', '-Xclang -O3', '-Xclang -O3 -fno-pch-timestamp',
+                '-Xclang=-fno-pch-timestamp', '-Xlinker', '-Wl', '-Wl,foo', '-Wl=foo')),
+            ('-fno-pch-timestamp', 'compile_flag_frontend_unsupported'),
+            ('-fno-pch-timestamp -Xclang', 'compile_flag_frontend_unsupported'),
+            ('-I -Xclang -fno-pch-timestamp include', 'compile_input_path_unsupported'),
             ('-Wbad=punctuation,token', 'compile_flag_warning_unsupported'),
             ('-munknown-target-feature', 'compile_flag_machine_unsupported'),
             ('-funknown-codegen-option', 'compile_flag_frontend_unsupported'),
@@ -197,13 +203,14 @@ class AndroidSimdTest(unittest.TestCase):
             ('-custom-option', 'compile_flag_other_unsupported'),
         )
         for flag, expected in cases:
-            with self.subTest(expected=expected):
-                self.database(self.row(flags=[*self.flags, flag]))
+            with self.subTest(flag=flag):
+                self.database(self.row(flags=[*self.flags, *flag.split()]))
                 with patch.object(simd, '_run') as run:
                     with self.assertRaises(simd.CaptureError) as raised:
                         self.capture()
                     self.assertEqual(simd._failure_code(raised.exception), expected)
-                    self.assertNotIn(flag, str(raised.exception))
+                    for token in flag.split():
+                        self.assertNotIn(token, str(raised.exception))
                     run.assert_not_called()
 
     def test_unsupported_flag_cli_report_contains_only_fixed_category(self):

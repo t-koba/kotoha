@@ -66,10 +66,10 @@ _FAILURE_CODES = {
     'unsupported vec.h condition': 'pinned_vec_branch_invalid',
     'unknown ggml_v_expf branch': 'pinned_vec_branch_invalid',
 }
-# Only replay reviewed flag families. In particular no driver forwarding,
+# Only replay reviewed flag families. In particular no general driver forwarding,
 # response/config files, forced headers, plugins, or additional inputs.
 _FLAG = re.compile(
-    r'-W[\w-]+(?:=[\w-]+)?|-O[0-3szg]|-g(?:[0-3]|gdb)?|-std=(?:gnu|c)\+\+\w+'
+    r'-W(?!l(?:=|$))[\w-]+(?:=[\w-]+)?|-O[0-3szg]|-g(?:[0-3]|gdb)?|-std=(?:gnu|c)\+\+\w+'
     r'|-m(?:arch|tune)=(?!native$)[\w-]+|-mfpmath=sse'
     r'|-m(?:no-)?(?:sse[234]?(?:\.[12])?|ssse3|avx\w*|fma|f16c|bmi2?|popcnt)'
     r'|-f(?:no-)?(?:PIC|pic|PIE|pie|exceptions|rtti|omit-frame-pointer|addrsig'
@@ -113,7 +113,7 @@ def _args(row):
 
 def _unsupported_flag_family(flag):
     # Report only a closed category; the flag token and command stay private.
-    if flag.startswith(('-X', '-Wl,', '-Wl=')):
+    if flag == '-Wl' or flag.startswith(('-X', '-Wl,', '-Wl=')):
         return 'driver-forwarding'
     if flag.startswith('-W'):
         return 'warning'
@@ -172,18 +172,15 @@ def _compile_input(rows, build, source, llvm, api):
 
     flags = args[1:-4]
     target_seen = sysroot_seen = False
-    pending = ''
-    for flag in flags:
-        if pending:
-            kind, value = pending, flag
-            pending = ''
-        else:
-            kind = next((opt for opt in ('-D', '-U', '-I', '-isystem', '-iquote')
-                         if flag.startswith(opt)), '')
-            value = flag[len(kind):]
-            if kind and not value:
-                pending = kind
-                continue
+    options = iter(flags)
+    for flag in options:
+        if flag == '-Xclang' and next(options, None) == '-fno-pch-timestamp':
+            continue
+        kind = next((opt for opt in ('-D', '-U', '-I', '-isystem', '-iquote')
+                     if flag.startswith(opt)), '')
+        value = flag[len(kind):] or next(options, None)
+        if value is None:
+            fail('incomplete target flags')
         if kind in ('-D', '-U'):
             name = value.split('=', 1)[0] if kind == '-D' else value
             if (not re.fullmatch(r'[A-Za-z_][A-Za-z_0-9]*', name)
@@ -204,7 +201,7 @@ def _compile_input(rows, build, source, llvm, api):
             sysroot_seen = True
         elif not _FLAG.fullmatch(flag):
             fail(f'unsupported {_unsupported_flag_family(flag)} compile flag')
-    if pending or not (target_seen and sysroot_seen):
+    if not (target_seen and sysroot_seen):
         fail('incomplete target flags')
     digest = hashlib.sha256(json.dumps([str(cwd), args], separators=(',', ':')).encode('ascii'))
     return compiler, flags, digest.hexdigest()

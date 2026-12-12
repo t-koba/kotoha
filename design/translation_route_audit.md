@@ -285,8 +285,17 @@ category is `probe_validation_error`, with exit code 1 and no retained raw outpu
 (`vcs-read/391c55eb0bc74223a229578339e23cbc`). The complete exact artifact inventory has no
 `android-simd.json` (`vcs-read/16a5d790332f43f5b2e54bc57587c868`), while the separate thin-archive
 self-test passed (`vcs-read/8a3ebc97a7f24a3090f071fd0d0404be`). This exercises a closed
-driver-forwarding reason family in published CI, but does not identify the rejected token, accept a
-new flag, or establish an Android branch; do not inspect raw compile commands or infer a branch.
+driver-forwarding reason family in published CI. Do not inspect raw compile commands.
+
+Android replay accepts only the contiguous forwarding pair `-Xclang -fno-pch-timestamp`, unchanged.
+Pinned llama.cpp `31424b7cf14604ca65a9195123da1413f31c4472` adds it to Clang CXX before ggml
+(root `CMakeLists.txt:206-210,225`, receipt
+`af180f59fc4beeba4331531810f327b44d725581d516e3d52524e12d27287054`, experiment
+`214e5c48ea4345338b3a97c0feff018e`). It disables timestamps in precompiled headers
+(`llvmorg-19.1.7` `clang/include/clang/Driver/Options.td:7771-73`, experiment
+`21454f5e12294afdbb7abe4ee373b84b`). Local Clang 14.0.6 C++ predefined macros were identical
+with and without the pair (`--target=x86_64-none-linux-android35 -E -dM`, experiment
+`faaac848e6dc427da643e06be9220ec6`). Neither the rejected token nor the hosted SIMD branch is known.
 
 On this subsequent run, the Windows `windows-simd.json` report (SHA-256
 `538dbdf5eb13b139add284f897ae342e490f37a69260a8d765cb159623dfb1b1`,
