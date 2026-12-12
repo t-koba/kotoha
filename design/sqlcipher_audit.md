@@ -948,43 +948,32 @@ revision; native Windows key generation, DPAPI reopen, no-replace publication,
 missing-key/interrupted-save behavior, retention/recovery, encrypted
 backup/restore and end-to-end save/edit/reopen must pass.
 
-**Windows and Android.** Both jobs passed in CI run `48963464674`, attempt 1,
-SHA `e3622a309d0db9abc279f473788bc056ffb0bede` (source `9e4654b`, status
-`vcs-read/12ae0367f71f4c37a3335ddee4ba3a6a`). These are job results only.
+**Windows and Android.** Both jobs passed in CI run `49001993202`, attempt 1,
+SHA `99735bdcd4929adb7e56326e2b0c0380f43d0448` (source `5d67b7f`, status
+`vcs-read/68c53327804a4f9c82e9c69c45195f94`). These are job results only.
 
-- Windows `150598946748`: `dpapi_test`, `key_initializer_test`,
-  `draft_file_backend_test`, `draft_and_backup_crypto_test`, packaging and
-  transfer passed (`vcs-read/c3dd25ada9b045d3b179dcd5c515892e`). Tests covered
-  DPAPI/CNG save, multilingual edit and reopen, missing-key refusal, profile
-  lock contention across isolates, competing creates and stale revisions.
-  Recovery cases included reviewed resume, discard of empty first-save staging
-  and refusal to resume or discard multiply linked staging. This checkpoint
-  does not cover later preflight or opening changes.
-- Android `150598946825`: both API-35 emulator instrumentation stages passed
-  (`vcs-read/d282066a90c84b32bd4bc333bb8b3f57`), with no skips: protected-key
-  5/5 (`vcs-read/2b251183fe6146c6a721c7120d302f8b`) and existing suite 40/40
-  (`vcs-read/ad4a4ed80bf547918706b7bf1a780430`). The five cases exercised
-  Keystore round-trip, reuse and tamper rejection, missing and incompatible
-  aliases, concurrent first use and no-replace, fail-closed file handling.
-  This does not establish physical-device behavior or hardware backing.
+- Windows `150722121224`: every stage passed, including `dpapi_test`,
+  `key_initializer_test`, `draft_file_backend_test`,
+  `draft_and_backup_crypto_test`, packaging and transfer
+  (`vcs-read/0bac5aae9e39447ebd0d2fe60f2ba5ba`). This re-confirms the DPAPI/CNG
+  save/reopen, missing-key, contention and recovery cases on the current
+  revision; it does not enable production draft-writing in the workspace.
+- Android `150722121217`: both emulator instrumentation stages passed
+  (`vcs-read/7631632fc0654b3aa8608931e537789e`), with the protected-key suite
+  5/5 and no skips (`vcs-read/47d1fd914bfc4a6cbb877855b0e9a54f`). This does not
+  establish physical-device behavior or hardware backing.
 
-**Apple.** CI run `47488686290` for publication
-`d9dc35bbc8cdf956b8ae901b4bd86f4820adc4fef7a899de91fdc6e60ca13f6b`, SHA
-`7ef3211c814ac6c409109ebee6f6def9fbb78d5e`, code digest
-`d1461e79500bb9781255a558ec2c92f2ff05435b7fee95a2127298f8de1be09c`
-(`vcs-read/d7ec77924ddc4eefba6b846d19cc7b84`). This is evidence only for that
-publication/SHA, not a current branch-head claim. The fixed iOS native XCTest
-summary lists all 17 cases passed (`vcs-read/94434ac0553342a3979e5336533fc7a8`),
-and receipt-bound status confirms the iOS Simulator and language-field XCUI
-jobs passed. This remains Simulator evidence, not physical-device or
-production-persistence evidence.
+**Apple.** The same run's iOS native summary lists all 17 cases passed,
+including the six Keychain cases (`vcs-read/d0c8c3e597ba4556b1bcebcc8d028653`),
+and the iOS simulator and language-field XCUI jobs passed. This remains
+Simulator evidence, not physical-device or production-persistence evidence.
 
-The macOS fixed Keychain summary reports
+The macOS Keychain summary still reports
 `create_item_status_category=missing_entitlement`: six success-dependent cases
 were skipped and four absence/configuration/error cases passed
-(`vcs-read/23d03d9c32f94157a167dd6f9a400cb2`). The macOS stage summary labels
-the Keychain test command successful but skips the native export UI test
-(`vcs-read/7f650b98e5a84bed9dafb3ce503012e9`); command success does not mean
+(`vcs-read/4aba610591894ebdba9ae67441e4be5f`). The macOS stage summary shows
+the native export UI test skipped and the VoiceOver probe stage successful
+(`vcs-read/19a27d1040a74b4b80db48bb5997c4e2`); command success does not mean
 Keychain operations succeeded. These results validate only the runner-limited
 skip policy, not successful macOS Keychain semantics.
 
