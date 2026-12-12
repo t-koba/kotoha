@@ -111,7 +111,23 @@ bodies for the selected transitive packages also match the notice hashes:
 `archive` 4.7.1 MIT, `csslib` 1.0.2 BSD-3-Clause, `freezed_annotation`
 3.1.0 MIT, `html` 0.15.7 MIT (despite unknown license metadata),
 `json_annotation` 4.12.0 BSD-3-Clause, and `posix` 6.5.4 MIT. Their archive
-SHA-256 values match the exact version records in `pubspec.lock`.
+SHA-256 values match the exact version records in `pubspec.lock`. Exact
+versioned Pub.dev records and complete license pages also cover
+`path_provider_android` 2.3.1, `path_provider_foundation` 2.6.0,
+`path_provider_linux` 2.2.2, `path_provider_windows` 2.3.0,
+`path_provider_platform_interface` 2.1.3, `plugin_platform_interface` 2.1.8,
+`cross_file` 0.3.5+2, and `jni` 1.1.2; each Pub API archive digest matches its
+locked archive digest. The pages identify BSD-3-Clause terms for the
+path-provider family, `plugin_platform_interface`, and `jni`. `cross_file`
+metadata is unknown, but its exact-version page exposes the complete
+three-clause BSD terms. Their normalized notice bodies are now pinned in the
+test: `1c16df050b1d003b7ab39837586ea37d6e0dc864b2e8fe43c8ff7caceffa97e4` for
+`cross_file` and the Android, Foundation, Linux, and platform-interface
+path-provider packages; `b2dfea7ab0058a675a30e3bb36d3a7747546565c370128d10be6d883e117a3a2`
+for the Windows path-provider and platform-interface notices; and
+`53664486029b771b56c9a6809725f15a08f4dd5a5ce151eb3a3ed5a52e179141` for
+`jni`. These source-level terms and notice hashes do not establish rights
+approval or actual package membership in an artifact.
 
 For `archive` 4.7.1, package archive SHA-256
 `2fda90592c0afd219c5e285618a98da835cd10df38372666093d25dfe457a2d0` matches

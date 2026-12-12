@@ -183,6 +183,38 @@ void main() {
         '1c16df050b1d003b7ab39837586ea37d6e0dc864b2e8fe43c8ff7caceffa97e4',
       ), // 2.1.6 BSD-3-Clause
       (
+        'path_provider_android',
+        '1c16df050b1d003b7ab39837586ea37d6e0dc864b2e8fe43c8ff7caceffa97e4',
+      ), // 2.3.1 BSD-3-Clause
+      (
+        'path_provider_foundation',
+        '1c16df050b1d003b7ab39837586ea37d6e0dc864b2e8fe43c8ff7caceffa97e4',
+      ), // 2.6.0 BSD-3-Clause
+      (
+        'path_provider_linux',
+        '1c16df050b1d003b7ab39837586ea37d6e0dc864b2e8fe43c8ff7caceffa97e4',
+      ), // 2.2.2 BSD-3-Clause
+      (
+        'path_provider_platform_interface',
+        '1c16df050b1d003b7ab39837586ea37d6e0dc864b2e8fe43c8ff7caceffa97e4',
+      ), // 2.1.3 BSD-3-Clause
+      (
+        'path_provider_windows',
+        'b2dfea7ab0058a675a30e3bb36d3a7747546565c370128d10be6d883e117a3a2',
+      ), // 2.3.0 BSD-3-Clause, copyright notice variant
+      (
+        'cross_file',
+        '1c16df050b1d003b7ab39837586ea37d6e0dc864b2e8fe43c8ff7caceffa97e4',
+      ), // 0.3.5+2 BSD-3-Clause body; Pub.dev metadata unknown
+      (
+        'jni',
+        '53664486029b771b56c9a6809725f15a08f4dd5a5ce151eb3a3ed5a52e179141',
+      ), // 1.1.2 BSD-3-Clause
+      (
+        'plugin_platform_interface',
+        'b2dfea7ab0058a675a30e3bb36d3a7747546565c370128d10be6d883e117a3a2',
+      ), // 2.1.8 BSD-3-Clause, copyright notice variant
+      (
         'posix',
         '7758ad1f6f776fe0494ae469b3457be83994c6dcd4e88b212aaee1ac9107ab9f',
       ), // 6.5.4 MIT
