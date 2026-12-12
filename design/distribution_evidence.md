@@ -95,13 +95,52 @@ prove bytes or licences are present in a Kotoha release.
 `pubspec.lock` currently has 74 package records: 70 non-SDK packages and four
 Flutter/Dart SDK packages. Following the root's non-dev dependencies in
 `flutter pub deps --json` reaches 55 package records (52 hosted, three SDK);
-the development-only closure adds 19 (18 hosted, one SDK). This is source-graph
-evidence only: it does not establish compiled or packaged membership, generated,
-plugin, native, or platform-provider closure, or distribution rights.
+the development-only closure adds 19 (18 hosted, one SDK; graph evidence:
+`commands/a801692487a44f5e93420e9224d8abd7`). This is source-graph evidence
+only, not proof of compiled/package membership, generated/native/provider
+closure, or rights. The SDK entries are
+`flutter`, `flutter_localizations`, `sky_engine`, and `flutter_test` at lock
+version `0.0.0`; `flutter_test` is development-only. The 18 development-only
+hosted records are `_fe_analyzer_shared` 111.0.0, `analyzer` 14.7.0,
+`boolean_selector` 2.1.2, `convert` 3.1.2, `fake_async` 1.3.3, `file` 7.0.1,
+`flutter_lints` 6.0.0, `glob` 2.2.0, `leak_tracker` 11.0.2,
+`leak_tracker_flutter_testing` 3.0.10, `leak_tracker_testing` 3.0.2,
+`lints` 6.1.0, `matcher` 0.12.20, `stack_trace` 1.12.2,
+`stream_channel` 2.1.4, `test_api` 0.7.12, `vm_service` 15.4.0, and
+`watcher` 1.2.1. These are the analyzer/lint/test closure, not the root's
+non-dev dependency graph; generated localization and plugin code remains a
+separate scope.
+
+The CI workflow pins stable Flutter 3.47.9; the local tool reports framework
+revision `c197ca5199e9ee5661e865596c9c07294dfab51c`, engine revision
+`89c39edfdfae2949f6806e4a315c0c08522238b7`, and Dart 3.13.7. The SDK package
+lock entries remain `0.0.0`, so this toolchain pin does not establish which
+SDK/runtime files are in a product artifact. `LicenseRegistry` currently
+surfaces ten entries labeled `flutter`, but no distinct entries labeled
+`flutter_localizations`, `sky_engine`, or `flutter_test`. The test pins the ten
+normalized `flutter` body identities (`commands/e85c725e17ee4f2cad666a379dbe9da7`);
+the exact-revision root and package `LICENSE` paths have identical raw digest
+`a598db94b6290ffbe10b5ecf911057b6a943351c727fdda9e5f2891d68700a20`
+(`mizu-fetch/4897880dab8be494a53e636fd53cddfeeb072f6fac86142b409e72067696f78c`,
+`mizu-fetch/0e03fbe35721739e3818e8fe777e6d2861ed7f79796672b4b23fe18eddd1e406`).
+The normalized body digest
+`d16501fab73f9cfc658e3c0697cbf92a96bf337f7d2be51c09b9473f91502c01` matches
+one registry entry (`experiments/c07cbe41955e4fcfb3696de2b3562887`). This binds
+one full Flutter BSD-3-Clause body and preserves the observed SDK registry
+text. It does not map every SDK entry to exact source components, establish
+all upstream terms, or close engine/runtime membership.
+
 `test/licenses_test.dart` requires every non-SDK package to appear with nonempty
-text in `LicenseRegistry` and hashes complete normalized notice bodies for all
-52 hosted names in the declared main closure at their locked versions. It also
-pins `libsodium`'s ISC notice outside that closure. `sodium`'s exact-version page
+text in `LicenseRegistry`. For each of the 52 hosted main-closure packages, one
+reviewed SHA-256 binds the package, hosted Pub URL, exact locked version and
+archive SHA-256 to its normalized complete notice-body digest; the test also
+checks that changing `args`'s locked version or archive digest invalidates the
+record while its notice body remains unchanged. `libsodium`'s ISC notice remains
+a separate pin outside the Pub lock closure. These checks establish lock/source
+and surfaced-body identity only, not runtime/package membership, complete
+license/exception review, or rights. The test declares `yaml` 3.1.4 directly
+for standards-based lockfile parsing; this version was already locked, and the
+measured graph remains 55 main / 19 dev-only packages (`commands/a801692487a44f5e93420e9224d8abd7`). `sodium`'s exact-version page
 exposes complete BSD-3-Clause and ISC texts despite unknown license metadata;
 do not infer its license expression or approval from that label.
 `lib/l10n/README.md` binds `intl` 0.20.3's full upstream BSD-3-Clause text,
@@ -198,13 +237,22 @@ identical at zlib.js tags 0.1.0 and 0.3.1, as a separate accessible notice
 archive notice does not name the exact zlib.js-derived source revision, so
 that code provenance remains open.
 
-The test verifies accessible notice text and now pins normalized notice
-bodies for all 52 hosted names in the declared main Pub closure. This does not
-establish complete term/exception review, rights approval, actual
-artifact/runtime membership, or SDK/native/platform-provider closure. The
-tracked source has no
-`Podfile`, `Podfile.lock`, or Gradle `gradle.lockfile`, so native resolved
-dependency identities and their license scope also remain unbound.
+The test verifies accessible package notices and binds all 52 hosted main-
+closure body digests to exact lock identities, alongside the ten observed
+Flutter SDK registry body identities. These hashes do not establish complete
+term/exception review, rights approval, actual artifact/runtime membership, or
+SDK/native/platform-provider closure. Tracked generated registrants declare
+Android `jni` and `jni_flutter`, macOS `file_selector_macos`, and Windows
+`file_selector_windows` plus `jni` as an FFI plugin; the tracked iOS
+Objective-C registrant is empty. A local offline Pub-plugin manifest also lists
+`path_provider_android`, `path_provider_foundation`, `path_provider_windows`,
+and `path_provider_linux` as `native_build: false`, with the Android variant
+depending on `jni` and `jni_flutter`; that generated manifest is not tracked
+(`commands/10c76729678b4739a0739572b2f2dc31`).
+Android settings declare Flutter plugin loader 1.0.0, AGP 9.1.0, and Kotlin
+2.4.0. There is no tracked `Podfile`, `Podfile.lock`, or Gradle dependency lock,
+and the iOS/macOS generated SwiftPM manifests are ephemeral; native resolved
+identities, complete terms, and artifact membership remain unbound.
 
 ## Latest completed CI run and Android follow-up
 
