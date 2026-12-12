@@ -2564,6 +2564,29 @@ class AndroidInstrumentationFailureSummaryTests(unittest.TestCase):
             self.assertNotIn(forbidden, encoded)
         self.assertNotIn("android_test_java_file_descriptor_mismatch", log)
 
+    def test_source_echo_with_mismatch_phrases_is_not_a_type_diagnostic(self):
+        private = "SYNTHETIC_PRIVATE_PATH_SENTINEL"
+        log = (
+            "> Task :app:compileDebugAndroidTestJavaWithJavac FAILED\n"
+            f"/runner/{private}/ModelPackageTest.java:12: error: cannot find symbol\n"
+            "    String marker = \"incompatible types: FileDescriptor cannot be "
+            "converted to int; incompatible types: int cannot be converted to "
+            "FileDescriptor\";\n"
+            "FAILURE: Build failed with an exception.\n"
+            "* What went wrong:\n"
+            "Execution failed for task ':app:compileDebugAndroidTestJavaWithJavac'.\n"
+            "BUILD FAILED in 1s\n"
+        )
+        self.assertEqual(
+            _classify_instrumentation_category(log),
+            "android_test_java_compile_failed",
+        )
+        summary = build_instrumentation_failure_summary(
+            VALID_ENV, suite="android-existing", log=log
+        )
+        self.assertEqual(summary["category"], "android_test_java_compile_failed")
+        self.assertNotIn(private, json.dumps(summary))
+
     def test_android_test_compiler_categories_require_matching_complete_task_summary(self):
         java_failure = (
             "> Task :app:compileDebugAndroidTestJavaWithJavac FAILED\n"

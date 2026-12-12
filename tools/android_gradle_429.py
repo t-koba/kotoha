@@ -706,9 +706,12 @@ _ANDROID_TEST_COMPILER_TASKS = {
     ":app:compileDebugAndroidTestJavaWithJavac": "android_test_java_compile_failed",
     ":app:compileDebugAndroidTestKotlin": "android_test_kotlin_compile_failed",
 }
-_ANDROID_TEST_JAVA_MISMATCHES = (
-    "incompatible types: FileDescriptor cannot be converted to int",
-    "incompatible types: int cannot be converted to FileDescriptor",
+_ANDROID_TEST_JAVA_MISMATCHES = frozenset({
+    "FileDescriptor cannot be converted to int",
+    "int cannot be converted to FileDescriptor",
+})
+_ANDROID_JAVAC_TYPE_DIAGNOSTIC = re.compile(
+    r"^(?:##\[error\])?.+\.java:\d+: error: incompatible types: (.+)$"
 )
 _INSTRUMENTATION_UNKNOWN = "unknown"
 
@@ -750,11 +753,15 @@ def _classify_android_test_compile_failure(lines: list[str]) -> str | None:
     ):
         return None
     category = _ANDROID_TEST_COMPILER_TASKS[task]
-    failure_text = "\n".join(lines[:build_failures[0]])
-    if task == ":app:compileDebugAndroidTestJavaWithJavac" and all(
-        marker in failure_text for marker in _ANDROID_TEST_JAVA_MISMATCHES
-    ):
-        return "android_test_java_file_descriptor_mismatch"
+    if task == ":app:compileDebugAndroidTestJavaWithJavac":
+        type_diagnostics = {
+            match.group(1)
+            for line in lines[:build_failures[0]]
+            if (match := _ANDROID_JAVAC_TYPE_DIAGNOSTIC.fullmatch(line)) is not None
+            and match.group(1) in _ANDROID_TEST_JAVA_MISMATCHES
+        }
+        if type_diagnostics == _ANDROID_TEST_JAVA_MISMATCHES:
+            return "android_test_java_file_descriptor_mismatch"
     return category
 
 
