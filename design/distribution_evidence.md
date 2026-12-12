@@ -260,24 +260,31 @@ identities, complete terms, and artifact membership remain unbound.
 
 ### Windows native dependencies
 
-In run `48941000668` (source `c65bad19119e03c32b11db661cace6959680cc31`),
-the Windows debug job made a separate Release build. Its import summary
-(`vcs-read/dd4ded95aff54da996999cfd38404303`) and loader summary
-(`vcs-read/455d900b0b994fedb68f68f2d92e42f4`) share executable SHA-256
-`f14d51ae27b9516e4b616609a66ce7a88b2084d90c10b1a41eee5cc98fa9fdd9`.
-There were 17 direct imports, no delay imports and six CRT API contracts.
-The initial breakpoint showed 42 providers: `app/file_selector_windows_plugin.dll`,
-`app/flutter_windows.dll` and 40 from System32, including `msvcp140.dll`,
-`vcruntime140.dll` and `vcruntime140_1.dll` at version `14.52.37029.0`.
-This does not establish membership in the separately built unsigned ZIP.
+Run `48947310882`, attempt 1, source `5d12d4ce9e92da3042e38542e77f3c813e8d4072`
+produced a 12,494,136-byte unsigned ZIP (SHA-256
+`7f91ee0c4281a1dbca053006f780e94495f0c4db0c1e693c16367091ba2b78d6`).
+The CI manifest (`vcs-read/553f4fbedf8945f5a33e51a82ce92422`) lists five
+`.exe` and `.dll` members under `Release/`. Its `windows_code_files` records
+archive-relative paths, uncompressed sizes and streamed SHA-256 from the final
+ZIP. Suffixes, uniqueness and ordering are case-insensitive; `Release/kotoha.exe`
+is required. This is a filename inventory, not binary format detection.
 
-The Windows-only unsigned CI manifest field `windows_code_files` inventories
-`.exe` and `.dll` members directly from the final ZIP without extraction.
-Each record gives the archive-relative `path` with `/` separators, uncompressed
-`size_bytes` and streamed `sha256`. Matching, uniqueness and path ordering are
-case-insensitive; `Release/kotoha.exe` is required. This identifies packaged
-bytes by filename, not binary format or runtime use. Neither inventory nor
-startup observations establish later loads or redistribution rights.
+| ZIP member | Bytes | Comparison with the debug job's separate Release build |
+|---|---:|---|
+| `kotoha.exe` | 90,624 | Same size, different SHA-256 |
+| `file_selector_windows_plugin.dll` | 109,568 | Same size, different SHA-256 |
+| `flutter_windows.dll` | 21,289,472 | Same size and SHA-256 |
+| `dartjni.dll` | 58,880 | Not observed at initial breakpoint |
+| `libsodium.dll` | 473,088 | Not observed at initial breakpoint |
+
+The import and loader summaries (`vcs-read/9615d339623f475f87c89c54b40038f2`,
+`vcs-read/43f296f797e14b56874c94893d21a926`) describe executable SHA-256
+`9950f9739302dc477c1df794e87eddfae5f847b98a1a5d2ba80706136a2c5eda`, **not**
+the packaged executable. That build had 17 direct imports, no delay imports,
+six CRT API contracts and 42 initial providers. Of these, 40 came from System32,
+including `msvcp140.dll`, `vcruntime140.dll` and `vcruntime140_1.dll` at
+`14.52.37029.0`. Neither observation establishes later loads, availability on
+other systems or redistribution rights.
 
 ## CI evidence checkpoints
 
