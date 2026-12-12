@@ -10,7 +10,8 @@ PARTIAL_SUFFIX = "-partial-${{ github.run_id }}-${{ github.run_attempt }}"
 
 CACHES = (
     ("dependency", "gradle-deps-cache", "~/.gradle/caches",
-     ("kotoha-gradle-deps-${{ runner.os }}-3.47.9-",
+     ("kotoha-gradle-deps-v2-${{ runner.os }}-3.47.9-",
+      "kotoha-gradle-deps-${{ runner.os }}-3.47.9-",
       "setup-java-${{ runner.os }}-x64-gradle-")),
     ("wrapper", "gradle-wrapper-cache", "~/.gradle/wrapper",
      ("kotoha-gradle-wrapper-${{ runner.os }}-3.47.9-",
@@ -42,6 +43,14 @@ def _field(step, name):
         raise AssertionError(
             f"{step['name']}: expected exactly one '{name}:' field, got {values!r}"
         )
+    if values[0] == ">-":
+        start = step["lines"].index(f"        {name}: >-") + 1
+        parts = []
+        for line in step["lines"][start:]:
+            if not line.startswith("          "):
+                break
+            parts.append(line.strip())
+        return " ".join(parts)
     return values[0].strip("'\"")
 
 
@@ -78,6 +87,21 @@ class AndroidCacheKeyLifecycleTest(unittest.TestCase):
                 "a failed resolution must not write the exact primary key",
             )
 
+    def test_cache_save_order(self):
+        names = [step["name"] for step in self.steps]
+        positions = [names.index(name) for name in (
+            "Save Gradle wrapper cache",
+            "Save partial Gradle wrapper cache",
+            "Boot API-35 Android Emulator",
+            "Check privacy and model import on Android Emulator",
+            "Check protected-key provider on API-35 Android Emulator",
+            "Stop Android Emulator",
+            "Save Gradle dependency cache",
+            "Save partial Gradle dependency cache",
+            "Write sanitized Android CI stage summary",
+        )]
+        self.assertEqual(positions, sorted(positions))
+
     def test_success_primary_and_failure_partial_saves(self):
         for kind, step_id, path, restore_prefixes in CACHES:
             with self.subTest(cache=kind):
@@ -91,17 +115,18 @@ class AndroidCacheKeyLifecycleTest(unittest.TestCase):
 
                 for step, status in ((primary, "success()"), (partial, "failure()")):
                     condition = _field(step, "if")
-                    self.assertIn(status, condition,
-                                  f"{step['name']}: expected {status} guard, got {condition!r}")
-                    for other in ("always()", "failure()" if status == "success()" else "success()"):
-                        self.assertNotIn(
-                            other, condition,
-                            f"{step['name']}: unexpected {other} in guard {condition!r}",
-                        )
-                    self.assertIn(
-                        guard, condition,
-                        f"{step['name']}: matched-key guard {guard!r} missing from {condition!r}",
-                    )
+                    required = [status]
+                    if kind == "dependency":
+                        if step is primary:
+                            required.extend([
+                                "steps.android-existing-instrumentation.outcome == 'success'",
+                                "steps.android-protected-key-test.outcome == 'success'",
+                            ])
+                        required.extend([
+                            f"steps.{step_id}.outcome == 'success'",
+                            f"steps.{step_id}.outputs.cache-primary-key != ''",
+                        ])
+                    self.assertEqual(condition, " && ".join([*required, guard]))
                     self.assertEqual(
                         _field(step, "path"), path,
                         f"{step['name']}: expected cache path {path!r}",
@@ -132,12 +157,15 @@ class AndroidCacheKeyLifecycleTest(unittest.TestCase):
                 )
 
                 restore = self._step(f"Restore Gradle {kind} cache", RESTORE_ACTION)
-                restore_keys = " ".join(restore["lines"])
-                for prefix in restore_prefixes:
-                    self.assertIn(
-                        prefix, restore_keys,
-                        f"restore step for {kind} cache lost prefix {prefix!r}",
-                    )
+                unsigned = self._step(restore["name"] + " for Android release", RESTORE_ACTION)
+                key = _field(restore, "key")
+                self.assertTrue(key.startswith(restore_prefixes[0] + "${{ hashFiles("))
+                self.assertEqual(_field(unsigned, "key"), key)
+                for step in (restore, unsigned):
+                    self.assertEqual(_field(step, "path"), path)
+                    start = step["lines"].index("          restore-keys: |") + 1
+                    prefixes = step["lines"][start:start + len(restore_prefixes)]
+                    self.assertEqual(tuple(line.strip() for line in prefixes), restore_prefixes)
 
 
 if __name__ == "__main__":

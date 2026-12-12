@@ -258,6 +258,11 @@ Android settings declare Flutter plugin loader 1.0.0, AGP 9.1.0, and Kotlin
 and the iOS/macOS generated SwiftPM manifests are ephemeral; native resolved
 identities, complete terms, and artifact membership remain unbound.
 
+Android CI saves the primary Gradle dependency cache only after both emulator
+suites pass, so it can include test-only downloads. Failed runs can seed
+run/attempt-specific partial entries instead. The unsigned Android build only
+restores these caches; a cache hit is not evidence of locked dependencies.
+
 ### libsodium native sources
 
 `sodium` 4.0.3 (Pub lock SHA-256 `39e680be4e56282ed3545c1d4e2daec0230ee8db6358b3647e1ece89c72728b4`)

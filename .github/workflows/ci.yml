@@ -222,18 +222,16 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      # The first run of this job had no Gradle cache and a dependency host
-      # answered 429; a later run saved the implicit cache only after success.
-      # Restore explicitly, including the previously saved setup-java entries.
-      # Success saves the exact primary key; failure saves a run/attempt-scoped
-      # partial key, so a rejected resolution cannot occupy that primary key.
+      # v2 includes instrumentation downloads. Older build-only entries and
+      # setup-java caches remain warm starts, never exact dependency hits.
       - name: Restore Gradle dependency cache
         id: gradle-deps-cache
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: ~/.gradle/caches
-          key: kotoha-gradle-deps-${{ runner.os }}-3.47.9-${{ hashFiles('android/**/*.gradle', 'android/**/*.gradle.kts', 'android/gradle.properties', 'pubspec.lock') }}
+          key: kotoha-gradle-deps-v2-${{ runner.os }}-3.47.9-${{ hashFiles('android/**/*.gradle', 'android/**/*.gradle.kts', 'android/gradle.properties', 'pubspec.lock') }}
           restore-keys: |
+            kotoha-gradle-deps-v2-${{ runner.os }}-3.47.9-
             kotoha-gradle-deps-${{ runner.os }}-3.47.9-
             setup-java-${{ runner.os }}-x64-gradle-
       - name: Restore Gradle wrapper cache
@@ -299,20 +297,6 @@ jobs:
             !${{ steps.android-build.outputs.diagnostic-root }}/attempt-[123].json/**/*
           if-no-files-found: ignore
           retention-days: 7
-      - name: Save Gradle dependency cache
-        id: save-gradle-deps-cache
-        if: success() && steps.gradle-deps-cache.outputs.cache-matched-key != steps.gradle-deps-cache.outputs.cache-primary-key
-        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
-        with:
-          path: ~/.gradle/caches
-          key: ${{ steps.gradle-deps-cache.outputs.cache-primary-key }}
-      - name: Save partial Gradle dependency cache
-        id: save-gradle-deps-cache-partial
-        if: failure() && steps.gradle-deps-cache.outputs.cache-matched-key != steps.gradle-deps-cache.outputs.cache-primary-key
-        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
-        with:
-          path: ~/.gradle/caches
-          key: ${{ steps.gradle-deps-cache.outputs.cache-primary-key }}-partial-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Save Gradle wrapper cache
         id: save-gradle-wrapper-cache
         if: success() && steps.gradle-wrapper-cache.outputs.cache-matched-key != steps.gradle-wrapper-cache.outputs.cache-primary-key
@@ -465,6 +449,32 @@ jobs:
         id: android-emulator-stop
         if: ${{ always() && env.KOTOHA_EMULATOR_PID != '' }}
         run: kill "$KOTOHA_EMULATOR_PID" 2>/dev/null || true
+      # Only seal the immutable primary after both connected suites pass.
+      # Failed jobs can seed later restores without occupying that key.
+      - name: Save Gradle dependency cache
+        id: save-gradle-deps-cache
+        if: >-
+          success() &&
+          steps.android-existing-instrumentation.outcome == 'success' &&
+          steps.android-protected-key-test.outcome == 'success' &&
+          steps.gradle-deps-cache.outcome == 'success' &&
+          steps.gradle-deps-cache.outputs.cache-primary-key != '' &&
+          steps.gradle-deps-cache.outputs.cache-matched-key != steps.gradle-deps-cache.outputs.cache-primary-key
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ~/.gradle/caches
+          key: ${{ steps.gradle-deps-cache.outputs.cache-primary-key }}
+      - name: Save partial Gradle dependency cache
+        id: save-gradle-deps-cache-partial
+        if: >-
+          failure() &&
+          steps.gradle-deps-cache.outcome == 'success' &&
+          steps.gradle-deps-cache.outputs.cache-primary-key != '' &&
+          steps.gradle-deps-cache.outputs.cache-matched-key != steps.gradle-deps-cache.outputs.cache-primary-key
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ~/.gradle/caches
+          key: ${{ steps.gradle-deps-cache.outputs.cache-primary-key }}-partial-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Write sanitized Android CI stage summary
         if: ${{ always() && steps.android-checkout.outcome == 'success' }}
         continue-on-error: true
@@ -1438,8 +1448,9 @@ jobs:
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: ~/.gradle/caches
-          key: kotoha-gradle-deps-${{ runner.os }}-3.47.9-${{ hashFiles('android/**/*.gradle', 'android/**/*.gradle.kts', 'android/gradle.properties', 'pubspec.lock') }}
+          key: kotoha-gradle-deps-v2-${{ runner.os }}-3.47.9-${{ hashFiles('android/**/*.gradle', 'android/**/*.gradle.kts', 'android/gradle.properties', 'pubspec.lock') }}
           restore-keys: |
+            kotoha-gradle-deps-v2-${{ runner.os }}-3.47.9-
             kotoha-gradle-deps-${{ runner.os }}-3.47.9-
             setup-java-${{ runner.os }}-x64-gradle-
       - name: Restore Gradle wrapper cache for Android release
