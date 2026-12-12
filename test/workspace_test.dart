@@ -41,6 +41,23 @@ void main() {
     },
   );
 
+  test('toJson converts each translation only when read', () {
+    final draft = TextWorkspaceDraft(
+      sourceLanguage: 'ja',
+      sourceText: 'source',
+      translations: const [
+        ManualTranslationDraft(targetLanguage: 'en', text: 'one'),
+        ManualTranslationDraft(targetLanguage: 'fr', text: 'deux'),
+      ],
+    );
+    final json = draft.toJson();
+    final translations = json['translations'] as List;
+    expect(translations, hasLength(2));
+    expect(translations[0], isNot(same(translations[0])));
+    expect(translations.map((card) => (card as Map)['text']), ['one', 'deux']);
+    expect(jsonEncode(json), jsonEncode(draft.toJson()));
+  });
+
   test('only v1 infers review from nonempty translations', () {
     final legacy = TextWorkspaceDraft.empty().toJson()
       ..['format_version'] = 1

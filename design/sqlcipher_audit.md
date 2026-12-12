@@ -791,10 +791,15 @@ data relative to `libsodium-stable/test/default/`):
   copying; the sink clears emitted slices even on rejection and clears owned
   chunks after assembly or failure. Successful assembly holds both chunks and
   exact output (roughly twice the encoded bytes plus bookkeeping); the caller
-  clears the output. The cap does not bound process memory: the draft, eager
-  `toJson()` maps and translation list, encoder scratch (including a chunk
-  crossing the limit), and decode strings and objects are separate. Clearing
-  is best effort, not guaranteed erasure of managed or SDK-internal copies.
+  clears the output. The `translations` value of `toJson()` is a read-only
+  view that converts each card only when the encoder reads it, so a rejected
+  or interrupted encode does not build every card map; the encoder still
+  buffers about 256 bytes before the sink sees a slice, so the stop happens at
+  a flush boundary. The cap does not bound process memory: the draft,
+  translation list, one in-flight card map and the encoder scratch (including
+  a chunk crossing the limit), and decode strings and objects are separate.
+  Clearing is best effort, not guaranteed erasure of managed or SDK-internal
+  copies.
 - `_withBackupKey` passes an `Int8List.sublistView`, not another copy.
   In `lib/src/ffi/`, `api/sumo/pwhash_ffi.dart` validates before allocation,
   then `bindings/sodium_pointer.dart` (`fromList`, `fill`) copies password

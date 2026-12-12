@@ -1,3 +1,27 @@
+import 'dart:collection';
+
+/// Lazily converts translations for [TextWorkspaceDraft.toJson].
+/// JSON encoders iterate lists by index, so each card map exists only while
+/// its bytes are written.
+class _TranslationJsonList extends ListBase<Map<String, Object>> {
+  _TranslationJsonList(this._translations);
+
+  final List<ManualTranslationDraft> _translations;
+
+  @override
+  int get length => _translations.length;
+
+  @override
+  set length(int _) => throw UnsupportedError('Read-only translation view.');
+
+  @override
+  Map<String, Object> operator [](int index) => _translations[index].toJson();
+
+  @override
+  void operator []=(int index, Map<String, Object> value) =>
+      throw UnsupportedError('Read-only translation view.');
+}
+
 /// A manually edited translation. It is never presented as generated output.
 class ManualTranslationDraft {
   const ManualTranslationDraft({
@@ -100,13 +124,14 @@ class TextWorkspaceDraft {
     translations: translations ?? this.translations,
   );
 
+  /// The `translations` value converts each card only when read, so a
+  /// streaming encoder can stop before later cards are converted. It is a
+  /// single-use view of this immutable draft, not a copy.
   Map<String, Object> toJson() => {
     'format_version': currentFormatVersion,
     'source_language': sourceLanguage,
     'source_text': sourceText,
-    'translations': translations
-        .map((translation) => translation.toJson())
-        .toList(),
+    'translations': _TranslationJsonList(translations),
   };
 
   factory TextWorkspaceDraft.fromJson(Object? value) {
