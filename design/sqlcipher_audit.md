@@ -592,6 +592,7 @@ data relative to `libsodium-stable/test/default/`):
 
 | File | SHA-256 |
 |---|---|
+| `randombytes_ffi.dart` | `c97eb15d83e9ec0f4e001fd8a12648fbbc3b1cb28c04e64be453cd5be4074edb` |
 | `sumo/pwhash_ffi.dart` | `6e3595caa6480d81624e268da71040f10882c7cddbbc3113647ad31e10c5bbfd` |
 | `aead_xchacha20poly1305ietf_ffi.dart` | `164f111ee1d6fcea1ac936280e40d361573d74a3b45e08c19e973d51c059cc9d` |
 | `aead_base_ffi.dart` | `a0597af075eeafdf42686733a9ae428af198219d32c3f1c304234d6e619bf5c2` |
@@ -636,7 +637,7 @@ data relative to `libsodium-stable/test/default/`):
 - `sealPortableBackupCandidate` takes its profile only from trusted local limits.
   It rejects missing policy and empty recovery bytes and checks the same bounds
   (including plaintext length plus the tag) before randomness or derivation.
-  Each admitted call draws a fresh salt and nonce with sodium `randombytes.buf`
+  Each admitted call requests a salt and nonce with sodium `randombytes.buf`
   and returns them with the combined ciphertext and tag on success. Tests open
   repeated seals of the same fixture with distinct salts and nonces, and a
   tag-only result for empty plaintext and AD.
@@ -719,6 +720,48 @@ data relative to `libsodium-stable/test/default/`):
   via `runUnlockedSync`. Tests dispose returned and copied `SecureKey` handles
   in `finally`. This does not erase caller-owned Dart data or prove erasure
   of copies. Only public fixture data is used.
+
+**Salt and nonce source (native FFI only).** Run `flutter pub get --offline
+--enforce-lockfile`, locate `sodium` in `.dart_tool/package_config.json` and
+check the archive above with `sha256sum` before extracting it. Under
+`libsodium-stable/src/libsodium/randombytes/` the SHA-256 values are:
+
+- `randombytes.c`: `3740030f60ba85fe192e90bc49ef7c9a6d25de924a28cac88371b1629946e373`
+- `sysrandom/randombytes_sysrandom.c`: `cdb19f38c63c2f0f22af3f938669d0843e170e421c14ea64c607e74cc5cba46b`
+
+`sealPortableBackupCandidate` requests the pwhash salt (16 bytes), then the
+AEAD nonce (24), before derivation. In `lib/src/ffi/`, `api/sodium_ffi.dart`
+provides `RandombytesFFI.buf`: allocate unsigned bytes, call the void
+`randombytes_buf` via `bindings/libsodium.ffi.wrapper.dart` and
+`libsodium.ffi.dart`, return an owned list view. `sodium_sumo_ffi_init.dart`
+checks `sodium_init()`; native `sodium/core.c` already stirs on first init.
+Absent a build override or `randombytes_set_implementation`, `randombytes.c`
+dispatches to sysrandom, not the deterministic API.
+
+`hook/build.dart` routes the archive through `lib/src/hooks/sodium_builder/`.
+Windows uses MSBuild ReleaseDLL or ReleaseLIB; Android, Darwin and Linux use
+`configure` with target host, static/shared selection and disabled soname
+versions. These builders don't request `--enable-blocking-random` (which
+excludes `/dev/urandom`) or override the RNG. Under those source defaults:
+
+- Windows calls Advapi32 `RtlGenRandom` (`SystemFunction036`), not the draft
+  CNG adapter. False or a length above `0xffffffff` triggers `sodium_misuse`.
+- Android and Linux (`__linux__`) probe 16 bytes with `getrandom` (flags 0;
+  `configure.ac` detects libc support, otherwise syscall if `SYS_getrandom`
+  and `__NR_getrandom` exist). Unavailable or failed probe selects devices.
+  Before device selection, unless `NO_BLOCKING_RANDOM_POLL`, opening
+  `/dev/random` successfully leads to a potentially indefinite poll; open
+  failure skips that wait. Once selected, `getrandom` must fill each chunk
+  (up to 256 bytes); failure is fatal, not another fallback.
+- iOS and macOS go directly to devices. Detecting `arc4random_buf` doesn't
+  define `HAVE_SAFE_ARC4RANDOM` for Apple. Device selection tries `/dev/urandom`
+  then `/dev/random`, checking file type. Reads accumulate partial results;
+  both reads and `getrandom` retry `EINTR`/`EAGAIN`.
+
+Device setup failure or incomplete fill calls `sodium_misuse` (`abort()`
+after any returning handler), not a Dart `SodiumException` or null result.
+Source inspection and differing fixture outputs establish neither target
+build flags, linked provider or runtime behavior nor entropy or uniqueness.
 
 [Package notices](model_terms_import.md#verification-library-and-notices)
 (BSD-3-Clause and ISC) and [native file review](distribution_evidence.md#libsodium-native-sources)
