@@ -560,7 +560,7 @@ remain unresolved. No paid, unknown or GPL-family term is approved for distribut
 [Offline tests](../test/portable_backup_primitives_test.dart) use the existing
 `sodium` 4.0.3 public `sodium_sumo.dart` API, not SQLCipher or device keys.
 `flutter test --no-pub test/portable_backup_primitives_test.dart` passed all
-seven cases locally (`commands/2de79555562246bba85f5574ae97873f`). This
+nine cases locally (`commands/28e63513bd0d41fea265599dd91ea983`). This
 checks binding behavior, not performance, portability or loaded binary identity.
 The [Windows checkpoint](#completion-gate) passed both upstream vectors and
 the compound sodium fixture (Argon2id-derived key and XChaCha20-Poly1305
@@ -616,6 +616,13 @@ data relative to `libsodium-stable/test/default/`):
   passes and memory in bytes, binding KDF ranges, 16-byte salt, 24-byte nonce
   and at least the 16-byte tag. Only the fixture enables it: inclusive maxima
   of 12 password bytes, 7 AD bytes and 42 combined bytes.
+- `sealPortableBackupCandidate` takes its profile only from trusted local limits.
+  It rejects missing policy and empty recovery bytes and checks the same bounds
+  (including plaintext length plus the tag) before randomness or derivation.
+  Each admitted call draws a fresh salt and nonce with sodium `randombytes.buf`
+  and returns them with the combined ciphertext and tag on success. Tests open
+  repeated seals of the same fixture with distinct salts and nonces, and a
+  tag-only result for empty plaintext and AD.
 - `openPortableBackupStream` checks the declared combined length and other
   inputs against the same limits before allocating buffers or listening. It
   snapshots password, salt, nonce and AD, copies chunks into one declared-size
@@ -625,9 +632,10 @@ data relative to `libsodium-stable/test/default/`):
   buffered candidate. This is not incremental decryption: budget for the full
   ciphertext, plaintext, native copies and KDF memory. The source must bound
   chunk size, queuing and read time; a stalled stream can retain the buffers.
-- The candidate passes the derived key directly to XChaCha20-Poly1305 IETF
-  and disposes it in `finally`. It returns authenticated plaintext or null
-  for preflight rejection or `SodiumException`. Tests reject absent policy,
+- Seal and open share key derivation, pass the key directly to
+  XChaCha20-Poly1305 IETF and dispose it in `finally`. Both return null on
+  preflight rejection or `SodiumException`. Open returns only authenticated
+  plaintext on success. Tests reject absent policy,
   a 41-byte combined cap on the valid vector, and individual changes to salt,
   nonce, AD, ciphertext, tag or recovery bytes. Only supplied AD is used;
   there is no manifest encoding, UI, persistence or restore path.
@@ -645,7 +653,7 @@ review does not clear redistribution of the test suite. Exact target build,
 linkage, runtime terms and accessible notices still require verification.
 No profile is approved. Keep portable backup unavailable pending dependency
 approval, passphrase encoding and lifetime review, versioned authenticated
-manifest and encryption format, salt and nonce generation, target cost and
+manifest and encryption format, target RNG verification, target cost and
 resource limits enforced before allocation or derivation, and cross-target
 restore and failure tests.
 

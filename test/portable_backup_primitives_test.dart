@@ -189,6 +189,55 @@ void main() {
   final salt = hexBytes('000102030405060708090a0b0c0d0e0f');
   final password = utf8.encode('月 e\u0301 🌙');
 
+  SealedBackupCandidate? seal({
+    BackupLimits? local = limits,
+    Uint8List? recovery,
+    Uint8List? data,
+    Uint8List? plaintext,
+  }) => sealPortableBackupCandidate(
+    sodium,
+    local: local,
+    password: recovery ?? password,
+    associatedData: data ?? ad,
+    plaintext: plaintext ?? message,
+  );
+
+  test('sealing refreshes salt and nonce and opens at both size bounds', () {
+    final first = seal()!;
+    final second = seal()!;
+    expect(second.salt, isNot(equals(first.salt)));
+    expect(second.nonce, isNot(equals(first.nonce)));
+    final empty = Uint8List(0);
+    for (final (candidate, input, data) in [
+      (first, message, ad),
+      (second, message, ad),
+      (seal(plaintext: empty, data: empty)!, empty, empty),
+    ]) {
+      expect(candidate.combined, hasLength(input.length + 16));
+      expect(
+        openPortableBackupCandidate(
+          sodium,
+          local: limits,
+          requested: profile,
+          password: password,
+          salt: candidate.salt,
+          nonce: candidate.nonce,
+          associatedData: data,
+          combined: candidate.combined,
+        ),
+        input,
+      );
+    }
+  });
+
+  test('sealing requires policy, recovery bytes and room for the tag', () {
+    expect(seal(local: null), isNull);
+    expect(seal(recovery: Uint8List(0)), isNull);
+    expect(seal(recovery: Uint8List(13)), isNull);
+    expect(seal(data: Uint8List(8)), isNull);
+    expect(seal(plaintext: Uint8List(27)), isNull);
+  });
+
   test('Argon2id key authenticates exact UTF-8 input with XChaCha20', () {
     final aead = sodium.crypto.aeadXChaCha20Poly1305IETF;
     final key = sodium.crypto.pwhash(

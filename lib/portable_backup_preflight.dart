@@ -45,6 +45,57 @@ bool admitsPortableBackup(
       combinedBytes <= local.maxCombinedBytes;
 }
 
+typedef SealedBackupCandidate = ({
+  Uint8List salt,
+  Uint8List nonce,
+  Uint8List combined,
+});
+
+/// Seals buffered bytes under the trusted local profile only. Returns null on
+/// rejection or sodium failure. The caller owns all input and output buffers.
+SealedBackupCandidate? sealPortableBackupCandidate(
+  SodiumSumo sodium, {
+  required BackupLimits? local,
+  required Uint8List password,
+  required Uint8List associatedData,
+  required Uint8List plaintext,
+}) {
+  if (local == null || password.isEmpty) return null;
+  final saltBytes = sodium.crypto.pwhash.saltBytes;
+  final aead = sodium.crypto.aeadXChaCha20Poly1305IETF;
+  if (!admitsPortableBackup(
+    sodium,
+    local: local,
+    requested: local.profile,
+    passwordBytes: password.length,
+    saltBytes: saltBytes,
+    nonceBytes: aead.nonceBytes,
+    associatedDataBytes: associatedData.length,
+    combinedBytes: plaintext.length + aead.aBytes,
+  )) {
+    return null;
+  }
+  try {
+    final salt = sodium.randombytes.buf(saltBytes);
+    final nonce = sodium.randombytes.buf(aead.nonceBytes);
+    final combined = _withBackupKey(
+      sodium,
+      local.profile,
+      password,
+      salt,
+      (key) => aead.encrypt(
+        message: plaintext,
+        nonce: nonce,
+        key: key,
+        additionalData: associatedData,
+      ),
+    );
+    return (salt: salt, nonce: nonce, combined: combined);
+  } on SodiumException {
+    return null;
+  }
+}
+
 /// Opens one already buffered candidate using trusted [local] limits.
 /// Returns null on rejection or sodium failure. The caller owns all buffers.
 Uint8List? openPortableBackupCandidate(
@@ -69,28 +120,43 @@ Uint8List? openPortableBackupCandidate(
   )) {
     return null;
   }
-  final aead = sodium.crypto.aeadXChaCha20Poly1305IETF;
   try {
-    final key = sodium.crypto.pwhash(
-      outLen: aead.keyBytes,
-      password: Int8List.sublistView(password),
-      salt: salt,
-      opsLimit: requested.passes,
-      memLimit: requested.memoryBytes,
-      alg: CryptoPwhashAlgorithm.argon2id13,
-    );
-    try {
-      return aead.decrypt(
+    return _withBackupKey(
+      sodium,
+      requested,
+      password,
+      salt,
+      (key) => sodium.crypto.aeadXChaCha20Poly1305IETF.decrypt(
         cipherText: combined,
         nonce: nonce,
         key: key,
         additionalData: associatedData,
-      );
-    } finally {
-      key.dispose();
-    }
+      ),
+    );
   } on SodiumException {
     return null;
+  }
+}
+
+Uint8List _withBackupKey(
+  SodiumSumo sodium,
+  BackupProfile profile,
+  Uint8List password,
+  Uint8List salt,
+  Uint8List Function(SecureKey) use,
+) {
+  final key = sodium.crypto.pwhash(
+    outLen: sodium.crypto.aeadXChaCha20Poly1305IETF.keyBytes,
+    password: Int8List.sublistView(password),
+    salt: salt,
+    opsLimit: profile.passes,
+    memLimit: profile.memoryBytes,
+    alg: CryptoPwhashAlgorithm.argon2id13,
+  );
+  try {
+    return use(key);
+  } finally {
+    key.dispose();
   }
 }
 
