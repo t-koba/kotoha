@@ -8,6 +8,19 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class WorkflowRetentionTests(unittest.TestCase):
+    def test_hy_mt3_requires_only_explicit_dispatch_and_retains_no_weights(self):
+        workflow = (ROOT / '.github/workflows/hy-mt3-vocab.yml').read_text(encoding='utf-8')
+        header, _, hy_mt3_job = workflow.partition('jobs:\n')
+        self.assertEqual(header.strip(), 'name: Hy-MT3 vocabulary\n\non: workflow_dispatch\n\n'
+                         'permissions:\n  contents: read')
+        self.assertTrue(hy_mt3_job.startswith('  hy-mt3-template:\n    name: Check literal framing\n'))
+        self.assertNotRegex(hy_mt3_job, r'inputs\.|permissions:|(?m:^    if:)')
+        self.assertIn('persist-credentials: false', hy_mt3_job)
+        self.assertIn('-DHY_MT3_VOCAB=ON', hy_mt3_job)
+        self.assertIn('--target hy-mt3-vocab', hy_mt3_job)
+        self.assertIn('hy_mt3_audit.py "$RUNNER_TEMP/hy-build/bin/hy-mt3-vocab"', hy_mt3_job)
+        self.assertNotRegex(hy_mt3_job, 'upload-artifact|actions/cache')
+
     def test_probe_artifacts_allowlist_metadata_without_retaining_raw_logs_or_maps(self):
         workflow = (ROOT / '.github/workflows/engine-probe.yml').read_text(encoding='utf-8')
         self.assertIn("ENGINE_BUILD_MEMBER_QUERY_SECONDS: '30'", workflow)
@@ -16,13 +29,7 @@ class WorkflowRetentionTests(unittest.TestCase):
                          r'        default: false\n        type: boolean$')
         windows_job = workflow.partition('  windows-cpu:')[2].partition('  android-cpu:')[0]
         self.assertIn("if: github.event_name != 'workflow_dispatch' || inputs.run_model_smoke", windows_job)
-        hy_mt3_job = workflow.partition('  hy-mt3-template:')[2]
-        self.assertIn("if: github.event_name == 'workflow_dispatch' && inputs.run_model_smoke", hy_mt3_job)
-        self.assertIn('-DHY_MT3_VOCAB=ON', hy_mt3_job)
-        self.assertIn('--target hy-mt3-vocab', hy_mt3_job)
-        self.assertIn('hy_mt3_audit.py "$RUNNER_TEMP/hy-build/bin/hy-mt3-vocab"', hy_mt3_job)
-        self.assertNotRegex(hy_mt3_job, 'upload-artifact|actions/cache')
-        self.assertNotRegex(workflow.split('  hy-mt3-template:')[0], 'hy_mt3_audit|HY_MT3_VOCAB|hy-mt3-vocab')
+        self.assertNotRegex(workflow, 'hy-mt3-template|hy_mt3_audit|HY_MT3_VOCAB|hy-mt3-vocab')
         self.assertIn('per map, compiler input, archive, or evidence file', workflow)
         paths = re.findall(r'(?m)^ {10}path: \|\n((?: {12}[^\n]*\n)+)', workflow)
         self.assertEqual(len(paths), 2)
@@ -53,7 +60,7 @@ class WorkflowRetentionTests(unittest.TestCase):
                          r'build/engine-probe/failure-cmake-configure\.json '
                          r'--max-output-bytes \$env:ENGINE_DIAGNOSTIC_SCAN_BYTES -- cmake -S ')
 
-        android_job = workflow.partition('  android-cpu:')[2].partition('  hy-mt3-template:')[0]
+        android_job = workflow.partition('  android-cpu:')[2]
         self.assertIn("ENGINE_RUN_MODEL_SMOKE: ${{ github.event_name == 'push' || inputs.run_model_smoke }}",
                       android_job)
         android = (ROOT / 'tools/engine_probe/android_ci.sh').read_text(encoding='utf-8')

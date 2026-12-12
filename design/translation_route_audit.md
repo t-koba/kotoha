@@ -542,8 +542,11 @@ remained distinct. The checker rejected simulated reserved, control and unknown
 IDs, NUL truncation, trimming and normalization. This works **by construction**;
 it does not show the candidate vocabulary has such an encoding. Keep the host gate closed.
 
-**Manual vocabulary qualification (not run).** Only `workflow_dispatch` with
-`run_model_smoke` enables `hy-mt3-template`. It builds `hy-mt3-vocab` on Linux
+**Manual vocabulary qualification (not run).** Dispatch **Hy-MT3 vocabulary**
+(`hy-mt3-vocab.yml`) on the revision to check. This manual dispatch is the
+opt-in; there are no inputs. The native probe’s `run_model_smoke` option
+controls only Windows and Android. The **Check literal framing** job
+(`hy-mt3-template`) builds `hy-mt3-vocab` on Linux
 using the same `fixtures.json` archive and CPU configuration as the native
 probe. The bounded HTTPS transfer now writes an anonymous temporary file.
 Only after curl succeeds and both length and SHA-256 match does the helper
