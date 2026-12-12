@@ -71,6 +71,38 @@ Map<String, _LockedPackage> _parseLockedPackages(String lockfile) {
   return lockedPackages;
 }
 
+Set<String> _hostedMainPackages(Map<String, _LockedPackage> locked) {
+  final graph = jsonDecode(
+    File('.dart_tool/package_graph.json').readAsStringSync(),
+  ) as Map<String, dynamic>;
+  final root = (graph['roots'] as List).single as String;
+  final packages = (graph['packages'] as List).cast<Map<String, dynamic>>();
+  final nodes = {for (final node in packages) node['name'] as String: node};
+  if (nodes.length != packages.length) {
+    throw const FormatException('Duplicate package graph node');
+  }
+
+  final hosted = <String>{};
+  final seen = <String>{};
+  final pending = [root];
+  while (pending.isNotEmpty) {
+    final name = pending.removeLast();
+    if (!seen.add(name)) continue;
+    final node = nodes[name];
+    if (node == null) {
+      throw FormatException('Missing package graph node: $name');
+    }
+    pending.addAll((node['dependencies'] as List).cast<String>());
+    if (name == root) continue;
+    final package = locked[name];
+    if (package == null || package.version != node['version']) {
+      throw FormatException('Package graph disagrees with pubspec.lock: $name');
+    }
+    if (package.source == 'hosted') hosted.add(name);
+  }
+  return hosted;
+}
+
 String _noticeReviewFingerprint(
   String package,
   _LockedPackage locked,
@@ -193,13 +225,14 @@ void main() {
     final lockedPackages = _parseLockedPackages(
       File('pubspec.lock').readAsStringSync(),
     );
-    final packageNames = lockedPackages.keys.toSet();
-    final packageSources = {
-      for (final entry in lockedPackages.entries) entry.key: entry.value.source,
-    };
-    expect(packageNames, isNotEmpty, reason: 'pubspec.lock package section');
-    final externalPackages = packageSources.entries
-        .where((entry) => entry.value != 'sdk')
+    expect(lockedPackages, isNotEmpty, reason: 'pubspec.lock package section');
+    expect(
+      _reviewedNoticeFingerprints.keys.toSet(),
+      equals(_hostedMainPackages(lockedPackages)),
+      reason: 'Review exactly the hosted main dependencies',
+    );
+    final externalPackages = lockedPackages.entries
+        .where((entry) => entry.value.source != 'sdk')
         .map((entry) => entry.key)
         .toSet();
     expect(externalPackages, isNotEmpty);

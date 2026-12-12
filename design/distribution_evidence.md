@@ -131,7 +131,11 @@ text. It does not map every SDK entry to exact source components, establish
 all upstream terms, or close engine/runtime membership.
 
 `test/licenses_test.dart` requires every non-SDK package to appear with nonempty
-text in `LicenseRegistry`. For each of the 52 hosted main-closure packages, one
+text in `LicenseRegistry`. It follows `dependencies` (including SDK edges), not
+`devDependencies`, from the app in `.dart_tool/package_graph.json` and requires
+review keys to match exactly the reachable packages marked hosted in
+`pubspec.lock`. This gates the resolved graph, not artifact membership.
+For each of the 52 hosted main-closure packages, one
 reviewed SHA-256 binds the package, hosted Pub URL, exact locked version and
 archive SHA-256 to its normalized complete notice-body digest; the test also
 checks that changing `args`'s locked version or archive digest invalidates the
