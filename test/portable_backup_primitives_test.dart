@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kotoha/portable_backup_preflight.dart';
 import 'package:sodium/sodium_sumo.dart';
 
 import 'support/hex_bytes.dart';
@@ -94,6 +95,65 @@ void main() {
     }
   });
 
+  const profile = (id: 'fixture', passes: 2, memoryBytes: 1048576);
+  const limits = (
+    profile: profile,
+    maxPasswordBytes: 12,
+    maxAssociatedDataBytes: 7,
+    maxCombinedBytes: 42,
+  );
+
+  test('preflight requires exact local costs and bounded byte counts', () {
+    bool accepts({
+      BackupLimits? local = limits,
+      BackupProfile requested = profile,
+      int password = 12,
+      int salt = 16,
+      int nonce = 24,
+      int ad = 7,
+      int combined = 42,
+    }) => admitsPortableBackup(
+      sodium,
+      local: local,
+      requested: requested,
+      passwordBytes: password,
+      saltBytes: salt,
+      nonceBytes: nonce,
+      associatedDataBytes: ad,
+      combinedBytes: combined,
+    );
+
+    expect(accepts(), isTrue);
+    expect(accepts(ad: 0, combined: 16), isTrue);
+    expect(accepts(local: null), isFalse);
+    expect(
+      accepts(requested: (id: 'other', passes: 2, memoryBytes: 1048576)),
+      isFalse,
+    );
+    for (final delta in [-1, 1]) {
+      expect(
+        accepts(
+          requested: (id: 'fixture', passes: 2 + delta, memoryBytes: 1048576),
+        ),
+        isFalse,
+      );
+      expect(
+        accepts(
+          requested: (id: 'fixture', passes: 2, memoryBytes: 1048576 + delta),
+        ),
+        isFalse,
+      );
+      expect(accepts(salt: 16 + delta), isFalse);
+      expect(accepts(nonce: 24 + delta), isFalse);
+    }
+    expect(accepts(password: -1), isFalse);
+    expect(accepts(password: 13), isFalse);
+    expect(accepts(ad: -1), isFalse);
+    expect(accepts(ad: 8), isFalse);
+    expect(accepts(combined: 15), isFalse);
+    expect(accepts(combined: 43), isFalse);
+  });
+
   test('Argon2id key authenticates exact UTF-8 input with XChaCha20', () {
     final aead = sodium.crypto.aeadXChaCha20Poly1305IETF;
     final nonce = hexBytes('101112131415161718191a1b1c1d1e1f2021222324252627');
@@ -103,14 +163,32 @@ void main() {
       'bc2e21c0c190caea850e94a2a6ad725b8fe512ddee814e37644901dbbd78b2d0'
       '71fa55b3c4e1fec0921e',
     );
-    SecureKey derive(String input) => sodium.crypto.pwhash(
-      outLen: 32,
-      password: Int8List.sublistView(utf8.encode(input)),
-      salt: hexBytes('000102030405060708090a0b0c0d0e0f'),
-      opsLimit: 2,
-      memLimit: 1048576,
-      alg: CryptoPwhashAlgorithm.argon2id13,
-    );
+    final salt = hexBytes('000102030405060708090a0b0c0d0e0f');
+    SecureKey derive(String input) {
+      final password = utf8.encode(input);
+      expect(
+        admitsPortableBackup(
+          sodium,
+          local: limits,
+          requested: profile,
+          passwordBytes: password.length,
+          saltBytes: salt.length,
+          nonceBytes: nonce.length,
+          associatedDataBytes: ad.length,
+          combinedBytes: expected.length,
+        ),
+        isTrue,
+      );
+      return sodium.crypto.pwhash(
+        outLen: aead.keyBytes,
+        password: Int8List.sublistView(password),
+        salt: salt,
+        opsLimit: limits.profile.passes,
+        memLimit: limits.profile.memoryBytes,
+        alg: CryptoPwhashAlgorithm.argon2id13,
+      );
+    }
+
     Uint8List decrypt(SecureKey key) => aead.decrypt(
       cipherText: expected,
       nonce: nonce,

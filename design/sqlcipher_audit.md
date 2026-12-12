@@ -573,7 +573,7 @@ remain unresolved. No paid, unknown or GPL-family term is approved for distribut
 [Offline tests](../test/portable_backup_primitives_test.dart) use the existing
 `sodium` 4.0.3 public `sodium_sumo.dart` API, not SQLCipher or device keys.
 `flutter test --no-pub test/portable_backup_primitives_test.dart` passed all
-three cases locally (`commands/c96ce809440c4ded9decb3cb4a331ec9`). This
+four cases locally (`commands/9f67873ad0a3421d8f9ff662595d4d2c`). This
 checks binding behavior, not performance, portability or loaded binary identity.
 Windows run `48956031735` passed the two upstream vectors alongside the CNG draft
 AEAD tests (`draft_and_backup_crypto_test`, same checkpoint above). This checks the Flutter test runtime, not the identity of libsodium in the Windows
@@ -622,6 +622,16 @@ data relative to `libsodium-stable/test/default/`):
   and decrypts the reference to UTF-8 `こんにちは\nمرحبا`. Deriving with
   precomposed `é` instead fails authentication. This tests byte sensitivity,
   not a normalization policy, backup format or production cost profile.
+- The [preflight](../lib/portable_backup_preflight.dart) takes counts, not
+  buffers. Sodium's validators operate on actual inputs and cannot enforce a
+  local budget. Before derivation the compound test checks the exact local
+  profile ID, passes and memory in bytes (even a one-byte difference fails),
+  using binding getters for KDF ranges, salt, nonce and minimum tag length.
+  Only the fixture configures inclusive maxima: 12 UTF-8 password bytes,
+  7 AD bytes and 42 combined bytes including the tag. Count-only tests reject
+  missing policy, unknown ID, changed costs, invalid lengths and one byte over
+  each cap without running either primitive. The fixture already has its bytes;
+  a reader must check counts before allocation and enforce them during reads.
 - `PwhashFFI` disposes temporary native password and salt buffers in `finally`
   and the allocated output on error. Only the upstream KDF test reads derived bytes
   via `runUnlockedSync`. Tests dispose returned and copied `SecureKey` handles
