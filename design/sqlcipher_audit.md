@@ -15,7 +15,7 @@ closure cannot be established from the published artifacts. `DraftStore` seriali
 `TextWorkspaceDraft` as JSON inside the encrypted envelope. The workspace does
 not call it; drafts remain in memory.
 Explicit selected-text export is separate. Draft-key generation is available only
-through explicit initialization, not through opening or loading a key store or
+through explicit initialization (including a first Windows save), not through opening or loading a key store or
 launching the app. Windows uses `initializeWindowsDraftKey`; iOS and macOS now have
 a gated source-level Keychain adapter in `lib/apple_protected_key_store.dart` and
 `apple/DraftKeychainPlugin.swift`, with a non-synchronizable item and a
@@ -142,8 +142,25 @@ Callers must serialize the entire operation through readback across stores,
 isolates and processes. This check does not reopen the protected key or establish
 crash durability.
 
+`WindowsDraftStore` (`lib/windows_draft_store.dart`) pairs the single logical
+`draft` under `drafts` with the application support directory's DPAPI key.
+Each load or save takes a nonblocking exclusive Windows byte lock on the first
+byte range of `draft.lock` in that directory before key or draft preflight.
+The empty file persists; ownership belongs to the handle, not a marker to
+remove after interruption. Contention fails closed. The handle stays locked
+through key publication and verification, draft authentication, commit and
+readback as applicable, then unlocks and closes even on failure. Load never
+creates a key. Save captures the draft at invocation. The operation borrows
+its recovered key only until completion and clears the owned bytes best effort.
+
+Only cooperating clients are serialized; direct lower-layer access and any
+future restore must respect the same guard. It does not span editing sessions:
+a later save of a stale edit can overwrite newer work. Key and draft publication
+are not a single transaction; interruption can leave a key without a draft or
+pending files. No automatic recovery, backup or power-loss durability is implied.
+
 `initializeWindowsDraftKey` (`lib/windows_protected_key_store.dart`) is the
-explicit Windows-only entry point. It loads the app-support `db-key.dpapi`
+lower-level initializer used by save. It loads the app-support `db-key.dpapi`
 through the user-scope DPAPI `ProtectedKeyStore`. If key and draft are absent,
 it generates a 32-byte AES-256 key with the CNG RNG used for envelope nonces.
 Concurrent callers may generate candidates, but the store publishes at most one
@@ -153,9 +170,7 @@ length. If it encounters pending creation, a conflict, or an uncertain create
 result, it reloads once for a valid committed key. With none available, it fails
 without retrying creation. An existing `.pending` file is not an empty store and
 is never promoted or discarded by the initializer. Corruption or unreadable
-storage never authorizes replacement. Only tests connect this boundary
-to `DraftStore`; neither the workspace UI nor app startup uses it. It provides no recovery,
-backup/restore, or cross-platform persistence.
+storage never authorizes replacement. Neither the workspace UI nor app startup uses this path.
 
 `lib/windows_draft_file_backend.dart` supplies the Windows-only opaque-byte
 backend for `DraftFileStore`. It uses a `drafts` subdirectory of application
@@ -177,8 +192,8 @@ ACLs and does not defend against same-user tampering, provide power-loss
 durability, or implement recovery or backup.
 
 Windows filesystem tests use synthetic data in isolated temporary directories.
-`test/windows_dpapi_test.dart` composes DPAPI key initialization, the CNG envelope,
-the Windows file backend and `DraftStore`. It checks exact multilingual content
+`test/windows_dpapi_test.dart` exercises `WindowsDraftStore` under lock contention
+(including another isolate), after failures and with exact multilingual content
 across save, reopen, edit and a second reopen with fresh stores. Removing the
 key must then yield `draftExists` without recreating the key or changing the
 committed bytes. Evidence for this composition and for rename, sharing and

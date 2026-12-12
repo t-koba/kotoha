@@ -5,6 +5,21 @@ import 'protected_key_store.dart';
 
 const _draftKeyLength = 32; // AES-256 key size in bytes.
 
+/// Returns an owned key or null only for an empty pair. Never generates a key.
+Future<Uint8List?> loadDraftKey(
+  ProtectedKeyStore store,
+  DraftFileStore draft,
+) async {
+  final committed = await _loadDraftKey(store);
+  if (committed != null) return committed;
+
+  if (await draft.load() != null) {
+    throw const ProtectedKeyStoreException(KeyStoreFailure.draftExists);
+  }
+
+  return null;
+}
+
 /// Explicit first-use initialization. [generate] supplies cryptographically
 /// secure random bytes; it is never called when loading an existing key fails.
 /// Only absence of both key and paired [draft] permits generation. Callers
@@ -18,12 +33,8 @@ Future<Uint8List> initializeDraftKey(
   required DraftFileStore draft,
   required Uint8List Function(int length) generate,
 }) async {
-  final committed = await _loadDraftKey(store);
+  final committed = await loadDraftKey(store, draft);
   if (committed != null) return committed;
-
-  if (await draft.load() != null) {
-    throw const ProtectedKeyStoreException(KeyStoreFailure.draftExists);
-  }
 
   final candidate = _generateDraftKey(generate);
   // Keep the comparison target private even if create mutates its input.

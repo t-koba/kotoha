@@ -1,21 +1,22 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:kotoha/draft_envelope.dart';
 import 'package:kotoha/draft_file_store.dart';
-import 'package:kotoha/draft_store.dart';
 import 'package:kotoha/protected_key_store.dart';
-import 'package:kotoha/windows_draft_aead.dart';
 import 'package:kotoha/windows_draft_file_backend.dart';
+import 'package:kotoha/windows_draft_store.dart';
 import 'package:kotoha/windows_protected_key_store.dart';
 import 'package:kotoha/workspace.dart';
 
 Future<DraftFileStore> draftFile(Directory directory) async => DraftFileStore(
-  backend: await WindowsDraftFileBackend.open(directory: directory),
+  backend: await WindowsDraftFileBackend.open(
+    directory: Directory('${directory.path}\\drafts'),
+  ),
   name: 'draft',
 );
 
@@ -25,14 +26,24 @@ Future<Uint8List> initialize(Directory directory) async =>
       draft: await draftFile(directory),
     );
 
-Future<DraftStore> openDraft(Directory directory) async {
-  const cng = WindowsDraftAead();
-  final file = await draftFile(directory);
-  return DraftStore(
-    fileStore: file,
-    envelope: const DraftEnvelopeCodec(aead: cng, nonce: cng),
-    key: await initializeWindowsDraftKey(directory: directory, draft: file),
-  );
+Future<void> saveInPeer(String path) => Isolate.run(
+  () =>
+      WindowsDraftStore(directory: Directory(path))
+          .save(TextWorkspaceDraft.empty()),
+);
+
+class _EditingDraft extends TextWorkspaceDraft {
+  _EditingDraft()
+    : super(
+        sourceLanguage: '',
+        sourceText: '',
+        translations: [ManualTranslationDraft.empty()],
+      );
+
+  String edit = 'before';
+
+  @override
+  String get sourceText => edit;
 }
 
 void main() {
@@ -43,6 +54,37 @@ void main() {
     addTearDown(() => directory.delete(recursive: true));
     file = File('${directory.path}${Platform.pathSeparator}db-key.dpapi');
   });
+
+  WindowsDraftStore client() => WindowsDraftStore(directory: directory);
+
+  test('independent Windows clients refuse a held profile lock', () async {
+    final lock = File('${directory.path}\\draft.lock');
+    final owner = await lock.open(mode: FileMode.append);
+    try {
+      await owner.lock(FileLock.exclusive, 0, 1);
+      final busy = throwsA(
+        isA<DraftFileStoreException>().having(
+          (e) => e.failure,
+          'failure',
+          DraftFileFailure.lock,
+        ),
+      );
+      await expectLater(client().load(), busy);
+      await expectLater(saveInPeer(directory.path), busy);
+      expect(await file.exists(), isFalse);
+      await owner.unlock(0, 1);
+    } finally {
+      await owner.close();
+    }
+    expect(await client().load() == null, isTrue);
+    expect(await file.exists(), isFalse);
+    final editing = _EditingDraft();
+    final saving = client().save(editing);
+    editing.edit = 'after';
+    await saving;
+    expect((await client().load())?.sourceText == 'before', isTrue);
+    expect(await lock.length(), 0);
+  }, skip: !Platform.isWindows);
 
   test(
     'DPAPI and CNG draft survives edits and blocks missing-key reset',
@@ -57,7 +99,7 @@ void main() {
       );
       // Compare privately: matcher failures must not print drafts or key bytes.
       Future<TextWorkspaceDraft> check(
-        DraftStore store,
+        WindowsDraftStore store,
         TextWorkspaceDraft expected,
       ) async {
         final actual = await store.load();
@@ -66,32 +108,34 @@ void main() {
       }
 
       try {
-        await (await openDraft(directory)).save(draft);
-        final editor = await openDraft(directory);
+        await client().save(draft);
+        final editor = client();
         final loaded = await check(editor, draft);
         final edited = loaded.copyWith(sourceText: '月明かり 🌙');
         await editor.save(edited);
-        final reopened = await openDraft(directory);
+        final reopened = client();
         await check(reopened, edited);
 
-        final committed = (await reopened.fileStore.load())!;
+        final committed = (await (await draftFile(directory)).load())!;
+        final protected = await file.readAsBytes();
         await file.delete();
-        await expectLater(
-          openDraft(directory),
-          throwsA(
-            isA<ProtectedKeyStoreException>().having(
-              (e) => e.failure,
-              'failure',
-              KeyStoreFailure.draftExists,
-            ),
+        final missing = throwsA(
+          isA<ProtectedKeyStoreException>().having(
+            (e) => e.failure,
+            'failure',
+            KeyStoreFailure.draftExists,
           ),
         );
+        await expectLater(reopened.load(), missing);
+        await expectLater(client().save(draft), missing);
         expect(await file.exists(), isFalse);
         expect(await File('${file.path}.pending').exists(), isFalse);
         expect(
           listEquals(await (await draftFile(directory)).load(), committed),
           isTrue,
         );
+        await file.writeAsBytes(protected, flush: true);
+        await check(client(), edited);
       } on FormatException {
         fail('Draft decoding failed');
       }

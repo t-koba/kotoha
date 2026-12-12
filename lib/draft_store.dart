@@ -10,7 +10,7 @@ import 'workspace.dart';
 enum DraftReadbackFailure implements Exception { missing, mismatch, unreadable }
 
 /// Composes the envelope and file layers into a full draft save/reopen path.
-/// The store takes an immutable copy of the supplied key for its lifetime.
+/// The default constructor takes an immutable copy of the supplied key for its lifetime.
 /// It never generates or persists keys. It is framing/composition only: no cryptography, filesystem,
 /// native or cross-platform behavior is implemented or claimed here.
 class DraftStore {
@@ -18,11 +18,19 @@ class DraftStore {
     required this.fileStore,
     required this.envelope,
     required Uint8List key,
-  }) : key = Uint8List.fromList(key).asUnmodifiableView();
+  }) : _key = Uint8List.fromList(key).asUnmodifiableView();
+
+  /// For a scoped operation whose owner keeps the bytes unchanged until all
+  /// calls finish, then clears them. No second key copy outlives that scope.
+  DraftStore.borrowingKey({
+    required this.fileStore,
+    required this.envelope,
+    required Uint8List key,
+  }) : _key = key.asUnmodifiableView();
 
   final DraftFileStore fileStore;
   final DraftEnvelopeCodec envelope;
-  final Uint8List key;
+  final Uint8List _key;
 
   /// Captures [draft] immediately. Writes only if [load] confirms absence or
   /// authenticates and decodes the committed draft. Preflight and commit are
@@ -30,12 +38,18 @@ class DraftStore {
   /// stores, isolates and processes, through candidate verification, commit and readback.
   Future<void> save(TextWorkspaceDraft draft) async {
     final captured = utf8.encode(jsonEncode(draft.toJson()));
-    await load();
-    // Keep the comparison bytes private even if the provider mutates its input.
-    final sealed = envelope
-        .seal(key: key, plaintext: Uint8List.fromList(captured))
-        .asUnmodifiableView();
-    _decode(sealed, expected: captured);
+    final Uint8List sealed;
+    Uint8List? input;
+    try {
+      await load();
+      // Keep the comparison bytes private even if the provider mutates its input.
+      input = Uint8List.fromList(captured);
+      sealed = envelope.seal(key: _key, plaintext: input).asUnmodifiableView();
+      _decode(sealed, expected: captured);
+    } finally {
+      captured.fillRange(0, captured.length, 0);
+      if (input != null) input.fillRange(0, input.length, 0);
+    }
     await fileStore.save(sealed);
 
     final Uint8List? committed;
@@ -61,11 +75,15 @@ class DraftStore {
   }
 
   TextWorkspaceDraft _decode(Uint8List sealed, {Uint8List? expected}) {
-    final plaintext = envelope.open(key: key, envelope: sealed);
-    if (expected != null && !_sameBytes(expected, plaintext)) {
-      throw const DraftEnvelopeException('candidate payload mismatch');
+    final plaintext = envelope.open(key: _key, envelope: sealed);
+    try {
+      if (expected != null && !_sameBytes(expected, plaintext)) {
+        throw const DraftEnvelopeException('candidate payload mismatch');
+      }
+      return TextWorkspaceDraft.fromJson(jsonDecode(utf8.decode(plaintext)));
+    } finally {
+      plaintext.fillRange(0, plaintext.length, 0);
     }
-    return TextWorkspaceDraft.fromJson(jsonDecode(utf8.decode(plaintext)));
   }
 
   static bool _sameBytes(Uint8List a, Uint8List b) {

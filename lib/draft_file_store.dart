@@ -3,6 +3,7 @@ import 'dart:typed_data';
 enum DraftFileFailure {
   unsupportedPlatform,
   location,
+  lock,
   read,
   stage,
   savePending,
