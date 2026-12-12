@@ -234,6 +234,84 @@ void main() {
       );
     }
   });
+
+  Future<OpenedManifest?> readManifest(
+    ManifestBackupCandidate candidate,
+    Stream<List<int>> source, {
+    BackupLimits? local = policy,
+    int mask = 3,
+    Uint8List? password,
+    int? length,
+  }) => openManifestBackupStream(
+    sodium,
+    local: local,
+    supportedCapabilities: mask,
+    password: password ?? recovery,
+    header: candidate.header,
+    salt: candidate.sealed.salt,
+    nonce: candidate.sealed.nonce,
+    combinedBytes: length ?? candidate.sealed.combined.length,
+    combined: source,
+  );
+
+  test('manifest rejects invalid declarations without listening', () async {
+    final candidate = sealManifest()!;
+    var listened = false;
+    Stream<List<int>> source() async* {
+      listened = true;
+      yield candidate.sealed.combined;
+    }
+
+    expect(await readManifest(candidate, source(), local: null), isNull);
+    expect(
+      await readManifest(candidate, source(), password: Uint8List(0)),
+      isNull,
+    );
+    expect(await readManifest(candidate, source(), mask: 2), isNull);
+    expect(await readManifest(candidate, source(), local: limits), isNull);
+    expect(await readManifest(candidate, source(), length: 18), isNull);
+    candidate.header[0] ^= 1;
+    expect(await readManifest(candidate, source()), isNull);
+    expect(listened, isFalse);
+  });
+
+  test(
+    'manifest authenticates the snapshot taken before subscription',
+    () async {
+      final candidate = sealManifest()!;
+      final other = sealManifest(bits: 2)!;
+      final bytes = candidate.sealed.combined;
+      final source = StreamController<List<int>>(
+        onListen: () => candidate.header.setAll(0, other.header),
+      );
+      source.add(bytes.sublist(0, 1));
+      source.add(bytes.sublist(1));
+      final result = readManifest(candidate, source.stream);
+      await source.close();
+      final opened = (await result)!;
+      expect(opened.requiredCapabilities, 1);
+      expect(opened.plaintext, payload);
+    },
+  );
+
+  test('manifest stream rejects truncation and tampering', () async {
+    final candidate = sealManifest()!;
+    final bytes = candidate.sealed.combined;
+    expect(
+      await readManifest(candidate, Stream.value(bytes.sublist(1))),
+      isNull,
+    );
+    expect(
+      await readManifest(
+        candidate,
+        Stream.value(Uint8List.fromList(bytes)..[0] ^= 1),
+      ),
+      isNull,
+    );
+    candidate.header.setAll(0, sealManifest(bits: 2)!.header);
+    expect(await readManifest(candidate, Stream.value(bytes)), isNull);
+  });
+
   test('preflight requires exact local costs and bounded byte counts', () {
     bool accepts({
       BackupLimits? local = limits,

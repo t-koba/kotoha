@@ -649,10 +649,13 @@ data relative to `libsodium-stable/test/default/`):
   separate inputs to the KDF and AEAD respectively. Use only public profile
   names and capability flags; private metadata belongs inside the plaintext
   to be encrypted. The header reveals size, costs and required features.
-- Both wrappers require nonempty recovery bytes, trusted local limits and
+- All manifest helpers require nonempty recovery bytes, trusted local limits and
   an explicit trusted u32 supported mask covering every required bit. Before
-  derivation, open compares the full header with its canonical encoding from
-  the local profile, admitted bits and actual combined length. Only successful
+  derivation, both opens compare the full header with its canonical encoding
+  from the local profile, admitted bits and buffered or declared combined length.
+  `openManifestBackupStream` passes that owned encoding to `openPortableBackupStream`;
+  header and limit checks precede ciphertext allocation and subscription. The
+  declared length must match the bytes received at clean EOF. Only successful
   authentication releases plaintext and required bits together. Tests pin
   the bytes, substitute another supported mask and reject malformed headers
   even when sealed with valid tags. This defines neither production capability

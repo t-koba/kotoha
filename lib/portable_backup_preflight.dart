@@ -234,7 +234,7 @@ const _capabilitiesOffset = _magic.length + 1;
 
 bool _uint32(int value) => value >= 0 && value <= 0xffffffff;
 
-// Reconstruct from trusted costs and actual size rather than parsing costs
+// Reconstruct from trusted costs and combined size rather than parsing costs
 // from untrusted bytes. ByteData defaults to big endian.
 Uint8List? _manifestHeader(
   BackupProfile profile,
@@ -297,16 +297,15 @@ ManifestBackupCandidate? sealManifestBackupCandidate(
   return sealed == null ? null : (header: header, sealed: sealed);
 }
 
-/// Requires trusted limits and supported mask. Returns capabilities only
-/// after authenticating the exact supplied header.
-({int requiredCapabilities, Uint8List plaintext})? openManifestBackupCandidate(
-  SodiumSumo sodium, {
-  required BackupLimits? local,
-  required int supportedCapabilities,
-  required Uint8List password,
-  required ManifestBackupCandidate candidate,
-}) {
-  final (:header, :sealed) = candidate;
+typedef OpenedManifest = ({int requiredCapabilities, Uint8List plaintext});
+
+({BackupProfile profile, Uint8List header, int bits})? _admitManifest(
+  BackupLimits? local,
+  int supportedCapabilities,
+  Uint8List password,
+  Uint8List header,
+  int combinedBytes,
+) {
   if (local == null ||
       password.isEmpty ||
       header.length < _capabilitiesOffset + 4) {
@@ -317,23 +316,81 @@ ManifestBackupCandidate? sealManifestBackupCandidate(
     local.profile,
     supportedCapabilities,
     bits,
-    sealed.combined.length,
+    combinedBytes,
   );
   if (expected == null || expected.length != header.length) return null;
   for (var i = 0; i < expected.length; i++) {
     if (expected[i] != header[i]) return null;
   }
+  return (profile: local.profile, header: expected, bits: bits);
+}
+
+/// Requires trusted limits and supported mask. Returns capabilities only
+/// after authenticating the exact supplied header.
+OpenedManifest? openManifestBackupCandidate(
+  SodiumSumo sodium, {
+  required BackupLimits? local,
+  required int supportedCapabilities,
+  required Uint8List password,
+  required ManifestBackupCandidate candidate,
+}) {
+  final (:header, :sealed) = candidate;
+  final admitted = _admitManifest(
+    local,
+    supportedCapabilities,
+    password,
+    header,
+    sealed.combined.length,
+  );
+  if (admitted == null) return null;
   final plaintext = openPortableBackupCandidate(
     sodium,
     local: local,
-    requested: local.profile,
+    requested: admitted.profile,
     password: password,
     salt: sealed.salt,
     nonce: sealed.nonce,
-    associatedData: header,
+    associatedData: admitted.header,
     combined: sealed.combined,
   );
   return plaintext == null
       ? null
-      : (requiredCapabilities: bits, plaintext: plaintext);
+      : (requiredCapabilities: admitted.bits, plaintext: plaintext);
+}
+
+/// As [openManifestBackupCandidate], with the source requirements of
+/// [openPortableBackupStream]. Authenticate only after exact, clean EOF.
+Future<OpenedManifest?> openManifestBackupStream(
+  SodiumSumo sodium, {
+  required BackupLimits? local,
+  required int supportedCapabilities,
+  required Uint8List password,
+  required Uint8List header,
+  required Uint8List salt,
+  required Uint8List nonce,
+  required int combinedBytes,
+  required Stream<List<int>> combined,
+}) async {
+  final admitted = _admitManifest(
+    local,
+    supportedCapabilities,
+    password,
+    header,
+    combinedBytes,
+  );
+  if (admitted == null) return null;
+  final plaintext = await openPortableBackupStream(
+    sodium,
+    local: local,
+    requested: admitted.profile,
+    password: password,
+    salt: salt,
+    nonce: nonce,
+    associatedData: admitted.header,
+    combinedBytes: combinedBytes,
+    combined: combined,
+  );
+  return plaintext == null
+      ? null
+      : (requiredCapabilities: admitted.bits, plaintext: plaintext);
 }
