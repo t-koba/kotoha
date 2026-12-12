@@ -71,38 +71,6 @@ Map<String, _LockedPackage> _parseLockedPackages(String lockfile) {
   return lockedPackages;
 }
 
-Set<String> _hostedMainPackages(Map<String, _LockedPackage> locked) {
-  final graph = jsonDecode(
-    File('.dart_tool/package_graph.json').readAsStringSync(),
-  ) as Map<String, dynamic>;
-  final root = (graph['roots'] as List).single as String;
-  final packages = (graph['packages'] as List).cast<Map<String, dynamic>>();
-  final nodes = {for (final node in packages) node['name'] as String: node};
-  if (nodes.length != packages.length) {
-    throw const FormatException('Duplicate package graph node');
-  }
-
-  final hosted = <String>{};
-  final seen = <String>{};
-  final pending = [root];
-  while (pending.isNotEmpty) {
-    final name = pending.removeLast();
-    if (!seen.add(name)) continue;
-    final node = nodes[name];
-    if (node == null) {
-      throw FormatException('Missing package graph node: $name');
-    }
-    pending.addAll((node['dependencies'] as List).cast<String>());
-    if (name == root) continue;
-    final package = locked[name];
-    if (package == null || package.version != node['version']) {
-      throw FormatException('Package graph disagrees with pubspec.lock: $name');
-    }
-    if (package.source == 'hosted') hosted.add(name);
-  }
-  return hosted;
-}
-
 String _noticeReviewFingerprint(
   String package,
   _LockedPackage locked,
@@ -159,89 +127,60 @@ void main() {
 
     String normalizeWhitespace(String text) =>
         text.replaceAll(RegExp(r'\s+'), ' ').trim();
-    Future<String> notice(String package) async {
-      final entries = await LicenseRegistry.licenses
-          .where((entry) => entry.packages.contains(package))
-          .toList();
-      expect(entries, hasLength(1), reason: package);
-      return normalizeWhitespace(
-        entries.single.paragraphs.map((paragraph) => paragraph.text).join(' '),
+    final notices = <String, List<String>>{};
+    await for (final entry in LicenseRegistry.licenses) {
+      final body = normalizeWhitespace(
+        entry.paragraphs.map((paragraph) => paragraph.text).join(' '),
       );
+      for (final package in entry.packages) {
+        (notices[package] ??= []).add(body);
+      }
     }
 
-    // Every non-SDK lockfile package must have nonempty text in Flutter's
-    // user-accessible LicenseRegistry. This checks notice presence, not legal
-    // approval or complete upstream closure; the generated Flutter SDK entries
-    // are pinned by body identity below.
+    String notice(String package) {
+      final entries = notices[package];
+      expect(entries, hasLength(1), reason: package);
+      expect(entries!.single, isNotEmpty, reason: package);
+      return entries.single;
+    }
+
+    // Flutter collects development dependencies too. Require exactly one
+    // reviewed body per external lock entry, regardless of runtime membership.
     final lockedPackages = _parseLockedPackages(
       File('pubspec.lock').readAsStringSync(),
     );
-    expect(lockedPackages, isNotEmpty, reason: 'pubspec.lock package section');
+    final graph = jsonDecode(
+      File('.dart_tool/package_graph.json').readAsStringSync(),
+    ) as Map<String, dynamic>;
+    final root = (graph['roots'] as List).single as String;
+    final nodes = (graph['packages'] as List).cast<Map<String, dynamic>>();
     expect(
-      _reviewedNoticeFingerprints.keys.toSet(),
-      equals(_hostedMainPackages(lockedPackages)),
-      reason: 'Review exactly the hosted main dependencies',
+      nodes.map((node) => node['name']),
+      unorderedEquals([root, ...lockedPackages.keys]),
+      reason: 'Resolved graph must match the reviewed lockfile',
     );
+    for (final node in nodes) {
+      final name = node['name'] as String;
+      if (name != root) {
+        expect(node['version'], lockedPackages[name]!.version, reason: name);
+      }
+    }
     final externalPackages = lockedPackages.entries
         .where((entry) => entry.value.source != 'sdk')
         .map((entry) => entry.key)
         .toSet();
     expect(externalPackages, isNotEmpty);
-    final licenseEntries = await LicenseRegistry.licenses.toList();
-    final surfacedPackages = licenseEntries
-        .expand((entry) => entry.packages)
-        .toSet();
-    final missingNotices = externalPackages.difference(surfacedPackages);
+    expect(_reviewedNoticeFingerprints.keys.toSet(), equals(externalPackages));
     expect(
-      missingNotices,
-      isEmpty,
-      reason:
-          'Non-SDK packages in pubspec.lock must have user-accessible notices',
-    );
-    final packagesWithNoticeText = licenseEntries
-        .where(
-          (entry) => normalizeWhitespace(
-            entry.paragraphs.map((paragraph) => paragraph.text).join(' '),
-          ).isNotEmpty,
-        )
-        .expand((entry) => entry.packages)
-        .toSet();
-    final missingNoticeText = externalPackages.difference(
-      packagesWithNoticeText,
-    );
-    expect(
-      missingNoticeText,
-      isEmpty,
-      reason: 'Non-SDK locked packages must have nonempty notice text',
-    );
-
-    // CI pins Flutter 3.47.9. Preserve the ten generated SDK registry bodies
-    // labeled `flutter`; this identity check is not complete SDK/runtime or
-    // rights approval.
-    final flutterSdkNoticeDigests = licenseEntries
-        .where((entry) => entry.packages.contains('flutter'))
-        .map(
-          (entry) => sha256
-              .convert(
-                utf8.encode(
-                  normalizeWhitespace(
-                    entry.paragraphs
-                        .map((paragraph) => paragraph.text)
-                        .join(' '),
-                  ),
-                ),
-              )
-              .toString(),
-        )
-        .toSet();
-    expect(
-      flutterSdkNoticeDigests,
-      equals((_reviews['flutter'] as List).cast<String>().toSet()),
+      notices['flutter']!.map(
+        (body) => sha256.convert(utf8.encode(body)).toString(),
+      ),
+      unorderedEquals(_reviews['flutter'] as List),
       reason: 'Flutter SDK LicenseRegistry notice-body identities',
     );
 
     expect(
-      await notice('Unicode Bidi Data'),
+      notice('Unicode Bidi Data'),
       normalizeWhitespace(
         await rootBundle.loadString('assets/licenses/Unicode-3.0.txt'),
       ),
@@ -258,7 +197,7 @@ void main() {
         reason: file,
       );
       final body = normalizeWhitespace(source);
-      expect(await notice(label), body, reason: label);
+      expect(notice(label), body, reason: label);
       return body;
     }
 
@@ -296,7 +235,7 @@ void main() {
         fail('${entry.key}: missing or unrecognized hosted lock identity');
       }
       final noticeSha256 = sha256
-          .convert(utf8.encode(await notice(entry.key)))
+          .convert(utf8.encode(notice(entry.key)))
           .toString();
       actualNoticeDigests[entry.key] = noticeSha256;
       expect(
@@ -329,7 +268,7 @@ void main() {
     );
 
     expect(
-      sha256.convert(utf8.encode(await notice('libsodium'))).toString(),
+      sha256.convert(utf8.encode(notice('libsodium'))).toString(),
       _reviews['libsodium'],
       reason: 'libsodium ISC notice outside the Pub lock closure',
     );
@@ -337,9 +276,7 @@ void main() {
     expect(
       sha256
           .convert(
-            utf8.encode(
-              await notice('archive 4.7.1 additional upstream notices'),
-            ),
+            utf8.encode(notice('archive 4.7.1 additional upstream notices')),
           )
           .toString(),
       '3bcabfba13d4c7c77952fb56a6af53f266f5b85b5f831cf33bceab971d87a58c',

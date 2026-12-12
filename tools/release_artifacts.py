@@ -245,7 +245,7 @@ def check_flutter_notices(member: BinaryIO) -> None:
     locked = required_notice_packages()
     reviews = notice_reviews()
     hosted = reviews["hosted"]
-    if not hosted or not hosted.keys() <= locked.keys() or not reviews["flutter"]:
+    if hosted.keys() != locked.keys() or not reviews["flutter"]:
         raise ValueError("invalid Flutter notice reviews")
     missing = set(locked).union(labels, {"libsodium"})
     flutter = []

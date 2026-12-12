@@ -130,12 +130,23 @@ one full Flutter BSD-3-Clause body and preserves the observed SDK registry
 text. It does not map every SDK entry to exact source components, establish
 all upstream terms, or close engine/runtime membership.
 
-`test/licenses_test.dart` requires every non-SDK package to appear with nonempty
-text in `LicenseRegistry`. It follows `dependencies` (including SDK edges), not
-`devDependencies`, from the app in `.dart_tool/package_graph.json` and requires
-review keys to match exactly the reachable packages marked hosted in
-`pubspec.lock`. This gates the resolved graph, not artifact membership.
-For each of the 52 hosted main-closure packages, one
+For the 18 development-only hosted packages, each cache archive-hash record
+matched the lock and each normalized root `LICENSE` matched exactly one
+`NOTICES.Z` body. No separate NOTICE or companion license file was found
+(`commands/b087cb02e0b14ae5b927833a351f878c`). Seventeen bodies are
+BSD-3-Clause (retain copyright, conditions and disclaimer; no endorsement).
+`fake_async` carries Apache-2.0 including the appendix: supply the license,
+mark modified files and preserve applicable source and NOTICE attributions
+(`commands/9dc304ee22334de2b2755453cc0fe4d5`). No additional text was
+identified for the generated package notices. This does not cover all source
+headers: `leak_tracker`'s `_connection.dart`, `_util.dart` and `_formatting.dart`
+credit The Chromium Authors (2022/2023), unlike its Dart package notice
+(`commands/306b7d64e0bd41fcb69e7c17d1f78cd9`). Reassess supplemental
+attribution if distributing that code.
+
+`test/licenses_test.dart` checks resolved graph names and versions against the
+lockfile and requires exactly one `LicenseRegistry` body per
+non-SDK lock entry. For each of the 70 hosted packages, one
 reviewed SHA-256 binds the package, hosted Pub URL, exact locked version and
 archive SHA-256 to its normalized complete notice-body digest; the test also
 checks that changing `args`'s locked version or archive digest invalidates the
@@ -241,11 +252,7 @@ identical at zlib.js tags 0.1.0 and 0.3.1, as a separate accessible notice
 archive notice does not name the exact zlib.js-derived source revision, so
 that code provenance remains open.
 
-The test verifies accessible package notices and binds all 52 hosted main-
-closure body digests to exact lock identities, alongside the ten observed
-Flutter SDK registry body identities. These hashes do not establish complete
-term/exception review, rights approval, actual artifact/runtime membership, or
-SDK/native/platform-provider closure. Tracked generated registrants declare
+Tracked generated registrants declare
 Android `jni` and `jni_flutter`, macOS `file_selector_macos`, and Windows
 `file_selector_windows` plus `jni` as an FFI plugin; the tracked iOS
 Objective-C registrant is empty. A local offline Pub-plugin manifest also lists
@@ -356,15 +363,13 @@ are required, including dev dependencies: Flutter collects from the entire
 package configuration. The configured SDK label is `flutter`; the local bundle
 covers all 70 external packages and this label, not the other SDK package names.
 
-The archive check and registry test share `tools/notice_reviews.json`. The
-archive check requires one body per reviewed hosted package (recomputing the
-source-bound fingerprint from Pub's generated lock fields), one `libsodium`
-ISC body and the ten `flutter` bodies, independent of order. A shared section
-counts for each of its labels. Collapsing whitespace runs to one space and
-trimming each section matched all 63 registry pins in the local test build;
+The archive check and registry test both require the hosted keys in
+`tools/notice_reviews.json` to match the entire non-SDK lock set. They verify
+one source-bound body per hosted package, one `libsodium` ISC body and the ten
+`flutter` bodies, independent of order. A shared section counts for each label.
+Collapsing whitespace runs to one space and trimming each section matched all
+81 pins in the local test build (`commands/95bbce856173482cab6e5b46222ad1e4`);
 this checks normalized text, not exact formatting or runtime presentation.
-The other 18 external packages require nonempty text only. The registry test,
-not the archive parser, establishes which hosted packages require review.
 
 CI manifest schema 4 records only supplemental files in `notice_files` on every platform. Each entry
 contains the archive-relative `path`, uncompressed `size_bytes` and `sha256`,

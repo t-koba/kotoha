@@ -117,13 +117,17 @@ def mixed_branch_needs():
 
 class ReleaseArtifactTests(unittest.TestCase):
     def setUp(self):
-        # Synthetic ZIPs share one reflowed package body; bind it to a real lock entry.
+        # Synthetic ZIPs share one reflowed package body; bind each label to its lock entry.
         def digest(text):
             return hashlib.sha256(text.encode()).hexdigest()
 
-        args = notice_fingerprint("args", required_notice_packages()["args"], digest("Shared license"))
+        body = digest("Shared license")
+        self.hosted = {
+            name: {"fingerprint": notice_fingerprint(name, fields, body)}
+            for name, fields in required_notice_packages().items()
+        }
         reviews = {"flutter": [digest("SDK")], "libsodium": digest("ISC"),
-                   "hosted": {"args": {"fingerprint": args}}}
+                   "hosted": self.hosted}
         patch = mock.patch("tools.release_artifacts.notice_reviews", return_value=reviews)
         patch.start()
         self.addCleanup(patch.stop)
@@ -482,6 +486,9 @@ class ReleaseArtifactTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing"):
             verify(("other/" + path, GENERATED))
         verify(generated=GENERATED)
+        with mock.patch.dict(self.hosted), self.assertRaisesRegex(ValueError, "invalid Flutter notice reviews"):
+            del self.hosted["analyzer"]
+            verify(generated=GENERATED)
         for body in (b"SDK", b"ISC", b"Shared"):
             with self.subTest(body=body), self.assertRaisesRegex(ValueError, "changed Flutter"):
                 verify(generated=gzip.compress(GENERATED_TEXT.replace(body, b"substitute")))
@@ -495,7 +502,7 @@ class ReleaseArtifactTests(unittest.TestCase):
             ("empty body", gzip.compress(GENERATED_TEXT.replace(b"SDK", b" "))),
             ("blank normalized body", gzip.compress(GENERATED_TEXT + SEPARATOR + b"extra\n\n\xef\xbb\xbf")),
             ("missing SDK", gzip.compress(GENERATED_TEXT.split(SEPARATOR, 1)[1])),
-            ("missing hosted", gzip.compress(GENERATED_TEXT.replace(b"intl\n", b"") + b" intl")),
+            ("missing hosted", gzip.compress(GENERATED_TEXT.replace(b"intl\n", b""))),
             ("compressed", gzip.compress(GENERATED_TEXT + b"x" * policy["max_gzip_bytes"],
                                          compresslevel=0)),
             ("expanded", gzip.compress(GENERATED_TEXT + b"x" * policy["max_text_bytes"])),
