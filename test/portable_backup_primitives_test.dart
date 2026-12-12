@@ -6,7 +6,7 @@ import 'package:sodium/sodium_sumo.dart';
 
 import 'support/hex_bytes.dart';
 
-// Public libsodium test/default data only. See design/sqlcipher_audit.md.
+// Public fixture data only. See design/sqlcipher_audit.md.
 void main() {
   late SodiumSumo sodium;
   setUpAll(() async {
@@ -91,6 +91,53 @@ void main() {
       }
     } finally {
       key.dispose();
+    }
+  });
+
+  test('Argon2id key authenticates exact UTF-8 input with XChaCha20', () {
+    final aead = sodium.crypto.aeadXChaCha20Poly1305IETF;
+    final nonce = hexBytes('101112131415161718191a1b1c1d1e1f2021222324252627');
+    final ad = ascii.encode('fixture');
+    final message = utf8.encode('こんにちは\nمرحبا');
+    final expected = hexBytes(
+      'bc2e21c0c190caea850e94a2a6ad725b8fe512ddee814e37644901dbbd78b2d0'
+      '71fa55b3c4e1fec0921e',
+    );
+    SecureKey derive(String input) => sodium.crypto.pwhash(
+      outLen: 32,
+      password: Int8List.sublistView(utf8.encode(input)),
+      salt: hexBytes('000102030405060708090a0b0c0d0e0f'),
+      opsLimit: 2,
+      memLimit: 1048576,
+      alg: CryptoPwhashAlgorithm.argon2id13,
+    );
+    Uint8List decrypt(SecureKey key) => aead.decrypt(
+      cipherText: expected,
+      nonce: nonce,
+      key: key,
+      additionalData: ad,
+    );
+
+    final key = derive('月 e\u0301 🌙');
+    try {
+      expect(
+        aead.encrypt(
+          message: message,
+          nonce: nonce,
+          key: key,
+          additionalData: ad,
+        ),
+        expected,
+      );
+      expect(decrypt(key), message);
+    } finally {
+      key.dispose();
+    }
+    final alternate = derive('月 é 🌙');
+    try {
+      expect(() => decrypt(alternate), throwsA(isA<SodiumException>()));
+    } finally {
+      alternate.dispose();
     }
   });
 }

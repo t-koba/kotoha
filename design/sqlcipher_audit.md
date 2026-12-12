@@ -531,10 +531,10 @@ remain unresolved. No paid, unknown or GPL-family term is approved for distribut
 
 [Offline tests](../test/portable_backup_primitives_test.dart) use the existing
 `sodium` 4.0.3 public `sodium_sumo.dart` API, not SQLCipher or device keys.
-`flutter test --no-pub test/portable_backup_primitives_test.dart` passed both
-known answers locally (`commands/998e3b2650b24d67ac9263c4ff17ebd2`). This
+`flutter test --no-pub test/portable_backup_primitives_test.dart` passed all
+three cases locally (`commands/c96ce809440c4ded9decb3cb4a331ec9`). This
 checks binding behavior, not performance, portability or loaded binary identity.
-Windows run `48956031735` passed both vectors alongside the CNG draft
+Windows run `48956031735` passed the two upstream vectors alongside the CNG draft
 AEAD tests (`draft_and_backup_crypto_test`, same checkpoint above). This checks the Flutter test runtime, not the identity of libsodium in the Windows
 Release ZIP, and does not establish release approval.
 
@@ -572,9 +572,18 @@ data relative to `libsodium-stable/test/default/`):
   compare the first 130 `.exp` bytes (ciphertext plus 16-byte tag) and decrypt
   them. Changing AD, ciphertext or tag separately raises `SodiumException`.
   Native message ceiling is `SODIUM_SIZE_MAX` minus 16, not a safe input cap.
+- A synthetic combined vector from the staged Linux libsodium C ABI
+  (`commands/c7bfa859319b40ab9eb7b7e176c0c872`) checks a separate binding,
+  not an independent algorithm implementation. Argon2id13 derives a 32-byte
+  `SecureKey` from UTF-8 `月 e\u0301 🌙` (`e69c882065cc8120f09f8c99`), salt
+  bytes 0–15, ops 2 and 1 MiB. The test passes the handle directly to AEAD
+  with nonce bytes 16–39 and ASCII AD `fixture`, compares ciphertext and tag
+  and decrypts the reference to UTF-8 `こんにちは\nمرحبا`. Deriving with
+  precomposed `é` instead fails authentication. This tests byte sensitivity,
+  not a normalization policy, backup format or production cost profile.
 - `PwhashFFI` disposes temporary native password and salt buffers in `finally`
-  and the allocated output on error. Tests scope derived-byte access with
-  `runUnlockedSync` and dispose both returned and copied `SecureKey` handles
+  and the allocated output on error. Only the upstream KDF test reads derived bytes
+  via `runUnlockedSync`. Tests dispose returned and copied `SecureKey` handles
   in `finally`. This does not erase caller-owned Dart data or prove erasure
   of copies. Only public fixture data is used.
 
