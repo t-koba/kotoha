@@ -1,12 +1,11 @@
-import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
 import 'draft_envelope.dart';
 import 'draft_file_store.dart';
-import 'unique_json.dart';
 import 'workspace.dart';
+import 'workspace_payload.dart';
 
 /// The backend reported success but the committed state is uncertain.
 /// Neither preservation of the previous draft nor safe retry is implied.
@@ -52,7 +51,7 @@ class DraftStore {
     TextWorkspaceDraft draft, {
     required String? expectedRevision,
   }) async {
-    final captured = utf8.encode(jsonEncode(draft.toJson()));
+    final captured = encodeWorkspacePayload(draft);
     final Uint8List sealed;
     Uint8List? input;
     try {
@@ -164,11 +163,7 @@ class DraftStore {
       if (expected != null && !_sameBytes(expected, plaintext)) {
         throw const DraftEnvelopeException('candidate payload mismatch');
       }
-      return TextWorkspaceDraft.fromJson(
-        decodeUniqueJson(utf8.decode(plaintext)),
-      );
-    } on FormatException {
-      throw const FormatException('Invalid draft payload.');
+      return decodeWorkspacePayload(plaintext);
     } finally {
       plaintext.fillRange(0, plaintext.length, 0);
     }

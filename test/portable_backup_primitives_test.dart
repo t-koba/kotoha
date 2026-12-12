@@ -4,6 +4,8 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kotoha/portable_backup_preflight.dart';
+import 'package:kotoha/workspace.dart';
+import 'package:kotoha/workspace_payload.dart';
 import 'package:sodium/sodium_sumo.dart';
 
 import 'support/hex_bytes.dart';
@@ -312,15 +314,18 @@ void main() {
     expect(await readManifest(candidate, Stream.value(bytes)), isNull);
   });
 
-  Stream<Uint8List>? writeEnvelope({BackupLimits? local = policy}) =>
-      sealManifestBackupEnvelope(
-        sodium,
-        local: local,
-        supportedCapabilities: 3,
-        requiredCapabilities: 1,
-        password: recovery,
-        plaintext: payload,
-      );
+  Stream<Uint8List>? writeEnvelope({
+    BackupLimits? local = policy,
+    int bits = 1,
+    Uint8List? plaintext,
+  }) => sealManifestBackupEnvelope(
+    sodium,
+    local: local,
+    supportedCapabilities: 3,
+    requiredCapabilities: bits,
+    password: recovery,
+    plaintext: plaintext ?? payload,
+  );
 
   Future<OpenedManifest?> readEnvelope(
     Stream<List<int>> input, {
@@ -334,6 +339,78 @@ void main() {
     password: password ?? recovery,
     envelope: input,
   );
+
+  group('experimental workspace envelope', () {
+    const workspaceBit = 1;
+    const local = (
+      profile: profile,
+      maxPasswordBytes: 12,
+      maxAssociatedDataBytes: 300,
+      maxCombinedBytes: 1024,
+    );
+    final draft = TextWorkspaceDraft(
+      sourceLanguage: '日本語',
+      sourceText: 'こんにちは🌏',
+      translations: const [
+        ManualTranslationDraft(targetLanguage: 'العربية', text: 'مرحبا'),
+        ManualTranslationDraft(
+          targetLanguage: 'Français',
+          text: 'Salut',
+          needsReview: true,
+        ),
+      ],
+    );
+
+    Future<TextWorkspaceDraft?> roundTrip(
+      Uint8List bytes, {
+      int bits = workspaceBit,
+    }) async {
+      final Stream<Uint8List> envelope;
+      try {
+        envelope = writeEnvelope(local: local, bits: bits, plaintext: bytes)!;
+      } finally {
+        bytes.fillRange(0, bytes.length, 0);
+      }
+      final opened = (await readEnvelope(envelope, local: local))!;
+      final plaintext = opened.plaintext;
+      try {
+        if (opened.requiredCapabilities != workspaceBit) return null;
+        return decodeWorkspacePayload(plaintext);
+      } finally {
+        plaintext.fillRange(0, plaintext.length, 0);
+      }
+    }
+
+    test('preserves multilingual text and individual review states', () async {
+      final restored = await roundTrip(encodeWorkspacePayload(draft));
+      expect(restored?.toJson(), draft.toJson());
+    });
+
+    test('requires exact authenticated identity before parsing', () async {
+      for (final bits in [0, 2, 3]) {
+        expect(await roundTrip(utf8.encode('not JSON'), bits: bits), isNull);
+      }
+    });
+
+    test(
+      'rejects authenticated duplicate members and unknown versions',
+      () async {
+        final fields = draft.toJson();
+        for (final invalid in [
+          jsonEncode(fields).replaceFirst('{', '{"source_text":"duplicate",'),
+          jsonEncode({
+            ...fields,
+            'format_version': TextWorkspaceDraft.currentFormatVersion + 1,
+          }),
+        ]) {
+          await expectLater(
+            roundTrip(utf8.encode(invalid)),
+            throwsFormatException,
+          );
+        }
+      },
+    );
+  });
 
   test('envelope survives every split and dense empty chunks', () async {
     final fields = await writeEnvelope()!.toList();

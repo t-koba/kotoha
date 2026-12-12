@@ -577,8 +577,8 @@ remain unresolved. No paid, unknown or GPL-family term is approved for distribut
 
 [Offline tests](../test/portable_backup_primitives_test.dart) use the existing
 `sodium` 4.0.3 public `sodium_sumo.dart` API, not SQLCipher or device keys.
-`flutter test --no-pub test/portable_backup_primitives_test.dart` passed all
-18 cases locally (`commands/7f25eb14619341abb7ae7cd8be3e33f4`). This
+The portable backup and draft store suites passed together offline (47 tests,
+`commands/d1a7b1a782ae426781a511f300703d71`). This
 checks binding behavior, not performance, portability or loaded binary identity.
 The [Windows checkpoint](#completion-gate) passed both upstream vectors and
 the compound sodium fixture (Argon2id-derived key and XChaCha20-Poly1305
@@ -686,8 +686,14 @@ data relative to `libsodium-stable/test/default/`):
   waits for exact, clean EOF before key derivation. Tests cover every split,
   interleaved empty and single-byte chunks, tampering, truncation, trailing
   data, errors at field boundaries and early cancellation. The same source
-  and memory limits apply. This experiment defines no production file format,
-  capability assignments, UI, persistence or restore path.
+  and memory limits apply.
+- In memory, the fixture profile and supported mask `3` let the test open
+  envelopes with required bits `0` through `3`. Only authenticated value `1`
+  selects the [draft payload codec](../lib/workspace_payload.dart); the others
+  are rejected before JSON parsing. Multilingual fields and mixed translation
+  review states survive a round trip. Even authenticated payloads fail decoding
+  with duplicate members or an unsupported workspace version. These are test
+  assignments only, not a production format, UI, persistence or restore path.
 - `PwhashFFI` disposes temporary native password and salt buffers in `finally`
   and the allocated output on error. Only the upstream KDF test reads derived bytes
   via `runUnlockedSync`. Tests dispose returned and copied `SecureKey` handles
