@@ -2,7 +2,12 @@ cmake_minimum_required(VERSION 3.24)
 project(kotoha_engine_probe LANGUAGES C CXX)
 
 # Developer tooling only: no product target links this build.
-if(ANDROID)
+option(HY_MT3_VOCAB "Build only the manual Linux vocabulary probe" OFF)
+if(HY_MT3_VOCAB)
+    if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        message(FATAL_ERROR "Vocabulary probe requires Linux")
+    endif()
+elseif(ANDROID)
     if(NOT ANDROID_ABI STREQUAL "x86_64" OR
        NOT ANDROID_PLATFORM STREQUAL "android-35" OR NOT ANDROID_STL STREQUAL "c++_static")
         message(FATAL_ERROR "Android probe requires API 35 x86_64 and c++_static")
@@ -74,6 +79,11 @@ FetchContent_Declare(llama_cpp
 # Disable that lookup so generated GGML metadata retains the verified archive pin.
 set(GIT_EXE "")
 FetchContent_MakeAvailable(llama_cpp)
+if(HY_MT3_VOCAB)
+    add_executable(hy-mt3-vocab hy_mt3_vocab.cpp)
+    target_link_libraries(hy-mt3-vocab PRIVATE llama)
+    return()
+endif()
 # Reuse the pinned API consumer; do not enable the other upstream examples.
 add_subdirectory("${llama_cpp_SOURCE_DIR}/examples/simple"
                  "${llama_cpp_BINARY_DIR}/examples/simple")

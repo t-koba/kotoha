@@ -18,6 +18,11 @@ class WorkflowRetentionTests(unittest.TestCase):
         self.assertIn("if: github.event_name != 'workflow_dispatch' || inputs.run_model_smoke", windows_job)
         hy_mt3_job = workflow.partition('  hy-mt3-template:')[2]
         self.assertIn("if: github.event_name == 'workflow_dispatch' && inputs.run_model_smoke", hy_mt3_job)
+        self.assertIn('-DHY_MT3_VOCAB=ON', hy_mt3_job)
+        self.assertIn('--target hy-mt3-vocab', hy_mt3_job)
+        self.assertIn('hy_mt3_audit.py "$RUNNER_TEMP/hy-build/bin/hy-mt3-vocab"', hy_mt3_job)
+        self.assertNotRegex(hy_mt3_job, 'upload-artifact|actions/cache')
+        self.assertNotRegex(workflow.split('  hy-mt3-template:')[0], 'hy_mt3_audit|HY_MT3_VOCAB|hy-mt3-vocab')
         self.assertIn('per map, compiler input, archive, or evidence file', workflow)
         paths = re.findall(r'(?m)^ {10}path: \|\n((?: {12}[^\n]*\n)+)', workflow)
         self.assertEqual(len(paths), 2)

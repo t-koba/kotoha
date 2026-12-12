@@ -483,10 +483,10 @@ jobs:
           retention-days: 7
 
   hy-mt3-template:
-    name: Hy-MT3 pinned weights and template evidence (no inference)
+    name: Hy-MT3 pinned weights, template and vocabulary evidence (no inference)
     if: github.event_name == 'workflow_dispatch' && inputs.run_model_smoke
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 26
     permissions:
       contents: read
     steps:
@@ -494,12 +494,17 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Build the vocabulary helper from the pinned CPU probe sources
+        timeout-minutes: 15
+        run: |
+          cmake -S tools/engine_probe -B "$RUNNER_TEMP/hy-build" -DHY_MT3_VOCAB=ON -DCMAKE_BUILD_TYPE=Release
+          cmake --build "$RUNNER_TEMP/hy-build" --target hy-mt3-vocab --parallel 2
       - name: Install the CI-only renderer
         timeout-minutes: 2
         run: |
           python3 -m venv "$RUNNER_TEMP/hy-mt3-audit"
           "$RUNNER_TEMP/hy-mt3-audit/bin/python" -m pip --disable-pip-version-check --no-cache-dir install --only-binary=:all: --no-deps Jinja2==3.1.6 MarkupSafe==3.0.3
-      - name: Stream-verify the pinned quant and test the first-party API template
-        timeout-minutes: 8
+      - name: Verify the temporary quant and compare rendered and segmented framing
+        timeout-minutes: 9
         run: |
-          "$RUNNER_TEMP/hy-mt3-audit/bin/python" tools/engine_probe/hy_mt3_audit.py
+          "$RUNNER_TEMP/hy-mt3-audit/bin/python" tools/engine_probe/hy_mt3_audit.py "$RUNNER_TEMP/hy-build/bin/hy-mt3-vocab"
