@@ -348,7 +348,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
     debugLabel: 'model-status-visibility',
   );
   final _sourceGeneration = ValueNotifier(0);
-  ({ManualTranslationDraft draft, int index, int generation})? _lastRemoval;
+  _RemovedTranslation? _lastRemoval;
   late List<_TranslationFields> _translations = [_newTranslation()];
 
   _TranslationFields _newTranslation([ManualTranslationDraft? draft]) =>
@@ -1724,11 +1724,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
       }
       _lastRemoval = removed.languageText.isEmpty && removed.bodyText.isEmpty
           ? null
-          : (
-              draft: removed.draft,
-              index: currentIndex,
-              generation: _sourceGeneration.value,
-            );
+          : _RemovedTranslation(currentIndex, removed);
       _translations.removeAt(currentIndex).dispose();
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1741,18 +1737,19 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
     });
   }
 
-  void _finishRemoval(ManualTranslationDraft draft, {required bool undo}) {
-    final removal = _lastRemoval;
-    // Each removal snapshots a fresh draft, even for identical content.
-    if (!mounted || removal == null || !identical(removal.draft, draft)) return;
+  void _finishRemoval(_RemovedTranslation removal, {required bool undo}) {
+    if (!mounted || !identical(_lastRemoval, removal)) return;
     setState(() {
       _lastRemoval = null;
       if (!undo) return;
-      final sourceChanged = removal.generation != _sourceGeneration.value;
-      final restored = sourceChanged && draft.text.isNotEmpty
-          ? draft.copyWith(needsReview: true)
-          : draft;
-      _translations.insert(removal.index, _newTranslation(restored));
+      _translations.insert(
+        removal.index,
+        _TranslationFields.restore(
+          removal,
+          inputEnabled: () => _appResumed,
+          sourceGeneration: _sourceGeneration,
+        ),
+      );
       _workspaceMutationCount++;
     });
   }
@@ -2583,12 +2580,12 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
               ),
               TextButton(
                 key: const ValueKey('undo-translation-removal'),
-                onPressed: () => _finishRemoval(removal.draft, undo: true),
+                onPressed: () => _finishRemoval(removal, undo: true),
                 child: Text(strings.undoTranslationRemoval),
               ),
               IconButton(
                 tooltip: strings.dismissTranslationRemoval,
-                onPressed: () => _finishRemoval(removal.draft, undo: false),
+                onPressed: () => _finishRemoval(removal, undo: false),
                 icon: const Icon(Icons.close),
               ),
             ],
@@ -2796,6 +2793,21 @@ class _TemporaryDraftNotice extends StatelessWidget {
   }
 }
 
+// Unlike a saved draft, undo retains review history even for a cleared body.
+final class _RemovedTranslation {
+  _RemovedTranslation(this.index, _TranslationFields fields)
+    : language = fields.languageText,
+      body = fields.bodyText,
+      hasBeenPopulated = fields._hasBeenPopulated,
+      reviewedGeneration = fields._reviewedGeneration;
+
+  final int index;
+  final String language;
+  final String body;
+  final bool hasBeenPopulated;
+  final int? reviewedGeneration;
+}
+
 class _TranslationFields {
   _TranslationFields({
     required this.inputEnabled,
@@ -2805,6 +2817,15 @@ class _TranslationFields {
     required bool needsReview,
   }) : _hasBeenPopulated = bodyText.isNotEmpty,
        _reviewedGeneration = needsReview ? null : sourceGeneration.value;
+
+  _TranslationFields.restore(
+    _RemovedTranslation removal, {
+    required this.inputEnabled,
+    required this.sourceGeneration,
+  }) : languageText = removal.language,
+       bodyText = removal.body,
+       _hasBeenPopulated = removal.hasBeenPopulated,
+       _reviewedGeneration = removal.reviewedGeneration;
 
   final ValueListenable<int> sourceGeneration;
   // An empty editor can still undo a clear. Only a new card starts fresh.

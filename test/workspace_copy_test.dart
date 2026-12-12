@@ -107,7 +107,19 @@ void main() {
     'source changes flag populated translations until explicitly reviewed',
     (tester) async {
       Finder field(String key) => find.byKey(ValueKey(key));
+      Future<void> tap(String key) async {
+        await tester.tap(field(key));
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> remove(int index) async {
+        await tap('remove-translation-$index');
+        await tap('remove-translation-confirm');
+      }
+
+      const undo = 'undo-translation-removal';
       await pumpWorkspace(tester);
+      tester.view.physicalSize = const Size(1200, 3200);
       await fillWorkspace(tester);
       final source = tester.widget<TextField>(field('source-text')).controller!;
       source.value = source.value.copyWith(
@@ -129,13 +141,27 @@ void main() {
       await tester.pump();
       expect(find.text('Mark reviewed'), findsNothing);
       await tester.enterText(field('translation-text-0'), '');
+      await remove(0);
       await tester.enterText(field('source-text'), 'Changed while empty');
+      await tap(undo);
       await tester.enterText(field('translation-text-0'), 'Edited');
       await tester.pump();
       expect(field('mark-reviewed-0'), findsOneWidget);
+      await remove(1);
+      await tap(undo);
       await tester.enterText(field('translation-text-1'), 'New');
       await tester.pump();
       expect(field('mark-reviewed-1'), findsOneWidget);
+
+      await tester.tap(find.text('Add translation'));
+      await tester.pumpAndSettle();
+      await tester.enterText(field('target-language-2'), 'de');
+      await remove(2);
+      await tester.enterText(field('source-text'), 'Changed while removed');
+      await tap(undo);
+      await tester.enterText(field('translation-text-2'), 'First entry');
+      await tester.pump();
+      expect(field('mark-reviewed-2'), findsNothing);
     },
   );
 
