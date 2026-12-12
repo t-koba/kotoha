@@ -519,6 +519,20 @@ The pinned records permit a limited evidence comparison, not a model ranking or 
 
 Accordingly, the current evidence does not establish a winner. Hy-MT3's README lists 102 languages including Japanese and documents its prompt contract; Index documents explicit glossary and structure constraints. These are candidate-selection inputs, not verified quality or runtime advantages. A meaningful next comparison requires Kotoha host-side template/separation proof, streamed size/hash verification for each candidate (only Hy-MT3 Q4_K_M has that evidence so far), matched task-specific quality inputs, and target-device resource measurements; no candidate, engine, model acquisition or distribution path is selected here.
 
+### Within-passage preference diagnostic (proposed, not an acceptance test)
+
+Absolute acceptability asks whether each translation works on its own against the source (`design/kotoha_design.md` §21.2). Preference asks which rendering of the same passage better fits the intended reader. Both can be acceptable; winning a comparison does not establish acceptability.
+
+Original Japanese → English example, a note to a colleague: 「もし可能でしたら、明日、資料を送っていただけますか。」
+
+- A: “If possible, could you send me the materials tomorrow?”
+- B: “Could you send me the materials tomorrow, if possible?”
+- Control: “You must send me the materials tomorrow.”
+
+A and B vary the placement of the qualification; the control turns a tentative request into an obligation. Have bilingual reviewers independently check each rendering in isolation for adequacy and fluency. Use A/B as a close pair only after both pass and reviewers confirm that only style differs. Compare A with the control separately.
+
+Show the source and context, hide provenance and pair type, and randomize left/right order independently for each reader. Record left, right or tie. After restoring candidate identities, report vote counts including ties and exact agreement (matching reader pairs / all reader pairs for that passage, including tie–tie matches). To assess a judge, compare its blinded choice with the independent reader majority (exact matches / passages with a strict majority, counting a judge tie as a match only for a tie majority). Report passages without a majority separately. Break out close pairs and controls by unanimous versus divided votes. Do not pool them or infer overall translation quality.
+
 ## Other engine route and decision
 
 Existing llama.cpp/NDK/model provenance, notice, and redistribution gates remain unresolved. No weights were downloaded or bundled. Model licenses, language-pair support, and device behavior remain unestablished without evidence.
