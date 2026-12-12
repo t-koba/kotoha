@@ -1488,7 +1488,26 @@ jobs:
         run: python3 tools/android_ndk.py
       - name: Build unsigned Android APK
         if: matrix.platform == 'android'
-        run: flutter build apk --release --no-pub
+        shell: bash
+        run: |
+          set -euo pipefail
+          report="$(mktemp "$RUNNER_TEMP/android-runtime.XXXXXX")"
+          trap 'rm -f "$report"' EXIT
+          KOTOHA_ANDROID_RUNTIME_REPORT="$report" flutter build apk --release --no-pub
+          python3 - "$report" <<'PY'
+          import re, sys
+          from pathlib import Path
+
+          rows = Path(sys.argv[1]).read_bytes().decode('ascii').split('\n')
+          field = r'[A-Za-z0-9_.+-]+'
+          identifier = re.compile(rf'module {field}:{field}:{field}|project (?::{field})+')
+          if (rows.pop() or 'project :app' not in rows or
+                  not any(row.startswith('module ') for row in rows) or
+                  rows != sorted(set(rows)) or not all(map(identifier.fullmatch, rows))):
+              sys.exit('Missing or invalid Android runtime inventory')
+          print(':app releaseRuntimeClasspath resolved components')
+          print(*rows, sep='\n')
+          PY
       - name: Build unsigned iOS app
         if: matrix.platform == 'ios'
         run: flutter build ios --release --no-codesign --no-pub

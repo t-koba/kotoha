@@ -1,3 +1,6 @@
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.component.ProjectComponentIdentifier
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -51,4 +54,22 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+// Observe the graph only when the unsigned CI build itself resolves it.
+providers.environmentVariable("KOTOHA_ANDROID_RUNTIME_REPORT").orNull?.let { report ->
+    configurations.configureEach {
+        if (name == "releaseRuntimeClasspath") {
+            incoming.afterResolve {
+                val rows = resolutionResult.allComponents.mapTo(sortedSetOf<String>()) { component ->
+                    when (val id = component.id) {
+                        is ModuleComponentIdentifier -> "module ${id.group}:${id.module}:${id.version}"
+                        is ProjectComponentIdentifier -> "project ${id.buildTreePath}"
+                        else -> error("Unexpected Android runtime component type")
+                    }
+                }
+                File(report).writeText(rows.joinToString("\n", postfix = "\n"))
+            }
+        }
+    }
 }

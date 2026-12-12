@@ -263,7 +263,20 @@ depending on `jni` and `jni_flutter`; that generated manifest is not tracked
 Android settings declare Flutter plugin loader 1.0.0, AGP 9.1.0, and Kotlin
 2.4.0. There is no tracked `Podfile`, `Podfile.lock`, or Gradle dependency lock,
 and the iOS/macOS generated SwiftPM manifests are ephemeral; native resolved
-identities, complete terms, and artifact membership remain unbound.
+identities are not pinned by these declarations.
+
+For unsigned Android CI, `KOTOHA_ANDROID_RUNTIME_REPORT` opts the app into
+observing `releaseRuntimeClasspath` after resolution in the Flutter APK build
+itself. No second Gradle invocation or independent resolution is used. After
+build success the hosted job log lists sorted, unique external
+`module group:name:version` and `project :buildTreePath` identifiers (including
+`:app`). Missing or malformed inventory fails the step. Only validated rows
+are printed; the temporary report is deleted, not packaged or uploaded.
+
+This is a per-run graph observation, not a lock, license review or APK contents
+list. Platforms may appear without packaged code; file dependencies, native
+assets and build tools need separate evidence. It does not bind artifact bytes,
+complete terms, or membership after shrinking and packaging.
 
 Android CI saves the primary Gradle dependency cache only after both emulator
 suites pass, so it can include test-only downloads. Failed runs can seed
