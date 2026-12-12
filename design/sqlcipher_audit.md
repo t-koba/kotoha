@@ -839,6 +839,31 @@ reduce process memory or contain a native abort. These are scheduling-sensitive
 native observations, not Flutter frame measurements, per-call allocation
 counts, target limits or a recommendation to use either profile.
 
+**Typed worker cost (exploratory).** After `flutter pub get --offline
+--enforce-lockfile`, a disposable Linux x86_64 probe ran each ASCII shape once
+in a fresh `flutter test --no-pub` process. Starting with the draft built,
+one `Isolate.run` sealed and collected the envelope, returning the detached
+`ManifestBackupCandidate`; a second restored it and returned a
+`TextWorkspaceDraft`. Each worker initialized `SodiumSumoInit.init()` and
+used the public constant `public probe` with the two-pass 1 MiB fixture.
+Both returned drafts matched all original JSON fields in order (checked and
+payload bytes measured after sampling). Command records: offline resolution
+`339fbd2a00584235a9c6ceb960baf2d0`, probe `610a6c9ab27a4cfcb0024226bfa10f7a`.
+
+| Source / distinct cards | Payload bytes | Baseline | After seal + collect | After restore | Phase ms (seal + collect / restore) |
+|---|---:|---:|---:|---:|---:|
+| 700,000 characters / 1 | 700,141 | 142600 / 142356 | 156008 / 156292 | 157808 / 158084 | 439 / 156 |
+| 1 character / 10,000 | 692,858 | 143428 / 142688 | 159364 / 159624 | 166064 / 165576 | 745 / 486 |
+
+Memory is process `ProcessInfo.currentRss / maxRss` in KiB. The latter is
+cumulative, not a phase peak; separate readings sometimes reported current
+above maximum, so treat both as approximate. Timings include worker startup
+and transfers; the shared sandbox, test runtime, JIT and GC preclude attributing
+costs to individual steps. Despite slightly fewer bytes, many cards showed
+about 22 MiB versus 15 MiB current RSS growth through restore. Budget for
+object count and overlapping live inputs and results, not encoded size alone;
+measure representative devices and KDF settings before choosing limits.
+
 **Salt and nonce source (native FFI only).** Run `flutter pub get --offline
 --enforce-lockfile`, locate `sodium` in `.dart_tool/package_config.json` and
 check the archive above with `sha256sum` before extracting it. Under
