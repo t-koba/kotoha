@@ -497,6 +497,66 @@ source-level selections do not approve a bundled candidate: source/build provena
 the complete embedded component set, platform-runtime terms and native notice delivery
 remain unresolved. No paid, unknown or GPL-family term is approved for distribution.
 
+## §9.5 portable backup: primitive evidence only
+
+[Offline tests](../test/portable_backup_primitives_test.dart) use the existing
+`sodium` 4.0.3 public `sodium_sumo.dart` API, not SQLCipher or device keys.
+`flutter test --no-pub test/portable_backup_primitives_test.dart` passed both
+known answers locally (`commands/998e3b2650b24d67ac9263c4ff17ebd2`). This
+checks binding behavior, not performance, portability or loaded binary identity.
+
+Pub lock SHA-256 `39e680be4e56282ed3545c1d4e2daec0230ee8db6358b3647e1ece89c72728b4`;
+nested `3rdparty/libsodium-1.0.21-stable.tar.gz` SHA-256
+`d7554ece208ff9a49b27ec9c82fd2c88058655fb8fbed2eebea6011048a24dfd`.
+Selected file SHA-256 values (Dart relative to `lib/src/ffi/api/`, vector
+data relative to `libsodium-stable/test/default/`):
+
+| File | SHA-256 |
+|---|---|
+| `sumo/pwhash_ffi.dart` | `6e3595caa6480d81624e268da71040f10882c7cddbbc3113647ad31e10c5bbfd` |
+| `aead_xchacha20poly1305ietf_ffi.dart` | `164f111ee1d6fcea1ac936280e40d361573d74a3b45e08c19e973d51c059cc9d` |
+| `aead_base_ffi.dart` | `a0597af075eeafdf42686733a9ae428af198219d32c3f1c304234d6e619bf5c2` |
+| `pwhash_argon2id.c` | `102145b6b08e33e6ad77609ee095f294665f1f34467b0808e7333823d512d17e` |
+| `pwhash_argon2id.exp` | `cc71bbb6734516707d61d64944883803688857edc7383bc0d273646fa603beeb` |
+| `aead_xchacha20poly1305.c` | `e6c8bd9b6f598e9b3fa0878348720744c65bc6b56bcb4a02e8cf01fd7af254d7` |
+| `aead_xchacha20poly1305.exp` | `44e612e499dd6c89e34390b1d42b1ff3ec660d911f53c242e56be8c3ee8715a4` |
+
+- `SodiumSumoInit.init()` on FFI exposes synchronous `crypto.pwhash`.
+  `PwhashFFI` validates lengths and costs before `crypto_pwhash`. The C
+  `tv()` case at index 6 uses this source's default; Dart pins `argon2id13`.
+  Preserve all 34 input bytes via an `Int8List` view, the first 16 salt bytes
+  consumed by the primitive, and all 231 output bytes (`.exp` line 7).
+  `opsLimit` is passes (1); `memLimit` is bytes (1,631,659). Native
+  `crypto_pwhash/argon2/pwhash_argon2id.c` passes floor(bytes / 1024) KiB
+  and parallelism 1 to `argon2id_hash_raw`. These are cheap test inputs,
+  not recommended settings. The source headers allow 1 through 2³²−1 passes,
+  0 through 2³²−1 password bytes, output from 16 to min(`SODIUM_SIZE_MAX`,
+  2³²−1) bytes and memory from 8192 bytes to a `SIZE_MAX`-dependent maximum.
+  Query binding limits; legal values need not fit available resources.
+- `crypto.aeadXChaCha20Poly1305IETF` dispatches through `AeadBaseFFI` to
+  `crypto_aead_xchacha20poly1305_ietf_encrypt` and `_decrypt`. First vector:
+  32-byte key, 24-byte nonce, 12 bytes of associated data, 114 message bytes;
+  compare the first 130 `.exp` bytes (ciphertext plus 16-byte tag) and decrypt
+  them. Changing AD, ciphertext or tag separately raises `SodiumException`.
+  Native message ceiling is `SODIUM_SIZE_MAX` minus 16, not a safe input cap.
+- `PwhashFFI` disposes temporary native password and salt buffers in `finally`
+  and the allocated output on error. Tests scope derived-byte access with
+  `runUnlockedSync` and dispose both returned and copied `SecureKey` handles
+  in `finally`. This does not erase caller-owned Dart data or prove erasure
+  of copies. Only public fixture data is used.
+
+[Package notices](model_terms_import.md#verification-library-and-notices)
+(BSD-3-Clause and ISC) and [native file review](distribution_evidence.md#libsodium-native-sources)
+(including Argon2 CC0 and ChaCha20 reference public-domain statements) have
+separate scopes. The fixtures use data, not upstream test code; the native
+review does not clear redistribution of the test suite. Exact target build,
+linkage, runtime terms and accessible notices still require verification.
+No profile is approved. Keep portable backup unavailable pending dependency
+approval, passphrase encoding and lifetime review, versioned authenticated
+manifest and encryption format, salt and nonce generation, target cost and
+resource limits enforced before allocation or derivation, and cross-target
+restore and failure tests.
+
 ## Completion gate
 
 The vendor-prebuilt SQLCipher binaries remain unselected and unapproved. Their
