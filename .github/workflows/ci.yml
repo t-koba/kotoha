@@ -39,6 +39,9 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+env:
+  KOTOHA_NDK_INSTALL_ATTEMPTS: '2'
+
 jobs:
   design-contracts:
     name: Design contracts
@@ -253,6 +256,7 @@ jobs:
           KOTOHA_GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
           KOTOHA_GITHUB_SHA: ${{ github.sha }}
         run: |
+          python3 tools/android_ndk.py
           set +e
           if [ -n "${RUNNER_TEMP:-}" ] && diagnostic_root="$(mktemp -d -- "$RUNNER_TEMP/android-build-diagnostic-$KOTOHA_GITHUB_RUN_ID-$KOTOHA_GITHUB_RUN_ATTEMPT.XXXXXX" 2>/dev/null)"; then
             printf 'diagnostic-root=%s\n' "$diagnostic_root" >> "$GITHUB_OUTPUT"
@@ -1472,6 +1476,9 @@ jobs:
       - name: Resolve locked dependencies
         if: matrix.platform != 'windows'
         run: flutter pub get --enforce-lockfile
+      - name: Provision Flutter NDK
+        if: matrix.platform == 'android'
+        run: python3 tools/android_ndk.py
       - name: Build unsigned Android APK
         if: matrix.platform == 'android'
         run: flutter build apk --release --no-pub

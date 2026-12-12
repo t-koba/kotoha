@@ -244,6 +244,11 @@ transfers; use a source/provider whose transfer behavior you trust. Details:
   mean every validation build is literally unsigned: the Android CI debug APK
   uses the standard debug-signing path, while the macOS project requests
   ad-hoc signing. Neither establishes a publisher identity or notarisation.
+- Before debug and unsigned release APK builds, CI checks the NDK revision
+  selected by Flutter and its `ndk-build` executable. If needed, `sdkmanager`
+  installs that revision using existing SDK licenses. Only the SDK ZIP
+  channel read error permits another install attempt (`KOTOHA_NDK_INSTALL_ATTEMPTS`
+  defaults to two total in CI); this does not retry the APK build.
 - Android release APKs are configured unsigned and require user-supplied
   signing before installation. Debug builds are validation artifacts only; no
   release APK is supplied here.
