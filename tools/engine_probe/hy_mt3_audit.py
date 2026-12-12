@@ -170,7 +170,12 @@ def vocabulary_report(template, render, run):
              (True, EOS_TOKEN), (True, USER_MARKER), (False, 'C')]
     many = frame(prefix) + turns + frame(suffix)
     bodies = [COLLISION, *markers, *(m.replace('｜', '|') for m in markers),
-              'が', 'か\u3099', '  A\tB\r\n C  ', 'A\0B']
+              'が', 'か\u3099', '  A\tB\r\n C  ', 'A\0B',
+              # Whitespace sub-features, one feature per body, so the
+              # nonexact-hash report identifies which are normalized.
+              ' A', '  A', 'A ', 'A  ', '\tA', 'A\t', 'A\tB',
+              '\nA', 'A\n', 'A\nB', '\rA', 'A\r', 'A\rB',
+              '\r\nA', 'A\r\n', 'A\r\nB', 'A B', 'A  B', ' \t ', '\t \n']
     requests = dict.fromkeys([(True, m) for m in markers] + [(False, b) for b in bodies]
                              + one + many + [(True, single)])
     (bos, eos), rows = run(requests)
