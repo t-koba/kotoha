@@ -314,16 +314,83 @@ void main() {
     expect(await readManifest(candidate, Stream.value(bytes)), isNull);
   });
 
+  const phrase = ' 月e\u0301🌙 '; // 12 UTF-8 bytes, including both spaces.
+  test(
+    'recovery preserves exact UTF-8 through completion then clears it',
+    () async {
+      late Uint8List borrowed;
+      final result = await withRecoveryPassphrase(
+        sodium,
+        local: policy,
+        passphrase: phrase,
+        use: (bytes) async {
+          borrowed = bytes;
+          await Future<void>.delayed(Duration.zero);
+          expect(bytes, hexBytes('20e69c8865cc81f09f8c9920'));
+          return true;
+        },
+      );
+      expect(result, isTrue);
+      expect(borrowed, Uint8List(12));
+    },
+  );
+
+  test('invalid recovery input never reaches the operation', () async {
+    Future<void> reject(String text, {BackupLimits? local = policy}) async {
+      expect(
+        await withRecoveryPassphrase<bool>(
+          sodium,
+          local: local,
+          passphrase: text,
+          use: (_) => fail('rejected input reached operation'),
+        ),
+        isNull,
+      );
+    }
+
+    await reject(phrase, local: null);
+    for (final text in [
+      '',
+      '1234567890123',
+      '${phrase}a',
+      'a\ud800',
+      '\udc00b',
+      '\ud800b',
+    ]) {
+      await reject(text);
+    }
+  });
+
+  test('recovery clears borrowed bytes even on asynchronous failure', () async {
+    late Uint8List borrowed;
+    final error = StateError('fixture');
+    await expectLater(
+      withRecoveryPassphrase<void>(
+        sodium,
+        local: policy,
+        passphrase: '\ufffd',
+        use: (bytes) async {
+          borrowed = bytes;
+          await Future<void>.delayed(Duration.zero);
+          throw error;
+        },
+      ),
+      throwsA(same(error)),
+    );
+    expect(borrowed, Uint8List(3));
+  });
+
   Stream<Uint8List>? writeEnvelope({
     BackupLimits? local = policy,
     int bits = 1,
     Uint8List? plaintext,
+    Uint8List? password,
   }) => sealManifestBackupEnvelope(
     sodium,
     local: local,
     supportedCapabilities: 3,
     requiredCapabilities: bits,
-    password: recovery,
+    password: password ?? recovery,
     plaintext: plaintext ?? payload,
   );
 
@@ -367,11 +434,27 @@ void main() {
     }) async {
       final Stream<Uint8List> envelope;
       try {
-        envelope = writeEnvelope(local: local, bits: bits, plaintext: bytes)!;
+        envelope = (await withRecoveryPassphrase<Stream<Uint8List>?>(
+          sodium,
+          local: local,
+          passphrase: phrase,
+          use: (password) => writeEnvelope(
+            local: local,
+            bits: bits,
+            plaintext: bytes,
+            password: password,
+          ),
+        ))!;
       } finally {
         bytes.fillRange(0, bytes.length, 0);
       }
-      final opened = (await readEnvelope(envelope, local: local))!;
+      final opened = (await withRecoveryPassphrase<OpenedManifest?>(
+        sodium,
+        local: local,
+        passphrase: phrase,
+        use: (password) =>
+            readEnvelope(envelope, local: local, password: password),
+      ))!;
       final plaintext = opened.plaintext;
       try {
         if (opened.requiredCapabilities != workspaceBit) return null;

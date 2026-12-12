@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:math' show min;
 import 'dart:typed_data';
 
@@ -11,6 +13,39 @@ typedef BackupLimits = ({
   int maxAssociatedDataBytes,
   int maxCombinedBytes,
 });
+
+/// Borrows exact UTF-8 bytes for [use] only. Do not retain them or start
+/// unawaited work with them. Rejection returns null; operation errors propagate.
+Future<T?> withRecoveryPassphrase<T>(
+  SodiumSumo sodium, {
+  required BackupLimits? local,
+  required String passphrase,
+  required FutureOr<T> Function(Uint8List) use,
+}) async {
+  if (local == null || passphrase.isEmpty) return null;
+  final kdf = sodium.crypto.pwhash;
+  final limit = min(local.maxPasswordBytes, kdf.passwdMax);
+  if (passphrase.length > limit) return null;
+  var length = 0;
+  for (final rune in passphrase.runes) {
+    // Runes combines valid pairs but exposes lone surrogates unchanged.
+    if (rune >= 0xd800 && rune <= 0xdfff) return null;
+    length += switch (rune) {
+      <= 0x7f => 1,
+      <= 0x7ff => 2,
+      <= 0xffff => 3,
+      _ => 4,
+    };
+    if (length > limit) return null;
+  }
+  if (length < kdf.passwdMin) return null;
+  final bytes = utf8.encode(passphrase);
+  try {
+    return await use(bytes);
+  } finally {
+    bytes.fillRange(0, bytes.length, 0);
+  }
+}
 
 /// Argon2id13 + XChaCha20-Poly1305 IETF only. Supply [local] from trusted
 /// configuration, never from the input. Null disables this path.

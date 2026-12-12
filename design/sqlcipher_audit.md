@@ -577,9 +577,8 @@ remain unresolved. No paid, unknown or GPL-family term is approved for distribut
 
 [Offline tests](../test/portable_backup_primitives_test.dart) use the existing
 `sodium` 4.0.3 public `sodium_sumo.dart` API, not SQLCipher or device keys.
-The portable backup and draft store suites passed together offline (47 tests,
-`commands/d1a7b1a782ae426781a511f300703d71`). This
-checks binding behavior, not performance, portability or loaded binary identity.
+All 24 portable backup tests passed offline (`commands/f797fd2838aa4eedaecc5b450feb32c6`).
+They check binding behavior, not performance, portability or loaded binary identity.
 The [Windows checkpoint](#completion-gate) passed both upstream vectors and
 the compound sodium fixture (Argon2id-derived key and XChaCha20-Poly1305
 with exact UTF-8 input) alongside CNG draft AEAD tests. This checks the Flutter
@@ -687,6 +686,15 @@ data relative to `libsodium-stable/test/default/`):
   interleaved empty and single-byte chunks, tampering, truncation, trailing
   data, errors at field boundaries and early cancellation. The same source
   and memory limits apply.
+- The experimental workspace envelope fixture uses `withRecoveryPassphrase`
+  separately for sealing and opening with public multilingual text. Without
+  trusted limits, or for empty text or unpaired UTF-16 surrogates, it rejects
+  before encoding. It counts exact UTF-8 bytes against the local maximum and
+  provider password range before allocating the encoded buffer. No trimming,
+  normalization or replacement occurs. The operation borrows the bytes only
+  until completion; `finally` clears them even on asynchronous failure. This
+  cannot erase immutable Dart strings or guarantee erasure of runtime or
+  provider copies. Operations must not retain the bytes or leave work pending.
 - In memory, the fixture profile and supported mask `3` let the test open
   envelopes with required bits `0` through `3`. Only authenticated value `1`
   selects the [draft payload codec](../lib/workspace_payload.dart); the others
