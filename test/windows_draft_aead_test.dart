@@ -6,14 +6,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kotoha/draft_envelope.dart';
 import 'package:kotoha/windows_draft_aead.dart';
 
+import 'support/hex_bytes.dart';
+
 Matcher _throwsEnvelope(String reason) => throwsA(
   isA<DraftEnvelopeException>().having((e) => e.reason, 'reason', reason),
 );
-
-Uint8List _hex(String hex) => Uint8List.fromList([
-  for (var i = 0; i < hex.length; i += 2)
-    int.parse(hex.substring(i, i + 2), radix: 16),
-]);
 
 void main() {
   const aead = WindowsDraftAead();
@@ -80,7 +77,7 @@ void main() {
           associatedData: Uint8List(0),
           plaintext: Uint8List(16),
         ),
-        _hex(
+        hexBytes(
           'cea7403d4d606b6e074ec5d3baf39d18d0d1c8a799996bf0265b98b5d48ab919',
         ),
       );

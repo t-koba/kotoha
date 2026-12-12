@@ -4,12 +4,9 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sodium/sodium_sumo.dart';
 
-// Public libsodium test/default data only. See design/sqlcipher_audit.md.
-Uint8List _hex(String value) => Uint8List.fromList([
-  for (var i = 0; i < value.length; i += 2)
-    int.parse(value.substring(i, i + 2), radix: 16),
-]);
+import 'support/hex_bytes.dart';
 
+// Public libsodium test/default data only. See design/sqlcipher_audit.md.
 void main() {
   late SodiumSumo sodium;
   setUpAll(() async {
@@ -17,10 +14,10 @@ void main() {
   });
 
   test('Argon2id v1.3 matches pwhash_argon2id tv[6]', () {
-    final password = _hex(
+    final password = hexBytes(
       'b540beb016a5366524d4605156493f9874514a5aa58818cd0c6dfffaa9e90205f17b',
     );
-    final expected = _hex(
+    final expected = hexBytes(
       '7fb72409b0987f8190c3729710e98c3f80c5a8727d425fdcde7f3644d467fe97'
       '3f5b5fee683bd3fce812cb9ae5e9921a2d06c2f1905e4e839692f2b934b682f1'
       '1a2fe2b90482ea5dd234863516dba6f52dc0702d324ec77d860c2e181f84472b'
@@ -34,7 +31,7 @@ void main() {
       outLen: 231,
       password: Int8List.sublistView(password),
       // crypto_pwhash consumes only the first 16 bytes of the fixture salt.
-      salt: _hex('44071f6d181561670bda728d43fb79b4'),
+      salt: hexBytes('44071f6d181561670bda728d43fb79b4'),
       opsLimit: 1,
       memLimit: 1631659,
       alg: CryptoPwhashAlgorithm.argon2id13,
@@ -52,9 +49,9 @@ void main() {
       "Ladies and Gentlemen of the class of '99: If I could offer you "
       'only one tip for the future, sunscreen would be it.',
     );
-    final nonce = _hex('07000000404142434445464748494a4b4c4d4e4f50515253');
-    final ad = _hex('50515253c0c1c2c3c4c5c6c7');
-    final expected = _hex(
+    final nonce = hexBytes('07000000404142434445464748494a4b4c4d4e4f50515253');
+    final ad = hexBytes('50515253c0c1c2c3c4c5c6c7');
+    final expected = hexBytes(
       'f8ebea4875044066fc162a0604e171feecfb3d20425248563bcfd5a155dcc47b'
       'bda70b86e5ab9b55002bd1274c02db35321acd7af8b2e2d25015e136b7679458'
       'e9f43243bf719d639badb5feac03f80a19a96ef10cb1d15333a837b90946ba38'
@@ -62,7 +59,9 @@ void main() {
       '8420',
     );
     final key = sodium.secureCopy(
-      _hex('808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f'),
+      hexBytes(
+        '808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f',
+      ),
     );
     try {
       Uint8List decrypt(Uint8List combined, Uint8List data) => aead.decrypt(

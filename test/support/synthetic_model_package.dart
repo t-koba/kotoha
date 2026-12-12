@@ -5,6 +5,8 @@ import 'package:crypto/crypto.dart';
 import 'package:kotoha/model_terms_import.dart';
 import 'package:sodium/sodium.dart';
 
+import 'hex_bytes.dart';
+
 class MemoryReader implements PackageReader {
   MemoryReader(this.files);
   final Map<String, Uint8List> files;
@@ -27,11 +29,6 @@ const fixtureTrustJson =
     '[{"publisher":"fixture","public_key_hex":"$rfcPublicKey"}]';
 const fixtureImporter = ModelTermsImport(trustedKeysJson: fixtureTrustJson);
 const manifestRequests = ['model_manifest.json', 'model_manifest.sig'];
-
-Uint8List hexBytes(String hex) => Uint8List.fromList([
-  for (var i = 0; i < hex.length; i += 2)
-    int.parse(hex.substring(i, i + 2), radix: 16),
-]);
 
 Uint8List signManifest(Uint8List manifest) {
   // Fixtures run in Flutter's native test VM, where initialization is synchronous.

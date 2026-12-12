@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kotoha/model_capabilities.dart';
 import 'package:kotoha/model_terms_import.dart';
 
+import 'support/hex_bytes.dart';
 import 'support/synthetic_model_package.dart';
 
 /// Lends a mutable buffer and reuses it during the signature read.
