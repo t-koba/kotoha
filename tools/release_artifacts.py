@@ -307,7 +307,8 @@ def check_apple_paths(archive: ZipFile) -> None:
     seen, leaves = set(), set()
     for entry in archive.infolist():
         path = entry.orig_filename
-        key = unicodedata.normalize("NFD", path.removesuffix("/").casefold())
+        decomposed = unicodedata.normalize("NFD", path.removesuffix("/"))
+        key = unicodedata.normalize("NFD", decomposed.casefold())
         if "\x00" in path or "\\" in path or any(p in ("", ".", "..") for p in key.split("/")):
             raise ValueError(f"unsafe Apple ZIP path: {path!r}")
         if key in seen:

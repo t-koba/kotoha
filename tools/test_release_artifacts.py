@@ -523,6 +523,7 @@ class ReleaseArtifactTests(unittest.TestCase):
                          inventory([helper, runner]))
         for entries in (
             (helper,), (helper, (path, b"text")), (helper, symlink(path, thin)),
+            (runner, ("Runner.app/α\u0345\u0301", thin), ("Runner.app/α\u0301\u0345", b"shadow")),
             (runner, (path.lower(), b"shadow")), (runner, (path + "/", b"")),
             (runner, helper, symlink("Runner.app/Frameworks/Example.framework", "elsewhere")),
             (runner, ("Runner.app/./Runner", thin)),
