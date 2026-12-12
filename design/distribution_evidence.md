@@ -254,45 +254,34 @@ Android settings declare Flutter plugin loader 1.0.0, AGP 9.1.0, and Kotlin
 and the iOS/macOS generated SwiftPM manifests are ephemeral; native resolved
 identities, complete terms, and artifact membership remain unbound.
 
-## Latest CI observation and Android follow-up
+## CI evidence checkpoints
 
-A newer exact CI run used publication
-`f1710291933e00329d2c62cfd6fe38ccc78058f8bb5a42e71bf6aaf8ce1303a`, source
-SHA `c65bad19119e03c32b11db661cace6959680cc31`, and run `48941000668`.
-The receipt-pinned status (`vcs-read/dafd17b712cf4f2abf4a75b703436f4c`)
-records Android debug, Flutter, Design, Linux portal, and Windows debug success;
-macOS debug/export-permission and iOS simulator/XCUI checks were still queued
-at that observation. The fixed Android stage summary reports build and emulator
-boot success (`vcs-read/3c4bd3de779746a9b79834c8d1a953d0`); its existing
-instrumentation summary reports 40 passed, zero failed or skipped, including
-`safe-path-length-depth-bounds` (`vcs-read/96ad6047e3d548d1a0a25f48a9472081`),
-and its protected-key summary reports five passed (`vcs-read/351522fa403e4e10ad09730c7e972543`).
-This verifies those named cases on the CI emulator only. It does not establish
-filesystem `PATH_MAX`, arbitrary SAF-provider behavior, artifact membership,
-installability, support, product acceptance, or release readiness. The run was
-not complete when observed; it does not supersede the fully completed CI and
-artifact evidence below.
+### Build and test results — run `48941000668`
 
-The latest fully completed workflow run used publication
-`cffe30eae2b61c2d5a049f2b5f743616acd508ac9d76e1bfdb14eefc27f29d39`, source
-SHA `f3712b209efa0952cc987a1e839545c12cc83ad6`, and run `48924133450`. The
-receipt-pinned status (`vcs-read/9675b40e806a4ee7baec51875c08d9e3`) records
-success for Android debug, Flutter tests, Design, Linux portal, iOS simulator
-and language-field XCUI, Windows debug, both macOS permission checks, and all
-four unsigned CI artifact jobs; release-tag validation was skipped. The
-sanitized Android instrumentation summary reports 40 passed, zero failed, zero
-skipped, including `index-migration-journal-recovery`
-(`vcs-read/79e5f7532e974c2ca0debba4fe9941db`). These are CI results only: the
-unsigned jobs do not establish artifact/package membership, rights,
-installability, support, user acceptance, or release readiness. The strict
-macOS release hold remains, and no package ZIP contents were inspected.
+Publication `f1710291933e00329d2c62cfd6fe38ccc78058f8bb5a42e71bf6aaf8ce1303a4`
+used source SHA `c65bad19119e03c32b11db661cace6959680cc31`. Receipt-pinned
+status (`vcs-read/a961cd05fc4c49c2a18287fec8625c13`) records success for
+Design, Flutter tests, Linux portal, Android and Windows debug, macOS debug,
+both macOS permission checks, iOS simulator, language-field XCUI, and all four
+unsigned artifact jobs. Release-tag validation was skipped.
 
-The separate Android protected-key summary reports five named cases passed,
-zero failed, and zero skipped (`vcs-read/633c985635eb4a20a8a4dfcaa4f8e998`);
-this is evidence only for those cases. The complete artifact inventory
-(`vcs-read/fc1051547a10402f9c185a6d4e19445c`) lists an Android APK plus iOS,
-macOS, and Windows bundles. For each, the manifest hash is repeated in `SHA256SUMS` and disclosure, and the
-manifest size matches the inventory entry:
+- Android build and emulator boot succeeded (`vcs-read/3c4bd3de779746a9b79834c8d1a953d0`).
+  Instrumentation passed 40/40 with no skips, including
+  `safe-path-length-depth-bounds`, `sync-directory-rejects-fifo` and
+  `index-migration-journal-recovery` (`vcs-read/9b6800eae48248c082e279df69ba32db`).
+  Five protected-key cases passed (`vcs-read/351522fa403e4e10ad09730c7e972543`).
+  These emulator results do not establish filesystem `PATH_MAX` or arbitrary
+  SAF-provider behavior.
+- The macOS probe passed, but `native_export_ui_test` was skipped
+  (`vcs-read/788dce82a69e4997868feb90c89ae7f8`). This does not verify VoiceOver.
+
+### Unsigned artifact metadata — run `48924133450`
+
+The comparison below applies only to publication
+`cffe30eae2b61c2d5a049f2b5f743616acd508ac9d76e1bfdb14eefc27f29d39`
+(`vcs-read/9675b40e806a4ee7baec51875c08d9e3`). Each manifest size matches the
+complete inventory (`vcs-read/fc1051547a10402f9c185a6d4e19445c`), and each
+manifest hash matches `SHA256SUMS` and the disclosure.
 
 | CI artifact | SHA-256 in manifest/sums/disclosure | Size (bytes) | Manifest / sums / disclosure |
 | --- | --- | ---: | --- |
@@ -310,87 +299,5 @@ verification: no APK/ZIP contents were read or rehashed, so byte integrity,
 package/runtime membership, rights, installability, support, acceptance, and
 release readiness remain unestablished.
 
-### Earlier CI and artifact evidence
-
-Publication `1fed1d13fc568b876fcf6b0afd1cc6a39903627ddb03a28d0882c1e264810f0`,
-source SHA `7b8e0284e8165841fcb3f54d579c1fefd9c22dda`, CI run `48906292581`,
-used branch ref `refs/heads/mizu`; release-tag validation was skipped. The
-exact status records the Android debug-build job failed while the Design,
-Flutter, Linux, iOS, macOS, and Windows jobs completed successfully
-(`vcs-read/eba5991a99f64a1aa40e653df4946d30`).
-
-The Android build and emulator setup stages succeeded, and the instrumentation
-summary reports 39 passed, one failed, and no skipped cases. The failing case is
-`index-migration-journal-recovery`; the run therefore confirms that the earlier
-`FileDescriptor` test-compilation error is gone, but it does not make Android
-instrumentation pass. The retained summary and log expose no failing assertion
-or stack trace, so this separate behavior failure remains open
-(`vcs-read/d864ed558b8d4786b492fcdaf4b219d4`,
-`vcs-read/81e3d76dbe754434b83d915f901b5c31`,
-`vcs-read/859072eeac5b45798e99afbc4437c991`).
-
-The unsigned iOS, macOS, and Windows artifact jobs succeeded. Their manifests
-and `SHA256SUMS` agree on the recorded hash, their user disclosures repeat it,
-and the manifest sizes match the artifact inventory. These are metadata
-consistency checks only; the ZIP bytes were not read or rehashed. Each manifest
-identifies its output as `unsigned_ci_evidence_only`, binds it to the same run,
-branch, and source SHA, and states that installability is unverified and
-platform support and product acceptance are not established. The disclosures
-say these CI artifacts are not consumer releases:
-
-- iOS arm64: SHA-256
-  `5ce17944b31f828d1a380562d17f9d448e567c64c0de26cf3888fc8940989699`,
-  7,330,486 bytes (`vcs-read/7a57a5fdf1004734837a6cbc9601000e`,
-  `vcs-read/0b93ad68d972471295d7b55d756c287a`,
-  `vcs-read/1eabb64206434a8193ac9ec96f5b7325`).
-- macOS x86_64/arm64: SHA-256
-  `aab63ffbeafc56628dd25b193d1aab12aff4ea709593037c223a405b7ce7424c`,
-  18,412,631 bytes; it is unsigned and not notarized
-  (`vcs-read/e6b954c16a2b4047aaf884589000b829`,
-  `vcs-read/0c43267791f341cda5d61e58e999f721`,
-  `vcs-read/7ff6ac05e3154d908f6e153e196f74ba`).
-- Windows x86_64: SHA-256
-  `7f2e2ce28e6668a2244bcda30e4b83b1ce138403e51239348160d982ce45d7d0`,
-  12,493,023 bytes (`vcs-read/2129b47c3aef4195aa79ebed00ac9ca2`,
-  `vcs-read/717398291f914ebdb7aea24343a6dbf5`,
-  `vcs-read/014233e131084b2ca8763d01402dc18f`).
-
-The complete artifact inventory for this run has no Android artifact. The
-macOS fixed-schema signature diagnostics report successful cleanup of 12
-ad-hoc signatures and successful unsigned verification
-(`vcs-read/f28ec13bb6f640f89e2a5517799b51c7`,
-`vcs-read/bfbd412cc7a44d78ab34b7104b9301f6`); they do not identify a unique
-allowlisted build-input match. Preserve the strict macOS release hold. No
-manifest, cleanup count, CI success, or signature field establishes rights,
-package/runtime closure, normal launch, installability, support, acceptance,
-or release readiness.
-
-A newer exact run used publication
-`4261ad67e81289fff0841b016769223068dfe07ebf74e41c64cba0ee9bed77f8`, source
-SHA `cf6c79db0dfdfa6f46bceba24dffdae9d8f54b77`, and CI run `48919260460`.
-At the receipt-pinned status read (`vcs-read/73f64d6ff1384ca6a5cdec77665404bd`),
-Design, Flutter, Linux portal, both macOS export-permission checks, the macOS
-debug build, iOS language-field XCUI, and Windows debug build succeeded; the
-Android debug build failed and iOS debug/simulator tests remained in progress.
-This earlier run was not complete at that observation and is superseded by
-`48924133450`, whose completed status and Android outcome are recorded above.
-
-The sanitized Android outcome artifact reports 39 passed, one failed
-(`index-migration-journal-recovery`) at test source line 1475
-(`vcs-read/74780bd6c3ed4d4fb1458f31d74bfc62`). That line seeds a legacy package
-before the test creates its `model-packages` directory: `StorageFixture` creates
-the private root but not the store; `createPackageMetadata` requires the
-parent directory for `target.mkdir()`, while the first `listStored` operation
-creates it only afterward. This source evidence points to a test-fixture
-precondition failure before migration assertions, not a reproduced product
-journal-recovery defect. Commit `5fef751` creates the legacy store directory
-before seeding and leaves all assertions unchanged. On published SHA
-`f3712b209efa0952cc987a1e839545c12cc83ad6` (publication
-`cffe30eae2b61c2d5a049f2b5f743616acd508ac9d76e1bfdb14eefc27f29d39`), exact CI
-run `48924133450` passed Android debug build; the sanitized existing
-instrumentation summary reports 40 passed, zero failed, zero skipped, including
-`index-migration-journal-recovery` (`vcs-read/fe8fde7645b049abb819c7df51dd7973`,
-`vcs-read/79e5f7532e974c2ca0debba4fe9941db`). The later receipt-pinned status
-shows the unsigned CI artifact jobs succeeded and release-tag validation was
-skipped; neither fact proves a consumer release. The local sandbox has no
-Android SDK/adb; no package or archive contents or raw CI logs were inspected.
+The strict macOS release hold remains. Neither checkpoint establishes a
+unique allowlisted build-input match or verifies normal launch.
