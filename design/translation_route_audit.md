@@ -542,7 +542,7 @@ remained distinct. The checker rejected simulated reserved, control and unknown
 IDs, NUL truncation, trimming and normalization. This works **by construction**;
 it does not show the candidate vocabulary has such an encoding. Keep the host gate closed.
 
-**Manual vocabulary qualification (first run incompatible).** Dispatch **Hy-MT3 vocabulary**
+**Manual vocabulary qualification (incompatible: whitespace round-trip).** Dispatch **Hy-MT3 vocabulary**
 (`hy-mt3-vocab.yml`) on the revision to check. This manual dispatch is the
 opt-in; there are no inputs. A push touching this workflow or
 `tools/engine_probe/**` only runs its offline tests and registers the
@@ -576,6 +576,22 @@ The aggregate did not identify which synthetic body failed the byte-exact
 detokenize round-trip, so the report now also lists the SHA-256 of each
 nonexact literal text for offline identification. Until that body is known,
 the candidate does not qualify and the host gate stays closed.
+
+Diagnostic rerun (run `49001947683` at `99735bdc`, job `150720550076`): the
+same stream verified, and `literal_nonexact_sha256` contained exactly one
+hash, `c7cb30a5d5d30e497c470e022eac5de7de8923ec786078a55cb183f61553b280`.
+Offline hashing of the synthetic bodies (`commands/57745aadee4c40798b606167d4c952e9`)
+matches that hash only to the whitespace body `\x20\x20A\tB\r\n C\x20\x20`
+(escapes denote actual characters). Every other literal body round-tripped
+byte-exactly: the collision payload, each marker and its ASCII-bar variant,
+NFC `が` and NFD `か\u3099`, `A\0B`, and the trusted/control texts. So the
+candidate's only byte-exactness failure is whitespace handling, which is
+realistic document text, not an edge case: which whitespace features are
+normalized (leading/trailing spaces, tab, CRLF) is not yet identified. Under
+criterion 3 as written the candidate remains `incompatible` and the host gate
+stays closed. Whether whitespace normalization is acceptable for a future
+host, and which sub-features fail, is open follow-up; no inference or
+adoption is implied either way.
 
 Vocabulary checks:
 
