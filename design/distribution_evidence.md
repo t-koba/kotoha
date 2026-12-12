@@ -270,6 +270,31 @@ suites pass, so it can include test-only downloads. Failed runs can seed
 run/attempt-specific partial entries instead. The unsigned Android build only
 restores these caches; a cache hit is not evidence of locked dependencies.
 
+### Desktop file selector plugins
+
+The locked plugins share the same BSD-3-Clause `LICENSE` (raw SHA-256
+`420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d`).
+Each package's normalized text matches its own required `NOTICES.Z`
+fingerprint. Both sets of native sources, including Pigeon 27.3.2 output,
+refer to that license and credit The Flutter Authors (2013). Keep the
+copyright, conditions and disclaimer in source and accompanying binary
+materials; no endorsement without permission. No additional notice was
+identified for these plugin sources.
+
+- `file_selector_windows` 0.9.3+6: CMake builds a shared plugin from five
+  C++ files and five headers, linking `flutter` and `flutter_wrapper_plugin`.
+  GoogleTest belongs to the conditional test target, not this library.
+- `file_selector_macos` 0.9.5+2: SwiftPM declares no package dependencies;
+  the two Swift sources import Apple frameworks and FlutterMacOS. The target
+  processes Resources, including the privacy manifest.
+
+SHA-256 of path-sorted `sha256sum` lines (package-relative paths, all files
+under `windows/` except `windows/test/`, or all under `macos/`, respectively):
+`8f95e3a26a74a2896a515d3eaf5a635670b14d44201a38faf82d733ea18e20ee` and
+`1d3ff6a8188c78c2d2b20477b73b91a5f15af0c02080afbda487c0e8d0daf64f`.
+These identify local offline inputs, not the actual compiler inputs, linked
+framework terms or derivation of any packaged binary.
+
 ### libsodium native sources
 
 `sodium` 4.0.3 (Pub lock SHA-256 `39e680be4e56282ed3545c1d4e2daec0230ee8db6358b3647e1ece89c72728b4`)
