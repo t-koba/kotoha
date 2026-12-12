@@ -110,6 +110,10 @@ reported only a non-retryable, non-429 failure. Its current schema-v2 summary
 now emits `android_test_java_file_descriptor_mismatch` for this complete,
 exact compiler-failure shape; raw diagnostics remain available when needed.
 That classification does not turn the failed build into passing instrumentation.
+The FIFO test now uses the `FileDescriptor` returned by `Os.open` when calling
+`Os.close` (commit `d7634a6`). This sandbox has no Android SDK or Gradle cache,
+so compilation could not be repeated locally; the corrected source still needs
+a new exact Android CI result before instrumentation can be counted as passing.
 
 The same run produced iOS, macOS, and Windows manifests, all bound to the branch
 SHA and explicitly `unsigned_ci_evidence_only`. For example, the macOS manifest
