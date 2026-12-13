@@ -761,3 +761,40 @@ closure against it (commit `20eca23`, formatted in `fa5f85c`), so a
 dev-only package promoted into the main closure fails pending re-review.
 All 70 hosted lock entries carry reviewed fingerprints; the
 development-only closure is recorded but is not a distribution closure.
+
+### Unsigned artifact metadata — run `49133752369`
+
+Publication `8fed69de58d51bacf8df688a02dcdb8818eb3e0548a6fd1d5be12527cd75f5c6`
+used source SHA `9fad3009a4fb3555644f29ba60cbfea2e0ba8330` (workspace commit
+`0bdabb6`, "Record Android POM license rows for the green unsigned run").
+Receipt-pinned status (`vcs-read/5871700f15ac436eb25c27ba89decd28`) records
+success for Design contracts, Linux portal probe, Flutter format/analysis/
+tests, Android/iOS/macOS/Windows debug builds, both macOS export-permission
+checks, the iOS language-field XCUI runtime (1,448 job-seconds, completed
+2026-12-13T16:51:55Z), and all four unsigned artifact jobs on attempt 1;
+release-tag validation was skipped (expected for a branch dispatch, not a
+tag push). The complete artifact inventory is
+`vcs-read/2b73aec37dc041a481027f818dd77654`; it retains, per platform,
+`ci-artifact-manifest.json`, `SHA256SUMS` and `UNSIGNED-DISCLOSURE.txt`
+(Android also `android-pom-licenses.json` at the same 25,875 bytes recorded
+for the previous run; iOS/macOS also signature-verification-success files).
+
+| CI artifact | SHA-256 in manifest | Size (bytes) | Manifest |
+| --- | --- | ---: | --- |
+| Android APK | `e41aac80c77efb8b9d1a3171e29dfad78669aee263cd4b9c2caf49ec0d0c88d0` | 54,393,344 | `vcs-read/654bc1e6adf64a3695f2bfd73ae55d1b` |
+| iOS arm64 bundle | `a2accd661aabc3e086f2b61fca6254182a7aab805b95b01db0e0afa895d680e1` | 7,356,890 | `vcs-read/c6fc5462666d4315bade22f67d30ff32` |
+| macOS x86_64/arm64 bundle | `f3a1eaef041f93640ea6739d67ad180bcefcb04caf90920c9672003c95685f63` | 18,450,524 | `vcs-read/e7fa09b85f6842b9b2a53393921ec8e3` |
+| Windows x86_64 bundle | `f204f0fb09aa7bdf040f614abbab05ceba34eacdab9561cc62310f372ebcdc38` | 12,516,627 | `vcs-read/236a62b665c043609d1267444ba84692` |
+
+Each manifest declares `unsigned_ci_evidence_only`, binds run `49133752369`
+attempt 1 to `refs/heads/mizu` and source SHA
+`9fad3009a4fb3555644f29ba60cbfea2e0ba8330`, lists the platform's required
+validation jobs as successful, records the five supplemental notice files
+with sizes and SHA-256 values, and says installability is not verified and
+support/acceptance are not established (macOS also not notarized). These are
+metadata consistency checks, not artifact-byte verification: no APK/ZIP
+contents were read or rehashed, so byte integrity, package/runtime
+membership, rights, installability, support, acceptance, and release
+readiness remain unestablished. The strict macOS release hold remains: this
+checkpoint establishes no unique allowlisted build-input match and verifies
+no normal launch.
