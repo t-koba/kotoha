@@ -392,9 +392,19 @@ POM license entry is empty) and the four `io.flutter` engine artifacts are
 `missing` (local Flutter artifacts with no POM at either Maven root; their
 terms are the Flutter SDK's, not Maven metadata). The branch-tip rows above
 are therefore superseded as per-module evidence by these exact-version rows
-for the 44 collected modules. For `listenablefuture:1.0` the branch-tip Guava
-text remains only a lead: the ambiguous exact-version POM does not settle
-that artifact's terms, and no per-module evidence replaces it. Collection is
+for the 44 collected modules. For `listenablefuture:1.0` the ambiguous exact-version POM does not settle
+that artifact's terms by itself. Its sole class was identified at the exact
+introducing commit `b62d52926b904a8def90fd427acad53d79fa0e9f` (2018-09-11,
+the artifact's Central publication date; search receipt
+`sources/search-ab52701cbda6a608ccf8c5d9100c78e80a972fef531fe8b53d025a2394c85c96`):
+`ListenableFuture.java` carries Copyright (C) 2007 The Guava Authors under
+Apache-2.0 (raw SHA-256
+`25e03c1f9be77fe9e7d324c80acca5579f3d3c318dfd04dc7cb6b94f7bf91808`,
+`mizu-fetch/83e5e3e9b84e8a2e9c5b241572b3e8ff1490318e2c02f290699d23966b1fa0bc`).
+This binds that class's terms at its introducing revision; it is not a
+per-module POM row, package-membership proof, or rights approval, and the
+branch-tip LICENSE text above remains only a lead for the full license
+body. Collection is
 identification only: membership, rights approval, and notice delivery for a
 consumer artifact are separate gates.
 
@@ -734,8 +744,8 @@ retained artifact directory for each platform also holds `SHA256SUMS` and
 44 `collected` (Apache-2.0 POMs, including the AndroidX family, Kotlin stdlib
 2.4.0/common and jdk7/jdk8 1.8.20, coroutines 1.7.1, JetBrains annotations
 23.0.0, JSpecify 1.0.0 and ReLinker 1.4.5), `com.google.guava:listenablefuture:1.0`
-`ambiguous` (empty license entries; the branch-tip Guava text remains only a
-lead for it), and the four `io.flutter` engine artifacts `missing` (their
+`ambiguous` (empty POM license entries; its sole class's Apache-2.0 header at
+the introducing commit is recorded above), and the four `io.flutter` engine artifacts `missing` (their
 terms are the Flutter SDK's, not Maven metadata). Identification only:
 membership, rights approval and notice delivery remain separate gates. These are metadata consistency checks, not
 artifact-byte verification: no APK/ZIP contents were read or rehashed, so
