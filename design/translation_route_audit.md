@@ -602,8 +602,10 @@ carriage-return body: CR alone (leading, trailing, internal), CRLF
 (leading, trailing, internal), and the combined body above. Every non-CR
 whitespace body was byte-exact: leading/trailing/internal and double
 spaces, tab (leading, trailing, internal), LF (leading, trailing,
-internal), and mixed space/tab/LF forms. The failure is therefore CR
-canonicalization only. Decision: criterion 3 stays as written and the
+internal), and mixed space/tab/LF forms. Every observed failure therefore
+contains CR, but the hashes identify the failing input bodies only, not what
+the tokenizer produced: CR or CRLF may have become LF, been discarded, or
+changed surrounding bytes. Decision: criterion 3 stays as written and the
 candidate remains `incompatible` with the host gate closed, because the
 hashes identify the input bodies, not the detokenized mapping; relaxing
 the criterion requires observing that mapping (presumably CR/CRLF to LF)

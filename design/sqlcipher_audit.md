@@ -593,7 +593,11 @@ test runtime, not libsodium identity in the Windows Release ZIP or release appro
 The macOS export permissions matrix schedules the primitive tests after the
 architecture and permissions checks on arm64 and x86_64. Each architecture's
 stage summary records `backup_primitives_test` separately from `permissions_test`.
-This configuration is not a hosted result. Passing fixtures would not establish
+Hosted run `49039707973` at `e7b24721` (which contains the independent fixture
+commit `3147663`) completed the Linux Flutter, Windows debug and both macOS
+permissions jobs successfully (`vcs-read/ddb323b86a564d6fa09ec3e25b73e7b2`),
+and those jobs schedule the primitive tests including the fixture, binding a
+hosted exercise of the one experimental decode. Passing fixtures would not establish
 entropy quality, release binary identity or production approval.
 
 Pub lock SHA-256 `39e680be4e56282ed3545c1d4e2daec0230ee8db6358b3647e1ece89c72728b4`;
