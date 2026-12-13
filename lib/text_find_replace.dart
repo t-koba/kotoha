@@ -19,6 +19,23 @@ bool _hasUnpairedSurrogate(String text) {
   return false;
 }
 
+/// Moves an in-range UTF-16 offset forward when it splits a surrogate pair.
+/// Flutter accepts such offsets, but an edit caret must not bisect a scalar.
+int _scalarBoundaryAtOrAfter(String text, int offset) {
+  final bounded = offset.clamp(0, text.length);
+  if (bounded > 0 && bounded < text.length) {
+    final previous = text.codeUnitAt(bounded - 1);
+    final current = text.codeUnitAt(bounded);
+    if (previous >= 0xD800 &&
+        previous <= 0xDBFF &&
+        current >= 0xDC00 &&
+        current <= 0xDFFF) {
+      return bounded + 1;
+    }
+  }
+  return bounded;
+}
+
 /// Returns the half-open range of the first literal, case-sensitive [query]
 /// at or after [start], or null when [query] is empty, malformed or absent.
 TextRange? findLiteralMatch(String text, String query, int start) {
@@ -149,7 +166,7 @@ int replaceAll(
   controller.value = value.copyWith(
     text: updated,
     selection: TextSelection.collapsed(
-      offset: mappedCaret.clamp(0, updated.length),
+      offset: _scalarBoundaryAtOrAfter(updated, mappedCaret),
     ),
     composing: TextRange.empty,
   );

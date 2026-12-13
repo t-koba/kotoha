@@ -233,6 +233,21 @@ void main() {
     expect(absent.value, before);
   });
 
+  test('replace all moves a split caret past an unchanged scalar', () {
+    final controller = TextEditingController(text: 'x😀y');
+    // Flutter permits a collapsed selection between the emoji's UTF-16 units.
+    controller.selection = const TextSelection.collapsed(offset: 2);
+
+    expect(
+      replaceAll(controller, 'x', 'zz', maxOutputLength: replaceAllOutputLimit),
+      1,
+    );
+    expect(controller.text, 'zz😀y');
+    expect(controller.selection.isCollapsed, isTrue);
+    expect(controller.selection.baseOffset, 4);
+    expect(controller.selection.extentOffset, 4);
+  });
+
   test('replace all keeps the caret on a UTF-16 boundary', () {
     final controller = TextEditingController(text: 'a!');
     controller.selection = const TextSelection.collapsed(offset: 1);
