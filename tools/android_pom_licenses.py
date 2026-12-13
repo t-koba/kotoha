@@ -111,19 +111,21 @@ def parse_pom(data: bytes) -> dict:
     licenses_el = next(
         (c for c in root if _localname(c.tag) == "licenses"), None
     )
-    has_licenses = licenses_el is not None
     if licenses_el is not None:
         for entry in _direct_children(licenses_el, "license"):
-            name = _child_text(entry, "name") or ""
-            url = _child_text(entry, "url") or ""
-            licenses.append({"name": name, "url": url})
+            name = (_child_text(entry, "name") or "").strip()
+            url = (_child_text(entry, "url") or "").strip()
+            # An entry with neither name nor url carries no license
+            # metadata; it must not count as a collected license.
+            if name or url:
+                licenses.append({"name": name, "url": url})
 
     return {
         "group_id": group_id,
         "artifact_id": artifact_id,
         "version": version,
         "licenses": licenses,
-        "has_licenses": has_licenses and len(licenses) > 0,
+        "has_licenses": len(licenses) > 0,
     }
 
 

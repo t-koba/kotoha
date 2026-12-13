@@ -60,6 +60,16 @@ NO_NAMESPACE = b"""<project><groupId>g</groupId><artifactId>a</artifactId><versi
 <licenses><license><name>N</name><url>U</url></license></licenses></project>
 """
 
+EMPTY_ENTRY = b"""<project><groupId>g</groupId><artifactId>a</artifactId><version>1</version>
+<licenses><license/></licenses></project>
+"""
+
+MIXED_ENTRIES = b"""<project><groupId>g</groupId><artifactId>a</artifactId><version>1</version>
+<licenses><license/>
+<license><name>MIT</name><url>https://example.invalid/mit</url></license>
+</licenses></project>
+"""
+
 
 class ParsePomTest(unittest.TestCase):
     def test_single_namespaced_license(self):
@@ -96,6 +106,19 @@ class ParsePomTest(unittest.TestCase):
         parsed = parse_pom(NO_LICENSES)
         self.assertEqual(parsed["licenses"], [])
         self.assertFalse(parsed["has_licenses"])
+
+    def test_empty_license_entry_is_not_collected(self):
+        parsed = parse_pom(EMPTY_ENTRY)
+        self.assertEqual(parsed["licenses"], [])
+        self.assertFalse(parsed["has_licenses"])
+
+    def test_empty_entry_alongside_usable_entry_is_dropped(self):
+        parsed = parse_pom(MIXED_ENTRIES)
+        self.assertTrue(parsed["has_licenses"])
+        self.assertEqual(
+            parsed["licenses"],
+            [{"name": "MIT", "url": "https://example.invalid/mit"}],
+        )
 
     def test_no_namespace_parses(self):
         parsed = parse_pom(NO_NAMESPACE)
