@@ -108,9 +108,8 @@ Set<String> _mainClosure(
   while (stack.isNotEmpty) {
     final current = stack.removeLast();
     final dependencies =
-        (nodesByName[current]?['dependencies'] as List?)
-                ?.cast<String>() ??
-            const <String>[];
+        (nodesByName[current]?['dependencies'] as List?)?.cast<String>() ??
+        const <String>[];
     for (final dependency in dependencies) {
       if (visited.add(dependency)) {
         closure.add(dependency);
@@ -391,14 +390,8 @@ void main() {
         'dependencies': ['d'],
         'devDependencies': <String>[],
       },
-      'c': {
-        'dependencies': <String>[],
-        'devDependencies': <String>[],
-      },
-      'd': {
-        'dependencies': <String>[],
-        'devDependencies': <String>[],
-      },
+      'c': {'dependencies': <String>[], 'devDependencies': <String>[]},
+      'd': {'dependencies': <String>[], 'devDependencies': <String>[]},
     };
     expect(_mainClosure(nodesByName, 'root'), equals({'a', 'c'}));
   });
