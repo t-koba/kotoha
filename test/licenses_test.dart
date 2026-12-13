@@ -98,6 +98,29 @@ final _reviews = jsonDecode(
 final _reviewedNoticeFingerprints = (_reviews['hosted'] as Map<String, dynamic>)
     .map((name, review) => MapEntry(name, review['fingerprint'] as String));
 
+Set<String> _mainClosure(
+  Map<String, Map<String, dynamic>> nodesByName,
+  String root,
+) {
+  final closure = <String>{};
+  final visited = <String>{root};
+  final stack = <String>[root];
+  while (stack.isNotEmpty) {
+    final current = stack.removeLast();
+    final dependencies =
+        (nodesByName[current]?['dependencies'] as List?)
+                ?.cast<String>() ??
+            const <String>[];
+    for (final dependency in dependencies) {
+      if (visited.add(dependency)) {
+        closure.add(dependency);
+        stack.add(dependency);
+      }
+    }
+  }
+  return closure;
+}
+
 void main() {
   testWidgets('custom and generated notices remain accessible', (tester) async {
     addTearDown(LicenseRegistry.reset);
@@ -165,6 +188,21 @@ void main() {
         expect(node['version'], lockedPackages[name]!.version, reason: name);
       }
     }
+    final nodesByName = {
+      for (final node in nodes) node['name'] as String: node,
+    };
+    final mainClosure = _mainClosure(nodesByName, root);
+    final mainHosted = mainClosure
+        .where((name) => lockedPackages[name]!.source == 'hosted')
+        .toSet();
+    expect(
+      mainHosted,
+      equals((_reviews['mainHosted'] as List).cast<String>().toSet()),
+      reason:
+          'Main-closure change (e.g. promotion of a dev-only package) '
+          'requires updating the reviewed record in tools/notice_reviews.json '
+          'and design/distribution_evidence.md',
+    );
     final externalPackages = lockedPackages.entries
         .where((entry) => entry.value.source != 'sdk')
         .map((entry) => entry.key)
@@ -337,5 +375,31 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('UNICODE LICENSE V3'), findsOneWidget);
     expect(find.text('Copyright © 1991-2026 Unicode, Inc.'), findsOneWidget);
+  });
+
+  test('main closure follows only dependencies', () {
+    final nodesByName = <String, Map<String, dynamic>>{
+      'root': {
+        'dependencies': ['a'],
+        'devDependencies': ['b'],
+      },
+      'a': {
+        'dependencies': ['c'],
+        'devDependencies': <String>[],
+      },
+      'b': {
+        'dependencies': ['d'],
+        'devDependencies': <String>[],
+      },
+      'c': {
+        'dependencies': <String>[],
+        'devDependencies': <String>[],
+      },
+      'd': {
+        'dependencies': <String>[],
+        'devDependencies': <String>[],
+      },
+    };
+    expect(_mainClosure(nodesByName, 'root'), equals({'a', 'c'}));
   });
 }
