@@ -48,18 +48,21 @@ Future<void> _holdExclusiveEntry(List<Object?> message) async {
   final control = ReceivePort();
   HANDLE? handle;
   var sentControl = false;
+  String? failure;
   try {
     handle = _openExclusive(path, create: true);
     ready.send(control.sendPort);
     sentControl = true;
     await control.first.timeout(const Duration(seconds: 15));
-    done.send(null);
   } catch (error) {
-    (sentControl ? done : ready).send(error.toString());
+    failure = error.toString();
   } finally {
     control.close();
     if (handle != null) CloseHandle(handle);
   }
+  // Signal only after the finally block closed the handle, so the receiving
+  // isolate cannot race the still-open FILE_SHARE_NONE entry.
+  (sentControl ? done : ready).send(failure);
 }
 
 void main() {
