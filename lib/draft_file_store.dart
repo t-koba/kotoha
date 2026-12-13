@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 enum DraftFileFailure {
@@ -67,6 +68,17 @@ abstract interface class DraftFileBackend {
 }
 
 /// File-commit framing only: does not parse, encrypt or generate keys.
+///
+/// Mutating operations ([save], [resumePending], [preservePending],
+/// [discardPending]) on one instance run one at a time in call order through
+/// a chained-future tail, so they never overlap each other. Read paths
+/// ([load], [inspectPending], [readCommitted]) stay unserialized.
+/// Serialization is per instance only: excluding writers in other
+/// instances/processes sharing the path remains the backend's contract
+/// (live-writer savePending refusal in [DraftFileBackend] docs). A discard
+/// issued during an in-flight save therefore waits for that save and then
+/// applies to whatever staging exists afterwards (usually a no-op, since a
+/// committed save leaves no staging behind).
 class DraftFileStore {
   DraftFileStore({required DraftFileBackend backend, required String name})
     : _backend = backend,
@@ -79,6 +91,17 @@ class DraftFileStore {
 
   final DraftFileBackend _backend;
   final String _key;
+  Future<void> _tail = Future<void>.value();
+
+  /// Runs [operation] after every previously queued mutating operation on
+  /// this instance. The tail swallows its own errors so one failure never
+  /// blocks later operations; the caller's result is returned unchanged.
+  Future<T> _serialized<T>(Future<T> Function() operation) {
+    final prior = _tail;
+    final result = prior.then((_) => operation(), onError: (_) => operation());
+    _tail = result.then<void>((_) {}, onError: (_) {});
+    return result;
+  }
 
   /// Prefer the committed bytes. Staging alone is not a new or empty store.
   Future<Uint8List?> load() async {
@@ -115,15 +138,18 @@ class DraftFileStore {
 
   /// Explicitly discards abandoned staging, leaving committed bytes alone.
   /// The caller decides whether to discard; [load] never does so on its own.
-  Future<void> discardPending({Uint8List? expected}) async {
-    try {
-      await _backend.discardStaging(
-        _key,
-        expected: expected == null ? null : Uint8List.fromList(expected),
-      );
-    } catch (error) {
-      throw _failure(DraftFileFailure.discard, error, allowPending: true);
-    }
+  Future<void> discardPending({Uint8List? expected}) {
+    // Copy eagerly at call time so later caller-buffer mutation cannot leak
+    // into the queued operation.
+    final Uint8List? snapshot =
+        expected == null ? null : Uint8List.fromList(expected);
+    return _serialized(() async {
+      try {
+        await _backend.discardStaging(_key, expected: snapshot);
+      } catch (error) {
+        throw _failure(DraftFileFailure.discard, error, allowPending: true);
+      }
+    });
   }
 
   Future<void> resumePending(Uint8List expected) =>
@@ -139,25 +165,34 @@ class DraftFileStore {
     Uint8List bytes,
     Future<void> Function(String, Uint8List) operation,
     DraftFileFailure phase,
-  ) async {
+  ) {
     if (bytes.isEmpty) {
-      throw DraftFileStoreException(
-        phase == DraftFileFailure.commit ? DraftFileFailure.stage : phase,
+      // Fail fast without touching the chain, preserving the previous
+      // immediate rejection mapping.
+      return Future<void>.error(
+        DraftFileStoreException(
+          phase == DraftFileFailure.commit ? DraftFileFailure.stage : phase,
+        ),
       );
     }
-    try {
-      await operation(_key, Uint8List.fromList(bytes));
-    } catch (error) {
-      throw _failure(
-        phase == DraftFileFailure.stage &&
-                error is DraftFileStoreException &&
-                error.failure == DraftFileFailure.commit
-            ? DraftFileFailure.commit
-            : phase,
-        error,
-        allowPending: true,
-      );
-    }
+    // Copy eagerly at call time so later caller-buffer mutation cannot leak
+    // into the queued operation.
+    final snapshot = Uint8List.fromList(bytes);
+    return _serialized(() async {
+      try {
+        await operation(_key, snapshot);
+      } catch (error) {
+        throw _failure(
+          phase == DraftFileFailure.stage &&
+                  error is DraftFileStoreException &&
+                  error.failure == DraftFileFailure.commit
+              ? DraftFileFailure.commit
+              : phase,
+          error,
+          allowPending: true,
+        );
+      }
+    });
   }
 
   static DraftFileStoreException _failure(
