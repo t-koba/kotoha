@@ -320,9 +320,11 @@ with no provisioning profile. These remain unsigned CI
 evidence only; the consumer macOS release hold is unchanged and no
 platform-support or installability claim follows.
 
-License identification for the 49 Android runtime modules above: Maven hosts
-(`dl.google.com`, `repo1.maven.org`, and mirrors) are not fetch-allowlisted
-here, so exact-version POM `<licenses>` blocks were not collected. Instead the
+License identification for the 49 Android runtime modules above (the
+run `49039707973` account, before hosted POM collection existed): Maven hosts
+(`dl.google.com`, `repo1.maven.org`, and mirrors) were not fetch-allowlisted
+here, so exact-version POM `<licenses>` blocks were not collected in that
+account. Instead the
 source repositories' license files were fetched (Apache License 2.0 header
 verified in each; full-file SHA-256 from fetch receipts):
 AndroidX `LICENSE.txt` on `androidx-main` (raw SHA-256
@@ -374,9 +376,9 @@ Exact rows were recorded by run `49067026165` at source SHA
 `3d316cbeaac44f4e33a6b2d720f4791203a4b278` (publication `97369889...`):
 `android-pom-licenses.json` (21,566 bytes, SHA-256
 `04ce670af3d12cfbd9bc622029e2029ea44553f1384aac356d0475a38ce1e30f`,
-`vcs-read/585ab08ebbc14d3983041a2a7744f412`) contains one row per resolved
-runtime module. Every external module resolved to a `collected` exact-version
-Apache-2.0 POM, including the previously lead-only rows: AndroidX modules at
+`vcs-read/585ab08ebbc14d3983041a2a7744f412`) contains 49 rows, one per
+resolved runtime module: 44 `collected` (exact-version Apache-2.0 POMs,
+including the previously lead-only rows: AndroidX modules at
 their exact versions, `org.jetbrains.kotlin:kotlin-stdlib:2.4.0` and
 `kotlin-stdlib-jdk7`/`jdk8:1.8.20`, `org.jetbrains:annotations:23.0.0`,
 `org.jetbrains.kotlinx` coroutines `1.7.1`, `org.jspecify:jspecify:1.0.0`,
@@ -385,9 +387,10 @@ remain explicit: `com.google.guava:listenablefuture:1.0` is `ambiguous` (its
 POM license entry is empty) and the four `io.flutter` engine artifacts are
 `missing` (local Flutter artifacts with no POM at either Maven root; their
 terms are the Flutter SDK's, not Maven metadata). The branch-tip rows above
-are therefore superseded as per-module evidence by these exact-version rows;
-they remain useful only for the Guava artifact, whose empty POM entry leaves
-its license to the retained branch-tip identification. Collection is
+are therefore superseded as per-module evidence by these exact-version rows
+for the 44 collected modules. For `listenablefuture:1.0` the branch-tip Guava
+text remains only a lead: the ambiguous exact-version POM does not settle
+that artifact's terms, and no per-module evidence replaces it. Collection is
 identification only: membership, rights approval, and notice delivery for a
 consumer artifact are separate gates.
 
