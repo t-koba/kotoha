@@ -3,6 +3,7 @@
 import json
 import sys
 import tempfile
+import hashlib
 import unittest
 import urllib.error
 from pathlib import Path
@@ -241,7 +242,7 @@ class CollectStatusTest(unittest.TestCase):
         self.assertEqual(row["repository"], "https://r1.example")
         self.assertEqual(row["licenses"], [])
         self.assertIsNone(row["sha256"])
-        self.assertEqual(len(row["response_sha256"]), 64)
+        self.assertEqual(row["response_sha256"], hashlib.sha256(NO_LICENSES).hexdigest())
 
     def test_ambiguous_when_identity_mismatch(self):
         row = collect_one(
@@ -254,7 +255,7 @@ class CollectStatusTest(unittest.TestCase):
         self.assertEqual(row["status"], "ambiguous")
         self.assertEqual(row["licenses"], [])
         self.assertIsNone(row["sha256"])
-        self.assertEqual(len(row["response_sha256"]), 64)
+        self.assertEqual(row["response_sha256"], hashlib.sha256(TWO_LICENSES).hexdigest())
 
     def test_collected_row_has_digest_and_licenses(self):
         row = collect_one(
@@ -269,6 +270,21 @@ class CollectStatusTest(unittest.TestCase):
         self.assertEqual(len(row["licenses"]), 1)
         self.assertEqual(len(row["sha256"]), 64)
         self.assertEqual(row["response_sha256"], row["sha256"])
+
+    def test_parse_failure_retains_response_digest(self):
+        row = collect_one(
+            "org.example",
+            "broken",
+            "1.0.0",
+            ["https://r1.example"],
+            fetcher=lambda url: b"<project><unclosed>",
+        )
+        self.assertEqual(row["status"], "fetch_error")
+        self.assertIsNone(row["sha256"])
+        self.assertEqual(
+            row["response_sha256"],
+            hashlib.sha256(b"<project><unclosed>").hexdigest(),
+        )
 
     def test_fetch_error_status(self):
         def boom(url):
