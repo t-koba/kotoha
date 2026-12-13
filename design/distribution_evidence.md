@@ -290,25 +290,33 @@ at engine `1.0.0-89c39edfdfae2949f6806e4a315c0c08522238b7`, Kotlin stdlib
 2.4.0/1.8.20, coroutines 1.7.1, `org.jetbrains:annotations:23.0.0`, and
 `org.jspecify:jspecify:1.0.0`. This closes the per-run identity capture only;
 license/notice review for these modules remains under the dependency-closure
-work. The same run's schema-7 manifests record the packaged identities the
+work. Run `49039707973` on source `e7b24721` (publication `94634731...`, containing
+the target-language review-approval invalidation) completed every job
+successfully except the expected skipped release-tag validation
+(`vcs-read/c67ffc12668649e5b2d8a7c17183b398`), including all four unsigned
+artifact jobs. Its schema-7 manifests record the packaged identities the
 graph cannot: Android `classes.dex` (581,704 bytes, SHA-256
-`897c7103ade61a82bf9e8617963824960c113e476e44b2c00c5f5561caffb112`,
-`vcs-read/e7ecbd44d55d4cf99f6fd72a094e67b6`) and Windows `Release/data/app.so`
+`897c7103ade61a82bf9e8617963824960c113e476e44b2c00c5f5561caffb112`) inside the
+unsigned APK (54,393,344 bytes, SHA-256
+`93ac3395a029a4aa83280c8542d8a0aec6333af819e8fc03feb5db109ec0b1c2`,
+`vcs-read/4700377f516e41a7bb433345fdac9295`) and Windows `Release/data/app.so`
 (6,472,584 bytes, SHA-256
-`6660ab8fbcab4329e52abe9ba26067599f20d21e1e595d11add39fdba2c5c373`,
-`vcs-read/5e88678e0cdf4f57b67b14b253800fea`). Neither manifest identity proves
+`bc68a97982f4ac271d853301c7c716c59d61adebdf048553728769237aa1a619`) inside the
+unsigned zip (12,516,219 bytes, SHA-256
+`388cf973ec3b80650f390f4b747a85fcc9155e729d8b1e9192459520de46c07e`,
+`vcs-read/c685df27e569447e91c430ac210a760b`). Neither manifest identity proves
 DEX/AOT format validity, loading, or runtime execution.
 
 The same run's macOS and iOS unsigned manifests (schema 7,
-`vcs-read/f9593344b10645deab374a8fffc02ebe` and
-`vcs-read/d9ba7213083c451b967c6c1541bc763c`) record five code files each
+`vcs-read/954ae98206df4b22a11f85def71779f8` and
+`vcs-read/fdc087ee490c490f9fb8dac8e3ef6be0`) record five code files each
 (App, Flutter, objective_c and sodium frameworks plus the executable) with
 streamed identities, the same five supplemental notice files, and
-unsigned disclosures: macOS is unsigned and not notarized with normal
-launch not verified, iOS has no provisioning profile. The macOS signature
-diagnostics report verification success and cleanup of 12 removed items
-(`vcs-read/4be9e71026eb40fcb091ad3c1d38ddde`,
-`vcs-read/14311617046741099d359709c897765d`). These remain unsigned CI
+unsigned disclosures: macOS zip 18,449,065 bytes, SHA-256
+`32f684a0392c4f4b65fa08ee63ab91f65f79c913a714921835e42b1b7c3a5047`, unsigned
+and not notarized with normal launch not verified; iOS zip 7,357,306 bytes,
+SHA-256 `511166609e960860bfd81f678600840d35fbac23a6519edfd454fd69696e490d`,
+with no provisioning profile. These remain unsigned CI
 evidence only; the consumer macOS release hold is unchanged and no
 platform-support or installability claim follows.
 
