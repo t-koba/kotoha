@@ -1494,7 +1494,7 @@ jobs:
           report="$(mktemp "$RUNNER_TEMP/android-runtime.XXXXXX")"
           trap 'rm -f "$report"' EXIT
           KOTOHA_ANDROID_RUNTIME_REPORT="$report" flutter build apk --release --no-pub
-          python3 - "$report" <<'PY'
+          python3 - "$report" "$RUNNER_TEMP/android-runtime-modules.txt" <<'PY'
           import re, sys
           from pathlib import Path
 
@@ -1507,7 +1507,46 @@ jobs:
               sys.exit('Missing or invalid Android runtime inventory')
           print(':app releaseRuntimeClasspath resolved components')
           print(*rows, sep='\n')
+          modules = [row[len('module '):] for row in rows if row.startswith('module ')]
+          Path(sys.argv[2]).write_text('\n'.join(modules) + '\n', encoding='ascii')
           PY
+      - name: Collect exact-version Android POM licenses
+        if: matrix.platform == 'android'
+        shell: bash
+        run: |
+          set -euo pipefail
+          modules="$RUNNER_TEMP/android-runtime-modules.txt"
+          test -s "$modules"
+          coordinates="$RUNNER_TEMP/android-pom-coordinates.json"
+          python3 - "$modules" "$coordinates" <<'PY'
+          import json, sys
+          from pathlib import Path
+
+          coordinates = []
+          seen = set()
+          for line in Path(sys.argv[1]).read_text(encoding='ascii').splitlines():
+              line = line.strip()
+              if not line:
+                  continue
+              parts = line.split(':')
+              if len(parts) != 3 or not all(parts):
+                  sys.exit(f'invalid module line: {line!r}')
+              key = tuple(parts)
+              if key in seen:
+                  sys.exit(f'duplicate module line: {line!r}')
+              seen.add(key)
+              coordinates.append({'group': parts[0], 'artifact': parts[1], 'version': parts[2]})
+          coordinates.sort(key=lambda c: (c['group'], c['artifact'], c['version']))
+          Path(sys.argv[2]).write_text(
+              json.dumps(coordinates, indent=2, sort_keys=True) + '\n', encoding='utf-8')
+          PY
+          test -s "$coordinates"
+          output="$RUNNER_TEMP/kotoha-unsigned-ci/android"
+          mkdir -p "$output"
+          python3 tools/android_pom_licenses.py \
+            --coordinates "$coordinates" \
+            --output "$output/android-pom-licenses.json"
+          test -s "$output/android-pom-licenses.json"
       - name: Build unsigned iOS app
         if: matrix.platform == 'ios'
         run: flutter build ios --release --no-codesign --no-pub

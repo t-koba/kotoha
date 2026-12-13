@@ -352,6 +352,24 @@ release tags, and `kotlin-stdlib-jdk7/jdk8:1.8.20` metadata was not separately
 fetched. This identifies the license texts; it is not a rights approval and
 does not by itself satisfy notice delivery for any future consumer artifact.
 
+### Exact-version POM license collection (unsigned Android job)
+
+The unsigned Android job now also collects exact-version POM `<licenses>`
+blocks for the resolved runtime modules. The build step persists the validated
+`module group:artifact:version` lines to a modules file instead of only
+printing them; the next step converts those lines to coordinates JSON and runs
+`tools/android_pom_licenses.py` (Google Maven then Maven Central, bounded
+per-file fetch), writing `android-pom-licenses.json` into the same
+per-platform evidence directory that the existing artifact upload retains with
+the APK provenance. The step is fail-visible. Each row records a status only:
+`collected` (exact POM fetched, identity matched, license entries present,
+with POM SHA-256), `missing` (HTTP 404 on every root), `ambiguous` (POM
+fetched but unusable: no usable `<licenses>` block or identity mismatch), or
+`fetch_error`. Rows carry the serving repository and `[{name, url}]` entries
+and infer nothing about package membership, notice delivery, rights, or
+approval. Until a run records exact rows, the branch-tip license rows above
+remain leads, not per-module evidence.
+
 Android CI saves the primary Gradle dependency cache only after both emulator
 suites pass, so it can include test-only downloads. Failed runs can seed
 run/attempt-specific partial entries instead. The unsigned Android build only
