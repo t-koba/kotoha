@@ -78,7 +78,12 @@ abstract interface class DraftFileBackend {
 /// (live-writer savePending refusal in [DraftFileBackend] docs). A discard
 /// issued during an in-flight save therefore waits for that save and then
 /// applies to whatever staging exists afterwards (usually a no-op, since a
-/// committed save leaves no staging behind).
+/// committed save leaves no staging behind). An unconditional discard
+/// issued while a mutation is busy refuses with [DraftFileFailure.savePending]
+/// when the preceding queued mutation failed, leaving any staging it retained
+/// for recovery untouched; discards with an expected snapshot keep the
+/// backend byte comparison, and a discard issued while idle remains the
+/// explicit abandoned-staging path.
 class DraftFileStore {
   DraftFileStore({required DraftFileBackend backend, required String name})
     : _backend = backend,
@@ -92,14 +97,28 @@ class DraftFileStore {
   final DraftFileBackend _backend;
   final String _key;
   Future<void> _tail = Future<void>.value();
+  int _busyCount = 0;
+  bool _lastMutationFailed = false;
 
   /// Runs [operation] after every previously queued mutating operation on
   /// this instance. The tail swallows its own errors so one failure never
   /// blocks later operations; the caller's result is returned unchanged.
   Future<T> _serialized<T>(Future<T> Function() operation) {
+    _busyCount++;
     final prior = _tail;
     final result = prior.then((_) => operation(), onError: (_) => operation());
-    _tail = result.then<void>((_) {}, onError: (_) {});
+    // Record outcome and release the busy count in chain order, before any
+    // queued successor (or caller continuation registered later) can run.
+    _tail = result.then<void>(
+      (_) {
+        _lastMutationFailed = false;
+        _busyCount--;
+      },
+      onError: (_) {
+        _lastMutationFailed = true;
+        _busyCount--;
+      },
+    );
     return result;
   }
 
@@ -141,9 +160,16 @@ class DraftFileStore {
   Future<void> discardPending({Uint8List? expected}) {
     // Copy eagerly at call time so later caller-buffer mutation cannot leak
     // into the queued operation.
-    final Uint8List? snapshot =
-        expected == null ? null : Uint8List.fromList(expected);
+    final Uint8List? snapshot = expected == null
+        ? null
+        : Uint8List.fromList(expected);
+    // An unconditional discard queued behind a busy mutation must not delete
+    // staging that mutation retained after failing (see class doc).
+    final queuedBehindBusy = snapshot == null && _busyCount > 0;
     return _serialized(() async {
+      if (queuedBehindBusy && _lastMutationFailed) {
+        throw const DraftFileStoreException(DraftFileFailure.savePending);
+      }
       try {
         await _backend.discardStaging(_key, expected: snapshot);
       } catch (error) {

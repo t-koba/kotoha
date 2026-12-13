@@ -25,6 +25,7 @@ class _InterleavingBackend implements DraftFileBackend {
   final commits = <Uint8List>[];
   final gate = Completer<void>();
   final stagingReady = Completer<void>();
+  bool failCommit = false;
   bool discardRanWhileSavePaused = false;
   bool discardSawStaging = false;
   Object? nextWriteError;
@@ -54,6 +55,10 @@ class _InterleavingBackend implements DraftFileBackend {
     if (!gate.isCompleted) {
       if (!stagingReady.isCompleted) stagingReady.complete();
       await gate.future;
+    }
+    if (failCommit) {
+      // Staging deliberately retained for recovery, as a real backend does.
+      throw const DraftFileStoreException(DraftFileFailure.commit);
     }
     // Commit whatever staging holds now: without store-level serialization
     // this can be a later operation's bytes after a discard + second save.
@@ -243,6 +248,30 @@ void main() {
       );
       await serial.save(Uint8List.fromList([3]));
       expect(await serial.load(), orderedEquals([3]));
+    },
+  );
+
+  test(
+    'queued unconditional discard refuses after in-flight save fails commit',
+    () async {
+      final interleaving = _InterleavingBackend()..failCommit = true;
+      final serial = DraftFileStore(backend: interleaving, name: 'draft');
+
+      final saving = serial.save(Uint8List.fromList([7]));
+      await interleaving.stagingReady.future;
+      // Issued while the save is in flight: it must not silently delete the
+      // staging the failed save retains for recovery.
+      final discarding = serial.discardPending();
+      interleaving.gate.complete();
+
+      await expectLater(saving, _failure(DraftFileFailure.commit));
+      await expectLater(discarding, _failure(DraftFileFailure.savePending));
+      expect(interleaving.staging['draft'], orderedEquals([7]));
+
+      // Issued while idle, the same unconditional discard is the explicit
+      // abandoned-staging path and succeeds.
+      await serial.discardPending();
+      expect(interleaving.staging.containsKey('draft'), isFalse);
     },
   );
 }
