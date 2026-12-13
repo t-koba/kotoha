@@ -26,8 +26,8 @@ ROOT = Path(__file__).resolve().parents[1]
 RESULTS: list[dict[str, str]] = []
 
 MAX_BYTE_COUNT = 2**63 - 1
-BYTE_COUNT_COMMENT = "JSON整数構文のみ。JSON Schemaのintegerは0.0も受け付けるため、付属検査で厳密な整数型を確認する。"
-BYTE_COUNT_SENTENCE = "バイト数はJSON整数構文の符号付き64ビット整数（0から9223372036854775807）のみを受け付け、0.0・1.5・指数表記・範囲外は付属検査とDart取り込みの両方で拒否する。"
+BYTE_COUNT_COMMENT = "JSON整数構文のみ。JSON Schemaのintegerは0.0のような整数値の小数表記も受け付けるためスキーマ単体の検証では整数構文を強制できず、付属検査validate_modelとDart取り込みが非整数トークンを拒否するため検証者は両方を実行する。"
+BYTE_COUNT_SENTENCE = "バイト数はJSON整数構文の符号付き64ビット整数（0から9223372036854775807）のみを受け付け、標準のJSON Schema検証だけでは不十分で、0.0・1.5・指数表記・範囲外はvalidate_specs.pyのvalidate_modelとDart取り込みの両方で拒否するため検証者は両方を実行する。"
 
 
 def _unique_members(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
