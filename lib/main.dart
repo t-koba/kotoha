@@ -2825,7 +2825,7 @@ class _TranslationFields {
            ? null
            : (
                generation: needsReview ? null : sourceGeneration.value,
-               explicit: false,
+               explicit: bodyText.isNotEmpty && !needsReview,
              );
 
   _TranslationFields.restore(

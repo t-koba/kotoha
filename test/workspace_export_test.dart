@@ -589,6 +589,45 @@ void main() {
     },
   );
 
+  testWidgets(
+    'restored approved card flags review when its wording is edited',
+    (tester) async {
+      await withPlatform(TargetPlatform.macOS, () async {
+        final writer = _Writer();
+        selector.result = FileSaveLocation('/user/chosen/workspace.txt');
+        await openWorkspace(tester, writer);
+        Future<void> tap(String key) async {
+          await tester.ensureVisible(field(key));
+          await tester.tap(field(key));
+          await tester.pumpAndSettle();
+        }
+
+        await tester.enterText(field('source-text'), 'Changed');
+        await tester.pumpAndSettle();
+        await tap('mark-reviewed-0');
+        await tap('export-workspace');
+        await continueUnreviewed(tester, writer);
+        selector.input = XFile.fromData(
+          utf8.encode(writer.writes.single.$2),
+          path: 'workspace.txt',
+        );
+        await tap('restore-workspace');
+        await tap('restore-workspace-confirm');
+        expect(field('mark-reviewed-0'), findsNothing);
+        expect(field('mark-reviewed-1'), findsOneWidget);
+        await tester.enterText(field('translation-text-0'), 'Bonjour edited');
+        await tester.pumpAndSettle();
+        expect(field('mark-reviewed-0'), findsOneWidget);
+        writer.writes.clear();
+        await tap('export-workspace');
+        await continueUnreviewed(tester, writer);
+        final reparsed = parseWorkspaceExport(writer.writes.single.$2);
+        expect(reparsed.translations[0].needsReview, isTrue);
+        expect(reparsed.translations[1].needsReview, isTrue);
+      });
+    },
+  );
+
   testWidgets('workspace export writes text edited while the picker is open', (
     tester,
   ) async {
