@@ -552,6 +552,43 @@ void main() {
     },
   );
 
+  testWidgets(
+    'cleared pending card keeps its review across export and restore',
+    (tester) async {
+      await withPlatform(TargetPlatform.macOS, () async {
+        final writer = _Writer();
+        selector.result = FileSaveLocation('/user/chosen/workspace.txt');
+        await openWorkspace(tester, writer);
+        Future<void> tap(String key) async {
+          await tester.ensureVisible(field(key));
+          await tester.tap(field(key));
+          await tester.pumpAndSettle();
+        }
+
+        await tester.enterText(field('source-text'), 'Changed');
+        await tester.pumpAndSettle();
+        await tester.enterText(field('translation-text-1'), '');
+        await tester.pumpAndSettle();
+        await tap('export-workspace');
+        await continueUnreviewed(tester, writer);
+        final parsed = parseWorkspaceExport(writer.writes.single.$2);
+        expect(parsed.translations[1].text, isEmpty);
+        expect(parsed.translations[1].needsReview, isTrue);
+        selector.input = XFile.fromData(
+          utf8.encode(writer.writes.single.$2),
+          path: 'workspace.txt',
+        );
+        await tap('restore-workspace');
+        await tap('restore-workspace-confirm');
+        expect(field('mark-reviewed-1'), findsNothing);
+        expect(field('mark-reviewed-0'), findsOneWidget);
+        await tester.enterText(field('translation-text-1'), 'New text');
+        await tester.pumpAndSettle();
+        expect(field('mark-reviewed-1'), findsOneWidget);
+      });
+    },
+  );
+
   testWidgets('workspace export writes text edited while the picker is open', (
     tester,
   ) async {

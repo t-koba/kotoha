@@ -2821,7 +2821,7 @@ class _TranslationFields {
     required this.bodyText,
     required this.sourceGeneration,
     required bool needsReview,
-  }) : _baseline = bodyText.isEmpty
+  }) : _baseline = bodyText.isEmpty && !needsReview
            ? null
            : (
                generation: needsReview ? null : sourceGeneration.value,
@@ -2843,7 +2843,9 @@ class _TranslationFields {
   ManualTranslationDraft get draft => ManualTranslationDraft(
     targetLanguage: languageText,
     text: bodyText,
-    needsReview: needsReview,
+    needsReview: bodyText.isNotEmpty
+        ? needsReview
+        : _baseline != null && _baseline!.generation != sourceGeneration.value,
   );
   void markReviewed() =>
       _baseline = (generation: sourceGeneration.value, explicit: true);
