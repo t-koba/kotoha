@@ -370,6 +370,27 @@ and infer nothing about package membership, notice delivery, rights, or
 approval. Until a run records exact rows, the branch-tip license rows above
 remain leads, not per-module evidence.
 
+Exact rows were recorded by run `49067026165` at source SHA
+`3d316cbeaac44f4e33a6b2d720f4791203a4b278` (publication `97369889...`):
+`android-pom-licenses.json` (21,566 bytes, SHA-256
+`04ce670af3d12cfbd9bc622029e2029ea44553f1384aac356d0475a38ce1e30f`,
+`vcs-read/585ab08ebbc14d3983041a2a7744f412`) contains one row per resolved
+runtime module. Every external module resolved to a `collected` exact-version
+Apache-2.0 POM, including the previously lead-only rows: AndroidX modules at
+their exact versions, `org.jetbrains.kotlin:kotlin-stdlib:2.4.0` and
+`kotlin-stdlib-jdk7`/`jdk8:1.8.20`, `org.jetbrains:annotations:23.0.0`,
+`org.jetbrains.kotlinx` coroutines `1.7.1`, `org.jspecify:jspecify:1.0.0`,
+and `com.getkeepsafe.relinker:relinker:1.4.5`. Two non-collected classes
+remain explicit: `com.google.guava:listenablefuture:1.0` is `ambiguous` (its
+POM license entry is empty) and the four `io.flutter` engine artifacts are
+`missing` (local Flutter artifacts with no POM at either Maven root; their
+terms are the Flutter SDK's, not Maven metadata). The branch-tip rows above
+are therefore superseded as per-module evidence by these exact-version rows;
+they remain useful only for the Guava artifact, whose empty POM entry leaves
+its license to the retained branch-tip identification. Collection is
+identification only: membership, rights approval, and notice delivery for a
+consumer artifact are separate gates.
+
 Android CI saves the primary Gradle dependency cache only after both emulator
 suites pass, so it can include test-only downloads. Failed runs can seed
 run/attempt-specific partial entries instead. The unsigned Android build only
