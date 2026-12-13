@@ -150,6 +150,10 @@ void main() {
       await tester.ensureVisible(exportButton);
       await tester.tap(exportButton);
       await tester.pump();
+      if (find.text('Continue anyway').evaluate().isNotEmpty) {
+        await tester.tap(find.text('Continue anyway'));
+        await tester.pumpAndSettle();
+      }
       final expected = TextWorkspaceDraft(
         sourceLanguage: 'ja',
         sourceText: 'source',
@@ -158,6 +162,7 @@ void main() {
             ManualTranslationDraft(
               targetLanguage: i == 199 ? 'de' : 'en',
               text: i == 0 ? 'edited off-screen row' : 'row $i',
+              needsReview: i == 0,
             ),
         ],
       );
@@ -287,6 +292,10 @@ void main() {
       await tester.ensureVisible(exportButton);
       await tester.tap(exportButton);
       await tester.pump();
+      if (find.text('Continue anyway').evaluate().isNotEmpty) {
+        await tester.tap(find.text('Continue anyway'));
+        await tester.pumpAndSettle();
+      }
       final expected = TextWorkspaceDraft(
         sourceLanguage: 'ja',
         sourceText: 'source',
@@ -295,6 +304,7 @@ void main() {
             ManualTranslationDraft(
               targetLanguage: i == translationCount - 1 ? 'de' : 'en',
               text: i == translationCount - 1 ? 'far edited' : 'row $i',
+              needsReview: i == translationCount - 1,
             ),
         ],
       );
