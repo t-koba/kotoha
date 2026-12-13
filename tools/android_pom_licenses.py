@@ -221,6 +221,7 @@ def collect_one(
                 "repository": None,
                 "licenses": [],
                 "sha256": None,
+                "response_sha256": None,
             }
         _ = last_error
         return {
@@ -231,6 +232,7 @@ def collect_one(
             "repository": None,
             "licenses": [],
             "sha256": None,
+            "response_sha256": None,
         }
     digest = hashlib.sha256(bytes(pom_bytes)).hexdigest()
     try:
@@ -244,6 +246,7 @@ def collect_one(
             "repository": repository,
             "licenses": [],
             "sha256": None,
+            "response_sha256": digest,
         }
     if not matches_identity(parsed, group, artifact, version):
         return {
@@ -254,6 +257,7 @@ def collect_one(
             "repository": repository,
             "licenses": [],
             "sha256": None,
+            "response_sha256": digest,
         }
     if not parsed["has_licenses"]:
         return {
@@ -264,6 +268,7 @@ def collect_one(
             "repository": repository,
             "licenses": [],
             "sha256": None,
+            "response_sha256": digest,
         }
     return {
         "group": group,
@@ -273,6 +278,7 @@ def collect_one(
         "repository": repository,
         "licenses": parsed["licenses"],
         "sha256": digest,
+        "response_sha256": digest,
     }
 
 

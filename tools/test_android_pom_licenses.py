@@ -227,6 +227,7 @@ class CollectStatusTest(unittest.TestCase):
         self.assertIsNone(row["repository"])
         self.assertEqual(row["licenses"], [])
         self.assertIsNone(row["sha256"])
+        self.assertIsNone(row["response_sha256"])
 
     def test_ambiguous_when_no_licenses_element(self):
         row = collect_one(
@@ -240,6 +241,7 @@ class CollectStatusTest(unittest.TestCase):
         self.assertEqual(row["repository"], "https://r1.example")
         self.assertEqual(row["licenses"], [])
         self.assertIsNone(row["sha256"])
+        self.assertEqual(len(row["response_sha256"]), 64)
 
     def test_ambiguous_when_identity_mismatch(self):
         row = collect_one(
@@ -251,6 +253,8 @@ class CollectStatusTest(unittest.TestCase):
         )
         self.assertEqual(row["status"], "ambiguous")
         self.assertEqual(row["licenses"], [])
+        self.assertIsNone(row["sha256"])
+        self.assertEqual(len(row["response_sha256"]), 64)
 
     def test_collected_row_has_digest_and_licenses(self):
         row = collect_one(
@@ -264,6 +268,7 @@ class CollectStatusTest(unittest.TestCase):
         self.assertEqual(row["repository"], "https://r1.example")
         self.assertEqual(len(row["licenses"]), 1)
         self.assertEqual(len(row["sha256"]), 64)
+        self.assertEqual(row["response_sha256"], row["sha256"])
 
     def test_fetch_error_status(self):
         def boom(url):

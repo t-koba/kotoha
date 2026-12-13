@@ -369,7 +369,11 @@ with POM SHA-256), `missing` (HTTP 404 on every root), `ambiguous` (POM
 fetched but unusable: no usable `<licenses>` block or identity mismatch), or
 `fetch_error`. Rows carry the serving repository and `[{name, url}]` entries
 and infer nothing about package membership, notice delivery, rights, or
-approval. Until a run records exact rows, the branch-tip license rows above
+approval. Every row also records `response_sha256`: the digest of the fetched
+response bytes (null when no bytes were received), retained even for unusable
+`ambiguous`/`fetch_error` rows so a re-fetch can be compared byte-for-byte;
+`sha256` is set only for `collected` rows and is the identity-verified POM
+digest. `response_sha256` is byte identity only, not licensing evidence. Until a run records exact rows, the branch-tip license rows above
 remain leads, not per-module evidence.
 
 Exact rows were recorded by run `49067026165` at source SHA
