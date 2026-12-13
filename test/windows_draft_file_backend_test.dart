@@ -317,12 +317,17 @@ void main() {
             _fails(DraftFileFailure.savePending),
           );
         } finally {
-          if (control is SendPort) control.send(null);
-          final outcome = await finished.first.timeout(
-            const Duration(seconds: 15),
-          );
-          finished.close();
-          expect(outcome, isNull, reason: '$outcome');
+          try {
+            if (control is SendPort) {
+              control.send(null);
+              final outcome = await finished.first.timeout(
+                const Duration(seconds: 15),
+              );
+              expect(outcome, isNull, reason: '$outcome');
+            }
+          } finally {
+            finished.close();
+          }
         }
         expect(await pending.readAsBytes(), isEmpty);
         expect(await committed.exists(), isFalse);
