@@ -36,6 +36,32 @@ HANDLE _openExclusive(String path, {bool create = false}) => using((arena) {
   return result.value;
 });
 
+/// Holds the native exclusive CREATE_NEW handle in a spawned isolate until
+/// the control port signals release, then reports completion or the error
+/// text on the done port. Spawned by entry point with a sendable message
+/// because a closure inside the async test would capture the whole test
+/// context, including the store's unsendable tail future.
+Future<void> _holdExclusiveEntry(List<Object?> message) async {
+  final path = message[0] as String;
+  final ready = message[1] as SendPort;
+  final done = message[2] as SendPort;
+  final control = ReceivePort();
+  HANDLE? handle;
+  var sentControl = false;
+  try {
+    handle = _openExclusive(path, create: true);
+    ready.send(control.sendPort);
+    sentControl = true;
+    await control.first.timeout(const Duration(seconds: 15));
+    done.send(null);
+  } catch (error) {
+    (sentControl ? done : ready).send(error.toString());
+  } finally {
+    control.close();
+    if (handle != null) CloseHandle(handle);
+  }
+}
+
 void main() {
   test('construction refuses other platforms without touching disk', () async {
     await expectLater(
@@ -255,21 +281,12 @@ void main() {
         final ready = ReceivePort();
         final path = pending.path;
         final report = ready.sendPort;
-        final finished = Isolate.run(() async {
-          final control = ReceivePort();
-          HANDLE? handle;
-          try {
-            handle = _openExclusive(path, create: true);
-            report.send(control.sendPort);
-            await control.first.timeout(const Duration(seconds: 15));
-          } catch (error) {
-            report.send(error.toString());
-            rethrow;
-          } finally {
-            control.close();
-            if (handle != null) CloseHandle(handle);
-          }
-        });
+        final finished = ReceivePort();
+        await Isolate.spawn(_holdExclusiveEntry, [
+          path,
+          report,
+          finished.sendPort,
+        ]);
         final Object? control = await ready.first.timeout(
           const Duration(seconds: 15),
         );
@@ -298,7 +315,11 @@ void main() {
           );
         } finally {
           if (control is SendPort) control.send(null);
-          await finished;
+          final outcome = await finished.first.timeout(
+            const Duration(seconds: 15),
+          );
+          finished.close();
+          expect(outcome, isNull, reason: '$outcome');
         }
         expect(await pending.readAsBytes(), isEmpty);
         expect(await committed.exists(), isFalse);
