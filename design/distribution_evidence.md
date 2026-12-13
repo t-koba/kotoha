@@ -726,7 +726,18 @@ with sizes and SHA-256 values, and says installability is not verified and
 support/acceptance are not established (macOS also not notarized). The
 retained artifact directory for each platform also holds `SHA256SUMS` and
 `UNSIGNED-DISCLOSURE.txt`; Android additionally retains
-`android-pom-licenses.json`. These are metadata consistency checks, not
+`android-pom-licenses.json`. The Android file (25,875 bytes, SHA-256
+`3ed1980b3983f48c6a87dde9b5d568580c0b290fe6637bca6066ceb52c99f804`,
+`vcs-read/13d7017d2e534b3b86732963871876a2` with pages
+`vcs-read/3f153cd3b8b4436a837fbbb93c9b55bf`, `vcs-read/519d264404bf43f1bb308e43e6cf2f71`,
+`vcs-read/73d8273eb2124333b5558c33647a439f`) holds 49 exact-version rows:
+44 `collected` (Apache-2.0 POMs, including the AndroidX family, Kotlin stdlib
+2.4.0/common and jdk7/jdk8 1.8.20, coroutines 1.7.1, JetBrains annotations
+23.0.0, JSpecify 1.0.0 and ReLinker 1.4.5), `com.google.guava:listenablefuture:1.0`
+`ambiguous` (empty license entries; the branch-tip Guava text remains only a
+lead for it), and the four `io.flutter` engine artifacts `missing` (their
+terms are the Flutter SDK's, not Maven metadata). Identification only:
+membership, rights approval and notice delivery remain separate gates. These are metadata consistency checks, not
 artifact-byte verification: no APK/ZIP contents were read or rehashed, so
 byte integrity, package/runtime membership, rights, installability, support,
 acceptance, and release readiness remain unestablished. The strict macOS
