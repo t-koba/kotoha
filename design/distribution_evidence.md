@@ -697,3 +697,46 @@ release readiness remain unestablished.
 
 The strict macOS release hold remains. Neither checkpoint establishes a
 unique allowlisted build-input match or verifies normal launch.
+
+### Unsigned artifact metadata — run `49126719530`
+
+Publication `fd705c023a84d479ee39b49719295557f0fe7899b0fce9e5754181e3df7e3a7a`
+used source SHA `e040ed6b9b8419e7f238b47dea637a2d11243166` (workspace commit
+`9811d3b`, "Signal Windows isolate completion after closing the handle").
+Receipt-pinned status (`vcs-read/62dc3afc87994c6e9c11c32ec8ff001c`) records
+success for Design contracts, Linux portal probe, Flutter format/analysis/
+tests, Android/iOS/macOS/Windows debug builds, iOS language-field XCUI,
+both macOS export-permission checks, the macOS debug build, and all four
+unsigned artifact jobs on attempt 1; release-tag validation was skipped
+(expected for a branch dispatch, not a tag push). The complete artifact
+inventory is `vcs-read/39881b2c20b94a6d9e18e72c02816324`.
+
+| CI artifact | SHA-256 in manifest | Size (bytes) | Manifest |
+| --- | --- | ---: | --- |
+| Android APK | `e41aac80c77efb8b9d1a3171e29dfad78669aee263cd4b9c2caf49ec0d0c88d0` | 54,393,344 | `vcs-read/cb75e1447ced4924a491f1d15c020b59` |
+| iOS arm64 bundle | `6f04e3c189db6b4e1f3a319380b35df3dccdc8027af8c5d6b2db7cef8744323c` | 7,356,890 | `vcs-read/1062a9883e6c456ca9656664064f2ad8` |
+| macOS x86_64/arm64 bundle | `f133d206d8b1f3225bf42278a1ed9b2961284ec034cea3ff9ccf5f1853df2c4f` | 18,450,524 | `vcs-read/83ee9b95390045949b9d68cc39b578bc` |
+| Windows x86_64 bundle | `38e971e88f414a5e691ee51edab98d4255b5fed732fc3100c18a13e0f8e0e93f` | 12,516,626 | `vcs-read/0258a04c184f4a5487948a0c2dc98631` |
+
+Each manifest declares `unsigned_ci_evidence_only`, binds run `49126719530`
+attempt 1 to `refs/heads/mizu` and source SHA
+`e040ed6b9b8419e7f238b47dea637a2d11243166`, lists the platform's required
+validation jobs as successful, records the five supplemental notice files
+with sizes and SHA-256 values, and says installability is not verified and
+support/acceptance are not established (macOS also not notarized). The
+retained artifact directory for each platform also holds `SHA256SUMS` and
+`UNSIGNED-DISCLOSURE.txt`; Android additionally retains
+`android-pom-licenses.json`. These are metadata consistency checks, not
+artifact-byte verification: no APK/ZIP contents were read or rehashed, so
+byte integrity, package/runtime membership, rights, installability, support,
+acceptance, and release readiness remain unestablished. The strict macOS
+release hold remains: this checkpoint establishes no unique allowlisted
+build-input match and verifies no normal launch.
+
+Since the checkpoints above, `tools/notice_reviews.json` also records the
+52-name hosted main closure (`mainHosted`, reachable from the root over
+non-dev edges) and `test/licenses_test.dart` BFS-compares the resolved main
+closure against it (commit `20eca23`, formatted in `fa5f85c`), so a
+dev-only package promoted into the main closure fails pending re-review.
+All 70 hosted lock entries carry reviewed fingerprints; the
+development-only closure is recorded but is not a distribution closure.
