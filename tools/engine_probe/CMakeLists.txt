@@ -8,13 +8,13 @@ if(HY_MT3_VOCAB)
         message(FATAL_ERROR "Vocabulary probe requires Linux")
     endif()
 elseif(ANDROID)
-    if(NOT ANDROID_ABI STREQUAL "x86_64" OR
+    if(NOT (ANDROID_ABI STREQUAL "x86_64" OR ANDROID_ABI STREQUAL "arm64-v8a") OR
        NOT ANDROID_PLATFORM STREQUAL "android-35" OR NOT ANDROID_STL STREQUAL "c++_static")
-        message(FATAL_ERROR "Android probe requires API 35 x86_64 and c++_static")
+        message(FATAL_ERROR "Android probe requires API 35 x86_64/arm64-v8a and c++_static")
     endif()
 elseif(NOT WIN32 OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8 OR
        NOT CMAKE_SYSTEM_PROCESSOR MATCHES "^(AMD64|amd64|x86_64)$")
-    message(FATAL_ERROR "Probe selects Windows x64 or Android API 35 x86_64 only")
+    message(FATAL_ERROR "Probe selects Windows x64 or Android API 35 x86_64/arm64-v8a only")
 endif()
 
 # Keep the selected closure CPU-only, static and independent of host ISA.
