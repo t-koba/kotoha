@@ -93,8 +93,8 @@ not make a copy.
 A successful integrity check and release can activate the digest binding in a
 volatile `ModelRegistry`. Failed or canceled checks, including failure to
 release after a match, forget an unreferenced binding but keep session terms
-acceptance. A referenced binding retains session consent and reports why it
-cannot be forgotten. Model status uses fixed localized messages with no
+acceptance. A referenced binding retains session consent, and the binding
+failure is reported instead. Model status uses fixed localized messages with no
 package paths, exception details, or digests. The separate `AcquisitionBroker`
 checks the exact accepted digest binding, declared capability and file subset,
 configured destination, active purpose-scoped consent bound to that destination
