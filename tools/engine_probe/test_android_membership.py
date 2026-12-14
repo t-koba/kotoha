@@ -130,6 +130,20 @@ class AndroidMembershipGateTests(unittest.TestCase):
                 })
                 self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_compiler_rt_archive_selected_per_abi(self):
+        script = (ROOT / 'tools/engine_probe/android_ci.sh').read_text()
+        self.assertIn(
+            'arm64-v8a) builtins_archive='
+            '"libclang_rt.builtins-aarch64-android.a"', script)
+        self.assertIn(
+            'x86_64) builtins_archive='
+            '"libclang_rt.builtins-x86_64-android.a"', script)
+        self.assertIn(
+            'capture_member_archive "$builtins_archive"', script)
+        self.assertNotIn(
+            'capture_member_archive '
+            'libclang_rt.builtins-x86_64-android.a', script)
+
     def test_membership_opt_in_validated(self):
         result = self.run_gate({'ENGINE_MEMBERSHIP_ONLY': 'maybe'})
         self.assertNotEqual(result.returncode, 0)

@@ -233,7 +233,16 @@ capture_member_archive() {
 capture_member_archive libc++_static.a libcxx ndk-member-debug.json || member_capture_status=1
 capture_member_archive libc++abi.a libcxxabi libcxxabi.json || member_capture_status=1
 capture_member_archive libunwind.a libunwind libunwind.json || member_capture_status=1
-capture_member_archive libclang_rt.builtins-x86_64-android.a compiler-rt compiler-rt.json || member_capture_status=1
+builtins_archive=""
+case "$ENGINE_ABI" in
+  x86_64) builtins_archive="libclang_rt.builtins-x86_64-android.a" ;;
+  arm64-v8a) builtins_archive="libclang_rt.builtins-aarch64-android.a" ;;
+esac
+if [ -n "$builtins_archive" ]; then
+  capture_member_archive "$builtins_archive" compiler-rt compiler-rt.json || member_capture_status=1
+else
+  member_capture_status=1
+fi
 stage="Ninja evidence collection"
 ninja -C "$build" -t deps > "$build/ninja-deps.txt" 2>/dev/null
 capture_status=0
