@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kotoha/draft_file_store.dart';
 import 'package:kotoha/draft_store.dart';
 import 'package:kotoha/l10n/app_localizations_en.dart';
 import 'package:kotoha/main.dart';
@@ -38,7 +39,14 @@ class _FakeDraftStore implements WorkspaceDraftStore {
   Future<DraftSnapshot?> load() async {
     final draft = _committed;
     final revision = _committedRevision;
-    if (draft == null || revision == null) return null;
+    if (draft == null || revision == null) {
+      // Model DraftFileStore.load: staging without a committed draft is
+      // savePending, not an empty store.
+      if (_pending != null) {
+        throw const DraftFileStoreException(DraftFileFailure.savePending);
+      }
+      return null;
+    }
     return (draft: draft, revision: revision);
   }
 
@@ -94,6 +102,13 @@ class _FakeDraftStore implements WorkspaceDraftStore {
     if (_pending == null || _pendingRevision != pendingRevision)
       throw const DraftConflict();
     if (expectedRevision != _committedRevision) throw const DraftConflict();
+    // Model DraftStore.discardPending: with no committed draft only empty
+    // staging may be discarded; sole nonempty staging is never destroyed.
+    if (expectedRevision == null &&
+        (_pending!.sourceText.isNotEmpty ||
+            _pending!.translations.isNotEmpty)) {
+      throw const DraftConflict();
+    }
     _pending = null;
     _pendingRevision = null;
   }
@@ -103,6 +118,8 @@ class _FakeDraftStore implements WorkspaceDraftStore {
     preserveCalls++;
     if (_pending == null || _pendingRevision != pendingRevision)
       throw const DraftConflict();
+    // Model DraftStore.preservePending: defined only with no committed draft.
+    if (_committedRevision != null) throw const DraftConflict();
     _pending = null;
     _pendingRevision = null;
   }
@@ -248,6 +265,64 @@ void main() {
       'world-pending',
     );
     expect(find.text(AppLocalizationsEn().restoredDraftNotice), findsOneWidget);
+  });
+
+  testWidgets(
+    'interrupted first save offers recovery without a committed draft',
+    (tester) async {
+      final store = _FakeDraftStore(
+        pending: _draft('hello-first-pending', 'world-first'),
+      );
+      await _pumpWithStore(tester, store);
+      // load() reports savePending (fake models the real store); recovery
+      // must still be offered instead of disabling encrypted save.
+      expect(find.text(AppLocalizationsEn().draftPendingTitle), findsOneWidget);
+      expect(find.byKey(const ValueKey('draft-resume')), findsOneWidget);
+      expect(find.byKey(const ValueKey('draft-preserve')), findsOneWidget);
+      // Discard would destroy the sole staging copy; never offered here.
+      expect(find.byKey(const ValueKey('draft-discard')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('draft-resume')));
+      await tester.pumpAndSettle();
+      expect(store.resumeCalls, 1);
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const ValueKey('source-text')))
+            .controller!
+            .text,
+        'hello-first-pending',
+      );
+      expect(
+        find.text(AppLocalizationsEn().draftRecoveryFailureNotice),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets('preserve is not offered alongside a committed draft', (
+    tester,
+  ) async {
+    final store = _FakeDraftStore(
+      committed: _draft('hello-committed', 'world-committed'),
+      pending: _draft('hello-pending', 'world-pending'),
+    );
+    await _pumpWithStore(tester, store);
+    expect(find.text(AppLocalizationsEn().draftPendingTitle), findsOneWidget);
+    // DraftStore.preservePending requires committed absence, so Keep for
+    // later is not offered; dismissing leaves staging untouched.
+    expect(find.byKey(const ValueKey('draft-preserve')), findsNothing);
+    expect(find.byKey(const ValueKey('draft-discard')), findsOneWidget);
+    expect(find.byKey(const ValueKey('draft-resume')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('draft-discard')));
+    await tester.pumpAndSettle();
+    expect(store.discardCalls, 1);
+    expect(store.preserveCalls, 0);
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('source-text')))
+          .controller!
+          .text,
+      'hello-committed',
+    );
   });
 
   testWidgets(

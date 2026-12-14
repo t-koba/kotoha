@@ -17,6 +17,7 @@ import 'package:flutter/foundation.dart';
 import 'content_locale.dart';
 import 'document_format_support.dart';
 import 'document_outline.dart';
+import 'draft_file_store.dart';
 import 'draft_store.dart';
 import 'editor_config.dart';
 import 'lifecycle_resource_bridge.dart';
@@ -1379,7 +1380,16 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
         return;
       }
       _draftStore = store;
-      committed = await store.load();
+      try {
+        committed = await store.load();
+      } on DraftFileStoreException catch (error) {
+        // An interrupted first save leaves staging without a committed
+        // draft, which load() reports as savePending. Resolve the pending
+        // bytes through recovery below instead of disabling encrypted
+        // save on every later start.
+        if (error.failure != DraftFileFailure.savePending) rethrow;
+        committed = null;
+      }
       pending = await store.inspectPending();
       if (pending != null) {
         pendingId = await store.pendingRevision();
@@ -1425,16 +1435,23 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
             title: Text(strings.draftPendingTitle),
             content: Text(strings.draftPendingQuestion),
             actions: [
-              TextButton(
-                key: const ValueKey('draft-preserve'),
-                onPressed: () => Navigator.pop(context, 'preserve'),
-                child: Text(strings.draftPreservePending),
-              ),
-              TextButton(
-                key: const ValueKey('draft-discard'),
-                onPressed: () => Navigator.pop(context, 'discard'),
-                child: Text(strings.draftDiscardPending),
-              ),
+              // Preserve is defined only with no committed draft; with one,
+              // dismissing the dialog leaves staging untouched, which is
+              // the same keep-for-later outcome without a store call.
+              if (committedSnapshot == null)
+                TextButton(
+                  key: const ValueKey('draft-preserve'),
+                  onPressed: () => Navigator.pop(context, 'preserve'),
+                  child: Text(strings.draftPreservePending),
+                ),
+              // Discard is likewise defined only against a committed draft:
+              // DraftStore never destroys sole pending staging bytes.
+              if (committedSnapshot != null)
+                TextButton(
+                  key: const ValueKey('draft-discard'),
+                  onPressed: () => Navigator.pop(context, 'discard'),
+                  child: Text(strings.draftDiscardPending),
+                ),
               TextButton(
                 key: const ValueKey('draft-resume'),
                 onPressed: () => Navigator.pop(context, 'resume'),
