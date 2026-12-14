@@ -1029,6 +1029,59 @@ BUILD FAILED in 1s
         self.assertTrue(summary["cause_contains_path"])
         self.assertNotIn("/tmp/report.txt", json.dumps(summary, sort_keys=True))
 
+    def test_failure_summary_shape_quoted_absolute_path_with_spaces_is_detected(self):
+        single_log = (
+            "FAILURE: Build failed with an exception.\n"
+            "\n"
+            "* What went wrong:\n"
+            "Cannot read '/Shared Projects/app/build.gradle'\n"
+            "BUILD FAILED in 10s\n"
+        )
+        single_summary = build_diagnostic_summary(VALID_ENV, log=single_log, build_attempt=1)
+        self.assertTrue(single_summary["what_went_wrong_present"])
+        self.assertTrue(single_summary["cause_contains_path"])
+        self.assertIs(type(single_summary["cause_contains_path"]), bool)
+        self.assertNotIn(
+            "/Shared Projects/app/build.gradle", json.dumps(single_summary, sort_keys=True)
+        )
+        double_log = (
+            "FAILURE: Build failed with an exception.\n"
+            "\n"
+            "* What went wrong:\n"
+            'Cannot read "/Shared Projects/app/build.gradle"\n'
+            "BUILD FAILED in 10s\n"
+        )
+        double_summary = build_diagnostic_summary(VALID_ENV, log=double_log, build_attempt=1)
+        self.assertTrue(double_summary["what_went_wrong_present"])
+        self.assertTrue(double_summary["cause_contains_path"])
+        self.assertIs(type(double_summary["cause_contains_path"]), bool)
+        self.assertNotIn(
+            "/Shared Projects/app/build.gradle", json.dumps(double_summary, sort_keys=True)
+        )
+        unquoted_log = (
+            "FAILURE: Build failed with an exception.\n"
+            "\n"
+            "* What went wrong:\n"
+            "Could not resolve all files for configuration ':app:debugRuntimeClasspath'.\n"
+            "> Could not resolve com.example:synthetic:1.0.\n"
+            "  /tmp/report.txt\n"
+            "BUILD FAILED in 10s\n"
+        )
+        unquoted_summary = build_diagnostic_summary(VALID_ENV, log=unquoted_log, build_attempt=1)
+        self.assertTrue(unquoted_summary["cause_contains_path"])
+        self.assertIs(type(unquoted_summary["cause_contains_path"]), bool)
+        plain_log = (
+            "FAILURE: Build failed with an exception.\n"
+            "\n"
+            "* What went wrong:\n"
+            "Execution failed for task ':app:assembleDebug'.\n"
+            "> Some failure without a path.\n"
+            "BUILD FAILED in 10s\n"
+        )
+        plain_summary = build_diagnostic_summary(VALID_ENV, log=plain_log, build_attempt=1)
+        self.assertFalse(plain_summary["cause_contains_path"])
+        self.assertIs(type(plain_summary["cause_contains_path"]), bool)
+
     def test_failure_summary_shape_task_path_and_relative_path_are_not_paths(self):
         log = (
             "FAILURE: Build failed with an exception.\n"

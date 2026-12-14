@@ -1084,12 +1084,14 @@ def _diagnostic_family(log: str, failure_class: str) -> str:
     return _DIAGNOSTIC_FAMILY_TASKLESS_GENERIC
 
 
-# Bounded path signal for failure causes: POSIX absolute with at least two
-# segments, ~/ with at least one segment after, or a Windows drive path;
-# preceded by start or whitespace/quote/paren/equals/colon. Relative paths
-# (a/b), task paths (:app:assembleDebug), and plain words never match.
+# Bounded path signal for failure causes: single/double-quoted POSIX absolute
+# paths (spaces allowed, closing quote required on the same line), POSIX
+# absolute with at least two segments, ~/ with at least one segment after,
+# or a Windows drive path; preceded by start or whitespace/quote/paren/equals/
+# colon. Relative paths (a/b), task paths (:app:assembleDebug), and plain
+# words never match.
 _FAILURE_CAUSE_PATH = re.compile(
-    r"(?:^|[\s'\"(=:])(?:/[^\s/'\":]+(?:/[^\s/'\":]+)+|~/[^\s/'\":]+(?:/[^\s/'\":]+)*|[A-Za-z]:\\[^\s'\"]+)"
+    r"(?:^|[\s'\"(=:])(?:'/[^'\n]*'|\"/[^\n\"]*\"|/[^\s/'\":]+(?:/[^\s/'\":]+)+|~/[^\s/'\":]+(?:/[^\s/'\":]+)*|[A-Za-z]:\\[^\s'\"]+)"
 )
 
 
