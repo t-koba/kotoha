@@ -55,7 +55,10 @@ slash-separated component, and 32 components), case collisions, exact byte
 counts and storage totals, unique terms IDs, and complete terms coverage. Paths exceeding any
 bound are rejected before traversal or storage. It reads each declared terms file once, checks its
 exact length and SHA-256, and decodes it as strict UTF-8 before presenting full
-text, usage requirements, attributions, and the verified file count. Multiple
+text, usage requirements, attributions, and the verified file count. The review
+also shows the manifest-declared capabilities and language routes as unverified
+manifest claims, with an explicit note that they are not verified support,
+availability, quality, or runtime authorization. Multiple
 terms records can refer to the same file; unreferenced terms files fail.
 Both initial and offline reviews retain each record’s validated `covered_files`
 separately. The file list opens on demand and shows quoted package-relative
