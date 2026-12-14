@@ -104,6 +104,7 @@ final class AppleDraftAead implements DraftEnvelopeAead, DraftNonceGenerator {
               _bytes(arena, length, input),
               length,
               output,
+              length,
               moved,
             ),
           );
@@ -199,9 +200,17 @@ typedef _UpdateNative = Int32 Function(
   _Buffer,
   Size,
   _Buffer,
+  Size,
   Pointer<Size>,
 );
-typedef _Update = int Function(_Context, _Buffer, int, _Buffer, Pointer<Size>);
+typedef _Update = int Function(
+  _Context,
+  _Buffer,
+  int,
+  _Buffer,
+  int,
+  Pointer<Size>,
+);
 
 final _cc = () {
   if (Platform.isMacOS) {
