@@ -14,6 +14,7 @@ import 'package:flutter/rendering.dart'
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
 
+import 'apple_draft_store.dart';
 import 'content_locale.dart';
 import 'document_format_support.dart';
 import 'document_outline.dart';
@@ -176,18 +177,72 @@ final class _WindowsWorkspaceDraftStore implements WorkspaceDraftStore {
       _inner.preservePending(pendingRevision: pendingRevision);
 }
 
-/// Returns the production encrypted-save store on Windows, otherwise null.
+final class _AppleWorkspaceDraftStore implements WorkspaceDraftStore {
+  const _AppleWorkspaceDraftStore(this._inner);
+
+  final AppleDraftStore _inner;
+
+  @override
+  Future<DraftSnapshot?> load() => _inner.load();
+
+  @override
+  Future<DraftSnapshot?> inspectPending() => _inner.inspectPending();
+
+  @override
+  Future<String?> pendingRevision() => _inner.pendingRevision();
+
+  @override
+  Future<bool> pendingIsEmpty() => _inner.pendingIsEmpty();
+
+  @override
+  Future<String> save(
+    TextWorkspaceDraft draft, {
+    required String? expectedRevision,
+  }) => _inner.save(draft, expectedRevision: expectedRevision);
+
+  @override
+  Future<String> resumePending({
+    required String pendingRevision,
+    required String? expectedRevision,
+  }) => _inner.resumePending(
+    pendingRevision: pendingRevision,
+    expectedRevision: expectedRevision,
+  );
+
+  @override
+  Future<void> discardPending({
+    required String pendingRevision,
+    required String? expectedRevision,
+  }) => _inner.discardPending(
+    pendingRevision: pendingRevision,
+    expectedRevision: expectedRevision,
+  );
+
+  @override
+  Future<void> preservePending({required String pendingRevision}) =>
+      _inner.preservePending(pendingRevision: pendingRevision);
+}
+
+/// Returns the production encrypted-save store on Windows and Apple
+/// platforms, otherwise null.
 ///
 /// Null means the encrypted-save feature is unavailable: callers show no
-/// enabled Save action and never fall back to plaintext storage. The Windows
-/// check uses both [defaultTargetPlatform] (test-overridable) and [Platform]
-/// so host-side tests importing Windows libraries never touch DPAPI or the
-/// profile directory.
+/// enabled Save action and never fall back to plaintext storage. Each check
+/// uses both [defaultTargetPlatform] (test-overridable) and [Platform] so
+/// host-side tests importing platform libraries never touch DPAPI, the
+/// Keychain, or the profile directory.
 WorkspaceDraftStore? openProductionWorkspaceDraftStore() {
   if (kIsWeb) return null;
-  if (defaultTargetPlatform != TargetPlatform.windows) return null;
-  if (!Platform.isWindows) return null;
-  return _WindowsWorkspaceDraftStore(const WindowsDraftStore());
+  if (defaultTargetPlatform == TargetPlatform.windows && Platform.isWindows) {
+    return _WindowsWorkspaceDraftStore(const WindowsDraftStore());
+  }
+  if (defaultTargetPlatform == TargetPlatform.macOS && Platform.isMacOS) {
+    return _AppleWorkspaceDraftStore(const AppleDraftStore());
+  }
+  if (defaultTargetPlatform == TargetPlatform.iOS && Platform.isIOS) {
+    return _AppleWorkspaceDraftStore(const AppleDraftStore());
+  }
+  return null;
 }
 
 class KotohaApp extends StatefulWidget {

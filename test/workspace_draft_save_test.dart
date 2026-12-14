@@ -1,3 +1,5 @@
+import 'dart:io' show Platform;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -196,6 +198,24 @@ void main() {
     // Workspace stays usable: fields still present.
     expect(find.byKey(const ValueKey('source-text')), findsOneWidget);
     // Release before the binding's invariant checks at test completion.
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  test('production resolver stays null off-platform for Apple targets', () {
+    // On a non-Apple host the Platform half of the check must refuse even
+    // when defaultTargetPlatform is overridden, so host tests never touch
+    // the Keychain or profile directory. On an Apple host the matching
+    // target legitimately resolves.
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    final macResolved = openProductionWorkspaceDraftStore();
+    if (!Platform.isMacOS) {
+      expect(macResolved, isNull);
+    }
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    final iosResolved = openProductionWorkspaceDraftStore();
+    if (!Platform.isIOS) {
+      expect(iosResolved, isNull);
+    }
     debugDefaultTargetPlatformOverride = null;
   });
 
