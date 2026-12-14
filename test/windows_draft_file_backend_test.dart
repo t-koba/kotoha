@@ -144,6 +144,41 @@ void main() {
     },
   );
 
+  test('staging open rechecks only a contradictory result', () {
+    final valid = HANDLE(Pointer.fromAddress(0x1234));
+    Win32Result<HANDLE> run(List<Win32Result<HANDLE>> results) =>
+        WindowsDraftFileBackend.openWithRecheck(() => results.removeAt(0));
+    final contradictory = Win32Result(
+      value: INVALID_HANDLE_VALUE,
+      error: ERROR_SUCCESS,
+    );
+    final opened = Win32Result(value: valid, error: ERROR_SUCCESS);
+    final sharing = Win32Result(
+      value: INVALID_HANDLE_VALUE,
+      error: ERROR_SHARING_VIOLATION,
+    );
+
+    final recovered = [contradictory, opened];
+    expect(run(recovered).value, valid);
+    expect(recovered, isEmpty);
+
+    final rejected = [contradictory, sharing];
+    expect(run(rejected).error, ERROR_SHARING_VIOLATION);
+    expect(rejected, isEmpty);
+
+    final ordinary = [sharing, opened];
+    expect(run(ordinary).error, ERROR_SHARING_VIOLATION);
+    expect(ordinary, hasLength(1));
+
+    final validOpen = [opened, sharing];
+    expect(run(validOpen).value, valid);
+    expect(validOpen, hasLength(1));
+
+    final twice = [contradictory, contradictory, opened];
+    expect(run(twice).error, ERROR_SUCCESS);
+    expect(twice, hasLength(1));
+  });
+
   group('Windows filesystem', skip: !Platform.isWindows, () {
     const name = '../\\COM1:日本語. \u0000';
     final first = Uint8List.fromList([0, 9, 255, 7]);

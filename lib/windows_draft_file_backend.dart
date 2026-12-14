@@ -154,6 +154,20 @@ class WindowsDraftFileBackend implements DraftFileBackend {
   }
 
   @visibleForTesting
+  static Win32Result<HANDLE> openWithRecheck(
+    Win32Result<HANDLE> Function() open,
+  ) {
+    var opened = open();
+    // win32 reads thread-local last error in a separate FFI call. Recheck
+    // only a contradictory result (invalid handle, ERROR_SUCCESS), never
+    // infer the outcome from a zero code; see regularEntryFromProbe.
+    if (opened.value == INVALID_HANDLE_VALUE && opened.error == ERROR_SUCCESS) {
+      opened = open();
+    }
+    return opened;
+  }
+
+  @visibleForTesting
   static void handleOpenFailure(
     DraftFileFailure failure,
     Uint8List? bytes,
@@ -189,23 +203,17 @@ class WindowsDraftFileBackend implements DraftFileBackend {
       var access = DELETE;
       if (!create) access |= GENERIC_READ;
       if (!discard) access |= GENERIC_WRITE;
-      Win32Result<HANDLE> open() => CreateFile(
-        path,
-        access,
-        FILE_SHARE_NONE,
-        null,
-        create ? CREATE_NEW : OPEN_EXISTING,
-        create ? FILE_ATTRIBUTE_NORMAL : FILE_FLAG_OPEN_REPARSE_POINT,
-        null,
+      final opened = openWithRecheck(
+        () => CreateFile(
+          path,
+          access,
+          FILE_SHARE_NONE,
+          null,
+          create ? CREATE_NEW : OPEN_EXISTING,
+          create ? FILE_ATTRIBUTE_NORMAL : FILE_FLAG_OPEN_REPARSE_POINT,
+          null,
+        ),
       );
-      var opened = open();
-      // win32 reads thread-local last error in a separate FFI call. Recheck
-      // only a contradictory result (invalid handle, ERROR_SUCCESS), never
-      // infer the outcome from a zero code; see regularEntryFromProbe.
-      if (opened.value == INVALID_HANDLE_VALUE &&
-          opened.error == ERROR_SUCCESS) {
-        opened = open();
-      }
       final handle = opened.value;
       if (handle == INVALID_HANDLE_VALUE) {
         return handleOpenFailure(
