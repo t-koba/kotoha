@@ -122,7 +122,8 @@ final class AppleDraftAead implements DraftEnvelopeAead, DraftNonceGenerator {
           // failed. Other statuses are programming/provider errors.
           const unspecifiedError = -4308;
           const decodeError = -4304;
-          if (decrypt && (status == unspecifiedError || status == decodeError)) {
+          if (decrypt &&
+              (status == unspecifiedError || status == decodeError)) {
             return null;
           }
           _check(status);
