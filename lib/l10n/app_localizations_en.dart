@@ -708,4 +708,44 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get structuredJsonApplied =>
       'Translations applied to the source text.';
+
+  @override
+  String get saveWorkspace => 'Save workspace';
+
+  @override
+  String get saveWorkspaceNotice =>
+      'Save encrypts the source and all translations on this device; only this Windows profile can reopen them.';
+
+  @override
+  String get savedWorkspaceNotice => 'Workspace saved.';
+
+  @override
+  String get saveWorkspaceFailureNotice => 'Could not save the workspace.';
+
+  @override
+  String get draftSaveUnavailableNotice =>
+      'Encrypted save is unavailable. The workspace stays temporary.';
+
+  @override
+  String get restoredDraftNotice => 'Workspace restored from the saved draft.';
+
+  @override
+  String get draftPendingTitle => 'Unfinished save found?';
+
+  @override
+  String get draftPendingQuestion =>
+      'An interrupted save was found. Resume it, discard it, or keep it for later recovery?';
+
+  @override
+  String get draftResumePending => 'Resume';
+
+  @override
+  String get draftDiscardPending => 'Discard';
+
+  @override
+  String get draftPreservePending => 'Keep for later';
+
+  @override
+  String get draftRecoveryFailureNotice =>
+      'Could not resolve the unfinished save. Your edits were kept.';
 }

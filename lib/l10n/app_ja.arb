@@ -27,7 +27,13 @@
     }
   },
   "translationNeedsReview": "{number}件目の訳文は要確認です",
-  "@translationNeedsReview": {"placeholders": {"number": {"type": "int"}}},
+  "@translationNeedsReview": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
   "markReviewed": "確認済みにする",
   "reviewOutputTitle": "訳文の確認が必要です",
   "reviewOutputQuestion": "古い可能性のある訳文を含めたまま続けますか？",
@@ -249,13 +255,21 @@
   "modelCoveredFiles": "{id} の対象ファイルを表示（{count}件）",
   "@modelCoveredFiles": {
     "placeholders": {
-      "id": { "type": "String" },
-      "count": { "type": "int" }
+      "id": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
     }
   },
   "modelCoveredFilesTitle": "{id} の対象として宣言されたファイル（パッケージ内の相対パス）",
   "@modelCoveredFilesTitle": {
-    "placeholders": { "id": { "type": "String" } }
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
   },
   "modelUsageRequirements": "利用要件",
   "modelAttributions": "必要な帰属表示",
@@ -592,5 +606,53 @@
   "structuredJsonApplied": "訳文を原文に反映しました。",
   "@structuredJsonApplied": {
     "description": "訳文を原文へ書き戻した後に表示するステータス。"
+  },
+  "saveWorkspace": "作業内容を保存",
+  "@saveWorkspace": {
+    "description": "暗号化保存で作業内容を保存するボタンのラベル。"
+  },
+  "saveWorkspaceNotice": "保存すると原文とすべての訳文をこのデバイス上で暗号化します。開けるのはこのWindowsプロファイルのみです。",
+  "@saveWorkspaceNotice": {
+    "description": "保存がデバイス上で暗号化されることを説明する案内。"
+  },
+  "savedWorkspaceNotice": "作業内容を保存しました。",
+  "@savedWorkspaceNotice": {
+    "description": "作業内容を保存したことを伝える案内。"
+  },
+  "saveWorkspaceFailureNotice": "作業内容を保存できませんでした。",
+  "@saveWorkspaceFailureNotice": {
+    "description": "作業内容の保存に失敗したときの案内。"
+  },
+  "draftSaveUnavailableNotice": "暗号化保存を利用できません。作業内容は一時的なままです。",
+  "@draftSaveUnavailableNotice": {
+    "description": "暗号化保存が利用できない場合の案内。"
+  },
+  "restoredDraftNotice": "保存された下書きから作業内容を復元しました。",
+  "@restoredDraftNotice": {
+    "description": "保存された下書きから作業内容を復元したことを伝える案内。"
+  },
+  "draftPendingTitle": "未完了の保存があります",
+  "@draftPendingTitle": {
+    "description": "中断された保存の回復ダイアログのタイトル。"
+  },
+  "draftPendingQuestion": "中断された保存が見つかりました。再開、破棄、または後で回復するために保持できます。",
+  "@draftPendingQuestion": {
+    "description": "中断された保存の回復ダイアログの質問。"
+  },
+  "draftResumePending": "再開",
+  "@draftResumePending": {
+    "description": "中断された保存を再開するボタン。"
+  },
+  "draftDiscardPending": "破棄",
+  "@draftDiscardPending": {
+    "description": "中断された保存を破棄するボタン。"
+  },
+  "draftPreservePending": "後で使うために保持",
+  "@draftPreservePending": {
+    "description": "中断された保存を後で使うために保持するボタン。"
+  },
+  "draftRecoveryFailureNotice": "未完了の保存を処理できませんでした。編集中の内容は保持されています。",
+  "@draftRecoveryFailureNotice": {
+    "description": "未完了の保存の処理に失敗したときの案内。"
   }
 }

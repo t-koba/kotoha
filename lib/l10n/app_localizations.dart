@@ -1255,6 +1255,78 @@ abstract class AppLocalizations {
   /// In ja, this message translates to:
   /// **'訳文を原文に反映しました。'**
   String get structuredJsonApplied;
+
+  /// 暗号化保存で作業内容を保存するボタンのラベル。
+  ///
+  /// In ja, this message translates to:
+  /// **'作業内容を保存'**
+  String get saveWorkspace;
+
+  /// 保存がデバイス上で暗号化されることを説明する案内。
+  ///
+  /// In ja, this message translates to:
+  /// **'保存すると原文とすべての訳文をこのデバイス上で暗号化します。開けるのはこのWindowsプロファイルのみです。'**
+  String get saveWorkspaceNotice;
+
+  /// 作業内容を保存したことを伝える案内。
+  ///
+  /// In ja, this message translates to:
+  /// **'作業内容を保存しました。'**
+  String get savedWorkspaceNotice;
+
+  /// 作業内容の保存に失敗したときの案内。
+  ///
+  /// In ja, this message translates to:
+  /// **'作業内容を保存できませんでした。'**
+  String get saveWorkspaceFailureNotice;
+
+  /// 暗号化保存が利用できない場合の案内。
+  ///
+  /// In ja, this message translates to:
+  /// **'暗号化保存を利用できません。作業内容は一時的なままです。'**
+  String get draftSaveUnavailableNotice;
+
+  /// 保存された下書きから作業内容を復元したことを伝える案内。
+  ///
+  /// In ja, this message translates to:
+  /// **'保存された下書きから作業内容を復元しました。'**
+  String get restoredDraftNotice;
+
+  /// 中断された保存の回復ダイアログのタイトル。
+  ///
+  /// In ja, this message translates to:
+  /// **'未完了の保存があります'**
+  String get draftPendingTitle;
+
+  /// 中断された保存の回復ダイアログの質問。
+  ///
+  /// In ja, this message translates to:
+  /// **'中断された保存が見つかりました。再開、破棄、または後で回復するために保持できます。'**
+  String get draftPendingQuestion;
+
+  /// 中断された保存を再開するボタン。
+  ///
+  /// In ja, this message translates to:
+  /// **'再開'**
+  String get draftResumePending;
+
+  /// 中断された保存を破棄するボタン。
+  ///
+  /// In ja, this message translates to:
+  /// **'破棄'**
+  String get draftDiscardPending;
+
+  /// 中断された保存を後で使うために保持するボタン。
+  ///
+  /// In ja, this message translates to:
+  /// **'後で使うために保持'**
+  String get draftPreservePending;
+
+  /// 未完了の保存の処理に失敗したときの案内。
+  ///
+  /// In ja, this message translates to:
+  /// **'未完了の保存を処理できませんでした。編集中の内容は保持されています。'**
+  String get draftRecoveryFailureNotice;
 }
 
 class _AppLocalizationsDelegate

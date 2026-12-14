@@ -27,7 +27,13 @@
     }
   },
   "translationNeedsReview": "Translation {number} needs review",
-  "@translationNeedsReview": {"placeholders": {"number": {"type": "int"}}},
+  "@translationNeedsReview": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
   "markReviewed": "Mark reviewed",
   "reviewOutputTitle": "Review needed",
   "reviewOutputQuestion": "Continue with translations that may be out of date?",
@@ -249,13 +255,21 @@
   "modelCoveredFiles": "View files covered by {id} ({count})",
   "@modelCoveredFiles": {
     "placeholders": {
-      "id": { "type": "String" },
-      "count": { "type": "int" }
+      "id": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
     }
   },
   "modelCoveredFilesTitle": "Files declared for {id} (package-relative paths)",
   "@modelCoveredFilesTitle": {
-    "placeholders": { "id": { "type": "String" } }
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
   },
   "modelUsageRequirements": "Usage requirements",
   "modelAttributions": "Required attributions",
@@ -592,5 +606,53 @@
   "structuredJsonApplied": "Translations applied to the source text.",
   "@structuredJsonApplied": {
     "description": "Status shown after translations were written back to the source text."
+  },
+  "saveWorkspace": "Save workspace",
+  "@saveWorkspace": {
+    "description": "Label for saving the workspace with encrypted on-device storage."
+  },
+  "saveWorkspaceNotice": "Save encrypts the source and all translations on this device; only this Windows profile can reopen them.",
+  "@saveWorkspaceNotice": {
+    "description": "Notice explaining that save encrypts the workspace on this device."
+  },
+  "savedWorkspaceNotice": "Workspace saved.",
+  "@savedWorkspaceNotice": {
+    "description": "Notice confirming the workspace was saved."
+  },
+  "saveWorkspaceFailureNotice": "Could not save the workspace.",
+  "@saveWorkspaceFailureNotice": {
+    "description": "Notice shown when saving the workspace fails."
+  },
+  "draftSaveUnavailableNotice": "Encrypted save is unavailable. The workspace stays temporary.",
+  "@draftSaveUnavailableNotice": {
+    "description": "Notice shown where encrypted save is unavailable."
+  },
+  "restoredDraftNotice": "Workspace restored from the saved draft.",
+  "@restoredDraftNotice": {
+    "description": "Notice confirming the workspace was restored from the saved draft."
+  },
+  "draftPendingTitle": "Unfinished save found?",
+  "@draftPendingTitle": {
+    "description": "Title of the recovery dialog for an interrupted save."
+  },
+  "draftPendingQuestion": "An interrupted save was found. Resume it, discard it, or keep it for later recovery?",
+  "@draftPendingQuestion": {
+    "description": "Question in the recovery dialog for an interrupted save."
+  },
+  "draftResumePending": "Resume",
+  "@draftResumePending": {
+    "description": "Button to resume the interrupted save."
+  },
+  "draftDiscardPending": "Discard",
+  "@draftDiscardPending": {
+    "description": "Button to discard the interrupted save."
+  },
+  "draftPreservePending": "Keep for later",
+  "@draftPreservePending": {
+    "description": "Button to keep the interrupted save for later recovery."
+  },
+  "draftRecoveryFailureNotice": "Could not resolve the unfinished save. Your edits were kept.",
+  "@draftRecoveryFailureNotice": {
+    "description": "Notice shown when resolving the unfinished save fails."
   }
 }

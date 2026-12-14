@@ -17,6 +17,7 @@ import 'package:flutter/foundation.dart';
 import 'content_locale.dart';
 import 'document_format_support.dart';
 import 'document_outline.dart';
+import 'draft_store.dart';
 import 'editor_config.dart';
 import 'lifecycle_resource_bridge.dart';
 import 'first_strong_direction.dart';
@@ -33,6 +34,7 @@ import 'model_file_integrity.dart';
 import 'model_package_android.dart';
 import 'model_registry.dart';
 import 'resource_controller.dart';
+import 'windows_draft_store.dart';
 
 const ValueKey<String> _modelConsentStatusKey = ValueKey(
   'model-consent-status',
@@ -102,17 +104,103 @@ bool _sameWorkspaceDraft(TextWorkspaceDraft a, TextWorkspaceDraft b) {
   return true;
 }
 
+/// Encrypted workspace persistence boundary for the text workspace.
+///
+/// Keep the Windows facade, not a live key: [WindowsDraftStore] constructs
+/// each [DraftStore] under the profile lock and clears its key afterwards.
+/// Only the first explicit save may initialize a missing key.
+abstract interface class WorkspaceDraftStore {
+  Future<DraftSnapshot?> load();
+  Future<DraftSnapshot?> inspectPending();
+  Future<String?> pendingRevision();
+  Future<String> save(
+    TextWorkspaceDraft draft, {
+    required String? expectedRevision,
+  });
+  Future<String> resumePending({
+    required String pendingRevision,
+    required String? expectedRevision,
+  });
+  Future<void> discardPending({
+    required String pendingRevision,
+    required String? expectedRevision,
+  });
+  Future<void> preservePending({required String pendingRevision});
+}
+
+final class _WindowsWorkspaceDraftStore implements WorkspaceDraftStore {
+  const _WindowsWorkspaceDraftStore(this._inner);
+
+  final WindowsDraftStore _inner;
+
+  @override
+  Future<DraftSnapshot?> load() => _inner.load();
+
+  @override
+  Future<DraftSnapshot?> inspectPending() => _inner.inspectPending();
+
+  @override
+  Future<String?> pendingRevision() => _inner.pendingRevision();
+
+  @override
+  Future<String> save(
+    TextWorkspaceDraft draft, {
+    required String? expectedRevision,
+  }) => _inner.save(draft, expectedRevision: expectedRevision);
+
+  @override
+  Future<String> resumePending({
+    required String pendingRevision,
+    required String? expectedRevision,
+  }) => _inner.resumePending(
+    pendingRevision: pendingRevision,
+    expectedRevision: expectedRevision,
+  );
+
+  @override
+  Future<void> discardPending({
+    required String pendingRevision,
+    required String? expectedRevision,
+  }) => _inner.discardPending(
+    pendingRevision: pendingRevision,
+    expectedRevision: expectedRevision,
+  );
+
+  @override
+  Future<void> preservePending({required String pendingRevision}) =>
+      _inner.preservePending(pendingRevision: pendingRevision);
+}
+
+/// Returns the production encrypted-save store on Windows, otherwise null.
+///
+/// Null means the encrypted-save feature is unavailable: callers show no
+/// enabled Save action and never fall back to plaintext storage. The Windows
+/// check uses both [defaultTargetPlatform] (test-overridable) and [Platform]
+/// so host-side tests importing Windows libraries never touch DPAPI or the
+/// profile directory.
+WorkspaceDraftStore? openProductionWorkspaceDraftStore() {
+  if (kIsWeb) return null;
+  if (defaultTargetPlatform != TargetPlatform.windows) return null;
+  if (!Platform.isWindows) return null;
+  return _WindowsWorkspaceDraftStore(const WindowsDraftStore());
+}
+
 class KotohaApp extends StatefulWidget {
   const KotohaApp({
     super.key,
     this.exportText = exportTextDocument,
     this.trustedModelManifestKeysJson = modelManifestTrustedKeysJson,
+    this.draftStore,
   });
 
   final String trustedModelManifestKeysJson;
 
   final Future<void> Function(String path, String text, bool replaceExisting)
   exportText;
+
+  /// Injected encrypted-save store. Null resolves to the production Windows
+  /// store (or to unavailable off Windows). Tests inject fakes here.
+  final WorkspaceDraftStore? draftStore;
 
   @override
   State<KotohaApp> createState() => _KotohaAppState();
@@ -136,6 +224,7 @@ class _KotohaAppState extends State<KotohaApp> {
       onLocaleChanged: (locale) => setState(() => _locale = locale),
       exportText: widget.exportText,
       trustedModelManifestKeysJson: widget.trustedModelManifestKeysJson,
+      draftStore: widget.draftStore,
     ),
   );
 }
@@ -154,12 +243,14 @@ class TextWorkspacePage extends StatefulWidget {
     required this.onLocaleChanged,
     required this.trustedModelManifestKeysJson,
     this.exportText = exportTextDocument,
+    this.draftStore,
   });
 
   final String trustedModelManifestKeysJson;
   final ValueChanged<Locale> onLocaleChanged;
   final Future<void> Function(String path, String text, bool replaceExisting)
   exportText;
+  final WorkspaceDraftStore? draftStore;
 
   @override
   State<TextWorkspacePage> createState() => _TextWorkspacePageState();
@@ -317,6 +408,13 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
   String? _restoreNotice;
   Timer? _restoreNoticeTimer;
   int _restoreNoticeGeneration = 0;
+  // The revision belongs to the same store for the lifetime of this page.
+  WorkspaceDraftStore? _draftStore;
+  String? _draftRevision;
+  bool _draftLoading = true;
+  bool _draftSaving = false;
+  String? _draftNotice;
+  Timer? _draftNoticeTimer;
   // Monotonic record of user edits while a restore is in flight. A field
   // can be typed into and reverted, so the draft alone cannot tell an
   // editor raced the picker/read from one that never changed.
@@ -381,6 +479,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
       _appResumed = lifecycle == AppLifecycleState.resumed;
     }
     _logAccessibilityState('init');
+    unawaited(_startDraftRestore());
   }
 
   @override
@@ -414,6 +513,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
     _sessionModelAuthorization = null;
     _sourceImportNoticeTimer?.cancel();
     _restoreNoticeTimer?.cancel();
+    _draftNoticeTimer?.cancel();
     _modelStatusTimer?.cancel();
     _sourceLanguage.dispose();
     _sourceText.dispose();
@@ -1208,6 +1308,232 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
       if (!mounted || generation != _restoreNoticeGeneration) return;
       setState(() => _restoreNotice = null);
     });
+  }
+
+  void _showDraftNotice(String message) {
+    _draftNoticeTimer?.cancel();
+    if (!mounted) {
+      return;
+    }
+    setState(() => _draftNotice = message);
+    _draftNoticeTimer = Timer(const Duration(seconds: 4), () {
+      _draftNoticeTimer = null;
+      if (!mounted) return;
+      setState(() => _draftNotice = null);
+    });
+  }
+
+  void _applySavedDraft(TextWorkspaceDraft draft) {
+    setState(() {
+      _sourceLanguage.replaceText(draft.sourceLanguage);
+      _replaceDocumentText(_sourceText, draft.sourceText);
+      for (final old in _translations) {
+        if (identical(_selectedFindTarget, old)) {
+          _selectedFindTarget = null;
+        }
+        old.dispose();
+      }
+      _lastRemoval = null;
+      _translations = draft.translations.map(_newTranslation).toList();
+    });
+  }
+
+  Future<void> _saveWorkspace() async {
+    final store = _draftStore;
+    if (store == null || _draftSaving || _draftLoading) return;
+    setState(() => _draftSaving = true);
+    try {
+      final revision = await store.save(
+        _workspaceDraft(),
+        expectedRevision: _draftRevision,
+      );
+      if (!mounted) return;
+      setState(() {
+        _draftRevision = revision;
+        _draftSaving = false;
+      });
+      _showDraftNotice(AppLocalizations.of(context)!.savedWorkspaceNotice);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _draftSaving = false);
+      _showDraftNotice(
+        AppLocalizations.of(context)!.saveWorkspaceFailureNotice,
+      );
+    }
+  }
+
+  /// Startup restore: load the committed draft and offer recovery for a
+  /// pending revision. Fail-closed: on any error the workspace is left alone
+  /// and staging is never discarded silently.
+  Future<void> _startDraftRestore() async {
+    final before = _workspaceDraft();
+    final mutationsBefore = _workspaceMutationCount;
+    DraftSnapshot? committed;
+    DraftSnapshot? pending;
+    String? pendingId;
+    final WorkspaceDraftStore? store;
+    try {
+      store = widget.draftStore ?? openProductionWorkspaceDraftStore();
+      if (store == null) {
+        _draftLoading = false;
+        return;
+      }
+      _draftStore = store;
+      committed = await store.load();
+      pending = await store.inspectPending();
+      if (pending != null) {
+        pendingId = await store.pendingRevision();
+        if (pendingId == null) throw const DraftConflict();
+      }
+    } catch (_) {
+      if (!mounted) return;
+      // Never treat a failed load as an empty profile eligible for creation.
+      setState(() {
+        _draftStore = null;
+        _draftLoading = false;
+      });
+      return;
+    }
+    if (!mounted) return;
+    bool changed() =>
+        _workspaceMutationCount != mutationsBefore ||
+        !_sameWorkspaceDraft(_workspaceDraft(), before);
+    if (changed()) {
+      setState(() {
+        _draftRevision = committed?.revision;
+        _draftLoading = false;
+      });
+      _showDraftNotice(
+        AppLocalizations.of(context)!.draftRecoveryFailureNotice,
+      );
+      return;
+    }
+    if (pending != null && pendingId != null) {
+      final committedSnapshot = committed;
+      final pendingSnapshot = pending;
+      final pendingRevision = pendingId;
+      setState(() {
+        _draftRevision = committedSnapshot?.revision;
+        _draftLoading = false;
+      });
+      final choice = await showDialog<String>(
+        context: context,
+        barrierDismissible: true,
+        builder: (context) {
+          final strings = AppLocalizations.of(context)!;
+          return AlertDialog(
+            title: Text(strings.draftPendingTitle),
+            content: Text(strings.draftPendingQuestion),
+            actions: [
+              TextButton(
+                key: const ValueKey('draft-preserve'),
+                onPressed: () => Navigator.pop(context, 'preserve'),
+                child: Text(strings.draftPreservePending),
+              ),
+              TextButton(
+                key: const ValueKey('draft-discard'),
+                onPressed: () => Navigator.pop(context, 'discard'),
+                child: Text(strings.draftDiscardPending),
+              ),
+              TextButton(
+                key: const ValueKey('draft-resume'),
+                onPressed: () => Navigator.pop(context, 'resume'),
+                child: Text(strings.draftResumePending),
+              ),
+            ],
+          );
+        },
+      );
+      if (!mounted) return;
+      if (changed()) {
+        _showDraftNotice(
+          AppLocalizations.of(context)!.draftRecoveryFailureNotice,
+        );
+        return;
+      }
+      try {
+        if (choice == 'resume') {
+          final revision = await store.resumePending(
+            pendingRevision: pendingRevision,
+            expectedRevision: committedSnapshot?.revision,
+          );
+          final snapshot = await store.load();
+          if (snapshot == null) throw const DraftConflict();
+          if (!mounted) return;
+          if (changed()) {
+            setState(() => _draftRevision = revision);
+            _showDraftNotice(
+              AppLocalizations.of(context)!.draftRecoveryFailureNotice,
+            );
+            return;
+          }
+          _applySavedDraft(snapshot.draft);
+          setState(() => _draftRevision = revision);
+          _showDraftNotice(AppLocalizations.of(context)!.restoredDraftNotice);
+        } else if (choice == 'discard') {
+          await store.discardPending(
+            pendingRevision: pendingRevision,
+            expectedRevision: committedSnapshot?.revision,
+          );
+          if (!mounted) return;
+          if (changed()) {
+            setState(() => _draftRevision = committedSnapshot?.revision);
+            _showDraftNotice(
+              AppLocalizations.of(context)!.draftRecoveryFailureNotice,
+            );
+            return;
+          }
+          if (committedSnapshot != null) {
+            _applySavedDraft(committedSnapshot.draft);
+            setState(() => _draftRevision = committedSnapshot.revision);
+            _showDraftNotice(AppLocalizations.of(context)!.restoredDraftNotice);
+          } else {
+            // Discarded empty staging with no committed draft. The pending
+            // snapshot was reviewed before discarding; no draft to apply.
+            assert(pendingSnapshot.draft.translations.isNotEmpty);
+            setState(() => _draftRevision = null);
+          }
+        } else if (choice == 'preserve') {
+          await store.preservePending(pendingRevision: pendingRevision);
+          if (!mounted) return;
+          if (changed()) {
+            setState(() => _draftRevision = committedSnapshot?.revision);
+            _showDraftNotice(
+              AppLocalizations.of(context)!.draftRecoveryFailureNotice,
+            );
+            return;
+          }
+          if (committedSnapshot != null) {
+            _applySavedDraft(committedSnapshot.draft);
+            setState(() => _draftRevision = committedSnapshot.revision);
+            _showDraftNotice(AppLocalizations.of(context)!.restoredDraftNotice);
+          } else {
+            setState(() => _draftRevision = null);
+          }
+        } else {
+          // Dismissed: keep the workspace and leave staging untouched.
+          setState(() => _draftRevision = committedSnapshot?.revision);
+        }
+      } catch (_) {
+        if (!mounted) return;
+        setState(() => _draftRevision = committedSnapshot?.revision);
+        _showDraftNotice(
+          AppLocalizations.of(context)!.draftRecoveryFailureNotice,
+        );
+      }
+      return;
+    }
+    final restored = committed;
+    if (restored != null) {
+      _applySavedDraft(restored.draft);
+      setState(() {
+        _draftRevision = restored.revision;
+        _draftLoading = false;
+      });
+      _showDraftNotice(AppLocalizations.of(context)!.restoredDraftNotice);
+    } else {
+      setState(() => _draftLoading = false);
+    }
   }
 
   void _clearSourceImportNotice() {
@@ -2091,6 +2417,55 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
                               ),
                             ),
                           ),
+                        Builder(
+                          builder: (context) {
+                            final draftStore = _draftStore;
+                            if (draftStore == null) {
+                              return Padding(
+                                padding: const EdgeInsets.only(top: 8),
+                                child: Text(
+                                  AppLocalizations.of(context)!
+                                      .draftSaveUnavailableNotice,
+                                  key: const ValueKey('draft-save-unavailable'),
+                                ),
+                              );
+                            }
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const SizedBox(height: 8),
+                                Text(strings.saveWorkspaceNotice),
+                                Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: OutlinedButton.icon(
+                                    key: const ValueKey('save-workspace'),
+                                    onPressed: (_draftLoading || _draftSaving)
+                                        ? null
+                                        : _saveWorkspace,
+                                    icon: const Icon(Icons.save_outlined),
+                                    label: Text(strings.saveWorkspace),
+                                  ),
+                                ),
+                                if (_draftNotice != null)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 8),
+                                    child: Semantics(
+                                      container: true,
+                                      liveRegion: true,
+                                      label: _draftNotice!,
+                                      excludeSemantics: true,
+                                      child: Text(
+                                        _draftNotice!,
+                                        key: const ValueKey(
+                                          'draft-save-notice',
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            );
+                          },
+                        ),
                         if (!kIsWeb &&
                             (defaultTargetPlatform == TargetPlatform.macOS ||
                                 defaultTargetPlatform ==

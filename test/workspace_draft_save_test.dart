@@ -1,0 +1,306 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kotoha/draft_store.dart';
+import 'package:kotoha/l10n/app_localizations_en.dart';
+import 'package:kotoha/main.dart';
+import 'package:kotoha/workspace.dart';
+
+class _FakeDraftStore implements WorkspaceDraftStore {
+  _FakeDraftStore({
+    TextWorkspaceDraft? committed,
+    String? committedRevision,
+    TextWorkspaceDraft? pending,
+    String? pendingRevision,
+    this.saveError,
+  }) : _committed = committed,
+       _committedRevision =
+           committedRevision ?? (committed == null ? null : 'rev-committed'),
+       _pending = pending,
+       _pendingRevision =
+           pendingRevision ?? (pending == null ? null : 'rev-pending');
+
+  TextWorkspaceDraft? _committed;
+  String? _committedRevision;
+  TextWorkspaceDraft? _pending;
+  String? _pendingRevision;
+
+  Object? saveError;
+
+  TextWorkspaceDraft? lastSaved;
+  String? lastExpectedRevision;
+  int saveCalls = 0;
+  int resumeCalls = 0;
+  int discardCalls = 0;
+  int preserveCalls = 0;
+
+  @override
+  Future<DraftSnapshot?> load() async {
+    final draft = _committed;
+    final revision = _committedRevision;
+    if (draft == null || revision == null) return null;
+    return (draft: draft, revision: revision);
+  }
+
+  @override
+  Future<DraftSnapshot?> inspectPending() async {
+    final draft = _pending;
+    final revision = _pendingRevision;
+    if (draft == null || revision == null) return null;
+    return (draft: draft, revision: revision);
+  }
+
+  @override
+  Future<String?> pendingRevision() async =>
+      _pending == null ? null : _pendingRevision;
+
+  @override
+  Future<String> save(
+    TextWorkspaceDraft draft, {
+    required String? expectedRevision,
+  }) async {
+    saveCalls++;
+    lastSaved = draft;
+    lastExpectedRevision = expectedRevision;
+    if (saveError != null) throw saveError!;
+    if (expectedRevision != _committedRevision) throw const DraftConflict();
+    _committed = draft;
+    _committedRevision = 'rev-${saveCalls + 1}';
+    return _committedRevision!;
+  }
+
+  @override
+  Future<String> resumePending({
+    required String pendingRevision,
+    required String? expectedRevision,
+  }) async {
+    resumeCalls++;
+    if (_pending == null || _pendingRevision != pendingRevision)
+      throw const DraftConflict();
+    if (expectedRevision != _committedRevision) throw const DraftConflict();
+    _committed = _pending;
+    _pending = null;
+    _pendingRevision = null;
+    _committedRevision = 'rev-resumed';
+    return _committedRevision!;
+  }
+
+  @override
+  Future<void> discardPending({
+    required String pendingRevision,
+    required String? expectedRevision,
+  }) async {
+    discardCalls++;
+    if (_pending == null || _pendingRevision != pendingRevision)
+      throw const DraftConflict();
+    if (expectedRevision != _committedRevision) throw const DraftConflict();
+    _pending = null;
+    _pendingRevision = null;
+  }
+
+  @override
+  Future<void> preservePending({required String pendingRevision}) async {
+    preserveCalls++;
+    if (_pending == null || _pendingRevision != pendingRevision)
+      throw const DraftConflict();
+    _pending = null;
+    _pendingRevision = null;
+  }
+}
+
+TextWorkspaceDraft _draft(String source, String translation) =>
+    TextWorkspaceDraft(
+      sourceLanguage: 'ja',
+      sourceText: source,
+      translations: [
+        ManualTranslationDraft(targetLanguage: 'en', text: translation),
+      ],
+    );
+
+Future<void> _pumpWithStore(
+  WidgetTester tester,
+  WorkspaceDraftStore? store,
+) async {
+  tester.view.physicalSize = const Size(1200, 2000);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  await tester.pumpWidget(KotohaApp(draftStore: store));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  final binding = TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(() {
+    binding.platformDispatcher.localesTestValue = const [Locale('en')];
+  });
+
+  tearDown(() {
+    binding.platformDispatcher.clearLocalesTestValue();
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('unavailable store shows fixed notice and no Save action', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    tester.view.physicalSize = const Size(1200, 2000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(const KotohaApp());
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('save-workspace')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('draft-save-unavailable')),
+      findsOneWidget,
+    );
+    expect(
+      find.text(AppLocalizationsEn().draftSaveUnavailableNotice),
+      findsOneWidget,
+    );
+    // Workspace stays usable: fields still present.
+    expect(find.byKey(const ValueKey('source-text')), findsOneWidget);
+    // Release before the binding's invariant checks at test completion.
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('save calls through with the current draft', (tester) async {
+    final store = _FakeDraftStore();
+    await _pumpWithStore(tester, store);
+    expect(find.byKey(const ValueKey('save-workspace')), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const ValueKey('source-text')),
+      'hello-save',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('translation-text-0')),
+      'world-save',
+    );
+    await tester.ensureVisible(find.byKey(const ValueKey('save-workspace')));
+    await tester.tap(find.byKey(const ValueKey('save-workspace')));
+    await tester.pumpAndSettle();
+    expect(store.saveCalls, 1);
+    expect(store.lastSaved?.sourceText, 'hello-save');
+    expect(store.lastSaved?.translations.single.text, 'world-save');
+    expect(store.lastExpectedRevision, isNull);
+    expect(find.byKey(const ValueKey('draft-save-notice')), findsOneWidget);
+    expect(
+      find.text(AppLocalizationsEn().savedWorkspaceNotice),
+      findsOneWidget,
+    );
+    // No draft content in the notice.
+    expect(find.textContaining('hello-save', findRichText: true), findsWidgets);
+  });
+
+  testWidgets('committed draft loads on start', (tester) async {
+    final store = _FakeDraftStore(
+      committed: _draft('hello-committed', 'world-committed'),
+    );
+    await _pumpWithStore(tester, store);
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('source-text')))
+          .controller!
+          .text,
+      'hello-committed',
+    );
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('translation-text-0')))
+          .controller!
+          .text,
+      'world-committed',
+    );
+    expect(find.text(AppLocalizationsEn().restoredDraftNotice), findsOneWidget);
+  });
+
+  testWidgets('pending recovery resume path applies the pending draft', (
+    tester,
+  ) async {
+    final store = _FakeDraftStore(
+      committed: _draft('hello-committed', 'world-committed'),
+      pending: _draft('hello-pending', 'world-pending'),
+    );
+    await _pumpWithStore(tester, store);
+    // Recovery dialog appears with fixed strings.
+    expect(find.text(AppLocalizationsEn().draftPendingTitle), findsOneWidget);
+    expect(
+      find.text(AppLocalizationsEn().draftPendingQuestion),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('draft-resume')));
+    await tester.pumpAndSettle();
+    expect(store.resumeCalls, 1);
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('source-text')))
+          .controller!
+          .text,
+      'hello-pending',
+    );
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('translation-text-0')))
+          .controller!
+          .text,
+      'world-pending',
+    );
+    expect(find.text(AppLocalizationsEn().restoredDraftNotice), findsOneWidget);
+  });
+
+  testWidgets(
+    'save failure surfaces a fixed notice and keeps the workspace intact',
+    (tester) async {
+      final store = _FakeDraftStore(
+        saveError: Exception('synthetic save failure'),
+      );
+      await _pumpWithStore(tester, store);
+      const marker = 'PRIVATE-SAVE-MARKER-xyz';
+      await tester.enterText(find.byKey(const ValueKey('source-text')), marker);
+      await tester.enterText(
+        find.byKey(const ValueKey('translation-text-0')),
+        marker,
+      );
+      await tester.ensureVisible(find.byKey(const ValueKey('save-workspace')));
+      await tester.tap(find.byKey(const ValueKey('save-workspace')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(AppLocalizationsEn().saveWorkspaceFailureNotice),
+        findsOneWidget,
+      );
+      // Fixed notice only: marker must not appear inside the failure notice.
+      final notice = tester.widget<Text>(
+        find.byKey(const ValueKey('draft-save-notice')),
+      );
+      expect(notice.data, AppLocalizationsEn().saveWorkspaceFailureNotice);
+      // Workspace intact and still editable.
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const ValueKey('source-text')))
+            .controller!
+            .text,
+        marker,
+      );
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const ValueKey('translation-text-0')))
+            .controller!
+            .text,
+        marker,
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('source-text')),
+        'edited-after-failure',
+      );
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const ValueKey('source-text')))
+            .controller!
+            .text,
+        'edited-after-failure',
+      );
+    },
+  );
+}

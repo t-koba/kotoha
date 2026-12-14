@@ -680,4 +680,42 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get structuredJsonApplied => '訳文を原文に反映しました。';
+
+  @override
+  String get saveWorkspace => '作業内容を保存';
+
+  @override
+  String get saveWorkspaceNotice =>
+      '保存すると原文とすべての訳文をこのデバイス上で暗号化します。開けるのはこのWindowsプロファイルのみです。';
+
+  @override
+  String get savedWorkspaceNotice => '作業内容を保存しました。';
+
+  @override
+  String get saveWorkspaceFailureNotice => '作業内容を保存できませんでした。';
+
+  @override
+  String get draftSaveUnavailableNotice => '暗号化保存を利用できません。作業内容は一時的なままです。';
+
+  @override
+  String get restoredDraftNotice => '保存された下書きから作業内容を復元しました。';
+
+  @override
+  String get draftPendingTitle => '未完了の保存があります';
+
+  @override
+  String get draftPendingQuestion =>
+      '中断された保存が見つかりました。再開、破棄、または後で回復するために保持できます。';
+
+  @override
+  String get draftResumePending => '再開';
+
+  @override
+  String get draftDiscardPending => '破棄';
+
+  @override
+  String get draftPreservePending => '後で使うために保持';
+
+  @override
+  String get draftRecoveryFailureNotice => '未完了の保存を処理できませんでした。編集中の内容は保持されています。';
 }
