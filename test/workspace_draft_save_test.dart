@@ -83,8 +83,9 @@ class _FakeDraftStore implements WorkspaceDraftStore {
     required String? expectedRevision,
   }) async {
     resumeCalls++;
-    if (_pending == null || _pendingRevision != pendingRevision)
+    if (_pending == null || _pendingRevision != pendingRevision) {
       throw const DraftConflict();
+    }
     if (expectedRevision != _committedRevision) throw const DraftConflict();
     _committed = _pending;
     _pending = null;
@@ -99,8 +100,9 @@ class _FakeDraftStore implements WorkspaceDraftStore {
     required String? expectedRevision,
   }) async {
     discardCalls++;
-    if (_pending == null || _pendingRevision != pendingRevision)
+    if (_pending == null || _pendingRevision != pendingRevision) {
       throw const DraftConflict();
+    }
     if (expectedRevision != _committedRevision) throw const DraftConflict();
     // Model DraftStore.discardPending: with no committed draft only empty
     // staging may be discarded; sole nonempty staging is never destroyed.
@@ -116,10 +118,13 @@ class _FakeDraftStore implements WorkspaceDraftStore {
   @override
   Future<void> preservePending({required String pendingRevision}) async {
     preserveCalls++;
-    if (_pending == null || _pendingRevision != pendingRevision)
+    if (_pending == null || _pendingRevision != pendingRevision) {
       throw const DraftConflict();
+    }
     // Model DraftStore.preservePending: defined only with no committed draft.
-    if (_committedRevision != null) throw const DraftConflict();
+    if (_committedRevision != null) {
+      throw const DraftConflict();
+    }
     _pending = null;
     _pendingRevision = null;
   }
