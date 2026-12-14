@@ -1390,10 +1390,21 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
         if (error.failure != DraftFileFailure.savePending) rethrow;
         committed = null;
       }
-      pending = await store.inspectPending();
-      if (pending != null) {
-        pendingId = await store.pendingRevision();
-        if (pendingId == null) throw const DraftConflict();
+      // Identity first, unauthenticated: pendingRevision() works even for
+      // malformed staging. Authentication (inspectPending) is attempted
+      // separately; its failure must not disable the store or hide the
+      // committed draft — the unauthenticated preserve/discard paths
+      // remain available below.
+      pendingId = await store.pendingRevision();
+      if (pendingId != null) {
+        try {
+          pending = await store.inspectPending();
+        } catch (_) {
+          pending = null;
+        }
+        if (pending != null && pending.revision != pendingId) {
+          pending = null;
+        }
       }
     } catch (_) {
       if (!mounted) return;
@@ -1418,7 +1429,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
       );
       return;
     }
-    if (pending != null && pendingId != null) {
+    if (pendingId != null) {
       final committedSnapshot = committed;
       final pendingSnapshot = pending;
       final pendingRevision = pendingId;
@@ -1452,11 +1463,14 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
                   onPressed: () => Navigator.pop(context, 'discard'),
                   child: Text(strings.draftDiscardPending),
                 ),
-              TextButton(
-                key: const ValueKey('draft-resume'),
-                onPressed: () => Navigator.pop(context, 'resume'),
-                child: Text(strings.draftResumePending),
-              ),
+              // Resume requires authenticated staging; malformed staging
+              // can only be preserved or discarded (see gates above).
+              if (pendingSnapshot != null)
+                TextButton(
+                  key: const ValueKey('draft-resume'),
+                  onPressed: () => Navigator.pop(context, 'resume'),
+                  child: Text(strings.draftResumePending),
+                ),
             ],
           );
         },
@@ -1505,9 +1519,9 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
             setState(() => _draftRevision = committedSnapshot.revision);
             _showDraftNotice(AppLocalizations.of(context)!.restoredDraftNotice);
           } else {
-            // Discarded empty staging with no committed draft. The pending
-            // snapshot was reviewed before discarding; no draft to apply.
-            assert(pendingSnapshot.draft.translations.isNotEmpty);
+            // Discarded empty staging with no committed draft; nothing to
+            // apply. (Unreachable through the current dialog, which offers
+            // Discard only alongside a committed draft.)
             setState(() => _draftRevision = null);
           }
         } else if (choice == 'preserve') {
@@ -1528,8 +1542,14 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
             setState(() => _draftRevision = null);
           }
         } else {
-          // Dismissed: keep the workspace and leave staging untouched.
-          setState(() => _draftRevision = committedSnapshot?.revision);
+          // Dismissed: leave staging untouched for the next start, but
+          // still restore any committed draft into the workspace.
+          if (committedSnapshot != null) {
+            _applySavedDraft(committedSnapshot.draft);
+            setState(() => _draftRevision = committedSnapshot.revision);
+          } else {
+            setState(() => _draftRevision = null);
+          }
         }
       } catch (_) {
         if (!mounted) return;

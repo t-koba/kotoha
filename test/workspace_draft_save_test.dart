@@ -14,6 +14,7 @@ class _FakeDraftStore implements WorkspaceDraftStore {
     TextWorkspaceDraft? pending,
     String? pendingRevision,
     this.saveError,
+    this.inspectError,
   }) : _committed = committed,
        _committedRevision =
            committedRevision ?? (committed == null ? null : 'rev-committed'),
@@ -27,6 +28,9 @@ class _FakeDraftStore implements WorkspaceDraftStore {
   String? _pendingRevision;
 
   Object? saveError;
+  // When set, inspectPending throws (malformed/truncated staging) while
+  // pendingRevision still reports the unauthenticated identity.
+  Object? inspectError;
 
   TextWorkspaceDraft? lastSaved;
   String? lastExpectedRevision;
@@ -52,6 +56,7 @@ class _FakeDraftStore implements WorkspaceDraftStore {
 
   @override
   Future<DraftSnapshot?> inspectPending() async {
+    if (inspectError != null) throw inspectError!;
     final draft = _pending;
     final revision = _pendingRevision;
     if (draft == null || revision == null) return null;
@@ -328,6 +333,36 @@ void main() {
           .text,
       'hello-committed',
     );
+  });
+
+  testWidgets('malformed staging does not disable recovery', (tester) async {
+    final store = _FakeDraftStore(
+      committed: _draft('hello-committed', 'world-committed'),
+      pending: _draft('hello-pending', 'world-pending'),
+      inspectError: Exception('synthetic malformed staging'),
+    );
+    await _pumpWithStore(tester, store);
+    // Recovery is still offered from the unauthenticated identity, but
+    // Resume (which needs authenticated staging) is not.
+    expect(find.text(AppLocalizationsEn().draftPendingTitle), findsOneWidget);
+    expect(find.byKey(const ValueKey('draft-resume')), findsNothing);
+    expect(find.byKey(const ValueKey('draft-discard')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('draft-discard')));
+    await tester.pumpAndSettle();
+    expect(store.discardCalls, 1);
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('source-text')))
+          .controller!
+          .text,
+      'hello-committed',
+    );
+    expect(
+      find.text(AppLocalizationsEn().draftRecoveryFailureNotice),
+      findsNothing,
+    );
+    // Encrypted save remains available afterwards.
+    expect(find.byKey(const ValueKey('save-workspace')), findsOneWidget);
   });
 
   testWidgets(
