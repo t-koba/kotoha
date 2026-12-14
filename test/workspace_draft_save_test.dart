@@ -201,20 +201,17 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
-  test('production resolver stays null off-platform for Apple targets', () {
-    // On a non-Apple host the Platform half of the check must refuse even
-    // when defaultTargetPlatform is overridden, so host tests never touch
-    // the Keychain or profile directory. On an Apple host the matching
-    // target legitimately resolves.
-    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
-    final macResolved = openProductionWorkspaceDraftStore();
-    if (!Platform.isMacOS) {
-      expect(macResolved, isNull);
-    }
-    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
-    final iosResolved = openProductionWorkspaceDraftStore();
-    if (!Platform.isIOS) {
-      expect(iosResolved, isNull);
+  test('production resolver requires the matching host platform', () {
+    for (final entry in {
+      TargetPlatform.android: Platform.isAndroid,
+      TargetPlatform.macOS: Platform.isMacOS,
+      TargetPlatform.iOS: Platform.isIOS,
+    }.entries) {
+      debugDefaultTargetPlatformOverride = entry.key;
+      expect(
+        openProductionWorkspaceDraftStore(),
+        entry.value ? isNotNull : isNull,
+      );
     }
     debugDefaultTargetPlatformOverride = null;
   });

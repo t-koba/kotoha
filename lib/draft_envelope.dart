@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+import 'src/draft_frame.dart';
+
 /// The injected cipher boundary. Lengths are fixed; inputs must not be mutated.
 abstract interface class DraftEnvelopeAead {
   int get nonceLength;
@@ -44,73 +46,43 @@ class DraftEnvelopeException implements Exception {
 class DraftEnvelopeCodec {
   const DraftEnvelopeCodec({required this.aead, required this.nonce});
 
-  static const int formatVersion = 1;
-  static const _magic = [0x4b, 0x44, 0x52, 0x45];
-  static const _prefixLength = 6;
+  static const int formatVersion = DraftFrame.formatVersion;
 
   final DraftEnvelopeAead aead;
   final DraftNonceGenerator nonce;
 
   Uint8List seal({required Uint8List key, required Uint8List plaintext}) {
-    final nonceLength = _checkedNonceLength(key);
-    final nonceBytes = nonce.next(nonceLength);
-    if (nonceBytes.length != nonceLength) {
-      throw const DraftEnvelopeException('invalid nonce length');
-    }
-    final header = Uint8List(_prefixLength + nonceLength)
-      ..setAll(0, _magic)
-      ..[4] = formatVersion
-      ..[5] = nonceLength
-      ..setAll(_prefixLength, nonceBytes);
+    final header = DraftFrame.header(key, aead.nonceLength, nonce);
     final ciphertextWithTag = aead.seal(
       key: key,
-      nonce: nonceBytes,
+      nonce: Uint8List.sublistView(header, header.length - aead.nonceLength),
       associatedData: header,
       plaintext: plaintext,
     );
-    if (ciphertextWithTag.length != plaintext.length + aead.tagLength) {
-      throw const DraftEnvelopeException('truncated tag');
-    }
-    return Uint8List(header.length + ciphertextWithTag.length)
-      ..setAll(0, header)
-      ..setAll(header.length, ciphertextWithTag);
+    return DraftFrame.finish(
+      header,
+      ciphertextWithTag,
+      plaintext.length + aead.tagLength,
+    );
   }
 
   Uint8List open({required Uint8List key, required Uint8List envelope}) {
-    final nonceLength = _checkedNonceLength(key);
-    final headerLength = _prefixLength + nonceLength;
-    if (envelope.length < headerLength + aead.tagLength) {
-      throw const DraftEnvelopeException('truncated envelope');
-    }
-    for (var i = 0; i < _magic.length; i++) {
-      if (envelope[i] != _magic[i]) {
-        throw const DraftEnvelopeException('invalid magic');
-      }
-    }
-    if (envelope[4] != formatVersion) {
-      throw const DraftEnvelopeException('unsupported version');
-    }
-    if (envelope[5] != nonceLength) {
-      throw const DraftEnvelopeException('invalid nonce length');
-    }
+    final headerLength = DraftFrame.validate(
+      key,
+      envelope,
+      aead.nonceLength,
+      aead.tagLength,
+    );
     final plaintext = aead.open(
       key: key,
-      nonce: Uint8List.sublistView(envelope, _prefixLength, headerLength),
+      nonce: Uint8List.sublistView(
+        envelope,
+        headerLength - aead.nonceLength,
+        headerLength,
+      ),
       associatedData: Uint8List.sublistView(envelope, 0, headerLength),
       ciphertextWithTag: Uint8List.sublistView(envelope, headerLength),
     );
-    if (plaintext == null) {
-      throw const DraftEnvelopeException('authentication failed');
-    }
-    return Uint8List.fromList(plaintext);
-  }
-
-  int _checkedNonceLength(Uint8List key) {
-    if (key.isEmpty) throw const DraftEnvelopeException('empty key');
-    final length = aead.nonceLength;
-    if (length < 1 || length > 255) {
-      throw const DraftEnvelopeException('invalid nonce length');
-    }
-    return length;
+    return DraftFrame.authenticated(plaintext);
   }
 }

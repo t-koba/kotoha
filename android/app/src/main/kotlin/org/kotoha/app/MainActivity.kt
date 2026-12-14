@@ -29,6 +29,9 @@ class MainActivity : FlutterActivity() {
         if (!flutterEngine.plugins.has(ProtectedKeyPlugin::class.java)) {
             flutterEngine.plugins.add(ProtectedKeyPlugin())
         }
+        if (!flutterEngine.plugins.has(DraftCipherPlugin::class.java)) {
+            flutterEngine.plugins.add(DraftCipherPlugin())
+        }
     }
 
     private var secureFlagCaptured = false

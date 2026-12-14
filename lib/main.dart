@@ -14,7 +14,9 @@ import 'package:flutter/rendering.dart'
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
 
+import 'android_draft_store.dart';
 import 'apple_draft_store.dart';
+import 'src/posix_draft_store.dart';
 import 'content_locale.dart';
 import 'document_format_support.dart';
 import 'document_outline.dart';
@@ -108,8 +110,8 @@ bool _sameWorkspaceDraft(TextWorkspaceDraft a, TextWorkspaceDraft b) {
 
 /// Encrypted workspace persistence boundary for the text workspace.
 ///
-/// Keep the Windows facade, not a live key: [WindowsDraftStore] constructs
-/// each [DraftStore] under the profile lock and clears its key afterwards.
+/// Keep a platform facade, not a live key. Each operation runs under the
+/// profile lock and clears its key afterwards.
 /// Only the first explicit save may initialize a missing key.
 abstract interface class WorkspaceDraftStore {
   Future<DraftSnapshot?> load();
@@ -177,10 +179,18 @@ final class _WindowsWorkspaceDraftStore implements WorkspaceDraftStore {
       _inner.preservePending(pendingRevision: pendingRevision);
 }
 
-final class _AppleWorkspaceDraftStore implements WorkspaceDraftStore {
-  const _AppleWorkspaceDraftStore(this._inner);
+final class _AndroidWorkspaceDraftStore extends _PosixWorkspaceDraftStore {
+  const _AndroidWorkspaceDraftStore() : super(const AndroidDraftStore());
+}
 
-  final AppleDraftStore _inner;
+final class _AppleWorkspaceDraftStore extends _PosixWorkspaceDraftStore {
+  const _AppleWorkspaceDraftStore() : super(const AppleDraftStore());
+}
+
+sealed class _PosixWorkspaceDraftStore implements WorkspaceDraftStore {
+  const _PosixWorkspaceDraftStore(this._inner);
+
+  final PosixDraftStore _inner;
 
   @override
   Future<DraftSnapshot?> load() => _inner.load();
@@ -223,24 +233,27 @@ final class _AppleWorkspaceDraftStore implements WorkspaceDraftStore {
       _inner.preservePending(pendingRevision: pendingRevision);
 }
 
-/// Returns the production encrypted-save store on Windows and Apple
-/// platforms, otherwise null.
+/// Returns the production encrypted-save store on Windows, Android and
+/// Apple platforms, otherwise null.
 ///
 /// Null means the encrypted-save feature is unavailable: callers show no
 /// enabled Save action and never fall back to plaintext storage. Each check
 /// uses both [defaultTargetPlatform] (test-overridable) and [Platform] so
 /// host-side tests importing platform libraries never touch DPAPI, the
-/// Keychain, or the profile directory.
+/// Keychain, Android Keystore or the profile directory.
 WorkspaceDraftStore? openProductionWorkspaceDraftStore() {
   if (kIsWeb) return null;
+  if (defaultTargetPlatform == TargetPlatform.android && Platform.isAndroid) {
+    return const _AndroidWorkspaceDraftStore();
+  }
   if (defaultTargetPlatform == TargetPlatform.windows && Platform.isWindows) {
     return _WindowsWorkspaceDraftStore(const WindowsDraftStore());
   }
   if (defaultTargetPlatform == TargetPlatform.macOS && Platform.isMacOS) {
-    return _AppleWorkspaceDraftStore(const AppleDraftStore());
+    return const _AppleWorkspaceDraftStore();
   }
   if (defaultTargetPlatform == TargetPlatform.iOS && Platform.isIOS) {
-    return _AppleWorkspaceDraftStore(const AppleDraftStore());
+    return const _AppleWorkspaceDraftStore();
   }
   return null;
 }
@@ -258,8 +271,8 @@ class KotohaApp extends StatefulWidget {
   final Future<void> Function(String path, String text, bool replaceExisting)
   exportText;
 
-  /// Injected encrypted-save store. Null resolves to the production Windows
-  /// store (or to unavailable off Windows). Tests inject fakes here.
+  /// Injected encrypted-save store. Null resolves to the production platform
+  /// store (or to unavailable on unsupported platforms). Tests inject fakes here.
   final WorkspaceDraftStore? draftStore;
 
   @override

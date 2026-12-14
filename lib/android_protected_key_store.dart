@@ -7,7 +7,7 @@ import 'protected_key_store.dart';
 const _channel = MethodChannel(protectedKeyChannelName);
 
 /// Opens the gated Android provider without asking native code to generate a
-/// key or touch storage. No app workflow calls this opener.
+/// key or touch storage.
 ProtectedKeyStore openAndroidProtectedKeyStore() {
   if (!Platform.isAndroid) {
     throw const ProtectedKeyStoreException(KeyStoreFailure.unsupportedPlatform);
