@@ -315,6 +315,8 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
     var totalDragDuration: TimeInterval = 0
     var maxDragDuration: TimeInterval = 0
     var firstUsableTargetMilliseconds: Int?
+    var cyclesStartedAfterThreshold = 0
+    var successfulQueryStartedMilliseconds: Int?
     // Emit slow successes only after the former per-reveal deadline is crossed.
     let slowRevealDiagnosticThresholdMilliseconds = 30_000
 
@@ -340,6 +342,7 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
           + "drag_total_ms=\(Int(totalDragDuration * 1000)), "
           + "drag_max_ms=\(Int(maxDragDuration * 1000)), "
           + "first_usable_frame_ms=\(firstUsable), "
+          + "success_query_started_ms=\(successfulQueryStartedMilliseconds.map { String($0) } ?? "none"), cycles_after_30s=\(cyclesStartedAfterThreshold), "
           + "frame_samples=\(targetFrameSamples)/\(usableTargetFrameSamples), "
           + "swipe_up=\(upwardSwipes), swipe_down=\(downwardSwipes), "
           + "direction_changes=\(directionChanges)")
@@ -347,6 +350,8 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
 
     while ProcessInfo.processInfo.systemUptime - revealStartedAt < revealTimeout {
       loopCycles += 1
+      // Cycles entered at/after the former 30s deadline are work the old loop would not have started; a query started before 30s completing after it is not evidence the extension helped.
+      if elapsedMilliseconds(since: revealStartedAt) >= slowRevealDiagnosticThresholdMilliseconds { cyclesStartedAfterThreshold += 1 }
       let queryStartedAt = ProcessInfo.processInfo.systemUptime
       // Re-resolve the field after every scroll; direction changes can replace its
       // native semantics node. Do not retain a recycled ScrollView or target.
@@ -365,6 +370,7 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
         }
       }
       if hasUsableFrame(targetFrame) && element.isHittable {
+        successfulQueryStartedMilliseconds = max(0, Int((queryStartedAt - revealStartedAt) * 1000))
         recordQueryCycle(since: queryStartedAt)
         logSlowReveal(outcome: "hittable")
         return element
@@ -460,6 +466,7 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
     let currentHittable = currentHasUsableFrame && current.isHittable
     recordQueryCycle(since: finalQueryStartedAt)
     if currentHittable {
+      successfulQueryStartedMilliseconds = max(0, Int((finalQueryStartedAt - revealStartedAt) * 1000))
       logSlowReveal(outcome: "post-loop-hittable")
       return current
     }
@@ -471,7 +478,7 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
         + "loopExit=\(loopExitReason), budgetMs=\(Int(revealTimeout * 1000)), "
         + "loopElapsedMs=\(loopElapsedMilliseconds), "
         + "postLoopElapsedMs=\(postLoopElapsedMilliseconds), "
-        + "cycles=\(loopCycles), swipes=\(swipes), "
+        + "cycles=\(loopCycles), cyclesAfter30s=\(cyclesStartedAfterThreshold), swipes=\(swipes), "
         + "queryTotalMs=\(Int(totalQueryDuration * 1000)), "
         + "queryMaxMs=\(Int(maxQueryDuration * 1000)), "
         + "dragTotalMs=\(Int(totalDragDuration * 1000)), "
