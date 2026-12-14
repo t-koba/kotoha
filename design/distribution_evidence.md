@@ -799,3 +799,46 @@ The macOS stage summary (`vcs-read/92d7c9fe2723452f9d3816f1fd06dfc9`)
 reports `native_export_ui_test` skipped because hosted VoiceOver was disabled.
 The successful macOS job and unsigned bundle establish no native panel
 accessibility, Cancel behavior, or draft preservation.
+
+### Unsigned artifact metadata — run `49228363307`
+
+Publication `61279c71a85cc20508f67e0f58745b01c5dfd2f8271b4bfccd1ed5f2ff1db78b`
+used source SHA `8fd19547640ed4b3abffacc8dfa77c0c53c7f88c` (workspace commit
+`401a650`, "Record Windows unzip setup as a CI stage"), branch `mizu`,
+attempt 1. Receipt-pinned status (`vcs-read/4d9450aee4c04f7ab5221250159a6578`)
+records success for Design contracts, Flutter tests, the Linux portal probe,
+Android/iOS/Windows builds, iOS simulator and language-field XCUI tests, the
+macOS build, both macOS export-permission checks, and all four unsigned
+artifact jobs. Release-tag validation was skipped, as expected for a branch
+dispatch. The complete artifact inventory is
+`vcs-read/ef6fac932dc04122b340552f27480429`.
+
+| CI artifact | SHA-256 in manifest, sums and disclosure | Size (bytes) | Manifest / sums / disclosure |
+| --- | --- | ---: | --- |
+| Android APK | `e41aac80c77efb8b9d1a3171e29dfad78669aee263cd4b9c2caf49ec0d0c88d0` | 54,393,344 | `vcs-read/6b4f66a5aa0b453b813ba5acb13534ca`, `vcs-read/23ca962dbc0042888a60dc0022003d1a`, `vcs-read/cb7fdd08fe84489ab7e79a6aba3d1a3e` |
+| iOS arm64 bundle | `95b52c739b340bf45e241a1446e541c289bf109e57d9706e1f38bbde5365aba5` | 7,356,890 | `vcs-read/bcd8f89db2b04ca98dfd07147614069f`, `vcs-read/9701eb095cec464a808c6a24bf59e333`, `vcs-read/e58432266a8c4f6080e399bc78a325a3` |
+| macOS x86_64/arm64 bundle | `f8e116081b63a5c1b5801f7f0bcf25a2b9aaeaeab7bda268cfe9cf99d69ca5d1` | 18,450,523 | `vcs-read/6569d5f504f540ac86499a3361b70838`, `vcs-read/0c09e46d3e904a18b7be50d9db4285e4`, `vcs-read/29d0229d70be4704b71955821dcc1299` |
+| Windows x86_64 bundle | `886cd156a55a05344f71d9ab4a825d14c1b8880e25410fcdb23dffd7d57e1bf6` | 12,516,624 | `vcs-read/daf0b8eb8ac94cdfb573ac5354050906`, `vcs-read/2ceb87cf8ca4464988797aa03d4cf5e6`, `vcs-read/5a862174fbd241f29583f4075787927b` |
+
+All four schema-7 manifests bind their output to this run and SHA and declare
+`unsigned_ci_evidence_only`. Their signing, installability, support and
+acceptance fields do not establish a consumer release. The disclosures say
+Android requires user-controlled signing and is not verified for installation,
+iOS has no provisioning profile and device installation/distribution is
+unverified, macOS is unsigned and not notarized with normal launch/distribution
+unverified, and Windows has no publisher signature with out-of-CI
+installation/execution unverified. Manifest, sums and disclosure values agree;
+this is metadata consistency only, not a rehash or inspection of the APK/ZIP
+bytes, package membership, rights, installation, launch, support or acceptance.
+The strict macOS release hold remains: a CI bundle exists, but it is not a
+consumer release, normal launch is unverified, and no unique allowlisted
+build-input match has been established.
+
+The Windows stage summary (`vcs-read/0133bba4eab849298a294aa738563ff7`)
+records the `unzip_install` stage as success, closing the runner-image
+`unzip` gap in the Flutter setup step at this source.
+
+The macOS stage summary (`vcs-read/8eec7aea6e134974b159e1796570c421`)
+reports `native_export_ui_test` skipped while the `voiceover_probe` stage
+succeeded. The successful macOS job and unsigned bundle establish no native
+panel accessibility, Cancel behavior, or draft preservation.
