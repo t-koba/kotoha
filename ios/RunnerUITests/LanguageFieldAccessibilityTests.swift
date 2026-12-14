@@ -285,11 +285,11 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
   }
 
   private func reveal(_ id: String, after predecessorID: String? = nil) -> XCUIElement {
-    // A collapsed native node needs two bounded direction swipes; the shared
-    // element timeout can expire after only one on a slow hosted simulator.
-    // Keep discovery bounded while giving that sequence its existing slow-runner
-    // floor; visibility and hittability remain required below.
-    let revealTimeout = max(timeout, 30)
+    // Hosted XCUI can spend more than 30 seconds resolving a single scroll
+    // gesture (CI 49209065901), exhausting this deadline before the next
+    // visibility observation. Keep discovery bounded but leave room for a few
+    // slow scroll/observation cycles; visibility and hittability remain required.
+    let revealTimeout = max(timeout, 60)
     let deadline = Date().addingTimeInterval(revealTimeout)
     var swipes = 0
     // The default describes the only non-guard exit: the deadline. Every
