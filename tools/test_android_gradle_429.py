@@ -1001,6 +1001,81 @@ BUILD FAILED in 1s
         self.assertNotIn(raw_path, repr(summary))
         self.assertNotIn(raw_path, json.dumps(summary, sort_keys=True))
 
+    def test_failure_summary_shape_workspace_absolute_path_is_detected(self):
+        log = (
+            "FAILURE: Build failed with an exception.\n"
+            "\n"
+            "* What went wrong:\n"
+            "Could not resolve /workspace/app/build.gradle.\n"
+            "BUILD FAILED in 10s\n"
+        )
+        summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=1)
+        self.assertTrue(summary["what_went_wrong_present"])
+        self.assertTrue(summary["cause_contains_path"])
+        self.assertNotIn("/workspace/app/build.gradle", json.dumps(summary, sort_keys=True))
+
+    def test_failure_summary_shape_tmp_absolute_path_is_detected(self):
+        log = (
+            "FAILURE: Build failed with an exception.\n"
+            "\n"
+            "* What went wrong:\n"
+            "Could not resolve all files for configuration ':app:debugRuntimeClasspath'.\n"
+            "> Could not resolve com.example:synthetic:1.0.\n"
+            "  /tmp/report.txt\n"
+            "BUILD FAILED in 10s\n"
+        )
+        summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=1)
+        self.assertTrue(summary["what_went_wrong_present"])
+        self.assertTrue(summary["cause_contains_path"])
+        self.assertNotIn("/tmp/report.txt", json.dumps(summary, sort_keys=True))
+
+    def test_failure_summary_shape_task_path_and_relative_path_are_not_paths(self):
+        log = (
+            "FAILURE: Build failed with an exception.\n"
+            "\n"
+            "* What went wrong:\n"
+            "Execution failed for task ':app:assembleDebug'.\n"
+            "> Some failure without a path.\n"
+            "BUILD FAILED in 10s\n"
+        )
+        summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=1)
+        self.assertTrue(summary["what_went_wrong_present"])
+        self.assertFalse(summary["cause_contains_path"])
+        relative_log = (
+            "FAILURE: Build failed with an exception.\n"
+            "\n"
+            "* What went wrong:\n"
+            "Could not resolve all files for configuration ':app:debugRuntimeClasspath'.\n"
+            "> See docs/guide.md for details.\n"
+            "BUILD FAILED in 10s\n"
+        )
+        relative_summary = build_diagnostic_summary(VALID_ENV, log=relative_log, build_attempt=1)
+        self.assertFalse(relative_summary["cause_contains_path"])
+        plain_log = "* What went wrong:\nSomething went wrong.\nBUILD FAILED in 5s\n"
+        plain_summary = build_diagnostic_summary(VALID_ENV, log=plain_log, build_attempt=1)
+        self.assertFalse(plain_summary["cause_contains_path"])
+        slash_log = (
+            "* What went wrong:\nSee a/b for details.\nBUILD FAILED in 5s\n"
+        )
+        slash_summary = build_diagnostic_summary(VALID_ENV, log=slash_log, build_attempt=1)
+        self.assertFalse(slash_summary["cause_contains_path"])
+
+    def test_failure_summary_shape_windows_drive_path_is_detected(self):
+        raw_path = "C:\\work\\app\\build.gradle"
+        log = (
+            "FAILURE: Build failed with an exception.\n"
+            "\n"
+            "* What went wrong:\n"
+            "Could not resolve all files for configuration ':app:debugRuntimeClasspath'.\n"
+            "> Could not resolve com.example:synthetic:1.0.\n"
+            f"  {raw_path}\n"
+            "BUILD FAILED in 10s\n"
+        )
+        summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=1)
+        self.assertTrue(summary["what_went_wrong_present"])
+        self.assertTrue(summary["cause_contains_path"])
+        self.assertNotIn(raw_path, json.dumps(summary, sort_keys=True))
+
     def test_failure_summary_shape_no_summary(self):
         summary = build_diagnostic_summary(VALID_ENV, log="unrelated output\n", build_attempt=1)
         self.assertFalse(summary["what_went_wrong_present"])

@@ -1084,6 +1084,15 @@ def _diagnostic_family(log: str, failure_class: str) -> str:
     return _DIAGNOSTIC_FAMILY_TASKLESS_GENERIC
 
 
+# Bounded path signal for failure causes: POSIX absolute with at least two
+# segments, ~/ with at least one segment after, or a Windows drive path;
+# preceded by start or whitespace/quote/paren/equals/colon. Relative paths
+# (a/b), task paths (:app:assembleDebug), and plain words never match.
+_FAILURE_CAUSE_PATH = re.compile(
+    r"(?:^|[\s'\"(=:])(?:/[^\s/'\":]+(?:/[^\s/'\":]+)+|~/[^\s/'\":]+(?:/[^\s/'\":]+)*|[A-Za-z]:\\[^\s'\"]+)"
+)
+
+
 def _failure_summary_shape(log: str) -> dict[str, object]:
     """Return a bounded failure-summary shape, never task names or log text.
 
@@ -1132,8 +1141,7 @@ def _failure_summary_shape(log: str) -> dict[str, object]:
     else:
         shape = "other"
     contains_path = any(
-        "/home/" in line or "/opt/" in line or "/Users/" in line or ":\\" in line
-        for line in cause_lines
+        _FAILURE_CAUSE_PATH.search(line) is not None for line in cause_lines
     )
     nested = any(
         line.startswith("> ") or "Caused by:" in line for line in cause_lines
