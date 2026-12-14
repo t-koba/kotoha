@@ -1559,6 +1559,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
     DraftSnapshot? committed;
     DraftSnapshot? pending;
     String? pendingId;
+    var pendingUnknown = false;
     var pendingEmpty = false;
     final WorkspaceDraftStore? store;
     try {
@@ -1583,7 +1584,16 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
       // separately; its failure must not disable the store or hide the
       // committed draft — the unauthenticated preserve/discard paths
       // remain available below.
-      pendingId = await store.pendingRevision();
+      try {
+        pendingId = await store.pendingRevision();
+      } catch (_) {
+        // Staging identity is unavailable (e.g. staging held exclusively
+        // or not a regular entry). Pending mutation/recovery stays
+        // fail-closed — no preserve/discard/resume is offered — but the
+        // already-authenticated committed draft must still be restored
+        // below; the staging problem is surfaced separately there.
+        pendingUnknown = true;
+      }
       if (pendingId != null) {
         try {
           pendingEmpty = await store.pendingIsEmpty();
@@ -1766,6 +1776,11 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
       _showDraftNotice(AppLocalizations.of(context)!.restoredDraftNotice);
     } else {
       setState(() => _draftLoading = false);
+    }
+    if (pendingUnknown && mounted) {
+      _showDraftNotice(
+        AppLocalizations.of(context)!.draftRecoveryFailureNotice,
+      );
     }
   }
 

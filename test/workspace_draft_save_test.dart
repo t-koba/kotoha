@@ -17,6 +17,7 @@ class _FakeDraftStore implements WorkspaceDraftStore {
     String? pendingRevision,
     this.saveError,
     this.inspectError,
+    this.pendingRevisionError,
     this.pendingEmpty = false,
   }) : _committed = committed,
        _committedRevision =
@@ -34,6 +35,9 @@ class _FakeDraftStore implements WorkspaceDraftStore {
   // When set, inspectPending throws (malformed/truncated staging) while
   // pendingRevision still reports the unauthenticated identity.
   Object? inspectError;
+  // When set, pendingRevision() throws (unreadable staging identity)
+  // after any committed load has succeeded.
+  Object? pendingRevisionError;
   // Models zero-byte staging: identity exists, decoding fails, preserve
   // rejects it, and discard (with no committed draft) permits it.
   bool pendingEmpty;
@@ -70,8 +74,10 @@ class _FakeDraftStore implements WorkspaceDraftStore {
   }
 
   @override
-  Future<String?> pendingRevision() async =>
-      _pending == null ? null : _pendingRevision;
+  Future<String?> pendingRevision() async {
+    if (pendingRevisionError != null) throw pendingRevisionError!;
+    return _pending == null ? null : _pendingRevision;
+  }
 
   @override
   Future<bool> pendingIsEmpty() async => _pending != null && pendingEmpty;
@@ -387,6 +393,51 @@ void main() {
     // Encrypted save remains available afterwards.
     expect(find.byKey(const ValueKey('save-workspace')), findsOneWidget);
   });
+
+  testWidgets(
+    'unreadable staging identity still restores the committed draft',
+    (tester) async {
+      final store = _FakeDraftStore(
+        committed: _draft('hello-committed', 'world-committed'),
+        pending: _draft('hello-pending', 'world-pending'),
+        pendingRevisionError: const DraftFileStoreException(
+          DraftFileFailure.savePending,
+        ),
+      );
+      await _pumpWithStore(tester, store);
+      // The authenticated committed draft is restored despite the
+      // staging-inspection failure.
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const ValueKey('source-text')))
+            .controller!
+            .text,
+        'hello-committed',
+      );
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const ValueKey('translation-text-0')))
+            .controller!
+            .text,
+        'world-committed',
+      );
+      // No pending mutation/recovery is offered without staging identity.
+      expect(find.text(AppLocalizationsEn().draftPendingTitle), findsNothing);
+      expect(find.byKey(const ValueKey('draft-resume')), findsNothing);
+      expect(find.byKey(const ValueKey('draft-discard')), findsNothing);
+      expect(find.byKey(const ValueKey('draft-preserve')), findsNothing);
+      expect(store.resumeCalls, 0);
+      expect(store.discardCalls, 0);
+      expect(store.preserveCalls, 0);
+      // The staging problem is surfaced, and encrypted save stays available
+      // (the store itself fails closed on staging identity when saving).
+      expect(
+        find.text(AppLocalizationsEn().draftRecoveryFailureNotice),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('save-workspace')), findsOneWidget);
+    },
+  );
 
   testWidgets('empty first-save staging offers discard, not preserve', (
     tester,
