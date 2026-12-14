@@ -2,7 +2,7 @@
 # Dedicated hosted-emulator lifetime. Never run against an existing device/AVD.
 set -euo pipefail
 for name in ENGINE_BUILD_ROOT ENGINE_TEMP_ROOT ENGINE_BUILD_JOBS ENGINE_NDK_VERSION \
-  ENGINE_API ENGINE_ABI ENGINE_SYSTEM_IMAGE ENGINE_AVD_DEVICE ENGINE_EMULATOR_PORT \
+  ENGINE_API ENGINE_ABI ENGINE_AVD_DEVICE ENGINE_EMULATOR_PORT \
   ENGINE_BOOT_SECONDS ENGINE_BOOT_POLL_SECONDS ENGINE_ADB_SECONDS ENGINE_PROBE_SECONDS \
   ENGINE_OUTPUT_BYTES ENGINE_TOKENS ENGINE_DOWNLOAD_SECONDS ENGINE_DEVICE_ROOT ANDROID_HOME FLUTTER_ROOT \
   ENGINE_ACCEPT_TERMS_SHA256 ENGINE_RUN_MODEL_SMOKE ENGINE_LINKER_MAP_MAX_BYTES ENGINE_NDK_TERMS_MAX_FILES \
@@ -10,9 +10,13 @@ for name in ENGINE_BUILD_ROOT ENGINE_TEMP_ROOT ENGINE_BUILD_JOBS ENGINE_NDK_VERS
   ENGINE_NDK_MEMBER_MAX_MEMBERS ENGINE_NDK_MEMBER_MAX_BYTES \
   ENGINE_NDK_MEMBER_MAX_TOOL_OUTPUT_BYTES ENGINE_NDK_MEMBER_LINE_OUTPUT_BYTES ENGINE_NDK_MEMBER_SECONDS \
   ENGINE_ANDROID_EVIDENCE_MAX_BYTES ENGINE_DIAGNOSTIC_SCAN_BYTES ENGINE_BUILD_MEMBER_QUERY_SECONDS \
-  ENGINE_SIMD_INPUT_MAX_BYTES ENGINE_SIMD_SECONDS; do
+  ENGINE_SIMD_INPUT_MAX_BYTES ENGINE_SIMD_SECONDS ENGINE_MEMBERSHIP_ONLY; do
   test -n "${!name:?required probe configuration}"
 done
+# The system image is unused in membership-only mode, where no emulator runs;
+# require it to be set but allow it to be empty there. The target guard below
+# still pins its exact value for the emulator path.
+: "${ENGINE_SYSTEM_IMAGE?required probe configuration}"
 python3 - <<'PY'
 import math, os, re, sys
 from pathlib import Path
@@ -41,9 +45,16 @@ for key in ('BOOT_SECONDS', 'BOOT_POLL_SECONDS', 'ADB_SECONDS', 'PROBE_SECONDS',
     value = float(os.environ['ENGINE_' + key])
     if not math.isfinite(value) or value <= 0:
         raise SystemExit('invalid finite positive timeout: ' + key)
+if os.environ['ENGINE_MEMBERSHIP_ONLY'] not in ('true', 'false'):
+    raise SystemExit('invalid membership-only opt-in')
 if os.environ['ENGINE_RUN_MODEL_SMOKE'] not in ('true', 'false'):
     raise SystemExit('invalid model-smoke opt-in')
-if (os.environ['ENGINE_API'] != '35' or os.environ['ENGINE_ABI'] != 'x86_64'
+if os.environ['ENGINE_MEMBERSHIP_ONLY'] == 'true':
+    if (os.environ['ENGINE_API'] != '35' or os.environ['ENGINE_ABI'] != 'arm64-v8a'
+        or os.environ['ENGINE_RUN_MODEL_SMOKE'] != 'false'
+        or os.environ['ENGINE_NDK_VERSION'] != '28.2.13676358'):
+        raise SystemExit('unreviewed native target/toolchain')
+elif (os.environ['ENGINE_API'] != '35' or os.environ['ENGINE_ABI'] != 'x86_64'
     or os.environ['ENGINE_SYSTEM_IMAGE'] != 'system-images;android-35;default;x86_64'
     or os.environ['ENGINE_NDK_VERSION'] != '28.2.13676358'):
     raise SystemExit('unreviewed native target/toolchain')
@@ -120,8 +131,16 @@ avd_name="kotoha-engine-${owner##*/}"
 mkdir "$ANDROID_AVD_HOME"
 ndk="$ANDROID_HOME/ndk/$ENGINE_NDK_VERSION"
 stage="SDK installation"
-run_diagnostic sdk_installation sdkmanager sdkmanager \
-  "platform-tools" "emulator" "ndk;$ENGINE_NDK_VERSION" "$ENGINE_SYSTEM_IMAGE"
+if [[ "${ENGINE_MEMBERSHIP_ONLY}" == 'true' ]]; then
+  # Membership-only mode captures build evidence without an emulator, so the
+  # system image and emulator packages stay uninstalled and the image value
+  # stays unused.
+  run_diagnostic sdk_installation sdkmanager sdkmanager \
+    "platform-tools" "ndk;$ENGINE_NDK_VERSION"
+else
+  run_diagnostic sdk_installation sdkmanager sdkmanager \
+    "platform-tools" "emulator" "ndk;$ENGINE_NDK_VERSION" "$ENGINE_SYSTEM_IMAGE"
+fi
 stage="NDK terms capture"
 cp "$ndk/source.properties" "$build/ndk.properties"
 run_diagnostic ndk_terms_capture capture_ndk_terms python3 tools/engine_probe/capture_ndk_terms.py \
@@ -149,11 +168,18 @@ run_diagnostic build cmake_build cmake --build "$build" --target llama-simple \
   --parallel "$ENGINE_BUILD_JOBS"
 stage="Android SIMD capture"
 simd_capture_status=0
-run_diagnostic android_simd_capture android_simd python3 tools/engine_probe/capture_android_simd.py \
-  --build "$build" --ndk "$ndk" --ndk-version "$ENGINE_NDK_VERSION" --api "$ENGINE_API" \
-  --max-bytes "$ENGINE_SIMD_INPUT_MAX_BYTES" --max-output-bytes "$ENGINE_OUTPUT_BYTES" \
-  --timeout-seconds "$ENGINE_SIMD_SECONDS" --output "$build/android-simd.json" \
-  --failure-output "$build/failure-android_simd-reason.json" || simd_capture_status=$?
+if [[ "${ENGINE_MEMBERSHIP_ONLY}" == 'true' ]]; then
+  # Membership-only mode records no SIMD witness: no android-simd.json is
+  # required, and the downstream gate below observes the zero status.
+  printf 'Android SIMD capture stage skipped (membership-only mode).\n'
+  simd_capture_status=0
+else
+  run_diagnostic android_simd_capture android_simd python3 tools/engine_probe/capture_android_simd.py \
+    --build "$build" --ndk "$ndk" --ndk-version "$ENGINE_NDK_VERSION" --api "$ENGINE_API" \
+    --max-bytes "$ENGINE_SIMD_INPUT_MAX_BYTES" --max-output-bytes "$ENGINE_OUTPUT_BYTES" \
+    --timeout-seconds "$ENGINE_SIMD_SECONDS" --output "$build/android-simd.json" \
+    --failure-output "$build/failure-android_simd-reason.json" || simd_capture_status=$?
+fi
 stage="linker map validation"
 map_diagnostic=''
 map_status=0

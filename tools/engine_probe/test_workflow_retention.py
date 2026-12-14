@@ -41,10 +41,11 @@ class WorkflowRetentionTests(unittest.TestCase):
         self.assertNotRegex(workflow, 'hy-mt3-template|hy_mt3_audit|HY_MT3_VOCAB|hy-mt3-vocab')
         self.assertIn('per map, compiler input, archive, or evidence file', workflow)
         paths = re.findall(r'(?m)^ {10}path: \|\n((?: {12}[^\n]*\n)+)', workflow)
-        self.assertEqual(len(paths), 2)
+        self.assertEqual(len(paths), 3)
         entries = [line.strip() for block in paths for line in block.splitlines() if line.strip()]
-        [audit_entry] = [entry for entry in entries if 'linker-contribution-audit' in entry]
-        self.assertEqual(audit_entry, 'build/engine-probe-android/linker-contribution-audit.json')
+        audit_entries = [entry for entry in entries if 'linker-contribution-audit' in entry]
+        self.assertEqual(audit_entries,
+                         ['build/engine-probe-android/linker-contribution-audit.json'] * 2)
         self.assertIn('build/engine-probe-android/android-build-member-sources.json', entries)
         self.assertIn('build/engine-probe-android/android-simd.json', entries)
         self.assertIn('build/engine-probe-android/thin-selftest.json', entries)
@@ -62,14 +63,16 @@ class WorkflowRetentionTests(unittest.TestCase):
         for stage in ('build', 'fixture_acquisition', 'smoke'):
             self.assertIn('--stage ' + stage, workflow)
         self.assertIn('safe_command.py', workflow)
-        for block, build in zip(paths, ('engine-probe', 'engine-probe-android')):
+        for block, build in zip(paths, ('engine-probe', 'engine-probe-android',
+                                   'engine-probe-android')):
             self.assertIn(f'build/{build}/ggml-configure-revision.json', block.split())
         self.assertRegex(workflow, r'capture_configure_revision\.py --output '
                          r'build/engine-probe/ggml-configure-revision\.json --failure-output '
                          r'build/engine-probe/failure-cmake-configure\.json '
                          r'--max-output-bytes \$env:ENGINE_DIAGNOSTIC_SCAN_BYTES -- cmake -S ')
 
-        android_job = workflow.partition('  android-cpu:')[2]
+        android_job = workflow.partition('  android-cpu:')[2].partition(
+            '  android-arm64-membership:')[0]
         self.assertIn("ENGINE_RUN_MODEL_SMOKE: ${{ github.event_name == 'push' || inputs.run_model_smoke }}",
                       android_job)
         android = (ROOT / 'tools/engine_probe/android_ci.sh').read_text(encoding='utf-8')
@@ -127,6 +130,79 @@ class WorkflowRetentionTests(unittest.TestCase):
         self.assertIn('--query-timeout-seconds "$ENGINE_BUILD_MEMBER_QUERY_SECONDS"',
                       android[member_capture:linkage])
         self.assertIn('> "$build/linker-contribution-audit.json"', android[audit:capture])
+
+
+    def test_android_membership_only_arm64_mode(self):
+        workflow = (ROOT / '.github/workflows/engine-probe.yml').read_text(encoding='utf-8')
+        android = (ROOT / 'tools/engine_probe/android_ci.sh').read_text(encoding='utf-8')
+        # Required-env handling pins the opt-in and tolerates an empty image.
+        self.assertIn('ENGINE_SIMD_INPUT_MAX_BYTES ENGINE_SIMD_SECONDS ENGINE_MEMBERSHIP_ONLY',
+                      android)
+        self.assertIn(': "${ENGINE_SYSTEM_IMAGE?required probe configuration}"', android)
+        self.assertIn("if os.environ['ENGINE_MEMBERSHIP_ONLY'] not in ('true', 'false'):", android)
+        self.assertIn('invalid membership-only opt-in', android)
+        # Membership-only mode accepts arm64-v8a with smoke disabled and keeps
+        # the reviewed NDK toolchain pinned.
+        membership_guard = ("if os.environ['ENGINE_MEMBERSHIP_ONLY'] == 'true':\n"
+                            "    if (os.environ['ENGINE_API'] != '35'"
+                            " or os.environ['ENGINE_ABI'] != 'arm64-v8a'\n"
+                            "        or os.environ['ENGINE_RUN_MODEL_SMOKE'] != 'false'\n"
+                            "        or os.environ['ENGINE_NDK_VERSION'] != '28.2.13676358'):")
+        self.assertIn(membership_guard, android)
+        # The emulator path keeps its reviewed x86_64 target guard.
+        emulator_guard = ("elif (os.environ['ENGINE_API'] != '35'"
+                           " or os.environ['ENGINE_ABI'] != 'x86_64'\n"
+                           "    or os.environ['ENGINE_SYSTEM_IMAGE'] != "
+                           "'system-images;android-35;default;x86_64'\n"
+                           "    or os.environ['ENGINE_NDK_VERSION'] != '28.2.13676358'):")
+        self.assertIn(emulator_guard, android)
+        # Membership-only installs skip the emulator and system image, whose
+        # value then stays unused.
+        sdk = android.partition('stage="SDK installation"\n')[2].partition(
+            'stage="NDK terms capture"')[0]
+        self.assertIn('if [[ "${ENGINE_MEMBERSHIP_ONLY}" == \'true\' ]]', sdk)
+        self.assertIn('"platform-tools" "ndk;$ENGINE_NDK_VERSION"\nelse', sdk)
+        self.assertIn('"platform-tools" "emulator" "ndk;$ENGINE_NDK_VERSION" '
+                      '"$ENGINE_SYSTEM_IMAGE"', sdk)
+        # Membership-only skips the SIMD witness with an explicit stage record
+        # and a zero status so no android-simd.json is required.
+        simd = android.partition('stage="Android SIMD capture"\n')[2].partition(
+            'stage="linker map validation"')[0]
+        self.assertIn('if [[ "${ENGINE_MEMBERSHIP_ONLY}" == \'true\' ]]', simd)
+        self.assertIn('printf \'Android SIMD capture stage skipped', simd)
+        self.assertIn('simd_capture_status=0', simd)
+        self.assertIn('run_diagnostic android_simd_capture android_simd', simd)
+        self.assertIn('--output "$build/android-simd.json"', simd)
+        # The membership job clones the android-cpu job with the arm64-v8a
+        # evidence-only configuration and no gating.
+        job = workflow.partition('  android-arm64-membership:\n')[2]
+        self.assertIn('    name: Android API 35 arm64-v8a membership\n', job)
+        self.assertIn('    runs-on: ubuntu-latest\n', job)
+        self.assertIn('    timeout-minutes: 25\n', job)
+        header = job.partition('    steps:\n')[0]
+        self.assertNotRegex(header, r'(?m)^    if:')
+        self.assertIn('      ENGINE_ABI: arm64-v8a\n', header)
+        self.assertIn("      ENGINE_SYSTEM_IMAGE: ''\n", header)
+        self.assertIn("      ENGINE_RUN_MODEL_SMOKE: 'false'\n", header)
+        self.assertIn("      ENGINE_MEMBERSHIP_ONLY: 'true'\n", header)
+        self.assertIn("ENGINE_BUILD_MEMBER_QUERY_SECONDS: '30'",
+                      header)
+        self.assertIn('          name: android-api35-arm64-v8a-membership-probe\n', job)
+        membership_paths = re.findall(r'(?m)^ {10}path: \|\n((?: {12}[^\n]*\n)+)', job)
+        self.assertEqual(len(membership_paths), 1)
+        membership_entries = [line.strip() for line in membership_paths[0].splitlines()
+                              if line.strip()]
+        self.assertIn('build/engine-probe-android/android-build-member-sources.json',
+                      membership_entries)
+        self.assertNotIn('build/engine-probe-android/android-simd.json', membership_entries)
+        self.assertIn('          KOTOHA_ANDROID_PROBE_EFFECTIVE_MODEL_SMOKE: \'false\'\n', job)
+        self.assertIn("ARTIFACT = "
+                      "'android-api35-arm64-v8a-membership-probe-stage-summary.json'", job)
+        self.assertIn('          name: '
+                      'android-api35-arm64-v8a-membership-probe-stage-summary-'
+                      '${{ github.run_attempt }}\n', job)
+        self.assertIn('          path: ${{ runner.temp }}/'
+                      'android-api35-arm64-v8a-membership-probe-stage-summary.json\n', job)
 
 
 if __name__ == '__main__':
