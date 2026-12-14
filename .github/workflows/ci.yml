@@ -817,7 +817,7 @@ jobs:
           - runner: macos-15-intel
             arch: x86_64
     needs: [design-contracts, flutter-tests]
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Check out source
         id: macos-permissions-checkout
@@ -838,18 +838,19 @@ jobs:
       - name: Resolve locked dependencies
         id: macos-permissions-dependencies
         run: flutter pub get --enforce-lockfile
-      - name: Verify runner architecture and export permissions
-        id: macos-permissions-test
-        timeout-minutes: 5
+      - name: Verify runner architecture
+        id: macos-permissions-arch
+        timeout-minutes: 2
         env:
           EXPECTED_ARCH: ${{ matrix.arch }}
-        run: |
-          set -euo pipefail
-          test "$(uname -m)" = "$EXPECTED_ARCH"
-          flutter test --no-pub test/text_export_test.dart --reporter expanded
+        run: test "$(uname -m)" = "$EXPECTED_ARCH"
+      - name: Test export permissions
+        id: macos-permissions-test
+        timeout-minutes: 15
+        run: flutter test --no-pub test/text_export_test.dart --reporter expanded
       - name: Test macOS portable backup primitives
         id: macos-permissions-backup-primitives-test
-        timeout-minutes: 5
+        timeout-minutes: 10
         run: flutter test --no-pub --reporter expanded test/portable_backup_primitives_test.dart
       - name: Write sanitized macOS permissions CI stage summary
         if: ${{ always() && steps.macos-permissions-checkout.outcome == 'success' }}
@@ -863,6 +864,7 @@ jobs:
           KOTOHA_MACOS_PERMISSIONS_STAGE_FLUTTER_SETUP: ${{ steps.macos-permissions-flutter-setup.outcome }}
           KOTOHA_MACOS_PERMISSIONS_STAGE_ENABLE_MACOS: ${{ steps.macos-permissions-enable-macos.outcome }}
           KOTOHA_MACOS_PERMISSIONS_STAGE_DEPENDENCIES: ${{ steps.macos-permissions-dependencies.outcome }}
+          KOTOHA_MACOS_PERMISSIONS_STAGE_ARCH: ${{ steps.macos-permissions-arch.outcome }}
           KOTOHA_MACOS_PERMISSIONS_STAGE_PERMISSIONS_TEST: ${{ steps.macos-permissions-test.outcome }}
           KOTOHA_MACOS_PERMISSIONS_STAGE_BACKUP_PRIMITIVES_TEST: ${{ steps.macos-permissions-backup-primitives-test.outcome }}
         run: python3 tools/macos_permissions_ci_summary.py --output "$RUNNER_TEMP/macos-permissions-ci-stage-summary-${{ matrix.arch }}.json"

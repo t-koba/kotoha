@@ -40,6 +40,7 @@ STAGE_STEPS_MACOS_PERMISSIONS = {
     "flutter_setup": "macos-permissions-flutter-setup",
     "enable_macos": "macos-permissions-enable-macos",
     "dependencies": "macos-permissions-dependencies",
+    "arch": "macos-permissions-arch",
     "permissions_test": "macos-permissions-test",
     "backup_primitives_test": "macos-permissions-backup-primitives-test",
 }

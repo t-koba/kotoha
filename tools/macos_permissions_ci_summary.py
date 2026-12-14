@@ -9,6 +9,7 @@ STAGES = (
     "flutter_setup",
     "enable_macos",
     "dependencies",
+    "arch",
     "permissions_test",
     "backup_primitives_test",
 )
