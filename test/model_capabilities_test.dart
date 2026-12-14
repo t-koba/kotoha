@@ -204,6 +204,8 @@ void main() {
       ),
     ];
     final requiredCapabilities = <String>['translation.text'];
+    final sourceLanguages = <String>['de', 'ar'];
+    final targetLanguages = <String>['ar', 'de'];
     final resources = _MutableBasisResources('declared');
     final declared = DeclaredModelCapabilities(
       modelId: 'synthetic-translation',
@@ -214,8 +216,8 @@ void main() {
           id: 'translation.text',
           inputTypes: ['text'],
           outputTypes: ['translations'],
-          sourceLanguages: ['de', 'ar'],
-          targetLanguages: ['ar', 'de'],
+          sourceLanguages: sourceLanguages,
+          targetLanguages: targetLanguages,
           scripts: ['Latn', 'Arab'],
           routes: routes,
         ),
@@ -249,6 +251,9 @@ void main() {
       ),
     );
     requiredCapabilities.add('ocr.text');
+    sourceLanguages.add('fr');
+    sourceLanguages.remove('de');
+    targetLanguages.clear();
     expect(declared.tasks.single.routes, hasLength(2));
     expect(requiredCapabilities, ['translation.text', 'ocr.text']);
 
@@ -264,6 +269,9 @@ void main() {
     );
     expect(resolver.requiresCapability('ocr.text'), isFalse);
     expect(resolver.requiresCapability('translation.text'), isTrue);
+    // Caller-owned language-list mutation cannot rewrite the snapshot either.
+    expect(resolver.capabilities.tasks.single.sourceLanguages, ['de', 'ar']);
+    expect(resolver.capabilities.tasks.single.targetLanguages, ['ar', 'de']);
 
     // A subclass can change its basis getter after construction; the frozen
     // snapshot must still report the value seen at construction time.
