@@ -842,3 +842,10 @@ The macOS stage summary (`vcs-read/8eec7aea6e134974b159e1796570c421`)
 reports `native_export_ui_test` skipped while the `voiceover_probe` stage
 succeeded. The successful macOS job and unsigned bundle establish no native
 panel accessibility, Cancel behavior, or draft preservation.
+
+Still-open macOS packaging blocker (observed independently on run `46819107878`,
+not retested by later runs that emitted no macOS package): the stock
+`FlutterMacOS.framework` carried team/authority signature metadata, so the
+strict unsigned inventory rejected it; no stripping was performed, and an
+unsigned-engine alternative remains unverified. A later green macOS package
+does not by itself retire this observation.
