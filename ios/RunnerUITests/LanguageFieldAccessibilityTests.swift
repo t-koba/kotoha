@@ -9,21 +9,6 @@ private extension XCUIElement {
   }
 }
 
-// Monotonic per-reveal budget shared with the deterministic timeout test below.
-private struct RevealBudget {
-  private let startedAt: TimeInterval
-  private let timeout: TimeInterval
-
-  init(startedAt: TimeInterval, timeout: TimeInterval) {
-    self.startedAt = startedAt
-    self.timeout = timeout
-  }
-
-  func hasTimeRemaining(at monotonicTime: TimeInterval) -> Bool {
-    monotonicTime - startedAt < timeout
-  }
-}
-
 // Simulator XCUI tree and synthesized input only: no VoiceOver speech/gestures,
 // physical devices/keyboards, or OS task-switcher thumbnail validation. Widget tests
 // own direction/caret policy and the complete forward/reverse Flutter focus order.
@@ -305,8 +290,7 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
     // visibility observation. Keep discovery bounded but leave room for a few
     // slow scroll/observation cycles; visibility and hittability remain required.
     let revealTimeout = max(timeout, 60)
-    let revealBudget = RevealBudget(
-      startedAt: ProcessInfo.processInfo.systemUptime, timeout: revealTimeout)
+    let revealStartedAt = ProcessInfo.processInfo.systemUptime
     var swipes = 0
     // The default describes the only non-guard exit: the deadline. Every
     // geometry break records its reason before leaving the loop; later XCUI
@@ -325,7 +309,45 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
     var downwardSwipes = 0
     var directionChanges = 0
     var previousSwipeUp: Bool?
-    while revealBudget.hasTimeRemaining(at: ProcessInfo.processInfo.systemUptime) {
+    var loopCycles = 0
+    var totalQueryDuration: TimeInterval = 0
+    var maxQueryDuration: TimeInterval = 0
+    var totalDragDuration: TimeInterval = 0
+    var maxDragDuration: TimeInterval = 0
+    var firstUsableTargetMilliseconds: Int?
+    // Emit slow successes only after the former per-reveal deadline is crossed.
+    let slowRevealDiagnosticThresholdMilliseconds = 30_000
+
+    func elapsedMilliseconds(since start: TimeInterval) -> Int {
+      max(0, Int((ProcessInfo.processInfo.systemUptime - start) * 1000))
+    }
+
+    func recordQueryCycle(since start: TimeInterval) {
+      let duration = ProcessInfo.processInfo.systemUptime - start
+      totalQueryDuration += duration
+      maxQueryDuration = max(maxQueryDuration, duration)
+    }
+
+    func logSlowReveal(outcome: String) {
+      let elapsed = elapsedMilliseconds(since: revealStartedAt)
+      guard elapsed >= slowRevealDiagnosticThresholdMilliseconds else { return }
+      let firstUsable = firstUsableTargetMilliseconds.map { String($0) } ?? "none"
+      print(
+        "XCUI slow reveal field=\(id), outcome=\(outcome), elapsed_ms=\(elapsed), "
+          + "budget_ms=\(Int(revealTimeout * 1000)), cycles=\(loopCycles), swipes=\(swipes), "
+          + "query_total_ms=\(Int(totalQueryDuration * 1000)), "
+          + "query_max_ms=\(Int(maxQueryDuration * 1000)), "
+          + "drag_total_ms=\(Int(totalDragDuration * 1000)), "
+          + "drag_max_ms=\(Int(maxDragDuration * 1000)), "
+          + "first_usable_frame_ms=\(firstUsable), "
+          + "frame_samples=\(targetFrameSamples)/\(usableTargetFrameSamples), "
+          + "swipe_up=\(upwardSwipes), swipe_down=\(downwardSwipes), "
+          + "direction_changes=\(directionChanges)")
+    }
+
+    while ProcessInfo.processInfo.systemUptime - revealStartedAt < revealTimeout {
+      loopCycles += 1
+      let queryStartedAt = ProcessInfo.processInfo.systemUptime
       // Re-resolve the field after every scroll; direction changes can replace its
       // native semantics node. Do not retain a recycled ScrollView or target.
       let element = field(id)
@@ -335,14 +357,22 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
         targetFrameSamples += 1
         if hasUsableFrame(targetFrame) {
           usableTargetFrameSamples += 1
+          if firstUsableTargetMilliseconds == nil {
+            firstUsableTargetMilliseconds = elapsedMilliseconds(since: revealStartedAt)
+          }
           if firstTargetMidY == nil { firstTargetMidY = targetFrame.midY }
           lastTargetMidY = targetFrame.midY
         }
       }
-      if hasUsableFrame(targetFrame) && element.isHittable { return element }
+      if hasUsableFrame(targetFrame) && element.isHittable {
+        recordQueryCycle(since: queryStartedAt)
+        logSlowReveal(outcome: "hittable")
+        return element
+      }
 
       let appFrame = app.frame
       guard hasUsableFrame(appFrame) else {
+        recordQueryCycle(since: queryStartedAt)
         loopExitReason = "invalid-app-frame"
         break
       }
@@ -351,6 +381,7 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
       let keyboardFrame = keyboardExists ? keyboard.frame : .null
       // Never fall back to a full-window gesture over a keyboard with unknown bounds.
       guard !keyboardExists || hasUsableFrame(keyboardFrame) else {
+        recordQueryCycle(since: queryStartedAt)
         loopExitReason = "unusable-keyboard-frame"
         break
       }
@@ -362,6 +393,7 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
         keyboardFrame.isNull ? appFrame.maxY - 8 : keyboardFrame.minY - 8)
       let height = bottom - top
       guard height > 48 else {
+        recordQueryCycle(since: queryStartedAt)
         loopExitReason = "insufficient-scroll-area"
         break
       }
@@ -407,19 +439,44 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
         dx: 0.5, dy: (startY - appFrame.minY) / appFrame.height))
       let end = app.coordinate(withNormalizedOffset: CGVector(
         dx: 0.5, dy: (endY - appFrame.minY) / appFrame.height))
+      recordQueryCycle(since: queryStartedAt)
+      let dragStartedAt = ProcessInfo.processInfo.systemUptime
       start.press(forDuration: 0.05, thenDragTo: end)
+      let dragDuration = ProcessInfo.processInfo.systemUptime - dragStartedAt
+      totalDragDuration += dragDuration
+      maxDragDuration = max(maxDragDuration, dragDuration)
       swipes += 1
     }
 
+    let loopElapsedMilliseconds = elapsedMilliseconds(since: revealStartedAt)
+    let finalQueryStartedAt = ProcessInfo.processInfo.systemUptime
     let current = field(id)
-    if current.exists && hasUsableFrame(current.frame) && current.isHittable {
+    let currentExists = current.exists
+    let currentFrame = currentExists ? current.frame : .null
+    let currentHasUsableFrame = currentExists && hasUsableFrame(currentFrame)
+    if currentHasUsableFrame && firstUsableTargetMilliseconds == nil {
+      firstUsableTargetMilliseconds = elapsedMilliseconds(since: revealStartedAt)
+    }
+    let currentHittable = currentHasUsableFrame && current.isHittable
+    recordQueryCycle(since: finalQueryStartedAt)
+    if currentHittable {
+      logSlowReveal(outcome: "post-loop-hittable")
       return current
     }
+    let postLoopElapsedMilliseconds = elapsedMilliseconds(since: revealStartedAt)
     let keyboard = app.keyboards.firstMatch
     let targetExists = current.exists
     XCTFail(
       "Native editable field unavailable after targeted scrolling: \(id); "
-        + "loopExit=\(loopExitReason), swipes=\(swipes), "
+        + "loopExit=\(loopExitReason), budgetMs=\(Int(revealTimeout * 1000)), "
+        + "loopElapsedMs=\(loopElapsedMilliseconds), "
+        + "postLoopElapsedMs=\(postLoopElapsedMilliseconds), "
+        + "cycles=\(loopCycles), swipes=\(swipes), "
+        + "queryTotalMs=\(Int(totalQueryDuration * 1000)), "
+        + "queryMaxMs=\(Int(maxQueryDuration * 1000)), "
+        + "dragTotalMs=\(Int(totalDragDuration * 1000)), "
+        + "dragMaxMs=\(Int(maxDragDuration * 1000)), "
+        + "firstUsableFrameMs=\(firstUsableTargetMilliseconds.map { String($0) } ?? "none"), "
         + "postLoopApp=\(String(describing: app.frame)), "
         + "postLoopKeyboard=\(keyboard.exists ? String(describing: keyboard.frame) : "<absent>"), "
         + "targetExists=\(targetExists), "
@@ -565,29 +622,5 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
     app.typeText("z")
     assertField(nextID, label: nextLabel, value: "z")
     assertField(id, label: label, value: "Latin")
-  }
-}
-
-final class RevealBudgetTests: XCTestCase {
-  func testSixtySecondBudgetAllowsTargetAfterThirtyOneSeconds() {
-    let startedAt: TimeInterval = 100
-    let targetBecomesHittableAt = startedAt + 31
-
-    func simulatedReveal(timeout: TimeInterval) -> Bool {
-      let budget = RevealBudget(startedAt: startedAt, timeout: timeout)
-      var now = startedAt
-      while budget.hasTimeRemaining(at: now) {
-        // Model a zero-frame target until the controlled usable-frame time;
-        // each observation/scroll cycle advances only the fake monotonic clock.
-        if now >= targetBecomesHittableAt { return true }
-        now += 1
-      }
-      return false
-    }
-
-    XCTAssertFalse(
-      simulatedReveal(timeout: 30), "The former budget expires before the target is usable")
-    XCTAssertTrue(
-      simulatedReveal(timeout: 60), "The current budget reaches the later usable target")
   }
 }
