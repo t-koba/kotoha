@@ -285,16 +285,14 @@ void main() {
         final path = pending.path;
         final report = ready.sendPort;
         final finished = ReceivePort();
-        await Isolate.spawn(_holdExclusiveEntry, [
-          path,
-          report,
-          finished.sendPort,
-        ]);
-        final Object? control = await ready.first.timeout(
-          const Duration(seconds: 15),
-        );
-        ready.close();
+        Object? control;
         try {
+          await Isolate.spawn(_holdExclusiveEntry, [
+            path,
+            report,
+            finished.sendPort,
+          ]);
+          control = await ready.first.timeout(const Duration(seconds: 15));
           expect(control, isA<SendPort>());
           await expectLater(
             store.load(),
@@ -326,6 +324,7 @@ void main() {
               expect(outcome, isNull, reason: '$outcome');
             }
           } finally {
+            ready.close();
             finished.close();
           }
         }
