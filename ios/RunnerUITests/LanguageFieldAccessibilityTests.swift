@@ -9,6 +9,21 @@ private extension XCUIElement {
   }
 }
 
+// Monotonic per-reveal budget shared with the deterministic timeout test below.
+private struct RevealBudget {
+  private let startedAt: TimeInterval
+  private let timeout: TimeInterval
+
+  init(startedAt: TimeInterval, timeout: TimeInterval) {
+    self.startedAt = startedAt
+    self.timeout = timeout
+  }
+
+  func hasTimeRemaining(at monotonicTime: TimeInterval) -> Bool {
+    monotonicTime - startedAt < timeout
+  }
+}
+
 // Simulator XCUI tree and synthesized input only: no VoiceOver speech/gestures,
 // physical devices/keyboards, or OS task-switcher thumbnail validation. Widget tests
 // own direction/caret policy and the complete forward/reverse Flutter focus order.
@@ -290,7 +305,8 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
     // visibility observation. Keep discovery bounded but leave room for a few
     // slow scroll/observation cycles; visibility and hittability remain required.
     let revealTimeout = max(timeout, 60)
-    let deadline = Date().addingTimeInterval(revealTimeout)
+    let revealBudget = RevealBudget(
+      startedAt: ProcessInfo.processInfo.systemUptime, timeout: revealTimeout)
     var swipes = 0
     // The default describes the only non-guard exit: the deadline. Every
     // geometry break records its reason before leaving the loop; later XCUI
@@ -309,7 +325,7 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
     var downwardSwipes = 0
     var directionChanges = 0
     var previousSwipeUp: Bool?
-    while Date() < deadline {
+    while revealBudget.hasTimeRemaining(at: ProcessInfo.processInfo.systemUptime) {
       // Re-resolve the field after every scroll; direction changes can replace its
       // native semantics node. Do not retain a recycled ScrollView or target.
       let element = field(id)
@@ -549,5 +565,29 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
     app.typeText("z")
     assertField(nextID, label: nextLabel, value: "z")
     assertField(id, label: label, value: "Latin")
+  }
+}
+
+final class RevealBudgetTests: XCTestCase {
+  func testSixtySecondBudgetAllowsTargetAfterThirtyOneSeconds() {
+    let startedAt: TimeInterval = 100
+    let targetBecomesHittableAt = startedAt + 31
+
+    func simulatedReveal(timeout: TimeInterval) -> Bool {
+      let budget = RevealBudget(startedAt: startedAt, timeout: timeout)
+      var now = startedAt
+      while budget.hasTimeRemaining(at: now) {
+        // Model a zero-frame target until the controlled usable-frame time;
+        // each observation/scroll cycle advances only the fake monotonic clock.
+        if now >= targetBecomesHittableAt { return true }
+        now += 1
+      }
+      return false
+    }
+
+    XCTAssertFalse(
+      simulatedReveal(timeout: 30), "The former budget expires before the target is usable")
+    XCTAssertTrue(
+      simulatedReveal(timeout: 60), "The current budget reaches the later usable target")
   }
 }
