@@ -114,6 +114,7 @@ abstract interface class WorkspaceDraftStore {
   Future<DraftSnapshot?> load();
   Future<DraftSnapshot?> inspectPending();
   Future<String?> pendingRevision();
+  Future<bool> pendingIsEmpty();
   Future<String> save(
     TextWorkspaceDraft draft, {
     required String? expectedRevision,
@@ -142,6 +143,9 @@ final class _WindowsWorkspaceDraftStore implements WorkspaceDraftStore {
 
   @override
   Future<String?> pendingRevision() => _inner.pendingRevision();
+
+  @override
+  Future<bool> pendingIsEmpty() => _inner.pendingIsEmpty();
 
   @override
   Future<String> save(
@@ -1372,6 +1376,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
     DraftSnapshot? committed;
     DraftSnapshot? pending;
     String? pendingId;
+    var pendingEmpty = false;
     final WorkspaceDraftStore? store;
     try {
       store = widget.draftStore ?? openProductionWorkspaceDraftStore();
@@ -1397,6 +1402,11 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
       // remain available below.
       pendingId = await store.pendingRevision();
       if (pendingId != null) {
+        try {
+          pendingEmpty = await store.pendingIsEmpty();
+        } catch (_) {
+          pendingEmpty = false;
+        }
         try {
           pending = await store.inspectPending();
         } catch (_) {
@@ -1432,6 +1442,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
     if (pendingId != null) {
       final committedSnapshot = committed;
       final pendingSnapshot = pending;
+      final pendingEmptySnapshot = pendingEmpty;
       final pendingRevision = pendingId;
       setState(() {
         _draftRevision = committedSnapshot?.revision;
@@ -1446,18 +1457,20 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
             title: Text(strings.draftPendingTitle),
             content: Text(strings.draftPendingQuestion),
             actions: [
-              // Preserve is defined only with no committed draft; with one,
-              // dismissing the dialog leaves staging untouched, which is
-              // the same keep-for-later outcome without a store call.
-              if (committedSnapshot == null)
+              // Preserve is defined only with no committed draft and
+              // nonempty staging; with a committed draft, dismissing the
+              // dialog leaves staging untouched, which is the same
+              // keep-for-later outcome without a store call.
+              if (committedSnapshot == null && !pendingEmptySnapshot)
                 TextButton(
                   key: const ValueKey('draft-preserve'),
                   onPressed: () => Navigator.pop(context, 'preserve'),
                   child: Text(strings.draftPreservePending),
                 ),
-              // Discard is likewise defined only against a committed draft:
-              // DraftStore never destroys sole pending staging bytes.
-              if (committedSnapshot != null)
+              // Discard is defined against a committed draft, or for
+              // reviewed empty staging with none; otherwise DraftStore
+              // never destroys sole pending staging bytes.
+              if (committedSnapshot != null || pendingEmptySnapshot)
                 TextButton(
                   key: const ValueKey('draft-discard'),
                   onPressed: () => Navigator.pop(context, 'discard'),

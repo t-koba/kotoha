@@ -28,6 +28,14 @@ final class WindowsDraftStore {
   Future<String?> pendingRevision() =>
       _run((store) async => store?.pendingRevision());
 
+  /// Whether staging exists and is zero bytes. Recovery needs this because
+  /// preserve rejects empty staging while discard permits reviewed empty
+  /// staging; the identity alone cannot distinguish the two.
+  Future<bool> pendingIsEmpty() => _run(
+    (store) async =>
+        (await store?.fileStore.inspectPending())?.isEmpty ?? false,
+  );
+
   /// Retain a reviewed nonempty first save, even if incomplete, without
   /// authenticating it or replacing any existing recovery file.
   Future<void> preservePending({required String pendingRevision}) =>

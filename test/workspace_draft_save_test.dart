@@ -15,6 +15,7 @@ class _FakeDraftStore implements WorkspaceDraftStore {
     String? pendingRevision,
     this.saveError,
     this.inspectError,
+    this.pendingEmpty = false,
   }) : _committed = committed,
        _committedRevision =
            committedRevision ?? (committed == null ? null : 'rev-committed'),
@@ -31,6 +32,9 @@ class _FakeDraftStore implements WorkspaceDraftStore {
   // When set, inspectPending throws (malformed/truncated staging) while
   // pendingRevision still reports the unauthenticated identity.
   Object? inspectError;
+  // Models zero-byte staging: identity exists, decoding fails, preserve
+  // rejects it, and discard (with no committed draft) permits it.
+  bool pendingEmpty;
 
   TextWorkspaceDraft? lastSaved;
   String? lastExpectedRevision;
@@ -66,6 +70,9 @@ class _FakeDraftStore implements WorkspaceDraftStore {
   @override
   Future<String?> pendingRevision() async =>
       _pending == null ? null : _pendingRevision;
+
+  @override
+  Future<bool> pendingIsEmpty() async => _pending != null && pendingEmpty;
 
   @override
   Future<String> save(
@@ -111,9 +118,7 @@ class _FakeDraftStore implements WorkspaceDraftStore {
     if (expectedRevision != _committedRevision) throw const DraftConflict();
     // Model DraftStore.discardPending: with no committed draft only empty
     // staging may be discarded; sole nonempty staging is never destroyed.
-    if (expectedRevision == null &&
-        (_pending!.sourceText.isNotEmpty ||
-            _pending!.translations.isNotEmpty)) {
+    if (expectedRevision == null && !pendingEmpty) {
       throw const DraftConflict();
     }
     _pending = null;
@@ -126,8 +131,9 @@ class _FakeDraftStore implements WorkspaceDraftStore {
     if (_pending == null || _pendingRevision != pendingRevision) {
       throw const DraftConflict();
     }
-    // Model DraftStore.preservePending: defined only with no committed draft.
-    if (_committedRevision != null) {
+    // Model DraftStore.preservePending: defined only with no committed
+    // draft, and rejects empty staging.
+    if (_committedRevision != null || pendingEmpty) {
       throw const DraftConflict();
     }
     _pending = null;
@@ -362,6 +368,30 @@ void main() {
       findsNothing,
     );
     // Encrypted save remains available afterwards.
+    expect(find.byKey(const ValueKey('save-workspace')), findsOneWidget);
+  });
+
+  testWidgets('empty first-save staging offers discard, not preserve', (
+    tester,
+  ) async {
+    final store = _FakeDraftStore(
+      pending: _draft('hello-staging', 'world-staging'),
+      pendingEmpty: true,
+      inspectError: Exception('synthetic empty staging'),
+    );
+    await _pumpWithStore(tester, store);
+    expect(find.text(AppLocalizationsEn().draftPendingTitle), findsOneWidget);
+    expect(find.byKey(const ValueKey('draft-resume')), findsNothing);
+    expect(find.byKey(const ValueKey('draft-preserve')), findsNothing);
+    expect(find.byKey(const ValueKey('draft-discard')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('draft-discard')));
+    await tester.pumpAndSettle();
+    expect(store.discardCalls, 1);
+    expect(store.preserveCalls, 0);
+    expect(
+      find.text(AppLocalizationsEn().draftRecoveryFailureNotice),
+      findsNothing,
+    );
     expect(find.byKey(const ValueKey('save-workspace')), findsOneWidget);
   });
 
