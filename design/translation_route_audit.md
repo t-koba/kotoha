@@ -8,6 +8,21 @@ The iOS deployment target is iOS 15. No translation engine is currently adopted.
 
 At published Kotoha source commit `45f4c0423462b534d4c35440b18841c3eeecd8fd` (mizu SHA `6d58de49490faa92dda81efc606069034c0ca4ef`), a bounded tracked-source search over application paths, Dart `test/` and public build/dependency declarations for `llama`, `ggml`, `gguf`, `llama_model` and `llama_cpp` found matches only in Dart test fixtures for package integrity/redaction, not in application runtime or dependency declarations (`commands/443cd64bb0904cb8b6757cfdc7793c16`). A second bounded search for direct inference and native-loading APIs (`InferenceEngine`, `processUserPrompt`, `ggml_backend`, llama model-load APIs, `JNI_OnLoad`, `System.loadLibrary`, `dlopen`) found no matches in those paths (`commands/42ea9b8989f84354a9f216351574210f`). `ModelRegistry` only records volatile digest/declaration bindings and does not open model content, invoke an engine, use the network or persist (`mizu_read/9fef480a3431a69be3d87aa038f84691cb73a13df53a0cd3b26fdf13e6db3104`); `ResourceController` only reports caller-configured advisory decisions and does not load or unload bytes (`mizu_read/1892357f2bae2b6ed1bc7b928b7c9993a06956b3348982395ca82b8d5f8dc031`). The Android SAF package flow can explicitly verify and copy an accepted package into app-private storage, but the stored files are not read or used by an engine (`design/model_terms_import.md`). These are bounded source-level observations on the named paths, not evidence about transitive/native build integration, packaged binaries, dynamic loading, runtime use or runtime closure.
 
+### Route decisions at a glance (current; details and receipts below)
+
+No route is adopted and user-facing automatic translation stays disabled. Each row states the present decision, the gate that blocks it, and the next missing observation; the sections below hold the dated evidence and receipts behind each row, and work/research records hold the full history.
+
+- **Apple Translation (iOS 26+, installed-only):** not used — the app targets iOS 15 and the initializer flow is candidate evidence only. Blocked on evidence/release gates in its section.
+- **Browser built-in API (desktop):** not used — rights, offline lifecycle and consent gates unresolved.
+- **PLaMo 3 Translate (0.8B bound, candidate only):** no adoption — licence qualification questions (limited-provision eligibility, conversion, commercial status) remain open; vendor figures are not Kotoha measurements.
+- **Hy-MT2 / Hy-MT3 / Index-Translate-2B models:** provenance evidence only, no selection — host proof (template application, instruction/source separation, own measurement) still missing; Index-Translate also lacks a direct pinned-converter route.
+- **Permissive MT fallbacks:** metadata only — full terms unbound.
+- **llama.cpp pinned engine (31424b7c, b12183):** not adopted — Android build-member projection, notice applicability/redistribution, packaged runtime membership, per-path security status (including unresolved CVE-2026-126974/126975) and the GGUF embedded-NUL gate remain unmet; absence scans for non-target backends were pruned as non-decisional.
+- **CTranslate2 v4.9.1:** dependency-closure evidence only — no build, inference or adoption.
+- **fllama_cpp / third-party reports:** external-untrusted, version-specific — no transfer to Kotoha's pin or builds.
+
+The next missing observation for the first product route is the bounded admission proof (`wi_af906d1b540b98a06612b3cc2ba72eab`): exact membership, consent/terms, per-path security, notice/redistribution, no-network and GGUF-NUL evidence for one named runtime/model/ABI. Until it passes, the manual workspace above is the product.
+
 ## Apple Translation candidate (installed-only initializer; iOS 26+)
 
 Apple documents the `TranslationSession` class and `LanguageAvailability` on iOS/iPadOS 18.0+, with translation performed on-device. This class-level availability does not make every initializer available on that OS. Apple may collect API usage and performance metrics including the app bundle ID and language pair, but not translation content. This is an iOS-specific candidate, not a cross-platform route.
