@@ -59,9 +59,11 @@
     "package_config": {"fingerprint": "28b99d0b09d2aa9bfa839add88193c09c2222211b5f2329bebff990b14ff07d5", "note": "2.2.0 BSD-3-Clause"},
     "path": {"fingerprint": "4e228d98a57cbfc830a5ffd85d29046adbefbd2404d238f51eed20d3f9426303", "note": "1.9.1 BSD-3-Clause"},
     "platform": {"fingerprint": "c9015567e9da0e6fe5932ea12802d6bfbc46fd542107929ce9f4e65eb81ac6e9", "note": "3.2.0 BSD-3-Clause, with All rights reserved text"},
+    "process": {"fingerprint": "369d9f393da45b12a5178a2a838f9a0909dfa6520acd27eb4683b26cb92d7d7e", "note": "5.0.6 BSD-3-Clause"},
     "pub_semver": {"fingerprint": "427a8df2f7be0c9e67e14de3b6be6e057bf4fac89860cba2e80f345a2ea1ca6c", "note": "2.2.1 BSD-3-Clause"},
     "source_span": {"fingerprint": "29cd5218977313d32df267830409f0c8b8ac04880f302c1f0dd764c5956b7d46", "note": "1.10.2 BSD-3-Clause"},
     "string_scanner": {"fingerprint": "64879462ba6a33504d643d86cb0c3208082f1964670d0e1cbe5a07e5c6dc5b81", "note": "1.4.1 BSD-3-Clause"},
+    "sync_http": {"fingerprint": "5589b3609ee45cd3494f8e6fabdcf07e5425607eec708f6159f9c92e654c0902", "note": "0.3.1 BSD-3-Clause"},
     "term_glyph": {"fingerprint": "89c17189be4cb304ff968c4e95b254e591304ea5336a1a70d55880532a9e3a75", "note": "1.2.2 BSD-3-Clause"},
     "typed_data": {"fingerprint": "a25766a9a74af1ac491d9e6ca170b646d822e8d8bbfc6e4b078a176c3f50a159", "note": "1.4.0 BSD-3-Clause"},
     "vector_math": {"fingerprint": "199a3e9ffb079b86d4b79cbe0d860a11e385b6126edc6b6f00621a5fb1c11179", "note": "2.4.0 full BSD-3-Clause text; Pub.dev metadata unknown"},
@@ -69,6 +71,7 @@
     "yaml": {"fingerprint": "b65db12bd0ec8e51ef0fdb1ae7e3d978d81fe245f2e4e6b8f098077c68a3270f", "note": "3.1.4 MIT, includes both copyright lines"},
     "posix": {"fingerprint": "ccde7b11412cd7858e25cdbeed8e82b3f463e5f2c913046683a08ae905eb797b", "note": "6.5.4 MIT"},
     "sodium": {"fingerprint": "fe7fec2baa30ef56e7ba78521748be62de2bdcba44cd5bcbf1cda19220dd3b7d", "note": "BSD-3-Clause"},
+    "webdriver": {"fingerprint": "98e88a94a87226c5cb46fe235cba7f88cb676eb7f00f1b0de110dceafa1ce1f5", "note": "3.1.0 Apache-2.0"},
     "win32": {"fingerprint": "f2d8e74aca0e7e23a629f90730d0c8e13509c014c466ce5707d918d4463246db", "note": "6.4.0 BSD-3-Clause"}
   },
   "mainHosted": [

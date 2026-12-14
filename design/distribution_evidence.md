@@ -92,22 +92,21 @@ prove bytes or licences are present in a Kotoha release.
 
 ## Current dependency and notice evidence
 
-`pubspec.lock` currently has 74 package records: 70 non-SDK packages and four
-Flutter/Dart SDK packages. Following the root's non-dev dependencies in
-`flutter pub deps --json` reaches 55 package records (52 hosted, three SDK);
-the development-only closure adds 19 (18 hosted, one SDK; graph evidence:
-`commands/a801692487a44f5e93420e9224d8abd7`). This is source-graph evidence
+`pubspec.lock` has 80 package records: 73 hosted and seven Flutter/Dart SDK
+packages. Following non-dev edges in `.dart_tool/package_graph.json` reaches
+55 records (52 hosted, three SDK); development adds 25 (21 hosted, four SDK;
+`commands/336d1de0b79d4cc8b52b926c443c0d26`). This is source-graph evidence
 only, not proof of compiled/package membership, generated/native/provider
-closure, or rights. The SDK entries are
-`flutter`, `flutter_localizations`, `sky_engine`, and `flutter_test` at lock
-version `0.0.0`; `flutter_test` is development-only. The 18 development-only
+closure, or rights. The main SDK entries are `flutter`, `flutter_localizations`
+and `sky_engine`; `flutter_test`, `integration_test`, `flutter_driver` and
+`fuchsia_remote_debug_protocol` are development-only. The 21 development-only
 hosted records are `_fe_analyzer_shared` 111.0.0, `analyzer` 14.7.0,
 `boolean_selector` 2.1.2, `convert` 3.1.2, `fake_async` 1.3.3, `file` 7.0.1,
 `flutter_lints` 6.0.0, `glob` 2.2.0, `leak_tracker` 11.0.2,
 `leak_tracker_flutter_testing` 3.0.10, `leak_tracker_testing` 3.0.2,
-`lints` 6.1.0, `matcher` 0.12.20, `stack_trace` 1.12.2,
-`stream_channel` 2.1.4, `test_api` 0.7.12, `vm_service` 15.4.0, and
-`watcher` 1.2.1. These are the analyzer/lint/test closure, not the root's
+`lints` 6.1.0, `matcher` 0.12.20, `process` 5.0.6, `stack_trace` 1.12.2,
+`stream_channel` 2.1.4, `sync_http` 0.3.1, `test_api` 0.7.12, `vm_service` 15.4.0,
+`watcher` 1.2.1 and `webdriver` 3.1.0. These are the analyzer/lint/test closure, not the root's
 non-dev dependency graph; generated localization and plugin code remains a
 separate scope.
 
@@ -116,8 +115,8 @@ revision `c197ca5199e9ee5661e865596c9c07294dfab51c`, engine revision
 `89c39edfdfae2949f6806e4a315c0c08522238b7`, and Dart 3.13.7. The SDK package
 lock entries remain `0.0.0`, so this toolchain pin does not establish which
 SDK/runtime files are in a product artifact. `LicenseRegistry` currently
-surfaces ten entries labeled `flutter`, but no distinct entries labeled
-`flutter_localizations`, `sky_engine`, or `flutter_test`. The test pins the ten
+surfaces ten entries labeled `flutter`, but no distinct entries for the
+other six SDK names (`commands/a1564d27b4ed484c834f125c2ca71aeb`). The test pins the ten
 normalized `flutter` body identities (`commands/e85c725e17ee4f2cad666a379dbe9da7`);
 the exact-revision root and package `LICENSE` paths have identical raw digest
 `a598db94b6290ffbe10b5ecf911057b6a943351c727fdda9e5f2891d68700a20`
@@ -130,15 +129,20 @@ one full Flutter BSD-3-Clause body and preserves the observed SDK registry
 text. It does not map every SDK entry to exact source components, establish
 all upstream terms, or close engine/runtime membership.
 
-For the 18 development-only hosted packages, each cache archive-hash record
-matched the lock and each normalized root `LICENSE` matched exactly one
-`NOTICES.Z` body. No separate NOTICE or companion license file was found
-(`commands/b087cb02e0b14ae5b927833a351f878c`). Seventeen bodies are
-BSD-3-Clause (retain copyright, conditions and disclaimer; no endorsement).
-`fake_async` carries Apache-2.0 including the appendix: supply the license,
-mark modified files and preserve applicable source and NOTICE attributions
-(`commands/9dc304ee22334de2b2755453cc0fe4d5`). No additional text was
-identified for the generated package notices. This does not cover all source
+For the 21 development-only hosted packages, each normalized root `LICENSE`
+matched exactly one `NOTICES.Z` body. No separate NOTICE or companion license
+file was found. For `integration_test`’s hosted additions, the actual archive
+SHA-256 values matched the lock: `process` and `sync_http` carry BSD-3-Clause
+(Dart project authors, 2013 and 2017 respectively), `webdriver` Apache-2.0.
+The complete archive texts match the generated bodies; the registry test
+verified all reviewed fingerprints without supplemental assets for these three
+(`commands/892cc7d9835844bfb117d080474ececc`). For the other 18, cache
+archive-hash records matched the lock (`commands/b087cb02e0b14ae5b927833a351f878c`).
+In total, 19 bodies are BSD-3-Clause (retain copyright, conditions and
+disclaimer; no endorsement). `fake_async` and `webdriver` carry Apache-2.0
+including the appendix: supply the license, mark modified files and preserve
+applicable source and NOTICE attributions (`commands/9dc304ee22334de2b2755453cc0fe4d5`,
+`commands/892cc7d9835844bfb117d080474ececc`). This does not cover all source
 headers: `leak_tracker`'s `_connection.dart`, `_util.dart` and `_formatting.dart`
 credit The Chromium Authors (2022/2023), unlike its Dart package notice
 (`commands/306b7d64e0bd41fcb69e7c17d1f78cd9`). Reassess supplemental
@@ -146,7 +150,7 @@ attribution if distributing that code.
 
 `test/licenses_test.dart` checks resolved graph names and versions against the
 lockfile and requires exactly one `LicenseRegistry` body per
-non-SDK lock entry. For each of the 70 hosted packages, one
+non-SDK lock entry. For each of the 73 hosted packages, one
 reviewed SHA-256 binds the package, hosted Pub URL, exact locked version and
 archive SHA-256 to its normalized complete notice-body digest; the test also
 checks that changing `args`'s locked version or archive digest invalidates the
@@ -523,13 +527,13 @@ exact case; extra files in the notice directory are rejected.
 
 At each `flutter_assets/` root the same check requires one regular `NOTICES.Z`.
 `tools/flutter_notices.json` allows a single gzip stream up to 512 KiB and
-4 MiB of decoded UTF-8 bytes (local build: 100,931 and 1,328,452 bytes).
+4 MiB of decoded UTF-8 bytes (local test bundle: 101,107 and 1,343,074 bytes).
 Following Flutter's `ServicesBinding`, sections use an 80-hyphen separator
 line and a blank line between package labels and nonempty text. As in
 `test/licenses_test.dart`, all non-SDK packages in the generated `pubspec.lock`
 are required, including dev dependencies: Flutter collects from the entire
 package configuration. The configured SDK label is `flutter`; the local bundle
-covers all 70 external packages and this label, not the other SDK package names.
+covers all 73 external packages and this label, not the other SDK package names.
 
 The archive check and registry test both require the hosted keys in
 `tools/notice_reviews.json` to match the entire non-SDK lock set. They verify
@@ -759,7 +763,7 @@ Since the checkpoints above, `tools/notice_reviews.json` also records the
 non-dev edges) and `test/licenses_test.dart` BFS-compares the resolved main
 closure against it (commit `20eca23`, formatted in `fa5f85c`), so a
 dev-only package promoted into the main closure fails pending re-review.
-All 70 hosted lock entries carry reviewed fingerprints; the
+All 73 hosted lock entries carry reviewed fingerprints; the
 development-only closure is recorded but is not a distribution closure.
 
 ### Unsigned artifact metadata — run `49213616991`
