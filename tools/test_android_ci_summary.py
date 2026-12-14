@@ -90,7 +90,8 @@ class AndroidCiSummaryTests(unittest.TestCase):
         self.assertIn('"${summary_args[@]}"', build)
         self.assertIn(
             'if [ -z "$diagnostic_root" ] || ! python3 tools/android_gradle_429.py retryable '
-            '--build-attempt "$attempt" "$diagnostic"; then\n',
+            '--build-attempt "$attempt" --min-mtime "$attempt_started_epoch" '
+            '"$diagnostic"; then\n',
             build,
         )
         self.assertIn('--max-log-bytes "$KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES"', build)
