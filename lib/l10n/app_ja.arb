@@ -654,5 +654,57 @@
   "draftRecoveryFailureNotice": "未完了の保存を処理できませんでした。編集中の内容は保持されています。",
   "@draftRecoveryFailureNotice": {
     "description": "未完了の保存の処理に失敗したときの案内。"
+  },
+  "exportBackup": "暗号化バックアップを書き出す",
+  "@exportBackup": {
+    "description": "作業内容を暗号化バックアップとして書き出す操作のラベル。"
+  },
+  "exportBackupNotice": "暗号化バックアップをファイルに書き出します。作業内容は一時的なままです。パスフレーズは復旧できないため大切に保管してください。",
+  "@exportBackupNotice": {
+    "description": "バックアップの書き出しが選択した暗号化ファイルを書き出すこととパスフレーズ保管を説明する案内。"
+  },
+  "restoreBackup": "暗号化バックアップを復元",
+  "@restoreBackup": {
+    "description": "暗号化バックアップから作業内容を復元する操作のラベル。"
+  },
+  "restoreBackupNotice": "暗号化バックアップファイルを読み込み、現在の原文と訳文を置き換えます。",
+  "@restoreBackupNotice": {
+    "description": "バックアップの復元が現在の作業内容を置き換えることを説明する案内。"
+  },
+  "backupPassphraseTitle": "バックアップのパスフレーズ",
+  "@backupPassphraseTitle": {
+    "description": "バックアップのパスフレーズ入力ダイアログのタイトル。"
+  },
+  "backupPassphraseQuestion": "バックアップのパスフレーズを入力します。アプリには保存されません。",
+  "@backupPassphraseQuestion": {
+    "description": "バックアップのパスフレーズ入力ダイアログの質問。"
+  },
+  "backupPassphraseLabel": "パスフレーズ",
+  "@backupPassphraseLabel": {
+    "description": "バックアップのパスフレーズ入力欄のラベル。"
+  },
+  "backupPassphraseConfirm": "続ける",
+  "@backupPassphraseConfirm": {
+    "description": "入力したバックアップのパスフレーズを確定するボタン。"
+  },
+  "emptyBackupExportNotice": "バックアップするには原文または訳文を入力してください。",
+  "@emptyBackupExportNotice": {
+    "description": "内容がないのに暗号化バックアップを求められたときの案内。"
+  },
+  "exportedBackupNotice": "暗号化バックアップを書き出しました。",
+  "@exportedBackupNotice": {
+    "description": "暗号化バックアップの書き出し完了を伝える案内。"
+  },
+  "backupExportFailureNotice": "暗号化バックアップを書き出せませんでした。",
+  "@backupExportFailureNotice": {
+    "description": "暗号化バックアップの書き出しに失敗したときの案内。"
+  },
+  "restoredBackupNotice": "暗号化バックアップを復元しました。",
+  "@restoredBackupNotice": {
+    "description": "暗号化バックアップの復元完了を伝える案内。"
+  },
+  "restoreBackupFailureNotice": "暗号化バックアップを復元できませんでした。",
+  "@restoreBackupFailureNotice": {
+    "description": "暗号化バックアップの読み込みや復元に失敗したときの案内。"
   }
 }

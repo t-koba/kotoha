@@ -748,4 +748,49 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get draftRecoveryFailureNotice =>
       'Could not resolve the unfinished save. Your edits were kept.';
+
+  @override
+  String get exportBackup => 'Export encrypted backup';
+
+  @override
+  String get exportBackupNotice =>
+      'Export writes an encrypted backup to a file you choose; the workspace stays temporary. Keep the passphrase safe — it cannot be recovered.';
+
+  @override
+  String get restoreBackup => 'Restore encrypted backup';
+
+  @override
+  String get restoreBackupNotice =>
+      'Restore reads an encrypted backup file and replaces the current source and translations.';
+
+  @override
+  String get backupPassphraseTitle => 'Backup passphrase';
+
+  @override
+  String get backupPassphraseQuestion =>
+      'Enter the backup passphrase. It is never stored in the app.';
+
+  @override
+  String get backupPassphraseLabel => 'Passphrase';
+
+  @override
+  String get backupPassphraseConfirm => 'Continue';
+
+  @override
+  String get emptyBackupExportNotice =>
+      'Enter source text or a translation to back up.';
+
+  @override
+  String get exportedBackupNotice => 'Encrypted backup exported.';
+
+  @override
+  String get backupExportFailureNotice =>
+      'Could not export the encrypted backup.';
+
+  @override
+  String get restoredBackupNotice => 'Encrypted backup restored.';
+
+  @override
+  String get restoreBackupFailureNotice =>
+      'Could not restore the encrypted backup.';
 }

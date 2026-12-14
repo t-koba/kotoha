@@ -1327,6 +1327,84 @@ abstract class AppLocalizations {
   /// In ja, this message translates to:
   /// **'未完了の保存を処理できませんでした。編集中の内容は保持されています。'**
   String get draftRecoveryFailureNotice;
+
+  /// 作業内容を暗号化バックアップとして書き出す操作のラベル。
+  ///
+  /// In ja, this message translates to:
+  /// **'暗号化バックアップを書き出す'**
+  String get exportBackup;
+
+  /// バックアップの書き出しが選択した暗号化ファイルを書き出すこととパスフレーズ保管を説明する案内。
+  ///
+  /// In ja, this message translates to:
+  /// **'暗号化バックアップをファイルに書き出します。作業内容は一時的なままです。パスフレーズは復旧できないため大切に保管してください。'**
+  String get exportBackupNotice;
+
+  /// 暗号化バックアップから作業内容を復元する操作のラベル。
+  ///
+  /// In ja, this message translates to:
+  /// **'暗号化バックアップを復元'**
+  String get restoreBackup;
+
+  /// バックアップの復元が現在の作業内容を置き換えることを説明する案内。
+  ///
+  /// In ja, this message translates to:
+  /// **'暗号化バックアップファイルを読み込み、現在の原文と訳文を置き換えます。'**
+  String get restoreBackupNotice;
+
+  /// バックアップのパスフレーズ入力ダイアログのタイトル。
+  ///
+  /// In ja, this message translates to:
+  /// **'バックアップのパスフレーズ'**
+  String get backupPassphraseTitle;
+
+  /// バックアップのパスフレーズ入力ダイアログの質問。
+  ///
+  /// In ja, this message translates to:
+  /// **'バックアップのパスフレーズを入力します。アプリには保存されません。'**
+  String get backupPassphraseQuestion;
+
+  /// バックアップのパスフレーズ入力欄のラベル。
+  ///
+  /// In ja, this message translates to:
+  /// **'パスフレーズ'**
+  String get backupPassphraseLabel;
+
+  /// 入力したバックアップのパスフレーズを確定するボタン。
+  ///
+  /// In ja, this message translates to:
+  /// **'続ける'**
+  String get backupPassphraseConfirm;
+
+  /// 内容がないのに暗号化バックアップを求められたときの案内。
+  ///
+  /// In ja, this message translates to:
+  /// **'バックアップするには原文または訳文を入力してください。'**
+  String get emptyBackupExportNotice;
+
+  /// 暗号化バックアップの書き出し完了を伝える案内。
+  ///
+  /// In ja, this message translates to:
+  /// **'暗号化バックアップを書き出しました。'**
+  String get exportedBackupNotice;
+
+  /// 暗号化バックアップの書き出しに失敗したときの案内。
+  ///
+  /// In ja, this message translates to:
+  /// **'暗号化バックアップを書き出せませんでした。'**
+  String get backupExportFailureNotice;
+
+  /// 暗号化バックアップの復元完了を伝える案内。
+  ///
+  /// In ja, this message translates to:
+  /// **'暗号化バックアップを復元しました。'**
+  String get restoredBackupNotice;
+
+  /// 暗号化バックアップの読み込みや復元に失敗したときの案内。
+  ///
+  /// In ja, this message translates to:
+  /// **'暗号化バックアップを復元できませんでした。'**
+  String get restoreBackupFailureNotice;
 }
 
 class _AppLocalizationsDelegate

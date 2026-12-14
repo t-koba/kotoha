@@ -654,5 +654,57 @@
   "draftRecoveryFailureNotice": "Could not resolve the unfinished save. Your edits were kept.",
   "@draftRecoveryFailureNotice": {
     "description": "Notice shown when resolving the unfinished save fails."
+  },
+  "exportBackup": "Export encrypted backup",
+  "@exportBackup": {
+    "description": "Label for exporting the workspace as an encrypted backup file."
+  },
+  "exportBackupNotice": "Export writes an encrypted backup to a file you choose; the workspace stays temporary. Keep the passphrase safe — it cannot be recovered.",
+  "@exportBackupNotice": {
+    "description": "Notice explaining that backup export writes one chosen encrypted file and needs a kept passphrase."
+  },
+  "restoreBackup": "Restore encrypted backup",
+  "@restoreBackup": {
+    "description": "Label for restoring the workspace from an encrypted backup file."
+  },
+  "restoreBackupNotice": "Restore reads an encrypted backup file and replaces the current source and translations.",
+  "@restoreBackupNotice": {
+    "description": "Notice explaining that backup restore replaces the current workspace from a file."
+  },
+  "backupPassphraseTitle": "Backup passphrase",
+  "@backupPassphraseTitle": {
+    "description": "Title of the dialog asking for the backup passphrase."
+  },
+  "backupPassphraseQuestion": "Enter the backup passphrase. It is never stored in the app.",
+  "@backupPassphraseQuestion": {
+    "description": "Question in the backup passphrase dialog."
+  },
+  "backupPassphraseLabel": "Passphrase",
+  "@backupPassphraseLabel": {
+    "description": "Label for the backup passphrase field."
+  },
+  "backupPassphraseConfirm": "Continue",
+  "@backupPassphraseConfirm": {
+    "description": "Button confirming the entered backup passphrase."
+  },
+  "emptyBackupExportNotice": "Enter source text or a translation to back up.",
+  "@emptyBackupExportNotice": {
+    "description": "Notice shown when an encrypted backup is requested with no text."
+  },
+  "exportedBackupNotice": "Encrypted backup exported.",
+  "@exportedBackupNotice": {
+    "description": "Notice confirming an encrypted backup export finished."
+  },
+  "backupExportFailureNotice": "Could not export the encrypted backup.",
+  "@backupExportFailureNotice": {
+    "description": "Notice shown when writing the encrypted backup file fails."
+  },
+  "restoredBackupNotice": "Encrypted backup restored.",
+  "@restoredBackupNotice": {
+    "description": "Notice confirming an encrypted backup restore finished."
+  },
+  "restoreBackupFailureNotice": "Could not restore the encrypted backup.",
+  "@restoreBackupFailureNotice": {
+    "description": "Notice shown when reading or opening the encrypted backup file fails."
   }
 }

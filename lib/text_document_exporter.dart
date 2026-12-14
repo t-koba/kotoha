@@ -872,6 +872,29 @@ Future<bool> _commit(
   return true;
 }
 
+/// Writes one sealed encrypted-backup envelope to the selected path.
+///
+/// The envelope bytes are staged beside the destination before replacement,
+/// with the same existence, symlink and permission behaviour as text exports.
+/// Replacement requires explicit `replaceExisting` intent.
+Future<void> exportBackupDocument(
+  String path,
+  Stream<List<int>> envelope,
+  bool replaceExisting,
+) async {
+  final bytes = <int>[];
+  await for (final chunk in envelope) {
+    bytes.addAll(chunk);
+  }
+  await _exportBytesDocument(path, bytes, replaceExisting, (
+    _,
+    sink,
+    staged,
+  ) async {
+    await sink.writeFrom(staged);
+  });
+}
+
 Future<void> _exportTextDocument(
   String path,
   String text,
@@ -884,6 +907,28 @@ Future<void> _exportTextDocument(
   bool Function(File stagedFile, File destination)? createOnlyHardLink,
 }) async {
   final bytes = utf8.encode(text);
+  return _exportBytesDocument(
+    path,
+    bytes,
+    replaceExisting,
+    writeStagedFile,
+    afterCommitExistenceProbe: afterCommitExistenceProbe,
+    nativeCreateOnlyMove: nativeCreateOnlyMove,
+    createOnlyHardLink: createOnlyHardLink,
+  );
+}
+
+Future<void> _exportBytesDocument(
+  String path,
+  List<int> bytes,
+  bool replaceExisting,
+  Future<void> Function(File file, RandomAccessFile sink, List<int> bytes)
+  writeStagedFile, {
+  Future<void> Function()? afterCommitExistenceProbe,
+  CreateOnlyNativeOutcome Function(File stagedFile, File destination)?
+  nativeCreateOnlyMove,
+  bool Function(File stagedFile, File destination)? createOnlyHardLink,
+}) async {
   final selectedPath = File(path);
   final selectedType = await FileSystemEntity.type(
     selectedPath.path,

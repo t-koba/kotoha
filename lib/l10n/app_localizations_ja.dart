@@ -718,4 +718,44 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get draftRecoveryFailureNotice => '未完了の保存を処理できませんでした。編集中の内容は保持されています。';
+
+  @override
+  String get exportBackup => '暗号化バックアップを書き出す';
+
+  @override
+  String get exportBackupNotice =>
+      '暗号化バックアップをファイルに書き出します。作業内容は一時的なままです。パスフレーズは復旧できないため大切に保管してください。';
+
+  @override
+  String get restoreBackup => '暗号化バックアップを復元';
+
+  @override
+  String get restoreBackupNotice => '暗号化バックアップファイルを読み込み、現在の原文と訳文を置き換えます。';
+
+  @override
+  String get backupPassphraseTitle => 'バックアップのパスフレーズ';
+
+  @override
+  String get backupPassphraseQuestion => 'バックアップのパスフレーズを入力します。アプリには保存されません。';
+
+  @override
+  String get backupPassphraseLabel => 'パスフレーズ';
+
+  @override
+  String get backupPassphraseConfirm => '続ける';
+
+  @override
+  String get emptyBackupExportNotice => 'バックアップするには原文または訳文を入力してください。';
+
+  @override
+  String get exportedBackupNotice => '暗号化バックアップを書き出しました。';
+
+  @override
+  String get backupExportFailureNotice => '暗号化バックアップを書き出せませんでした。';
+
+  @override
+  String get restoredBackupNotice => '暗号化バックアップを復元しました。';
+
+  @override
+  String get restoreBackupFailureNotice => '暗号化バックアップを復元できませんでした。';
 }

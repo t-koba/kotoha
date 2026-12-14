@@ -31,6 +31,7 @@ import 'l10n/app_localizations.dart';
 import 'text_document_exporter.dart';
 import 'text_document_picker.dart';
 import 'workspace.dart';
+import 'workspace_backup_service.dart';
 import 'workspace_export.dart';
 import 'model_capabilities.dart';
 import 'model_terms_import.dart';
@@ -264,6 +265,8 @@ class KotohaApp extends StatefulWidget {
     this.exportText = exportTextDocument,
     this.trustedModelManifestKeysJson = modelManifestTrustedKeysJson,
     this.draftStore,
+    this.backupService,
+    this.exportBackup = exportBackupDocument,
   });
 
   final String trustedModelManifestKeysJson;
@@ -274,6 +277,17 @@ class KotohaApp extends StatefulWidget {
   /// Injected encrypted-save store. Null resolves to the production platform
   /// store (or to unavailable on unsupported platforms). Tests inject fakes here.
   final WorkspaceDraftStore? draftStore;
+
+  /// Injected encrypted-backup service. Null resolves to the production
+  /// backup service (currently always unavailable). Tests inject fakes here.
+  final WorkspaceBackupService? backupService;
+
+  final Future<void> Function(
+    String path,
+    Stream<Uint8List> envelope,
+    bool replaceExisting,
+  )
+  exportBackup;
 
   @override
   State<KotohaApp> createState() => _KotohaAppState();
@@ -298,6 +312,8 @@ class _KotohaAppState extends State<KotohaApp> {
       exportText: widget.exportText,
       trustedModelManifestKeysJson: widget.trustedModelManifestKeysJson,
       draftStore: widget.draftStore,
+      backupService: widget.backupService,
+      exportBackup: widget.exportBackup,
     ),
   );
 }
@@ -317,6 +333,8 @@ class TextWorkspacePage extends StatefulWidget {
     required this.trustedModelManifestKeysJson,
     this.exportText = exportTextDocument,
     this.draftStore,
+    this.backupService,
+    this.exportBackup = exportBackupDocument,
   });
 
   final String trustedModelManifestKeysJson;
@@ -324,6 +342,13 @@ class TextWorkspacePage extends StatefulWidget {
   final Future<void> Function(String path, String text, bool replaceExisting)
   exportText;
   final WorkspaceDraftStore? draftStore;
+  final WorkspaceBackupService? backupService;
+  final Future<void> Function(
+    String path,
+    Stream<Uint8List> envelope,
+    bool replaceExisting,
+  )
+  exportBackup;
 
   @override
   State<TextWorkspacePage> createState() => _TextWorkspacePageState();
@@ -434,6 +459,63 @@ class _StoredModelsDialogState extends State<_StoredModelsDialog> {
   }
 }
 
+class _BackupPassphraseDialog extends StatefulWidget {
+  const _BackupPassphraseDialog();
+
+  @override
+  State<_BackupPassphraseDialog> createState() =>
+      _BackupPassphraseDialogState();
+}
+
+class _BackupPassphraseDialogState extends State<_BackupPassphraseDialog> {
+  late final TextEditingController _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context)!;
+    return AlertDialog(
+      title: Text(strings.backupPassphraseTitle),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(strings.backupPassphraseQuestion),
+          const SizedBox(height: 12),
+          TextField(
+            key: const ValueKey('backup-passphrase-field'),
+            controller: _controller,
+            obscureText: true,
+            autocorrect: false,
+            enableSuggestions: false,
+            decoration: InputDecoration(
+              labelText: strings.backupPassphraseLabel,
+              border: const OutlineInputBorder(),
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          key: const ValueKey('backup-passphrase-cancel'),
+          onPressed: () => Navigator.pop(context),
+          child: Text(strings.cancelImport),
+        ),
+        TextButton(
+          key: const ValueKey('backup-passphrase-confirm'),
+          onPressed: () => Navigator.pop(context, _controller.text),
+          child: Text(strings.backupPassphraseConfirm),
+        ),
+      ],
+    );
+  }
+}
+
 class _TextWorkspacePageState extends State<TextWorkspacePage>
     with WidgetsBindingObserver {
   late final _sourceLanguage = _DraftController(() => _appResumed);
@@ -481,6 +563,15 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
   String? _restoreNotice;
   Timer? _restoreNoticeTimer;
   int _restoreNoticeGeneration = 0;
+  // Encrypted-backup feedback lives in the workspace panel, with one owner
+  // and a generation so an outcome from an earlier attempt cannot replace or
+  // clear feedback belonging to a newer one.
+  String? _backupNotice;
+  Timer? _backupNoticeTimer;
+  int _backupNoticeGeneration = 0;
+  // Null means encrypted backup is unavailable: no enabled backup action is
+  // shown and plaintext is never written as a fallback.
+  WorkspaceBackupService? _backupService;
   // The revision belongs to the same store for the lifetime of this page.
   WorkspaceDraftStore? _draftStore;
   String? _draftRevision;
@@ -551,6 +642,8 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
     if (lifecycle != null) {
       _appResumed = lifecycle == AppLifecycleState.resumed;
     }
+    _backupService =
+        widget.backupService ?? openProductionWorkspaceBackupService();
     _logAccessibilityState('init');
     unawaited(_startDraftRestore());
   }
@@ -586,6 +679,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
     _sessionModelAuthorization = null;
     _sourceImportNoticeTimer?.cancel();
     _restoreNoticeTimer?.cancel();
+    _backupNoticeTimer?.cancel();
     _draftNoticeTimer?.cancel();
     _modelStatusTimer?.cancel();
     _sourceLanguage.dispose();
@@ -1383,6 +1477,27 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
     });
   }
 
+  void _clearBackupNotice(int generation) {
+    if (!mounted || generation != _backupNoticeGeneration) return;
+    _backupNoticeTimer?.cancel();
+    _backupNoticeTimer = null;
+    if (_backupNotice != null) {
+      setState(() => _backupNotice = null);
+    }
+  }
+
+  void _showBackupNotice(String message, int generation) {
+    if (!mounted || generation != _backupNoticeGeneration) return;
+    _clearBackupNotice(generation);
+    if (!mounted) return;
+    setState(() => _backupNotice = message);
+    _backupNoticeTimer = Timer(const Duration(seconds: 4), () {
+      _backupNoticeTimer = null;
+      if (!mounted || generation != _backupNoticeGeneration) return;
+      setState(() => _backupNotice = null);
+    });
+  }
+
   void _showDraftNotice(String message) {
     _draftNoticeTimer?.cancel();
     if (!mounted) {
@@ -1978,6 +2093,199 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
       emptyNotice: strings.emptyWorkspaceExportNotice,
       failureNotice: strings.workspaceExportFailureNotice,
     );
+  }
+
+  /// Asks for the backup passphrase without storing it. Null means the
+  /// dialog was dismissed; empty input is returned so the caller can fail
+  /// closed with a notice instead of treating it as a cancellation.
+  Future<String?> _promptBackupPassphrase() => showDialog<String>(
+    context: context,
+    builder: (context) => const _BackupPassphraseDialog(),
+  );
+
+  Future<void> _exportBackup() async {
+    if (_modelActionsDisabled) return;
+    final service = _backupService;
+    if (service == null) return;
+    final strings = AppLocalizations.of(context)!;
+    final draft = _nonEmptyWorkspaceDraft();
+    if (draft == null) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(strings.emptyBackupExportNotice)));
+      return;
+    }
+    final passphrase = await _promptBackupPassphrase();
+    if (!mounted || passphrase == null) return;
+    final generation = ++_backupNoticeGeneration;
+    _clearBackupNotice(generation);
+    late final Stream<Uint8List> envelope;
+    try {
+      final sealed = await service.sealEnvelope(draft, passphrase);
+      if (sealed == null) throw const FormatException('Backup rejected.');
+      envelope = sealed;
+    } on FormatException {
+      if (mounted) {
+        _showBackupNotice(strings.backupExportFailureNotice, generation);
+      }
+      return;
+    } on Exception {
+      if (mounted) {
+        _showBackupNotice(strings.backupExportFailureNotice, generation);
+      }
+      return;
+    }
+    try {
+      final location = await FileSelectorPlatform.instance.getSaveLocation(
+        acceptedTypeGroups: const [
+          XTypeGroup(
+            label: 'Kotoha encrypted backup',
+            extensions: ['kotoha-backup', 'bin'],
+            uniformTypeIdentifiers: ['public.data'],
+          ),
+        ],
+        options: SaveDialogOptions(
+          suggestedName: 'workspace.kotoha-backup',
+          confirmButtonText: strings.exportFileButton,
+        ),
+      );
+      if (!mounted || location == null) return;
+      // The workspace can be cleared while the save picker is open. Sealing
+      // already captured the draft; only the file write uses fresh state.
+      var replaceExisting = false;
+      if (File(location.path).existsSync()) {
+        final overwrite = await _confirmExportOverwrite();
+        if (!mounted || overwrite != true) return;
+        replaceExisting = true;
+      }
+      if (!mounted) return;
+      await widget.exportBackup(location.path, envelope, replaceExisting);
+    } on Exception {
+      if (!mounted) return;
+      _showBackupNotice(strings.backupExportFailureNotice, generation);
+      return;
+    }
+    if (!mounted || generation != _backupNoticeGeneration) return;
+    _showBackupNotice(strings.exportedBackupNotice, generation);
+  }
+
+  Future<void> _restoreBackup() async {
+    if (_modelActionsDisabled) return;
+    final service = _backupService;
+    if (service == null) return;
+    final generation = ++_backupNoticeGeneration;
+    _clearBackupNotice(generation);
+    final strings = AppLocalizations.of(context)!;
+    setState(() => _importing = true);
+    final before = _workspaceDraft();
+    final mutationsBefore = _workspaceMutationCount;
+    final watched = <_DraftController>[
+      _sourceLanguage,
+      _sourceText,
+      for (final fields in _translations)
+        for (final controller in fields.materializedControllers) controller,
+    ];
+    final watchers = <({_DraftController controller, VoidCallback listener})>[];
+    for (final controller in watched) {
+      var observed = controller.text;
+      void watch() {
+        if (controller.text == observed) return;
+        observed = controller.text;
+        _workspaceMutationCount++;
+      }
+
+      watchers.add((controller: controller, listener: watch));
+      controller.addListener(watch);
+    }
+    try {
+      final envelope = await pickBackupEnvelope();
+      if (!mounted || envelope == null) return;
+      if (!mounted) return;
+      final passphrase = await _promptBackupPassphrase();
+      if (!mounted || passphrase == null) return;
+      bool changed() =>
+          _workspaceMutationCount != mutationsBefore ||
+          !_sameWorkspaceDraft(_workspaceDraft(), before);
+      if (changed()) {
+        _showBackupNotice(strings.restoreWorkspaceChangedNotice, generation);
+        return;
+      }
+      TextWorkspaceDraft restored;
+      try {
+        final opened = await service.restoreEnvelope(envelope, passphrase);
+        if (opened == null) throw const FormatException('Backup rejected.');
+        restored = opened;
+      } on TextDocumentTooLarge {
+        if (mounted) {
+          _showBackupNotice(strings.restoreWorkspaceTooLargeNotice, generation);
+        }
+        return;
+      } on FormatException {
+        if (mounted) {
+          _showBackupNotice(strings.restoreBackupFailureNotice, generation);
+        }
+        return;
+      } on Exception {
+        if (mounted) {
+          _showBackupNotice(strings.restoreBackupFailureNotice, generation);
+        }
+        return;
+      }
+      if (!mounted) return;
+      if (changed()) {
+        _showBackupNotice(strings.restoreWorkspaceChangedNotice, generation);
+        return;
+      }
+      if (_workspaceHasWorkspaceContent()) {
+        final replace = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: Text(strings.restoreWorkspaceTitle),
+            content: Text(strings.restoreWorkspaceQuestion),
+            actions: [
+              TextButton(
+                key: const ValueKey('restore-workspace-cancel'),
+                onPressed: () => Navigator.pop(context, false),
+                child: Text(strings.cancelImport),
+              ),
+              TextButton(
+                key: const ValueKey('restore-workspace-confirm'),
+                onPressed: () => Navigator.pop(context, true),
+                child: Text(strings.restoreWorkspaceReplace),
+              ),
+            ],
+          ),
+        );
+        if (!mounted || replace != true) return;
+        if (changed()) {
+          _showBackupNotice(strings.restoreWorkspaceChangedNotice, generation);
+          return;
+        }
+      }
+      _applySavedDraft(restored);
+      if (!mounted) return;
+      _showBackupNotice(strings.restoredBackupNotice, generation);
+    } on TextDocumentTooLarge {
+      if (mounted) {
+        _showBackupNotice(strings.restoreWorkspaceTooLargeNotice, generation);
+      }
+    } on PlatformException catch (e) {
+      if (!mounted) return;
+      final message = switch (e.code) {
+        'too_large' => strings.restoreWorkspaceTooLargeNotice,
+        _ => strings.restoreBackupFailureNotice,
+      };
+      _showBackupNotice(message, generation);
+    } on Exception {
+      if (mounted) {
+        _showBackupNotice(strings.restoreBackupFailureNotice, generation);
+      }
+    } finally {
+      for (final watcher in watchers) {
+        watcher.controller.removeListener(watcher.listener);
+      }
+      if (mounted) setState(() => _importing = false);
+    }
   }
 
   Future<void> _copyWorkspace() async {
@@ -2600,6 +2908,63 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
                               icon: const Icon(Icons.file_download_outlined),
                               label: Text(strings.exportWorkspace),
                             ),
+                          ),
+                          Builder(
+                            builder: (context) {
+                              final backup = _backupService;
+                              if (backup == null) {
+                                // No approved production backup profile yet:
+                                // offer nothing rather than a dead action.
+                                return const SizedBox.shrink();
+                              }
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const SizedBox(height: 8),
+                                  Text(strings.exportBackupNotice),
+                                  Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: OutlinedButton.icon(
+                                      key: const ValueKey('export-backup'),
+                                      onPressed: _modelActionsDisabled
+                                          ? null
+                                          : _exportBackup,
+                                      icon: const Icon(
+                                        Icons.enhanced_encryption_outlined,
+                                      ),
+                                      label: Text(strings.exportBackup),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Text(strings.restoreBackupNotice),
+                                  Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: OutlinedButton.icon(
+                                      key: const ValueKey('restore-backup'),
+                                      onPressed: _modelActionsDisabled
+                                          ? null
+                                          : _restoreBackup,
+                                      icon: const Icon(Icons.restore_outlined),
+                                      label: Text(strings.restoreBackup),
+                                    ),
+                                  ),
+                                  if (_backupNotice != null)
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 8),
+                                      child: Semantics(
+                                        container: true,
+                                        liveRegion: true,
+                                        label: _backupNotice!,
+                                        excludeSemantics: true,
+                                        child: Text(
+                                          _backupNotice!,
+                                          key: const ValueKey('backup-notice'),
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              );
+                            },
                           ),
                         ],
                         const SizedBox(height: 12),

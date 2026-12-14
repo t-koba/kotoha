@@ -1,0 +1,343 @@
+import 'dart:async';
+
+import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kotoha/l10n/app_localizations_en.dart';
+import 'package:kotoha/main.dart';
+import 'package:kotoha/workspace.dart';
+import 'package:kotoha/workspace_backup_service.dart';
+import 'package:sodium/sodium_sumo.dart';
+
+const _profile = (id: 'test-backup', passes: 2, memoryBytes: 1048576);
+const _limits = (
+  profile: _profile,
+  maxPasswordBytes: 64,
+  maxAssociatedDataBytes: 2048,
+  maxCombinedBytes: 32 * 1024,
+);
+const _capabilities = 1;
+const _passphrase = 'test-backup-passphrase-1';
+const _wrongPassphrase = 'wrong-backup-passphrase-2';
+
+class _BackupSelector extends FileSelectorPlatform {
+  XFile? input;
+  FileSaveLocation? saveResult;
+  int saveCalls = 0;
+
+  @override
+  Future<XFile?> openFile({
+    List<XTypeGroup>? acceptedTypeGroups,
+    String? initialDirectory,
+    String? confirmButtonText,
+  }) async => input;
+
+  @override
+  Future<FileSaveLocation?> getSaveLocation({
+    List<XTypeGroup>? acceptedTypeGroups,
+    String? initialDirectory,
+    String? suggestedName,
+    SaveDialogOptions options = const SaveDialogOptions(),
+  }) async {
+    saveCalls++;
+    return saveResult;
+  }
+}
+
+class _BackupFile extends XFile {
+  _BackupFile(this._bytes) : super('/not-stored/workspace.kotoha-backup');
+
+  final Uint8List _bytes;
+
+  @override
+  Future<int> length() async => _bytes.length;
+
+  @override
+  Stream<Uint8List> openRead([int? start, int? end]) async* {
+    yield _bytes;
+  }
+}
+
+class _BackupWriter {
+  final writes = <(String, Uint8List, bool)>[];
+  Object? failure;
+
+  Future<void> write(
+    String path,
+    Stream<Uint8List> envelope,
+    bool replaceExisting,
+  ) async {
+    final collected = <int>[];
+    await for (final chunk in envelope) {
+      collected.addAll(chunk);
+    }
+    writes.add((path, Uint8List.fromList(collected), replaceExisting));
+    final error = failure;
+    if (error != null) throw error;
+  }
+}
+
+Future<void> _pumpBackup(
+  WidgetTester tester,
+  _BackupSelector selector,
+  _BackupWriter writer,
+  WorkspaceBackupService? service,
+) async {
+  tester.view.physicalSize = const Size(1200, 2000);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  await tester.pumpWidget(
+    KotohaApp(backupService: service, exportBackup: writer.write),
+  );
+  await tester.pumpAndSettle();
+}
+
+String _textOf(WidgetTester tester, String key) =>
+    tester.widget<TextField>(find.byKey(ValueKey(key))).controller!.text;
+
+Future<void> _fillWorkspace(WidgetTester tester) async {
+  await tester.enterText(find.byKey(const ValueKey('source-language')), 'ja');
+  await tester.enterText(
+    find.byKey(const ValueKey('source-text')),
+    'hello-backup\nworld',
+  );
+  await tester.enterText(find.byKey(const ValueKey('target-language-0')), 'en');
+  await tester.enterText(
+    find.byKey(const ValueKey('translation-text-0')),
+    'hello-en',
+  );
+  await tester.tap(find.text('Add translation'));
+  await tester.pumpAndSettle();
+  await tester.enterText(find.byKey(const ValueKey('target-language-1')), 'fr');
+  await tester.enterText(
+    find.byKey(const ValueKey('translation-text-1')),
+    'bonjour-fr 🌏',
+  );
+}
+
+Future<void> _exportWithPassphrase(
+  WidgetTester tester,
+  _BackupSelector selector,
+  String passphrase,
+) async {
+  selector.saveResult = FileSaveLocation('/not-stored/workspace.kotoha-backup');
+  await tester.ensureVisible(find.byKey(const ValueKey('export-backup')));
+  await tester.tap(find.byKey(const ValueKey('export-backup')));
+  await tester.pumpAndSettle();
+  expect(find.text(AppLocalizationsEn().backupPassphraseTitle), findsOneWidget);
+  await tester.enterText(
+    find.byKey(const ValueKey('backup-passphrase-field')),
+    passphrase,
+  );
+  await tester.tap(find.byKey(const ValueKey('backup-passphrase-confirm')));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _restoreWithPassphrase(
+  WidgetTester tester,
+  String passphrase, {
+  bool confirmReplace = false,
+}) async {
+  await tester.ensureVisible(find.byKey(const ValueKey('restore-backup')));
+  await tester.tap(find.byKey(const ValueKey('restore-backup')));
+  await tester.pumpAndSettle();
+  expect(find.text(AppLocalizationsEn().backupPassphraseTitle), findsOneWidget);
+  await tester.enterText(
+    find.byKey(const ValueKey('backup-passphrase-field')),
+    passphrase,
+  );
+  await tester.tap(find.byKey(const ValueKey('backup-passphrase-confirm')));
+  await tester.pumpAndSettle();
+  if (confirmReplace) {
+    await tester.tap(find.byKey(const ValueKey('restore-workspace-confirm')));
+    await tester.pumpAndSettle();
+  }
+}
+
+void main() {
+  final binding = TestWidgetsFlutterBinding.ensureInitialized();
+  late FileSelectorPlatform original;
+  late _BackupSelector selector;
+  late SodiumSumo sodium;
+  late WorkspaceBackupService service;
+
+  setUpAll(() async {
+    sodium = await SodiumSumoInit.init();
+    service = SodiumWorkspaceBackupService(
+      sodium: sodium,
+      local: _limits,
+      workspaceCapabilities: _capabilities,
+    );
+  });
+
+  setUp(() {
+    original = FileSelectorPlatform.instance;
+    selector = _BackupSelector();
+    FileSelectorPlatform.instance = selector;
+    binding.platformDispatcher.localesTestValue = const [Locale('en')];
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+  });
+
+  tearDown(() {
+    FileSelectorPlatform.instance = original;
+    debugDefaultTargetPlatformOverride = null;
+    binding.platformDispatcher.clearLocalesTestValue();
+  });
+
+  test('production backup is unavailable', () {
+    expect(openProductionWorkspaceBackupService(), isNull);
+  });
+
+  test('service round-trips translations and review flags', () async {
+    final draft = TextWorkspaceDraft(
+      sourceLanguage: 'ja',
+      sourceText: 'こんにちは🌏',
+      translations: [
+        ManualTranslationDraft(
+          targetLanguage: 'ar',
+          text: 'مرحبا',
+          needsReview: false,
+        ),
+        ManualTranslationDraft(
+          targetLanguage: 'fr',
+          text: 'Salut',
+          needsReview: true,
+        ),
+      ],
+    );
+    final envelope = (await service.sealEnvelope(draft, _passphrase))!;
+    final restored = (await service.restoreEnvelope(envelope, _passphrase))!;
+    expect(restored.sourceLanguage, draft.sourceLanguage);
+    expect(restored.sourceText, draft.sourceText);
+    expect(restored.translations.length, 2);
+    for (var i = 0; i < 2; i++) {
+      expect(
+        restored.translations[i].targetLanguage,
+        draft.translations[i].targetLanguage,
+      );
+      expect(restored.translations[i].text, draft.translations[i].text);
+      expect(
+        restored.translations[i].needsReview,
+        draft.translations[i].needsReview,
+      );
+    }
+    expect(await service.restoreEnvelope(envelope, _wrongPassphrase), isNull);
+  });
+
+  testWidgets('unavailable backup offers no actions', (tester) async {
+    final writer = _BackupWriter();
+    await _pumpBackup(tester, selector, writer, null);
+    expect(find.byKey(const ValueKey('export-backup')), findsNothing);
+    expect(find.byKey(const ValueKey('restore-backup')), findsNothing);
+    expect(find.byKey(const ValueKey('backup-unavailable')), findsNothing);
+    expect(find.byKey(const ValueKey('export-backup')), findsNothing);
+    expect(find.byKey(const ValueKey('restore-backup')), findsNothing);
+    expect(find.byKey(const ValueKey('source-text')), findsOneWidget);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('seal and restore round-trips source and translations', (
+    tester,
+  ) async {
+    final writer = _BackupWriter();
+    await _pumpBackup(tester, selector, writer, service);
+    expect(find.byKey(const ValueKey('export-backup')), findsOneWidget);
+    expect(find.byKey(const ValueKey('restore-backup')), findsOneWidget);
+    await _fillWorkspace(tester);
+    await _exportWithPassphrase(tester, selector, _passphrase);
+    expect(writer.writes, hasLength(1));
+    final sealed = writer.writes.single.$2;
+    // The stored file is the authenticated envelope, not the text export.
+    expect(String.fromCharCodes(sealed.sublist(0, 13)), 'KOTOHA-BACKUP');
+    expect(
+      String.fromCharCodes(sealed),
+      isNot(contains('Kotoha workspace export')),
+    );
+    expect(
+      find.text(AppLocalizationsEn().exportedBackupNotice),
+      findsOneWidget,
+    );
+
+    // Replace the workspace so restore has something to overwrite.
+    await tester.enterText(
+      find.byKey(const ValueKey('source-text')),
+      'changed-after-export',
+    );
+    selector.input = _BackupFile(sealed);
+    await _restoreWithPassphrase(tester, _passphrase, confirmReplace: true);
+    expect(_textOf(tester, 'source-language'), 'ja');
+    expect(_textOf(tester, 'source-text'), 'hello-backup\nworld');
+    expect(_textOf(tester, 'target-language-0'), 'en');
+    expect(_textOf(tester, 'translation-text-0'), 'hello-en');
+    expect(_textOf(tester, 'target-language-1'), 'fr');
+    expect(_textOf(tester, 'translation-text-1'), 'bonjour-fr 🌏');
+    expect(
+      find.text(AppLocalizationsEn().restoredBackupNotice),
+      findsOneWidget,
+    );
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('wrong passphrase rejects and leaves the workspace untouched', (
+    tester,
+  ) async {
+    final writer = _BackupWriter();
+    await _pumpBackup(tester, selector, writer, service);
+    await _fillWorkspace(tester);
+    await _exportWithPassphrase(tester, selector, _passphrase);
+    final sealed = writer.writes.single.$2;
+    await tester.enterText(
+      find.byKey(const ValueKey('source-text')),
+      'local-edits',
+    );
+    selector.input = _BackupFile(sealed);
+    await _restoreWithPassphrase(tester, _wrongPassphrase);
+    expect(
+      find.text(AppLocalizationsEn().restoreBackupFailureNotice),
+      findsOneWidget,
+    );
+    expect(_textOf(tester, 'source-text'), 'local-edits');
+    expect(_textOf(tester, 'translation-text-0'), 'hello-en');
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('malformed candidate rejects and leaves workspace untouched', (
+    tester,
+  ) async {
+    final writer = _BackupWriter();
+    await _pumpBackup(tester, selector, writer, service);
+    await _fillWorkspace(tester);
+    await _exportWithPassphrase(tester, selector, _passphrase);
+    final sealed = writer.writes.single.$2;
+    await tester.enterText(
+      find.byKey(const ValueKey('source-text')),
+      'local-edits',
+    );
+    selector.input = _BackupFile(sealed.sublist(0, sealed.length ~/ 2));
+    await _restoreWithPassphrase(tester, _passphrase);
+    expect(
+      find.text(AppLocalizationsEn().restoreBackupFailureNotice),
+      findsOneWidget,
+    );
+    expect(_textOf(tester, 'source-text'), 'local-edits');
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('empty workspace backup reports empty without a passphrase', (
+    tester,
+  ) async {
+    final writer = _BackupWriter();
+    await _pumpBackup(tester, selector, writer, service);
+    await tester.ensureVisible(find.byKey(const ValueKey('export-backup')));
+    await tester.tap(find.byKey(const ValueKey('export-backup')));
+    await tester.pump();
+    expect(
+      find.text(AppLocalizationsEn().emptyBackupExportNotice),
+      findsOneWidget,
+    );
+    expect(writer.writes, isEmpty);
+    debugDefaultTargetPlatformOverride = null;
+  });
+}
