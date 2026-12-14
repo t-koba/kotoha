@@ -6,6 +6,7 @@ except ImportError:
 
 STAGES = (
     "checkout",
+    "unzip_install",
     "flutter_setup",
     "enable_desktop",
     "dependencies",

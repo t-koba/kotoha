@@ -6,6 +6,7 @@ from tools.test_ci_summary import WORKFLOW, assert_summary_steps, run_platform_s
 
 STAGE_STEPS = {
     "checkout": "Check out source",
+    "unzip_install": "Install unzip for Flutter setup",
     "flutter_setup": "Set up Flutter",
     "enable_desktop": "Enable Windows desktop target",
     "dependencies": "Resolve locked dependencies",

@@ -1156,6 +1156,7 @@ jobs:
           KOTOHA_GITHUB_SHA: ${{ github.sha }}
           KOTOHA_WINDOWS_JOB_STATUS: ${{ job.status }}
           KOTOHA_WINDOWS_STAGE_CHECKOUT: ${{ steps.windows-checkout.outcome }}
+          KOTOHA_WINDOWS_STAGE_UNZIP_INSTALL: ${{ steps.windows-unzip-install.outcome }}
           KOTOHA_WINDOWS_STAGE_FLUTTER_SETUP: ${{ steps.windows-flutter-setup.outcome }}
           KOTOHA_WINDOWS_STAGE_ENABLE_DESKTOP: ${{ steps.windows-enable-desktop.outcome }}
           KOTOHA_WINDOWS_STAGE_DEPENDENCIES: ${{ steps.windows-dependencies.outcome }}
