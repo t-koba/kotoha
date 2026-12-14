@@ -92,6 +92,36 @@ Matcher _throwsEnvelope(String reason) => throwsA(
   ),
 );
 
+// Returns a correctly computed seal resized by [delta] bytes, to prove the
+// codec rejects any result whose length is not plaintext + tagLength.
+class MisSizedAead extends FakeAead {
+  MisSizedAead(this.delta);
+
+  final int delta;
+
+  @override
+  Uint8List seal({
+    required Uint8List key,
+    required Uint8List nonce,
+    required Uint8List associatedData,
+    required Uint8List plaintext,
+  }) {
+    final correct = super.seal(
+      key: key,
+      nonce: nonce,
+      associatedData: associatedData,
+      plaintext: plaintext,
+    );
+    final target = correct.length + delta;
+    final resized = Uint8List(target);
+    resized.setAll(
+      0,
+      correct.take(target < correct.length ? target : correct.length),
+    );
+    return resized;
+  }
+}
+
 void main() {
   final aead = FakeAead();
   final key = Uint8List.fromList([1, 2, 3]);
@@ -204,5 +234,22 @@ void main() {
       ),
       _throwsEnvelope('truncated envelope'),
     );
+  });
+
+  test('seal rejects provider output of any size other than plaintext+tag', () {
+    final plaintext = utf8.encode('draft'); // 5 bytes; tagLength is 16.
+    for (final delta in [1, -1, -5]) {
+      // -5 still yields 16 bytes (>= tagLength), which the former
+      // minimum-length check accepted; overlong output also passed.
+      final misSized = DraftEnvelopeCodec(
+        aead: MisSizedAead(delta),
+        nonce: CounterNonce(),
+      );
+      expect(
+        () => misSized.seal(key: key, plaintext: plaintext),
+        _throwsEnvelope('truncated tag'),
+        reason: 'delta=$delta',
+      );
+    }
   });
 }
