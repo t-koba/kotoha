@@ -628,7 +628,7 @@ staging-to-ZIP handoff, not derivation from that input, which code loaded,
 or redistribution clearance. No package cache path is recorded.
 
 The one-day `windows-unsigned-ci-transfer-<attempt>` artifact is intermediate,
-not validated distribution evidence. The usual plan and tag gates still apply.
+not validated distribution evidence. The usual plan and tag gates still apply. For branch dispatches, eligibility is per target: a platform's unsigned evidence is produced when the shared checks and that platform's own required checks pass, and its manifest records only those validation results — a failed or skipped unrelated platform neither blocks it nor is attested by it. For `v*` tag pushes the full gate applies instead: every required check plus release-tag validation must pass before any target is eligible. An omitted platform in a branch run therefore means only that its own prerequisites did not pass in that attempt; it is not full-matrix evidence and says nothing about the omitted platform's product checks beyond their recorded outcome.
 The eligible matrix job downloads only that run's current attempt and checks
 the ZIP against the producer digest passed through the plan before writing
 the manifest. It neither rebuilds nor extracts or executes the app. A retry
