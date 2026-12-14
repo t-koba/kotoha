@@ -20,6 +20,7 @@ STAGE_STEPS = {
     "existing_instrumentation": "android-existing-instrumentation",
     "protected_key_instrumentation": "android-protected-key-test",
     "draft_cipher_instrumentation": "android-draft-cipher-test",
+    "draft_store_integration": "android-draft-store-integration",
     "emulator_stop_step": "android-emulator-stop",
 }
 
@@ -194,6 +195,34 @@ class AndroidCiSummaryTests(unittest.TestCase):
             "-Pandroid.testInstrumentationRunnerArguments.class=org.kotoha.app.DraftCipherNativeJceTest",
             draft,
         )
+        self.assertNotIn("tee", draft)
+        self.assertNotIn("android-test-attempt-", draft)
+        self.assertNotIn("PIPESTATUS", draft)
+        self.assertNotIn("test_failure", draft)
+        # Real on-device Flutter round trip through AndroidDraftStore over the
+        # actual MethodChannel plugins. Single bounded attempt, no retries,
+        # no log capture, and no artifact retains user data: only the fixed
+        # stage outcome reaches the sanitized stage summary.
+        store = next(
+            step for step in steps
+            if step.startswith("Check Android draft store on API-35 Android Emulator\n")
+        )
+        self.assertIn("steps.android-emulator.outcome == 'success'", store)
+        self.assertIn("timeout-minutes: 10", store)
+        self.assertIn(
+            'timeout --kill-after=10s 8m flutter test --no-pub',
+            store,
+        )
+        self.assertIn(
+            'integration_test/android_draft_store_test.dart -d "$ANDROID_SERIAL"',
+            store,
+        )
+        self.assertNotIn("continue-on-error", store)
+        self.assertNotIn("--no-uninstall", store)
+        self.assertNotIn("tee", store)
+        self.assertNotIn("android_gradle_429", store)
+        self.assertNotIn("retry", store.lower())
+        self.assertNotIn("upload-artifact", store)
         self.assertNotIn("tee", draft)
         self.assertNotIn("android-test-attempt-", draft)
         self.assertNotIn("PIPESTATUS", draft)

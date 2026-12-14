@@ -501,6 +501,20 @@ jobs:
           path: ${{ runner.temp }}/android-draft-cipher-native-jce-instrumentation-failure-summary.json
           if-no-files-found: ignore
           retention-days: 7
+      # Real on-device round trip through AndroidDraftStore over the actual
+      # Android MethodChannel plugins (protected key and draft cipher): save
+      # synthetic content, then reload it from a fresh store. App storage
+      # only; synthetic and ephemeral (the test app is uninstalled after the
+      # run). Not an app-restart or physical-device proof. Single bounded
+      # attempt with no retries; no logs or user data leave the runner.
+      - name: Check Android draft store on API-35 Android Emulator
+        id: android-draft-store-integration
+        if: ${{ always() && !cancelled() && steps.android-emulator.outcome == 'success' }}
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          timeout --kill-after=10s 8m flutter test --no-pub \
+            integration_test/android_draft_store_test.dart -d "$ANDROID_SERIAL"
       - name: Stop Android Emulator
         id: android-emulator-stop
         if: ${{ always() && env.KOTOHA_EMULATOR_PID != '' }}
@@ -554,6 +568,7 @@ jobs:
           KOTOHA_ANDROID_STAGE_EXISTING_INSTRUMENTATION: ${{ steps.android-existing-instrumentation.outcome }}
           KOTOHA_ANDROID_STAGE_PROTECTED_KEY_INSTRUMENTATION: ${{ steps.android-protected-key-test.outcome }}
           KOTOHA_ANDROID_STAGE_DRAFT_CIPHER_INSTRUMENTATION: ${{ steps.android-draft-cipher-test.outcome }}
+          KOTOHA_ANDROID_STAGE_DRAFT_STORE_INTEGRATION: ${{ steps.android-draft-store-integration.outcome }}
           KOTOHA_ANDROID_STAGE_EMULATOR_STOP_STEP: ${{ steps.android-emulator-stop.outcome }}
         run: python3 tools/android_ci_summary.py --output "$RUNNER_TEMP/android-ci-stage-summary.json"
       - name: Retain sanitized Android CI stage summary

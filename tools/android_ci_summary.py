@@ -20,6 +20,7 @@ STAGES = (
     "existing_instrumentation",
     "protected_key_instrumentation",
     "draft_cipher_instrumentation",
+    "draft_store_integration",
     "emulator_stop_step",
 )
 
