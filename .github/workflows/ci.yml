@@ -844,6 +844,14 @@ jobs:
       - name: Resolve locked dependencies
         id: macos-dependencies
         run: flutter pub get --enforce-lockfile
+      - name: Test Apple encrypted-draft providers
+        id: macos-draft-storage-tests
+        timeout-minutes: 5
+        run: >-
+          flutter test --no-pub --reporter expanded
+          test/apple_draft_aead_test.dart
+          test/apple_draft_file_backend_test.dart
+          test/apple_draft_store_test.dart
       - name: Profile desktop disk read and strict decode
         id: macos-profile-decode
         if: github.event_name == 'workflow_dispatch' && inputs.profile_bytes != ''
@@ -949,6 +957,7 @@ jobs:
           KOTOHA_MACOS_STAGE_FLUTTER_SETUP: ${{ steps.macos-flutter-setup.outcome }}
           KOTOHA_MACOS_STAGE_ENABLE_MACOS: ${{ steps.macos-enable-macos.outcome }}
           KOTOHA_MACOS_STAGE_DEPENDENCIES: ${{ steps.macos-dependencies.outcome }}
+          KOTOHA_MACOS_STAGE_DRAFT_STORAGE_TESTS: ${{ steps.macos-draft-storage-tests.outcome }}
           KOTOHA_MACOS_STAGE_PROFILE_DECODE: ${{ steps.macos-profile-decode.outcome }}
           KOTOHA_MACOS_STAGE_PROFILE_EDITOR: ${{ steps.macos-profile-editor.outcome }}
           KOTOHA_MACOS_STAGE_VALIDATION_BUILD: ${{ steps.validation-build.outcome }}

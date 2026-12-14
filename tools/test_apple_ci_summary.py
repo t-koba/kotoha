@@ -25,6 +25,7 @@ STAGE_STEPS_MACOS = {
     "flutter_setup": "macos-flutter-setup",
     "enable_macos": "macos-enable-macos",
     "dependencies": "macos-dependencies",
+    "draft_storage_tests": "macos-draft-storage-tests",
     "profile_decode": "macos-profile-decode",
     "profile_editor": "macos-profile-editor",
     "validation_build": "validation-build",
@@ -106,12 +107,14 @@ class AppleCiSummaryTests(unittest.TestCase):
         summary = run_platform_summary("macos", {
             "KOTOHA_MACOS_JOB_STATUS": "failure",
             "KOTOHA_MACOS_STAGE_VALIDATION_BUILD": "failure",
+            "KOTOHA_MACOS_STAGE_DRAFT_STORAGE_TESTS": "success",
             "KOTOHA_MACOS_STAGE_VOICEOVER_PROBE": "success",
             "KOTOHA_IOS_STAGE_CHECKOUT": "success",
         })
         self.assertEqual(summary["job_status_at_capture"], "failure")
         self.assertEqual(summary["stages"], dict.fromkeys(STAGE_STEPS_MACOS, "unknown") | {
-            "validation_build": "failure", "voiceover_probe": "success",
+            "validation_build": "failure", "draft_storage_tests": "success",
+            "voiceover_probe": "success",
         })
 
     def test_macos_permissions_wrapper_distinguishes_backup_failure(self):

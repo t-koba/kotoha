@@ -9,6 +9,7 @@ STAGES = (
     "flutter_setup",
     "enable_macos",
     "dependencies",
+    "draft_storage_tests",
     "profile_decode",
     "profile_editor",
     "validation_build",
