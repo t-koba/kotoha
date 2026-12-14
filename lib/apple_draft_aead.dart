@@ -115,8 +115,16 @@ final class AppleDraftAead implements DraftEnvelopeAead, DraftNonceGenerator {
           // Finalize verifies the supplied tag on decrypt. The older Final
           // computes a tag instead and must not be substituted here.
           final status = _cc.finalize(ctx, tag, tagLength);
-          const decodeError = -4304; // kCCDecodeError at GCM verification
-          if (decrypt && status == decodeError) return null;
+          // CCCryptorGCMFinalize maps every corecrypto failure to
+          // kCCUnspecifiedError (-4308), including tag mismatch; it never
+          // returns kCCDecodeError (-4304), kept for other implementations.
+          // On decrypt any such failure releases no plaintext: authentication
+          // failed. Other statuses are programming/provider errors.
+          const unspecifiedError = -4308;
+          const decodeError = -4304;
+          if (decrypt && (status == unspecifiedError || status == decodeError)) {
+            return null;
+          }
           _check(status);
           final result = Uint8List(length + (decrypt ? 0 : tagLength));
           result.setAll(0, output.asTypedList(length));
