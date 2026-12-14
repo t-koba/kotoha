@@ -922,7 +922,8 @@ BUILD FAILED in 1s
         ):
             with self.subTest(case=case):
                 # Exact schema and values exclude all task names, paths, and failure text.
-                self.assertEqual(build_diagnostic_summary(VALID_ENV, log=log, build_attempt=2), {
+                summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=2)
+                expected = {
                     "schema_version": 8,
                     "run_id": 123456,
                     "attempt": 2,
@@ -940,7 +941,82 @@ BUILD FAILED in 1s
                     "diagnostic_source_sites": [],
                     "diagnostic_reference_kinds": [],
                     "retryable_http_429": False,
-                })
+                }
+                shape_keys = {
+                    "what_went_wrong_present",
+                    "cause_detail_lines",
+                    "cause_shape",
+                    "cause_contains_path",
+                    "nested_cause_present",
+                }
+                self.assertEqual(set(summary) - shape_keys, set(expected))
+                self.assertEqual(
+                    {key: value for key, value in summary.items() if key not in shape_keys},
+                    expected,
+                )
+                self.assertIs(type(summary["what_went_wrong_present"]), bool)
+                self.assertIs(type(summary["cause_detail_lines"]), int)
+                self.assertIs(type(summary["cause_contains_path"]), bool)
+                self.assertIs(type(summary["nested_cause_present"]), bool)
+                self.assertIn(
+                    summary["cause_shape"],
+                    {
+                        "none",
+                        "empty",
+                        "execution_failed_for_task",
+                        "could_not_resolve",
+                        "failed",
+                        "problem_evaluating",
+                        "other",
+                    },
+                )
+                self.assertGreaterEqual(summary["cause_detail_lines"], 0)
+
+    def test_failure_summary_shape_canonical_failed_task(self):
+        summary = build_diagnostic_summary(VALID_ENV, log=PURE_429, build_attempt=1)
+        self.assertTrue(summary["what_went_wrong_present"])
+        self.assertEqual(summary["cause_shape"], "execution_failed_for_task")
+        self.assertGreaterEqual(summary["cause_detail_lines"], 1)
+        self.assertIs(type(summary["cause_contains_path"]), bool)
+        self.assertIs(type(summary["nested_cause_present"]), bool)
+        encoded = json.dumps(summary, sort_keys=True)
+        self.assertNotIn("connectedDebugAndroidTest", encoded)
+
+    def test_failure_summary_shape_could_not_resolve_with_path_is_redacted(self):
+        raw_path = "/home/runner/work/SYNTHETIC_PRIVATE_PATH_429XYZ/app/build/tmp/private.txt"
+        log = (
+            "FAILURE: Build failed with an exception.\n"
+            "\n"
+            "* What went wrong:\n"
+            "Could not resolve all files for configuration ':app:debugRuntimeClasspath'.\n"
+            f"> Could not resolve com.example:synthetic:1.0.\n"
+            f"  {raw_path}\n"
+            "BUILD FAILED in 10s\n"
+        )
+        summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=1)
+        self.assertTrue(summary["what_went_wrong_present"])
+        self.assertEqual(summary["cause_shape"], "could_not_resolve")
+        self.assertTrue(summary["cause_contains_path"])
+        self.assertGreaterEqual(summary["cause_detail_lines"], 2)
+        self.assertNotIn(raw_path, repr(summary))
+        self.assertNotIn(raw_path, json.dumps(summary, sort_keys=True))
+
+    def test_failure_summary_shape_no_summary(self):
+        summary = build_diagnostic_summary(VALID_ENV, log="unrelated output\n", build_attempt=1)
+        self.assertFalse(summary["what_went_wrong_present"])
+        self.assertEqual(summary["cause_detail_lines"], 0)
+        self.assertEqual(summary["cause_shape"], "none")
+        self.assertFalse(summary["cause_contains_path"])
+        self.assertFalse(summary["nested_cause_present"])
+
+    def test_failure_summary_shape_empty_cause(self):
+        log = "* What went wrong:\nBUILD FAILED in 5s\n"
+        summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=1)
+        self.assertTrue(summary["what_went_wrong_present"])
+        self.assertEqual(summary["cause_detail_lines"], 0)
+        self.assertEqual(summary["cause_shape"], "empty")
+        self.assertFalse(summary["cause_contains_path"])
+        self.assertFalse(summary["nested_cause_present"])
 
     def test_malformed_failure_banner_closes_the_retry_gate(self):
         banner = "FAILURE: Build failed with an exception.\n"

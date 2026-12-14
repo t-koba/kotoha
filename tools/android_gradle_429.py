@@ -1084,6 +1084,69 @@ def _diagnostic_family(log: str, failure_class: str) -> str:
     return _DIAGNOSTIC_FAMILY_TASKLESS_GENERIC
 
 
+def _failure_summary_shape(log: str) -> dict[str, object]:
+    """Return a bounded failure-summary shape, never task names or log text.
+
+    Only fixed enums, counts, and flags are emitted; no raw log text, task
+    names, or paths leave this helper.
+    """
+    lines = [
+        _TIMESTAMP.sub("", line).strip()
+        for line in _ANSI.sub("", log).splitlines()
+    ]
+    sections = [
+        index for index, line in enumerate(lines) if line == "* What went wrong:"
+    ]
+    if not sections:
+        return {
+            "what_went_wrong_present": False,
+            "cause_detail_lines": 0,
+            "cause_shape": "none",
+            "cause_contains_path": False,
+            "nested_cause_present": False,
+        }
+    section = sections[-1]
+    cause_lines: list[str] = []
+    for line in lines[section + 1 :]:
+        if line == "* Try:" or _BUILD_FAILURE.fullmatch(line):
+            break
+        if line:
+            cause_lines.append(line)
+    if not cause_lines:
+        return {
+            "what_went_wrong_present": True,
+            "cause_detail_lines": 0,
+            "cause_shape": "empty",
+            "cause_contains_path": False,
+            "nested_cause_present": False,
+        }
+    first = cause_lines[0]
+    if first.startswith("Execution failed for task"):
+        shape = "execution_failed_for_task"
+    elif first.startswith("Could not resolve") or first.startswith("Could not determine"):
+        shape = "could_not_resolve"
+    elif first.startswith("Failed"):
+        shape = "failed"
+    elif first.startswith("A problem occurred"):
+        shape = "problem_evaluating"
+    else:
+        shape = "other"
+    contains_path = any(
+        "/home/" in line or "/opt/" in line or "/Users/" in line or ":\\" in line
+        for line in cause_lines
+    )
+    nested = any(
+        line.startswith("> ") or "Caused by:" in line for line in cause_lines
+    )
+    return {
+        "what_went_wrong_present": True,
+        "cause_detail_lines": len(cause_lines),
+        "cause_shape": shape,
+        "cause_contains_path": contains_path,
+        "nested_cause_present": nested,
+    }
+
+
 def _diagnostic_signals(log: str) -> list[str]:
     """Return bounded fixed enums from canonical Kotlin compiler error lines."""
     found: set[str] = set()
@@ -1361,7 +1424,12 @@ def build_diagnostic_summary(
     unavailable_reason: str | None = None, normalized_exit_status: int | None = None,
     report_provider: bool = False,
 ) -> dict[str, object]:
-    """Build a fixed-schema (v8) summary; never return task names or log text."""
+    """Build a fixed-schema (v8) summary; never return task names or log text.
+
+    The available branch adds only a bounded failure-summary shape (fixed
+    enums, counts, and flags); no raw log text, task names, or paths are
+    ever returned.
+    """
     if (not isinstance(build_attempt, int) or build_attempt < 1
             or not isinstance(max_log_bytes, int) or max_log_bytes < 1):
         raise ValueError
@@ -1394,6 +1462,7 @@ def build_diagnostic_summary(
         raise ValueError
     retryable, _ = classify_dependency_resolution_429(log, report_provider=report_provider)
     failure_class, basis = classify_build_failure(log)
+    shape = _failure_summary_shape(log)
     return {
         **common,
         "availability": "available",
@@ -1406,6 +1475,11 @@ def build_diagnostic_summary(
         "diagnostic_source_sites": _diagnostic_source_sites(log),
         "diagnostic_reference_kinds": _diagnostic_reference_kinds(log),
         "retryable_http_429": retryable,
+        "what_went_wrong_present": shape["what_went_wrong_present"],
+        "cause_detail_lines": shape["cause_detail_lines"],
+        "cause_shape": shape["cause_shape"],
+        "cause_contains_path": shape["cause_contains_path"],
+        "nested_cause_present": shape["nested_cause_present"],
     }
 
 
