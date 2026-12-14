@@ -117,6 +117,21 @@ bias, normalization, memory, energy, latency and device behavior remain open.
   reports its tone-free-trained control at 59.70% WER with tone and 12.29% after
   tone stripping on a private Fongbe test; this illustrates metric sensitivity
   on one corpus only and is neither Kotoha quality nor clearance to use the data.
+- Evaluate abstention on a source-disjoint, locked set: report lexical output
+  on message-free input separately from false silence and reference-token
+  deletions on valid speech, stratified by language and acoustic condition
+  (including clean, low-SNR, accent or far-microphone conditions where relevant).
+  Compare null-score interventions with native/external VAD, no-speech and
+  endpoint gates on the same set, predeclare the cost trade-offs, and measure
+  legitimate translation shortening separately if EOS bias is used in NMT.
+  Borodin et al., *The Null Token Knows: Reducing Message-Free Hallucination
+  in ASR and NMT* (arXiv:2608.15940v2; HTML fetch receipt
+  `cf5ce2fc42bd10c01661a7c5e93a132dd4a8d84d82fb2be91c1e08b1320c4eb2`;
+  SHA-256 `248b75e2094c5626a8937ffa1eb726bc4a1a5acd90a15db49d8a4f30ec6150b6`)
+  reports suppression/deletion trade-offs in specific Whisper and NMT settings;
+  these are author-reported results, not Kotoha measurements or proof of
+  cross-model transfer.
+
 Until these gates are met, sherpa-onnx and Paxa PoopeyASR remain research
 candidates only: no plugin pin, model acquisition, engine adoption, quality
 claim or platform claim follows from this audit.
