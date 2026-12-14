@@ -17,6 +17,7 @@ PRIVATE_MESSAGE = "Synthetic failure payload"
 
 EXISTING_IDS = list(summary.SUITES["android-existing"])
 PROTECTED_IDS = list(summary.SUITES["android-protected-key"])
+DRAFT_IDS = list(summary.SUITES["android-draft-cipher"])
 
 
 def _split_key(key):
@@ -463,6 +464,10 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
             "org.kotoha.app.ProtectedKeyProviderTest",
             "android/app/src/androidTest/java/org/kotoha/app/ProtectedKeyProviderTest.java",
         )
+        draft_source = (
+            "org.kotoha.app.DraftCipherNativeJceTest",
+            "android/app/src/androidTest/java/org/kotoha/app/DraftCipherNativeJceTest.java",
+        )
         pattern = re.compile(r"public\s+void\s+(test\w+)\s*\(")
 
         def methods_for(path):
@@ -476,14 +481,22 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
         expected_protected = {
             f"{protected_source[0]}#{name}" for name in methods_for(protected_source[1])
         }
+        expected_draft = {
+            f"{draft_source[0]}#{name}" for name in methods_for(draft_source[1])
+        }
         self.assertEqual(set(summary.SUITES["android-existing"]), expected_existing)
         self.assertEqual(set(summary.SUITES["android-protected-key"]), expected_protected)
+        self.assertEqual(set(summary.SUITES["android-draft-cipher"]), expected_draft)
         # Slugs stay fixed, unique, and disjoint across suites.
         existing_slugs = list(summary.SUITES["android-existing"].values())
         protected_slugs = list(summary.SUITES["android-protected-key"].values())
+        draft_slugs = list(summary.SUITES["android-draft-cipher"].values())
         self.assertEqual(len(set(existing_slugs)), len(existing_slugs))
         self.assertEqual(len(set(protected_slugs)), len(protected_slugs))
+        self.assertEqual(len(set(draft_slugs)), len(draft_slugs))
         self.assertEqual(set(existing_slugs) & set(protected_slugs), set())
+        self.assertEqual(set(existing_slugs) & set(draft_slugs), set())
+        self.assertEqual(set(protected_slugs) & set(draft_slugs), set())
         for slug in existing_slugs + protected_slugs:
             self.assertRegex(slug, r"^[a-z0-9-]+$")
 
@@ -505,6 +518,8 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
              "android-existing-instrumentation-summary.json"),
             ("android-protected-key", "android-protected-key-instrumentation-summary",
              "android-protected-key-instrumentation-summary.json"),
+            ("android-draft-cipher", "android-draft-cipher-instrumentation-summary",
+             "android-draft-cipher-native-jce-instrumentation-summary.json"),
         ):
             self.assertIn(f"id: {step_id}", job)
             block = self._step_block(job, step_id)

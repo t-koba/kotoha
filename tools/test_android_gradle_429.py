@@ -3014,6 +3014,12 @@ class AndroidInstrumentationFailureSummaryTests(unittest.TestCase):
                 "android-protected-key-instrumentation-failure-summary-upload",
                 "android-protected-key-instrumentation-failure-summary.json",
             ),
+            (
+                "android-draft-cipher",
+                "android-draft-cipher-test",
+                "android-draft-cipher-instrumentation-failure-summary-upload",
+                "android-draft-cipher-native-jce-instrumentation-failure-summary.json",
+            ),
         ):
             with self.subTest(suite=suite):
                 step = _step_block_by_id(workflow, step_id)
@@ -3050,6 +3056,15 @@ class AndroidInstrumentationFailureSummaryTests(unittest.TestCase):
         protected = _step_block_by_id(workflow, "android-protected-key-test")
         self.assertIn("--max-attempts 1", protected)
         self.assertIn("--retry-backoff-seconds 0", protected)
+        # The draft-cipher native JCE invocation also runs once, without
+        # retries, on the already-booted emulator.
+        draft = _step_block_by_id(workflow, "android-draft-cipher-test")
+        self.assertIn("--max-attempts 1", draft)
+        self.assertIn("--retry-backoff-seconds 0", draft)
+        self.assertIn(
+            "-Pandroid.testInstrumentationRunnerArguments.class=org.kotoha.app.DraftCipherNativeJceTest",
+            draft,
+        )
         # The fixed-field results root is unchanged and no directory scan is added.
         self.assertIn(
             'KOTOHA_ANDROID_INSTRUMENTATION_RESULTS_DIR: build/app/outputs/androidTest-results/connected',

@@ -19,6 +19,7 @@ STAGES = (
     "emulator_boot",
     "existing_instrumentation",
     "protected_key_instrumentation",
+    "draft_cipher_instrumentation",
     "emulator_stop_step",
 )
 

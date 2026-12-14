@@ -726,7 +726,7 @@ def run_build_command(
 
 
 _INSTRUMENTATION_SCHEMA_VERSION = 2
-_INSTRUMENTATION_SUITES = frozenset({"android-existing", "android-protected-key"})
+_INSTRUMENTATION_SUITES = frozenset({"android-existing", "android-protected-key", "android-draft-cipher"})
 _INSTRUMENTATION_CATEGORIES = frozenset({
     "android_test_java_file_descriptor_mismatch",
     "android_test_java_compile_failed",

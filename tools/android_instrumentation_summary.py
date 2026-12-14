@@ -24,6 +24,7 @@ from tools.ci_summary import run_metadata
 #   android/app/src/androidTest/java/org/kotoha/app/TextImportTest.java
 #   android/app/src/androidTest/java/org/kotoha/app/ModelPackageTest.java
 #   android/app/src/androidTest/java/org/kotoha/app/ProtectedKeyProviderTest.java
+#   android/app/src/androidTest/java/org/kotoha/app/DraftCipherNativeJceTest.java
 # Keys are "ClassName#methodName"; values are fixed public slugs. Case rows
 # contain only the slug/outcome and, when found, the exact method's line number.
 _EXISTING_CASES = {
@@ -165,9 +166,30 @@ _PROTECTED_KEY_CASES = {
         "protected-key-file-no-replace-fail-closed"
     ),
 }
+# Native JCE AES/GCM helper runtime on the emulator (not MethodChannel
+# end-to-end, physical device, or app-restart coverage). Keep in sync with
+# android/app/src/androidTest/java/org/kotoha/app/DraftCipherNativeJceTest.java.
+_DRAFT_CIPHER_CASES = {
+    "org.kotoha.app.DraftCipherNativeJceTest#testNistAes256GcmKnownVector": (
+        "draft-cipher-native-jce-nist-vector"
+    ),
+    "org.kotoha.app.DraftCipherNativeJceTest#testRoundTripSealThenOpen": (
+        "draft-cipher-native-jce-round-trip"
+    ),
+    "org.kotoha.app.DraftCipherNativeJceTest#testOpenRejectsWrongKeyAadAndTamperedTag": (
+        "draft-cipher-native-jce-auth-failure"
+    ),
+    "org.kotoha.app.DraftCipherNativeJceTest#testSealAndOpenLeaveCallersInputsUnmodified": (
+        "draft-cipher-native-jce-input-immutability"
+    ),
+    "org.kotoha.app.DraftCipherNativeJceTest#testMalformedKeyNonceAndCiphertextFailClosed": (
+        "draft-cipher-native-jce-malformed-fail-closed"
+    ),
+}
 SUITES = {
     "android-existing": _EXISTING_CASES,
     "android-protected-key": _PROTECTED_KEY_CASES,
+    "android-draft-cipher": _DRAFT_CIPHER_CASES,
 }
 _FAILURE_FRAME = re.compile(
     r"(?m)^[\t ]*at (?P<class>org\.kotoha\.app\.[A-Za-z][A-Za-z0-9_]*)\."

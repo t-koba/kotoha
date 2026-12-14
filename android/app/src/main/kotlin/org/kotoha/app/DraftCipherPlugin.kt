@@ -4,13 +4,11 @@ import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.StandardMethodCodec
-import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
-import javax.crypto.spec.GCMParameterSpec
-import javax.crypto.spec.SecretKeySpec
 
 class DraftCipherPlugin : FlutterPlugin {
     private var channel: MethodChannel? = null
+    private val cipher = DraftCipher()
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         val messenger = binding.binaryMessenger
@@ -40,15 +38,10 @@ class DraftCipherPlugin : FlutterPlugin {
             val decrypt = mode == Cipher.DECRYPT_MODE
             val field = if (decrypt) "ciphertextWithTag" else "plaintext"
             val input = requireNotNull(call.argument<ByteArray>(field))
-            require(key.size == 32 && nonce.size == 12 && (!decrypt || input.size >= 16))
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(mode, SecretKeySpec(key, "AES"), GCMParameterSpec(128, nonce))
-            cipher.updateAAD(aad)
-            return try {
-                cipher.doFinal(input)
-            } catch (failure: AEADBadTagException) {
-                if (!decrypt) throw failure
-                null
+            return if (decrypt) {
+                cipher.open(key, nonce, aad, input)
+            } else {
+                cipher.seal(key, nonce, aad, input)
             }
         } finally {
             key.fill(0)

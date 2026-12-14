@@ -19,6 +19,7 @@ STAGE_STEPS = {
     "emulator_boot": "android-emulator",
     "existing_instrumentation": "android-existing-instrumentation",
     "protected_key_instrumentation": "android-protected-key-test",
+    "draft_cipher_instrumentation": "android-draft-cipher-test",
     "emulator_stop_step": "android-emulator-stop",
 }
 
@@ -53,8 +54,10 @@ class AndroidCiSummaryTests(unittest.TestCase):
             step for step in recorded_ids if step not in (
                 "android-existing-instrumentation-summary",
                 "android-protected-key-instrumentation-summary",
+                "android-draft-cipher-instrumentation-summary",
                 "android-existing-instrumentation-failure-summary-upload",
                 "android-protected-key-instrumentation-failure-summary-upload",
+                "android-draft-cipher-instrumentation-failure-summary-upload",
             )
         ]
         self.assertCountEqual(recorded_ids, STAGE_STEPS.values())
@@ -167,3 +170,31 @@ class AndroidCiSummaryTests(unittest.TestCase):
         self.assertNotIn("android-test-attempt-", protected)
         self.assertNotIn("PIPESTATUS", protected)
         self.assertNotIn("test_failure", protected)
+        # The draft-cipher native JCE suite reuses the same capped in-memory
+        # capture without adding retries, on the already-booted emulator.
+        # Native helper runtime only: no MethodChannel, device, or restart.
+        draft = next(
+            step for step in steps
+            if step.startswith("Check draft cipher native JCE helper on API-35 Android Emulator\n")
+        )
+        self.assertIn("python3 ../tools/android_gradle_429.py instrumentation", draft)
+        self.assertIn("--suite android-draft-cipher", draft)
+        self.assertIn(
+            '--summary-output "$RUNNER_TEMP/android-draft-cipher-native-jce-instrumentation-failure-summary.json"',
+            draft,
+        )
+        self.assertIn("--max-attempts 1", draft)
+        self.assertIn("--retry-backoff-seconds 0", draft)
+        self.assertIn('--max-log-bytes "$KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES"', draft)
+        self.assertIn(
+            "timeout --kill-after=10s 5m ./gradlew --no-daemon :app:connectedDebugAndroidTest",
+            draft,
+        )
+        self.assertIn(
+            "-Pandroid.testInstrumentationRunnerArguments.class=org.kotoha.app.DraftCipherNativeJceTest",
+            draft,
+        )
+        self.assertNotIn("tee", draft)
+        self.assertNotIn("android-test-attempt-", draft)
+        self.assertNotIn("PIPESTATUS", draft)
+        self.assertNotIn("test_failure", draft)
