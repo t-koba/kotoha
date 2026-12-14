@@ -1009,6 +1009,21 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The pinned flutter-action setup script extracts the SDK zip with
+      # `unzip`, which current Windows runner images no longer ship in the
+      # Git Bash PATH (dev run 49225506305 failed at that step). Provide it
+      # explicitly instead of depending on the runner image contents.
+      - name: Install unzip for Flutter setup
+        id: windows-unzip-install
+        shell: pwsh
+        run: |
+          if (Get-Command unzip -ErrorAction SilentlyContinue) {
+            Write-Host "unzip already available"
+            exit 0
+          }
+          choco install unzip --no-progress -y
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "C:\ProgramData\chocolatey\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
       - name: Set up Flutter
         id: windows-flutter-setup
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
