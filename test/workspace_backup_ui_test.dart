@@ -208,7 +208,17 @@ void main() {
       ],
     );
     final envelope = (await service.sealEnvelope(draft, _passphrase))!;
-    final restored = (await service.restoreEnvelope(envelope, _passphrase))!;
+    // The sealed envelope is a single-subscription stream: buffer it once
+    // and give every restore a fresh stream over the same bytes, so each
+    // assertion (including the wrong-passphrase one) really opens it.
+    final envelopeBytes = <int>[];
+    await for (final chunk in envelope) {
+      envelopeBytes.addAll(chunk);
+    }
+    final restored = (await service.restoreEnvelope(
+      Stream.fromIterable([envelopeBytes]),
+      _passphrase,
+    ))!;
     expect(restored.sourceLanguage, draft.sourceLanguage);
     expect(restored.sourceText, draft.sourceText);
     expect(restored.translations.length, 2);
@@ -223,7 +233,13 @@ void main() {
         draft.translations[i].needsReview,
       );
     }
-    expect(await service.restoreEnvelope(envelope, _wrongPassphrase), isNull);
+    expect(
+      await service.restoreEnvelope(
+        Stream.fromIterable([envelopeBytes]),
+        _wrongPassphrase,
+      ),
+      isNull,
+    );
   });
 
   testWidgets('unavailable backup offers no actions', (tester) async {
