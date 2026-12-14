@@ -1417,9 +1417,13 @@ def is_dependency_resolution_429(log: str) -> bool:
 def _retryable_main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(allow_abbrev=False)
     parser.add_argument("--build-attempt", type=int, required=True)
+    parser.add_argument("--min-mtime", type=int, default=None,
+                        help="require the summary to have been written at or after this epoch second")
     parser.add_argument("summary", type=Path)
     args = parser.parse_args(argv)
     try:
+        if args.min_mtime is not None and args.summary.stat().st_mtime < args.min_mtime:
+            return 1
         report = json.loads(args.summary.read_text(encoding="utf-8"))
         metadata = run_metadata(os.environ)
     except (OSError, ValueError):

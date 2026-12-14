@@ -274,6 +274,7 @@ jobs:
               diagnostic="$diagnostic_root/attempt-$attempt.json"
               summary_args=(--summary-output "$diagnostic")
             fi
+            attempt_started_epoch=$(date +%s)
             python3 tools/android_gradle_429.py run \
               "${summary_args[@]}" \
               --build-attempt "$attempt" \
@@ -283,7 +284,7 @@ jobs:
             if [ "$status" -eq 0 ]; then
               exit 0
             fi
-            if [ -z "$diagnostic_root" ] || ! python3 tools/android_gradle_429.py retryable --build-attempt "$attempt" "$diagnostic"; then
+            if [ -z "$diagnostic_root" ] || ! python3 tools/android_gradle_429.py retryable --build-attempt "$attempt" --min-mtime "$attempt_started_epoch" "$diagnostic"; then
               echo "Android build failure not confirmed as dependency-resolution-only HTTP 429; not retrying" >&2
               exit "$status"
             fi

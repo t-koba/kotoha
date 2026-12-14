@@ -20,6 +20,7 @@ from tools.android_gradle_429 import (
     build_instrumentation_failure_summary,
     capture_command,
     classify_build_failure,
+    _retryable_main,
     classify_dependency_resolution_429,
     is_dependency_resolution_429,
     main,
@@ -259,6 +260,30 @@ BUILD FAILED in 1s
             classify_build_failure(log),
             ("dependency_resolution", "dependency_error_tree"),
         )
+
+    def test_retryable_rejects_stale_sidecar_from_before_attempt(self):
+        # A valid retryable report written before this attempt started must
+        # not authorize a retry for the current attempt (stale evidence).
+        report = build_diagnostic_summary(VALID_ENV, log=PURE_429, build_attempt=1)
+        self.assertTrue(report["retryable_http_429"])
+        with TemporaryDirectory() as directory:
+            summary = Path(directory) / "attempt-1.json"
+            summary.write_text(json.dumps(report, sort_keys=True), encoding="utf-8")
+            stale = int(summary.stat().st_mtime) - 10
+            os.utime(summary, (stale, stale))
+            with patch.dict(os.environ, VALID_ENV, clear=True):
+                self.assertEqual(
+                    _retryable_main(
+                        ["--build-attempt", "1", "--min-mtime", str(stale + 5), str(summary)]
+                    ),
+                    1,
+                )
+                self.assertEqual(
+                    _retryable_main(
+                        ["--build-attempt", "1", "--min-mtime", str(stale), str(summary)]
+                    ),
+                    0,
+                )
 
     def test_timestamped_gradle_output_is_retryable(self):
         timestamped = "\n".join(
@@ -1271,7 +1296,7 @@ BUILD FAILED in 1s
             python3() {
               if [ "$1" = tools/android_ndk.py ]; then return 0; fi
               if [ "$2" = retryable ]; then
-                printf '%s\n' "$5" >> "$RETRY_PATHS"
+                printf '%s\n' "$7" >> "$RETRY_PATHS"
               fi
               "$PYTHON" -c '
             import sys
