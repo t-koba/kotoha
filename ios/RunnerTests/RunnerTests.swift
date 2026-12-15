@@ -544,27 +544,60 @@ class RunnerTests: XCTestCase {
       ["name": name, "bytes": FlutterStandardTypedData(bytes: bytes)]
     }
 
-    // Picked export resolves to the suggested name and removes the temp file.
+    // Picked export resolves to the suggested name and removes the staging
+    // temp file. This simulates the system picker asCopy step at the injected
+    // boundary (no Files scene is presented): the staging file is copied to a
+    // distinct destination before the pick is delivered.
+    let sealed = Data([75, 79, 84, 79])
     let exportName = UUID().uuidString + ".kotoha-backup"
     let exportTemp = FileManager.default.temporaryDirectory.appendingPathComponent(exportName)
     defer { try? FileManager.default.removeItem(at: exportTemp) }
+    let destinationDir = FileManager.default.temporaryDirectory
+      .appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: destinationDir) }
     let picked = expectation(description: "createBackup picked")
     var pickedCompletions = 0
     plugin.handle(FlutterMethodCall(methodName: "createBackup",
                                     arguments: createArguments(name: exportName,
-                                                               bytes: Data([75, 79, 84, 79])))) { value in
+                                                               bytes: sealed))) { value in
       pickedCompletions += 1
       XCTAssertEqual((value as? [String: Any])?["name"] as? String, exportName)
       picked.fulfill()
     }
     let picker = try XCTUnwrap(plugin.picker)
     XCTAssertTrue(FileManager.default.fileExists(atPath: exportTemp.path))
-    plugin.documentPicker(picker, didPickDocumentsAt: [exportTemp])
+    try FileManager.default.createDirectory(at: destinationDir, withIntermediateDirectories: true)
+    let destinationURL = destinationDir.appendingPathComponent(exportName)
+    try FileManager.default.copyItem(at: exportTemp, to: destinationURL)
+    plugin.documentPicker(picker, didPickDocumentsAt: [destinationURL])
     wait(for: [picked], timeout: timeout)
     XCTAssertEqual(pickedCompletions, 1)
     XCTAssertNil(plugin.picker)
     XCTAssertFalse(FileManager.default.fileExists(atPath: exportTemp.path),
                    "The export temp file must not survive completion")
+    XCTAssertTrue(FileManager.default.fileExists(atPath: destinationURL.path),
+                  "Cleanup must not touch the destination copy")
+    XCTAssertEqual(try Data(contentsOf: destinationURL), sealed)
+
+    // Composed readback: the destination copy restores through openBackup at
+    // the same injected boundary (simulated picker; no Files scene).
+    simulatedPresentation = nil
+    let restored = expectation(description: "openBackup restored")
+    var restoredCompletions = 0
+    plugin.handle(FlutterMethodCall(methodName: "openBackup",
+                                    arguments: ["maxBytes": 16 * 1024 * 1024])) { value in
+      restoredCompletions += 1
+      let document = value as? [String: Any]
+      XCTAssertEqual(document?["name"] as? String, exportName)
+      XCTAssertEqual((document?["bytes"] as? FlutterStandardTypedData)?.data, sealed)
+      restored.fulfill()
+    }
+    let restorePicker = try XCTUnwrap(plugin.picker)
+    XCTAssertEqual(restorePicker.documentPickerMode, .open)
+    plugin.documentPicker(restorePicker, didPickDocumentsAt: [destinationURL])
+    wait(for: [restored], timeout: timeout)
+    XCTAssertEqual(restoredCompletions, 1)
+    XCTAssertNil(plugin.picker)
 
     // Cancel resolves to nil and still removes the temp file.
     simulatedPresentation = nil
