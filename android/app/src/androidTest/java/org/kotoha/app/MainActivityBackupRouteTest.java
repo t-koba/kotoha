@@ -453,15 +453,23 @@ public final class MainActivityBackupRouteTest
 
     private AccessibilityNodeInfo awaitVisible(String description,
             Predicate<AccessibilityNodeInfo> predicate, boolean allowScroll) {
-        AccessibilityNodeInfo node = findVisible(predicate, allowScroll);
-        if (node == null) {
-            // Keep a stage= description at the message start so the
-            // instrumentation summary can report the failing stage.
-            fail(description.startsWith("stage=")
-                    ? description
-                    : "Visible accessibility state unavailable: " + description);
+        // Poll until the deadline: dialogs and focus arrive asynchronously
+        // after the tap that opens them, so a single probe races the UI.
+        long deadline = SystemClock.uptimeMillis() + timeoutMillis;
+        while (true) {
+            AccessibilityNodeInfo node = findVisible(predicate, allowScroll);
+            if (node != null) {
+                return node;
+            }
+            if (SystemClock.uptimeMillis() >= deadline) {
+                // Keep a stage= description at the message start so the
+                // instrumentation summary can report the failing stage.
+                fail(description.startsWith("stage=")
+                        ? description
+                        : "Visible accessibility state unavailable: " + description);
+            }
+            SystemClock.sleep(pollMillis);
         }
-        return node;
     }
 
     private AccessibilityNodeInfo findVisible(Predicate<AccessibilityNodeInfo> predicate,
