@@ -186,8 +186,35 @@ void main() {
     binding.platformDispatcher.clearLocalesTestValue();
   });
 
-  test('production backup is unavailable', () {
-    expect(openProductionWorkspaceBackupService(), isNull);
+  test('production backup resolves and round-trips a small draft', () async {
+    final production = openProductionWorkspaceBackupService();
+    expect(production, isNotNull);
+    final draft = TextWorkspaceDraft(
+      sourceLanguage: 'ja',
+      sourceText: 'こんにちは',
+      translations: const [
+        ManualTranslationDraft(
+          targetLanguage: 'en',
+          text: 'Hello',
+          needsReview: false,
+        ),
+      ],
+    );
+    final envelope = (await production!.sealEnvelope(draft, _passphrase))!;
+    final envelopeBytes = <int>[];
+    await for (final chunk in envelope) {
+      envelopeBytes.addAll(chunk);
+    }
+    final restored = (await production.restoreEnvelope(
+      Stream.fromIterable([envelopeBytes]),
+      _passphrase,
+    ))!;
+    expect(restored.sourceLanguage, 'ja');
+    expect(restored.sourceText, 'こんにちは');
+    expect(restored.translations.length, 1);
+    expect(restored.translations.single.targetLanguage, 'en');
+    expect(restored.translations.single.text, 'Hello');
+    expect(restored.translations.single.needsReview, isFalse);
   });
 
   test('service round-trips translations and review flags', () async {
@@ -242,14 +269,13 @@ void main() {
     );
   });
 
-  testWidgets('unavailable backup offers no actions', (tester) async {
+  testWidgets('null service resolves to production backup actions', (
+    tester,
+  ) async {
     final writer = _BackupWriter();
     await _pumpBackup(tester, selector, writer, null);
-    expect(find.byKey(const ValueKey('export-backup')), findsNothing);
-    expect(find.byKey(const ValueKey('restore-backup')), findsNothing);
-    expect(find.byKey(const ValueKey('backup-unavailable')), findsNothing);
-    expect(find.byKey(const ValueKey('export-backup')), findsNothing);
-    expect(find.byKey(const ValueKey('restore-backup')), findsNothing);
+    expect(find.byKey(const ValueKey('export-backup')), findsOneWidget);
+    expect(find.byKey(const ValueKey('restore-backup')), findsOneWidget);
     expect(find.byKey(const ValueKey('source-text')), findsOneWidget);
     debugDefaultTargetPlatformOverride = null;
   });

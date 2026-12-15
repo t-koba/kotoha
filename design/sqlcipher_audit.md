@@ -848,6 +848,28 @@ reduce process memory or contain a native abort. These are scheduling-sensitive
 native observations, not Flutter frame measurements, per-call allocation
 counts, target limits or a recommendation to use either profile.
 
+- **Production profile.** `lib/workspace_backup_service.dart` approves
+  `argon2id13-interactive-v1` (Argon2id13 at libsodium interactive limits:
+  2 passes, 64 MiB) with a 1024-byte passphrase cap, a 256-byte header AD
+  cap covering the production manifest header with headroom, and a
+  9,437,184-byte combined cap (the 8 MiB document bound plus 1 MiB of
+  format/JSON overhead). The interactive limits are libsodium's
+  recommendation, measured locally above, not a device guarantee.
+  `ProductionWorkspaceBackupService` runs seal and restore derivation in a
+  worker isolate (`Isolate.run`): the worker initializes its own sodium
+  handle with `SodiumSumoInit.init()` and uses the existing manifest backup
+  helpers with capability mask `1`, while the calling isolate only buffers
+  the envelope under a hard cap (combined limit plus the largest possible
+  manifest header) and returns `Stream.value` bytes or null. All failures
+  and rejections return null with no plaintext fallback.
+  `openProductionWorkspaceBackupService()` returns the production service
+  on native platforms and null only on web, where isolate derivation is
+  unavailable. `test/workspace_backup_profile_test.dart` pins a 330-byte
+  fixed fixture sealed once under this profile and checks exact restore,
+  wrong-passphrase rejection and tampered-envelope rejection with three
+  derivations. This does not establish physical-device backup-UI behavior
+  or release binary identity, which remain separate.
+
 **Typed worker cost (exploratory).** After `flutter pub get --offline
 --enforce-lockfile`, a disposable Linux x86_64 probe ran each ASCII shape once
 in a fresh `flutter test --no-pub` process. Starting with the draft built,
@@ -921,11 +943,12 @@ build flags, linked provider or runtime behavior nor entropy or uniqueness.
 separate scopes. The fixtures use data, not upstream test code; the native
 review does not clear redistribution of the test suite. Exact target build,
 linkage, runtime terms and accessible notices still require verification.
-No profile is approved. Keep portable backup unavailable pending dependency
-approval, end-to-end UI and worker passphrase lifetime review, versioned
-authenticated manifest and encryption format, target RNG verification, target cost and
-resource limits enforced before allocation or derivation, and cross-target
-restore and failure tests.
+The production profile above is approved for the reviewed sodium/libsodium
+dependency and the Flutter test runtime. Keep portable backup unavailable
+outside that scope pending end-to-end UI and worker passphrase lifetime
+review, versioned authenticated manifest and encryption format, target RNG
+verification, target cost and resource limits enforced before allocation or
+derivation, and cross-target restore and failure tests.
 
 ## Completion gate
 

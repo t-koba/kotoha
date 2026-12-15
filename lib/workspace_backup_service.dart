@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
+import 'package:flutter/foundation.dart';
 import 'package:sodium/sodium_sumo.dart';
 
 import 'portable_backup_preflight.dart';
@@ -71,10 +73,158 @@ final class SodiumWorkspaceBackupService implements WorkspaceBackupService {
   }
 }
 
-/// Production backup is unavailable: no KDF profile or capability assignment
-/// is approved for release, so there is nothing to seal or open against.
-/// Callers show no enabled backup action when this returns null.
-WorkspaceBackupService? openProductionWorkspaceBackupService() => null;
+/// Approved production backup profile: Argon2id13 at libsodium interactive
+/// limits (2 passes, 64 MiB), chosen because the sodium/libsodium dependency
+/// is already reviewed and pinned (see design/sqlcipher_audit.md §9.5).
+const productionBackupProfile = (
+  id: 'argon2id13-interactive-v1',
+  passes: 2,
+  memoryBytes: 64 * 1024 * 1024,
+);
+
+/// Approved production backup limits: at most 1024 passphrase bytes, a
+/// 256-byte header AD bound covering the 55-byte production manifest header
+/// with headroom, and a combined cap of the 8 MiB document bound plus 1 MiB
+/// of format/JSON overhead allowance.
+const productionBackupLimits = (
+  profile: productionBackupProfile,
+  maxPasswordBytes: 1024,
+  maxAssociatedDataBytes: 256,
+  maxCombinedBytes: 8 * 1024 * 1024 + 1024 * 1024,
+);
+
+/// Production workspace capability identity for portable backup.
+const productionWorkspaceBackupCapabilities = 1;
+
+/// Largest manifest header any profile ID allows: the fixed 31-byte framing
+/// plus the longest admissible 255-byte profile ID. The calling isolate
+/// buffers at most the combined ciphertext cap plus this header.
+const _maxManifestHeaderBytes = 31 + 255;
+
+/// Production backup service. Argon2id13 derivation runs in a worker isolate
+/// (`Isolate.run` from `dart:isolate`): the worker initializes its own sodium
+/// handle with `SodiumSumoInit.init()` and uses the existing manifest backup
+/// helpers under [productionBackupLimits] with [productionWorkspaceBackupCapabilities].
+/// Only plain Dart data crosses the isolate boundary. Failures and
+/// rejections return null without throwing raw details; there is never a
+/// plaintext fallback.
+final class ProductionWorkspaceBackupService implements WorkspaceBackupService {
+  const ProductionWorkspaceBackupService();
+
+  @override
+  Future<Stream<Uint8List>?> sealEnvelope(
+    TextWorkspaceDraft draft,
+    String passphrase,
+  ) async {
+    try {
+      final bytes = await Isolate.run(
+        () => _sealProductionBackup(draft, passphrase),
+      );
+      if (bytes == null) return null;
+      return Stream.value(bytes);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<TextWorkspaceDraft?> restoreEnvelope(
+    Stream<List<int>> envelope,
+    String passphrase,
+  ) async {
+    final bytes = await _collectBoundedProductionEnvelope(envelope);
+    if (bytes == null) return null;
+    try {
+      return await Isolate.run(
+        () => _restoreProductionBackup(bytes, passphrase),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+}
+
+/// Buffers [envelope] on the calling isolate under a hard byte cap: the
+/// production combined ciphertext limit plus the largest possible manifest
+/// header. Returns null beyond the cap instead of buffering unbounded input.
+Future<Uint8List?> _collectBoundedProductionEnvelope(
+  Stream<List<int>> envelope,
+) async {
+  final cap = productionBackupLimits.maxCombinedBytes + _maxManifestHeaderBytes;
+  final bytes = BytesBuilder(copy: false);
+  try {
+    await for (final chunk in envelope) {
+      if (chunk.length > cap - bytes.length) return null;
+      bytes.add(chunk);
+    }
+  } catch (_) {
+    return null;
+  }
+  return bytes.takeBytes();
+}
+
+/// Worker entry: seals [draft] under the production profile and returns the
+/// collected envelope bytes (Dart-owned; no native views cross isolates).
+Future<Uint8List?> _sealProductionBackup(
+  TextWorkspaceDraft draft,
+  String passphrase,
+) async {
+  final sodium = await SodiumSumoInit.init();
+  try {
+    final envelope = await sealWorkspaceBackupEnvelope(
+      sodium,
+      local: productionBackupLimits,
+      workspaceCapabilities: productionWorkspaceBackupCapabilities,
+      passphrase: passphrase,
+      draft: draft,
+    );
+    if (envelope == null) return null;
+    final bytes = BytesBuilder(copy: false);
+    await for (final chunk in envelope) {
+      bytes.add(chunk);
+    }
+    return bytes.takeBytes();
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Worker entry: collects [bytes] and restores the draft under the
+/// production profile. Returns the plain Dart draft on success, null on any
+/// rejection or failure.
+Future<TextWorkspaceDraft?> _restoreProductionBackup(
+  Uint8List bytes,
+  String passphrase,
+) async {
+  final sodium = await SodiumSumoInit.init();
+  try {
+    final candidate = await collectManifestBackupEnvelope(
+      sodium,
+      local: productionBackupLimits,
+      supportedCapabilities: productionWorkspaceBackupCapabilities,
+      envelope: Stream.value(bytes),
+    );
+    if (candidate == null) return null;
+    return await restoreWorkspaceBackupCandidate(
+      sodium,
+      local: productionBackupLimits,
+      workspaceCapabilities: productionWorkspaceBackupCapabilities,
+      passphrase: passphrase,
+      candidate: candidate,
+    );
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Production backup on native platforms, where worker isolates can derive
+/// the production KDF profile. Null on web, where `Isolate.run` derivation
+/// is unavailable. Callers show no enabled backup action when this returns
+/// null and never fall back to plaintext.
+WorkspaceBackupService? openProductionWorkspaceBackupService() {
+  if (kIsWeb) return null;
+  return const ProductionWorkspaceBackupService();
+}
 
 /// Picks one backup file through the system picker and buffers it under the
 /// shared document size bound. Returns null when the picker is cancelled.

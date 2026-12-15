@@ -923,7 +923,7 @@ jobs:
       - name: Test macOS portable backup primitives
         id: macos-permissions-backup-primitives-test
         timeout-minutes: 10
-        run: flutter test --no-pub --reporter expanded test/portable_backup_primitives_test.dart
+        run: flutter test --no-pub --reporter expanded test/portable_backup_primitives_test.dart test/workspace_backup_profile_test.dart
       - name: Write sanitized macOS permissions CI stage summary
         if: ${{ always() && steps.macos-permissions-checkout.outcome == 'success' }}
         continue-on-error: true
@@ -1189,7 +1189,7 @@ jobs:
       - name: Test Windows CNG draft AEAD and portable backup primitives
         id: windows-draft-and-backup-crypto-test
         timeout-minutes: 5
-        run: flutter test --no-pub test/windows_draft_aead_test.dart test/portable_backup_primitives_test.dart --reporter expanded
+        run: flutter test --no-pub test/windows_draft_aead_test.dart test/portable_backup_primitives_test.dart test/workspace_backup_profile_test.dart --reporter expanded
       - name: Test Windows encrypted-draft file backend
         id: windows-draft-file-backend-test
         timeout-minutes: 5
