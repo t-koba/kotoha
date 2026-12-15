@@ -6,7 +6,6 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.os.Build;
 import android.os.Bundle;
-import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
 import android.test.ActivityInstrumentationTestCase2;
 import android.test.InstrumentationTestRunner;
@@ -15,8 +14,6 @@ import android.view.Window;
 import android.view.WindowInsets;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityWindowInfo;
-import java.io.IOException;
-import java.io.InputStream;
 import java.util.List;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Predicate;
@@ -137,17 +134,20 @@ public final class MainActivityDraftRestartTest
         // for focus or an edit can move it off screen before semantics update.
         AccessibilityNodeInfo editor = awaitVisible(id + " focus",
                 n -> field(n, id) && n.isFocused(), false);
-        String current = string(editor.getText());
-        editor.recycle();
-        // Move the cursor to the end so each delete removes the last scalar.
-        pressKey(KeyEvent.KEYCODE_MOVE_END, 0);
-        // Delete one scalar at a time when replacing existing text; Ctrl+A and
-        // rapid bursts were unreliable.
-        while (!current.isEmpty()) {
-            current = current.substring(0,
-                    current.offsetByCodePoints(current.length(), -1));
-            pressDeleteKey();
-            awaitEdit(id, current);
+        try {
+            int length = string(editor.getText()).length();
+            if (length > 0) {
+                Bundle selection = new Bundle();
+                selection.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, 0);
+                selection.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, length);
+                if (!editor.getActionList().contains(
+                        AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_SELECTION)
+                        || !editor.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, selection)) {
+                    controlKey(KeyEvent.KEYCODE_A);
+                }
+            }
+        } finally {
+            editor.recycle();
         }
         // Paste exercises the focused editor without a Unicode key-map dependency.
         setClipboardText(value);
@@ -197,18 +197,6 @@ public final class MainActivityDraftRestartTest
                 new KeyEvent(downTime, downTime, KeyEvent.ACTION_DOWN, keyCode, 0, meta));
         getInstrumentation().sendKeySync(new KeyEvent(downTime, SystemClock.uptimeMillis(),
                 KeyEvent.ACTION_UP, keyCode, 0, meta));
-    }
-
-    private void pressDeleteKey() {
-        String command = "input keyevent " + KeyEvent.KEYCODE_DEL;
-        try (InputStream output = new ParcelFileDescriptor.AutoCloseInputStream(
-                automation.executeShellCommand(command))) {
-            while (output.read() != -1) {
-                // Drain stdout to EOF to wait for the exact key command to finish.
-            }
-        } catch (IOException exception) {
-            throw new AssertionError("Could not finish input command", exception);
-        }
     }
 
     private void assertField(String id, String value) {

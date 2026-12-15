@@ -3,7 +3,7 @@
 Parses only Gradle instrumentation result XML (JUnit format) under a
 results directory and reports validated allowlisted test IDs, outcomes,
 counts, and (when present) the exact failing test method's bounded source
-line. Never emits failure messages, stack traces, arbitrary text, paths,
+line and allowlisted draft-save stage. Never emits failure messages, stack traces, arbitrary text, paths,
 source filenames, commands, raw logs, package contents, or test output.
 """
 from __future__ import annotations
@@ -26,8 +26,7 @@ from tools.ci_summary import run_metadata
 #   android/app/src/androidTest/java/org/kotoha/app/ModelPackageTest.java
 #   android/app/src/androidTest/java/org/kotoha/app/ProtectedKeyProviderTest.java
 #   android/app/src/androidTest/java/org/kotoha/app/DraftCipherNativeJceTest.java
-# Keys are "ClassName#methodName"; values are fixed public slugs. Case rows
-# contain only the slug/outcome and, when found, the exact method's line number.
+# Keys are "ClassName#methodName"; values are fixed public slugs.
 _EXISTING_CASES = {
     "org.kotoha.app.MainActivityPrivacyTest#testSecureFlagTracksPauseResume": (
         "privacy-secure-flag-pause-resume"
@@ -262,11 +261,19 @@ def _failure_test_line(text: str, classname: str, name: str) -> int | None:
     return None
 
 
+_DRAFT_SAVE_STAGE = re.compile(
+    r"(?:(?:junit\.framework\.AssertionFailedError|java\.lang\.AssertionError): )?"
+    r"(?:Visible accessibility state unavailable: )?"
+    r"((?:source-language|source-text|target-language-[01]|translation-text-[01])(?: focus| edit)?"
+    r"|interface language menu|English|save available|add translation|first review flag"
+    r"|end of cards|unexpected second review flag|save workspace|save completed)"
+)
+
+
 def _parse_cases_in_document(
     raw: bytes,
     allowlist: Mapping[str, str],
-    cases: dict[str, str],
-    failure_test_lines: dict[str, int],
+    cases: dict[str, dict[str, str | int]],
 ) -> None:
     # Require strict UTF-8 before the DTD/entity scan so non-UTF-8
     # encodings (for example UTF-16) cannot smuggle DOCTYPE/ENTITY past
@@ -316,17 +323,21 @@ def _parse_cases_in_document(
             raise ValueError
         failed = False
         skipped = False
-        failure_test_line = None
+        item: dict[str, str | int] = {"id": slug}
         for child in list(element):
             if not isinstance(child.tag, str):
                 raise ValueError
             child_tag = _local_name(child.tag)
             if child_tag == "failure" or child_tag == "error":
                 failed = True
-                if failure_test_line is None:
-                    failure_test_line = _failure_test_line(
-                        "".join(child.itertext()), classname, name
-                    )
+                text = "".join(child.itertext())
+                line = _failure_test_line(text, classname, name)
+                if line is not None:
+                    item.setdefault("failure_test_line", line)
+                if slug == "draft-save-encrypted":
+                    stage = _DRAFT_SAVE_STAGE.fullmatch(text.strip().partition("\n")[0])
+                    if stage:
+                        item.setdefault("failure_stage", stage[1].replace(" ", "-").lower())
             elif child_tag == "skipped":
                 skipped = True
         if failed:
@@ -335,9 +346,8 @@ def _parse_cases_in_document(
             outcome = "skipped"
         else:
             outcome = "passed"
-        cases[slug] = outcome
-        if failure_test_line is not None:
-            failure_test_lines[slug] = failure_test_line
+        item["outcome"] = outcome
+        cases[slug] = item
         seen_in_document += 1
         if seen_in_document > len(allowlist):
             raise ValueError
@@ -350,8 +360,7 @@ def _collect_cases(
     max_files: int,
     max_file_bytes: int,
     max_total_bytes: int,
-    failure_test_lines: dict[str, int],
-) -> dict[str, str]:
+) -> dict[str, dict[str, str | int]]:
     try:
         root_stat = results_dir.lstat()
     except FileNotFoundError:
@@ -400,7 +409,7 @@ def _collect_cases(
     if len(files) > max_files:
         raise _Unavailable("too_many_files")
     total = 0
-    cases: dict[str, str] = {}
+    cases: dict[str, dict[str, str | int]] = {}
     for path in files:
         remaining = max_total_bytes - total
         if remaining <= 0:
@@ -410,7 +419,7 @@ def _collect_cases(
         )
         total += len(raw)
         try:
-            _parse_cases_in_document(raw, allowlist, cases, failure_test_lines)
+            _parse_cases_in_document(raw, allowlist, cases)
         except (ValueError, RecursionError):
             raise _Unavailable("unsupported_result")
     if not cases:
@@ -433,18 +442,15 @@ def build_summary(
     allowlist = SUITES.get(suite)
     if allowlist is None or max_files <= 0 or max_file_bytes <= 0 or max_total_bytes <= 0:
         raise ValueError
-    cases: dict[str, str] = {}
-    failure_test_lines: dict[str, int] = {}
+    cases: dict[str, dict[str, str | int]] = {}
     availability = "unavailable"
     reason: str | None = None
     try:
         cases = _collect_cases(
             results_dir, allowlist,
             max_files=max_files, max_file_bytes=max_file_bytes, max_total_bytes=max_total_bytes,
-            failure_test_lines=failure_test_lines,
         )
     except _Unavailable as error:
-        failure_test_lines.clear()
         reason = error.args[0]
     else:
         if set(cases) == set(allowlist.values()):
@@ -452,12 +458,7 @@ def build_summary(
         else:
             availability = "incomplete"
             reason = "incomplete_case_set"
-    ordered = []
-    for slug in sorted(cases):
-        item = {"id": slug, "outcome": cases[slug]}
-        if slug in failure_test_lines:
-            item["failure_test_line"] = failure_test_lines[slug]
-        ordered.append(item)
+    ordered = [cases[slug] for slug in sorted(cases)]
     counts = {
         "total": len(ordered),
         "passed": sum(1 for item in ordered if item["outcome"] == "passed"),

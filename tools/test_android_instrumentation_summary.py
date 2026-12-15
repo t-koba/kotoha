@@ -230,6 +230,33 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
         self.assertNotIn(PRIVATE_MARKER, encoded)
         self.assertNotIn(PRIVATE_MESSAGE, encoded)
 
+    def test_only_draft_save_reports_exact_assertion_stage(self):
+        draft = next(key for key in EXISTING_IDS if key.endswith("#testSaveEncryptedDraft"))
+        other = next(key for key in EXISTING_IDS if key != draft)
+        for description, expected in (
+            ("source-language", "source-language"),
+            ("Visible accessibility state unavailable: source-text focus", "source-text-focus"),
+            ("Visible accessibility state unavailable: source-text edit", "source-text-edit"),
+            ("save completed", "save-completed"),
+            ("translation-text-2 edit", None),
+            (f"source-text edit /{PRIVATE_MARKER}", None),
+            (f"{PRIVATE_MARKER}\nsave workspace", None),
+        ):
+            with self.subTest(description=description):
+                failure = (
+                    f'<failure message="{PRIVATE_MESSAGE}">junit.framework.AssertionFailedError: '
+                    f'{description}\n\tat {PRIVATE_MARKER}</failure>'
+                )
+                rows = "".join(testcase(key, extra_children=failure) for key in (draft, other))
+                self.write_xml("TEST-stage.xml", f"<testsuite>{rows}</testsuite>")
+                result = self.capture(suite="android-existing")
+                for row in result["cases"]:
+                    stage = expected if row["id"] == "draft-save-encrypted" else None
+                    self.assertEqual(row.get("failure_stage"), stage)
+                self.assertEqual(result["counts"]["failed"], 2)
+                self.assertNotIn(PRIVATE_MARKER, json.dumps(result))
+                self.assertNotIn(PRIVATE_MESSAGE, json.dumps(result))
+
     def test_failure_line_rejects_untrusted_or_mismatched_frames(self):
         key = next(
             key for key in EXISTING_IDS
