@@ -454,7 +454,13 @@ public final class MainActivityBackupRouteTest
     private AccessibilityNodeInfo awaitVisible(String description,
             Predicate<AccessibilityNodeInfo> predicate, boolean allowScroll) {
         AccessibilityNodeInfo node = findVisible(predicate, allowScroll);
-        if (node == null) fail("Visible accessibility state unavailable: " + description);
+        if (node == null) {
+            // Keep a stage= description at the message start so the
+            // instrumentation summary can report the failing stage.
+            fail(description.startsWith("stage=")
+                    ? description
+                    : "Visible accessibility state unavailable: " + description);
+        }
         return node;
     }
 
