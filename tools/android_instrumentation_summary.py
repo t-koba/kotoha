@@ -22,6 +22,7 @@ from tools.ci_summary import run_metadata
 # Keep the case IDs in sync with:
 #   android/app/src/androidTest/java/org/kotoha/app/MainActivityPrivacyTest.java
 #   android/app/src/androidTest/java/org/kotoha/app/MainActivityDraftRestartTest.java
+#   android/app/src/androidTest/java/org/kotoha/app/MainActivityBackupRouteTest.java
 #   android/app/src/androidTest/java/org/kotoha/app/TextImportTest.java
 #   android/app/src/androidTest/java/org/kotoha/app/ModelPackageTest.java
 #   android/app/src/androidTest/java/org/kotoha/app/ProtectedKeyProviderTest.java
@@ -36,6 +37,9 @@ _EXISTING_CASES = {
     ),
     "org.kotoha.app.MainActivityDraftRestartTest#testSaveEncryptedDraft": (
         "draft-save-encrypted"
+    ),
+    "org.kotoha.app.MainActivityBackupRouteTest#testBackupExportRestoreRoundTrip": (
+        "backup-export-restore-route"
     ),
     "org.kotoha.app.TextImportTest#testOptInNativeReadMemoryProfile": (
         "import-native-read-memory-profile"

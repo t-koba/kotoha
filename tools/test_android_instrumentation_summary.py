@@ -479,7 +479,8 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
         root = Path(__file__).resolve().parent.parent
         directory = root / "android/app/src/androidTest/java/org/kotoha/app"
         classes = {
-            "android-existing": ["MainActivityPrivacyTest", "TextImportTest", "ModelPackageTest"],
+            "android-existing": ["MainActivityPrivacyTest", "TextImportTest", "ModelPackageTest",
+                                 "MainActivityBackupRouteTest"],
             "android-protected-key": ["ProtectedKeyProviderTest"],
             "android-draft-cipher": ["DraftCipherNativeJceTest"],
         }

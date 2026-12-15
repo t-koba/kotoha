@@ -391,7 +391,7 @@ jobs:
             --retry-backoff-seconds "$KOTOHA_ANDROID_INSTRUMENTATION_RETRY_BACKOFF_SECONDS" \
             --max-log-bytes "$KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES" \
             -- timeout "$ANDROID_TEST_TIMEOUT" ./gradlew --no-daemon :app:connectedDebugAndroidTest \
-              -Pandroid.testInstrumentationRunnerArguments.class=org.kotoha.app.MainActivityPrivacyTest,org.kotoha.app.TextImportTest,org.kotoha.app.ModelPackageTest,org.kotoha.app.MainActivityDraftRestartTest#testSaveEncryptedDraft \
+              -Pandroid.testInstrumentationRunnerArguments.class=org.kotoha.app.MainActivityPrivacyTest,org.kotoha.app.TextImportTest,org.kotoha.app.ModelPackageTest,org.kotoha.app.MainActivityBackupRouteTest,org.kotoha.app.MainActivityDraftRestartTest#testSaveEncryptedDraft \
               -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true \
               -Pandroid.testInstrumentationRunnerArguments.axTimeoutMillis="$ANDROID_AX_TIMEOUT_MILLIS" \
               -Pandroid.testInstrumentationRunnerArguments.axPollMillis="$ANDROID_AX_POLL_MILLIS" \
