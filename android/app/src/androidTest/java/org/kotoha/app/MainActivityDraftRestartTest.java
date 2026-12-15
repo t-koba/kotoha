@@ -2,8 +2,6 @@ package org.kotoha.app;
 
 import android.accessibilityservice.AccessibilityServiceInfo;
 import android.app.UiAutomation;
-import android.content.ClipData;
-import android.content.ClipboardManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
@@ -33,7 +31,6 @@ public final class MainActivityDraftRestartTest
     private static final String TRANSLATION_1 = "restart probe second translation";
 
     private UiAutomation automation;
-    private ClipboardManager clipboard;
     private String appPackageName;
     private long timeoutMillis;
     private long pollMillis;
@@ -58,25 +55,11 @@ public final class MainActivityDraftRestartTest
         automation.setServiceInfo(service);
 
         assertNotNull("Production activity must launch", getActivity());
-        clipboard = getActivity().getSystemService(ClipboardManager.class);
-        assertNotNull("Clipboard must be available", clipboard);
         click("interface language menu", n -> named(n, "Interface language")
                 || named(n, "表示言語"));
         click("English", n -> named(n, "English"));
         // Disabled until production startup has finished reading the encrypted draft.
         reveal("save available", MainActivityDraftRestartTest::canSave).recycle();
-    }
-
-    @Override
-    protected void tearDown() throws Exception {
-        try {
-            // Only synthetic test input is placed on the clipboard.
-            if (clipboard != null) {
-                getInstrumentation().runOnMainSync(() -> clipboard.clearPrimaryClip());
-            }
-        } finally {
-            super.tearDown();
-        }
     }
 
     public void testSaveEncryptedDraft() throws TimeoutException {
@@ -149,11 +132,10 @@ public final class MainActivityDraftRestartTest
         } finally {
             editor.recycle();
         }
-        // Paste exercises the focused editor without a Unicode key-map dependency.
-        setClipboardText(value);
-        controlKey(KeyEvent.KEYCODE_V);
+        // The synthetic values use only ASCII letters and spaces.
+        getInstrumentation().sendStringSync(value);
 
-        // Restore the adjustResize viewport before checking the pasted text.
+        // Restore the adjustResize viewport before checking the typed text.
         // Target only the IME: Back could close the activity on a hardware keyboard.
         if (Build.VERSION.SDK_INT >= 30) {
             getInstrumentation().runOnMainSync(() -> {
@@ -182,12 +164,20 @@ public final class MainActivityDraftRestartTest
             SystemClock.sleep(pollMillis);
         } while (SystemClock.uptimeMillis() < deadline);
         // Flutter may omit the editor entirely until scrolled back into view.
-        reveal(id + " edit", edited).recycle();
-    }
-
-    private void setClipboardText(String value) {
-        getInstrumentation().runOnMainSync(() ->
-                clipboard.setPrimaryClip(ClipData.newPlainText("draft restart", value)));
+        AccessibilityNodeInfo match = findVisible(edited, true);
+        if (match != null) {
+            match.recycle();
+            return;
+        }
+        AccessibilityNodeInfo current = findInApplication(n -> id.equals(n.getViewIdResourceName()));
+        if (current == null) fail(id + " edit-absent");
+        try {
+            if (!edited.test(current)) {
+                fail(id + (string(current.getText()).isEmpty() ? " edit-empty" : " edit-other"));
+            }
+        } finally {
+            current.recycle();
+        }
     }
 
     private void controlKey(int keyCode) {
@@ -231,6 +221,13 @@ public final class MainActivityDraftRestartTest
 
     private AccessibilityNodeInfo awaitVisible(String description,
             Predicate<AccessibilityNodeInfo> predicate, boolean allowScroll) {
+        AccessibilityNodeInfo node = findVisible(predicate, allowScroll);
+        if (node == null) fail("Visible accessibility state unavailable: " + description);
+        return node;
+    }
+
+    private AccessibilityNodeInfo findVisible(Predicate<AccessibilityNodeInfo> predicate,
+            boolean allowScroll) {
         // Flutter's Android bridge omits hidden children, so an absent field cannot
         // be addressed with ACTION_SHOW_ON_SCREEN. setUp leaves the list scrolled
         // to Save, so search back once forward scrolling stops being accepted.
@@ -259,7 +256,6 @@ public final class MainActivityDraftRestartTest
             }
             SystemClock.sleep(pollMillis);
         } while (SystemClock.uptimeMillis() < deadline);
-        fail("Visible accessibility state unavailable: " + description);
         return null;
     }
 
