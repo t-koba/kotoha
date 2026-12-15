@@ -264,6 +264,24 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
                 self.assertNotIn(PRIVATE_MARKER, json.dumps(result))
                 self.assertNotIn(PRIVATE_MESSAGE, json.dumps(result))
 
+    def test_stage_tag_reported_for_backup_route_failure(self):
+        key = next(
+            k for k in EXISTING_IDS if k.endswith("#testBackupExportRestoreRoundTrip")
+        )
+        failure = (
+            '<failure message="x">junit.framework.AssertionFailedError: '
+            f'stage=passphrase-edit-length {PRIVATE_MARKER}\n'
+            f"\tat {PRIVATE_MARKER}</failure>"
+        )
+        self.write_xml(
+            "TEST-stage.xml",
+            f"<testsuite>{testcase(key, extra_children=failure)}</testsuite>",
+        )
+        result = self.capture(suite="android-existing")
+        row = result["cases"][0]
+        self.assertEqual(row["failure_stage"], "stage=passphrase-edit-length")
+        self.assertNotIn(PRIVATE_MARKER, json.dumps(result))
+
     def test_failure_line_rejects_untrusted_or_mismatched_frames(self):
         key = next(
             key for key in EXISTING_IDS

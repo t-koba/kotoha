@@ -265,6 +265,12 @@ def _failure_test_line(text: str, classname: str, name: str) -> int | None:
     return None
 
 
+_STAGE_TAG = re.compile(
+    r"(?:(?:junit\.framework\.AssertionFailedError|java\.lang\.AssertionError): )?"
+    r"(stage=[a-z0-9][a-z0-9-]{0,63})"
+)
+
+
 _DRAFT_SAVE_STAGE = re.compile(
     r"(?:(?:junit\.framework\.AssertionFailedError|java\.lang\.AssertionError): )?"
     r"(?:Visible accessibility state unavailable: )?"
@@ -339,6 +345,9 @@ def _parse_cases_in_document(
                 line = _failure_test_line(text, classname, name)
                 if line is not None:
                     item.setdefault("failure_test_line", line)
+                stage_tag = _STAGE_TAG.match(text.strip().partition("\n")[0])
+                if stage_tag:
+                    item.setdefault("failure_stage", stage_tag.group(1))
                 if slug == "draft-save-encrypted":
                     stage = _DRAFT_SAVE_STAGE.fullmatch(text.strip().partition("\n")[0])
                     if stage:

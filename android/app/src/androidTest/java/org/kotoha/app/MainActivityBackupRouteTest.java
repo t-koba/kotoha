@@ -260,7 +260,7 @@ public final class MainActivityBackupRouteTest
             });
             automation.waitForIdle(250, timeoutMillis);
         }
-        awaitEdit("backup-passphrase-field", value);
+        awaitPassphraseEdit(value);
     }
 
     private void setField(String id, String value) throws TimeoutException {
@@ -326,6 +326,27 @@ public final class MainActivityBackupRouteTest
             if (visible[0] || remaining <= 0) return;
             SystemClock.sleep(Math.min(pollMillis, remaining));
         } while (SystemClock.uptimeMillis() < deadline);
+    }
+
+
+    private void awaitPassphraseEdit(String value) {
+        // The passphrase field is obscured, so its accessibility text never
+        // equals the typed value. The focused editor carrying the expected
+        // masked length is the strongest observable confirmation.
+        long deadline = SystemClock.uptimeMillis() + timeoutMillis;
+        do {
+            AccessibilityNodeInfo node = findInApplication(
+                    n -> n.isEditable() && n.isFocused()
+                            && (field(n, "backup-passphrase-field")
+                                    || named(n, "Passphrase"))
+                            && string(n.getText()).length() == value.length());
+            if (node != null) {
+                node.recycle();
+                return;
+            }
+            SystemClock.sleep(pollMillis);
+        } while (SystemClock.uptimeMillis() < deadline);
+        fail("stage=passphrase-edit-length");
     }
 
     private void awaitEdit(String id, String value) {
