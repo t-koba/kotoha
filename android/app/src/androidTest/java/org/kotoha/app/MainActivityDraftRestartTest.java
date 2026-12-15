@@ -4,12 +4,15 @@ import android.accessibilityservice.AccessibilityServiceInfo;
 import android.app.UiAutomation;
 import android.content.ClipData;
 import android.content.ClipboardManager;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
 import android.test.ActivityInstrumentationTestCase2;
 import android.test.InstrumentationTestRunner;
 import android.view.KeyEvent;
+import android.view.Window;
+import android.view.WindowInsets;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityWindowInfo;
 import java.io.IOException;
@@ -128,39 +131,46 @@ public final class MainActivityDraftRestartTest
         }
     }
 
-    private void setField(String id, String value) {
-        // Proven input: focus the field, then clipboard paste. ACTION_SET_TEXT is
-        // only an optimistic semantics prediction and failed on this screen.
-        AccessibilityNodeInfo focused = reveal(id, n -> field(n, id));
-        try {
-            assertTrue(id, focused.performAction(AccessibilityNodeInfo.ACTION_CLICK));
-        } finally {
-            focused.recycle();
-        }
+    private void setField(String id, String value) throws TimeoutException {
+        click(id, n -> field(n, id));
+        // Let Flutter bring the focused editor into view. Scrolling while waiting
+        // for focus or an edit can move it off screen before semantics update.
+        AccessibilityNodeInfo editor = awaitVisible(id + " focus",
+                n -> field(n, id) && n.isFocused(), false);
+        String current = string(editor.getText());
+        editor.recycle();
         // Move the cursor to the end so each delete removes the last scalar.
         pressKey(KeyEvent.KEYCODE_MOVE_END, 0);
         // Delete one scalar at a time when replacing existing text; Ctrl+A and
         // rapid bursts were unreliable.
-        String current = fieldText(id);
         while (!current.isEmpty()) {
             current = current.substring(0,
                     current.offsetByCodePoints(current.length(), -1));
             pressDeleteKey();
-            assertField(id, current);
+            awaitEdit(id, current);
         }
         // Paste exercises the focused editor without a Unicode key-map dependency.
         setClipboardText(value);
         controlKey(KeyEvent.KEYCODE_V);
-        assertField(id, value);
+        awaitEdit(id, value);
+
+        // Restore the adjustResize viewport before searching for the next control.
+        // Target only the IME: Back could close the activity on a hardware keyboard.
+        if (Build.VERSION.SDK_INT >= 30) {
+            getInstrumentation().runOnMainSync(() -> {
+                Window window = getActivity().getWindow();
+                WindowInsets insets = window.getDecorView().getRootWindowInsets();
+                if (insets != null && insets.isVisible(WindowInsets.Type.ime())) {
+                    window.getInsetsController().hide(WindowInsets.Type.ime());
+                }
+            });
+            automation.waitForIdle(250, timeoutMillis);
+        }
     }
 
-    private String fieldText(String id) {
-        AccessibilityNodeInfo node = reveal(id, n -> field(n, id));
-        try {
-            return string(node.getText());
-        } finally {
-            node.recycle();
-        }
+    private void awaitEdit(String id, String value) {
+        awaitVisible(id + " edit", n -> field(n, id) && value.equals(string(n.getText())),
+                false).recycle();
     }
 
     private void setClipboardText(String value) {
@@ -216,12 +226,17 @@ public final class MainActivityDraftRestartTest
 
     private AccessibilityNodeInfo reveal(String description,
             Predicate<AccessibilityNodeInfo> predicate) {
+        return awaitVisible(description, predicate, true);
+    }
+
+    private AccessibilityNodeInfo awaitVisible(String description,
+            Predicate<AccessibilityNodeInfo> predicate, boolean allowScroll) {
         // Flutter's Android bridge omits hidden children, so an absent field cannot
         // be addressed with ACTION_SHOW_ON_SCREEN. setUp leaves the list scrolled
         // to Save, so search back once forward scrolling stops being accepted.
         long deadline = SystemClock.uptimeMillis() + timeoutMillis;
         int direction = AccessibilityNodeInfo.ACTION_SCROLL_FORWARD;
-        boolean scrollExhausted = false;
+        boolean scrollExhausted = !allowScroll;
         do {
             AccessibilityNodeInfo node = findInApplication(
                     n -> n.isVisibleToUser() && predicate.test(n));
