@@ -188,6 +188,7 @@ public final class MainActivityBackupRouteTest
 
     private void awaitBackupBytes() {
         long deadline = SystemClock.uptimeMillis() + timeoutMillis;
+        String lastState = "stage=export-bytes-file-missing";
         do {
             byte[] bytes = ImportTestProvider.readCapturedBackup(
                     getInstrumentation().getTargetContext());
@@ -195,9 +196,16 @@ public final class MainActivityBackupRouteTest
                 ImportTestProvider.BACKUP_CAPTURED.set(bytes);
                 return;
             }
+            if (bytes == null) {
+                lastState = "stage=export-bytes-file-missing";
+            } else if (bytes.length < MAGIC.length) {
+                lastState = "stage=export-bytes-file-short";
+            } else {
+                lastState = "stage=export-bytes-magic-mismatch";
+            }
             SystemClock.sleep(pollMillis);
         } while (SystemClock.uptimeMillis() < deadline);
-        fail("stage=export-bytes-not-captured");
+        fail(lastState);
     }
 
     private static boolean startsWithMagic(byte[] bytes) {
