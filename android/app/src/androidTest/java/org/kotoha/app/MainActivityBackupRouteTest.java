@@ -588,17 +588,21 @@ public final class MainActivityBackupRouteTest
     }
 
     private static boolean ancestorSubtreeNamed(AccessibilityNodeInfo node, String label) {
-        // Only nearby ancestors: the dialog content column sits a few levels
-        // above its field, while the window root contains every label.
+        // Walk up to the nearest ancestor whose subtree carries the label.
+        // For the dialog field that is the dialog content (no other field
+        // labels inside); for a main-screen field the first such ancestor is
+        // the whole app, whose subtree also carries the source label.
         AccessibilityNodeInfo parent = node.getParent();
-        for (int depth = 0; parent != null && depth < 4; depth++) {
+        while (parent != null) {
             boolean carries = subtreeNamed(parent, label);
             AccessibilityNodeInfo next = parent.getParent();
-            parent.recycle();
             if (carries) {
+                boolean wholeApp = subtreeNamed(parent, "Source text");
+                parent.recycle();
                 if (next != null) next.recycle();
-                return true;
+                return !wholeApp;
             }
+            parent.recycle();
             parent = next;
         }
         return false;
