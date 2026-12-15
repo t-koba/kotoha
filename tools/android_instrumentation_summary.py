@@ -270,7 +270,7 @@ _BACKUP_ROUTE_STAGE = re.compile(
     r"(stage=(?:"
     r"export-(?:bytes-not-captured|create-category|create-grant|create-not-seen"
     r"|create-title|create-type|notice-not-seen|passphrase-confirm|tap)"
-    r"|passphrase-(?:edit-length|focus|tap)"
+    r"|passphrase-(?:edit-length|focus|idle-timeout|tap)"
     r"|restore-(?:confirm|failed-with-correct-passphrase|failure-not-seen"
     r"|notice-not-seen|open-category|open-grant|open-multiple|open-not-seen"
     r"|open-persistable|open-type|replace-not-shown|replace-tap|tap"

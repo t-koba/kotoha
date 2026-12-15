@@ -258,7 +258,7 @@ public final class MainActivityBackupRouteTest
                     window.getInsetsController().hide(WindowInsets.Type.ime());
                 }
             });
-            automation.waitForIdle(250, timeoutMillis);
+            awaitIdle("passphrase-idle-timeout");
         }
         awaitPassphraseEdit(value);
     }
@@ -305,7 +305,7 @@ public final class MainActivityBackupRouteTest
                     window.getInsetsController().hide(WindowInsets.Type.ime());
                 }
             });
-            automation.waitForIdle(250, timeoutMillis);
+            awaitIdle("edit-" + id + "-idle-timeout");
         }
         awaitEdit(id, value);
     }
@@ -328,6 +328,25 @@ public final class MainActivityBackupRouteTest
         } while (SystemClock.uptimeMillis() < deadline);
     }
 
+
+
+    private void awaitIdle(String stage) throws TimeoutException {
+        // UiAutomation.waitForIdle throws TimeoutException; convert it to a
+        // stage-tagged assertion so the summary can name the failing stage,
+        // retrying once while the emulator is loaded.
+        long deadline = SystemClock.uptimeMillis() + timeoutMillis;
+        while (true) {
+            try {
+                automation.waitForIdle(250, timeoutMillis);
+                return;
+            } catch (TimeoutException e) {
+                if (SystemClock.uptimeMillis() >= deadline) {
+                    fail("stage=" + stage);
+                }
+                SystemClock.sleep(pollMillis);
+            }
+        }
+    }
 
     private void awaitPassphraseEdit(String value) {
         // The passphrase field is obscured, so its accessibility text never
