@@ -70,7 +70,7 @@ public final class ImportTestProvider extends ContentProvider {
     static byte[] readCapturedBackup(android.content.Context context) {
         try {
             File file = backupCaptureFile(context);
-            if (!file.exists() || file.length() == 0) return null;
+            if (!file.exists()) return null;
             return java.nio.file.Files.readAllBytes(file.toPath());
         } catch (IOException ignored) {
             return null;
