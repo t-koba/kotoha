@@ -6,6 +6,7 @@ import android.content.res.AssetFileDescriptor;
 import android.database.Cursor;
 import android.database.MatrixCursor;
 import android.net.Uri;
+import android.os.Bundle;
 import android.os.ParcelFileDescriptor;
 import android.provider.OpenableColumns;
 import java.io.ByteArrayOutputStream;
@@ -13,6 +14,7 @@ import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -45,16 +47,46 @@ public final class ImportTestProvider extends ContentProvider {
     // descriptor. The provider hands the resolver a dup of a pipe write
     // end (its own copy closed first) and drains the read end into memory;
     // EOF - the resolver closing its end after the write - publishes the
-    // complete bytes. No file: the provider's context may be the test
-    // package's, so paths are not a reliable meeting point; statics are
-    // (provider and test share the instrumentation process).
+    // complete bytes in BACKUP_CAPTURED. The provider runs in the test
+    // APK's process while the test runs in the target process, so the
+    // static never crosses: the test clears and reads the capture through
+    // the resolver (call / the backup-captured URI), and restore reads
+    // BACKUP_CAPTURED provider-side when serving /backup.
     // Counters stay untouched: closure assertions cover the read path only.
+    private static final Uri BACKUP_URI =
+            Uri.parse("content://org.kotoha.app.test.documents/backup");
+    private static final Uri CAPTURED_URI =
+            Uri.parse("content://org.kotoha.app.test.documents/backup-captured");
+
     static void clearCapturedBackup(android.content.Context context) {
+        try {
+            context.getContentResolver().call(BACKUP_URI, "clearBackupCapture", null, null);
+        } catch (Exception error) {
+            throw new AssertionError(error);
+        }
         BACKUP_CAPTURED.set(null);
     }
 
     static byte[] readCapturedBackup(android.content.Context context) {
-        return BACKUP_CAPTURED.get();
+        try (InputStream in = context.getContentResolver().openInputStream(CAPTURED_URI)) {
+            ByteArrayOutputStream captured = new ByteArrayOutputStream();
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = in.read(buffer)) >= 0) {
+                if (count > 0) captured.write(buffer, 0, count);
+            }
+            return captured.toByteArray();
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    @Override public Bundle call(Uri uri, String method, String arg, Bundle extras) {
+        if ("clearBackupCapture".equals(method)) {
+            BACKUP_CAPTURED.set(null);
+            return new Bundle();
+        }
+        return super.call(uri, method, arg, extras);
     }
 
     private ParcelFileDescriptor openBackupCapture() throws FileNotFoundException {
@@ -93,6 +125,21 @@ public final class ImportTestProvider extends ContentProvider {
         if (mode != null && mode.startsWith("w")) {
             return new AssetFileDescriptor(openBackupCapture(), 0,
                     AssetFileDescriptor.UNKNOWN_LENGTH);
+        }
+        if ("backup-captured".equals(uri.getLastPathSegment())) {
+            byte[] snapshot = BACKUP_CAPTURED.get();
+            if (snapshot == null) throw new FileNotFoundException("fixture");
+            try {
+                ParcelFileDescriptor[] pipe = ParcelFileDescriptor.createPipe();
+                new Thread(() -> {
+                    try (ParcelFileDescriptor.AutoCloseOutputStream out =
+                            new ParcelFileDescriptor.AutoCloseOutputStream(pipe[1])) {
+                        out.write(snapshot);
+                    } catch (IOException ignored) { /* Reader may detach. */ }
+                }).start();
+                return new AssetFileDescriptor(pipe[0], 0,
+                        AssetFileDescriptor.UNKNOWN_LENGTH);
+            } catch (IOException error) { throw new FileNotFoundException("fixture"); }
         }
         try {
             ParcelFileDescriptor[] pipe = ParcelFileDescriptor.createPipe();

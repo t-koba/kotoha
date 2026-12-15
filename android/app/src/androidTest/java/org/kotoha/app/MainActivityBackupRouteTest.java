@@ -184,11 +184,11 @@ public final class MainActivityBackupRouteTest
 
     private void awaitBackupBytes() {
         // The exported notice is shown for only a few seconds, so observe it
-        // in the same poll loop as the capture file instead of sequentially.
+        // in the same poll loop as the provider capture instead of sequentially.
         // Bytes are adopted only when the notice has been seen (set only
         // after the bridge write completes), the envelope magic matches,
-        // and the file length is stable across polls: never partial bytes
-        // and never a previous run's file (cleared at test start).
+        // and the length is stable across polls: never partial bytes and
+        // never a previous run's capture (cleared at test start).
         long deadline = SystemClock.uptimeMillis() + timeoutMillis;
         String lastState = "stage=export-bytes-file-missing";
         boolean noticeSeen = false;
@@ -201,7 +201,8 @@ public final class MainActivityBackupRouteTest
                     getInstrumentation().getTargetContext());
             if (bytes != null && bytes.length >= MAGIC.length && startsWithMagic(bytes)) {
                 if (complete != null && bytes.length == complete.length && noticeSeen) {
-                    ImportTestProvider.BACKUP_CAPTURED.set(bytes);
+                    // The provider process already holds these bytes as its
+                    // capture; restore reads them provider-side from /backup.
                     return;
                 }
                 complete = bytes;
