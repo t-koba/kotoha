@@ -257,7 +257,7 @@ WorkspaceBackupService? openProductionWorkspaceBackupService() {
   return const ProductionWorkspaceBackupService();
 }
 
-/// Document bridge for the Android backup route (SAF open/create).
+/// Document bridge for the mobile backup route (Android SAF / iOS document flow).
 const _mobileBackupChannel = MethodChannel('org.kotoha/text_import');
 
 /// Picks one backup file through the system picker and buffers it under
@@ -265,7 +265,9 @@ const _mobileBackupChannel = MethodChannel('org.kotoha/text_import');
 /// buffer enforces. Returns null when the picker is cancelled.
 /// Throws [TextDocumentTooLarge] before reading an oversized file.
 Future<Stream<List<int>>?> pickBackupEnvelope() async {
-  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+  if (!kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS)) {
     Object? reply;
     try {
       reply = await _mobileBackupChannel.invokeMethod<Object?>('openBackup', {
@@ -313,7 +315,8 @@ Future<Stream<List<int>>?> pickBackupEnvelope() async {
   return Stream.value(bytes.takeBytes());
 }
 
-/// Writes [bytes] through the Android document bridge (SAF create). Returns
+/// Writes [bytes] through the mobile document bridge (Android SAF /
+/// iOS document flow). Returns
 /// false when the user cancels. Throws [FormatException] for an empty or
 /// oversized payload, and lets [PlatformException] propagate.
 Future<bool> saveMobileBackupEnvelope(

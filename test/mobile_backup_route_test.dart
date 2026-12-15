@@ -37,7 +37,7 @@ Future<Uint8List> _sealBytes(
 String _textOf(WidgetTester tester, String key) =>
     tester.widget<TextField>(find.byKey(ValueKey(key))).controller!.text;
 
-Future<void> _pumpAndroid(
+Future<void> _pumpMobile(
   WidgetTester tester,
   WorkspaceBackupService service,
 ) async {
@@ -182,6 +182,70 @@ void main() {
     expect(capturedBytes, bytes);
   });
 
+  test('pickBackupEnvelope streams openBackup bytes on iOS', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    final fixture = Uint8List.fromList([75, 79, 84, 79, 1, 2, 3]);
+    mockChannel((call) async {
+      // iOS must take the mobile document flow, never the desktop FileSelector.
+      expect(call.method, 'openBackup');
+      expect(call.arguments, {'maxBytes': maxProductionBackupEnvelopeBytes});
+      return {'name': 'workspace.kotoha-backup', 'bytes': fixture};
+    });
+    final envelope = await pickBackupEnvelope();
+    expect(envelope, isNotNull);
+    final collected = <int>[];
+    await for (final chunk in envelope!) {
+      collected.addAll(chunk);
+    }
+    expect(collected, fixture);
+  });
+
+  test('pickBackupEnvelope null means picker cancellation on iOS', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    mockChannel((call) async {
+      expect(call.method, 'openBackup');
+      return null;
+    });
+    expect(await pickBackupEnvelope(), isNull);
+  });
+
+  test('saveMobileBackupEnvelope writes through createBackup on iOS', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    final bytes = Uint8List.fromList([1, 2, 3, 4]);
+    var calls = 0;
+    mockChannel((call) async {
+      expect(call.method, 'createBackup');
+      calls++;
+      final args = call.arguments as Map;
+      expect(args['name'], 'workspace.kotoha-backup');
+      expect(args['bytes'], bytes);
+      return {'name': args['name']};
+    });
+    expect(
+      await saveMobileBackupEnvelope(bytes, 'workspace.kotoha-backup'),
+      isTrue,
+    );
+    expect(calls, 1);
+  });
+
+  test(
+    'saveMobileBackupEnvelope null means user cancellation on iOS',
+    () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      mockChannel((call) async {
+        expect(call.method, 'createBackup');
+        return null;
+      });
+      expect(
+        await saveMobileBackupEnvelope(
+          Uint8List.fromList([1, 2, 3]),
+          'workspace.kotoha-backup',
+        ),
+        isFalse,
+      );
+    },
+  );
+
   test('saveMobileBackupEnvelope null means user cancellation', () async {
     mockChannel((call) async {
       expect(call.method, 'createBackup');
@@ -206,47 +270,12 @@ void main() {
     );
   });
 
-  testWidgets('Android shows backup controls and restores a sealed envelope', (
-    tester,
-  ) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.android;
-    final draft = TextWorkspaceDraft(
-      sourceLanguage: 'ja',
-      sourceText: 'hello-backup\nworld',
-      translations: const [
-        ManualTranslationDraft(targetLanguage: 'en', text: 'hello-en'),
-      ],
-    );
-    final sealed = await _sealBytes(service, draft, _passphrase);
-    mockChannel((call) async {
-      expect(call.method, 'openBackup');
-      return {'name': 'workspace.kotoha-backup', 'bytes': sealed};
-    });
-    await _pumpAndroid(tester, service);
-    expect(find.byKey(const ValueKey('export-backup')), findsOneWidget);
-    expect(find.byKey(const ValueKey('restore-backup')), findsOneWidget);
-
-    // Replace the workspace so restore has something to overwrite.
-    await tester.enterText(
-      find.byKey(const ValueKey('source-text')),
-      'changed-after-export',
-    );
-    await _restoreWithPassphrase(tester, _passphrase, confirmReplace: true);
-    expect(_textOf(tester, 'source-language'), 'ja');
-    expect(_textOf(tester, 'source-text'), 'hello-backup\nworld');
-    expect(_textOf(tester, 'target-language-0'), 'en');
-    expect(_textOf(tester, 'translation-text-0'), 'hello-en');
-    expect(
-      find.text(AppLocalizationsEn().restoredBackupNotice),
-      findsOneWidget,
-    );
-    debugDefaultTargetPlatformOverride = null;
-  });
-
-  testWidgets(
-    'Android wrong passphrase rejects and leaves workspace untouched',
-    (tester) async {
-      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+  for (final platform in const [TargetPlatform.android, TargetPlatform.iOS]) {
+    final label = platform == TargetPlatform.iOS ? 'iOS' : 'Android';
+    testWidgets('$label shows backup controls and restores a sealed envelope', (
+      tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = platform;
       final draft = TextWorkspaceDraft(
         sourceLanguage: 'ja',
         sourceText: 'hello-backup\nworld',
@@ -259,58 +288,96 @@ void main() {
         expect(call.method, 'openBackup');
         return {'name': 'workspace.kotoha-backup', 'bytes': sealed};
       });
-      await _pumpAndroid(tester, service);
-      await _fillWorkspace(tester);
+      await _pumpMobile(tester, service);
+      expect(find.byKey(const ValueKey('export-backup')), findsOneWidget);
+      expect(find.byKey(const ValueKey('restore-backup')), findsOneWidget);
+
+      // Replace the workspace so restore has something to overwrite.
       await tester.enterText(
         find.byKey(const ValueKey('source-text')),
-        'local-edits',
+        'changed-after-export',
       );
-      await _restoreWithPassphrase(tester, _wrongPassphrase);
-      expect(
-        find.text(AppLocalizationsEn().restoreBackupFailureNotice),
-        findsOneWidget,
-      );
-      expect(_textOf(tester, 'source-text'), 'local-edits');
-      expect(_textOf(tester, 'translation-text-0'), 'hello-en');
-
-      // The same envelope restores once the correct passphrase is given.
       await _restoreWithPassphrase(tester, _passphrase, confirmReplace: true);
+      expect(_textOf(tester, 'source-language'), 'ja');
       expect(_textOf(tester, 'source-text'), 'hello-backup\nworld');
+      expect(_textOf(tester, 'target-language-0'), 'en');
+      expect(_textOf(tester, 'translation-text-0'), 'hello-en');
       expect(
         find.text(AppLocalizationsEn().restoredBackupNotice),
         findsOneWidget,
       );
       debugDefaultTargetPlatformOverride = null;
-    },
-  );
+    });
 
-  testWidgets(
-    'Android export writes the sealed envelope through createBackup',
-    (tester) async {
-      debugDefaultTargetPlatformOverride = TargetPlatform.android;
-      var createCalls = 0;
-      var capturedBytes = Uint8List(0);
-      mockChannel((call) async {
-        expect(call.method, 'createBackup');
-        createCalls++;
-        final args = call.arguments as Map;
-        expect(args['name'], 'workspace.kotoha-backup');
-        capturedBytes = args['bytes'] as Uint8List;
-        return {'name': args['name']};
-      });
-      await _pumpAndroid(tester, service);
-      await _fillWorkspace(tester);
-      await _exportWithPassphrase(tester, _passphrase);
-      expect(createCalls, 1);
-      expect(
-        String.fromCharCodes(capturedBytes.sublist(0, 13)),
-        'KOTOHA-BACKUP',
-      );
-      expect(
-        find.text(AppLocalizationsEn().exportedBackupNotice),
-        findsOneWidget,
-      );
-      debugDefaultTargetPlatformOverride = null;
-    },
-  );
+    testWidgets(
+      '$label wrong passphrase rejects and leaves workspace untouched',
+      (tester) async {
+        debugDefaultTargetPlatformOverride = platform;
+        final draft = TextWorkspaceDraft(
+          sourceLanguage: 'ja',
+          sourceText: 'hello-backup\nworld',
+          translations: const [
+            ManualTranslationDraft(targetLanguage: 'en', text: 'hello-en'),
+          ],
+        );
+        final sealed = await _sealBytes(service, draft, _passphrase);
+        mockChannel((call) async {
+          expect(call.method, 'openBackup');
+          return {'name': 'workspace.kotoha-backup', 'bytes': sealed};
+        });
+        await _pumpMobile(tester, service);
+        await _fillWorkspace(tester);
+        await tester.enterText(
+          find.byKey(const ValueKey('source-text')),
+          'local-edits',
+        );
+        await _restoreWithPassphrase(tester, _wrongPassphrase);
+        expect(
+          find.text(AppLocalizationsEn().restoreBackupFailureNotice),
+          findsOneWidget,
+        );
+        expect(_textOf(tester, 'source-text'), 'local-edits');
+        expect(_textOf(tester, 'translation-text-0'), 'hello-en');
+
+        // The same envelope restores once the correct passphrase is given.
+        await _restoreWithPassphrase(tester, _passphrase, confirmReplace: true);
+        expect(_textOf(tester, 'source-text'), 'hello-backup\nworld');
+        expect(
+          find.text(AppLocalizationsEn().restoredBackupNotice),
+          findsOneWidget,
+        );
+        debugDefaultTargetPlatformOverride = null;
+      },
+    );
+
+    testWidgets(
+      '$label export writes the sealed envelope through createBackup',
+      (tester) async {
+        debugDefaultTargetPlatformOverride = platform;
+        var createCalls = 0;
+        var capturedBytes = Uint8List(0);
+        mockChannel((call) async {
+          expect(call.method, 'createBackup');
+          createCalls++;
+          final args = call.arguments as Map;
+          expect(args['name'], 'workspace.kotoha-backup');
+          capturedBytes = args['bytes'] as Uint8List;
+          return {'name': args['name']};
+        });
+        await _pumpMobile(tester, service);
+        await _fillWorkspace(tester);
+        await _exportWithPassphrase(tester, _passphrase);
+        expect(createCalls, 1);
+        expect(
+          String.fromCharCodes(capturedBytes.sublist(0, 13)),
+          'KOTOHA-BACKUP',
+        );
+        expect(
+          find.text(AppLocalizationsEn().exportedBackupNotice),
+          findsOneWidget,
+        );
+        debugDefaultTargetPlatformOverride = null;
+      },
+    );
+  }
 }

@@ -2247,7 +2247,9 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
         return;
       }
       if (!mounted || operation != _backupOperationGeneration) return;
-      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      if (!kIsWeb &&
+          (defaultTargetPlatform == TargetPlatform.android ||
+              defaultTargetPlatform == TargetPlatform.iOS)) {
         final collected = BytesBuilder(copy: false);
         try {
           await for (final chunk in envelope) {
@@ -2282,7 +2284,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
           return;
         }
         if (!mounted || operation != _backupOperationGeneration) return;
-        // A cancelled SAF create is silent, like the desktop save-location
+        // A cancelled mobile export is silent, like the desktop save-location
         // cancel path.
         if (!saved) return;
         if (!mounted ||
@@ -3131,8 +3133,9 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
                           ),
                         ],
                         if (!kIsWeb &&
-                            defaultTargetPlatform ==
-                                TargetPlatform.android) ...[
+                            (defaultTargetPlatform == TargetPlatform.android ||
+                                defaultTargetPlatform ==
+                                    TargetPlatform.iOS)) ...[
                           Builder(
                             builder: (context) {
                               final backup = _backupService;

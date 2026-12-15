@@ -396,4 +396,222 @@ class RunnerTests: XCTestCase {
     XCTAssertNil(secondController.delegate)
     XCTAssertNil(plugin.picker)
   }
+
+  func testBackupReaderAcceptsAnyNameAndEnforcesMaxBytes() throws {
+    // Synthetic local reads only; no provider grant or Files UI is involved.
+    let bytes = Data("KOTOHA-BACKUP fixture bytes".utf8)
+    let suffixed = FileManager.default.temporaryDirectory
+      .appendingPathComponent(UUID().uuidString + ".kotoha-backup")
+    let extensionless = FileManager.default.temporaryDirectory
+      .appendingPathComponent(UUID().uuidString)
+    defer {
+      try? FileManager.default.removeItem(at: suffixed)
+      try? FileManager.default.removeItem(at: extensionless)
+    }
+    try bytes.write(to: suffixed)
+    try bytes.write(to: extensionless)
+    for url in [suffixed, extensionless] {
+      let result = try TextDocumentReader().readBackup(url)
+      XCTAssertEqual(result["name"] as? String, url.lastPathComponent)
+      XCTAssertEqual((result["bytes"] as? FlutterStandardTypedData)?.data, bytes)
+      // The text entry point keeps its suffix gate for the same files.
+      XCTAssertThrowsError(try TextDocumentReader().read(url))
+    }
+    XCTAssertThrowsError(try TextDocumentReader().readBackup(suffixed, maxBytes: bytes.count - 1))
+    XCTAssertThrowsError(try TextDocumentReader().readBackup(suffixed, maxBytes: 0))
+    let exact = try TextDocumentReader().readBackup(suffixed, maxBytes: bytes.count)
+    XCTAssertEqual((exact["bytes"] as? FlutterStandardTypedData)?.data, bytes)
+  }
+
+  func testBackupOpenRejectsMissingOrInvalidLimit() {
+    let plugin = TextImportPlugin()
+    let arguments: [Any?] = [nil, "not a map", [:], ["maxBytes": "8"], ["maxBytes": 8.5],
+                             ["maxBytes": true], ["maxBytes": 0], ["maxBytes": 16 * 1024 * 1024 + 1]]
+    for value in arguments {
+      var completions = 0
+      plugin.handle(FlutterMethodCall(methodName: "openBackup", arguments: value)) { result in
+        completions += 1
+        XCTAssertEqual((result as? FlutterError)?.code, "invalid_limit")
+      }
+      XCTAssertEqual(completions, 1)
+      XCTAssertNil(plugin.picker)
+    }
+  }
+
+  @MainActor
+  func testBackupOpenPickedFixtureAndCancel() throws {
+    // Injected presenter/picker boundaries only: no Files scene is presented.
+    // The picked fixture is a synthetic local file, not a provider document.
+    let configured = ProcessInfo.processInfo.environment["KOTOHA_AX_TIMEOUT_SECONDS"] ?? "10"
+    let timeout = try XCTUnwrap(Double(configured))
+    let active = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+      TextImportPlugin.activePresenter() != nil
+    }, object: nil)
+    waitForPredicate(active, timeout: timeout, context: "active presenter")
+    let presenter = try XCTUnwrap(TextImportPlugin.activePresenter())
+    let flutter = try XCTUnwrap(presenter as? FlutterViewController)
+    let engine = try XCTUnwrap(flutter.engine)
+    let plugin = try XCTUnwrap(engine.valuePublished(byPlugin: "TextImportPlugin") as? TextImportPlugin,
+                              "Must be registered by the implicit engine callback")
+    let originalPresentPicker = plugin.presentPicker
+    let originalPickerIsPresented = plugin.pickerIsPresented
+    defer {
+      plugin.presentPicker = originalPresentPicker
+      plugin.pickerIsPresented = originalPickerIsPresented
+    }
+    let fixture = Data("KOTOHA-BACKUP picked fixture".utf8)
+    let local = FileManager.default.temporaryDirectory
+      .appendingPathComponent(UUID().uuidString + ".kotoha-backup")
+    defer { try? FileManager.default.removeItem(at: local) }
+    try fixture.write(to: local)
+    var simulatedPresentation: UIDocumentPickerViewController?
+    plugin.presentPicker = { selectedPresenter, picker, completion in
+      XCTAssertTrue(selectedPresenter === presenter)
+      simulatedPresentation = picker
+      let presentationController = UIPresentationController(presentedViewController: picker,
+                                                            presenting: selectedPresenter)
+      completion(presentationController)
+    }
+    plugin.pickerIsPresented = { $0 === simulatedPresentation }
+
+    // Picked fixture resolves to a name/bytes map through the delegate path.
+    let picked = expectation(description: "openBackup picked")
+    var pickedCompletions = 0
+    plugin.handle(FlutterMethodCall(methodName: "openBackup",
+                                    arguments: ["maxBytes": 16 * 1024 * 1024])) { value in
+      pickedCompletions += 1
+      let document = value as? [String: Any]
+      XCTAssertEqual(document?["name"] as? String, local.lastPathComponent)
+      XCTAssertEqual((document?["bytes"] as? FlutterStandardTypedData)?.data, fixture)
+      picked.fulfill()
+    }
+    let picker = try XCTUnwrap(plugin.picker)
+    XCTAssertEqual(picker.documentPickerMode, .open)
+    plugin.documentPicker(picker, didPickDocumentsAt: [local])
+    wait(for: [picked], timeout: timeout)
+    XCTAssertEqual(pickedCompletions, 1)
+    XCTAssertNil(plugin.picker)
+
+    // Cancel resolves to nil, like the text-open cancel path.
+    simulatedPresentation = nil
+    let cancelled = expectation(description: "openBackup cancelled")
+    var cancelledCompletions = 0
+    plugin.handle(FlutterMethodCall(methodName: "openBackup",
+                                    arguments: ["maxBytes": 16 * 1024 * 1024])) { value in
+      cancelledCompletions += 1
+      XCTAssertNil(value)
+      cancelled.fulfill()
+    }
+    let cancelPicker = try XCTUnwrap(plugin.picker)
+    plugin.documentPickerWasCancelled(cancelPicker)
+    wait(for: [cancelled], timeout: timeout)
+    XCTAssertEqual(cancelledCompletions, 1)
+    XCTAssertNil(plugin.picker)
+  }
+
+  @MainActor
+  func testBackupCreatePickedAndCancelRemoveTempFile() throws {
+    // Injected presenter/picker boundaries only: no Files scene is presented.
+    // The export source is a synthetic temp file written by the plugin.
+    let configured = ProcessInfo.processInfo.environment["KOTOHA_AX_TIMEOUT_SECONDS"] ?? "10"
+    let timeout = try XCTUnwrap(Double(configured))
+    let active = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+      TextImportPlugin.activePresenter() != nil
+    }, object: nil)
+    waitForPredicate(active, timeout: timeout, context: "active presenter")
+    let presenter = try XCTUnwrap(TextImportPlugin.activePresenter())
+    let flutter = try XCTUnwrap(presenter as? FlutterViewController)
+    let engine = try XCTUnwrap(flutter.engine)
+    let plugin = try XCTUnwrap(engine.valuePublished(byPlugin: "TextImportPlugin") as? TextImportPlugin,
+                              "Must be registered by the implicit engine callback")
+    let originalPresentPicker = plugin.presentPicker
+    let originalPickerIsPresented = plugin.pickerIsPresented
+    defer {
+      plugin.presentPicker = originalPresentPicker
+      plugin.pickerIsPresented = originalPickerIsPresented
+    }
+    var simulatedPresentation: UIDocumentPickerViewController?
+    plugin.presentPicker = { selectedPresenter, picker, completion in
+      XCTAssertTrue(selectedPresenter === presenter)
+      simulatedPresentation = picker
+      let presentationController = UIPresentationController(presentedViewController: picker,
+                                                            presenting: selectedPresenter)
+      completion(presentationController)
+    }
+    plugin.pickerIsPresented = { $0 === simulatedPresentation }
+
+    func createArguments(name: String, bytes: Data) -> [String: Any] {
+      ["name": name, "bytes": FlutterStandardTypedData(bytes: bytes)]
+    }
+
+    // Picked export resolves to the suggested name and removes the temp file.
+    let exportName = UUID().uuidString + ".kotoha-backup"
+    let exportTemp = FileManager.default.temporaryDirectory.appendingPathComponent(exportName)
+    defer { try? FileManager.default.removeItem(at: exportTemp) }
+    let picked = expectation(description: "createBackup picked")
+    var pickedCompletions = 0
+    plugin.handle(FlutterMethodCall(methodName: "createBackup",
+                                    arguments: createArguments(name: exportName,
+                                                               bytes: Data([75, 79, 84, 79])))) { value in
+      pickedCompletions += 1
+      XCTAssertEqual((value as? [String: Any])?["name"] as? String, exportName)
+      picked.fulfill()
+    }
+    let picker = try XCTUnwrap(plugin.picker)
+    XCTAssertTrue(FileManager.default.fileExists(atPath: exportTemp.path))
+    plugin.documentPicker(picker, didPickDocumentsAt: [exportTemp])
+    wait(for: [picked], timeout: timeout)
+    XCTAssertEqual(pickedCompletions, 1)
+    XCTAssertNil(plugin.picker)
+    XCTAssertFalse(FileManager.default.fileExists(atPath: exportTemp.path),
+                   "The export temp file must not survive completion")
+
+    // Cancel resolves to nil and still removes the temp file.
+    simulatedPresentation = nil
+    let cancelName = UUID().uuidString + ".kotoha-backup"
+    let cancelTemp = FileManager.default.temporaryDirectory.appendingPathComponent(cancelName)
+    defer { try? FileManager.default.removeItem(at: cancelTemp) }
+    let cancelled = expectation(description: "createBackup cancelled")
+    var cancelledCompletions = 0
+    plugin.handle(FlutterMethodCall(methodName: "createBackup",
+                                    arguments: createArguments(name: cancelName,
+                                                               bytes: Data([1, 2, 3])))) { value in
+      cancelledCompletions += 1
+      XCTAssertNil(value)
+      cancelled.fulfill()
+    }
+    let cancelPicker = try XCTUnwrap(plugin.picker)
+    XCTAssertTrue(FileManager.default.fileExists(atPath: cancelTemp.path))
+    plugin.documentPickerWasCancelled(cancelPicker)
+    wait(for: [cancelled], timeout: timeout)
+    XCTAssertEqual(cancelledCompletions, 1)
+    XCTAssertNil(plugin.picker)
+    XCTAssertFalse(FileManager.default.fileExists(atPath: cancelTemp.path),
+                   "The export temp file must not survive cancellation")
+  }
+
+  @MainActor
+  func testBackupCreateRejectsInvalidArguments() throws {
+    let plugin = TextImportPlugin()
+    let invalid: [[String: Any]] = [
+      ["name": "", "bytes": FlutterStandardTypedData(bytes: Data([1]))],
+      ["name": "workspace.kotoha-backup"],
+      ["name": "workspace.kotoha-backup",
+       "bytes": FlutterStandardTypedData(bytes: Data())],
+      ["name": "sub/dir.kotoha-backup",
+       "bytes": FlutterStandardTypedData(bytes: Data([1]))],
+      ["name": "sub\\dir.kotoha-backup",
+       "bytes": FlutterStandardTypedData(bytes: Data([1]))],
+      ["name": "workspace.kotoha-backup", "bytes": "not-bytes"],
+    ]
+    for arguments in invalid {
+      var completions = 0
+      plugin.handle(FlutterMethodCall(methodName: "createBackup", arguments: arguments)) { result in
+        completions += 1
+        XCTAssertEqual((result as? FlutterError)?.code, "invalid_limit")
+      }
+      XCTAssertEqual(completions, 1)
+      XCTAssertNil(plugin.picker)
+    }
+  }
 }

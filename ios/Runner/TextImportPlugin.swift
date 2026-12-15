@@ -48,15 +48,13 @@ struct TextDocumentReader {
     return bytes
   }
 
-  func read(_ url: URL, maxBytes: Int = TextDocumentReader.maxReadBytes) throws -> [String: Any] {
+  // Shared bounded load: scope, coordinate, pre-size check, chunked read and
+  // post-size check. Text and backup entry points differ only in name policy.
+  private func loadBounded(_ url: URL, maxBytes: Int) throws -> Data {
     guard (1...Self.maxReadBytes).contains(maxBytes) else { throw CocoaError(.fileReadTooLarge) }
     let scoped = startScope(url)
     defer { if scoped { stopScope(url) } }
     // A false start can mean a local URL needs no scope. Try the real read.
-    let name = url.lastPathComponent
-    guard [".txt", ".md", ".markdown"].contains(where: name.lowercased().hasSuffix) else {
-      throw TextImportFailure.unsupportedType
-    }
     var bytes: Data?
     var readError: Error?
     try coordinate(url) { readableURL in
@@ -68,7 +66,22 @@ struct TextDocumentReader {
     if let readError = readError { throw readError }
     guard let bytes = bytes else { throw CocoaError(.fileReadUnknown) }
     guard bytes.count <= maxBytes else { throw TextImportFailure.tooLarge }
+    return bytes
+  }
+
+  func read(_ url: URL, maxBytes: Int = TextDocumentReader.maxReadBytes) throws -> [String: Any] {
+    let name = url.lastPathComponent
+    guard [".txt", ".md", ".markdown"].contains(where: name.lowercased().hasSuffix) else {
+      throw TextImportFailure.unsupportedType
+    }
+    let bytes = try loadBounded(url, maxBytes: maxBytes)
     return ["name": name, "bytes": FlutterStandardTypedData(bytes: bytes)]
+  }
+
+  // Backup restore accepts any file name; only the byte bound is enforced.
+  func readBackup(_ url: URL, maxBytes: Int = TextDocumentReader.maxReadBytes) throws -> [String: Any] {
+    let bytes = try loadBounded(url, maxBytes: maxBytes)
+    return ["name": url.lastPathComponent, "bytes": FlutterStandardTypedData(bytes: bytes)]
   }
 }
 
@@ -78,6 +91,7 @@ final class TextImportPlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate,
     case requestRejectedDetached = "nativeRequest=rejected_detached"
     case requestRejectedBusy = "nativeRequest=rejected_busy"
     case requestRejectedNoActiveScene = "nativeRequest=rejected_noActiveScene"
+    case requestRejectedWriteFailed = "nativeRequest=rejected_writeFailed"
     case requestAccepted = "nativeRequest=accepted"
     case presentationAttempted = "nativePresentation=attempted"
     case presentationFailed = "nativePresentation=failed"
@@ -87,13 +101,26 @@ final class TextImportPlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate,
     case pickerCancellation = "nativeDismissal=pickerCancelled"
   }
 
+  private enum RequestKind {
+    case textOpen
+    case backupOpen
+    case backupCreate
+  }
+
   private final class Request {
+    let kind: RequestKind
     let maxBytes: Int
+    let suggestedName: String?
+    let tempURL: URL?
     var result: FlutterResult?
     var reading = false
-    init(_ result: @escaping FlutterResult, maxBytes: Int) {
+    init(_ result: @escaping FlutterResult, kind: RequestKind, maxBytes: Int,
+         suggestedName: String? = nil, tempURL: URL? = nil) {
       self.result = result
+      self.kind = kind
       self.maxBytes = maxBytes
+      self.suggestedName = suggestedName
+      self.tempURL = tempURL
     }
   }
   private var attached = true
@@ -153,12 +180,95 @@ final class TextImportPlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate,
     return picker
   }
 
-  func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
-    guard call.method == "open" else { result(FlutterMethodNotImplemented); return }
-    guard let number = (call.arguments as? [String: Any])?["maxBytes"] as? NSNumber,
+  static func makeExportPicker(presenter: UIViewController, sourceURL: URL) -> UIDocumentPickerViewController {
+    // Deployment target is iOS 15, so forExporting:asCopy: (iOS 14+) is available
+    // without a version guard. asCopy:true lets the system copy the temp file;
+    // the plugin never moves or deletes the export destination.
+    let picker = UIDocumentPickerViewController(forExporting: [sourceURL], asCopy: true)
+    picker.allowsMultipleSelection = false
+    picker.modalPresentationStyle = .formSheet
+    if let popover = picker.popoverPresentationController {
+      popover.sourceView = presenter.view
+      popover.sourceRect = presenter.view.bounds
+    }
+    return picker
+  }
+
+  private static func validatedMaxBytes(_ arguments: Any?) -> Int? {
+    guard let number = (arguments as? [String: Any])?["maxBytes"] as? NSNumber,
       CFGetTypeID(number) != CFBooleanGetTypeID(),
       !["f", "d"].contains(String(cString: number.objCType)),
       let maxBytes = number as? Int, (1...TextDocumentReader.maxReadBytes).contains(maxBytes) else {
+      return nil
+    }
+    return maxBytes
+  }
+
+  func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    switch call.method {
+    case "open": openText(call, result: result)
+    case "openBackup": openBackup(call, result: result)
+    case "createBackup": createBackup(call, result: result)
+    default: result(FlutterMethodNotImplemented); return
+    }
+  }
+
+  private func openText(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    guard let maxBytes = Self.validatedMaxBytes(call.arguments) else {
+      logDiagnostic(.requestRejectedInvalidLimit)
+      result(Self.failure("invalid_limit")); return
+    }
+    presentOpenPicker(kind: .textOpen, maxBytes: maxBytes, result: result)
+  }
+
+  private func openBackup(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    guard let maxBytes = Self.validatedMaxBytes(call.arguments) else {
+      logDiagnostic(.requestRejectedInvalidLimit)
+      result(Self.failure("invalid_limit")); return
+    }
+    presentOpenPicker(kind: .backupOpen, maxBytes: maxBytes, result: result)
+  }
+
+  private func presentOpenPicker(kind: RequestKind, maxBytes: Int, result: @escaping FlutterResult) {
+    guard attached else {
+      logDiagnostic(.requestRejectedDetached)
+      result(Self.failure("detached")); return
+    }
+    guard pending == nil else {
+      logDiagnostic(.requestRejectedBusy)
+      result(FlutterError(code: "busy", message: "Import already active.", details: nil)); return
+    }
+    guard let presenter = Self.activePresenter() else {
+      logDiagnostic(.requestRejectedNoActiveScene)
+      result(FlutterError(code: "unavailable", message: "No active scene.", details: nil)); return
+    }
+    let request = Request(result, kind: kind, maxBytes: maxBytes)
+    pending = request
+    logDiagnostic(.requestAccepted)
+    let picker = Self.makePicker(presenter: presenter)
+    self.picker = picker
+    picker.delegate = self
+    present(picker, request: request, presenter: presenter)
+  }
+
+  private func createBackup(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    // Mirrors the Android bridge: malformed name/payload is invalid_limit.
+    // Dart pre-validates; this stays defensive.
+    guard let args = call.arguments as? [String: Any],
+      let name = args["name"] as? String,
+      !name.isEmpty, !name.contains("/"), !name.contains("\\") else {
+      logDiagnostic(.requestRejectedInvalidLimit)
+      result(Self.failure("invalid_limit")); return
+    }
+    let payload: Data?
+    if let typed = args["bytes"] as? FlutterStandardTypedData {
+      payload = typed.data
+    } else if let raw = args["bytes"] as? Data {
+      payload = raw
+    } else {
+      payload = nil
+    }
+    guard let bytes = payload, (1...TextDocumentReader.maxReadBytes).contains(bytes.count) else {
       logDiagnostic(.requestRejectedInvalidLimit)
       result(Self.failure("invalid_limit")); return
     }
@@ -174,12 +284,27 @@ final class TextImportPlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate,
       logDiagnostic(.requestRejectedNoActiveScene)
       result(FlutterError(code: "unavailable", message: "No active scene.", details: nil)); return
     }
-    let request = Request(result, maxBytes: maxBytes)
+    let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+    if FileManager.default.fileExists(atPath: tempURL.path) {
+      try? FileManager.default.removeItem(at: tempURL)
+    }
+    do {
+      try bytes.write(to: tempURL, options: .atomic)
+    } catch {
+      logDiagnostic(.requestRejectedWriteFailed)
+      result(Self.failure("write_failed")); return
+    }
+    let request = Request(result, kind: .backupCreate, maxBytes: bytes.count,
+                          suggestedName: name, tempURL: tempURL)
     pending = request
     logDiagnostic(.requestAccepted)
-    let picker = Self.makePicker(presenter: presenter)
+    let picker = Self.makeExportPicker(presenter: presenter, sourceURL: tempURL)
     self.picker = picker
     picker.delegate = self
+    present(picker, request: request, presenter: presenter)
+  }
+
+  private func present(_ picker: UIDocumentPickerViewController, request: Request, presenter: UIViewController) {
     logDiagnostic(.presentationAttempted)
     presentPicker(presenter, picker) { [weak self, weak picker] presentationController in
       // Detach or a failed presentation must not leave a pending channel call.
@@ -222,12 +347,26 @@ final class TextImportPlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate,
     guard urls.count == 1, let url = urls.first, url.isFileURL else {
       finish(request, value: Self.failure("invalid_selection")); return
     }
+    if request.kind == .backupCreate {
+      // asCopy:true already copied the temp file to the destination; report
+      // the suggested name without moving or deleting the destination.
+      finish(request, value: ["name": request.suggestedName ?? url.lastPathComponent])
+      return
+    }
     request.reading = true
     let reader = self.reader
+    let kind = request.kind
     DispatchQueue.global(qos: .userInitiated).async { [weak self] in
       let value: Any
       do {
-        value = try reader.read(url, maxBytes: request.maxBytes)
+        switch kind {
+        case .textOpen:
+          value = try reader.read(url, maxBytes: request.maxBytes)
+        case .backupOpen:
+          value = try reader.readBackup(url, maxBytes: request.maxBytes)
+        case .backupCreate:
+          value = Self.failure("invalid_selection")
+        }
       } catch let error as TextImportFailure {
         value = Self.failure(error.channelCode)
       } catch let error as CocoaError where error.code == .fileReadTooLarge {
@@ -250,6 +389,9 @@ final class TextImportPlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate,
     activePresentationController?.delegate = nil
     activePresentationController = nil
     picker = nil
+    if request.kind == .backupCreate, let tempURL = request.tempURL {
+      try? FileManager.default.removeItem(at: tempURL)
+    }
     let result = request.result
     request.result = nil
     result?(value)
