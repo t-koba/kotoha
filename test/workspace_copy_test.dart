@@ -83,7 +83,13 @@ void main() {
       'Bonjour',
     );
     final add = find.text('Add translation');
-    await tester.ensureVisible(add);
+    // The Android backup controls lengthen the panel; the lazy list may not
+    // have built the add button yet.
+    await tester.scrollUntilVisible(
+      add,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.tap(add);
     await tester.pumpAndSettle();
     await tester.enterText(
@@ -98,7 +104,11 @@ void main() {
 
   Future<void> tapCopy(WidgetTester tester) async {
     final button = find.byKey(const ValueKey('copy-workspace'));
-    await tester.ensureVisible(button);
+    await tester.scrollUntilVisible(
+      button,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.tap(button);
     await tester.pump();
   }

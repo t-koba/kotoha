@@ -616,6 +616,8 @@ void main() {
           find.byKey(const ValueKey('find-replace-toggle')),
           find.byKey(const ValueKey('copy-workspace')),
           find.byKey(const ValueKey('restore-workspace')),
+          find.byKey(const ValueKey('export-backup')),
+          find.byKey(const ValueKey('restore-backup')),
           find.bySemanticsLabel(targetLanguage),
           find.byTooltip(copyOne),
           find.bySemanticsLabel(translation),
@@ -754,7 +756,7 @@ void main() {
             await pressTab();
             expectFocused(
               firstCardOrder[15],
-              'target language after restore workspace',
+              'export backup after restore workspace',
             );
             await pressShiftTab();
             expectFocused(
@@ -765,22 +767,44 @@ void main() {
             await pressTab();
             expectFocused(
               firstCardOrder[16],
-              'copy action after RTL target language',
+              'restore backup after export backup',
             );
             await pressShiftTab();
             expectFocused(
               firstCardOrder[15],
-              'target language after reverse tab',
+              'export backup after reverse tab',
+            );
+          } else if (index == 16) {
+            await pressTab();
+            expectFocused(
+              firstCardOrder[17],
+              'target language after restore backup',
+            );
+            await pressShiftTab();
+            expectFocused(
+              firstCardOrder[16],
+              'restore backup after reverse tab',
             );
           } else if (index == 17) {
             await pressTab();
             expectFocused(
               firstCardOrder[18],
-              'Add translation after RTL translation text',
+              'copy action after RTL target language',
             );
             await pressShiftTab();
             expectFocused(
               firstCardOrder[17],
+              'target language after reverse tab',
+            );
+          } else if (index == 19) {
+            await pressTab();
+            expectFocused(
+              firstCardOrder[20],
+              'Add translation after RTL translation text',
+            );
+            await pressShiftTab();
+            expectFocused(
+              firstCardOrder[19],
               'RTL translation text after reverse tab',
             );
           }
@@ -815,6 +839,8 @@ void main() {
           find.byKey(const ValueKey('find-replace-toggle')),
           find.byKey(const ValueKey('copy-workspace')),
           find.byKey(const ValueKey('restore-workspace')),
+          find.byKey(const ValueKey('export-backup')),
+          find.byKey(const ValueKey('restore-backup')),
           find.bySemanticsLabel(targetLanguage).at(0),
           find.byTooltip(copyOne),
           find.byTooltip(removeOne),
