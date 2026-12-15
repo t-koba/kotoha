@@ -48,12 +48,19 @@ struct TextDocumentReader {
     return bytes
   }
 
-  // Shared bounded load: scope, coordinate, pre-size check, chunked read and
-  // post-size check. Text and backup entry points differ only in name policy.
-  private func loadBounded(_ url: URL, maxBytes: Int) throws -> Data {
+  // Shared bounded load: scope, name policy, coordinate, pre-size check,
+  // chunked read and post-size check. Text validates its suffix inside the
+  // security scope exactly as before the backup route shared this path;
+  // the backup entry point passes no name policy.
+  private func loadBounded(
+    _ url: URL,
+    maxBytes: Int,
+    validateName: ((URL) throws -> Void)? = nil
+  ) throws -> Data {
     guard (1...Self.maxReadBytes).contains(maxBytes) else { throw CocoaError(.fileReadTooLarge) }
     let scoped = startScope(url)
     defer { if scoped { stopScope(url) } }
+    try validateName?(url)
     // A false start can mean a local URL needs no scope. Try the real read.
     var bytes: Data?
     var readError: Error?
@@ -70,12 +77,13 @@ struct TextDocumentReader {
   }
 
   func read(_ url: URL, maxBytes: Int = TextDocumentReader.maxReadBytes) throws -> [String: Any] {
-    let name = url.lastPathComponent
-    guard [".txt", ".md", ".markdown"].contains(where: name.lowercased().hasSuffix) else {
-      throw TextImportFailure.unsupportedType
+    let bytes = try loadBounded(url, maxBytes: maxBytes) { candidate in
+      let name = candidate.lastPathComponent
+      guard [".txt", ".md", ".markdown"].contains(where: name.lowercased().hasSuffix) else {
+        throw TextImportFailure.unsupportedType
+      }
     }
-    let bytes = try loadBounded(url, maxBytes: maxBytes)
-    return ["name": name, "bytes": FlutterStandardTypedData(bytes: bytes)]
+    return ["name": url.lastPathComponent, "bytes": FlutterStandardTypedData(bytes: bytes)]
   }
 
   // Backup restore accepts any file name; only the byte bound is enforced.
