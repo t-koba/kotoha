@@ -265,12 +265,22 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
                 self.assertNotIn(PRIVATE_MESSAGE, json.dumps(result))
 
     def test_stage_tag_includes_idle_timeout_suffix(self):
-        failure = "stage=edit-source-text-idle-timeout"
-        summary = self.summary_with_backup_failure(failure)
-        case = {
-            row["id"]: row for row in summary["cases"]
-        }["backup-export-restore-route"]
-        self.assertEqual(case.get("failure_stage"), failure)
+        key = next(
+            k for k in EXISTING_IDS if k.endswith("#testBackupExportRestoreRoundTrip")
+        )
+        failure = (
+            '<failure message="x">junit.framework.AssertionFailedError: '
+            'stage=edit-source-text-idle-timeout\n'
+            f"\tat {PRIVATE_MARKER}</failure>"
+        )
+        self.write_xml(
+            "TEST-stage.xml",
+            f"<testsuite>{testcase(key, extra_children=failure)}</testsuite>",
+        )
+        result = self.capture(suite="android-existing")
+        row = result["cases"][0]
+        self.assertEqual(row["failure_stage"], "stage=edit-source-text-idle-timeout")
+        self.assertNotIn(PRIVATE_MARKER, json.dumps(result))
 
     def test_stage_tag_rejects_unlisted_backup_values(self):
         key = next(
