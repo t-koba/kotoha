@@ -55,7 +55,7 @@ public final class ImportTestProvider extends ContentProvider {
         try {
             android.content.Context target = context.createPackageContext(
                     "org.kotoha.app",
-                    android.content.Context.CONTEXT_IGNORE_SECURITY_PERMISSIONS);
+                    android.content.Context.CONTEXT_IGNORE_SECURITY);
             return new File(target.getCacheDir(), "backup-capture.bin");
         } catch (Exception ignored) {
             return new File(context.getCacheDir(), "backup-capture.bin");
