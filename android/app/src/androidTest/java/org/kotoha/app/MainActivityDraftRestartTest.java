@@ -240,23 +240,10 @@ public final class MainActivityDraftRestartTest
     }
 
     private static boolean fieldWithValue(AccessibilityNodeInfo node, String id, String value) {
-        // Synthetic values are unique to one field each, so an editable node
-        // carrying the exact value proves the field even when its identifier
-        // is exposed separately from the editable node.
-        return node.isEditable() && value.equals(string(node.getText()))
-                && (field(node, id) || knownValue(id, value));
-    }
-
-    private static boolean knownValue(String id, String value) {
-        return switch (id) {
-            case "source-language" -> value.equals(SOURCE_LANGUAGE);
-            case "source-text" -> value.equals(SOURCE_INITIAL) || value.equals(SOURCE_FINAL);
-            case "target-language-0" -> value.equals(TARGET_LANGUAGE_0);
-            case "target-language-1" -> value.equals(TARGET_LANGUAGE_1);
-            case "translation-text-0" -> value.equals(TRANSLATION_0);
-            case "translation-text-1" -> value.equals(TRANSLATION_1);
-            default -> false;
-        };
+        // The exact value must sit in the editable node bound to this field's
+        // identifier (itself, its container, or its unique label), so values
+        // swapped between cards still fail.
+        return field(node, id) && value.equals(string(node.getText()));
     }
 
     private void click(String description, Predicate<AccessibilityNodeInfo> predicate) {
@@ -344,9 +331,36 @@ public final class MainActivityDraftRestartTest
         }
     }
 
+    private static boolean ancestorCarriesId(AccessibilityNodeInfo node, String id) {
+        AccessibilityNodeInfo parent = node.getParent();
+        while (parent != null) {
+            boolean carries = id.equals(parent.getViewIdResourceName());
+            AccessibilityNodeInfo next = parent.getParent();
+            parent.recycle();
+            if (carries) {
+                if (next != null) next.recycle();
+                return true;
+            }
+            parent = next;
+        }
+        return false;
+    }
+
+    private static boolean subtreeCarriesId(AccessibilityNodeInfo node, String id) {
+        for (int i = 0; i < node.getChildCount(); i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            boolean carries = child != null
+                    && (id.equals(child.getViewIdResourceName()) || subtreeCarriesId(child, id));
+            if (child != null) child.recycle();
+            if (carries) return true;
+        }
+        return false;
+    }
+
     private static boolean field(AccessibilityNodeInfo node, String id) {
         if (!node.isEditable()) return false;
         if (id.equals(node.getViewIdResourceName())) return true;
+        if (ancestorCarriesId(node, id) || subtreeCarriesId(node, id)) return true;
         // Once a manual field is non-empty, its attributed-value Semantics may
         // expose the identifier separately from the editable node. The manual
         // fields have unique English labels (setUp forces English), unlike the
