@@ -101,6 +101,14 @@ const productionWorkspaceBackupCapabilities = 1;
 /// buffers at most the combined ciphertext cap plus this header.
 const _maxManifestHeaderBytes = 31 + 255;
 
+/// Largest accepted production backup envelope file: the combined ciphertext
+/// cap plus the largest possible manifest header (the slack also covers the
+/// 16-byte salt and 24-byte nonce). The restore picker and the production
+/// restore buffer share this cap, so every envelope the production export
+/// can create remains restorable through the UI picker.
+final maxProductionBackupEnvelopeBytes =
+    productionBackupLimits.maxCombinedBytes + _maxManifestHeaderBytes;
+
 /// Production backup service. Argon2id13 derivation runs in a worker isolate
 /// (`Isolate.run` from `dart:isolate`): the worker initializes its own sodium
 /// handle with `SodiumSumoInit.init()` and uses the existing manifest backup
@@ -150,7 +158,7 @@ final class ProductionWorkspaceBackupService implements WorkspaceBackupService {
 Future<Uint8List?> _collectBoundedProductionEnvelope(
   Stream<List<int>> envelope,
 ) async {
-  final cap = productionBackupLimits.maxCombinedBytes + _maxManifestHeaderBytes;
+  final cap = maxProductionBackupEnvelopeBytes;
   final bytes = BytesBuilder(copy: false);
   try {
     await for (final chunk in envelope) {
@@ -226,8 +234,9 @@ WorkspaceBackupService? openProductionWorkspaceBackupService() {
   return const ProductionWorkspaceBackupService();
 }
 
-/// Picks one backup file through the system picker and buffers it under the
-/// shared document size bound. Returns null when the picker is cancelled.
+/// Picks one backup file through the system picker and buffers it under
+/// [maxProductionBackupEnvelopeBytes], the same cap the production restore
+/// buffer enforces. Returns null when the picker is cancelled.
 /// Throws [TextDocumentTooLarge] before reading an oversized file.
 Future<Stream<List<int>>?> pickBackupEnvelope() async {
   final file = await FileSelectorPlatform.instance.openFile(
@@ -240,12 +249,12 @@ Future<Stream<List<int>>?> pickBackupEnvelope() async {
     ],
   );
   if (file == null) return null;
-  if (await file.length() > maxTextImportBytes) {
+  if (await file.length() > maxProductionBackupEnvelopeBytes) {
     throw const TextDocumentTooLarge();
   }
   final bytes = BytesBuilder(copy: false);
   await for (final chunk in file.openRead()) {
-    if (chunk.length > maxTextImportBytes - bytes.length) {
+    if (chunk.length > maxProductionBackupEnvelopeBytes - bytes.length) {
       throw const TextDocumentTooLarge();
     }
     bytes.add(chunk);

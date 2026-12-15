@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
 import 'package:flutter/foundation.dart';
@@ -6,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kotoha/l10n/app_localizations_en.dart';
 import 'package:kotoha/main.dart';
+import 'package:kotoha/text_document_picker.dart';
 import 'package:kotoha/workspace.dart';
 import 'package:kotoha/workspace_backup_service.dart';
 import 'package:sodium/sodium_sumo.dart';
@@ -268,6 +270,24 @@ void main() {
       isNull,
     );
   });
+
+  test(
+    'backup picker accepts envelopes beyond the text import bound',
+    () async {
+      // Production exports of near-limit drafts exceed maxTextImportBytes;
+      // the picker must accept them while still rejecting oversized files.
+      selector.input = _BackupFile(
+        Uint8List.fromList(List<int>.filled(maxTextImportBytes + 1, 0)),
+      );
+      expect(await pickBackupEnvelope(), isNotNull);
+      selector.input = _BackupFile(
+        Uint8List.fromList(
+          List<int>.filled(maxProductionBackupEnvelopeBytes + 1, 0),
+        ),
+      );
+      expect(() => pickBackupEnvelope(), throwsA(isA<TextDocumentTooLarge>()));
+    },
+  );
 
   testWidgets('null service resolves to production backup actions', (
     tester,

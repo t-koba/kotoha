@@ -864,7 +864,11 @@ counts, target limits or a recommendation to use either profile.
   and rejections return null with no plaintext fallback.
   `openProductionWorkspaceBackupService()` returns the production service
   on native platforms and null only on web, where isolate derivation is
-  unavailable. `test/workspace_backup_profile_test.dart` pins a 330-byte
+  unavailable. The restore picker
+  (`pickBackupEnvelope`) accepts files up to the same envelope cap
+  (combined limit plus the largest manifest header) and throws
+  `TextDocumentTooLarge` beyond it, so production exports remain
+  restorable through the UI. `test/workspace_backup_profile_test.dart` pins a 330-byte
   fixed fixture sealed once under this profile and checks exact restore,
   wrong-passphrase rejection and tampered-envelope rejection with three
   derivations. This does not establish physical-device backup-UI behavior
