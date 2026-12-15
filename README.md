@@ -13,11 +13,22 @@
   each translation yourself. Kotoha **does not translate automatically** and no
   model or translation engine is adopted in this build.
   See [Translation-route audit](design/translation_route_audit.md).
-- **Drafts are temporary and in memory only.** Kotoha does not persist drafts
-  inside the app; explicit file export is described below. Persistence stays
-  disabled until encrypted storage with a validated key lifecycle, recovery,
-  and backup/restore path is implemented and tested.
-- **Do not enter sensitive text** in this temporary build.
+- **Unsaved edits live in memory only** (masked while inactive; see
+  [Privacy and platform limits](#privacy-and-platform-limits)). Explicit
+  **Save workspace** in development builds writes an authenticated encrypted
+  draft through the platform protected-key store where one is selected and
+  available (Windows DPAPI/CNG, Apple Keychain+CommonCrypto, Android
+  Keystore); the saved draft is restored at startup. Where no store is
+  available, saving is unavailable and fails closed. There is no plaintext
+  draft persistence and no plaintext fallback.
+- **Encrypted portable backup** (passphrase, production profile
+  `argon2id13-interactive-v1`) is a separate development-build route on
+  macOS/Windows (desktop picker) and Android (system document flow,
+  emulator-proven). The iOS backup route does not exist yet (unclaimed,
+  separate work item).
+- Plaintext export and clipboard copy stay separate user-initiated actions
+  (see below) and do not change the encrypted-draft behaviour above.
+- **Do not enter sensitive text** in this development build.
 
 ## Write a translation
 
@@ -34,7 +45,8 @@
    removed (even an empty one), or a workspace is restored.
 4. **Copy workspace** copies the source and all translations as one document to
    the OS clipboard. Copied text may be accessed, retained, or shared by the OS
-   or clipboard features; the workspace in the app stays temporary.
+   or clipboard features; copying neither saves nor deletes an explicitly
+   saved encrypted draft.
 
 Changing the source text or source language (including import or replacement)
 flags previously populated translations for review. A new card starts with no
@@ -59,7 +71,9 @@ Choose **Import text or Markdown** to pick a UTF-8 `.txt`, `.md`, or
 
 - Import replaces only **Source text**, after the **Replace source text?**
   confirmation. Translations do not change.
-- The file is decoded into the in-memory draft. Kotoha keeps no saved copy, but
+- The file is decoded into the in-memory draft. Kotoha keeps no separate saved
+  copy of the picked file (this does not change the explicit encrypted
+  **Save workspace** behaviour above), but
   the **OS or provider may download or stage the file** outside the app.
 - Oversized files, unsupported types, or read failures leave the current draft
   intact and show a notice. Cancelling the system picker leaves the draft
@@ -138,8 +152,8 @@ source field and every translation field.
 - Cancelling the system picker leaves the current workspace unchanged and
   shows no cancellation notice. A wrong type, oversized or malformed file,
   read failure, or edits during the pick leave drafts intact with a notice.
-  Restore changes only the in-memory session. The older v1 format is neither
-  produced nor restorable.
+  Restore replaces only the in-memory workspace and does not itself save.
+  The older v1 format is neither produced nor restorable.
 - Format and overwrite evidence:
   [Text-export audit](design/text_export_audit.md).
 
@@ -155,7 +169,9 @@ source field and every translation field.
 
 ## Privacy and platform limits
 
-- Drafts stay in memory and the UI masks them while Kotoha is inactive;
+- Unsaved edits stay in memory only; an explicitly saved draft is stored only
+  as an authenticated encrypted draft (no plaintext draft persistence, no
+  plaintext fallback). The UI masks drafts while Kotoha is inactive;
   editing is rejected until resume. Kotoha removes the in-app mask on resume.
   Whether ordinary foreground screenshots show the content is not established.
 - Screen readers may speak source and translation text using platform voices.

@@ -84,8 +84,9 @@ is limited to the [API-35 emulator checkpoint](#completion-gate). The provider
 is not connected to app startup, `DraftStore` or the workspace UI and changes
 neither backup policy nor user-facing persistence or platform support.
 
-Selection is for implementation only. Production user writes remain disabled until
-the completion gate passes: exact round-trip and edit integrity, a fresh nonce per
+Selection was for implementation only at that checkpoint. Production user writes
+remained disabled until the completion gate passed (current development-build
+policy: see [Completion gate](#completion-gate)); exact round-trip and edit integrity, a fresh nonce per
 save, authenticated format metadata, tamper/truncation and missing-key failure
 behavior, key lifecycle and recovery, encrypted backup/restore, and supported-platform
 behavior.
@@ -262,7 +263,9 @@ and flushes the same exclusive regular, single-link, non-reparse handle before
 renaming it to `<stem>.<revision>.recovery` without replacement. A collision
 leaves both files untouched. These are user-retained bytes, not temporary
 files: no automatic cleanup, authentication or recoverability is implied.
-Reload before saving anew. This does not enable production draft persistence.
+Reload before saving anew. At that checkpoint this did not yet enable production
+draft persistence (current development-build policy: see
+[Completion gate](#completion-gate)).
 
 Windows filesystem tests use synthetic data in isolated temporary directories.
 See the [completion gate](#completion-gate) for revision-specific coverage.
@@ -950,12 +953,20 @@ build flags, linked provider or runtime behavior nor entropy or uniqueness.
 separate scopes. The fixtures use data, not upstream test code; the native
 review does not clear redistribution of the test suite. Exact target build,
 linkage, runtime terms and accessible notices still require verification.
-The production profile above is approved for the reviewed sodium/libsodium
-dependency and the Flutter test runtime. Keep portable backup unavailable
-outside that scope pending end-to-end UI and worker passphrase lifetime
-review, versioned authenticated manifest and encryption format, target RNG
-verification, target cost and resource limits enforced before allocation or
-derivation, and cross-target restore and failure tests.
+The production profile above (`argon2id13-interactive-v1`) is approved and
+wired into development-build production routes on desktop (macOS/Windows
+desktop picker) and Android (system document flow, emulator-proven). Verified
+evidence, emulator/hosted CI only: backup KDF cross-target fixture CI run
+`49459921293` (SHA `7c14223f`); Android backup-route emulator proof CI run
+`49549501607` (SHA `5fa40a37`), suite 42/42 including
+`backup-export-restore-route`; Android restart proof CI run `49450487803`. No
+physical-device, distribution-signing, notarisation, or release-readiness
+claim follows. The iOS backup route does not exist yet (unclaimed, separate
+work item). Remaining gates stay required and unclosed, and development-build
+implementation does not close them: iOS backup route,
+worker-readiness/single-flight hardening, Keychain creation under distribution
+signing, complete native license/provenance closure, and
+physical-device/runtime proofs.
 
 ## Completion gate
 
@@ -975,12 +986,18 @@ or attestation may corroborate but does not replace exact source-to-binary
 provenance.
 
 The current selected direction is a Kotoha-owned encrypted draft envelope using
-OS-provided crypto and a protected data key. Production draft-writing remains
-disabled until the Windows CNG provider, explicit DPAPI key initializer,
-opaque-byte file backend and key lifecycle are integrated on the exact supported
-revision; native Windows key generation, DPAPI reopen, no-replace publication,
-missing-key/interrupted-save behavior, retention/recovery, encrypted
-backup/restore and end-to-end save/edit/reopen must pass.
+OS-provided crypto and a protected data key. Development builds enable explicit
+encrypted save where a supported protected-key store is selected and available
+(Windows DPAPI/CNG, Apple Keychain+CommonCrypto, Android Keystore), restored at
+startup; where no store is available saving is unavailable and fails closed.
+There is no plaintext draft persistence and no plaintext fallback. Plaintext
+export/copy stays a separate user-initiated action. The Windows CNG provider,
+explicit DPAPI key initializer, opaque-byte file backend and key lifecycle are
+wired in development builds on the tested revisions (see dated evidence below);
+distribution and release remain gated by the items above (iOS backup route,
+worker-readiness/single-flight hardening, Keychain creation under distribution
+signing, complete native license/provenance closure, physical-device/runtime
+proofs), and development-build wiring does not close those gates.
 
 **Windows and Android.** Both jobs passed in CI run `49001993202`, attempt 1,
 SHA `99735bdcd4929adb7e56326e2b0c0380f43d0448` (source `5d67b7f`, status
@@ -990,8 +1007,11 @@ SHA `99735bdcd4929adb7e56326e2b0c0380f43d0448` (source `5d67b7f`, status
   `key_initializer_test`, `draft_file_backend_test`,
   `draft_and_backup_crypto_test`, packaging and transfer
   (`vcs-read/0bac5aae9e39447ebd0d2fe60f2ba5ba`). This re-confirms the DPAPI/CNG
-  save/reopen, missing-key, contention and recovery cases on the current
-  revision; it does not enable production draft-writing in the workspace.
+  save/reopen, missing-key, contention and recovery cases on that dated
+  revision; that result alone was not a distribution/release approval. Under
+  current policy, development builds enable explicit encrypted save where a
+  supported store is available (fail-closed otherwise), while
+  distribution/release remains gated as above.
 - Android `150722121217`: both emulator instrumentation stages passed
   (`vcs-read/7631632fc0654b3aa8608931e537789e`), with the protected-key suite
   5/5 and no skips (`vcs-read/47d1fd914bfc4a6cbb877855b0e9a54f`). This does not
@@ -1000,7 +1020,8 @@ SHA `99735bdcd4929adb7e56326e2b0c0380f43d0448` (source `5d67b7f`, status
 **Apple.** The same run's iOS native summary lists all 17 cases passed,
 including the six Keychain cases (`vcs-read/d0c8c3e597ba4556b1bcebcc8d028653`),
 and the iOS simulator and language-field XCUI jobs passed. This remains
-Simulator evidence, not physical-device or production-persistence evidence.
+Simulator evidence only; it does not establish physical-device behavior, and
+distribution/release remains gated as above.
 
 The macOS Keychain summary still reports
 `create_item_status_category=missing_entitlement`: six success-dependent cases
@@ -1011,7 +1032,8 @@ the native export UI test skipped and the VoiceOver probe stage successful
 Keychain operations succeeded. These results validate only the runner-limited
 skip policy, not successful macOS Keychain semantics.
 
-No successful macOS
-operation, physical-device behavior, app integration, encrypted production
-save/reopen or consumer acceptance is established; the Apple adapter remains
-gated and unwired, and production Keychain semantics are unchanged.
+No Keychain creation under distribution signing, complete native
+license/provenance closure, iOS backup route, physical-device/runtime proofs,
+or consumer acceptance is established; distribution/release remains gated and
+unclosed on those items, and development-build wiring does not close them.
+Production Keychain semantics under distribution signing are unchanged.
