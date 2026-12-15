@@ -152,9 +152,8 @@ public final class MainActivityDraftRestartTest
         // Paste exercises the focused editor without a Unicode key-map dependency.
         setClipboardText(value);
         controlKey(KeyEvent.KEYCODE_V);
-        awaitEdit(id, value);
 
-        // Restore the adjustResize viewport before searching for the next control.
+        // Restore the adjustResize viewport before checking the pasted text.
         // Target only the IME: Back could close the activity on a hardware keyboard.
         if (Build.VERSION.SDK_INT >= 30) {
             getInstrumentation().runOnMainSync(() -> {
@@ -166,11 +165,24 @@ public final class MainActivityDraftRestartTest
             });
             automation.waitForIdle(250, timeoutMillis);
         }
+        awaitEdit(id, value);
     }
 
     private void awaitEdit(String id, String value) {
-        awaitVisible(id + " edit", n -> field(n, id) && value.equals(string(n.getText())),
-                false).recycle();
+        Predicate<AccessibilityNodeInfo> edited =
+                n -> field(n, id) && value.equals(string(n.getText()));
+        // A clipped editor can expose its text even when not marked visible.
+        long deadline = SystemClock.uptimeMillis() + timeoutMillis;
+        do {
+            AccessibilityNodeInfo node = findInApplication(edited);
+            if (node != null) {
+                node.recycle();
+                return;
+            }
+            SystemClock.sleep(pollMillis);
+        } while (SystemClock.uptimeMillis() < deadline);
+        // Flutter may omit the editor entirely until scrolled back into view.
+        reveal(id + " edit", edited).recycle();
     }
 
     private void setClipboardText(String value) {
