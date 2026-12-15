@@ -579,6 +579,11 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
   // Crypto worker/provider readiness: null while the probe is in flight,
   // true when the worker answered, false when it is unavailable.
   bool? _backupReady;
+  // Single in-flight owner for backup export/restore: while true both
+  // backup buttons stay disabled, and a superseded run must not open
+  // pickers or write/apply after an await. The generation names the owner.
+  bool _backupBusy = false;
+  int _backupOperationGeneration = 0;
   // The revision belongs to the same store for the lifetime of this page.
   WorkspaceDraftStore? _draftStore;
   String? _draftRevision;
@@ -2152,7 +2157,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
           alignment: Alignment.centerLeft,
           child: OutlinedButton.icon(
             key: const ValueKey('export-backup'),
-            onPressed: _modelActionsDisabled || !backupReady
+            onPressed: _modelActionsDisabled || _backupBusy || !backupReady
                 ? null
                 : _exportBackup,
             icon: const Icon(Icons.enhanced_encryption_outlined),
@@ -2165,7 +2170,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
           alignment: Alignment.centerLeft,
           child: OutlinedButton.icon(
             key: const ValueKey('restore-backup'),
-            onPressed: _modelActionsDisabled || !backupReady
+            onPressed: _modelActionsDisabled || _backupBusy || !backupReady
                 ? null
                 : _restoreBackup,
             icon: const Icon(Icons.restore_outlined),
@@ -2202,7 +2207,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
   }
 
   Future<void> _exportBackup() async {
-    if (_modelActionsDisabled) return;
+    if (_modelActionsDisabled || _backupBusy) return;
     final service = _backupService;
     if (service == null) return;
     final strings = AppLocalizations.of(context)!;
@@ -2213,109 +2218,150 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
       ).showSnackBar(SnackBar(content: Text(strings.emptyBackupExportNotice)));
       return;
     }
-    final passphrase = await _promptBackupPassphrase();
-    if (!mounted || passphrase == null) return;
-    final generation = ++_backupNoticeGeneration;
-    _clearBackupNotice(generation);
-    late final Stream<Uint8List> envelope;
+    // Claim the single in-flight owner before any prompt, picker or write.
+    final operation = ++_backupOperationGeneration;
+    setState(() => _backupBusy = true);
     try {
-      final sealed = await service.sealEnvelope(draft, passphrase);
-      if (sealed == null) throw const FormatException('Backup rejected.');
-      envelope = sealed;
-    } on FormatException {
-      if (mounted) {
-        _showBackupNotice(strings.backupExportFailureNotice, generation);
-      }
-      return;
-    } on Exception {
-      if (mounted) {
-        _showBackupNotice(strings.backupExportFailureNotice, generation);
-      }
-      return;
-    }
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-      final collected = BytesBuilder(copy: false);
-      try {
-        await for (final chunk in envelope) {
-          if (chunk.length >
-              maxProductionBackupEnvelopeBytes - collected.length) {
-            throw const FormatException('Backup too large.');
-          }
-          collected.add(chunk);
-        }
-      } on FormatException {
-        if (mounted) {
-          _showBackupNotice(strings.backupExportFailureNotice, generation);
-        }
+      final passphrase = await _promptBackupPassphrase();
+      if (!mounted ||
+          operation != _backupOperationGeneration ||
+          passphrase == null) {
         return;
       }
-      final bytes = collected.takeBytes();
-      bool saved;
+      final generation = ++_backupNoticeGeneration;
+      _clearBackupNotice(generation);
+      late final Stream<Uint8List> envelope;
       try {
-        saved = await saveMobileBackupEnvelope(
-          bytes,
-          'workspace.kotoha-backup',
-        );
+        final sealed = await service.sealEnvelope(draft, passphrase);
+        if (sealed == null) throw const FormatException('Backup rejected.');
+        envelope = sealed;
       } on FormatException {
         if (mounted) {
           _showBackupNotice(strings.backupExportFailureNotice, generation);
         }
         return;
       } on Exception {
+        if (mounted) {
+          _showBackupNotice(strings.backupExportFailureNotice, generation);
+        }
+        return;
+      }
+      if (!mounted || operation != _backupOperationGeneration) return;
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+        final collected = BytesBuilder(copy: false);
+        try {
+          await for (final chunk in envelope) {
+            if (chunk.length >
+                maxProductionBackupEnvelopeBytes - collected.length) {
+              throw const FormatException('Backup too large.');
+            }
+            collected.add(chunk);
+          }
+        } on FormatException {
+          if (mounted) {
+            _showBackupNotice(strings.backupExportFailureNotice, generation);
+          }
+          return;
+        }
+        if (!mounted || operation != _backupOperationGeneration) return;
+        final bytes = collected.takeBytes();
+        bool saved;
+        try {
+          saved = await saveMobileBackupEnvelope(
+            bytes,
+            'workspace.kotoha-backup',
+          );
+        } on FormatException {
+          if (mounted) {
+            _showBackupNotice(strings.backupExportFailureNotice, generation);
+          }
+          return;
+        } on Exception {
+          if (!mounted) return;
+          _showBackupNotice(strings.backupExportFailureNotice, generation);
+          return;
+        }
+        if (!mounted || operation != _backupOperationGeneration) return;
+        // A cancelled SAF create is silent, like the desktop save-location
+        // cancel path.
+        if (!saved) return;
+        if (!mounted ||
+            operation != _backupOperationGeneration ||
+            generation != _backupNoticeGeneration) {
+          return;
+        }
+        _showBackupNotice(strings.exportedBackupNotice, generation);
+        return;
+      }
+      try {
+        final location = await FileSelectorPlatform.instance.getSaveLocation(
+          acceptedTypeGroups: const [
+            XTypeGroup(
+              label: 'Kotoha encrypted backup',
+              extensions: ['kotoha-backup', 'bin'],
+              uniformTypeIdentifiers: ['public.data'],
+            ),
+          ],
+          options: SaveDialogOptions(
+            suggestedName: 'workspace.kotoha-backup',
+            confirmButtonText: strings.exportFileButton,
+          ),
+        );
+        if (!mounted ||
+            operation != _backupOperationGeneration ||
+            location == null) {
+          return;
+        }
+        // The workspace can be cleared while the save picker is open. Sealing
+        // already captured the draft; only the file write uses fresh state.
+        var replaceExisting = false;
+        if (File(location.path).existsSync()) {
+          final overwrite = await _confirmExportOverwrite();
+          if (!mounted ||
+              operation != _backupOperationGeneration ||
+              overwrite != true) {
+            return;
+          }
+          replaceExisting = true;
+        }
+        if (!mounted || operation != _backupOperationGeneration) return;
+        await widget.exportBackup(location.path, envelope, replaceExisting);
+      } on Exception {
         if (!mounted) return;
         _showBackupNotice(strings.backupExportFailureNotice, generation);
         return;
       }
-      if (!mounted) return;
-      // A cancelled SAF create is silent, like the desktop save-location
-      // cancel path.
-      if (!saved) return;
-      if (!mounted || generation != _backupNoticeGeneration) return;
-      _showBackupNotice(strings.exportedBackupNotice, generation);
-      return;
-    }
-    try {
-      final location = await FileSelectorPlatform.instance.getSaveLocation(
-        acceptedTypeGroups: const [
-          XTypeGroup(
-            label: 'Kotoha encrypted backup',
-            extensions: ['kotoha-backup', 'bin'],
-            uniformTypeIdentifiers: ['public.data'],
-          ),
-        ],
-        options: SaveDialogOptions(
-          suggestedName: 'workspace.kotoha-backup',
-          confirmButtonText: strings.exportFileButton,
-        ),
-      );
-      if (!mounted || location == null) return;
-      // The workspace can be cleared while the save picker is open. Sealing
-      // already captured the draft; only the file write uses fresh state.
-      var replaceExisting = false;
-      if (File(location.path).existsSync()) {
-        final overwrite = await _confirmExportOverwrite();
-        if (!mounted || overwrite != true) return;
-        replaceExisting = true;
+      if (!mounted ||
+          operation != _backupOperationGeneration ||
+          generation != _backupNoticeGeneration) {
+        return;
       }
-      if (!mounted) return;
-      await widget.exportBackup(location.path, envelope, replaceExisting);
-    } on Exception {
-      if (!mounted) return;
-      _showBackupNotice(strings.backupExportFailureNotice, generation);
-      return;
+      _showBackupNotice(strings.exportedBackupNotice, generation);
+    } finally {
+      // A superseded run must not release a newer owner's flag.
+      if (operation == _backupOperationGeneration) {
+        if (mounted) {
+          setState(() => _backupBusy = false);
+        } else {
+          _backupBusy = false;
+        }
+      }
     }
-    if (!mounted || generation != _backupNoticeGeneration) return;
-    _showBackupNotice(strings.exportedBackupNotice, generation);
   }
 
   Future<void> _restoreBackup() async {
-    if (_modelActionsDisabled) return;
+    if (_modelActionsDisabled || _backupBusy) return;
     final service = _backupService;
     if (service == null) return;
+    // Claim the single in-flight owner before any picker or prompt.
+    final operation = ++_backupOperationGeneration;
     final generation = ++_backupNoticeGeneration;
     _clearBackupNotice(generation);
     final strings = AppLocalizations.of(context)!;
-    setState(() => _importing = true);
+    setState(() {
+      _backupBusy = true;
+      _importing = true;
+    });
     final before = _workspaceDraft();
     final mutationsBefore = _workspaceMutationCount;
     final watched = <_DraftController>[
@@ -2338,10 +2384,17 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
     }
     try {
       final envelope = await pickBackupEnvelope();
-      if (!mounted || envelope == null) return;
-      if (!mounted) return;
+      if (!mounted ||
+          operation != _backupOperationGeneration ||
+          envelope == null) {
+        return;
+      }
       final passphrase = await _promptBackupPassphrase();
-      if (!mounted || passphrase == null) return;
+      if (!mounted ||
+          operation != _backupOperationGeneration ||
+          passphrase == null) {
+        return;
+      }
       bool changed() =>
           _workspaceMutationCount != mutationsBefore ||
           !_sameWorkspaceDraft(_workspaceDraft(), before);
@@ -2370,7 +2423,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
         }
         return;
       }
-      if (!mounted) return;
+      if (!mounted || operation != _backupOperationGeneration) return;
       if (changed()) {
         _showBackupNotice(strings.restoreWorkspaceChangedNotice, generation);
         return;
@@ -2395,14 +2448,18 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
             ],
           ),
         );
-        if (!mounted || replace != true) return;
+        if (!mounted ||
+            operation != _backupOperationGeneration ||
+            replace != true) {
+          return;
+        }
         if (changed()) {
           _showBackupNotice(strings.restoreWorkspaceChangedNotice, generation);
           return;
         }
       }
       _applySavedDraft(restored);
-      if (!mounted) return;
+      if (!mounted || operation != _backupOperationGeneration) return;
       _showBackupNotice(strings.restoredBackupNotice, generation);
     } on TextDocumentTooLarge {
       if (mounted) {
@@ -2423,7 +2480,20 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
       for (final watcher in watchers) {
         watcher.controller.removeListener(watcher.listener);
       }
-      if (mounted) setState(() => _importing = false);
+      // A superseded run must not release a newer owner's flags. Watcher
+      // cleanup above always runs; only the busy/importing release is
+      // owned by the current generation.
+      if (operation == _backupOperationGeneration) {
+        if (mounted) {
+          setState(() {
+            _backupBusy = false;
+            _importing = false;
+          });
+        } else {
+          _backupBusy = false;
+          _importing = false;
+        }
+      }
     }
   }
 

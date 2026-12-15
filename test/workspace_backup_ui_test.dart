@@ -79,6 +79,39 @@ class _BackupWriter {
   }
 }
 
+class _BlockingBackupService implements WorkspaceBackupService {
+  _BlockingBackupService({this.ready = true});
+
+  final bool ready;
+  int sealCalls = 0;
+  Completer<Stream<Uint8List>?> sealGate = Completer<Stream<Uint8List>?>();
+  Object? sealError;
+  int restoreCalls = 0;
+
+  @override
+  Future<bool> probeReady() async => ready;
+
+  @override
+  Future<Stream<Uint8List>?> sealEnvelope(
+    TextWorkspaceDraft draft,
+    String passphrase,
+  ) async {
+    sealCalls++;
+    final error = sealError;
+    if (error != null) throw error;
+    return sealGate.future;
+  }
+
+  @override
+  Future<TextWorkspaceDraft?> restoreEnvelope(
+    Stream<List<int>> envelope,
+    String passphrase,
+  ) async {
+    restoreCalls++;
+    return null;
+  }
+}
+
 class _UnavailableBackupService implements WorkspaceBackupService {
   @override
   Future<bool> probeReady() async => false;
@@ -444,6 +477,125 @@ void main() {
     expect(
       find.text(AppLocalizationsEn().restoreBackupFailureNotice),
       findsNothing,
+    );
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('in-flight export owns backup controls until seal resolves', (
+    tester,
+  ) async {
+    final writer = _BackupWriter();
+    final blocking = _BlockingBackupService();
+    await _pumpBackup(tester, selector, writer, blocking);
+    await _fillWorkspace(tester);
+    selector.saveResult = FileSaveLocation(
+      '/not-stored/workspace.kotoha-backup',
+    );
+    await tester.ensureVisible(find.byKey(const ValueKey('export-backup')));
+    await tester.tap(find.byKey(const ValueKey('export-backup')));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(AppLocalizationsEn().backupPassphraseTitle),
+      findsOneWidget,
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('backup-passphrase-field')),
+      _passphrase,
+    );
+    await tester.tap(find.byKey(const ValueKey('backup-passphrase-confirm')));
+    await tester.pumpAndSettle();
+    expect(blocking.sealCalls, 1);
+    // Both buttons stay disabled while the seal is pending.
+    expect(
+      tester
+          .widget<OutlinedButton>(find.byKey(const ValueKey('export-backup')))
+          .enabled,
+      isFalse,
+    );
+    expect(
+      tester
+          .widget<OutlinedButton>(find.byKey(const ValueKey('restore-backup')))
+          .enabled,
+      isFalse,
+    );
+    // Second attempts must not start another operation: no new seal call
+    // and no second passphrase dialog.
+    await tester.tap(
+      find.byKey(const ValueKey('export-backup')),
+      warnIfMissed: false,
+    );
+    await tester.tap(
+      find.byKey(const ValueKey('restore-backup')),
+      warnIfMissed: false,
+    );
+    await tester.pumpAndSettle();
+    expect(blocking.sealCalls, 1);
+    expect(find.text(AppLocalizationsEn().backupPassphraseTitle), findsNothing);
+    blocking.sealGate.complete(
+      Stream<Uint8List>.value(Uint8List.fromList([1, 2, 3])),
+    );
+    await tester.pumpAndSettle();
+    expect(writer.writes, hasLength(1));
+    expect(
+      tester
+          .widget<OutlinedButton>(find.byKey(const ValueKey('export-backup')))
+          .enabled,
+      isTrue,
+    );
+    expect(
+      tester
+          .widget<OutlinedButton>(find.byKey(const ValueKey('restore-backup')))
+          .enabled,
+      isTrue,
+    );
+    expect(
+      find.text(AppLocalizationsEn().exportedBackupNotice),
+      findsOneWidget,
+    );
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('failed seal releases backup controls with a failure notice', (
+    tester,
+  ) async {
+    final writer = _BackupWriter();
+    final blocking = _BlockingBackupService()
+      ..sealError = const FormatException('seal failed');
+    await _pumpBackup(tester, selector, writer, blocking);
+    await _fillWorkspace(tester);
+    selector.saveResult = FileSaveLocation(
+      '/not-stored/workspace.kotoha-backup',
+    );
+    await tester.ensureVisible(find.byKey(const ValueKey('export-backup')));
+    await tester.tap(find.byKey(const ValueKey('export-backup')));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(AppLocalizationsEn().backupPassphraseTitle),
+      findsOneWidget,
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('backup-passphrase-field')),
+      _passphrase,
+    );
+    await tester.tap(find.byKey(const ValueKey('backup-passphrase-confirm')));
+    await tester.pumpAndSettle();
+    expect(blocking.sealCalls, 1);
+    expect(writer.writes, isEmpty);
+    expect(
+      find.text(AppLocalizationsEn().backupExportFailureNotice),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<OutlinedButton>(find.byKey(const ValueKey('export-backup')))
+          .enabled,
+      isTrue,
+    );
+    expect(
+      tester
+          .widget<OutlinedButton>(find.byKey(const ValueKey('restore-backup')))
+          .enabled,
+      isTrue,
     );
     debugDefaultTargetPlatformOverride = null;
   });
