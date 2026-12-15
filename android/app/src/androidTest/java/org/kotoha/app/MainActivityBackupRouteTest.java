@@ -113,8 +113,10 @@ public final class MainActivityBackupRouteTest
             click("stage=restore-wrong-confirm", n -> named(n, "Continue"));
             awaitNotice("stage=restore-failure-not-seen", RESTORE_FAILURE_NOTICE);
             assertTrue("stage=restore-open-not-seen", openSeen.get());
-            // A rejected restore leaves the workspace untouched.
+            // A rejected restore leaves the workspace untouched, flag included.
             assertField("translation-text-0", DIVERGED_TRANSLATION);
+            awaitAbsent("stage=restore-flag-absent-before-restore",
+                    n -> named(n, "Translation 1 needs review"));
 
             click("stage=restore-tap", n -> named(n, "Restore encrypted backup"));
             setPassphraseField(PASSPHRASE);
