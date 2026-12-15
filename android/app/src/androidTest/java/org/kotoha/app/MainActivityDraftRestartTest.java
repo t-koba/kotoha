@@ -2,12 +2,18 @@ package org.kotoha.app;
 
 import android.accessibilityservice.AccessibilityServiceInfo;
 import android.app.UiAutomation;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.os.Bundle;
+import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
 import android.test.ActivityInstrumentationTestCase2;
 import android.test.InstrumentationTestRunner;
+import android.view.KeyEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityWindowInfo;
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.List;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Predicate;
@@ -27,6 +33,7 @@ public final class MainActivityDraftRestartTest
     private static final String TRANSLATION_1 = "restart probe second translation";
 
     private UiAutomation automation;
+    private ClipboardManager clipboard;
     private String appPackageName;
     private long timeoutMillis;
     private long pollMillis;
@@ -51,11 +58,25 @@ public final class MainActivityDraftRestartTest
         automation.setServiceInfo(service);
 
         assertNotNull("Production activity must launch", getActivity());
+        clipboard = getActivity().getSystemService(ClipboardManager.class);
+        assertNotNull("Clipboard must be available", clipboard);
         click("interface language menu", n -> named(n, "Interface language")
                 || named(n, "表示言語"));
         click("English", n -> named(n, "English"));
         // Disabled until production startup has finished reading the encrypted draft.
         reveal("save available", MainActivityDraftRestartTest::canSave).recycle();
+    }
+
+    @Override
+    protected void tearDown() throws Exception {
+        try {
+            // Only synthetic test input is placed on the clipboard.
+            if (clipboard != null) {
+                getInstrumentation().runOnMainSync(() -> clipboard.clearPrimaryClip());
+            }
+        } finally {
+            super.tearDown();
+        }
     }
 
     public void testSaveEncryptedDraft() throws TimeoutException {
@@ -108,15 +129,76 @@ public final class MainActivityDraftRestartTest
     }
 
     private void setField(String id, String value) {
-        AccessibilityNodeInfo node = reveal(id, n -> field(n, id));
-        Bundle args = new Bundle();
-        args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value);
+        // Proven input: focus the field, then clipboard paste. ACTION_SET_TEXT is
+        // only an optimistic semantics prediction and failed on this screen.
+        AccessibilityNodeInfo focused = reveal(id, n -> field(n, id));
         try {
-            assertTrue(id, node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args));
+            assertTrue(id, focused.performAction(AccessibilityNodeInfo.ACTION_CLICK));
+        } finally {
+            focused.recycle();
+        }
+        // Move the cursor to the end so each delete removes the last scalar.
+        pressKey(KeyEvent.KEYCODE_MOVE_END, 0);
+        // Delete one scalar at a time when replacing existing text; Ctrl+A and
+        // rapid bursts were unreliable.
+        String current = fieldText(id);
+        while (!current.isEmpty()) {
+            current = current.substring(0,
+                    current.offsetByCodePoints(current.length(), -1));
+            pressDeleteKey();
+            assertField(id, current);
+        }
+        // Paste exercises the focused editor without a Unicode key-map dependency.
+        setClipboardText(value);
+        controlKey(KeyEvent.KEYCODE_V);
+        assertField(id, value);
+    }
+
+    private String fieldText(String id) {
+        AccessibilityNodeInfo node = reveal(id, n -> field(n, id));
+        try {
+            return string(node.getText());
         } finally {
             node.recycle();
         }
-        assertField(id, value);
+    }
+
+    private void setClipboardText(String value) {
+        getInstrumentation().runOnMainSync(() ->
+                clipboard.setPrimaryClip(ClipData.newPlainText("draft restart", value)));
+    }
+
+    private void controlKey(int keyCode) {
+        long now = SystemClock.uptimeMillis();
+        int meta = KeyEvent.META_CTRL_ON | KeyEvent.META_CTRL_LEFT_ON;
+        getInstrumentation().sendKeySync(
+                new KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_CTRL_LEFT, 0, meta));
+        try {
+            pressKey(keyCode, meta);
+        } finally {
+            getInstrumentation().sendKeySync(new KeyEvent(now, SystemClock.uptimeMillis(),
+                    KeyEvent.ACTION_UP, KeyEvent.KEYCODE_CTRL_LEFT, 0, 0));
+        }
+    }
+
+    private void pressKey(int keyCode, int meta) {
+        long downTime = SystemClock.uptimeMillis();
+        getInstrumentation().sendKeySync(
+                new KeyEvent(downTime, downTime, KeyEvent.ACTION_DOWN, keyCode, 0, meta));
+        getInstrumentation().sendKeySync(new KeyEvent(downTime, SystemClock.uptimeMillis(),
+                KeyEvent.ACTION_UP, keyCode, 0, meta));
+    }
+
+    private void pressDeleteKey() {
+        String command = "input keyevent " + KeyEvent.KEYCODE_DEL;
+        try (InputStream output = new ParcelFileDescriptor.AutoCloseInputStream(
+                automation.executeShellCommand(command))) {
+            while (output.read() != -1) {
+                // Drain stdout to EOF to wait for the exact key command to finish.
+            }
+        } catch (IOException exception) {
+            throw new AssertionError("Could not finish input command", exception);
+        }
     }
 
     private void assertField(String id, String value) {
@@ -134,22 +216,28 @@ public final class MainActivityDraftRestartTest
 
     private AccessibilityNodeInfo reveal(String description,
             Predicate<AccessibilityNodeInfo> predicate) {
+        // Flutter's Android bridge omits hidden children, so an absent field cannot
+        // be addressed with ACTION_SHOW_ON_SCREEN. setUp leaves the list scrolled
+        // to Save, so search back once forward scrolling stops being accepted.
         long deadline = SystemClock.uptimeMillis() + timeoutMillis;
         int direction = AccessibilityNodeInfo.ACTION_SCROLL_FORWARD;
+        boolean scrollExhausted = false;
         do {
             AccessibilityNodeInfo node = findInApplication(
                     n -> n.isVisibleToUser() && predicate.test(n));
             if (node != null) return node;
-            AccessibilityNodeInfo scroll = findInApplication(
+            AccessibilityNodeInfo scroll = scrollExhausted ? null : findInApplication(
                     n -> n.isScrollable() && !n.isEditable());
             if (scroll != null) {
                 try {
-                    if ((scroll.getActions() & direction) == 0) {
-                        direction = direction == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
-                                ? AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
-                                : AccessibilityNodeInfo.ACTION_SCROLL_FORWARD;
+                    if ((scroll.getActions() & direction) == 0
+                            || !scroll.performAction(direction)) {
+                        if (direction == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) {
+                            direction = AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD;
+                        } else {
+                            scrollExhausted = true;
+                        }
                     }
-                    scroll.performAction(direction);
                 } finally {
                     scroll.recycle();
                 }
