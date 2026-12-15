@@ -12,12 +12,14 @@ existing Windows user-scope DPAPI `ProtectedKeyStore`. Kotoha owns the file prot
 and key lifecycle, not the cipher primitive. The vendor-prebuilt SQLCipher binaries
 audited below remain **unselected**: their source-to-binary provenance and notice
 closure cannot be established from the published artifacts. `DraftStore` serializes
-`TextWorkspaceDraft` as JSON inside the encrypted envelope. The workspace does
-not call it; drafts remain in memory.
-Explicit selected-text export is separate. Draft-key generation is available only
+`TextWorkspaceDraft` as JSON inside the encrypted envelope. Development builds
+call it on explicit Save workspace and restore the saved draft at startup where
+a supported store is selected and available; unsaved edits remain in memory
+only, and saving fails closed where no store is available. Explicit
+selected-text export is separate. Draft-key generation is available only
 through explicit initialization (including a first Windows save), not through opening or loading a key store or
 launching the app. Windows uses `initializeWindowsDraftKey`; iOS and macOS now have
-a gated source-level Keychain adapter in `lib/apple_protected_key_store.dart` and
+a source-level Keychain adapter in `lib/apple_protected_key_store.dart` and
 `apple/DraftKeychainPlugin.swift`, with a non-synchronizable item and a
 `WhenUnlockedThisDeviceOnly` default configured by `KotohaProtectedKeyAccessibility`
 in each `Info.plist`; the only alternate allowlisted value is
@@ -28,12 +30,15 @@ from code-signing entitlements and require authorization by a provisioning profi
 (receipt `25235369899c96a9e0e923aa7a2c906c3593c3d9be0399b4fe6c322e09f6ec75`);
 TN3125 identifies `keychain-access-groups` as a restricted, profile-authorized
 entitlement (receipt `2118f2623759c1efce1af1e914017801d9e8eee3bcb321a6b4729364490e25f9`).
-No signing identity or profile exists in this environment. The Apple Keychain
-adapter is not connected to `DraftStore`, app startup or the workspace UI and
-remains gated/unwired; successful macOS Keychain operations, physical-device
-behavior and production save/reopen remain unverified. Android also has a gated,
-unwired protected-key provider. Current receipt-bound native evidence and the
-remaining storage gate are summarized under [Completion gate](#completion-gate).
+No distribution signing identity or profile exists in this environment. The
+Apple Keychain adapter is wired into `DraftStore` selection, app startup and
+the workspace UI in development builds, but Keychain item creation under
+distribution signing, successful macOS Keychain operations in a signed build,
+and physical-device behavior remain unverified. Android likewise has a
+protected-key provider wired into the same startup selection in development
+builds, emulator-proven but not physical-device-proven. Current receipt-bound
+native evidence and the remaining storage (distribution) gate are summarized
+under [Completion gate](#completion-gate).
 
 ## Selected storage direction
 
@@ -81,8 +86,10 @@ or recovery path. This is not a power-loss durability or hardware-backing claim.
 
 Dart tests exercise the channel contract with synthetic bytes. Native evidence
 is limited to the [API-35 emulator checkpoint](#completion-gate). The provider
-is not connected to app startup, `DraftStore` or the workspace UI and changes
-neither backup policy nor user-facing persistence or platform support.
+was not yet connected to app startup, `DraftStore` or the workspace UI at that
+checkpoint and changed neither backup policy nor user-facing persistence or
+platform support then (now wired in development builds; see
+[Completion gate](#completion-gate)).
 
 Selection was for implementation only at that checkpoint. Production user writes
 remained disabled until the completion gate passed (current development-build
