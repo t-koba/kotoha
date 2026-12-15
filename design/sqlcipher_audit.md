@@ -887,9 +887,10 @@ counts, target limits or a recommendation to use either profile.
   (`org.kotoha/text_import` SAF open/create) with the same production
   profile and capability mask; the iOS route uses the native document
   flow (bounded sealed bytes open/create in
-  `ios/Runner/TextImportPlugin.swift`), bridge round trip
-  simulator-tested with a simulated picker (CI run `49590683726`),
-  covering destination-copy survival and same-file readback; Files
+  `ios/Runner/TextImportPlugin.swift`), bridge round trip covered by
+  a simulator test with a simulated picker (scenario added 2026-12-15;
+  proof run pending at this revision), covering destination-copy
+  survival and same-file readback; Files
   UI/provider behavior and physical-device behavior unverified.
 
 **Typed worker cost (exploratory).** After `flutter pub get --offline
@@ -968,15 +969,16 @@ linkage, runtime terms and accessible notices still require verification.
 The production profile above (`argon2id13-interactive-v1`) is approved and
 wired into development-build production routes on desktop (macOS/Windows
 desktop picker), Android (system document flow, emulator-proven), and
-iOS (native document flow; bridge round trip simulator-tested with a
-simulated picker — the Files UI itself is unproven; no physical-device
+iOS (native document flow; bridge round trip covered by a simulator
+test with a simulated picker — the Files UI itself is unproven; no physical-device
 claim). Verified evidence, emulator/hosted/simulator CI only: backup
 KDF cross-target fixture CI run `49459921293` (SHA `7c14223f`);
 Android backup-route emulator proof CI run `49549501607` (SHA
 `5fa40a37`), suite 42/42 including `backup-export-restore-route`;
-Android restart proof CI run `49450487803`; iOS backup-route bridge
-round-trip simulator proof CI run `49590683726` (SHA `c8cd11ba`,
-simulated picker; Files UI unclaimed); backup
+Android restart proof CI run `49450487803`; iOS backup-route
+native-stage simulator proof CI run `49590683726` (SHA `c8cd11ba`,
+simulated picker; Files UI unclaimed), composed bridge round-trip
+scenario added 2026-12-15 (proof run pending at this revision); backup
 worker-readiness gating CI run `49579165062`; single-flight backup
 operation owner CI run `49583291202`. No physical-device,
 distribution-signing, notarisation, or release-readiness claim
