@@ -120,81 +120,40 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
         }
     }
 
-    /** Minimal synthetic DocumentsProvider response for nested path traversal. */
-    private static final class PackageProvider extends ContentProvider {
-        @Override
-        public boolean onCreate() {
-            return true;
-        }
+    /**
+     * Shared fake DocumentsProvider plumbing for model-package tests.
+     *
+     * <p>Configurable fixed rows (parent/name/mime as used today) plus
+     * contents-derived children, optional first-query blocking with the exact
+     * BlockingPackageProvider latch interplay, and integrity byte serving with
+     * optional open blocking. Subclasses only configure rows/flags or reject
+     * opens; row storage, helpers and stubs live here.
+     */
+    private static class FakePackageProvider extends ContentProvider {
+        final Map<String, byte[]> contents = new HashMap<>();
+        final AtomicInteger opens = new AtomicInteger();
+        final AtomicReference<ParcelFileDescriptor> lastDescriptor =
+                new AtomicReference<>();
+        volatile String blockPath;
+        volatile CountDownLatch openEntered;
+        volatile CountDownLatch releaseOpen;
 
-        @Override
-        public Cursor query(
-                Uri uri,
-                String[] projection,
-                String selection,
-                String[] selectionArgs,
-                String sortOrder) {
-            String parent = DocumentsContract.getDocumentId(uri);
-            MatrixCursor cursor = new MatrixCursor(projection);
-            if ("root".equals(parent)) {
-                add(cursor, projection, "root/license", "license",
-                        DocumentsContract.Document.MIME_TYPE_DIR);
-                add(cursor, projection, "root/weights.bin", "weights.bin",
-                        "application/octet-stream");
-            } else if ("root/license".equals(parent)) {
-                add(cursor, projection, "root/license/terms.txt", "terms.txt", "text/plain");
-            }
-            return cursor;
-        }
-
-        private static void add(
-                MatrixCursor cursor,
-                String[] projection,
-                String id,
-                String name,
-                String mimeType) {
-            Object[] values = new Object[projection.length];
-            for (int i = 0; i < projection.length; i++) {
-                if (DocumentsContract.Document.COLUMN_DOCUMENT_ID.equals(projection[i])) {
-                    values[i] = id;
-                } else if (DocumentsContract.Document.COLUMN_DISPLAY_NAME.equals(projection[i])) {
-                    values[i] = name;
-                } else if (DocumentsContract.Document.COLUMN_MIME_TYPE.equals(projection[i])) {
-                    values[i] = mimeType;
-                }
-            }
-            cursor.addRow(values);
-        }
-
-        @Override
-        public String getType(Uri uri) {
-            return null;
-        }
-
-        @Override
-        public Uri insert(Uri uri, ContentValues values) {
-            return null;
-        }
-
-        @Override
-        public int delete(Uri uri, String selection, String[] selectionArgs) {
-            return 0;
-        }
-
-        @Override
-        public int update(Uri uri, ContentValues values, String selection, String[] selectionArgs) {
-            return 0;
-        }
-    }
-
-    /** Synthetic provider whose first query blocks until released; never serves weights. */
-    private static final class BlockingPackageProvider extends ContentProvider {
         final CountDownLatch entered = new CountDownLatch(1);
         final CountDownLatch releaseQuery = new CountDownLatch(1);
         final CountDownLatch queryReturned = new CountDownLatch(1);
         volatile MatrixCursor returnedCursor;
         final AtomicInteger queries = new AtomicInteger();
-        final AtomicInteger opens = new AtomicInteger();
+        volatile boolean blockFirstQuery;
+        final Map<String, Map<String, String>> fixedRows = new HashMap<>();
+
+        void addFixedRow(String parent, String name, String mimeType) {
+            Map<String, String> children = fixedRows.get(parent);
+            if (children == null) {
+                children = new HashMap<>();
+                fixedRows.put(parent, children);
+            }
+            children.put(name, mimeType);
+        }
 
         @Override
         public boolean onCreate() {
@@ -209,7 +168,7 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
                 String[] selectionArgs,
                 String sortOrder) {
             int n = queries.incrementAndGet();
-            if (n == 1) {
+            if (blockFirstQuery && n == 1) {
                 entered.countDown();
                 try {
                     // Bounded block: the test releases this after cancelling.
@@ -225,16 +184,54 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
                 }
                 String[] cols = projection != null ? projection : new String[0];
                 MatrixCursor cursor = new MatrixCursor(cols);
-                if ("root".equals(parent)) {
-                    addRow(cursor, projection, "root/license", "license",
-                            DocumentsContract.Document.MIME_TYPE_DIR);
-                }
+                fillRows(cursor, projection, parent);
                 returnedCursor = cursor;
                 queryReturned.countDown();
                 return cursor;
             }
-            String[] cols = projection != null ? projection : new String[0];
-            return new MatrixCursor(cols);
+            if (blockFirstQuery) {
+                String[] cols = projection != null ? projection : new String[0];
+                return new MatrixCursor(cols);
+            }
+            String parent = DocumentsContract.getDocumentId(uri);
+            MatrixCursor cursor = new MatrixCursor(projection);
+            fillRows(cursor, projection, parent);
+            return cursor;
+        }
+
+        private void fillRows(MatrixCursor cursor, String[] projection, String parent) {
+            Map<String, String> fixed = fixedRows.get(parent);
+            if (fixed != null) {
+                for (Map.Entry<String, String> child : fixed.entrySet()) {
+                    addRow(cursor, projection, parent + "/" + child.getKey(),
+                            child.getKey(), child.getValue());
+                }
+                return;
+            }
+            String prefix;
+            if ("root".equals(parent)) {
+                prefix = "";
+            } else if (parent.startsWith("root/")) {
+                prefix = parent.substring("root/".length()) + "/";
+            } else {
+                return;
+            }
+            Map<String, String> children = new HashMap<>();
+            for (String path : contents.keySet()) {
+                if (!path.startsWith(prefix)) continue;
+                String remainder = path.substring(prefix.length());
+                int slash = remainder.indexOf('/');
+                String name = slash < 0 ? remainder : remainder.substring(0, slash);
+                if (!name.isEmpty()) {
+                    children.put(name, slash < 0
+                            ? "application/octet-stream"
+                            : DocumentsContract.Document.MIME_TYPE_DIR);
+                }
+            }
+            for (Map.Entry<String, String> child : children.entrySet()) {
+                addRow(cursor, projection, parent + "/" + child.getKey(), child.getKey(),
+                        child.getValue());
+            }
         }
 
         private static void addRow(
@@ -262,13 +259,40 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
         @Override
         public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
             opens.incrementAndGet();
-            throw new FileNotFoundException("synthetic: no weights");
-        }
-
-        @Override
-        public AssetFileDescriptor openAssetFile(Uri uri, String mode) throws FileNotFoundException {
-            opens.incrementAndGet();
-            throw new FileNotFoundException("synthetic: no weights");
+            String id = DocumentsContract.getDocumentId(uri);
+            String name = id.startsWith("root/") ? id.substring("root/".length()) : "";
+            CountDownLatch entered = openEntered;
+            if (entered != null && (blockPath == null || blockPath.equals(name))) {
+                entered.countDown();
+                CountDownLatch release = releaseOpen;
+                if (release != null) {
+                    try {
+                        // Bounded block so a cancellation test cannot hang the runner.
+                        release.await(10, TimeUnit.SECONDS);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
+            }
+            byte[] data = contents.get(name);
+            if (data == null) throw new FileNotFoundException("synthetic file missing");
+            try {
+                File file = File.createTempFile("kotoha-integrity", ".bin",
+                        getContext().getCacheDir());
+                try {
+                    try (FileOutputStream out = new FileOutputStream(file)) {
+                        out.write(data);
+                    }
+                    ParcelFileDescriptor descriptor =
+                            ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY);
+                    lastDescriptor.set(descriptor);
+                    return descriptor;
+                } finally {
+                    file.delete(); // The open descriptor owns the anonymous file now.
+                }
+            } catch (Exception e) {
+                throw new FileNotFoundException("synthetic fixture: " + e);
+            }
         }
 
         @Override
@@ -289,6 +313,35 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
         @Override
         public int update(Uri uri, ContentValues values, String selection, String[] selectionArgs) {
             return 0;
+        }
+    }
+
+    /** Minimal synthetic DocumentsProvider response for nested path traversal. */
+    private static final class PackageProvider extends FakePackageProvider {
+        PackageProvider() {
+            addFixedRow("root", "license", DocumentsContract.Document.MIME_TYPE_DIR);
+            addFixedRow("root", "weights.bin", "application/octet-stream");
+            addFixedRow("root/license", "terms.txt", "text/plain");
+        }
+    }
+
+    /** Synthetic provider whose first query blocks until released; never serves weights. */
+    private static final class BlockingPackageProvider extends FakePackageProvider {
+        BlockingPackageProvider() {
+            blockFirstQuery = true;
+            addFixedRow("root", "license", DocumentsContract.Document.MIME_TYPE_DIR);
+        }
+
+        @Override
+        public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
+            opens.incrementAndGet();
+            throw new FileNotFoundException("synthetic: no weights");
+        }
+
+        @Override
+        public AssetFileDescriptor openAssetFile(Uri uri, String mode) throws FileNotFoundException {
+            opens.incrementAndGet();
+            throw new FileNotFoundException("synthetic: no weights");
         }
     }
 
@@ -677,133 +730,8 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
 
 
     /** Synthetic provider that serves fixed bytes for explicit integrity checks. */
-    private static final class IntegrityPackageProvider extends ContentProvider {
-        final Map<String, byte[]> contents = new HashMap<>();
-        final AtomicInteger opens = new AtomicInteger();
-        final AtomicReference<ParcelFileDescriptor> lastDescriptor =
-                new AtomicReference<>();
-        volatile String blockPath;
-        volatile CountDownLatch openEntered;
-        volatile CountDownLatch releaseOpen;
-
-        @Override
-        public boolean onCreate() {
-            return true;
-        }
-
-        @Override
-        public Cursor query(
-                Uri uri,
-                String[] projection,
-                String selection,
-                String[] selectionArgs,
-                String sortOrder) {
-            String parent = DocumentsContract.getDocumentId(uri);
-            MatrixCursor cursor = new MatrixCursor(projection);
-            String prefix;
-            if ("root".equals(parent)) {
-                prefix = "";
-            } else if (parent.startsWith("root/")) {
-                prefix = parent.substring("root/".length()) + "/";
-            } else {
-                return cursor;
-            }
-            Map<String, String> children = new HashMap<>();
-            for (String path : contents.keySet()) {
-                if (!path.startsWith(prefix)) continue;
-                String remainder = path.substring(prefix.length());
-                int slash = remainder.indexOf('/');
-                String name = slash < 0 ? remainder : remainder.substring(0, slash);
-                if (!name.isEmpty()) {
-                    children.put(name, slash < 0
-                            ? "application/octet-stream"
-                            : DocumentsContract.Document.MIME_TYPE_DIR);
-                }
-            }
-            for (Map.Entry<String, String> child : children.entrySet()) {
-                addRow(cursor, projection, parent + "/" + child.getKey(), child.getKey(),
-                        child.getValue());
-            }
-            return cursor;
-        }
-
-        private static void addRow(
-                MatrixCursor cursor,
-                String[] projection,
-                String id,
-                String name,
-                String mimeType) {
-            Object[] values = new Object[projection.length];
-            for (int i = 0; i < projection.length; i++) {
-                if (DocumentsContract.Document.COLUMN_DOCUMENT_ID.equals(projection[i])) {
-                    values[i] = id;
-                } else if (DocumentsContract.Document.COLUMN_DISPLAY_NAME.equals(projection[i])) {
-                    values[i] = name;
-                } else if (DocumentsContract.Document.COLUMN_MIME_TYPE.equals(projection[i])) {
-                    values[i] = mimeType;
-                }
-            }
-            cursor.addRow(values);
-        }
-
-        @Override
-        public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
-            opens.incrementAndGet();
-            String id = DocumentsContract.getDocumentId(uri);
-            String name = id.startsWith("root/") ? id.substring("root/".length()) : "";
-            CountDownLatch entered = openEntered;
-            if (entered != null && (blockPath == null || blockPath.equals(name))) {
-                entered.countDown();
-                CountDownLatch release = releaseOpen;
-                if (release != null) {
-                    try {
-                        // Bounded block so a cancellation test cannot hang the runner.
-                        release.await(10, TimeUnit.SECONDS);
-                    } catch (InterruptedException e) {
-                        Thread.currentThread().interrupt();
-                    }
-                }
-            }
-            byte[] data = contents.get(name);
-            if (data == null) throw new FileNotFoundException("synthetic file missing");
-            try {
-                File file = File.createTempFile("kotoha-integrity", ".bin",
-                        getContext().getCacheDir());
-                try {
-                    try (FileOutputStream out = new FileOutputStream(file)) {
-                        out.write(data);
-                    }
-                    ParcelFileDescriptor descriptor =
-                            ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY);
-                    lastDescriptor.set(descriptor);
-                    return descriptor;
-                } finally {
-                    file.delete(); // The open descriptor owns the anonymous file now.
-                }
-            } catch (Exception e) {
-                throw new FileNotFoundException("synthetic fixture: " + e);
-            }
-        }
-
-        @Override
-        public String getType(Uri uri) {
-            return null;
-        }
-
-        @Override
-        public Uri insert(Uri uri, ContentValues values) {
-            return null;
-        }
-
-        @Override
-        public int delete(Uri uri, String selection, String[] selectionArgs) {
-            return 0;
-        }
-
-        @Override
-        public int update(Uri uri, ContentValues values, String selection, String[] selectionArgs) {
-            return 0;
-        }
+    private static final class IntegrityPackageProvider extends FakePackageProvider {
+        // Contents-driven; inherits query and byte-serving openFile unchanged.
     }
 
     private static byte[] knownBytes(int length) {
