@@ -9,7 +9,6 @@ import android.net.Uri;
 import android.os.ParcelFileDescriptor;
 import android.provider.OpenableColumns;
 import java.io.ByteArrayOutputStream;
-import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
@@ -43,46 +42,41 @@ public final class ImportTestProvider extends ContentProvider {
         return cursor;
     }
     // Backup export writes the sealed envelope through a writable
-    // descriptor. A pipe cannot signal completion here: the provider-side
-    // write end stays open after the binder handoff, so readers never see
-    // EOF. A capture file in the target cache dir is the observable sink;
-    // the test polls it for the envelope magic and adopts its bytes.
+    // descriptor. The provider hands the resolver a dup of a pipe write
+    // end (its own copy closed first) and drains the read end into memory;
+    // EOF - the resolver closing its end after the write - publishes the
+    // complete bytes. No file: the provider's context may be the test
+    // package's, so paths are not a reliable meeting point; statics are
+    // (provider and test share the instrumentation process).
     // Counters stay untouched: closure assertions cover the read path only.
-    static File backupCaptureFile(android.content.Context context) {
-        // The test reads the target application's cache directory, but this
-        // provider's own context may be the test package's. Resolve the
-        // target package explicitly so both sides name the same file.
-        try {
-            android.content.Context target = context.createPackageContext(
-                    "org.kotoha.app",
-                    android.content.Context.CONTEXT_IGNORE_SECURITY);
-            return new File(target.getCacheDir(), "backup-capture.bin");
-        } catch (Exception ignored) {
-            return new File(context.getCacheDir(), "backup-capture.bin");
-        }
-    }
-
     static void clearCapturedBackup(android.content.Context context) {
-        backupCaptureFile(context).delete();
         BACKUP_CAPTURED.set(null);
     }
 
     static byte[] readCapturedBackup(android.content.Context context) {
-        try {
-            File file = backupCaptureFile(context);
-            if (!file.exists()) return null;
-            return java.nio.file.Files.readAllBytes(file.toPath());
-        } catch (IOException ignored) {
-            return null;
-        }
+        return BACKUP_CAPTURED.get();
     }
 
     private ParcelFileDescriptor openBackupCapture() throws FileNotFoundException {
         try {
-            return ParcelFileDescriptor.open(backupCaptureFile(getContext()),
-                    ParcelFileDescriptor.MODE_WRITE_ONLY
-                            | ParcelFileDescriptor.MODE_CREATE
-                            | ParcelFileDescriptor.MODE_TRUNCATE);
+            ParcelFileDescriptor[] pipe = ParcelFileDescriptor.createPipe();
+            ParcelFileDescriptor writeSide = ParcelFileDescriptor.dup(pipe[1].getFd());
+            pipe[1].close();
+            ByteArrayOutputStream captured = new ByteArrayOutputStream();
+            new Thread(() -> {
+                try (ParcelFileDescriptor.AutoCloseInputStream in =
+                        new ParcelFileDescriptor.AutoCloseInputStream(pipe[0])) {
+                    byte[] buffer = new byte[8192];
+                    int count;
+                    while ((count = in.read(buffer)) >= 0) {
+                        if (count > 0) captured.write(buffer, 0, count);
+                    }
+                } catch (IOException ignored) {
+                } finally {
+                    BACKUP_CAPTURED.set(captured.toByteArray());
+                }
+            }).start();
+            return writeSide;
         } catch (IOException error) {
             throw new FileNotFoundException("fixture");
         }
