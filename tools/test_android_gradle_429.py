@@ -2932,7 +2932,7 @@ class AndroidInstrumentationFailureSummaryTests(unittest.TestCase):
                     retry_backoff_seconds=30,
                     max_log_bytes=64,
                     env=dict(VALID_ENV),
-                    suite="android-existing",
+                    suite="android-draft-restore",
                     summary_output=output,
                 )
             self.assertEqual(result, 17)
@@ -2942,7 +2942,7 @@ class AndroidInstrumentationFailureSummaryTests(unittest.TestCase):
             payload = json.loads(output.read_bytes())
             self.assertEqual(payload["schema_version"], 2)
             self.assertEqual(payload["category"], "gradle_invocation_failed")
-            self.assertEqual(payload["suite"], "android-existing")
+            self.assertEqual(payload["suite"], "android-draft-restore")
             self.assertEqual(payload["run_id"], 123456)
             self.assertNotIn(private, output.read_text(encoding="utf-8"))
             self.assertNotIn("connectedDebugAndroidTest", output.read_text(encoding="utf-8"))
@@ -3013,6 +3013,12 @@ class AndroidInstrumentationFailureSummaryTests(unittest.TestCase):
                 "android-protected-key-test",
                 "android-protected-key-instrumentation-failure-summary-upload",
                 "android-protected-key-instrumentation-failure-summary.json",
+            ),
+            (
+                "android-draft-restore",
+                "android-draft-restore-test",
+                "android-draft-restore-instrumentation-failure-summary-upload",
+                "android-draft-restore-instrumentation-failure-summary.json",
             ),
             (
                 "android-draft-cipher",

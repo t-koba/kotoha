@@ -17,7 +17,6 @@ PRIVATE_MESSAGE = "Synthetic failure payload"
 
 EXISTING_IDS = list(summary.SUITES["android-existing"])
 PROTECTED_IDS = list(summary.SUITES["android-protected-key"])
-DRAFT_IDS = list(summary.SUITES["android-draft-cipher"])
 
 
 def _split_key(key):
@@ -443,67 +442,46 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
         self.assertNotIn(PRIVATE_MARKER, json.dumps(result))
 
     def test_allowlist_covers_exact_android_test_methods(self):
-        # Source contract: the fixed allowlist must cover exactly the
-        # test-prefixed methods in the four Android test classes.
         root = Path(__file__).resolve().parent.parent
-        existing_sources = (
-            (
-                "org.kotoha.app.MainActivityPrivacyTest",
-                "android/app/src/androidTest/java/org/kotoha/app/MainActivityPrivacyTest.java",
-            ),
-            (
-                "org.kotoha.app.TextImportTest",
-                "android/app/src/androidTest/java/org/kotoha/app/TextImportTest.java",
-            ),
-            (
-                "org.kotoha.app.ModelPackageTest",
-                "android/app/src/androidTest/java/org/kotoha/app/ModelPackageTest.java",
-            ),
-        )
-        protected_source = (
-            "org.kotoha.app.ProtectedKeyProviderTest",
-            "android/app/src/androidTest/java/org/kotoha/app/ProtectedKeyProviderTest.java",
-        )
-        draft_source = (
-            "org.kotoha.app.DraftCipherNativeJceTest",
-            "android/app/src/androidTest/java/org/kotoha/app/DraftCipherNativeJceTest.java",
-        )
+        directory = root / "android/app/src/androidTest/java/org/kotoha/app"
+        classes = {
+            "android-existing": ["MainActivityPrivacyTest", "TextImportTest", "ModelPackageTest"],
+            "android-protected-key": ["ProtectedKeyProviderTest"],
+            "android-draft-cipher": ["DraftCipherNativeJceTest"],
+        }
         pattern = re.compile(r"public\s+void\s+(test\w+)\s*\(")
 
-        def methods_for(path):
-            return pattern.findall((root / path).read_text(encoding="utf-8"))
+        def methods_for(name):
+            source = (directory / f"{name}.java").read_text(encoding="utf-8")
+            return {f"org.kotoha.app.{name}#{method}" for method in pattern.findall(source)}
 
-        expected_existing = {
-            f"{classname}#{name}"
-            for classname, rel in existing_sources
-            for name in methods_for(rel)
-        }
-        expected_protected = {
-            f"{protected_source[0]}#{name}" for name in methods_for(protected_source[1])
-        }
-        expected_draft = {
-            f"{draft_source[0]}#{name}" for name in methods_for(draft_source[1])
-        }
-        self.assertEqual(set(summary.SUITES["android-existing"]), expected_existing)
-        self.assertEqual(set(summary.SUITES["android-protected-key"]), expected_protected)
-        self.assertEqual(set(summary.SUITES["android-draft-cipher"]), expected_draft)
-        # Slugs stay fixed, unique, and disjoint across suites.
-        existing_slugs = list(summary.SUITES["android-existing"].values())
-        protected_slugs = list(summary.SUITES["android-protected-key"].values())
-        draft_slugs = list(summary.SUITES["android-draft-cipher"].values())
-        self.assertEqual(len(set(existing_slugs)), len(existing_slugs))
-        self.assertEqual(len(set(protected_slugs)), len(protected_slugs))
-        self.assertEqual(len(set(draft_slugs)), len(draft_slugs))
-        self.assertEqual(set(existing_slugs) & set(protected_slugs), set())
-        self.assertEqual(set(existing_slugs) & set(draft_slugs), set())
-        self.assertEqual(set(protected_slugs) & set(draft_slugs), set())
-        for slug in existing_slugs + protected_slugs:
+        expected = {suite: set().union(*(methods_for(name) for name in names))
+                    for suite, names in classes.items()}
+        restart = "org.kotoha.app.MainActivityDraftRestartTest#"
+        save, restore = restart + "testSaveEncryptedDraft", restart + "testRestoreEncryptedDraft"
+        self.assertEqual(methods_for("MainActivityDraftRestartTest"), {save, restore})
+        expected["android-existing"].add(save)
+        expected["android-draft-restore"] = {restore}
+        self.assertEqual({suite: set(cases) for suite, cases in summary.SUITES.items()}, expected)
+        slugs = [slug for cases in summary.SUITES.values() for slug in cases.values()]
+        self.assertEqual(len(set(slugs)), len(slugs))
+        for slug in slugs:
             self.assertRegex(slug, r"^[a-z0-9-]+$")
 
-    def test_workflow_adds_bounded_summaries_for_both_invocations(self):
+    def test_restore_rejects_stale_save_results(self):
+        restart = "org.kotoha.app.MainActivityDraftRestartTest#"
+        suite = "android-draft-restore"
+        self.write_xml("TEST-draft.xml", suite_xml([(restart + "testSaveEncryptedDraft", "passed")]))
+        self.assert_unavailable(self.capture(suite), "unsupported_result", suite)
+        self.write_xml("TEST-draft.xml", suite_xml([(restart + "testRestoreEncryptedDraft", "failed")]))
+        result = self.capture(suite)
+        self.assertEqual(result["counts"]["failed"], 1)
+        self.assertNotIn(PRIVATE_MESSAGE, json.dumps(result))
+
+    def test_workflow_adds_bounded_summaries_for_all_invocations(self):
         workflow = WORKFLOW.read_text(encoding="utf-8")
         job = workflow.split("\n  android:\n", 1)[1].split("\n  ios:\n", 1)[0]
-        self.assertIn("Check privacy and model import on Android Emulator", job)
+        self.assertIn("Check privacy, model import, and draft save on Android Emulator", job)
         self.assertIn("Check protected-key provider on API-35 Android Emulator", job)
         job_config, _ = job.split("\n    steps:\n", 1)
         results_dir = re.search(
@@ -516,6 +494,8 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
         for suite, step_id, output in (
             ("android-existing", "android-existing-instrumentation-summary",
              "android-existing-instrumentation-summary.json"),
+            ("android-draft-restore", "android-draft-restore-instrumentation-summary",
+             "android-draft-restore-instrumentation-summary.json"),
             ("android-protected-key", "android-protected-key-instrumentation-summary",
              "android-protected-key-instrumentation-summary.json"),
             ("android-draft-cipher", "android-draft-cipher-instrumentation-summary",
@@ -533,6 +513,7 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
             self.assertIn("KOTOHA_GITHUB_RUN_ID: ${{ github.run_id }}", block)
             self.assertIn("KOTOHA_GITHUB_SHA: ${{ github.sha }}", block)
             self.assertIn("continue-on-error: true", block)
+            self.assertIn(f"path: ${{{{ runner.temp }}}}/{output}", job)
             self.assertIn("retention-days: 7", job)
             # Never capture raw logs, globs of XML, or failure text.
             self.assertNotIn("tee", block)

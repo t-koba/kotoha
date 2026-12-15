@@ -18,6 +18,8 @@ STAGES = (
     "gradle_wrapper_cache_partial_save",
     "emulator_boot",
     "existing_instrumentation",
+    "draft_force_stop",
+    "draft_restore_instrumentation",
     "protected_key_instrumentation",
     "draft_cipher_instrumentation",
     "draft_store_integration",

@@ -93,7 +93,7 @@ class AndroidCacheKeyLifecycleTest(unittest.TestCase):
             "Save Gradle wrapper cache",
             "Save partial Gradle wrapper cache",
             "Boot API-35 Android Emulator",
-            "Check privacy and model import on Android Emulator",
+            "Check privacy, model import, and draft save on Android Emulator",
             "Check protected-key provider on API-35 Android Emulator",
             "Stop Android Emulator",
             "Save Gradle dependency cache",

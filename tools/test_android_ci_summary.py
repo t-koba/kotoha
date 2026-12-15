@@ -18,6 +18,8 @@ STAGE_STEPS = {
     "gradle_wrapper_cache_partial_save": "save-gradle-wrapper-cache-partial",
     "emulator_boot": "android-emulator",
     "existing_instrumentation": "android-existing-instrumentation",
+    "draft_force_stop": "android-draft-force-stop",
+    "draft_restore_instrumentation": "android-draft-restore-test",
     "protected_key_instrumentation": "android-protected-key-test",
     "draft_cipher_instrumentation": "android-draft-cipher-test",
     "draft_store_integration": "android-draft-store-integration",
@@ -54,6 +56,8 @@ class AndroidCiSummaryTests(unittest.TestCase):
         recorded_ids = [
             step for step in recorded_ids if step not in (
                 "android-existing-instrumentation-summary",
+                "android-draft-restore-instrumentation-summary",
+                "android-draft-restore-instrumentation-failure-summary-upload",
                 "android-protected-key-instrumentation-summary",
                 "android-draft-cipher-instrumentation-summary",
                 "android-existing-instrumentation-failure-summary-upload",
@@ -124,7 +128,7 @@ class AndroidCiSummaryTests(unittest.TestCase):
         steps = job.split("\n      - name: ")
         instrumentation = next(
             step for step in steps
-            if step.startswith("Check privacy and model import on Android Emulator\n")
+            if step.startswith("Check privacy, model import, and draft save on Android Emulator\n")
         )
         protected = next(
             step for step in steps
@@ -149,6 +153,25 @@ class AndroidCiSummaryTests(unittest.TestCase):
             'timeout "$ANDROID_TEST_TIMEOUT" ./gradlew --no-daemon :app:connectedDebugAndroidTest',
             instrumentation,
         )
+        self.assertIn(
+            'org.kotoha.app.MainActivityDraftRestartTest#testSaveEncryptedDraft',
+            instrumentation,
+        )
+        self.assertIn("-Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true", instrumentation)
+        stop = next(step for step in steps if "id: android-draft-force-stop\n" in step)
+        restore = next(step for step in steps if "id: android-draft-restore-test\n" in step)
+        self.assertIn("steps.android-existing-instrumentation.outcome == 'success'", stop)
+        self.assertIn('timeout --kill-after=5s 20s adb -s "$ANDROID_SERIAL" shell am force-stop org.kotoha.app', stop)
+        self.assertIn("steps.android-draft-force-stop.outcome == 'success'", restore)
+        self.assertIn("timeout --kill-after=10s 5m ./gradlew --no-daemon :app:connectedDebugAndroidTest", restore)
+        self.assertIn("--max-attempts 1", restore)
+        self.assertIn("Arguments.class=org.kotoha.app.MainActivityDraftRestartTest#testRestoreEncryptedDraft", restore)
+        # No intervening connected run may uninstall the saved workspace.
+        between = job.split(instrumentation, 1)[1].split(restore, 1)[0]
+        self.assertIn(stop, between)
+        self.assertIn("--suite android-existing", between)
+        self.assertNotIn("connectedDebugAndroidTest", between)
+        self.assertLess(job.index(restore), job.index("id: android-draft-store-integration"))
         self.assertNotIn("tee", instrumentation)
         self.assertNotIn("android-test-attempt-", instrumentation)
         self.assertNotIn("PIPESTATUS", instrumentation)
