@@ -276,7 +276,7 @@ _BACKUP_ROUTE_STAGE = re.compile(
     r"|open-persistable|open-type|replace-not-shown|replace-tap|tap"
     r"|wrong-confirm|wrong-tap)"
     r"|setup-(?:english|language-menu|save-available)"
-    r"|(?:assert|edit|focus|set)-(?:source-language|source-text|target-language-0|translation-text-0|backup-passphrase-field)(?:-(?:absent|empty|other|noid))?"
+    r"|(?:assert|edit|focus|set)-(?:source-language|source-text|target-language-0|translation-text-0|backup-passphrase-field)(?:-(?:absent|empty|idle-timeout|other|noid))?"
     r"))"
 )
 

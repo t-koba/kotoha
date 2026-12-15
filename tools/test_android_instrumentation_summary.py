@@ -264,6 +264,14 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
                 self.assertNotIn(PRIVATE_MARKER, json.dumps(result))
                 self.assertNotIn(PRIVATE_MESSAGE, json.dumps(result))
 
+    def test_stage_tag_includes_idle_timeout_suffix(self):
+        failure = "stage=edit-source-text-idle-timeout"
+        summary = self.summary_with_backup_failure(failure)
+        case = {
+            row["id"]: row for row in summary["cases"]
+        }["backup-export-restore-route"]
+        self.assertEqual(case.get("failure_stage"), failure)
+
     def test_stage_tag_rejects_unlisted_backup_values(self):
         key = next(
             k for k in EXISTING_IDS if k.endswith("#testBackupExportRestoreRoundTrip")
