@@ -751,7 +751,7 @@ _ANDROID_JAVAC_TYPE_DIAGNOSTIC = re.compile(
 _INSTRUMENTATION_UNKNOWN = "unknown"
 
 _JAVAC_ERROR = re.compile(
-    r"^(?:.*[/\\])?([A-Za-z0-9_.$]+\.java):(\d+): error: ([A-Za-z][A-Za-z0-9 _.:<>-]*)$"
+    r"^(?:##\[error\])?(?:>\s*)?(?:.*[/\\])?([A-Za-z0-9_.$]+\.java):(\d+): error: (.*)$"
 )
 _JAVAC_SYMBOL = re.compile(
     r"^\s*symbol:\s*([A-Za-z]+)\s+([A-Za-z_$][A-Za-z0-9_$<>.-]*)"
@@ -782,7 +782,7 @@ def _java_compile_diagnostics(log: str) -> list[dict[str, object]]:
             int(match.group(2)),
             match.group(3).strip(),
         )
-        kind = kind.split(":")[0].strip()[:48]
+        kind = re.split(r"[(;:]", kind, maxsplit=1)[0].strip()[:48]
         if not _JAVAC_DETAIL_OK.match(kind):
             continue
         key = (file_name, line_number, kind)
