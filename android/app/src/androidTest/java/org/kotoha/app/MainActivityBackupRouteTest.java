@@ -31,7 +31,8 @@ public final class MainActivityBackupRouteTest
     private static final String SOURCE_LANGUAGE = "en";
     private static final String TARGET_LANGUAGE = "fr";
     private static final String SOURCE = "backup route source";
-    private static final String REVISED = "backup route source revised";
+    private static final String FLAGGED_SOURCE = "backup route flagged source";
+    private static final String DIVERGED_TRANSLATION = "backup route translation diverged";
     private static final String TRANSLATION = "backup route translation";
     private static final String PASSPHRASE = "backup-route-passphrase-1";
     private static final String WRONG_PASSPHRASE = "backup-route-wrong-passphrase";
@@ -84,6 +85,11 @@ public final class MainActivityBackupRouteTest
             setField("source-text", SOURCE);
             setField("target-language-0", TARGET_LANGUAGE);
             setField("translation-text-0", TRANSLATION);
+            // Editing the source after the translation makes it stale:
+            // the exported snapshot carries a nondefault review flag.
+            setField("source-text", SOURCE, FLAGGED_SOURCE);
+            assertTrue("stage=setup-flag-not-shown", findInApplication(
+                    n -> named(n, "Translation 1 needs review")) != null);
 
             click("stage=export-tap", n -> named(n, "Export encrypted backup"));
             setPassphraseField(PASSPHRASE);
@@ -93,7 +99,13 @@ public final class MainActivityBackupRouteTest
             awaitNotice("stage=export-notice-not-seen", EXPORTED_NOTICE);
 
             // Diverge the workspace so the restore has something to replace.
-            setField("source-text", SOURCE, REVISED);
+            // Editing the translation clears its review flag, so the
+            // pre-restore flag differs from the exported snapshot.
+            setField("translation-text-0", TRANSLATION, DIVERGED_TRANSLATION);
+            reveal("end of cards", n -> named(n, "Add translation")).recycle();
+            automation.waitForIdle(250, timeoutMillis);
+            assertTrue("stage=restore-flag-absent-before-restore", findInApplication(
+                    n -> named(n, "Translation 1 needs review")) == null);
 
             click("stage=restore-wrong-tap", n -> named(n, "Restore encrypted backup"));
             setPassphraseField(WRONG_PASSPHRASE);
@@ -101,15 +113,17 @@ public final class MainActivityBackupRouteTest
             awaitNotice("stage=restore-failure-not-seen", RESTORE_FAILURE_NOTICE);
             assertTrue("stage=restore-open-not-seen", openSeen.get());
             // A rejected restore leaves the workspace untouched.
-            assertField("source-text", REVISED);
+            assertField("translation-text-0", DIVERGED_TRANSLATION);
 
             click("stage=restore-tap", n -> named(n, "Restore encrypted backup"));
             setPassphraseField(PASSPHRASE);
             click("stage=restore-confirm", n -> named(n, "Continue"));
             confirmReplaceIfShown();
             awaitNotice("stage=restore-notice-not-seen", RESTORED_NOTICE);
-            assertField("source-text", SOURCE);
+            assertField("source-text", FLAGGED_SOURCE);
             assertField("translation-text-0", TRANSLATION);
+            reveal("stage=restore-flag-not-restored",
+                    n -> named(n, "Translation 1 needs review")).recycle();
         } finally {
             getInstrumentation().removeMonitor(monitor);
         }
@@ -390,14 +404,14 @@ public final class MainActivityBackupRouteTest
             }
             SystemClock.sleep(pollMillis);
         } while (SystemClock.uptimeMillis() < deadline);
-        if (poll.exactWithoutId) fail("stage=edit-" + id + " edit-noid");
-        if (poll.lastLength == 0) fail("stage=edit-" + id + " edit-empty");
-        if (poll.lastLength > 0) fail("stage=edit-" + id + " edit-other");
+        if (poll.exactWithoutId) fail("stage=edit-" + id + "-noid");
+        if (poll.lastLength == 0) fail("stage=edit-" + id + "-empty");
+        if (poll.lastLength > 0) fail("stage=edit-" + id + "-other");
 
         // Flutter may omit the editor entirely until scrolled back into view.
         AccessibilityNodeInfo match = findVisible(
                 n -> fieldWithValue(n, id, value), true);
-        if (match == null) fail("stage=edit-" + id + " edit-absent");
+        if (match == null) fail("stage=edit-" + id + "-absent");
         match.recycle();
     }
 
@@ -567,51 +581,10 @@ public final class MainActivityBackupRouteTest
     }
 
     private static boolean passphraseField(AccessibilityNodeInfo node) {
-        // The obscured dialog editable carries neither the widget identifier
-        // nor the decoration label on itself; its ancestor subtree (the
-        // dialog content column) carries the Passphrase label node.
-        return node.isEditable()
-                && (field(node, "backup-passphrase-field")
-                        || containsPassphrase(node)
-                        || ancestorSubtreeNamed(node, "Passphrase"));
-    }
-
-    private static boolean containsPassphrase(AccessibilityNodeInfo node) {
-        return string(node.getContentDescription()).contains("Passphrase")
-                || string(node.getText()).contains("Passphrase")
-                || string(node.getTooltipText()).contains("Passphrase");
-    }
-
-    private static boolean subtreeNamed(AccessibilityNodeInfo node, String label) {
-        if (named(node, label) || ("Passphrase".equals(label) && containsPassphrase(node))) return true;
-        for (int i = 0; i < node.getChildCount(); i++) {
-            AccessibilityNodeInfo child = node.getChild(i);
-            boolean carries = child != null && subtreeNamed(child, label);
-            if (child != null) child.recycle();
-            if (carries) return true;
-        }
-        return false;
-    }
-
-    private static boolean ancestorSubtreeNamed(AccessibilityNodeInfo node, String label) {
-        // Walk up to the nearest ancestor whose subtree carries the label.
-        // For the dialog field that is the dialog content (no other field
-        // labels inside); for a main-screen field the first such ancestor is
-        // the whole app, whose subtree also carries the source label.
-        AccessibilityNodeInfo parent = node.getParent();
-        while (parent != null) {
-            boolean carries = subtreeNamed(parent, label);
-            AccessibilityNodeInfo next = parent.getParent();
-            if (carries) {
-                boolean wholeApp = subtreeNamed(parent, "Source text");
-                parent.recycle();
-                if (next != null) next.recycle();
-                return !wholeApp;
-            }
-            parent.recycle();
-            parent = next;
-        }
-        return false;
+        // The production dialog exposes this editor under the stable
+        // backup-passphrase-field accessibility identifier, like the
+        // workspace editors; no label guessing.
+        return node.isEditable() && field(node, "backup-passphrase-field");
     }
 
     private static boolean named(AccessibilityNodeInfo node, String label) {

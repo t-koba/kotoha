@@ -488,15 +488,18 @@ class _BackupPassphraseDialogState extends State<_BackupPassphraseDialog> {
         children: [
           Text(strings.backupPassphraseQuestion),
           const SizedBox(height: 12),
-          TextField(
-            key: const ValueKey('backup-passphrase-field'),
-            controller: _controller,
-            obscureText: true,
-            autocorrect: false,
-            enableSuggestions: false,
-            decoration: InputDecoration(
-              labelText: strings.backupPassphraseLabel,
-              border: const OutlineInputBorder(),
+          Semantics(
+            identifier: 'backup-passphrase-field',
+            child: TextField(
+              key: const ValueKey('backup-passphrase-field'),
+              controller: _controller,
+              obscureText: true,
+              autocorrect: false,
+              enableSuggestions: false,
+              decoration: InputDecoration(
+                labelText: strings.backupPassphraseLabel,
+                border: const OutlineInputBorder(),
+              ),
             ),
           ),
         ],

@@ -282,6 +282,34 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
         self.assertEqual(row["failure_stage"], "stage=edit-source-text-idle-timeout")
         self.assertNotIn(PRIVATE_MARKER, json.dumps(result))
 
+    def test_stage_tag_requires_exact_stage_line(self):
+        key = next(
+            k for k in EXISTING_IDS if k.endswith("#testBackupExportRestoreRoundTrip")
+        )
+        for description, expected in (
+            ("stage=passphrase-tap-other", None),
+            ("stage=edit-source-text-noid", "stage=edit-source-text-noid"),
+            ("stage=restore-flag-not-restored", "stage=restore-flag-not-restored"),
+            (f"stage=passphrase-tap {PRIVATE_MARKER}", None),
+        ):
+            with self.subTest(description=description):
+                failure = (
+                    '<failure message="x">junit.framework.AssertionFailedError: '
+                    f'{description}\n'
+                    f"\tat {PRIVATE_MARKER}</failure>"
+                )
+                self.write_xml(
+                    "TEST-stage.xml",
+                    f"<testsuite>{testcase(key, extra_children=failure)}</testsuite>",
+                )
+                result = self.capture(suite="android-existing")
+                row = result["cases"][0]
+                if expected is None:
+                    self.assertNotIn("failure_stage", row)
+                else:
+                    self.assertEqual(row["failure_stage"], expected)
+                self.assertNotIn(PRIVATE_MARKER, json.dumps(result))
+
     def test_stage_tag_rejects_unlisted_backup_values(self):
         key = next(
             k for k in EXISTING_IDS if k.endswith("#testBackupExportRestoreRoundTrip")
@@ -305,7 +333,7 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
         )
         failure = (
             '<failure message="x">junit.framework.AssertionFailedError: '
-            f'stage=passphrase-edit-length {PRIVATE_MARKER}\n'
+            'stage=passphrase-edit-length\n'
             f"\tat {PRIVATE_MARKER}</failure>"
         )
         self.write_xml(
