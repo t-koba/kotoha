@@ -117,14 +117,18 @@ public final class MainActivityDraftRestartTest
     }
 
     private void setField(String id, String current, String value) throws TimeoutException {
-        // Emulator IME input occasionally drops an entire entry under load;
-        // re-tap and retype a bounded number of times before failing.
+        // Instrumentation key injection occasionally drops an entire entry
+        // under emulator load: the editor is focused yet still empty after
+        // typing. That one signature (<id> edit-empty) is retried; every
+        // other failure (click, focus, wrong text) fails on first attempt.
         for (int attempt = 0; ; attempt++) {
             try {
                 setFieldOnce(id, current, value);
                 return;
             } catch (AssertionError error) {
-                if (attempt >= 2) throw error;
+                String message = String.valueOf(error.getMessage());
+                boolean droppedEntry = message.equals(id + " edit-empty");
+                if (!droppedEntry || attempt >= 2) throw error;
             }
         }
     }
