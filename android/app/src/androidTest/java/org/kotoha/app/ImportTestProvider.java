@@ -81,18 +81,20 @@ public final class ImportTestProvider extends ContentProvider {
         }
     }
 
-    @Override public Bundle call(Uri uri, String method, String arg, Bundle extras) {
+    // compileSdk 36 removed the Uri-form call override; the resolver's
+    // call(Uri, ...) dispatches to this method-name form.
+    @Override public Bundle call(String method, String arg, Bundle extras) {
         if ("clearBackupCapture".equals(method)) {
             BACKUP_CAPTURED.set(null);
             return new Bundle();
         }
-        return super.call(uri, method, arg, extras);
+        return super.call(method, arg, extras);
     }
 
     private ParcelFileDescriptor openBackupCapture() throws FileNotFoundException {
         try {
             ParcelFileDescriptor[] pipe = ParcelFileDescriptor.createPipe();
-            ParcelFileDescriptor writeSide = ParcelFileDescriptor.dup(pipe[1].getFd());
+            ParcelFileDescriptor writeSide = pipe[1].dup();
             pipe[1].close();
             ByteArrayOutputStream captured = new ByteArrayOutputStream();
             new Thread(() -> {
