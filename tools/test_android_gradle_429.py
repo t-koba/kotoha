@@ -55,6 +55,55 @@ GRADLE_TRY_FOOTER = """* Try:
 """
 
 
+# Shared fixture builders for table-driven tests (each returns the exact inlined log).
+
+def _canonical_429_log(*, task=":app:connectedDebugAndroidTest", footer="BUILD FAILED in 37s"):
+    """Canonical pure-429 log with a swappable task marker or footer."""
+    log = PURE_429
+    if task != ":app:connectedDebugAndroidTest":
+        log = log.replace(":app:connectedDebugAndroidTest", task)
+    if footer != "BUILD FAILED in 37s":
+        log = log.replace("BUILD FAILED in 37s", footer)
+    return log
+
+def _failure_summary_log(first_cause, extra_lines=(), *, footer="BUILD FAILED in 10s"):
+    """Minimal FAILURE summary log with one cause line plus detail lines."""
+    lines = [
+        "FAILURE: Build failed with an exception.",
+        "",
+        "* What went wrong:",
+        first_cause,
+        *extra_lines,
+        footer,
+    ]
+    return "\n".join(lines) + "\n"
+
+def _taskless_log(body_lines, *, footer="BUILD FAILED in 10s"):
+    """Taskless summary log from explicit body lines plus a footer."""
+    return "\n".join([*body_lines, footer]) + "\n"
+
+def _kotlin_task_log(diagnostic_lines, *, task=":app:compileDebugKotlin"):
+    """Compile-task failure log carrying canonical Kotlin e: diagnostics."""
+    prefix = (
+        f"> Task {task} FAILED\n"
+        "FAILURE: Build failed with an exception.\n* What went wrong:\n"
+        f"Execution failed for task '{task}'.\n"
+        "> detail\n"
+    )
+    return prefix + "".join(line + "\n" for line in diagnostic_lines) + "BUILD FAILED in 5s\n"
+
+def _android_test_javac_log(error_lines):
+    """AndroidTest javac failure log carrying raw compiler error lines."""
+    prefix = "> Task :app:compileDebugAndroidTestJavaWithJavac FAILED\n"
+    suffix = (
+        "FAILURE: Build failed with an exception.\n\n"
+        "* What went wrong:\n"
+        "Execution failed for task ':app:compileDebugAndroidTestJavaWithJavac'.\n"
+        "> Compilation failed; see compiler output below.\n"
+        "BUILD FAILED in 3s\n"
+    )
+    return prefix + "".join(line + "\n" for line in error_lines) + suffix
+
 class AndroidGradle429Tests(unittest.TestCase):
     def test_pure_dependency_resolution_429_is_retryable(self):
         self.assertTrue(is_dependency_resolution_429(PURE_429))
@@ -171,67 +220,70 @@ Here are the highlights of this release:
         log = PURE_429.replace("BUILD FAILED in 37s", footer + "BUILD FAILED in 37s")
         self.assertFalse(is_dependency_resolution_429(log))
 
-    def test_pure_apk_build_dependency_429_is_retryable(self):
-        build_failure = PURE_429.replace("connectedDebugAndroidTest", "assembleDebug")
-        self.assertTrue(is_dependency_resolution_429(build_failure))
-
-    def test_mixed_instrumentation_failure_is_not_retryable(self):
-        mixed = PURE_429.replace(
-            "BUILD FAILED in 37s",
-            "MainActivityPrivacyTest > secureFlag FAILED\nBUILD FAILED in 37s",
+    def test_retry_gate_pure_and_impure_variants(self):
+        ordinary = (
+            "> Task :app:connectedDebugAndroidTest FAILED\n"
+            "FAILURE: Build failed with an exception.\n"
+            "\n"
+            "* What went wrong:\n"
+            "Execution failed for task ':app:connectedDebugAndroidTest'.\n"
+            "> Instrumentation test failed.\n"
+            "BUILD FAILED in 1s\n"
         )
-        self.assertFalse(is_dependency_resolution_429(mixed))
-
-    def test_mixed_instrumentation_failure_before_try_footer_is_not_retryable(self):
-        mixed = PURE_429.replace(
-            "BUILD FAILED in 37s",
-            "MainActivityPrivacyTest > secureFlag FAILED\n"
-            + GRADLE_TRY_FOOTER
-            + "BUILD FAILED in 37s",
+        cases = (
+            ("apk_build_task", _canonical_429_log(task=":app:assembleDebug"), True),
+            (
+                "mixed_instrumentation_failure",
+                _canonical_429_log(
+                    footer="MainActivityPrivacyTest > secureFlag FAILED\nBUILD FAILED in 37s"
+                ),
+                False,
+            ),
+            (
+                "mixed_instrumentation_before_try_footer",
+                _canonical_429_log(
+                    footer="MainActivityPrivacyTest > secureFlag FAILED\n"
+                    + GRADLE_TRY_FOOTER
+                    + "BUILD FAILED in 37s"
+                ),
+                False,
+            ),
+            (
+                "non_rate_limit_task_failure",
+                _canonical_429_log(
+                    footer="e: MainActivity.kt:10: unresolved reference\n"
+                    "> Task :app:compileDebugKotlin FAILED\nBUILD FAILED in 37s"
+                ),
+                False,
+            ),
+            (
+                "other_http_status",
+                PURE_429.replace(
+                    "Received status code 429 from server: Too Many Requests",
+                    "Received status code 404 from server: Not Found",
+                ),
+                False,
+            ),
+            (
+                "assertion_error_marker",
+                PURE_429 + "\njava.lang.AssertionError: secure flag was not asserted\n",
+                False,
+            ),
+            ("ordinary_gradle_failure", ordinary, False),
+            (
+                "unclassified_gradle_cause",
+                PURE_429.replace(
+                    "> There are 8 more failures with identical causes.",
+                    "> Could not find unrelated-module:1.0.\n"
+                    "> There are 8 more failures with identical causes.",
+                ),
+                False,
+            ),
+            ("duplicate_failure_summary", PURE_429 + "* What went wrong:\n", False),
         )
-        self.assertFalse(is_dependency_resolution_429(mixed))
-
-    def test_non_rate_limit_task_failure_is_not_retryable(self):
-        mixed = PURE_429.replace(
-            "BUILD FAILED in 37s",
-            "e: MainActivity.kt:10: unresolved reference\n"
-            "> Task :app:compileDebugKotlin FAILED\nBUILD FAILED in 37s",
-        )
-        self.assertFalse(is_dependency_resolution_429(mixed))
-
-    def test_other_http_status_is_not_retryable(self):
-        mixed = PURE_429.replace(
-            "Received status code 429 from server: Too Many Requests",
-            "Received status code 404 from server: Not Found",
-        )
-        self.assertFalse(is_dependency_resolution_429(mixed))
-
-    def test_assertion_error_marker_is_not_retryable(self):
-        mixed = PURE_429 + "\njava.lang.AssertionError: secure flag was not asserted\n"
-        self.assertFalse(is_dependency_resolution_429(mixed))
-
-    def test_ordinary_gradle_failure_is_not_retryable(self):
-        ordinary = """\
-> Task :app:connectedDebugAndroidTest FAILED
-FAILURE: Build failed with an exception.
-
-* What went wrong:
-Execution failed for task ':app:connectedDebugAndroidTest'.
-> Instrumentation test failed.
-BUILD FAILED in 1s
-"""
-        self.assertFalse(is_dependency_resolution_429(ordinary))
-
-    def test_unclassified_gradle_cause_is_not_retryable(self):
-        mixed = PURE_429.replace(
-            "> There are 8 more failures with identical causes.",
-            "> Could not find unrelated-module:1.0.\n"
-            "> There are 8 more failures with identical causes.",
-        )
-        self.assertFalse(is_dependency_resolution_429(mixed))
-
-    def test_duplicate_failure_summary_is_not_retryable(self):
-        self.assertFalse(is_dependency_resolution_429(PURE_429 + "* What went wrong:\n"))
+        for name, log, expected in cases:
+            with self.subTest(name=name):
+                self.assertEqual(is_dependency_resolution_429(log), expected)
 
     def test_summary_banner_and_task_marker_order_is_strict(self):
         marker = "> Task :app:connectedDebugAndroidTest FAILED\n"
@@ -972,179 +1024,60 @@ BUILD FAILED in 1s
                 )
                 self.assertGreaterEqual(summary["cause_detail_lines"], 0)
 
-    def test_failure_summary_shape_canonical_failed_task(self):
-        summary = build_diagnostic_summary(VALID_ENV, log=PURE_429, build_attempt=1)
-        self.assertTrue(summary["what_went_wrong_present"])
-        self.assertEqual(summary["cause_shape"], "execution_failed_for_task")
-        self.assertGreaterEqual(summary["cause_detail_lines"], 1)
-        self.assertIs(type(summary["cause_contains_path"]), bool)
-        self.assertIs(type(summary["nested_cause_present"]), bool)
-        encoded = json.dumps(summary, sort_keys=True)
-        self.assertNotIn("connectedDebugAndroidTest", encoded)
+    def test_failure_summary_shape_path_signals(self):
+        raw_nix = "/home/runner/work/SYNTHETIC_PRIVATE_PATH_429XYZ/app/build/tmp/private.txt"
+        raw_win = "C:\\work\\app\\build.gradle"
+        config = "Could not resolve all files for configuration ':app:debugRuntimeClasspath'."
+        resolve = "> Could not resolve com.example:synthetic:1.0."
+        cases = (
+            ("could_not_resolve_with_nix_path", _failure_summary_log(config, (resolve, f"  {raw_nix}")), True, raw_nix, "could_not_resolve", 2),
+            ("workspace_absolute_path", _failure_summary_log("Could not resolve /workspace/app/build.gradle."), True, "/workspace/app/build.gradle", None, 0),
+            ("tmp_absolute_path", _failure_summary_log(config, (resolve, "  /tmp/report.txt")), True, "/tmp/report.txt", None, 0),
+            ("single_quoted_with_spaces", _failure_summary_log("Cannot read '/Shared Projects/app/build.gradle'"), True, "/Shared Projects/app/build.gradle", None, 0),
+            ("double_quoted_with_spaces", _failure_summary_log('Cannot read "/Shared Projects/app/build.gradle"'), True, "/Shared Projects/app/build.gradle", None, 0),
+            ("task_path_is_not_path", _failure_summary_log("Execution failed for task ':app:assembleDebug'.", ("> Some failure without a path.",)), False, None, None, 0),
+            ("relative_guide_path_is_not_path", _failure_summary_log(config, ("> See docs/guide.md for details.",)), False, None, None, 0),
+            ("bare_what_went_wrong", _taskless_log(["* What went wrong:", "Something went wrong."], footer="BUILD FAILED in 5s"), False, None, None, 0),
+            ("slash_pair_is_not_path", _taskless_log(["* What went wrong:", "See a/b for details."], footer="BUILD FAILED in 5s"), False, None, None, 0),
+            ("windows_drive_path", _failure_summary_log(config, (resolve, f"  {raw_win}")), True, raw_win, None, 0),
+        )
+        for name, log, expected_path, redacted, expected_shape, min_lines in cases:
+            with self.subTest(name=name):
+                summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=1)
+                self.assertTrue(summary["what_went_wrong_present"])
+                self.assertEqual(summary["cause_contains_path"], expected_path)
+                self.assertIs(type(summary["cause_contains_path"]), bool)
+                if expected_shape is not None:
+                    self.assertEqual(summary["cause_shape"], expected_shape)
+                if min_lines:
+                    self.assertGreaterEqual(summary["cause_detail_lines"], min_lines)
+                if redacted is not None:
+                    self.assertNotIn(redacted, json.dumps(summary, sort_keys=True))
+        summary = build_diagnostic_summary(VALID_ENV, log=_failure_summary_log(config, (resolve, f"  {raw_nix}")), build_attempt=1)
+        self.assertNotIn(raw_nix, repr(summary))
 
-    def test_failure_summary_shape_could_not_resolve_with_path_is_redacted(self):
-        raw_path = "/home/runner/work/SYNTHETIC_PRIVATE_PATH_429XYZ/app/build/tmp/private.txt"
-        log = (
-            "FAILURE: Build failed with an exception.\n"
-            "\n"
-            "* What went wrong:\n"
-            "Could not resolve all files for configuration ':app:debugRuntimeClasspath'.\n"
-            f"> Could not resolve com.example:synthetic:1.0.\n"
-            f"  {raw_path}\n"
-            "BUILD FAILED in 10s\n"
+    def test_failure_summary_shape_basics(self):
+        cases = (
+            ("canonical_failed_task", PURE_429, "execution_failed_for_task", True, 1),
+            ("no_summary", "unrelated output\n", "none", False, 0),
+            ("empty_cause", "* What went wrong:\nBUILD FAILED in 5s\n", "empty", True, 0),
         )
-        summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=1)
-        self.assertTrue(summary["what_went_wrong_present"])
-        self.assertEqual(summary["cause_shape"], "could_not_resolve")
-        self.assertTrue(summary["cause_contains_path"])
-        self.assertGreaterEqual(summary["cause_detail_lines"], 2)
-        self.assertNotIn(raw_path, repr(summary))
-        self.assertNotIn(raw_path, json.dumps(summary, sort_keys=True))
-
-    def test_failure_summary_shape_workspace_absolute_path_is_detected(self):
-        log = (
-            "FAILURE: Build failed with an exception.\n"
-            "\n"
-            "* What went wrong:\n"
-            "Could not resolve /workspace/app/build.gradle.\n"
-            "BUILD FAILED in 10s\n"
-        )
-        summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=1)
-        self.assertTrue(summary["what_went_wrong_present"])
-        self.assertTrue(summary["cause_contains_path"])
-        self.assertNotIn("/workspace/app/build.gradle", json.dumps(summary, sort_keys=True))
-
-    def test_failure_summary_shape_tmp_absolute_path_is_detected(self):
-        log = (
-            "FAILURE: Build failed with an exception.\n"
-            "\n"
-            "* What went wrong:\n"
-            "Could not resolve all files for configuration ':app:debugRuntimeClasspath'.\n"
-            "> Could not resolve com.example:synthetic:1.0.\n"
-            "  /tmp/report.txt\n"
-            "BUILD FAILED in 10s\n"
-        )
-        summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=1)
-        self.assertTrue(summary["what_went_wrong_present"])
-        self.assertTrue(summary["cause_contains_path"])
-        self.assertNotIn("/tmp/report.txt", json.dumps(summary, sort_keys=True))
-
-    def test_failure_summary_shape_quoted_absolute_path_with_spaces_is_detected(self):
-        single_log = (
-            "FAILURE: Build failed with an exception.\n"
-            "\n"
-            "* What went wrong:\n"
-            "Cannot read '/Shared Projects/app/build.gradle'\n"
-            "BUILD FAILED in 10s\n"
-        )
-        single_summary = build_diagnostic_summary(VALID_ENV, log=single_log, build_attempt=1)
-        self.assertTrue(single_summary["what_went_wrong_present"])
-        self.assertTrue(single_summary["cause_contains_path"])
-        self.assertIs(type(single_summary["cause_contains_path"]), bool)
-        self.assertNotIn(
-            "/Shared Projects/app/build.gradle", json.dumps(single_summary, sort_keys=True)
-        )
-        double_log = (
-            "FAILURE: Build failed with an exception.\n"
-            "\n"
-            "* What went wrong:\n"
-            'Cannot read "/Shared Projects/app/build.gradle"\n'
-            "BUILD FAILED in 10s\n"
-        )
-        double_summary = build_diagnostic_summary(VALID_ENV, log=double_log, build_attempt=1)
-        self.assertTrue(double_summary["what_went_wrong_present"])
-        self.assertTrue(double_summary["cause_contains_path"])
-        self.assertIs(type(double_summary["cause_contains_path"]), bool)
-        self.assertNotIn(
-            "/Shared Projects/app/build.gradle", json.dumps(double_summary, sort_keys=True)
-        )
-        unquoted_log = (
-            "FAILURE: Build failed with an exception.\n"
-            "\n"
-            "* What went wrong:\n"
-            "Could not resolve all files for configuration ':app:debugRuntimeClasspath'.\n"
-            "> Could not resolve com.example:synthetic:1.0.\n"
-            "  /tmp/report.txt\n"
-            "BUILD FAILED in 10s\n"
-        )
-        unquoted_summary = build_diagnostic_summary(VALID_ENV, log=unquoted_log, build_attempt=1)
-        self.assertTrue(unquoted_summary["cause_contains_path"])
-        self.assertIs(type(unquoted_summary["cause_contains_path"]), bool)
-        plain_log = (
-            "FAILURE: Build failed with an exception.\n"
-            "\n"
-            "* What went wrong:\n"
-            "Execution failed for task ':app:assembleDebug'.\n"
-            "> Some failure without a path.\n"
-            "BUILD FAILED in 10s\n"
-        )
-        plain_summary = build_diagnostic_summary(VALID_ENV, log=plain_log, build_attempt=1)
-        self.assertFalse(plain_summary["cause_contains_path"])
-        self.assertIs(type(plain_summary["cause_contains_path"]), bool)
-
-    def test_failure_summary_shape_task_path_and_relative_path_are_not_paths(self):
-        log = (
-            "FAILURE: Build failed with an exception.\n"
-            "\n"
-            "* What went wrong:\n"
-            "Execution failed for task ':app:assembleDebug'.\n"
-            "> Some failure without a path.\n"
-            "BUILD FAILED in 10s\n"
-        )
-        summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=1)
-        self.assertTrue(summary["what_went_wrong_present"])
-        self.assertFalse(summary["cause_contains_path"])
-        relative_log = (
-            "FAILURE: Build failed with an exception.\n"
-            "\n"
-            "* What went wrong:\n"
-            "Could not resolve all files for configuration ':app:debugRuntimeClasspath'.\n"
-            "> See docs/guide.md for details.\n"
-            "BUILD FAILED in 10s\n"
-        )
-        relative_summary = build_diagnostic_summary(VALID_ENV, log=relative_log, build_attempt=1)
-        self.assertFalse(relative_summary["cause_contains_path"])
-        plain_log = "* What went wrong:\nSomething went wrong.\nBUILD FAILED in 5s\n"
-        plain_summary = build_diagnostic_summary(VALID_ENV, log=plain_log, build_attempt=1)
-        self.assertFalse(plain_summary["cause_contains_path"])
-        slash_log = (
-            "* What went wrong:\nSee a/b for details.\nBUILD FAILED in 5s\n"
-        )
-        slash_summary = build_diagnostic_summary(VALID_ENV, log=slash_log, build_attempt=1)
-        self.assertFalse(slash_summary["cause_contains_path"])
-
-    def test_failure_summary_shape_windows_drive_path_is_detected(self):
-        raw_path = "C:\\work\\app\\build.gradle"
-        log = (
-            "FAILURE: Build failed with an exception.\n"
-            "\n"
-            "* What went wrong:\n"
-            "Could not resolve all files for configuration ':app:debugRuntimeClasspath'.\n"
-            "> Could not resolve com.example:synthetic:1.0.\n"
-            f"  {raw_path}\n"
-            "BUILD FAILED in 10s\n"
-        )
-        summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=1)
-        self.assertTrue(summary["what_went_wrong_present"])
-        self.assertTrue(summary["cause_contains_path"])
-        self.assertNotIn(raw_path, json.dumps(summary, sort_keys=True))
-
-    def test_failure_summary_shape_no_summary(self):
-        summary = build_diagnostic_summary(VALID_ENV, log="unrelated output\n", build_attempt=1)
-        self.assertFalse(summary["what_went_wrong_present"])
-        self.assertEqual(summary["cause_detail_lines"], 0)
-        self.assertEqual(summary["cause_shape"], "none")
-        self.assertFalse(summary["cause_contains_path"])
-        self.assertFalse(summary["nested_cause_present"])
-
-    def test_failure_summary_shape_empty_cause(self):
-        log = "* What went wrong:\nBUILD FAILED in 5s\n"
-        summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=1)
-        self.assertTrue(summary["what_went_wrong_present"])
-        self.assertEqual(summary["cause_detail_lines"], 0)
-        self.assertEqual(summary["cause_shape"], "empty")
-        self.assertFalse(summary["cause_contains_path"])
-        self.assertFalse(summary["nested_cause_present"])
+        for name, log, expected_shape, expected_present, expected_min_lines in cases:
+            with self.subTest(name=name):
+                summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=1)
+                self.assertEqual(summary["what_went_wrong_present"], expected_present)
+                self.assertEqual(summary["cause_shape"], expected_shape)
+                if name == "canonical_failed_task":
+                    self.assertGreaterEqual(summary["cause_detail_lines"], expected_min_lines)
+                    self.assertIs(type(summary["cause_contains_path"]), bool)
+                    self.assertIs(type(summary["nested_cause_present"]), bool)
+                    self.assertNotIn(
+                        "connectedDebugAndroidTest", json.dumps(summary, sort_keys=True)
+                    )
+                else:
+                    self.assertEqual(summary["cause_detail_lines"], expected_min_lines)
+                    self.assertFalse(summary["cause_contains_path"])
+                    self.assertFalse(summary["nested_cause_present"])
 
     def test_malformed_failure_banner_closes_the_retry_gate(self):
         banner = "FAILURE: Build failed with an exception.\n"
@@ -1626,36 +1559,39 @@ BUILD FAILED in 1s
                     self.assertNotIn(leaked, encoded)
                 self.assertNotIn(line, encoded)
 
-    def test_path_words_do_not_masquerade_as_compiler_diagnostics(self):
-        log = (
-            "> Task :app:compileDebugKotlin FAILED\n"
-            "FAILURE: Build failed with an exception.\n* What went wrong:\n"
-            "Execution failed for task ':app:compileDebugKotlin'.\n"
-            "> detail\n"
-            "e: file:///tmp/unresolved reference/type mismatch/metadata.kt:10: "
-            "could not load generated metadata\n"
-            "BUILD FAILED in 5s\n"
+    def test_diagnostic_signals_generic_only_cases(self):
+        cases = (
+            (
+                "path_words_in_location",
+                _kotlin_task_log(
+                    (
+                        "e: file:///tmp/unresolved reference/type mismatch/metadata.kt:10: "
+                        "could not load generated metadata",
+                    )
+                ),
+                (
+                    "unresolved reference/type mismatch/metadata.kt",
+                    "/tmp/",
+                    "file://",
+                ),
+            ),
+            (
+                "unknown_novel_text",
+                _kotlin_task_log(
+                    ("e: some entirely novel synthetic diagnostic SYNTHETIC_NOVEL_TOKEN",)
+                ),
+                ("SYNTHETIC_NOVEL_TOKEN", "novel synthetic"),
+            ),
         )
-        summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=1)
-        self.assertEqual(summary["diagnostic_signals"], ["kotlin_compiler_diagnostic"])
-        encoded = json.dumps(summary, sort_keys=True)
-        for leaked in ("unresolved reference/type mismatch/metadata.kt", "/tmp/", "file://"):
-            self.assertNotIn(leaked, encoded)
-
-    def test_diagnostic_signals_unknown_e_text_produces_only_generic(self):
-        log = (
-            "> Task :app:compileDebugKotlin FAILED\n"
-            "FAILURE: Build failed with an exception.\n* What went wrong:\n"
-            "Execution failed for task ':app:compileDebugKotlin'.\n"
-            "> detail\n"
-            "e: some entirely novel synthetic diagnostic SYNTHETIC_NOVEL_TOKEN\n"
-            "BUILD FAILED in 5s\n"
-        )
-        summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=1)
-        self.assertEqual(summary["diagnostic_signals"], ["kotlin_compiler_diagnostic"])
-        encoded = json.dumps(summary, sort_keys=True)
-        self.assertNotIn("SYNTHETIC_NOVEL_TOKEN", encoded)
-        self.assertNotIn("novel synthetic", encoded)
+        for name, log, redacted in cases:
+            with self.subTest(name=name):
+                summary = build_diagnostic_summary(VALID_ENV, log=log, build_attempt=1)
+                self.assertEqual(
+                    summary["diagnostic_signals"], ["kotlin_compiler_diagnostic"]
+                )
+                encoded = json.dumps(summary, sort_keys=True)
+                for token in redacted:
+                    self.assertNotIn(token, encoded)
 
     def test_diagnostic_signals_ignore_non_e_lines(self):
         phrases = (
@@ -2856,106 +2792,87 @@ class AndroidInstrumentationFailureSummaryTests(unittest.TestCase):
         self.assertEqual(summary["category"], "android_test_java_compile_failed")
         self.assertNotIn(private, json.dumps(summary))
 
-    def test_java_compile_failure_carries_bounded_structured_diagnostics(self):
-        private = "SYNTHETIC_PRIVATE_PATH_SENTINEL"
-        log = (
-            "> Task :app:compileDebugAndroidTestJavaWithJavac FAILED\n"
-            f"/runner/{private}/MainActivityBackupRouteTest.java:42: error: "
-            "cannot find symbol\n"
-            "  symbol:   method sendStringSync(String)\n"
-            "  location: variable getInstrumentation of type Instrumentation\n"
-            f"/runner/{private}/MainActivityBackupRouteTest.java:42: error: "
-            "cannot find symbol\n"
-            "FAILURE: Build failed with an exception.\n\n"
-            "* What went wrong:\n"
-            "Execution failed for task ':app:compileDebugAndroidTestJavaWithJavac'.\n"
-            "> Compilation failed; see compiler output below.\n"
-            "BUILD FAILED in 3s\n"
+    def test_java_diagnostics_bounded_structured_sites(self):
+        private_path = "SYNTHETIC_PRIVATE_PATH_SENTINEL"
+        private_record = "SYNTHETIC_PRIVATE_RECORD_SENTINEL"
+        cases = (
+            (
+                "bounded_symbol_site",
+                _android_test_javac_log(
+                    (
+                        f"/runner/{private_path}/MainActivityBackupRouteTest.java:42: error: cannot find symbol",
+                        "  symbol:   method sendStringSync(String)",
+                        "  location: variable getInstrumentation of type Instrumentation",
+                        f"/runner/{private_path}/MainActivityBackupRouteTest.java:42: error: cannot find symbol",
+                    )
+                ),
+                [
+                    {
+                        "file": "MainActivityBackupRouteTest.java",
+                        "line": 42,
+                        "kind": "cannot find symbol",
+                        "symbol": "method sendStringSync",
+                    }
+                ],
+                (private_path, "/runner/"),
+            ),
+            (
+                "no_borrowed_symbol",
+                _android_test_javac_log(
+                    (
+                        "/runner/Foo.java:4: error: cannot find symbol",
+                        "/runner/Foo.java:5: error: cannot find symbol",
+                        "  symbol:   class Bar",
+                    )
+                ),
+                [
+                    {"file": "Foo.java", "line": 4, "kind": "cannot find symbol"},
+                    {
+                        "file": "Foo.java",
+                        "line": 5,
+                        "kind": "cannot find symbol",
+                        "symbol": "class Bar",
+                    },
+                ],
+                (),
+            ),
+            (
+                "canonical_kinds_only",
+                _android_test_javac_log(
+                    (
+                        f"/runner/Foo.java:1: error: Customer {private_record} (private record)",
+                        "/runner/Foo.java:5: error: cannot assign a value to final variable x",
+                        "##[error]/runner/Foo.java:2: error: no suitable method found for foo(java.lang.String,int)",
+                        "  symbol:   method bar(java.lang.String)",
+                    )
+                ),
+                [
+                    {"file": "Foo.java", "line": 1, "kind": "other"},
+                    {
+                        "file": "Foo.java",
+                        "line": 5,
+                        "kind": "cannot assign a value to final variable",
+                    },
+                    {
+                        "file": "Foo.java",
+                        "line": 2,
+                        "kind": "no suitable method found for",
+                        "symbol": "method bar",
+                    },
+                ],
+                (private_record,),
+            ),
         )
-        summary = build_instrumentation_failure_summary(
-            VALID_ENV, suite="android-existing", log=log
-        )
-        self.assertEqual(summary["category"], "android_test_java_compile_failed")
-        self.assertEqual(
-            summary["java_diagnostics"],
-            [
-                {
-                    "file": "MainActivityBackupRouteTest.java",
-                    "line": 42,
-                    "kind": "cannot find symbol",
-                    "symbol": "method sendStringSync",
-                }
-            ],
-        )
-        encoded = json.dumps(summary)
-        self.assertNotIn(private, encoded)
-        self.assertNotIn("/runner/", encoded)
-
-    def test_java_diagnostics_do_not_borrow_next_errors_symbol(self):
-        log = (
-            "> Task :app:compileDebugAndroidTestJavaWithJavac FAILED\n"
-            "/runner/Foo.java:4: error: cannot find symbol\n"
-            "/runner/Foo.java:5: error: cannot find symbol\n"
-            "  symbol:   class Bar\n"
-            "FAILURE: Build failed with an exception.\n\n"
-            "* What went wrong:\n"
-            "Execution failed for task ':app:compileDebugAndroidTestJavaWithJavac'.\n"
-            "> Compilation failed; see compiler output below.\n"
-            "BUILD FAILED in 3s\n"
-        )
-        summary = build_instrumentation_failure_summary(
-            VALID_ENV, suite="android-existing", log=log
-        )
-        self.assertEqual(
-            summary["java_diagnostics"],
-            [
-                {"file": "Foo.java", "line": 4, "kind": "cannot find symbol"},
-                {
-                    "file": "Foo.java",
-                    "line": 5,
-                    "kind": "cannot find symbol",
-                    "symbol": "class Bar",
-                },
-            ],
-        )
-
-    def test_java_diagnostics_emit_only_canonical_kinds(self):
-        private = "SYNTHETIC_PRIVATE_RECORD_SENTINEL"
-        log = (
-            "> Task :app:compileDebugAndroidTestJavaWithJavac FAILED\n"
-            f"/runner/Foo.java:1: error: Customer {private} (private record)\n"
-            "/runner/Foo.java:5: error: cannot assign a value to final "
-            "variable x\n"
-            "##[error]/runner/Foo.java:2: error: no suitable method found "
-            "for foo(java.lang.String,int)\n"
-            "  symbol:   method bar(java.lang.String)\n"
-            "FAILURE: Build failed with an exception.\n\n"
-            "* What went wrong:\n"
-            "Execution failed for task ':app:compileDebugAndroidTestJavaWithJavac'.\n"
-            "> Compilation failed; see compiler output below.\n"
-            "BUILD FAILED in 3s\n"
-        )
-        summary = build_instrumentation_failure_summary(
-            VALID_ENV, suite="android-existing", log=log
-        )
-        self.assertEqual(
-            summary["java_diagnostics"],
-            [
-                {"file": "Foo.java", "line": 1, "kind": "other"},
-                {
-                    "file": "Foo.java",
-                    "line": 5,
-                    "kind": "cannot assign a value to final variable",
-                },
-                {
-                    "file": "Foo.java",
-                    "line": 2,
-                    "kind": "no suitable method found for",
-                    "symbol": "method bar",
-                },
-            ],
-        )
-        self.assertNotIn(private, json.dumps(summary))
+        for name, log, expected, redacted in cases:
+            with self.subTest(name=name):
+                summary = build_instrumentation_failure_summary(
+                    VALID_ENV, suite="android-existing", log=log
+                )
+                self.assertEqual(summary["category"], "android_test_java_compile_failed")
+                self.assertEqual(summary["java_diagnostics"], expected)
+                encoded = json.dumps(summary)
+                for token in redacted:
+                    self.assertNotIn(token, encoded)
 
     def test_android_test_compiler_categories_require_matching_complete_task_summary(self):
         java_failure = (

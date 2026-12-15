@@ -15,6 +15,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from collections.abc import Iterator
 from typing import Mapping
 
 try:
@@ -254,11 +255,62 @@ _GRADLE_LOCATION = re.compile(
 )
 
 
-def _valid_taskless_try_footer(lines: list[str], try_index: int, build_index: int) -> bool:
-    footer = [line for line in lines[try_index + 1 : build_index] if line]
+def _normalized_lines(log: str) -> list[str]:
+    """Strip ANSI escapes and leading timestamps while preserving order."""
+    return [_TIMESTAMP.sub("", line).strip() for line in _ANSI.sub("", log).splitlines()]
+
+
+def _iter_normalized_lines(log: str) -> Iterator[str]:
+    """Yield stripped lines one at a time without materializing the list."""
+    for raw in _ANSI.sub("", log).splitlines():
+        yield _TIMESTAMP.sub("", raw).strip()
+
+
+def _collect_failure_markers(lines: list[str]) -> tuple[list, list]:
+    """Split "> Task ... FAILED" markers from failure-summary markers in order."""
+    task_markers: list = []
+    markers: list = []
+    for index, line in enumerate(lines):
+        if _FAILED_TASK_MARKER.match(line):
+            task_markers.append((index, line))
+        elif _FAILURE_SUMMARY_MARKER.match(line):
+            markers.append((index, line))
+    return task_markers, markers
+
+
+def _without_deprecation_notice(footer: list[str]) -> list[str]:
+    """Return footer without a trailing exact Gradle 9.3.1 deprecation notice."""
     notice_start = -len(_GRADLE_9_3_1_DEPRECATION_NOTICE)
     if tuple(footer[notice_start:]) == _GRADLE_9_3_1_DEPRECATION_NOTICE:
-        footer = footer[:notice_start]
+        return footer[:notice_start]
+    return footer
+
+
+def _cause_lines_after(lines: list[str], section: int) -> list[str]:
+    """Collect non-blank cause lines after a section until the next boundary."""
+    cause_lines: list[str] = []
+    for line in lines[section + 1 :]:
+        if line == "* Try:" or line.startswith("FAILURE:") or _BUILD_FAILURE.fullmatch(line) or line == "* What went wrong:":
+            break
+        if line:
+            cause_lines.append(line)
+    return cause_lines
+
+
+def _section_indices(lines: list[str]) -> list[int]:
+    """Indices of exact "* What went wrong:" section headers in order."""
+    return [index for index, line in enumerate(lines) if line == "* What went wrong:"]
+
+
+def _build_failure_indices(lines: list[str]) -> list[int]:
+    """Indices of exact "BUILD FAILED ..." footers in order."""
+    return [index for index, line in enumerate(lines) if _BUILD_FAILURE.fullmatch(line)]
+
+
+def _valid_taskless_try_footer(lines: list[str], try_index: int, build_index: int) -> bool:
+    footer = _without_deprecation_notice(
+        [line for line in lines[try_index + 1 : build_index] if line]
+    )
     has_run = False
     for line in footer:
         if _GRADLE_RUN_SUGGESTION.fullmatch(line):
@@ -437,15 +489,10 @@ def _task_failure_precedes_summary(
 
 def classify_dependency_resolution_429(log: str, *, report_provider: bool = False) -> tuple[bool, str]:
     """Return a retry decision and fixed, non-sensitive reason code."""
-    text = _ANSI.sub("", log)
-    lines = [_TIMESTAMP.sub("", line).strip() for line in text.splitlines()]
+    lines = _normalized_lines(log)
 
-    sections = [
-        index for index, line in enumerate(lines) if line == "* What went wrong:"
-    ]
-    build_failures = [
-        index for index, line in enumerate(lines) if _BUILD_FAILURE.fullmatch(line)
-    ]
+    sections = _section_indices(lines)
+    build_failures = _build_failure_indices(lines)
     if len(sections) != 1 or len(build_failures) != 1:
         return False, "invalid_failure_summary"
     section = sections[0]
@@ -468,11 +515,10 @@ def classify_dependency_resolution_429(log: str, *, report_provider: bool = Fals
         return False, "invalid_gradle_footer"
     failure_end = end
     if try_headers:
-        footer = [line for line in lines[try_headers[0] + 1 : end] if line]
         # Ignore blank separators, but only allow the complete notice at the end.
-        notice_start = -len(_GRADLE_9_3_1_DEPRECATION_NOTICE)
-        if tuple(footer[notice_start:]) == _GRADLE_9_3_1_DEPRECATION_NOTICE:
-            footer = footer[:notice_start]
+        footer = _without_deprecation_notice(
+            [line for line in lines[try_headers[0] + 1 : end] if line]
+        )
         if not any(
             _GRADLE_RUN_SUGGESTION.fullmatch(line) for line in footer
         ):
@@ -545,17 +591,8 @@ def classify_dependency_resolution_429(log: str, *, report_provider: bool = Fals
 
 def classify_build_failure(log: str) -> tuple[str, str]:
     """Report a fixed failed-task family or the structure that prevented classification."""
-    lines = [
-        _TIMESTAMP.sub("", line).strip()
-        for line in _ANSI.sub("", log).splitlines()
-    ]
-    markers = []
-    task_markers = []
-    for index, line in enumerate(lines):
-        if _FAILED_TASK_MARKER.match(line):
-            task_markers.append((index, line))
-        elif _FAILURE_SUMMARY_MARKER.match(line):
-            markers.append((index, line))
+    lines = _normalized_lines(log)
+    task_markers, markers = _collect_failure_markers(lines)
     if not markers and not task_markers:
         return "unknown", "no_failure_summary"
     if not task_markers:
@@ -836,10 +873,7 @@ def _java_compile_diagnostics(log: str) -> list[dict[str, object]]:
     optional symbol identifier per diagnostic (capped). Directory prefixes
     and unrecognized message text never leave the wrapper.
     """
-    lines = [
-        _TIMESTAMP.sub("", line).strip()
-        for line in _ANSI.sub("", log).splitlines()
-    ]
+    lines = _normalized_lines(log)
     diagnostics: list[dict[str, object]] = []
     seen: set[tuple[str, int, str]] = set()
     for index, line in enumerate(lines):
@@ -887,17 +921,13 @@ def _classify_android_test_compile_failure(lines: list[str]) -> str | None:
         for index, line in enumerate(lines)
         if (match := _TASK_FAILURE.fullmatch(line)) is not None
     ]
-    sections = [
-        index for index, line in enumerate(lines) if line == "* What went wrong:"
-    ]
+    sections = _section_indices(lines)
     executions = [
         (index, match.group(1))
         for index, line in enumerate(lines)
         if (match := _EXECUTION_FAILURE.fullmatch(line)) is not None
     ]
-    build_failures = [
-        index for index, line in enumerate(lines) if _BUILD_FAILURE.fullmatch(line)
-    ]
+    build_failures = _build_failure_indices(lines)
     if (
         len(task_failures) != 1
         or len(sections) != 1
@@ -937,10 +967,7 @@ def _classify_instrumentation_category(log: str, *, report_provider: bool = Fals
     """
     if classify_dependency_resolution_429(log, report_provider=report_provider)[0]:
         return "dependency_resolution_http_429"
-    lines = [
-        _TIMESTAMP.sub("", line).strip()
-        for line in _ANSI.sub("", log).splitlines()
-    ]
+    lines = _normalized_lines(log)
     if not any(line for line in lines):
         return _INSTRUMENTATION_UNKNOWN
     compiler_failure = _classify_android_test_compile_failure(lines)
@@ -1178,37 +1205,18 @@ def _diagnostic_family(log: str, failure_class: str) -> str:
     """Derive a fixed family from bounded failure structure, never log content."""
     if failure_class != "unknown":
         return _DIAGNOSTIC_FAMILY_RECOGNIZED
-    lines = [
-        _TIMESTAMP.sub("", line).strip()
-        for line in _ANSI.sub("", log).splitlines()
-    ]
-    if any(_FAILED_TASK_MARKER.match(line) for line in lines):
+    lines = _normalized_lines(log)
+    task_markers, markers = _collect_failure_markers(lines)
+    if task_markers:
         return _DIAGNOSTIC_FAMILY_TASKFUL_UNRECOGNIZED
-    markers = [
-        (index, line)
-        for index, line in enumerate(lines)
-        if _FAILURE_SUMMARY_MARKER.match(line)
-    ]
     if not markers:
         return _DIAGNOSTIC_FAMILY_NO_MARKER
 
-    sections = [
-        index for index, line in enumerate(lines) if line == "* What went wrong:"
-    ]
+    sections = _section_indices(lines)
     if len(sections) != 1:
         return _DIAGNOSTIC_FAMILY_TASKLESS_GENERIC
     section = sections[0]
-    cause_lines = []
-    for line in lines[section + 1 :]:
-        if (
-            line == "* Try:"
-            or line.startswith("FAILURE:")
-            or _BUILD_FAILURE.fullmatch(line)
-            or line == "* What went wrong:"
-        ):
-            break
-        if line:
-            cause_lines.append(line)
+    cause_lines = _cause_lines_after(lines, section)
     if not cause_lines:
         return _DIAGNOSTIC_FAMILY_TASKLESS_GENERIC
     if _CONFIGURATION_LIKE.match(cause_lines[0]):
@@ -1240,13 +1248,8 @@ def _failure_summary_shape(log: str) -> dict[str, object]:
     Only fixed enums, counts, and flags are emitted; no raw log text, task
     names, or paths leave this helper.
     """
-    lines = [
-        _TIMESTAMP.sub("", line).strip()
-        for line in _ANSI.sub("", log).splitlines()
-    ]
-    sections = [
-        index for index, line in enumerate(lines) if line == "* What went wrong:"
-    ]
+    lines = _normalized_lines(log)
+    sections = _section_indices(lines)
     if not sections:
         return {
             "what_went_wrong_present": False,
@@ -1299,8 +1302,7 @@ def _failure_summary_shape(log: str) -> dict[str, object]:
 def _diagnostic_signals(log: str) -> list[str]:
     """Return bounded fixed enums from canonical Kotlin compiler error lines."""
     found: set[str] = set()
-    for raw in _ANSI.sub("", log).splitlines():
-        line = _TIMESTAMP.sub("", raw).strip()
+    for line in _iter_normalized_lines(log):
         if not line.startswith("e:"):
             continue
         found.add(_DIAGNOSTIC_SIGNAL_GENERIC)
@@ -1453,8 +1455,7 @@ def _classify_unresolved_reference_kind(message: str) -> str | None:
 def _diagnostic_source_scopes(log: str) -> list[str]:
     """Return bounded fixed scopes from canonical Kotlin `e:` locations only."""
     found: set[str] = set()
-    for raw in _ANSI.sub("", log).splitlines():
-        line = _TIMESTAMP.sub("", raw).strip()
+    for line in _iter_normalized_lines(log):
         if not line.startswith("e:"):
             continue
         payload = line[2:].strip()
@@ -1498,8 +1499,7 @@ def _diagnostic_source_scopes(log: str) -> list[str]:
 def _diagnostic_source_sites(log: str) -> list[dict[str, object]]:
     """Return capped, deduped, sorted redacted sites from `e:` locations."""
     found: set[tuple[str, int]] = set()
-    for raw in _ANSI.sub("", log).splitlines():
-        line = _TIMESTAMP.sub("", raw).strip()
+    for line in _iter_normalized_lines(log):
         if not line.startswith("e:"):
             continue
         payload = line[2:].strip()
@@ -1533,8 +1533,7 @@ def _diagnostic_reference_kinds(log: str) -> list[dict[str, object]]:
     message text, and logs are never emitted.
     """
     found: set[tuple[str, int, str]] = set()
-    for raw in _ANSI.sub("", log).splitlines():
-        line = _TIMESTAMP.sub("", raw).strip()
+    for line in _iter_normalized_lines(log):
         if not line.startswith("e:"):
             continue
         payload = line[2:].strip()
