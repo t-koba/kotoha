@@ -186,8 +186,12 @@ public final class MainActivityBackupRouteTest
     private void awaitBackupBytes() {
         long deadline = SystemClock.uptimeMillis() + timeoutMillis;
         do {
-            byte[] bytes = ImportTestProvider.BACKUP_CAPTURED.get();
-            if (bytes != null && bytes.length >= MAGIC.length && startsWithMagic(bytes)) return;
+            byte[] bytes = ImportTestProvider.readCapturedBackup(
+                    getInstrumentation().getTargetContext());
+            if (bytes != null && bytes.length >= MAGIC.length && startsWithMagic(bytes)) {
+                ImportTestProvider.BACKUP_CAPTURED.set(bytes);
+                return;
+            }
             SystemClock.sleep(pollMillis);
         } while (SystemClock.uptimeMillis() < deadline);
         fail("stage=export-bytes-not-captured");

@@ -9,6 +9,7 @@ import android.net.Uri;
 import android.os.ParcelFileDescriptor;
 import android.provider.OpenableColumns;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
@@ -41,34 +42,49 @@ public final class ImportTestProvider extends ContentProvider {
                 : "backup".equals(kind) ? "workspace.kotoha-backup" : "sample.MaRkDoWn"});
         return cursor;
     }
+    // Backup export writes the sealed envelope through a writable
+    // descriptor. A pipe cannot signal completion here: the provider-side
+    // write end stays open after the binder handoff, so readers never see
+    // EOF. A capture file in the target cache dir is the observable sink;
+    // the test polls it for the envelope magic and adopts its bytes.
+    // Counters stay untouched: closure assertions cover the read path only.
+    static File backupCaptureFile(android.content.Context context) {
+        return new File(context.getCacheDir(), "backup-capture.bin");
+    }
+
+    static byte[] readCapturedBackup(android.content.Context context) {
+        try {
+            File file = backupCaptureFile(context);
+            if (!file.exists() || file.length() == 0) return null;
+            return java.nio.file.Files.readAllBytes(file.toPath());
+        } catch (IOException ignored) {
+            return null;
+        }
+    }
+
+    private ParcelFileDescriptor openBackupCapture() throws FileNotFoundException {
+        try {
+            return ParcelFileDescriptor.open(backupCaptureFile(getContext()),
+                    ParcelFileDescriptor.MODE_WRITE_ONLY
+                            | ParcelFileDescriptor.MODE_CREATE
+                            | ParcelFileDescriptor.MODE_TRUNCATE);
+        } catch (IOException error) {
+            throw new FileNotFoundException("fixture");
+        }
+    }
+
     @Override public ParcelFileDescriptor openFile(Uri uri, String mode)
             throws FileNotFoundException {
         if (mode == null || !mode.startsWith("w")) return super.openFile(uri, mode);
-        // Backup export writes the sealed envelope ("wt" from the bridge).
-        // Drain the write end into memory; the bytes land in BACKUP_CAPTURED
-        // once the writer closes. Counters stay untouched: the closure
-        // assertions cover the read path only.
-        try {
-            ParcelFileDescriptor[] pipe = ParcelFileDescriptor.createPipe();
-            ParcelFileDescriptor readEnd = pipe[0];
-            new Thread(() -> {
-                try (ParcelFileDescriptor.AutoCloseInputStream in =
-                        new ParcelFileDescriptor.AutoCloseInputStream(readEnd);
-                        ByteArrayOutputStream captured = new ByteArrayOutputStream()) {
-                    byte[] buffer = new byte[8192];
-                    int count;
-                    while ((count = in.read(buffer)) >= 0) {
-                        captured.write(buffer, 0, count);
-                    }
-                    BACKUP_CAPTURED.set(captured.toByteArray());
-                } catch (IOException ignored) { /* Writer may detach. */ }
-            }).start();
-            return pipe[1];
-        } catch (IOException error) { throw new FileNotFoundException("fixture"); }
+        return openBackupCapture();
     }
     @Override public AssetFileDescriptor openAssetFile(Uri uri, String mode)
             throws FileNotFoundException {
         if ("open-error".equals(uri.getLastPathSegment())) throw new FileNotFoundException("fixture");
+        if (mode != null && mode.startsWith("w")) {
+            return new AssetFileDescriptor(openBackupCapture(), 0,
+                    AssetFileDescriptor.UNKNOWN_LENGTH);
+        }
         try {
             ParcelFileDescriptor[] pipe = ParcelFileDescriptor.createPipe();
             streamsOpened.incrementAndGet();
