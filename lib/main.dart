@@ -520,6 +520,20 @@ class _BackupPassphraseDialogState extends State<_BackupPassphraseDialog> {
   }
 }
 
+/// Snapshot plus mutation watchers for one guarded workspace replacement.
+///
+/// Both restore routes capture this while their decoding/authentication is in
+/// flight. The guard owns the draft snapshot, the mutation counter and the
+/// controller watchers; routes keep their lock, notice channel, disclosures
+/// and error mapping.
+class _RestoreGuard {
+  _RestoreGuard(this.before, this.mutationsBefore, this.watchers);
+
+  final TextWorkspaceDraft before;
+  final int mutationsBefore;
+  final List<({_DraftController controller, VoidCallback listener})> watchers;
+}
+
 class _TextWorkspacePageState extends State<TextWorkspacePage>
     with WidgetsBindingObserver {
   late final _sourceLanguage = _DraftController(() => _appResumed);
@@ -1551,6 +1565,85 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
     });
   }
 
+  /// One guarded-replacement path owned by the editor state. Both restore
+  /// routes capture this guard while their decoding/authentication is in
+  /// flight; the guard owns the snapshot, mutation counter, controller
+  /// watchers and the destructive-replacement confirmation. Routes keep
+  /// their lock, notice channel, disclosures and error mapping.
+  _RestoreGuard _beginGuardedRestore() {
+    final before = _workspaceDraft();
+    final mutationsBefore = _workspaceMutationCount;
+    // Watch text, not selection/focus changes: a user who types and reverts a
+    // field during the picker/read has still edited the workspace.
+    final watched = <_DraftController>[
+      _sourceLanguage,
+      _sourceText,
+      for (final fields in _translations)
+        for (final controller in fields.materializedControllers) controller,
+    ];
+    final watchers = <({_DraftController controller, VoidCallback listener})>[];
+    for (final controller in watched) {
+      var observed = controller.text;
+      void watch() {
+        if (controller.text == observed) return;
+        observed = controller.text;
+        _workspaceMutationCount++;
+      }
+
+      watchers.add((controller: controller, listener: watch));
+      controller.addListener(watch);
+    }
+    return _RestoreGuard(before, mutationsBefore, watchers);
+  }
+
+  bool _guardedRestoreChanged(_RestoreGuard guard) =>
+      _workspaceMutationCount != guard.mutationsBefore ||
+      !_sameWorkspaceDraft(_workspaceDraft(), guard.before);
+
+  void _endGuardedRestore(_RestoreGuard guard) {
+    for (final watcher in guard.watchers) {
+      watcher.controller.removeListener(watcher.listener);
+    }
+  }
+
+  /// Shared destructive-replacement confirmation. Returns true only when the
+  /// workspace still holds content-checked replacement consent and no edit
+  /// raced the dialog. [stillCurrent] preserves each route's liveness and
+  /// single-flight token checks; [showChanged] preserves its notice channel.
+  Future<bool> _confirmGuardedRestore(
+    _RestoreGuard guard, {
+    required AppLocalizations strings,
+    required bool Function() stillCurrent,
+    required void Function(String message) showChanged,
+  }) async {
+    if (!_workspaceHasWorkspaceContent()) return true;
+    final replace = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(strings.restoreWorkspaceTitle),
+        content: Text(strings.restoreWorkspaceQuestion),
+        actions: [
+          TextButton(
+            key: const ValueKey('restore-workspace-cancel'),
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(strings.cancelImport),
+          ),
+          TextButton(
+            key: const ValueKey('restore-workspace-confirm'),
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(strings.restoreWorkspaceReplace),
+          ),
+        ],
+      ),
+    );
+    if (!stillCurrent() || replace != true) return false;
+    if (_guardedRestoreChanged(guard)) {
+      showChanged(strings.restoreWorkspaceChangedNotice);
+      return false;
+    }
+    return true;
+  }
+
   Future<void> _saveWorkspace() async {
     final store = _draftStore;
     if (store == null || _draftSaving || _draftLoading) return;
@@ -1918,28 +2011,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
     _clearRestoreNotice(generation);
     final strings = AppLocalizations.of(context)!;
     setState(() => _importing = true);
-    final before = _workspaceDraft();
-    final mutationsBefore = _workspaceMutationCount;
-    // Watch text, not selection/focus changes: a user who types and reverts a
-    // field during the picker/read has still edited the workspace.
-    final watched = <_DraftController>[
-      _sourceLanguage,
-      _sourceText,
-      for (final fields in _translations)
-        for (final controller in fields.materializedControllers) controller,
-    ];
-    final watchers = <({_DraftController controller, VoidCallback listener})>[];
-    for (final controller in watched) {
-      var observed = controller.text;
-      void watch() {
-        if (controller.text == observed) return;
-        observed = controller.text;
-        _workspaceMutationCount++;
-      }
-
-      watchers.add((controller: controller, listener: watch));
-      controller.addListener(watch);
-    }
+    final guard = _beginGuardedRestore();
     try {
       final file = await pickTextDocument();
       if (!mounted || file == null) return;
@@ -1951,11 +2023,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
       if (!mounted) return;
       final restored = parseWorkspaceExport(text);
       final editable = normalizeWorkspaceDraftForEditing(restored);
-      bool changed() =>
-          _workspaceMutationCount != mutationsBefore ||
-          !_sameWorkspaceDraft(_workspaceDraft(), before);
-
-      if (changed()) {
+      if (_guardedRestoreChanged(guard)) {
         _showRestoreNotice(strings.restoreWorkspaceChangedNotice, generation);
         return;
       }
@@ -1980,51 +2048,22 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
           ),
         );
         if (!mounted || accepted != true) return;
-        if (changed()) {
+        if (_guardedRestoreChanged(guard)) {
           _showRestoreNotice(strings.restoreWorkspaceChangedNotice, generation);
           return;
         }
       }
-      if (_workspaceHasWorkspaceContent()) {
-        final replace = await showDialog<bool>(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: Text(strings.restoreWorkspaceTitle),
-            content: Text(strings.restoreWorkspaceQuestion),
-            actions: [
-              TextButton(
-                key: const ValueKey('restore-workspace-cancel'),
-                onPressed: () => Navigator.pop(context, false),
-                child: Text(strings.cancelImport),
-              ),
-              TextButton(
-                key: const ValueKey('restore-workspace-confirm'),
-                onPressed: () => Navigator.pop(context, true),
-                child: Text(strings.restoreWorkspaceReplace),
-              ),
-            ],
-          ),
-        );
-        if (!mounted || replace != true) return;
-        if (changed()) {
-          _showRestoreNotice(strings.restoreWorkspaceChangedNotice, generation);
-          return;
-        }
+      if (!await _confirmGuardedRestore(
+        guard,
+        strings: strings,
+        stillCurrent: () => mounted,
+        showChanged: (message) => _showRestoreNotice(message, generation),
+      )) {
+        return;
       }
 
       final target = editable ?? restored;
-      setState(() {
-        _sourceLanguage.replaceText(target.sourceLanguage);
-        _replaceDocumentText(_sourceText, target.sourceText);
-        for (final old in _translations) {
-          if (identical(_selectedFindTarget, old)) {
-            _selectedFindTarget = null;
-          }
-          old.dispose();
-        }
-        _lastRemoval = null;
-        _translations = target.translations.map(_newTranslation).toList();
-      });
+      _applySavedDraft(target);
       if (!mounted) return;
       _showRestoreNotice(strings.restoredWorkspaceNotice, generation);
     } on UnsupportedTextDocument {
@@ -2058,9 +2097,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
         _showRestoreNotice(strings.restoreWorkspaceFailureNotice, generation);
       }
     } finally {
-      for (final watcher in watchers) {
-        watcher.controller.removeListener(watcher.listener);
-      }
+      _endGuardedRestore(guard);
       if (mounted) setState(() => _importing = false);
     }
   }
@@ -2364,26 +2401,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
       _backupBusy = true;
       _importing = true;
     });
-    final before = _workspaceDraft();
-    final mutationsBefore = _workspaceMutationCount;
-    final watched = <_DraftController>[
-      _sourceLanguage,
-      _sourceText,
-      for (final fields in _translations)
-        for (final controller in fields.materializedControllers) controller,
-    ];
-    final watchers = <({_DraftController controller, VoidCallback listener})>[];
-    for (final controller in watched) {
-      var observed = controller.text;
-      void watch() {
-        if (controller.text == observed) return;
-        observed = controller.text;
-        _workspaceMutationCount++;
-      }
-
-      watchers.add((controller: controller, listener: watch));
-      controller.addListener(watch);
-    }
+    final guard = _beginGuardedRestore();
     try {
       final envelope = await pickBackupEnvelope();
       if (!mounted ||
@@ -2397,10 +2415,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
           passphrase == null) {
         return;
       }
-      bool changed() =>
-          _workspaceMutationCount != mutationsBefore ||
-          !_sameWorkspaceDraft(_workspaceDraft(), before);
-      if (changed()) {
+      if (_guardedRestoreChanged(guard)) {
         _showBackupNotice(strings.restoreWorkspaceChangedNotice, generation);
         return;
       }
@@ -2426,39 +2441,17 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
         return;
       }
       if (!mounted || operation != _backupOperationGeneration) return;
-      if (changed()) {
+      if (_guardedRestoreChanged(guard)) {
         _showBackupNotice(strings.restoreWorkspaceChangedNotice, generation);
         return;
       }
-      if (_workspaceHasWorkspaceContent()) {
-        final replace = await showDialog<bool>(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: Text(strings.restoreWorkspaceTitle),
-            content: Text(strings.restoreWorkspaceQuestion),
-            actions: [
-              TextButton(
-                key: const ValueKey('restore-workspace-cancel'),
-                onPressed: () => Navigator.pop(context, false),
-                child: Text(strings.cancelImport),
-              ),
-              TextButton(
-                key: const ValueKey('restore-workspace-confirm'),
-                onPressed: () => Navigator.pop(context, true),
-                child: Text(strings.restoreWorkspaceReplace),
-              ),
-            ],
-          ),
-        );
-        if (!mounted ||
-            operation != _backupOperationGeneration ||
-            replace != true) {
-          return;
-        }
-        if (changed()) {
-          _showBackupNotice(strings.restoreWorkspaceChangedNotice, generation);
-          return;
-        }
+      if (!await _confirmGuardedRestore(
+        guard,
+        strings: strings,
+        stillCurrent: () => mounted && operation == _backupOperationGeneration,
+        showChanged: (message) => _showBackupNotice(message, generation),
+      )) {
+        return;
       }
       _applySavedDraft(restored);
       if (!mounted || operation != _backupOperationGeneration) return;
@@ -2479,9 +2472,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
         _showBackupNotice(strings.restoreBackupFailureNotice, generation);
       }
     } finally {
-      for (final watcher in watchers) {
-        watcher.controller.removeListener(watcher.listener);
-      }
+      _endGuardedRestore(guard);
       // A superseded run must not release a newer owner's flags. Watcher
       // cleanup above always runs; only the busy/importing release is
       // owned by the current generation.
