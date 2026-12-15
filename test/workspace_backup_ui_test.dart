@@ -80,16 +80,13 @@ class _BackupWriter {
 }
 
 class _BlockingBackupService implements WorkspaceBackupService {
-  _BlockingBackupService({this.ready = true});
-
-  final bool ready;
   int sealCalls = 0;
   Completer<Stream<Uint8List>?> sealGate = Completer<Stream<Uint8List>?>();
   Object? sealError;
   int restoreCalls = 0;
 
   @override
-  Future<bool> probeReady() async => ready;
+  Future<bool> probeReady() async => true;
 
   @override
   Future<Stream<Uint8List>?> sealEnvelope(
