@@ -18,6 +18,7 @@ import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityWindowInfo;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Predicate;
 
@@ -73,7 +74,7 @@ public final class MainActivityBackupRouteTest
         reveal("stage=setup-save-available", MainActivityBackupRouteTest::canSave).recycle();
     }
 
-    public void testBackupExportRestoreRoundTrip() {
+    public void testBackupExportRestoreRoundTrip() throws TimeoutException {
         ImportTestProvider.BACKUP_CAPTURED.set(null);
         AtomicBoolean createSeen = new AtomicBoolean();
         AtomicBoolean openSeen = new AtomicBoolean();
@@ -220,7 +221,7 @@ public final class MainActivityBackupRouteTest
         fail("stage=restore-replace-not-shown");
     }
 
-    private void setPassphraseField(String value) {
+    private void setPassphraseField(String value) throws TimeoutException {
         // The dialog field carries a widget key but no semantics identifier;
         // its decoration label names the empty editable.
         click("stage=passphrase-tap",
@@ -262,11 +263,11 @@ public final class MainActivityBackupRouteTest
         awaitEdit("backup-passphrase-field", value);
     }
 
-    private void setField(String id, String value) {
+    private void setField(String id, String value) throws TimeoutException {
         setField(id, null, value);
     }
 
-    private void setField(String id, String current, String value) {
+    private void setField(String id, String current, String value) throws TimeoutException {
         // A populated manual field may no longer carry its identifier on the
         // editable node; its known current synthetic text identifies it instead.
         Predicate<AccessibilityNodeInfo> target = n -> field(n, id)
