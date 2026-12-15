@@ -265,7 +265,7 @@ _DRAFT_SAVE_STAGE = re.compile(
     r"(?:(?:junit\.framework\.AssertionFailedError|java\.lang\.AssertionError): )?"
     r"(?:Visible accessibility state unavailable: )?"
     r"((?:source-language|source-text|target-language-[01]|translation-text-[01])"
-    r"(?: focus| edit(?:-(?:absent|empty|other))?)?"
+    r"(?: focus| edit(?:-(?:absent|empty|other|noid))?)?"
     r"|interface language menu|English|save available|add translation|first review flag"
     r"|end of cards|unexpected second review flag|save workspace|save completed)"
 )

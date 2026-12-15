@@ -237,6 +237,8 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
             ("source-language", "source-language"),
             ("Visible accessibility state unavailable: source-text focus", "source-text-focus"),
             ("Visible accessibility state unavailable: source-text edit", "source-text-edit"),
+            ("source-text edit-noid", "source-text-edit-noid"),
+            (f"source-text edit-noid {PRIVATE_MARKER}", None),
             ("source-text edit-absent", "source-text-edit-absent"),
             ("translation-text-1 edit-empty", "translation-text-1-edit-empty"),
             ("target-language-0 edit-other", "target-language-0-edit-other"),

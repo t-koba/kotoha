@@ -118,6 +118,7 @@ public final class MainActivityDraftRestartTest
         AccessibilityNodeInfo editor = awaitVisible(id + " focus",
                 n -> field(n, id) && n.isFocused(), false);
         try {
+            if (Build.VERSION.SDK_INT >= 30) awaitIme();
             int length = string(editor.getText()).length();
             if (length > 0) {
                 Bundle selection = new Bundle();
@@ -140,8 +141,7 @@ public final class MainActivityDraftRestartTest
         if (Build.VERSION.SDK_INT >= 30) {
             getInstrumentation().runOnMainSync(() -> {
                 Window window = getActivity().getWindow();
-                WindowInsets insets = window.getDecorView().getRootWindowInsets();
-                if (insets != null && insets.isVisible(WindowInsets.Type.ime())) {
+                if (imeVisible(window)) {
                     window.getInsetsController().hide(WindowInsets.Type.ime());
                 }
             });
@@ -150,34 +150,59 @@ public final class MainActivityDraftRestartTest
         awaitEdit(id, value);
     }
 
+    private static boolean imeVisible(Window window) {
+        WindowInsets insets = window.getDecorView().getRootWindowInsets();
+        return insets != null && insets.isVisible(WindowInsets.Type.ime());
+    }
+
+    private void awaitIme() {
+        // A hardware keyboard may leave the IME hidden throughout the edit.
+        long deadline = SystemClock.uptimeMillis() + Math.min(2000L, timeoutMillis);
+        boolean[] visible = new boolean[1];
+        do {
+            getInstrumentation().runOnMainSync(() ->
+                    visible[0] = imeVisible(getActivity().getWindow()));
+            long remaining = deadline - SystemClock.uptimeMillis();
+            if (visible[0] || remaining <= 0) return;
+            SystemClock.sleep(Math.min(pollMillis, remaining));
+        } while (SystemClock.uptimeMillis() < deadline);
+    }
+
     private void awaitEdit(String id, String value) {
-        Predicate<AccessibilityNodeInfo> edited =
-                n -> field(n, id) && value.equals(string(n.getText()));
+        // Flutter may expose the identifier separately from the focused editor.
+        class EditPoll implements Predicate<AccessibilityNodeInfo> {
+            int lastLength = -1;
+            boolean exactWithoutId;
+
+            @Override
+            public boolean test(AccessibilityNodeInfo node) {
+                boolean identified = id.equals(node.getViewIdResourceName());
+                if (identified) lastLength = string(node.getText()).length();
+                if (!node.isEditable() || !value.equals(string(node.getText()))) return false;
+                if (!identified) exactWithoutId = true;
+                return identified || node.isFocused();
+            }
+        }
+        EditPoll poll = new EditPoll();
         // A clipped editor can expose its text even when not marked visible.
         long deadline = SystemClock.uptimeMillis() + timeoutMillis;
         do {
-            AccessibilityNodeInfo node = findInApplication(edited);
+            AccessibilityNodeInfo node = findInApplication(poll);
             if (node != null) {
                 node.recycle();
                 return;
             }
             SystemClock.sleep(pollMillis);
         } while (SystemClock.uptimeMillis() < deadline);
+        if (poll.exactWithoutId) fail(id + " edit-noid");
+        if (poll.lastLength == 0) fail(id + " edit-empty");
+        if (poll.lastLength > 0) fail(id + " edit-other");
+
         // Flutter may omit the editor entirely until scrolled back into view.
-        AccessibilityNodeInfo match = findVisible(edited, true);
-        if (match != null) {
-            match.recycle();
-            return;
-        }
-        AccessibilityNodeInfo current = findInApplication(n -> id.equals(n.getViewIdResourceName()));
-        if (current == null) fail(id + " edit-absent");
-        try {
-            if (!edited.test(current)) {
-                fail(id + (string(current.getText()).isEmpty() ? " edit-empty" : " edit-other"));
-            }
-        } finally {
-            current.recycle();
-        }
+        AccessibilityNodeInfo match = findVisible(
+                n -> field(n, id) && value.equals(string(n.getText())), true);
+        if (match == null) fail(id + " edit-absent");
+        match.recycle();
     }
 
     private void controlKey(int keyCode) {
@@ -291,7 +316,19 @@ public final class MainActivityDraftRestartTest
     }
 
     private static boolean field(AccessibilityNodeInfo node, String id) {
-        return node.isEditable() && id.equals(node.getViewIdResourceName());
+        if (!node.isEditable()) return false;
+        if (id.equals(node.getViewIdResourceName())) return true;
+        // Once a manual field is non-empty, its attributed-value Semantics may
+        // expose the identifier separately from the editable node. The manual
+        // fields have unique English labels (setUp forces English), unlike the
+        // target-language fields, whose labels repeat and which keep their ids.
+        String label = switch (id) {
+            case "source-text" -> "Source text";
+            case "translation-text-0" -> "Manual translation 1";
+            case "translation-text-1" -> "Manual translation 2";
+            default -> null;
+        };
+        return label != null && named(node, label);
     }
 
     private static boolean named(AccessibilityNodeInfo node, String label) {
