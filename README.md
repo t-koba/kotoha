@@ -23,9 +23,9 @@
   draft persistence and no plaintext fallback.
 - **Encrypted portable backup** (passphrase, production profile
   `argon2id13-interactive-v1`) is a separate development-build route on
-  macOS/Windows (desktop picker) and Android (system document flow,
-  emulator-proven). The iOS backup route does not exist yet (unclaimed,
-  separate work item).
+  macOS/Windows (desktop picker), Android (system document flow,
+  emulator-proven), and iOS (native document flow, simulator-proven;
+  no physical-device claim).
 - Plaintext export and clipboard copy stay separate user-initiated actions
   (see below) and do not change the encrypted-draft behaviour above.
 - **Do not enter sensitive text** in this development build.

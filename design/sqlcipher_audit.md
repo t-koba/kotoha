@@ -885,7 +885,10 @@ counts, target limits or a recommendation to use either profile.
   or release binary identity, which remain separate.
   The Android production backup route uses the app document bridge
   (`org.kotoha/text_import` SAF open/create) with the same production
-  profile and capability mask; the iOS route is unclaimed and unverified.
+  profile and capability mask; the iOS route uses the native document
+  flow (bounded sealed bytes open/create in
+  `ios/Runner/TextImportPlugin.swift`), simulator-proved (CI run
+  `49590683726`), with physical-device behavior unverified.
 
 **Typed worker cost (exploratory).** After `flutter pub get --offline
 --enforce-lockfile`, a disposable Linux x86_64 probe ran each ASCII shape once
@@ -962,18 +965,21 @@ review does not clear redistribution of the test suite. Exact target build,
 linkage, runtime terms and accessible notices still require verification.
 The production profile above (`argon2id13-interactive-v1`) is approved and
 wired into development-build production routes on desktop (macOS/Windows
-desktop picker) and Android (system document flow, emulator-proven). Verified
-evidence, emulator/hosted CI only: backup KDF cross-target fixture CI run
-`49459921293` (SHA `7c14223f`); Android backup-route emulator proof CI run
-`49549501607` (SHA `5fa40a37`), suite 42/42 including
-`backup-export-restore-route`; Android restart proof CI run `49450487803`. No
-physical-device, distribution-signing, notarisation, or release-readiness
-claim follows. The iOS backup route does not exist yet (unclaimed, separate
-work item). Remaining gates stay required and unclosed, and development-build
-implementation does not close them: iOS backup route,
-worker-readiness/single-flight hardening, Keychain creation under distribution
-signing, complete native license/provenance closure, and
-physical-device/runtime proofs.
+desktop picker), Android (system document flow, emulator-proven), and
+iOS (native document flow, simulator-proven; no physical-device
+claim). Verified evidence, emulator/hosted/simulator CI only: backup
+KDF cross-target fixture CI run `49459921293` (SHA `7c14223f`);
+Android backup-route emulator proof CI run `49549501607` (SHA
+`5fa40a37`), suite 42/42 including `backup-export-restore-route`;
+Android restart proof CI run `49450487803`; iOS backup-route
+simulator proof CI run `49590683726` (SHA `c8cd11ba`); backup
+worker-readiness gating CI run `49579165062`; single-flight backup
+operation owner CI run `49583291202`. No physical-device,
+distribution-signing, notarisation, or release-readiness claim
+follows. Remaining gates stay required and unclosed, and
+development-build implementation does not close them: Keychain
+creation under distribution signing, complete native
+license/provenance closure, and physical-device/runtime proofs.
 
 ## Completion gate
 
@@ -1001,10 +1007,10 @@ There is no plaintext draft persistence and no plaintext fallback. Plaintext
 export/copy stays a separate user-initiated action. The Windows CNG provider,
 explicit DPAPI key initializer, opaque-byte file backend and key lifecycle are
 wired in development builds on the tested revisions (see dated evidence below);
-distribution and release remain gated by the items above (iOS backup route,
-worker-readiness/single-flight hardening, Keychain creation under distribution
-signing, complete native license/provenance closure, physical-device/runtime
-proofs), and development-build wiring does not close those gates.
+distribution and release remain gated by the items above (Keychain
+creation under distribution signing, complete native
+license/provenance closure, physical-device/runtime proofs), and
+development-build wiring does not close those gates.
 
 **Windows and Android.** Both jobs passed in CI run `49001993202`, attempt 1,
 SHA `99735bdcd4929adb7e56326e2b0c0380f43d0448` (source `5d67b7f`, status
@@ -1040,7 +1046,7 @@ Keychain operations succeeded. These results validate only the runner-limited
 skip policy, not successful macOS Keychain semantics.
 
 No Keychain creation under distribution signing, complete native
-license/provenance closure, iOS backup route, physical-device/runtime proofs,
+license/provenance closure, physical-device/runtime proofs,
 or consumer acceptance is established; distribution/release remains gated and
 unclosed on those items, and development-build wiring does not close them.
 Production Keychain semantics under distribution signing are unchanged.
