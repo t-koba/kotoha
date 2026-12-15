@@ -750,6 +750,64 @@ _ANDROID_JAVAC_TYPE_DIAGNOSTIC = re.compile(
 )
 _INSTRUMENTATION_UNKNOWN = "unknown"
 
+_JAVAC_ERROR = re.compile(
+    r"^(?:.*[/\\])?([A-Za-z0-9_.$]+\.java):(\d+): error: ([A-Za-z][A-Za-z0-9 _.:<>-]*)$"
+)
+_JAVAC_SYMBOL = re.compile(
+    r"^\s*symbol:\s*([A-Za-z]+)\s+([A-Za-z_$][A-Za-z0-9_$<>.-]*)"
+)
+_JAVAC_DETAIL_OK = re.compile(r"^[A-Za-z][A-Za-z0-9 _.:<>-]*$")
+
+
+def _java_compile_diagnostics(log: str) -> list[dict[str, object]]:
+    """Bounded structured javac sites for androidTest compile failures.
+
+    Emits only a source basename, line number, a sanitized error-kind head,
+    and an optional symbol identifier per diagnostic (capped). Directory
+    prefixes and free-form message tails never leave the wrapper, so no
+    runner paths or payload text are published.
+    """
+    lines = [
+        _TIMESTAMP.sub("", line).strip()
+        for line in _ANSI.sub("", log).splitlines()
+    ]
+    diagnostics: list[dict[str, object]] = []
+    seen: set[tuple[str, int, str]] = set()
+    for index, line in enumerate(lines):
+        match = _JAVAC_ERROR.match(line)
+        if match is None:
+            continue
+        file_name, line_number, kind = (
+            match.group(1),
+            int(match.group(2)),
+            match.group(3).strip(),
+        )
+        kind = kind.split(":")[0].strip()[:48]
+        if not _JAVAC_DETAIL_OK.match(kind):
+            continue
+        key = (file_name, line_number, kind)
+        if key in seen:
+            continue
+        seen.add(key)
+        symbol = None
+        for following in lines[index + 1:index + 4]:
+            symbol_match = _JAVAC_SYMBOL.match(following)
+            if symbol_match is not None:
+                symbol = f"{symbol_match.group(1)} {symbol_match.group(2)}"[:80]
+                break
+        entry: dict[str, object] = {
+            "file": file_name,
+            "line": line_number,
+            "kind": kind,
+        }
+        if symbol is not None:
+            entry["symbol"] = symbol
+        diagnostics.append(entry)
+        if len(diagnostics) >= 8:
+            break
+    return diagnostics
+
+
 
 def _classify_android_test_compile_failure(lines: list[str]) -> str | None:
     """Classify one complete, exact Android test-compiler failure shape."""
@@ -839,7 +897,10 @@ def build_instrumentation_failure_summary(
     Only fixed fields are emitted: schema version, run ID, attempt, SHA,
     suite ID, and an allowlisted category. Raw log text, paths, source
     identifiers, test payload, package data, and user data are never
-    emitted. Unmatched or incomplete evidence maps to ``unknown``.
+    emitted. Unmatched or incomplete evidence maps to ``unknown``. The
+    sole structured exception is ``java_diagnostics`` on an androidTest
+    javac failure: capped basename/line/kind/symbol sites with directory
+    prefixes stripped (see ``_java_compile_diagnostics``).
     """
     if suite not in _INSTRUMENTATION_SUITES:
         raise ValueError
@@ -855,7 +916,12 @@ def build_instrumentation_failure_summary(
     category = _classify_instrumentation_category(log)
     if category not in _INSTRUMENTATION_CATEGORIES:
         category = _INSTRUMENTATION_UNKNOWN
-    return {**common, "category": category}
+    summary: dict[str, object] = {**common, "category": category}
+    if category == "android_test_java_compile_failed":
+        diagnostics = _java_compile_diagnostics(log)
+        if diagnostics:
+            summary["java_diagnostics"] = diagnostics
+    return summary
 
 
 def _write_instrumentation_summary(

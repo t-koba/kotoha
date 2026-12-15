@@ -2856,6 +2856,41 @@ class AndroidInstrumentationFailureSummaryTests(unittest.TestCase):
         self.assertEqual(summary["category"], "android_test_java_compile_failed")
         self.assertNotIn(private, json.dumps(summary))
 
+    def test_java_compile_failure_carries_bounded_structured_diagnostics(self):
+        private = "SYNTHETIC_PRIVATE_PATH_SENTINEL"
+        log = (
+            "> Task :app:compileDebugAndroidTestJavaWithJavac FAILED\n"
+            f"/runner/{private}/MainActivityBackupRouteTest.java:42: error: "
+            "cannot find symbol\n"
+            "  symbol:   method sendStringSync(String)\n"
+            "  location: variable getInstrumentation of type Instrumentation\n"
+            f"/runner/{private}/MainActivityBackupRouteTest.java:42: error: "
+            "cannot find symbol\n"
+            "FAILURE: Build failed with an exception.\n\n"
+            "* What went wrong:\n"
+            "Execution failed for task ':app:compileDebugAndroidTestJavaWithJavac'.\n"
+            "> Compilation failed; see compiler output below.\n"
+            "BUILD FAILED in 3s\n"
+        )
+        summary = build_instrumentation_failure_summary(
+            VALID_ENV, suite="android-existing", log=log
+        )
+        self.assertEqual(summary["category"], "android_test_java_compile_failed")
+        self.assertEqual(
+            summary["java_diagnostics"],
+            [
+                {
+                    "file": "MainActivityBackupRouteTest.java",
+                    "line": 42,
+                    "kind": "cannot find symbol",
+                    "symbol": "method sendStringSync",
+                }
+            ],
+        )
+        encoded = json.dumps(summary)
+        self.assertNotIn(private, encoded)
+        self.assertNotIn("/runner/", encoded)
+
     def test_android_test_compiler_categories_require_matching_complete_task_summary(self):
         java_failure = (
             "> Task :app:compileDebugAndroidTestJavaWithJavac FAILED\n"
