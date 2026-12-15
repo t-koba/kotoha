@@ -588,8 +588,10 @@ public final class MainActivityBackupRouteTest
     }
 
     private static boolean ancestorSubtreeNamed(AccessibilityNodeInfo node, String label) {
+        // Only nearby ancestors: the dialog content column sits a few levels
+        // above its field, while the window root contains every label.
         AccessibilityNodeInfo parent = node.getParent();
-        while (parent != null) {
+        for (int depth = 0; parent != null && depth < 4; depth++) {
             boolean carries = subtreeNamed(parent, label);
             AccessibilityNodeInfo next = parent.getParent();
             parent.recycle();
