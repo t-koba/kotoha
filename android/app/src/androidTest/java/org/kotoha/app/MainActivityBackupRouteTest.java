@@ -572,12 +572,18 @@ public final class MainActivityBackupRouteTest
         // dialog content column) carries the Passphrase label node.
         return node.isEditable()
                 && (field(node, "backup-passphrase-field")
-                        || named(node, "Passphrase")
+                        || containsPassphrase(node)
                         || ancestorSubtreeNamed(node, "Passphrase"));
     }
 
+    private static boolean containsPassphrase(AccessibilityNodeInfo node) {
+        return string(node.getContentDescription()).contains("Passphrase")
+                || string(node.getText()).contains("Passphrase")
+                || string(node.getTooltipText()).contains("Passphrase");
+    }
+
     private static boolean subtreeNamed(AccessibilityNodeInfo node, String label) {
-        if (named(node, label)) return true;
+        if (named(node, label) || ("Passphrase".equals(label) && containsPassphrase(node))) return true;
         for (int i = 0; i < node.getChildCount(); i++) {
             AccessibilityNodeInfo child = node.getChild(i);
             boolean carries = child != null && subtreeNamed(child, label);
