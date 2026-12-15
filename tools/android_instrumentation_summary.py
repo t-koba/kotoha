@@ -265,9 +265,19 @@ def _failure_test_line(text: str, classname: str, name: str) -> int | None:
     return None
 
 
-_STAGE_TAG = re.compile(
+_BACKUP_ROUTE_STAGE = re.compile(
     r"(?:(?:junit\.framework\.AssertionFailedError|java\.lang\.AssertionError): )?"
-    r"(stage=[a-z0-9][a-z0-9-]{0,63})"
+    r"(stage=(?:"
+    r"export-(?:bytes-not-captured|create-category|create-grant|create-not-seen"
+    r"|create-title|create-type|notice-not-seen|passphrase-confirm|tap)"
+    r"|passphrase-(?:edit-length|focus|tap)"
+    r"|restore-(?:confirm|failed-with-correct-passphrase|failure-not-seen"
+    r"|notice-not-seen|open-category|open-grant|open-multiple|open-not-seen"
+    r"|open-persistable|open-type|replace-not-shown|replace-tap|tap"
+    r"|wrong-confirm|wrong-tap)"
+    r"|setup-(?:english|language-menu|save-available)"
+    r"|(?:assert|edit|focus|set)-(?:source-language|source-text|target-language-0|translation-text-0|backup-passphrase-field)(?:-(?:absent|empty|other|noid))?"
+    r"))"
 )
 
 
@@ -345,9 +355,12 @@ def _parse_cases_in_document(
                 line = _failure_test_line(text, classname, name)
                 if line is not None:
                     item.setdefault("failure_test_line", line)
-                stage_tag = _STAGE_TAG.match(text.strip().partition("\n")[0])
-                if stage_tag:
-                    item.setdefault("failure_stage", stage_tag.group(1))
+                if slug == "backup-export-restore-route":
+                    stage_tag = _BACKUP_ROUTE_STAGE.match(
+                        text.strip().partition("\n")[0]
+                    )
+                    if stage_tag:
+                        item.setdefault("failure_stage", stage_tag.group(1))
                 if slug == "draft-save-encrypted":
                     stage = _DRAFT_SAVE_STAGE.fullmatch(text.strip().partition("\n")[0])
                     if stage:
