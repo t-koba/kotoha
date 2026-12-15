@@ -224,9 +224,7 @@ public final class MainActivityBackupRouteTest
     private void setPassphraseField(String value) throws TimeoutException {
         // The dialog field carries a widget key but no semantics identifier;
         // its decoration label names the empty editable.
-        click("stage=passphrase-tap",
-                n -> n.isEditable() && (field(n, "backup-passphrase-field")
-                        || named(n, "Passphrase")));
+        click("stage=passphrase-tap", MainActivityBackupRouteTest::passphraseField);
         // Let Flutter bring the focused editor into view before typing.
         AccessibilityNodeInfo editor = awaitVisible("stage=passphrase-focus",
                 n -> n.isEditable() && n.isFocused(), false);
@@ -355,9 +353,7 @@ public final class MainActivityBackupRouteTest
         long deadline = SystemClock.uptimeMillis() + timeoutMillis;
         do {
             AccessibilityNodeInfo node = findInApplication(
-                    n -> n.isEditable() && n.isFocused()
-                            && (field(n, "backup-passphrase-field")
-                                    || named(n, "Passphrase"))
+                    n -> passphraseField(n) && n.isFocused()
                             && string(n.getText()).length() == value.length());
             if (node != null) {
                 node.recycle();
@@ -568,6 +564,42 @@ public final class MainActivityBackupRouteTest
             default -> null;
         };
         return label != null && named(node, label);
+    }
+
+    private static boolean passphraseField(AccessibilityNodeInfo node) {
+        // The obscured dialog editable carries neither the widget identifier
+        // nor the decoration label on itself; its ancestor subtree (the
+        // dialog content column) carries the Passphrase label node.
+        return node.isEditable()
+                && (field(node, "backup-passphrase-field")
+                        || named(node, "Passphrase")
+                        || ancestorSubtreeNamed(node, "Passphrase"));
+    }
+
+    private static boolean subtreeNamed(AccessibilityNodeInfo node, String label) {
+        if (named(node, label)) return true;
+        for (int i = 0; i < node.getChildCount(); i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            boolean carries = child != null && subtreeNamed(child, label);
+            if (child != null) child.recycle();
+            if (carries) return true;
+        }
+        return false;
+    }
+
+    private static boolean ancestorSubtreeNamed(AccessibilityNodeInfo node, String label) {
+        AccessibilityNodeInfo parent = node.getParent();
+        while (parent != null) {
+            boolean carries = subtreeNamed(parent, label);
+            AccessibilityNodeInfo next = parent.getParent();
+            parent.recycle();
+            if (carries) {
+                if (next != null) next.recycle();
+                return true;
+            }
+            parent = next;
+        }
+        return false;
     }
 
     private static boolean named(AccessibilityNodeInfo node, String label) {
