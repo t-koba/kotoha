@@ -98,13 +98,15 @@ public final class MainActivityBackupRouteTest
             awaitBackupBytes();
 
             // Diverge the workspace so the restore has something to replace.
-            // Editing the translation clears its review flag, so the
-            // pre-restore flag differs from the exported snapshot.
+            // Editing the translation text alone does not clear its review
+            // flag (the baseline generation is unchanged); marking it
+            // reviewed does, so the pre-restore flag differs from the
+            // exported snapshot.
             setField("translation-text-0", TRANSLATION, DIVERGED_TRANSLATION);
             reveal("end of cards", n -> named(n, "Add translation")).recycle();
-            automation.waitForIdle(250, timeoutMillis);
-            assertTrue("stage=restore-flag-absent-before-restore", findInApplication(
-                    n -> named(n, "Translation 1 needs review")) == null);
+            click("stage=restore-mark-reviewed", n -> named(n, "Mark reviewed"));
+            awaitAbsent("stage=restore-flag-absent-before-restore",
+                    n -> named(n, "Translation 1 needs review"));
 
             click("stage=restore-wrong-tap", n -> named(n, "Restore encrypted backup"));
             setPassphraseField(WRONG_PASSPHRASE);
@@ -177,6 +179,15 @@ public final class MainActivityBackupRouteTest
         long deadline = SystemClock.uptimeMillis() + timeoutMillis;
         do {
             if (seen.get()) return;
+            SystemClock.sleep(pollMillis);
+        } while (SystemClock.uptimeMillis() < deadline);
+        fail(stage);
+    }
+
+    private void awaitAbsent(String stage, Predicate<AccessibilityNodeInfo> predicate) {
+        long deadline = SystemClock.uptimeMillis() + timeoutMillis;
+        do {
+            if (findInApplication(predicate) == null) return;
             SystemClock.sleep(pollMillis);
         } while (SystemClock.uptimeMillis() < deadline);
         fail(stage);
