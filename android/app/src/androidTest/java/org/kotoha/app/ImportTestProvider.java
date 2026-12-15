@@ -41,37 +41,34 @@ public final class ImportTestProvider extends ContentProvider {
                 : "backup".equals(kind) ? "workspace.kotoha-backup" : "sample.MaRkDoWn"});
         return cursor;
     }
+    @Override public ParcelFileDescriptor openFile(Uri uri, String mode)
+            throws FileNotFoundException {
+        if (mode == null || !mode.startsWith("w")) return super.openFile(uri, mode);
+        // Backup export writes the sealed envelope ("wt" from the bridge).
+        // Drain the write end into memory; the bytes land in BACKUP_CAPTURED
+        // once the writer closes. Counters stay untouched: the closure
+        // assertions cover the read path only.
+        try {
+            ParcelFileDescriptor[] pipe = ParcelFileDescriptor.createPipe();
+            ParcelFileDescriptor readEnd = pipe[0];
+            new Thread(() -> {
+                try (ParcelFileDescriptor.AutoCloseInputStream in =
+                        new ParcelFileDescriptor.AutoCloseInputStream(readEnd);
+                        ByteArrayOutputStream captured = new ByteArrayOutputStream()) {
+                    byte[] buffer = new byte[8192];
+                    int count;
+                    while ((count = in.read(buffer)) >= 0) {
+                        captured.write(buffer, 0, count);
+                    }
+                    BACKUP_CAPTURED.set(captured.toByteArray());
+                } catch (IOException ignored) { /* Writer may detach. */ }
+            }).start();
+            return pipe[1];
+        } catch (IOException error) { throw new FileNotFoundException("fixture"); }
+    }
     @Override public AssetFileDescriptor openAssetFile(Uri uri, String mode)
             throws FileNotFoundException {
         if ("open-error".equals(uri.getLastPathSegment())) throw new FileNotFoundException("fixture");
-        if (mode != null && mode.startsWith("w")) {
-            // Backup export writes the sealed envelope ("wt" from the bridge).
-            // Drain the write end into memory; the bytes land in BACKUP_CAPTURED
-            // once the writer closes. Counters stay untouched: the closure
-            // assertions cover the read path only.
-            try {
-                ParcelFileDescriptor[] pipe = ParcelFileDescriptor.createPipe();
-                ParcelFileDescriptor readEnd = pipe[0];
-                ParcelFileDescriptor writeEnd = pipe[1];
-                new Thread(() -> {
-                    try (ParcelFileDescriptor.AutoCloseInputStream in =
-                            new ParcelFileDescriptor.AutoCloseInputStream(readEnd);
-                            ByteArrayOutputStream captured = new ByteArrayOutputStream()) {
-                        byte[] buffer = new byte[8192];
-                        int count;
-                        while ((count = in.read(buffer)) >= 0) {
-                            captured.write(buffer, 0, count);
-                        }
-                        BACKUP_CAPTURED.set(captured.toByteArray());
-                    } catch (IOException ignored) { /* Writer may detach. */ }
-                }).start();
-                return new AssetFileDescriptor(writeEnd, 0, AssetFileDescriptor.UNKNOWN_LENGTH) {
-                    @Override public FileOutputStream createOutputStream() {
-                        return new ParcelFileDescriptor.AutoCloseOutputStream(writeEnd);
-                    }
-                };
-            } catch (IOException error) { throw new FileNotFoundException("fixture"); }
-        }
         try {
             ParcelFileDescriptor[] pipe = ParcelFileDescriptor.createPipe();
             streamsOpened.incrementAndGet();
