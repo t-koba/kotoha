@@ -2891,6 +2891,34 @@ class AndroidInstrumentationFailureSummaryTests(unittest.TestCase):
         self.assertNotIn(private, encoded)
         self.assertNotIn("/runner/", encoded)
 
+    def test_java_diagnostics_do_not_borrow_next_errors_symbol(self):
+        log = (
+            "> Task :app:compileDebugAndroidTestJavaWithJavac FAILED\n"
+            "/runner/Foo.java:4: error: cannot find symbol\n"
+            "/runner/Foo.java:5: error: cannot find symbol\n"
+            "  symbol:   class Bar\n"
+            "FAILURE: Build failed with an exception.\n\n"
+            "* What went wrong:\n"
+            "Execution failed for task ':app:compileDebugAndroidTestJavaWithJavac'.\n"
+            "> Compilation failed; see compiler output below.\n"
+            "BUILD FAILED in 3s\n"
+        )
+        summary = build_instrumentation_failure_summary(
+            VALID_ENV, suite="android-existing", log=log
+        )
+        self.assertEqual(
+            summary["java_diagnostics"],
+            [
+                {"file": "Foo.java", "line": 4, "kind": "cannot find symbol"},
+                {
+                    "file": "Foo.java",
+                    "line": 5,
+                    "kind": "cannot find symbol",
+                    "symbol": "class Bar",
+                },
+            ],
+        )
+
     def test_android_test_compiler_categories_require_matching_complete_task_summary(self):
         java_failure = (
             "> Task :app:compileDebugAndroidTestJavaWithJavac FAILED\n"

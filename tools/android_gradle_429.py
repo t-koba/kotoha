@@ -791,6 +791,8 @@ def _java_compile_diagnostics(log: str) -> list[dict[str, object]]:
         seen.add(key)
         symbol = None
         for following in lines[index + 1:index + 4]:
+            if _JAVAC_ERROR.match(following) is not None:
+                break
             symbol_match = _JAVAC_SYMBOL.match(following)
             if symbol_match is not None:
                 symbol = f"{symbol_match.group(1)} {symbol_match.group(2)}"[:80]
