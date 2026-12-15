@@ -24,8 +24,9 @@
 - **Encrypted portable backup** (passphrase, production profile
   `argon2id13-interactive-v1`) is a separate development-build route on
   macOS/Windows (desktop picker), Android (system document flow,
-  emulator-proven), and iOS (native document flow, simulator-proven;
-  no physical-device claim).
+  emulator-proven), and iOS (native document flow; export-to-restore byte
+  round trip simulator-tested at the plugin boundary with a simulated
+  picker — the Files UI itself is unproven; no physical-device claim).
 - Plaintext export and clipboard copy stay separate user-initiated actions
   (see below) and do not change the encrypted-draft behaviour above.
 - **Do not enter sensitive text** in this development build.
