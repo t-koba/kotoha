@@ -2924,6 +2924,8 @@ class AndroidInstrumentationFailureSummaryTests(unittest.TestCase):
         log = (
             "> Task :app:compileDebugAndroidTestJavaWithJavac FAILED\n"
             f"/runner/Foo.java:1: error: Customer {private} (private record)\n"
+            "/runner/Foo.java:5: error: cannot assign a value to final "
+            "variable x\n"
             "##[error]/runner/Foo.java:2: error: no suitable method found "
             "for foo(java.lang.String,int)\n"
             "  symbol:   method bar(java.lang.String)\n"
@@ -2939,12 +2941,18 @@ class AndroidInstrumentationFailureSummaryTests(unittest.TestCase):
         self.assertEqual(
             summary["java_diagnostics"],
             [
+                {"file": "Foo.java", "line": 1, "kind": "other"},
+                {
+                    "file": "Foo.java",
+                    "line": 5,
+                    "kind": "cannot assign a value to final variable",
+                },
                 {
                     "file": "Foo.java",
                     "line": 2,
                     "kind": "no suitable method found for",
                     "symbol": "method bar",
-                }
+                },
             ],
         )
         self.assertNotIn(private, json.dumps(summary))

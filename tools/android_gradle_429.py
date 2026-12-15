@@ -792,6 +792,7 @@ _JAVAC_KIND_HEADS = frozenset({
     "lossy conversion",
     "unclosed character literal",
     "unclosed string literal",
+    "cannot assign a value to final variable",
 })
 _JAVAC_KIND_PREFIXES = (
     "package ",
@@ -814,7 +815,14 @@ def _javac_kind(message: str) -> str | None:
             return head
     if message.startswith("package ") and " does not exist" in message:
         return "package does not exist"
-    for prefix in ("reference to", "inference variable", "exception", "constructor"):
+    for prefix in (
+        "reference to",
+        "inference variable",
+        "exception",
+        "constructor",
+        "non-static variable",
+        "non-static method",
+    ):
         if message == prefix or message.startswith(prefix + " "):
             return prefix
     return None
@@ -824,9 +832,9 @@ def _java_compile_diagnostics(log: str) -> list[dict[str, object]]:
     """Bounded structured javac sites for androidTest compile failures.
 
     Emits only a source basename, line number, a canonical allowlisted
-    diagnostic kind, and an optional symbol identifier per diagnostic
-    (capped). Directory prefixes and unrecognized message text never leave
-    the wrapper.
+    diagnostic kind (a canonical allowlisted head, or "other"), and an
+    optional symbol identifier per diagnostic (capped). Directory prefixes
+    and unrecognized message text never leave the wrapper.
     """
     lines = [
         _TIMESTAMP.sub("", line).strip()
@@ -843,9 +851,9 @@ def _java_compile_diagnostics(log: str) -> list[dict[str, object]]:
             int(match.group(2)),
             match.group(3).strip(),
         )
-        kind = _javac_kind(kind)
-        if kind is None:
-            continue
+        # Unrecognized messages keep their site under a fixed generic kind;
+        # no free-form compiler text is ever emitted.
+        kind = _javac_kind(kind) or "other"
         key = (file_name, line_number, kind)
         if key in seen:
             continue
