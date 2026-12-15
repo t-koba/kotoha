@@ -1405,6 +1405,12 @@ abstract class AppLocalizations {
   /// In ja, this message translates to:
   /// **'暗号化バックアップを復元できませんでした。'**
   String get restoreBackupFailureNotice;
+
+  /// 暗号化バックアップの提供元がこの端末で利用できないときの案内。
+  ///
+  /// In ja, this message translates to:
+  /// **'暗号化バックアップはこのデバイスでは利用できません。'**
+  String get backupUnavailableNotice;
 }
 
 class _AppLocalizationsDelegate

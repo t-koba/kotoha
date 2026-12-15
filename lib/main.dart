@@ -576,6 +576,9 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
   // Null means encrypted backup is unavailable: no enabled backup action is
   // shown and plaintext is never written as a fallback.
   WorkspaceBackupService? _backupService;
+  // Crypto worker/provider readiness: null while the probe is in flight,
+  // true when the worker answered, false when it is unavailable.
+  bool? _backupReady;
   // The revision belongs to the same store for the lifetime of this page.
   WorkspaceDraftStore? _draftStore;
   String? _draftRevision;
@@ -648,6 +651,19 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
     }
     _backupService =
         widget.backupService ?? openProductionWorkspaceBackupService();
+    final backupService = _backupService;
+    if (backupService != null) {
+      unawaited(() async {
+        bool ready;
+        try {
+          ready = await backupService.probeReady();
+        } catch (_) {
+          ready = false;
+        }
+        if (!mounted) return;
+        setState(() => _backupReady = ready);
+      }());
+    }
     _logAccessibilityState('init');
     unawaited(_startDraftRestore());
   }
@@ -2126,6 +2142,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
   // No text-export controls are offered on Android.
   Widget _backupControls() {
     final strings = AppLocalizations.of(context)!;
+    final backupReady = _backupReady ?? false;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -2135,7 +2152,9 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
           alignment: Alignment.centerLeft,
           child: OutlinedButton.icon(
             key: const ValueKey('export-backup'),
-            onPressed: _modelActionsDisabled ? null : _exportBackup,
+            onPressed: _modelActionsDisabled || !backupReady
+                ? null
+                : _exportBackup,
             icon: const Icon(Icons.enhanced_encryption_outlined),
             label: Text(strings.exportBackup),
           ),
@@ -2146,7 +2165,9 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
           alignment: Alignment.centerLeft,
           child: OutlinedButton.icon(
             key: const ValueKey('restore-backup'),
-            onPressed: _modelActionsDisabled ? null : _restoreBackup,
+            onPressed: _modelActionsDisabled || !backupReady
+                ? null
+                : _restoreBackup,
             icon: const Icon(Icons.restore_outlined),
             label: Text(strings.restoreBackup),
           ),
@@ -2160,6 +2181,20 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
               label: _backupNotice!,
               excludeSemantics: true,
               child: Text(_backupNotice!, key: const ValueKey('backup-notice')),
+            ),
+          ),
+        if (_backupReady == false)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Semantics(
+              container: true,
+              liveRegion: true,
+              label: strings.backupUnavailableNotice,
+              excludeSemantics: true,
+              child: Text(
+                strings.backupUnavailableNotice,
+                key: const ValueKey('backup-unavailable-notice'),
+              ),
             ),
           ),
       ],

@@ -758,4 +758,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get restoreBackupFailureNotice => '暗号化バックアップを復元できませんでした。';
+
+  @override
+  String get backupUnavailableNotice => '暗号化バックアップはこのデバイスでは利用できません。';
 }

@@ -360,6 +360,11 @@ void main() {
     expect(openProductionWorkspaceBackupService(), isNotNull);
   });
 
+  test('production probe reports readiness', () async {
+    final service = openProductionWorkspaceBackupService()!;
+    expect(await service.probeReady(), isTrue);
+  });
+
   test('production restore returns the fixed fixture draft', () async {
     final service = openProductionWorkspaceBackupService()!;
     final restored = await service.restoreEnvelope(

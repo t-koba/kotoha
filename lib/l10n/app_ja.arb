@@ -706,5 +706,9 @@
   "restoreBackupFailureNotice": "暗号化バックアップを復元できませんでした。",
   "@restoreBackupFailureNotice": {
     "description": "暗号化バックアップの読み込みや復元に失敗したときの案内。"
+  },
+  "backupUnavailableNotice": "暗号化バックアップはこのデバイスでは利用できません。",
+  "@backupUnavailableNotice": {
+    "description": "暗号化バックアップの提供元がこの端末で利用できないときの案内。"
   }
 }

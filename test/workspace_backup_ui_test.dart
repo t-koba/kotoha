@@ -79,6 +79,23 @@ class _BackupWriter {
   }
 }
 
+class _UnavailableBackupService implements WorkspaceBackupService {
+  @override
+  Future<bool> probeReady() async => false;
+
+  @override
+  Future<Stream<Uint8List>?> sealEnvelope(
+    TextWorkspaceDraft draft,
+    String passphrase,
+  ) async => null;
+
+  @override
+  Future<TextWorkspaceDraft?> restoreEnvelope(
+    Stream<List<int>> envelope,
+    String passphrase,
+  ) async => null;
+}
+
 Future<void> _pumpBackup(
   WidgetTester tester,
   _BackupSelector selector,
@@ -399,6 +416,35 @@ void main() {
       findsOneWidget,
     );
     expect(writer.writes, isEmpty);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('unavailable provider disables backup with a distinct notice', (
+    tester,
+  ) async {
+    final writer = _BackupWriter();
+    await _pumpBackup(tester, selector, writer, _UnavailableBackupService());
+    await tester.pumpAndSettle();
+    final exportButton = tester.widget<OutlinedButton>(
+      find.byKey(const ValueKey('export-backup')),
+    );
+    final restoreButton = tester.widget<OutlinedButton>(
+      find.byKey(const ValueKey('restore-backup')),
+    );
+    expect(exportButton.enabled, isFalse);
+    expect(restoreButton.enabled, isFalse);
+    expect(
+      find.byKey(const ValueKey('backup-unavailable-notice')),
+      findsOneWidget,
+    );
+    expect(
+      find.text(AppLocalizationsEn().backupUnavailableNotice),
+      findsOneWidget,
+    );
+    expect(
+      find.text(AppLocalizationsEn().restoreBackupFailureNotice),
+      findsNothing,
+    );
     debugDefaultTargetPlatformOverride = null;
   });
 }

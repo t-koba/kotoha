@@ -18,6 +18,11 @@ import 'workspace_backup.dart';
 /// A null service means backup is unavailable: the UI shows no enabled
 /// backup action and never falls back to plaintext.
 abstract interface class WorkspaceBackupService {
+  /// Cheap readiness check: verifies the crypto worker/provider can run
+  /// (worker spawn plus sodium init for production). Performs NO KDF
+  /// derivation and never falls back to plaintext.
+  Future<bool> probeReady();
+
   Future<Stream<Uint8List>?> sealEnvelope(
     TextWorkspaceDraft draft,
     String passphrase,
@@ -39,6 +44,11 @@ final class SodiumWorkspaceBackupService implements WorkspaceBackupService {
   final SodiumSumo sodium;
   final BackupLimits local;
   final int workspaceCapabilities;
+
+  /// The sodium handle is already constructed, so the service is ready:
+  /// handle presence is its readiness.
+  @override
+  Future<bool> probeReady() async => true;
 
   @override
   Future<Stream<Uint8List>?> sealEnvelope(
@@ -119,6 +129,18 @@ final maxProductionBackupEnvelopeBytes =
 /// plaintext fallback.
 final class ProductionWorkspaceBackupService implements WorkspaceBackupService {
   const ProductionWorkspaceBackupService();
+
+  @override
+  Future<bool> probeReady() async {
+    try {
+      return await Isolate.run(() async {
+        await SodiumSumoInit.init();
+        return true;
+      });
+    } catch (_) {
+      return false;
+    }
+  }
 
   @override
   Future<Stream<Uint8List>?> sealEnvelope(

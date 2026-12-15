@@ -492,6 +492,20 @@ void main() {
         await tester.pumpWidget(const SizedBox());
         await tester.pumpWidget(const KotohaApp());
         await tester.pumpAndSettle();
+        // Settle the backup readiness probe (real worker isolate): the
+        // export/restore buttons stay disabled until it completes, and
+        // disabled buttons leave keyboard focus traversal.
+        for (var i = 0; i < 50; i++) {
+          final exportButton = tester.widget<OutlinedButton>(
+            find.byKey(const ValueKey('export-backup')),
+          );
+          if (exportButton.enabled) break;
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 100)),
+          );
+          await tester.pump();
+        }
+        await tester.pumpAndSettle();
 
         Future<void> pressTab() async {
           await tester.sendKeyEvent(LogicalKeyboardKey.tab);

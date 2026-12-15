@@ -706,5 +706,9 @@
   "restoreBackupFailureNotice": "Could not restore the encrypted backup.",
   "@restoreBackupFailureNotice": {
     "description": "Notice shown when reading or opening the encrypted backup file fails."
+  },
+  "backupUnavailableNotice": "Encrypted backup is unavailable on this device.",
+  "@backupUnavailableNotice": {
+    "description": "Notice shown when the encrypted backup provider is unavailable on this device."
   }
 }

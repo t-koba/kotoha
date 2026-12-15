@@ -793,4 +793,8 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get restoreBackupFailureNotice =>
       'Could not restore the encrypted backup.';
+
+  @override
+  String get backupUnavailableNotice =>
+      'Encrypted backup is unavailable on this device.';
 }
