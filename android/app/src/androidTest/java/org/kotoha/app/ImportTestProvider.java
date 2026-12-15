@@ -49,7 +49,17 @@ public final class ImportTestProvider extends ContentProvider {
     // the test polls it for the envelope magic and adopts its bytes.
     // Counters stay untouched: closure assertions cover the read path only.
     static File backupCaptureFile(android.content.Context context) {
-        return new File(context.getCacheDir(), "backup-capture.bin");
+        // The test reads the target application's cache directory, but this
+        // provider's own context may be the test package's. Resolve the
+        // target package explicitly so both sides name the same file.
+        try {
+            android.content.Context target = context.createPackageContext(
+                    "org.kotoha.app",
+                    android.content.Context.CONTEXT_IGNORE_SECURITY_PERMISSIONS);
+            return new File(target.getCacheDir(), "backup-capture.bin");
+        } catch (Exception ignored) {
+            return new File(context.getCacheDir(), "backup-capture.bin");
+        }
     }
 
     static void clearCapturedBackup(android.content.Context context) {
