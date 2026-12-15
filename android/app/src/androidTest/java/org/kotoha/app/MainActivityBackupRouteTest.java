@@ -95,10 +95,6 @@ public final class MainActivityBackupRouteTest
             setPassphraseField(PASSPHRASE);
             click("stage=export-passphrase-confirm", n -> named(n, "Continue"));
             awaitMonitor("stage=export-create-not-seen", createSeen);
-            // The notice is set only after the bridge write completes, so
-            // bytes adopted after it are the complete envelope, never a
-            // partial or previous run's file.
-            awaitNotice("stage=export-notice-not-seen", EXPORTED_NOTICE);
             awaitBackupBytes();
 
             // Diverge the workspace so the restore has something to replace.
@@ -187,20 +183,37 @@ public final class MainActivityBackupRouteTest
     }
 
     private void awaitBackupBytes() {
+        // The exported notice is shown for only a few seconds, so observe it
+        // in the same poll loop as the capture file instead of sequentially.
+        // Bytes are adopted only when the notice has been seen (set only
+        // after the bridge write completes), the envelope magic matches,
+        // and the file length is stable across polls: never partial bytes
+        // and never a previous run's file (cleared at test start).
         long deadline = SystemClock.uptimeMillis() + timeoutMillis;
         String lastState = "stage=export-bytes-file-missing";
+        boolean noticeSeen = false;
+        byte[] complete = null;
         do {
+            if (findInApplication(n -> named(n, EXPORTED_NOTICE)) != null) {
+                noticeSeen = true;
+            }
             byte[] bytes = ImportTestProvider.readCapturedBackup(
                     getInstrumentation().getTargetContext());
             if (bytes != null && bytes.length >= MAGIC.length && startsWithMagic(bytes)) {
-                ImportTestProvider.BACKUP_CAPTURED.set(bytes);
-                return;
-            }
-            if (bytes == null) {
+                if (complete != null && bytes.length == complete.length && noticeSeen) {
+                    ImportTestProvider.BACKUP_CAPTURED.set(bytes);
+                    return;
+                }
+                complete = bytes;
+                lastState = "stage=export-notice-not-seen";
+            } else if (bytes == null) {
+                complete = null;
                 lastState = "stage=export-bytes-file-missing";
             } else if (bytes.length < MAGIC.length) {
+                complete = null;
                 lastState = "stage=export-bytes-file-short";
             } else {
+                complete = null;
                 lastState = "stage=export-bytes-magic-mismatch";
             }
             SystemClock.sleep(pollMillis);
