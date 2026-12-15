@@ -1213,7 +1213,7 @@ jobs:
         run: flutter build windows --debug --no-pub
       - name: Build Windows Release app
         id: windows-release-build
-        run: flutter build windows --release --no-pub
+        run: flutter build windows --release
       - name: Capture sanitized Release runner imports
         id: windows-import-capture
         shell: pwsh
@@ -1652,7 +1652,13 @@ jobs:
           set -euo pipefail
           report="$(mktemp "$RUNNER_TEMP/android-runtime.XXXXXX")"
           trap 'rm -f "$report"' EXIT
-          KOTOHA_ANDROID_RUNTIME_REPORT="$report" flutter build apk --release --no-pub
+          # No --no-pub: with pub, the Flutter tool regenerates
+          # GeneratedPluginRegistrant for release, filtering out
+          # dev-dependency plugins (e.g. integration_test) that the
+          # release classpath excludes. With --no-pub it keeps the
+          # dev-inclusive registrant from `flutter pub get` and
+          # compileReleaseJavaWithJavac fails.
+          KOTOHA_ANDROID_RUNTIME_REPORT="$report" flutter build apk --release
           python3 - "$report" "$RUNNER_TEMP/android-runtime-modules.txt" <<'PY'
           import re, sys
           from pathlib import Path
