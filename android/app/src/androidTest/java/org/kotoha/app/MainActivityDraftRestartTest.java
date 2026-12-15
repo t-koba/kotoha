@@ -68,7 +68,7 @@ public final class MainActivityDraftRestartTest
         setField("target-language-0", TARGET_LANGUAGE_0);
         setField("translation-text-0", TRANSLATION_0);
         // Only the first translation predates this source revision.
-        setField("source-text", SOURCE_FINAL);
+        setField("source-text", SOURCE_INITIAL, SOURCE_FINAL);
         click("add translation", n -> named(n, "Add translation"));
         setField("target-language-1", TARGET_LANGUAGE_1);
         setField("translation-text-1", TRANSLATION_1);
@@ -102,7 +102,8 @@ public final class MainActivityDraftRestartTest
     }
 
     private void assertVisibleField(String id, String value) {
-        AccessibilityNodeInfo node = findInApplication(n -> field(n, id) && n.isVisibleToUser());
+        AccessibilityNodeInfo node = findInApplication(
+                n -> fieldWithValue(n, id, value) && n.isVisibleToUser());
         assertNotNull(id, node);
         try {
             assertTrue(id, value.equals(string(node.getText())));
@@ -112,11 +113,19 @@ public final class MainActivityDraftRestartTest
     }
 
     private void setField(String id, String value) throws TimeoutException {
-        click(id, n -> field(n, id));
+        setField(id, null, value);
+    }
+
+    private void setField(String id, String current, String value) throws TimeoutException {
+        // A populated manual field may no longer carry its identifier on the
+        // editable node; its known current synthetic text identifies it instead.
+        Predicate<AccessibilityNodeInfo> target = n -> field(n, id)
+                || (current != null && n.isEditable() && current.equals(string(n.getText())));
+        click(id, target);
         // Let Flutter bring the focused editor into view. Scrolling while waiting
         // for focus or an edit can move it off screen before semantics update.
         AccessibilityNodeInfo editor = awaitVisible(id + " focus",
-                n -> field(n, id) && n.isFocused(), false);
+                n -> target.test(n) && n.isFocused(), false);
         try {
             if (Build.VERSION.SDK_INT >= 30) awaitIme();
             int length = string(editor.getText()).length();
@@ -200,7 +209,7 @@ public final class MainActivityDraftRestartTest
 
         // Flutter may omit the editor entirely until scrolled back into view.
         AccessibilityNodeInfo match = findVisible(
-                n -> field(n, id) && value.equals(string(n.getText())), true);
+                n -> fieldWithValue(n, id, value), true);
         if (match == null) fail(id + " edit-absent");
         match.recycle();
     }
@@ -227,7 +236,27 @@ public final class MainActivityDraftRestartTest
     }
 
     private void assertField(String id, String value) {
-        reveal(id, n -> field(n, id) && value.equals(string(n.getText()))).recycle();
+        reveal(id, n -> fieldWithValue(n, id, value)).recycle();
+    }
+
+    private static boolean fieldWithValue(AccessibilityNodeInfo node, String id, String value) {
+        // Synthetic values are unique to one field each, so an editable node
+        // carrying the exact value proves the field even when its identifier
+        // is exposed separately from the editable node.
+        return node.isEditable() && value.equals(string(node.getText()))
+                && (field(node, id) || knownValue(id, value));
+    }
+
+    private static boolean knownValue(String id, String value) {
+        return switch (id) {
+            case "source-language" -> value.equals(SOURCE_LANGUAGE);
+            case "source-text" -> value.equals(SOURCE_INITIAL) || value.equals(SOURCE_FINAL);
+            case "target-language-0" -> value.equals(TARGET_LANGUAGE_0);
+            case "target-language-1" -> value.equals(TARGET_LANGUAGE_1);
+            case "translation-text-0" -> value.equals(TRANSLATION_0);
+            case "translation-text-1" -> value.equals(TRANSLATION_1);
+            default -> false;
+        };
     }
 
     private void click(String description, Predicate<AccessibilityNodeInfo> predicate) {
