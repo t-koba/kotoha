@@ -88,8 +88,8 @@ public final class MainActivityBackupRouteTest
             // Editing the source after the translation makes it stale:
             // the exported snapshot carries a nondefault review flag.
             setField("source-text", SOURCE, FLAGGED_SOURCE);
-            assertTrue("stage=setup-flag-not-shown", findInApplication(
-                    n -> named(n, "Translation 1 needs review")) != null);
+            reveal("stage=setup-flag-not-shown",
+                    n -> named(n, "Translation 1 needs review")).recycle();
 
             click("stage=export-tap", n -> named(n, "Export encrypted backup"));
             setPassphraseField(PASSPHRASE);
