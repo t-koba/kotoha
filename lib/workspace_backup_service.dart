@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:sodium/sodium_sumo.dart';
 
 import 'portable_backup_preflight.dart';
@@ -234,11 +235,39 @@ WorkspaceBackupService? openProductionWorkspaceBackupService() {
   return const ProductionWorkspaceBackupService();
 }
 
+/// Document bridge for the Android backup route (SAF open/create).
+const _mobileBackupChannel = MethodChannel('org.kotoha/text_import');
+
 /// Picks one backup file through the system picker and buffers it under
 /// [maxProductionBackupEnvelopeBytes], the same cap the production restore
 /// buffer enforces. Returns null when the picker is cancelled.
 /// Throws [TextDocumentTooLarge] before reading an oversized file.
 Future<Stream<List<int>>?> pickBackupEnvelope() async {
+  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    Object? reply;
+    try {
+      reply = await _mobileBackupChannel.invokeMethod<Object?>('openBackup', {
+        'maxBytes': maxProductionBackupEnvelopeBytes,
+      });
+    } on PlatformException catch (e) {
+      // The native bridge enforces maxBytes and reports an oversized backup
+      // as too_large. Preserve the size cause; other codes stay distinct.
+      if (e.code == 'too_large') throw const TextDocumentTooLarge();
+      rethrow;
+    }
+    if (reply == null) return null;
+    if (reply is! Map ||
+        reply['name'] is! String ||
+        (reply['name'] as String).isEmpty ||
+        reply['bytes'] is! Uint8List) {
+      throw const FormatException('Invalid backup response.');
+    }
+    final bytes = reply['bytes'] as Uint8List;
+    if (bytes.length > maxProductionBackupEnvelopeBytes) {
+      throw const FormatException('Invalid backup response.');
+    }
+    return Stream.value(bytes) as Stream<List<int>>;
+  }
   final file = await FileSelectorPlatform.instance.openFile(
     acceptedTypeGroups: const [
       XTypeGroup(
@@ -260,4 +289,25 @@ Future<Stream<List<int>>?> pickBackupEnvelope() async {
     bytes.add(chunk);
   }
   return Stream.value(bytes.takeBytes());
+}
+
+/// Writes [bytes] through the Android document bridge (SAF create). Returns
+/// false when the user cancels. Throws [FormatException] for an empty or
+/// oversized payload, and lets [PlatformException] propagate.
+Future<bool> saveMobileBackupEnvelope(
+  Uint8List bytes,
+  String suggestedName,
+) async {
+  if (bytes.isEmpty || bytes.length > maxProductionBackupEnvelopeBytes) {
+    throw const FormatException('Invalid backup payload.');
+  }
+  final reply = await _mobileBackupChannel.invokeMethod<Object?>(
+    'createBackup',
+    {'name': suggestedName, 'bytes': bytes},
+  );
+  if (reply == null) return false;
+  if (reply is! Map || reply['name'] is! String) {
+    throw const FormatException('Invalid backup response.');
+  }
+  return true;
 }

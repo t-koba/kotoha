@@ -21,12 +21,21 @@ import java.util.Locale
 private class UnsupportedDocumentException : IllegalArgumentException("Unsupported document")
 private class DocumentTooLargeException : IllegalArgumentException("Size limit")
 
+private enum class Kind { OPEN_TEXT, OPEN_BACKUP, CREATE_BACKUP }
+
 /** One-shot, read-in-place import. No paths, copies, persisted grants or recovery state. */
 class TextImportPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandler,
     ActivityResultListener {
     private var channel: MethodChannel? = null
     private var binding: ActivityPluginBinding? = null
-    private class Request(val code: Int, val maxBytes: Int, var result: MethodChannel.Result?) {
+    private class Request(
+        val code: Int,
+        val kind: Kind,
+        val maxBytes: Int,
+        val name: String?,
+        val bytes: ByteArray?,
+        var result: MethodChannel.Result?,
+    ) {
         var reading = false
     }
     private var pending: Request? = null
@@ -60,7 +69,15 @@ class TextImportPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallH
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
-        if (call.method != "open") { result.notImplemented(); return }
+        when (call.method) {
+            "open" -> open(call, result, Kind.OPEN_TEXT)
+            "openBackup" -> open(call, result, Kind.OPEN_BACKUP)
+            "createBackup" -> create(call, result)
+            else -> result.notImplemented()
+        }
+    }
+
+    private fun open(call: MethodCall, result: MethodChannel.Result, kind: Kind) {
         val maxBytes = try { call.argument<Int>("maxBytes") } catch (_: ClassCastException) { null }
         if (maxBytes == null || maxBytes !in 1..MAX_READ_BYTES) {
             result.error("invalid_limit", "Could not import this document.", null)
@@ -73,7 +90,7 @@ class TextImportPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallH
         // release their code; detached requests remain reserved as late-result tombstones.
         val code = SharedActivityRequestCodes.pool.acquire()
         if (code == null) { result.error("unavailable", "Request codes exhausted.", null); return }
-        val request = Request(code, maxBytes, result)
+        val request = Request(code, kind, maxBytes, null, null, result)
         pending = request
         try {
             activity.startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
@@ -81,6 +98,34 @@ class TextImportPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallH
                 type = "*/*" // Provider MIME mappings for Markdown vary; names are authoritative.
                 putExtra(Intent.EXTRA_ALLOW_MULTIPLE, false)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }, code)
+        } catch (_: Exception) {
+            finish(request, error = "picker_failed")
+        }
+    }
+
+    private fun create(call: MethodCall, result: MethodChannel.Result) {
+        val name = try { call.argument<String>("name") } catch (_: ClassCastException) { null }
+        val bytes = try { call.argument<ByteArray>("bytes") } catch (_: ClassCastException) { null }
+        if (name.isNullOrEmpty() || bytes == null || bytes.size !in 1..MAX_READ_BYTES) {
+            result.error("invalid_limit", "Could not import this document.", null)
+            return
+        }
+        if (pending != null) { result.error("busy", "Import already active.", null); return }
+        val activity = binding?.activity
+        if (activity == null) { result.error("detached", "No active activity.", null); return }
+        // Uniqueness is needed only while a result can still arrive. Completed requests
+        // release their code; detached requests remain reserved as late-result tombstones.
+        val code = SharedActivityRequestCodes.pool.acquire()
+        if (code == null) { result.error("unavailable", "Request codes exhausted.", null); return }
+        val request = Request(code, Kind.CREATE_BACKUP, bytes.size, name, bytes, result)
+        pending = request
+        try {
+            activity.startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "application/octet-stream"
+                putExtra(Intent.EXTRA_TITLE, name)
+                addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
             }, code)
         } catch (_: Exception) {
             finish(request, error = "picker_failed")
@@ -95,23 +140,42 @@ class TextImportPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallH
         if (resultCode == Activity.RESULT_CANCELED) { finish(request); return true }
         val uri = data?.data
         val resolver = binding?.activity?.contentResolver
+        val requiredFlags = if (request.kind == Kind.CREATE_BACKUP) {
+            Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        } else {
+            Intent.FLAG_GRANT_READ_URI_PERMISSION
+        }
         if (resultCode != Activity.RESULT_OK || uri?.scheme != "content" || resolver == null ||
             data?.clipData?.let { it.itemCount != 1 || it.getItemAt(0).uri != uri } == true ||
-            ((data?.flags ?: 0) and Intent.FLAG_GRANT_READ_URI_PERMISSION) == 0) {
+            ((data?.flags ?: 0) and requiredFlags) == 0) {
             finish(request, error = "invalid_selection")
             return true
         }
         request.reading = true
         Thread {
             try {
-                val document = readDocument(resolver, uri, request.maxBytes)
+                val document = when (request.kind) {
+                    Kind.OPEN_TEXT -> readDocument(resolver, uri, request.maxBytes)
+                    Kind.OPEN_BACKUP -> readBackupDocument(resolver, uri, request.maxBytes)
+                    Kind.CREATE_BACKUP -> writeBackupDocument(
+                        resolver,
+                        uri,
+                        request.bytes ?: throw IllegalArgumentException("Missing payload"),
+                        request.name ?: throw IllegalArgumentException("Missing display name"),
+                    )
+                }
                 main.post { finish(request, document) }
             } catch (_: UnsupportedDocumentException) {
                 main.post { finish(request, error = "unsupported_type") }
             } catch (_: DocumentTooLargeException) {
                 main.post { finish(request, error = "too_large") }
             } catch (_: Exception) {
-                main.post { finish(request, error = "read_failed") }
+                main.post {
+                    finish(
+                        request,
+                        error = if (request.kind == Kind.CREATE_BACKUP) "write_failed" else "read_failed",
+                    )
+                }
             }
         }.start()
         return true
@@ -137,20 +201,22 @@ class TextImportPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallH
         private const val MAX_READ_BYTES = 16 * 1024 * 1024
         private const val BUFFER_BYTES = 8192
 
-        @JvmStatic
-        @JvmOverloads
-        fun readDocument(resolver: ContentResolver, uri: Uri, maxBytes: Int = MAX_READ_BYTES): Map<String, Any> {
-            require(maxBytes in 1..MAX_READ_BYTES) { "Invalid size limit" }
-            val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+        private fun queryDisplayName(resolver: ContentResolver, uri: Uri): String {
+            return resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
                 ?.use { cursor ->
                     val column = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
                     if (column < 0 || !cursor.moveToFirst() || cursor.isNull(column)) null
                     else cursor.getString(column)
                 } ?: throw IllegalArgumentException("Missing display name")
-            if (!listOf(".txt", ".md", ".markdown").any {
-                name.lowercase(Locale.ROOT).endsWith(it)
-            }) throw UnsupportedDocumentException()
-            val bytes = resolver.openInputStream(uri)?.use { stream ->
+        }
+
+        private fun readBoundedBytes(
+            resolver: ContentResolver,
+            uri: Uri,
+            maxBytes: Int,
+        ): ByteArray {
+            require(maxBytes in 1..MAX_READ_BYTES) { "Invalid size limit" }
+            return resolver.openInputStream(uri)?.use { stream ->
                 val output = ByteArrayOutputStream(minOf(maxBytes, BUFFER_BYTES))
                 val buffer = ByteArray(BUFFER_BYTES)
                 while (true) {
@@ -169,7 +235,43 @@ class TextImportPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallH
                 }
                 output.toByteArray()
             } ?: throw IllegalArgumentException("Missing stream")
-            return mapOf("name" to name, "bytes" to bytes)
+        }
+
+        @JvmStatic
+        @JvmOverloads
+        fun readDocument(resolver: ContentResolver, uri: Uri, maxBytes: Int = MAX_READ_BYTES): Map<String, Any> {
+            val name = queryDisplayName(resolver, uri)
+            if (!listOf(".txt", ".md", ".markdown").any {
+                name.lowercase(Locale.ROOT).endsWith(it)
+            }) throw UnsupportedDocumentException()
+            return mapOf("name" to name, "bytes" to readBoundedBytes(resolver, uri, maxBytes))
+        }
+
+        @JvmStatic
+        @JvmOverloads
+        fun readBackupDocument(
+            resolver: ContentResolver,
+            uri: Uri,
+            maxBytes: Int = MAX_READ_BYTES,
+        ): Map<String, Any> {
+            // Any display name is accepted; only its presence is required.
+            val name = queryDisplayName(resolver, uri)
+            return mapOf("name" to name, "bytes" to readBoundedBytes(resolver, uri, maxBytes))
+        }
+
+        @JvmStatic
+        fun writeBackupDocument(
+            resolver: ContentResolver,
+            uri: Uri,
+            bytes: ByteArray,
+            name: String,
+        ): Map<String, Any> {
+            require(name.isNotEmpty()) { "Missing display name" }
+            require(bytes.size in 1..MAX_READ_BYTES) { "Invalid payload size" }
+            resolver.openOutputStream(uri, "wt")?.use { stream ->
+                stream.write(bytes)
+            } ?: throw IllegalArgumentException("Missing stream")
+            return mapOf("name" to name)
         }
     }
 }

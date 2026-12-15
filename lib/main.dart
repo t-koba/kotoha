@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
 import 'package:flutter/material.dart';
@@ -2118,6 +2119,50 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
     builder: (context) => const _BackupPassphraseDialog(),
   );
 
+  // Encrypted-backup controls shared by the desktop and Android routes.
+  // No text-export controls are offered on Android.
+  Widget _backupControls() {
+    final strings = AppLocalizations.of(context)!;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 8),
+        Text(strings.exportBackupNotice),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            key: const ValueKey('export-backup'),
+            onPressed: _modelActionsDisabled ? null : _exportBackup,
+            icon: const Icon(Icons.enhanced_encryption_outlined),
+            label: Text(strings.exportBackup),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(strings.restoreBackupNotice),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            key: const ValueKey('restore-backup'),
+            onPressed: _modelActionsDisabled ? null : _restoreBackup,
+            icon: const Icon(Icons.restore_outlined),
+            label: Text(strings.restoreBackup),
+          ),
+        ),
+        if (_backupNotice != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Semantics(
+              container: true,
+              liveRegion: true,
+              label: _backupNotice!,
+              excludeSemantics: true,
+              child: Text(_backupNotice!, key: const ValueKey('backup-notice')),
+            ),
+          ),
+      ],
+    );
+  }
+
   Future<void> _exportBackup() async {
     if (_modelActionsDisabled) return;
     final service = _backupService;
@@ -2148,6 +2193,47 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
       if (mounted) {
         _showBackupNotice(strings.backupExportFailureNotice, generation);
       }
+      return;
+    }
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      final collected = BytesBuilder(copy: false);
+      try {
+        await for (final chunk in envelope) {
+          if (chunk.length >
+              maxProductionBackupEnvelopeBytes - collected.length) {
+            throw const FormatException('Backup too large.');
+          }
+          collected.add(chunk);
+        }
+      } on FormatException {
+        if (mounted) {
+          _showBackupNotice(strings.backupExportFailureNotice, generation);
+        }
+        return;
+      }
+      final bytes = collected.takeBytes();
+      bool saved;
+      try {
+        saved = await saveMobileBackupEnvelope(
+          bytes,
+          'workspace.kotoha-backup',
+        );
+      } on FormatException {
+        if (mounted) {
+          _showBackupNotice(strings.backupExportFailureNotice, generation);
+        }
+        return;
+      } on Exception {
+        if (!mounted) return;
+        _showBackupNotice(strings.backupExportFailureNotice, generation);
+        return;
+      }
+      if (!mounted) return;
+      // A cancelled SAF create is silent, like the desktop save-location
+      // cancel path.
+      if (!saved) return;
+      if (!mounted || generation != _backupNoticeGeneration) return;
+      _showBackupNotice(strings.exportedBackupNotice, generation);
       return;
     }
     try {
@@ -2928,57 +3014,26 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
                             builder: (context) {
                               final backup = _backupService;
                               if (backup == null) {
-                                // No approved production backup profile yet:
-                                // offer nothing rather than a dead action.
+                                // Backup unavailable: offer nothing rather
+                                // than a dead action.
                                 return const SizedBox.shrink();
                               }
-                              return Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const SizedBox(height: 8),
-                                  Text(strings.exportBackupNotice),
-                                  Align(
-                                    alignment: Alignment.centerLeft,
-                                    child: OutlinedButton.icon(
-                                      key: const ValueKey('export-backup'),
-                                      onPressed: _modelActionsDisabled
-                                          ? null
-                                          : _exportBackup,
-                                      icon: const Icon(
-                                        Icons.enhanced_encryption_outlined,
-                                      ),
-                                      label: Text(strings.exportBackup),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Text(strings.restoreBackupNotice),
-                                  Align(
-                                    alignment: Alignment.centerLeft,
-                                    child: OutlinedButton.icon(
-                                      key: const ValueKey('restore-backup'),
-                                      onPressed: _modelActionsDisabled
-                                          ? null
-                                          : _restoreBackup,
-                                      icon: const Icon(Icons.restore_outlined),
-                                      label: Text(strings.restoreBackup),
-                                    ),
-                                  ),
-                                  if (_backupNotice != null)
-                                    Padding(
-                                      padding: const EdgeInsets.only(top: 8),
-                                      child: Semantics(
-                                        container: true,
-                                        liveRegion: true,
-                                        label: _backupNotice!,
-                                        excludeSemantics: true,
-                                        child: Text(
-                                          _backupNotice!,
-                                          key: const ValueKey('backup-notice'),
-                                        ),
-                                      ),
-                                    ),
-                                ],
-                              );
+                              return _backupControls();
+                            },
+                          ),
+                        ],
+                        if (!kIsWeb &&
+                            defaultTargetPlatform ==
+                                TargetPlatform.android) ...[
+                          Builder(
+                            builder: (context) {
+                              final backup = _backupService;
+                              if (backup == null) {
+                                // Backup unavailable: offer nothing rather
+                                // than a dead action.
+                                return const SizedBox.shrink();
+                              }
+                              return _backupControls();
                             },
                           ),
                         ],

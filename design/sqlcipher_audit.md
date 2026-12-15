@@ -873,6 +873,9 @@ counts, target limits or a recommendation to use either profile.
   wrong-passphrase rejection and tampered-envelope rejection with three
   derivations. This does not establish physical-device backup-UI behavior
   or release binary identity, which remain separate.
+  The Android production backup route uses the app document bridge
+  (`org.kotoha/text_import` SAF open/create) with the same production
+  profile and capability mask; the iOS route is unclaimed and unverified.
 
 **Typed worker cost (exploratory).** After `flutter pub get --offline
 --enforce-lockfile`, a disposable Linux x86_64 probe ran each ASCII shape once
