@@ -76,7 +76,7 @@ public final class MainActivityBackupRouteTest
     }
 
     public void testBackupExportRestoreRoundTrip() throws TimeoutException {
-        ImportTestProvider.BACKUP_CAPTURED.set(null);
+        ImportTestProvider.clearCapturedBackup(getInstrumentation().getTargetContext());
         AtomicBoolean createSeen = new AtomicBoolean();
         AtomicBoolean openSeen = new AtomicBoolean();
         Instrumentation.ActivityMonitor monitor = backupMonitor(createSeen, openSeen);
@@ -95,8 +95,11 @@ public final class MainActivityBackupRouteTest
             setPassphraseField(PASSPHRASE);
             click("stage=export-passphrase-confirm", n -> named(n, "Continue"));
             awaitMonitor("stage=export-create-not-seen", createSeen);
-            awaitBackupBytes();
+            // The notice is set only after the bridge write completes, so
+            // bytes adopted after it are the complete envelope, never a
+            // partial or previous run's file.
             awaitNotice("stage=export-notice-not-seen", EXPORTED_NOTICE);
+            awaitBackupBytes();
 
             // Diverge the workspace so the restore has something to replace.
             // Editing the translation clears its review flag, so the

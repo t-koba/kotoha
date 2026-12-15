@@ -52,6 +52,11 @@ public final class ImportTestProvider extends ContentProvider {
         return new File(context.getCacheDir(), "backup-capture.bin");
     }
 
+    static void clearCapturedBackup(android.content.Context context) {
+        backupCaptureFile(context).delete();
+        BACKUP_CAPTURED.set(null);
+    }
+
     static byte[] readCapturedBackup(android.content.Context context) {
         try {
             File file = backupCaptureFile(context);
