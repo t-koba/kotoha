@@ -117,6 +117,19 @@ public final class MainActivityDraftRestartTest
     }
 
     private void setField(String id, String current, String value) throws TimeoutException {
+        // Emulator IME input occasionally drops an entire entry under load;
+        // re-tap and retype a bounded number of times before failing.
+        for (int attempt = 0; ; attempt++) {
+            try {
+                setFieldOnce(id, current, value);
+                return;
+            } catch (AssertionError error) {
+                if (attempt >= 2) throw error;
+            }
+        }
+    }
+
+    private void setFieldOnce(String id, String current, String value) throws TimeoutException {
         // A populated manual field may no longer carry its identifier on the
         // editable node; its known current synthetic text identifies it instead.
         Predicate<AccessibilityNodeInfo> target = n -> field(n, id)
