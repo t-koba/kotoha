@@ -2919,6 +2919,36 @@ class AndroidInstrumentationFailureSummaryTests(unittest.TestCase):
             ],
         )
 
+    def test_java_diagnostics_emit_only_canonical_kinds(self):
+        private = "SYNTHETIC_PRIVATE_RECORD_SENTINEL"
+        log = (
+            "> Task :app:compileDebugAndroidTestJavaWithJavac FAILED\n"
+            f"/runner/Foo.java:1: error: Customer {private} (private record)\n"
+            "##[error]/runner/Foo.java:2: error: no suitable method found "
+            "for foo(java.lang.String,int)\n"
+            "  symbol:   method bar(java.lang.String)\n"
+            "FAILURE: Build failed with an exception.\n\n"
+            "* What went wrong:\n"
+            "Execution failed for task ':app:compileDebugAndroidTestJavaWithJavac'.\n"
+            "> Compilation failed; see compiler output below.\n"
+            "BUILD FAILED in 3s\n"
+        )
+        summary = build_instrumentation_failure_summary(
+            VALID_ENV, suite="android-existing", log=log
+        )
+        self.assertEqual(
+            summary["java_diagnostics"],
+            [
+                {
+                    "file": "Foo.java",
+                    "line": 2,
+                    "kind": "no suitable method found for",
+                    "symbol": "method bar",
+                }
+            ],
+        )
+        self.assertNotIn(private, json.dumps(summary))
+
     def test_android_test_compiler_categories_require_matching_complete_task_summary(self):
         java_failure = (
             "> Task :app:compileDebugAndroidTestJavaWithJavac FAILED\n"

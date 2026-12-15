@@ -756,16 +756,77 @@ _JAVAC_ERROR = re.compile(
 _JAVAC_SYMBOL = re.compile(
     r"^\s*symbol:\s*([A-Za-z]+)\s+([A-Za-z_$][A-Za-z0-9_$<>.-]*)"
 )
-_JAVAC_DETAIL_OK = re.compile(r"^[A-Za-z][A-Za-z0-9 _.:<>-]*$")
+
+# Canonical javac diagnostic heads. Only these established messages are
+# emitted; any other compiler/processor text produces no diagnostic entry,
+# so free-form payload text can never leave the wrapper via a kind field.
+_JAVAC_KIND_HEADS = frozenset({
+    "cannot find symbol",
+    "incompatible types",
+    "cannot access",
+    "cannot infer type arguments",
+    "method does not override or implement a method from a supertype",
+    "no suitable method found for",
+    "no suitable constructor found for",
+    "no suitable interface found for",
+    "unreported exception",
+    "already defined",
+    "ambiguous method call",
+    "class, interface, enum, or record expected",
+    "illegal start of expression",
+    "not a statement",
+    "missing return statement",
+    "unreachable statement",
+    "duplicate class",
+    "interface expected",
+    "class expected",
+    "incompatible return type",
+    "variable expected",
+    "method expected",
+    "invalid method declaration",
+    "bad operand types",
+    "bad return type",
+    "element value must be a constant expression",
+    "cannot apply",
+    "inconvertible types",
+    "lossy conversion",
+    "unclosed character literal",
+    "unclosed string literal",
+})
+_JAVAC_KIND_PREFIXES = (
+    "package ",
+    "reference to ",
+    "inference variable ",
+    "exception ",
+    "constructor ",
+    "functional interfaces cannot have ",
+    "cannot find symbol: ",
+)
+
+
+def _javac_kind(message: str) -> str | None:
+    """Canonical established javac head for a message, or None."""
+    message = message.strip()
+    for head in sorted(_JAVAC_KIND_HEADS, key=len, reverse=True):
+        if message == head or any(
+            message.startswith(head + suffix) for suffix in (" ", "(", ":", ";")
+        ):
+            return head
+    if message.startswith("package ") and " does not exist" in message:
+        return "package does not exist"
+    for prefix in ("reference to", "inference variable", "exception", "constructor"):
+        if message == prefix or message.startswith(prefix + " "):
+            return prefix
+    return None
 
 
 def _java_compile_diagnostics(log: str) -> list[dict[str, object]]:
     """Bounded structured javac sites for androidTest compile failures.
 
-    Emits only a source basename, line number, a sanitized error-kind head,
-    and an optional symbol identifier per diagnostic (capped). Directory
-    prefixes and free-form message tails never leave the wrapper, so no
-    runner paths or payload text are published.
+    Emits only a source basename, line number, a canonical allowlisted
+    diagnostic kind, and an optional symbol identifier per diagnostic
+    (capped). Directory prefixes and unrecognized message text never leave
+    the wrapper.
     """
     lines = [
         _TIMESTAMP.sub("", line).strip()
@@ -782,8 +843,8 @@ def _java_compile_diagnostics(log: str) -> list[dict[str, object]]:
             int(match.group(2)),
             match.group(3).strip(),
         )
-        kind = re.split(r"[(;:]", kind, maxsplit=1)[0].strip()[:48]
-        if not _JAVAC_DETAIL_OK.match(kind):
+        kind = _javac_kind(kind)
+        if kind is None:
             continue
         key = (file_name, line_number, kind)
         if key in seen:
