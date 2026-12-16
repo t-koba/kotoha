@@ -213,7 +213,11 @@ class ModelPackagePlugin :
         }
     }
 
-    private data class Declaration(val path: String, val size: Long, val sha256: String)
+    private data class Declaration(
+        val path: String, val size: Long, val sha256: String,
+        // Standalone verifyFiles declarations have no manifest role.
+        val manifestRole: String? = null,
+    )
 
     /** Resource policy supplied by the application for one explicit check. */
     private class VerificationPolicy(
@@ -725,7 +729,6 @@ class ModelPackagePlugin :
         val id = manifest["id"] as? String ?: throw IllegalArgumentException()
         require(MODEL_ID.matches(id))
         val declarations = mutableMapOf<String, Declaration>()
-        val roles = mutableMapOf<String, String>()
         var total = 0L
         for (value in manifest.array("files")) {
             val entry = value as? Map<*, *> ?: throw IllegalArgumentException()
@@ -737,8 +740,7 @@ class ModelPackagePlugin :
             require(isSafePath(path) && role in FILE_ROLES && size > 0 && HEX_SHA256.matches(sha))
             require(total <= Long.MAX_VALUE - size)
             total += size
-            require(declarations.put(path, Declaration(path, size, sha)) == null)
-            roles[path] = role
+            require(declarations.put(path, Declaration(path, size, sha, role)) == null)
         }
         require(declarations.isNotEmpty() && uniqueStoragePaths(declarations.values.toList()))
         require((manifest["resources"] as? Map<*, *>)?.get("storage_bytes") == total)
@@ -747,10 +749,11 @@ class ModelPackagePlugin :
             val entry = value as? Map<*, *> ?: throw IllegalArgumentException()
             val path = entry["text_file"] as? String ?: throw IllegalArgumentException()
             val file = requireNotNull(declarations[path])
-            require(roles[path] == "terms" && entry["text_sha256"] == file.sha256)
+            require(file.manifestRole == "terms" && entry["text_sha256"] == file.sha256)
             terms[path] = file
         }
-        require(terms.isNotEmpty() && terms.size == roles.values.count { it == "terms" })
+        val termRoleCount = declarations.values.count { it.manifestRole == "terms" }
+        require(terms.isNotEmpty() && terms.size == termRoleCount)
         return ManifestFiles(id, declarations, terms)
     }
 

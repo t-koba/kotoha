@@ -1469,6 +1469,23 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
             assertEquals("store_failed", request(f.plugin, "storePackage", duplicateManifest).error);
             f.assertUncommitted();
             f.provider.contents.put(MANIFEST_PATH, manifest);
+            String manifestText = new String(manifest, StandardCharsets.UTF_8);
+            for (String[] mutation : new String[][] {
+                    {TERMS_PATH, "terms", "weights"},
+                    {WEIGHTS_PATH, "weights", "terms"},
+            }) {
+                String roleKey = "\"path\":\"" + mutation[0] + "\",\"role\":\"";
+                String from = roleKey + mutation[1] + "\"";
+                String to = roleKey + mutation[2] + "\"";
+                assertTrue(manifestText.contains(from));
+                byte[] wrongRole = manifestText.replace(from, to).getBytes(StandardCharsets.UTF_8);
+                f.provider.contents.put(MANIFEST_PATH, wrongRole);
+                Map<String, Object> wrongRoleArgs = new HashMap<>(f.args);
+                wrongRoleArgs.put("manifestDigest", digest(wrongRole));
+                assertEquals("store_failed", request(f.plugin, "storePackage", wrongRoleArgs).error);
+                f.assertUncommitted();
+            }
+            f.provider.contents.put(MANIFEST_PATH, manifest);
             byte[] signature = f.provider.contents.put(SIGNATURE_PATH, knownBytes(65));
             Map<String, Object> longSignature = new HashMap<>(f.args);
             longSignature.put("signatureSha256", digest(knownBytes(65)));
