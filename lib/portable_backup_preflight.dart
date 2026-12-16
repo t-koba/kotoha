@@ -520,4 +520,3 @@ Future<ManifestBackupCandidate?> collectManifestBackupEnvelope(
   if (!await _readExact(envelope, fields())) return null;
   return (header: header, sealed: sealed);
 }
-

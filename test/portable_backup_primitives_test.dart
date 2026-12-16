@@ -316,6 +316,7 @@ void main() {
         yield chunk;
       }
     }
+
     final collected = await collectManifestBackupEnvelope(
       sodium,
       local: local,
@@ -1058,5 +1059,4 @@ void main() {
     expect(open(combined: changed(expected, expected.length - 1)), isNull);
     expect(open(recovery: utf8.encode('月 é 🌙')), isNull);
   });
-
 }
