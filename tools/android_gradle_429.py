@@ -160,26 +160,6 @@ _DIAGNOSTIC_SIGNALS_ALLOWED = frozenset({
     _DIAGNOSTIC_SIGNAL_COMPILER_CRASH,
 })
 
-# Bounded Kotlin diagnostic source scopes (schema v6). Only fixed enum
-# strings are ever emitted; paths, filenames, line/column numbers,
-# identifiers, source fragments, URLs, secrets, and all other log content
-# are never retained. Scopes are derived exclusively from the path portion
-# of lines whose normalized form begins with `e:` and contains a canonical
-# Kotlin location separator.
-_DIAGNOSTIC_SCOPE_MAIN_KOTLIN = "android_app_main_kotlin"
-_DIAGNOSTIC_SCOPE_TEST_KOTLIN = "android_app_test_kotlin"
-_DIAGNOSTIC_SCOPE_ANDROID_TEST_KOTLIN = "android_app_android_test_kotlin"
-_DIAGNOSTIC_SCOPE_GRADLE_SCRIPT = "gradle_kotlin_script"
-_DIAGNOSTIC_SCOPE_OTHER_KOTLIN = "other_kotlin"
-_DIAGNOSTIC_SCOPE_UNKNOWN = "unknown"
-_DIAGNOSTIC_SCOPES_ALLOWED = frozenset({
-    _DIAGNOSTIC_SCOPE_MAIN_KOTLIN,
-    _DIAGNOSTIC_SCOPE_TEST_KOTLIN,
-    _DIAGNOSTIC_SCOPE_ANDROID_TEST_KOTLIN,
-    _DIAGNOSTIC_SCOPE_GRADLE_SCRIPT,
-    _DIAGNOSTIC_SCOPE_OTHER_KOTLIN,
-    _DIAGNOSTIC_SCOPE_UNKNOWN,
-})
 
 # Bounded diagnostic source sites (schema v7). Only fixed allowlisted IDs
 # and bounded line numbers are ever emitted; raw paths, filenames,
@@ -212,36 +192,6 @@ _DIAGNOSTIC_SOURCE_IDS_ALLOWED = frozenset({
     _DIAGNOSTIC_SOURCE_ID_UNKNOWN,
 })
 
-# Closed diagnostic categories; raw unresolved-reference identifiers are not emitted.
-_MAX_DIAGNOSTIC_REFERENCE_KINDS = 16
-_DIAGNOSTIC_REFERENCE_KIND_OTHER = "other_identifier"
-_DIAGNOSTIC_REFERENCE_TOKEN_TO_KIND = {
-    "os": "os_type",
-    "osconstants": "os_constants_type",
-    "open": "os_method_open",
-    "unlink": "os_method_unlink",
-    "close": "os_method_close",
-    "read": "os_method_read",
-    "write": "os_method_write",
-    "fsync": "os_method_fsync",
-    "lstat": "os_method_lstat",
-    "fstat": "os_method_fstat",
-    "rename": "os_method_rename",
-    "o_rdonly": "os_flag_o_rdonly",
-    "o_wronly": "os_flag_o_wronly",
-    "o_creat": "os_flag_o_creat",
-    "o_excl": "os_flag_o_excl",
-    "o_cloexec": "os_flag_o_cloexec",
-    "o_nofollow": "os_flag_o_nofollow",
-    "o_nonblock": "os_flag_o_nonblock",
-    "o_directory": "os_flag_o_directory",
-    "eexist": "errno_eexist",
-    "enoent": "errno_enoent",
-    "or": "kotlin_infix_or",
-}
-_DIAGNOSTIC_REFERENCE_KINDS_ALLOWED = frozenset(
-    (*_DIAGNOSTIC_REFERENCE_TOKEN_TO_KIND.values(), _DIAGNOSTIC_REFERENCE_KIND_OTHER)
-)
 
 _KOTLIN_DIAGNOSTIC_LOCATION = re.compile(
     r":\s*(?:\(\d+,\s*\d+\)|\d+:\d+|\d+)(?::|\s)\s*"
@@ -1413,7 +1363,7 @@ def _source_id_for_kotlin_parts(normalized: str, parts: list[str]) -> str:
 def _parse_kotlin_e_location(
     payload: str,
 ) -> tuple[str | None, list[str] | None, int | None, str] | None:
-    """Share canonical `e:` location parsing across scope/site/kind signals.
+    """Share canonical `e:` location parsing for site extraction.
 
     Return `(normalized_or_None, parts_or_None, line_or_None, message)` for a
     payload containing a canonical Kotlin location separator, or None when no
@@ -1433,67 +1383,6 @@ def _parse_kotlin_e_location(
         return (None, None, line_no, message)
     normalized, parts = normalized_parts
     return (normalized, parts, line_no, message)
-
-
-def _classify_unresolved_reference_kind(message: str) -> str | None:
-    """Return a fixed kind for a bounded legacy or Kotlin 2 message form."""
-    normalized = message.strip().lower()
-    match = re.fullmatch(
-        r"unresolved reference:\s*([a-z_][a-z0-9_]*)", normalized
-    )
-    if match is None:
-        match = re.fullmatch(
-            r"unresolved reference\s+'([a-z_][a-z0-9_]*)'\.", normalized
-        )
-    if match is None:
-        return None
-    return _DIAGNOSTIC_REFERENCE_TOKEN_TO_KIND.get(
-        match.group(1), _DIAGNOSTIC_REFERENCE_KIND_OTHER
-    )
-
-
-def _diagnostic_source_scopes(log: str) -> list[str]:
-    """Return bounded fixed scopes from canonical Kotlin `e:` locations only."""
-    found: set[str] = set()
-    for line in _iter_normalized_lines(log):
-        if not line.startswith("e:"):
-            continue
-        payload = line[2:].strip()
-        if not payload:
-            found.add(_DIAGNOSTIC_SCOPE_UNKNOWN)
-            continue
-        parsed = _parse_kotlin_e_location(payload)
-        if parsed is None:
-            found.add(_DIAGNOSTIC_SCOPE_UNKNOWN)
-            continue
-        normalized, parts, _line_no, _message = parsed
-        if normalized is None or parts is None:
-            found.add(_DIAGNOSTIC_SCOPE_UNKNOWN)
-            continue
-        normalized, parts = normalized, parts
-        if normalized.endswith(".kts"):
-            # Only plausible Gradle Kotlin-DSL filenames count as Gradle
-            # scripts: any `*.gradle.kts` basename (covers
-            # `build.gradle.kts`, `settings.gradle.kts`, convention plugins,
-            # init scripts). Any other `.kts` is a plain Kotlin script and is
-            # classified conservatively without leaking its path.
-            basename = parts[-1] if parts else normalized.rsplit("/", 1)[-1]
-            if basename.endswith(".gradle.kts"):
-                found.add(_DIAGNOSTIC_SCOPE_GRADLE_SCRIPT)
-            else:
-                found.add(_DIAGNOSTIC_SCOPE_OTHER_KOTLIN)
-        elif normalized.endswith(".kt"):
-            if _has_path_sequence(parts, ("app", "src", "androidtest", "kotlin")):
-                found.add(_DIAGNOSTIC_SCOPE_ANDROID_TEST_KOTLIN)
-            elif _has_path_sequence(parts, ("app", "src", "test", "kotlin")):
-                found.add(_DIAGNOSTIC_SCOPE_TEST_KOTLIN)
-            elif _has_path_sequence(parts, ("app", "src", "main", "kotlin")):
-                found.add(_DIAGNOSTIC_SCOPE_MAIN_KOTLIN)
-            else:
-                found.add(_DIAGNOSTIC_SCOPE_OTHER_KOTLIN)
-        else:
-            found.add(_DIAGNOSTIC_SCOPE_UNKNOWN)
-    return sorted(scope for scope in found if scope in _DIAGNOSTIC_SCOPES_ALLOWED)
 
 
 def _diagnostic_source_sites(log: str) -> list[dict[str, object]]:
@@ -1521,49 +1410,6 @@ def _diagnostic_source_sites(log: str) -> list[dict[str, object]]:
         {"source_id": source_id, "line": line_no}
         for source_id, line_no in capped
         if source_id in _DIAGNOSTIC_SOURCE_IDS_ALLOWED
-    ]
-
-
-def _diagnostic_reference_kinds(log: str) -> list[dict[str, object]]:
-    """Return capped, deduped, sorted redacted unresolved-reference kinds.
-
-    Only canonical Kotlin `e:` lines with a valid bounded location and a
-    canonical unresolved-reference message contribute records. The emitted
-    `kind` is always a fixed allowlisted enum; raw identifiers, paths,
-    message text, and logs are never emitted.
-    """
-    found: set[tuple[str, int, str]] = set()
-    for line in _iter_normalized_lines(log):
-        if not line.startswith("e:"):
-            continue
-        payload = line[2:].strip()
-        if not payload:
-            continue
-        parsed = _parse_kotlin_e_location(payload)
-        if parsed is None:
-            continue
-        normalized, parts, line_no, message = parsed
-        if line_no is None:
-            continue
-        kind = _classify_unresolved_reference_kind(message)
-        if kind is None:
-            continue
-        if kind not in _DIAGNOSTIC_REFERENCE_KINDS_ALLOWED:
-            continue
-        if normalized is None or parts is None:
-            source_id = _DIAGNOSTIC_SOURCE_ID_UNKNOWN
-        else:
-            source_id = _source_id_for_kotlin_parts(normalized, parts)
-        if source_id not in _DIAGNOSTIC_SOURCE_IDS_ALLOWED:
-            continue
-        found.add((source_id, line_no, kind))
-    ordered = sorted(found)
-    capped = ordered[:_MAX_DIAGNOSTIC_REFERENCE_KINDS]
-    return [
-        {"source_id": source_id, "line": line_no, "kind": kind}
-        for source_id, line_no, kind in capped
-        if source_id in _DIAGNOSTIC_SOURCE_IDS_ALLOWED
-        and kind in _DIAGNOSTIC_REFERENCE_KINDS_ALLOWED
     ]
 
 
@@ -1601,9 +1447,7 @@ def build_diagnostic_summary(
             "classification_basis": "unavailable",
             "diagnostic_family": _DIAGNOSTIC_FAMILY_UNAVAILABLE,
             "diagnostic_signals": [],
-            "diagnostic_source_scopes": [],
             "diagnostic_source_sites": [],
-            "diagnostic_reference_kinds": [],
             "retryable_http_429": False,
         }
     if not isinstance(log, str):
@@ -1619,9 +1463,7 @@ def build_diagnostic_summary(
         "classification_basis": basis,
         "diagnostic_family": _diagnostic_family(log, failure_class),
         "diagnostic_signals": _diagnostic_signals(log),
-        "diagnostic_source_scopes": _diagnostic_source_scopes(log),
         "diagnostic_source_sites": _diagnostic_source_sites(log),
-        "diagnostic_reference_kinds": _diagnostic_reference_kinds(log),
         "retryable_http_429": retryable,
         "what_went_wrong_present": shape["what_went_wrong_present"],
         "cause_detail_lines": shape["cause_detail_lines"],
