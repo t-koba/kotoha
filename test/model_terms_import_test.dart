@@ -775,27 +775,32 @@ void main() {
       'peak_host_bytes',
       'peak_accelerator_bytes',
     ];
+    const invalidTokens = [
+      '0.0',
+      '1.5',
+      '9223372036854775808',
+      '9007199254740993.0',
+      '1e3',
+    ];
     for (final key in fields) {
-      for (final invalid in <Object?>[0.0, 1.5, marker]) {
+      for (final literal in invalidTokens) {
         final encoded = jsonEncode(
           fullManifest(
             terms,
             mutate: (m) {
               if (key == 'size_bytes') {
-                (m['files'] as List).first[key] = invalid;
+                (m['files'] as List).first[key] = marker;
               } else {
-                (m['resources'] as Map)[key] = invalid;
+                (m['resources'] as Map)[key] = marker;
               }
               return m;
             },
           ),
         );
-        // Dart int is signed 64-bit, so 2^63 is injected as a raw JSON literal.
-        final literal = invalid == marker ? '9223372036854775808' : '$invalid';
-        final raw = invalid == marker
-            ? encoded.replaceAll('$marker', literal)
-            : encoded;
-        expect(raw.contains('"$key":$literal'), isTrue, reason: key);
+        final property = '\"$key\":$marker';
+        expect(encoded.contains(property), isTrue, reason: key);
+        // Keep large/decimal numbers as source tokens, never Dart doubles.
+        final raw = encoded.replaceFirst(property, '\"$key\":$literal');
         final r = rawReader(raw, {'license/terms.txt': terms});
         var called = false;
         await expectLater(
