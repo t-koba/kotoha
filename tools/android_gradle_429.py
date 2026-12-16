@@ -36,6 +36,21 @@ _EXECUTION_FAILURE = re.compile(r"^Execution failed for task '([^']+)'\.$")
 _NUMBERED_FAILURE = re.compile(r"^\d+:\s*\S")
 _JAVAC_ERROR = re.compile(r"\.java:\d+: error:")
 
+_DEPENDENCY_CAUSE_PATTERNS = (
+    re.compile(r"Could not resolve .+"),
+    re.compile(r"Could not get resource '[^']+'\.?"),
+    re.compile(
+        r"Could not (?:GET|HEAD) '[^']+'\.?"
+        r"(?: Received status code \d{3} from server: .*)?"
+    ),
+    re.compile(r"Received status code \d{3} from server: .*"),
+)
+
+
+def _is_recognized_dependency_cause(cause: str) -> bool:
+    """Match one explicit dependency-resolution cause production."""
+    return any(pattern.fullmatch(cause) is not None for pattern in _DEPENDENCY_CAUSE_PATTERNS)
+
 _UNAVAILABLE = frozenset({
     "invalid_encoding", "invalid_limit", "log_read_failure", "log_too_large",
     "command_start_failure", "capture_failure", "wrapper_terminated",
@@ -224,16 +239,14 @@ def classify_dependency_resolution_429(log: str) -> tuple[bool, str]:
     for raw, line in zip(raw_report[1:], report[1:]):
         if not raw.startswith((" ", "\t", ">")):
             return False, "independent_failure_marker"
-        if line.startswith(">") and not (
-            line.startswith("> Could not ")
-            or line.startswith("> Received status code ")
-        ):
-            return False, "independent_failure_marker"
-        cause = line.removeprefix("> ")
-        if "Could not " in cause and not cause.startswith(
-            ("Could not resolve ", "Could not get resource ", "Could not GET ")
-        ):
-            return False, "independent_failure_marker"
+        if line.startswith(">"):
+            if not line.startswith("> "):
+                return False, "independent_failure_marker"
+            if not _is_recognized_dependency_cause(line[2:]):
+                return False, "independent_failure_marker"
+        elif "Could not " in line or "Received status code " in line:
+            if not _is_recognized_dependency_cause(line):
+                return False, "independent_failure_marker"
     return True, "dependency_resolution_http_429"
 
 

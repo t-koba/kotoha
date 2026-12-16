@@ -86,6 +86,8 @@ NO_STATUS_LOG = _swapped(
 )
 NO_BUILD_FAILED_LOG = _swapped(PURE_LOG, "\nBUILD FAILED in 12s", "")
 HTTP_503_LOG = _swapped(PURE_LOG, "429", "503")
+HEAD_LOG = _swapped(PURE_LOG, "Could not GET", "Could not HEAD")
+POST_LOG = _swapped(PURE_LOG, "Could not GET", "Could not POST")
 # Two failed tasks, each with its own execution line: an independent
 # failure beside the 429 must not be retried away.
 TWO_TASK_LOG = _swapped(
@@ -135,6 +137,8 @@ CLASSIFIER_CASES = [
         "ansi_timestamp", _with_ansi_and_timestamps(PURE_LOG),
         True, "dependency_resolution_http_429",
     ),
+    ("head_request", HEAD_LOG, True, "dependency_resolution_http_429"),
+    ("unsupported_request_method", POST_LOG, False, "independent_failure_marker"),
     ("http_503", HTTP_503_LOG, False, "http_status_not_429"),
     ("missing_resolve_marker", NO_RESOLVE_LOG, False, "missing_dependency_resolution"),
     ("missing_status", NO_STATUS_LOG, False, "missing_http_status"),
