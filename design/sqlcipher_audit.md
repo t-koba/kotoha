@@ -667,15 +667,6 @@ data relative to `libsodium-stable/test/default/`):
   and returns them with the combined ciphertext and tag on success. Tests open
   repeated seals of the same fixture with distinct salts and nonces, and a
   tag-only result for empty plaintext and AD.
-- `openPortableBackupStream` checks the declared combined length and other
-  inputs against the same limits before allocating buffers or listening. It
-  snapshots password, salt, nonce and AD, copies chunks into one declared-size
-  buffer and clears its password copy in `finally`. Short reads, excess bytes,
-  invalid byte values and stream errors return null without source details;
-  early rejection cancels the subscription. Only exact, clean EOF invokes the
-  buffered candidate. This is not incremental decryption: budget for the full
-  ciphertext, plaintext, native copies and KDF memory. The source must bound
-  chunk size, queuing and read time; a stalled stream can retain the buffers.
 - Seal and open share key derivation, pass the key directly to
   XChaCha20-Poly1305 IETF and dispose it in `finally`. Both return null on
   preflight rejection or `SodiumException`. Open returns only authenticated
@@ -696,27 +687,35 @@ data relative to `libsodium-stable/test/default/`):
 - Manifest sealing and opening require nonempty recovery bytes; collection
   needs no secret. All three require trusted local limits and
   an explicit trusted u32 supported mask covering every required bit. Before
-  derivation, all opens compare the full header with its canonical encoding
-  from the local profile, admitted bits and buffered or declared combined length.
-  `openManifestBackupStream` passes that owned encoding to `openPortableBackupStream`;
-  header and limit checks precede ciphertext allocation and subscription. The
-  declared length must match the bytes received at clean EOF. Only successful
-  authentication releases plaintext and required bits together. Tests pin
-  the bytes, substitute another supported mask and reject malformed headers
+  derivation, `openManifestBackupCandidate` compares the full header with its
+  canonical encoding from the local profile, admitted bits and the buffered
+  combined length, and rejects an empty password. The candidate it opens was
+  collected under the same header and declared combined length (see below), so
+  the declared length already matched the bytes received at clean EOF. Only
+  successful authentication releases plaintext and required bits together.
+  Tests pin the bytes, substitute another supported mask and reject malformed headers
   even when sealed with valid tags.
 - `sealManifestBackupEnvelope` emits the sealed fields as one experimental
   stream: header, 16-byte salt, 24-byte nonce, then combined ciphertext and tag.
   `collectManifestBackupEnvelope` sizes the header from the trusted profile and
-  rejects missing policy before listening. It checks the complete header and
-  declared combined length before allocating the body. The same bounded reader
-  as `openPortableBackupStream` keeps one subscription across all fields and
-  waits for exact, clean EOF without a password or key derivation. The returned
-  candidate owns its buffers but remains untrusted. `openManifestBackupCandidate`
-  rechecks the header, mask and limits and authenticates without another
-  collection buffer. `openManifestBackupEnvelope` checks password length before
-  listening and combines these two operations. Tests cover every split,
-  interleaved empty and single-byte chunks, tampering, truncation, trailing
-  data, errors at field boundaries and early cancellation. The same source
+  rejects missing policy or an unsupported mask before listening. One bounded
+  reader keeps a single subscription across all fields, copies chunks into
+  owned field buffers, checks the complete header and declared combined length
+  before allocating the body, and waits for exact, clean EOF without a password
+  or key derivation, so no secret is held while waiting for the source. Short
+  reads, excess bytes and stream errors return null without source details; an
+  invalid header cancels the subscription as soon as its field fills. The
+  returned candidate owns its buffers but remains untrusted. The source must
+  bound chunk size, queuing and read time; a stalled stream retains the
+  declared buffers, and callers must budget the full ciphertext, plaintext and
+  KDF memory, because collection is not incremental decryption.
+  `openManifestBackupCandidate` then rechecks the header, mask and limits,
+  rejects an empty password, and authenticates without another collection
+  buffer. The product restore route collects the envelope before asking for
+  the passphrase and clears the encoded passphrase bytes after the open call.
+  Tests cover every split, interleaved empty and single-byte chunks,
+  tampering, truncation, trailing data, errors at field boundaries and
+  early cancellation. The same source
   and memory limits apply.
 - The fixed 120-byte restore vector was generated once with Python `struct`
   and explicitly typed `ctypes` calls to native libsodium 1.0.21, without the
