@@ -229,6 +229,11 @@ def classify_dependency_resolution_429(log: str) -> tuple[bool, str]:
             or line.startswith("> Received status code ")
         ):
             return False, "independent_failure_marker"
+        cause = line.removeprefix("> ")
+        if "Could not " in cause and not cause.startswith(
+            ("Could not resolve ", "Could not get resource ", "Could not GET ")
+        ):
+            return False, "independent_failure_marker"
     return True, "dependency_resolution_http_429"
 
 

@@ -112,6 +112,13 @@ MIXED_NUMBERED_LOG = _swapped(
     "   > Could not determine the dependencies of task ':other:compileDebug'.\n"
     "* Try:\n",
 )
+# A second, unrecognized cause inside the task report must not be treated as
+# part of the otherwise valid dependency-resolution failure.
+MIXED_SYNTAX_LOG = _swapped(
+    PURE_LOG,
+    "* Try:\n",
+    "> Could not compile build file due to syntax error.\n* Try:\n",
+)
 
 DIAGNOSTIC_SUMMARY_KEYS = frozenset(
     {
@@ -138,6 +145,10 @@ CLASSIFIER_CASES = [
     ("resolve_outside_report", RESOLVE_OUTSIDE_LOG, False, "independent_failure_marker"),
     (
         "mixed_numbered_report", MIXED_NUMBERED_LOG, False,
+        "independent_failure_marker",
+    ),
+    (
+        "mixed_unrecognized_syntax_cause", MIXED_SYNTAX_LOG, False,
         "independent_failure_marker",
     ),
     ("missing_build_failed", NO_BUILD_FAILED_LOG, False, "missing_build_failure"),
