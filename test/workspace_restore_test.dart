@@ -124,6 +124,26 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// Runs [body] with the Windows file-dialog behavior under test.
+  Future<void> withWindowsPlatform(Future<void> Function() body) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    try {
+      await body();
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  }
+
+  /// Types the canary draft that restore rejections must preserve.
+  Future<void> enterKeptDraft(WidgetTester tester) async {
+    await tester.enterText(field('source-text'), 'keep me');
+  }
+
+  /// Expects the canary draft to be unchanged.
+  void expectKeptDraft(WidgetTester tester) {
+    expect(textOf(tester, 'source-text'), 'keep me');
+  }
+
   TextWorkspaceDraft restoredDraft() => TextWorkspaceDraft(
     sourceLanguage: 'ja',
     sourceText: '第一行\nsecond 🌏',
@@ -149,8 +169,7 @@ void main() {
   }
 
   testWidgets('restores every field from a v3 document', (tester) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-    try {
+    await withWindowsPlatform(() async {
       picker.pick = () async => _File(formatWorkspaceExport(restoredDraft()));
       await open(tester);
 
@@ -166,16 +185,13 @@ void main() {
       expect(textOf(tester, 'target-language-1'), 'fr');
       expect(textOf(tester, 'translation-text-1'), 'bonjour');
       expect(find.text('Workspace restored.'), findsOneWidget);
-    } finally {
-      debugDefaultTargetPlatformOverride = null;
-    }
+    });
   });
 
   testWidgets('editing a restored language label keeps its line break', (
     tester,
   ) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-    try {
+    await withWindowsPlatform(() async {
       final draft = restoredDraft().copyWith(sourceLanguage: 'A\nB');
       picker.pick = () async => _File(formatWorkspaceExport(draft));
       await open(tester);
@@ -187,16 +203,13 @@ void main() {
       await tester.enterText(language, 'A\nBC');
 
       expect(textOf(tester, 'source-language'), 'A\nBC');
-    } finally {
-      debugDefaultTargetPlatformOverride = null;
-    }
+    });
   });
 
   testWidgets('restores a v3 document saved with CRLF line endings', (
     tester,
   ) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-    try {
+    await withWindowsPlatform(() async {
       picker.pick = () async => _File(
         formatWorkspaceExport(restoredDraft()).replaceAll('\n', '\r\n'),
       );
@@ -212,37 +225,31 @@ void main() {
       );
       expect(textOf(tester, 'translation-text-1'), 'bonjour');
       expect(find.text('Workspace restored.'), findsOneWidget);
-    } finally {
-      debugDefaultTargetPlatformOverride = null;
-    }
+    });
   });
 
   testWidgets('canceling replacement keeps the current workspace', (
     tester,
   ) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-    try {
+    await withWindowsPlatform(() async {
       picker.pick = () async => _File(formatWorkspaceExport(restoredDraft()));
       await open(tester);
-      await tester.enterText(field('source-text'), 'keep me');
+      await enterKeptDraft(tester);
 
       await restore(tester);
       await tester.tap(field('restore-workspace-cancel'));
       await tester.pumpAndSettle();
 
-      expect(textOf(tester, 'source-text'), 'keep me');
+      expectKeptDraft(tester);
       expect(find.byKey(const ValueKey('translation-text-1')), findsNothing);
       expect(find.text('Workspace restored.'), findsNothing);
-    } finally {
-      debugDefaultTargetPlatformOverride = null;
-    }
+    });
   });
 
   testWidgets('added blank cards get a replace confirmation on restore', (
     tester,
   ) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-    try {
+    await withWindowsPlatform(() async {
       picker.pick = () async => _File(formatWorkspaceExport(restoredDraft()));
       await open(tester);
       final addTranslation = find.text('Add translation');
@@ -258,16 +265,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(field('translation-text-1'), findsOneWidget);
       expect(find.text('Workspace restored.'), findsNothing);
-    } finally {
-      debugDefaultTargetPlatformOverride = null;
-    }
+    });
   });
 
   testWidgets('confirming replacement installs the restored fields', (
     tester,
   ) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-    try {
+    await withWindowsPlatform(() async {
       picker.pick = () async => _File(formatWorkspaceExport(restoredDraft()));
       await open(tester);
       await tester.enterText(field('source-text'), 'old');
@@ -294,16 +298,13 @@ void main() {
       );
       expect(textOf(tester, 'source-text'), '第一行\nsecond 🌏');
       expect(find.text('Workspace restored.'), findsOneWidget);
-    } finally {
-      debugDefaultTargetPlatformOverride = null;
-    }
+    });
   });
 
   testWidgets(
     'confirming a restore of a different document clears pending JSON edits',
     (tester) async {
-      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-      try {
+      await withWindowsPlatform(() async {
         const first = '{"id":1,"name":"one"}';
         const second = '{"id":2,"name":"one"}';
         picker.pick = () async => _File(
@@ -344,15 +345,12 @@ void main() {
         await tester.tap(apply);
         await tester.pumpAndSettle();
         expect(textOf(tester, 'source-text'), second);
-      } finally {
-        debugDefaultTargetPlatformOverride = null;
-      }
+      });
     },
   );
 
   testWidgets('an edit during confirmation aborts replacement', (tester) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-    try {
+    await withWindowsPlatform(() async {
       picker.pick = () async => _File(formatWorkspaceExport(restoredDraft()));
       await open(tester);
       await tester.enterText(field('source-text'), 'old source');
@@ -373,16 +371,13 @@ void main() {
       expect(textOf(tester, 'source-text'), 'edited during confirmation');
       expect(textOf(tester, 'target-language-0'), 'old target');
       expect(find.text('Workspace restored.'), findsNothing);
-    } finally {
-      debugDefaultTargetPlatformOverride = null;
-    }
+    });
   });
 
   testWidgets('an edit reverted during the picker aborts restore', (
     tester,
   ) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-    try {
+    await withWindowsPlatform(() async {
       final read = Completer<XFile?>();
       picker.pick = () => read.future;
       await open(tester);
@@ -413,16 +408,13 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Workspace restored.'), findsNothing);
-    } finally {
-      debugDefaultTargetPlatformOverride = null;
-    }
+    });
   });
 
   testWidgets('restoring an empty export clears every stale field', (
     tester,
   ) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-    try {
+    await withWindowsPlatform(() async {
       picker.pick = () async =>
           _File(formatWorkspaceExport(TextWorkspaceDraft.empty()));
       await open(tester);
@@ -448,14 +440,11 @@ void main() {
       expect(find.byKey(const ValueKey('target-language-1')), findsNothing);
       expect(find.byKey(const ValueKey('translation-text-1')), findsNothing);
       expect(find.text('Workspace restored.'), findsOneWidget);
-    } finally {
-      debugDefaultTargetPlatformOverride = null;
-    }
+    });
   });
 
   testWidgets('restores a v3 document with a UTF-8 BOM', (tester) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-    try {
+    await withWindowsPlatform(() async {
       final bytes = Uint8List.fromList([
         0xef,
         0xbb,
@@ -472,14 +461,11 @@ void main() {
       expect(textOf(tester, 'target-language-1'), 'fr');
       expect(textOf(tester, 'translation-text-1'), 'bonjour');
       expect(find.text('Workspace restored.'), findsOneWidget);
-    } finally {
-      debugDefaultTargetPlatformOverride = null;
-    }
+    });
   });
 
   testWidgets('restores a BOM-prefixed CRLF export verbatim', (tester) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-    try {
+    await withWindowsPlatform(() async {
       final crlf = utf8.encode(
         formatWorkspaceExport(restoredDraft()).replaceAll('\n', '\r\n'),
       );
@@ -498,16 +484,13 @@ void main() {
       expect(textOf(tester, 'target-language-1'), 'fr');
       expect(textOf(tester, 'translation-text-1'), 'bonjour');
       expect(find.text('Workspace restored.'), findsOneWidget);
-    } finally {
-      debugDefaultTargetPlatformOverride = null;
-    }
+    });
   });
 
   testWidgets('malformed UTF-8 bytes are rejected without changing drafts', (
     tester,
   ) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-    try {
+    await withWindowsPlatform(() async {
       final valid = formatWorkspaceExport(restoredDraft());
       final at = valid.indexOf('bonjour');
       expect(at, greaterThan(0));
@@ -530,19 +513,16 @@ void main() {
       expect(textOf(tester, 'source-language'), 'current-language');
       expect(textOf(tester, 'source-text'), 'current source');
       expect(find.text('Workspace restored.'), findsNothing);
-    } finally {
-      debugDefaultTargetPlatformOverride = null;
-    }
+    });
   });
 
   testWidgets('an unsupported document is rejected without changing drafts', (
     tester,
   ) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-    try {
+    await withWindowsPlatform(() async {
       picker.pick = () async => _File('Kotoha workspace export v1\nwhatever');
       await open(tester);
-      await tester.enterText(field('source-text'), 'keep me');
+      await enterKeptDraft(tester);
 
       await restore(tester);
 
@@ -550,10 +530,8 @@ void main() {
         find.text('This file is not a Kotoha v3 or v2 workspace export.'),
         findsOneWidget,
       );
-      expect(textOf(tester, 'source-text'), 'keep me');
-    } finally {
-      debugDefaultTargetPlatformOverride = null;
-    }
+      expectKeptDraft(tester);
+    });
   });
 
   for (final edit in {
@@ -565,8 +543,7 @@ void main() {
     testWidgets('an edit to ${edit.key} after picking aborts the restore', (
       tester,
     ) async {
-      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-      try {
+      await withWindowsPlatform(() async {
         await open(tester);
         await tester.enterText(field('source-language'), 'old-language');
         await tester.enterText(field('source-text'), 'old source');
@@ -596,40 +573,34 @@ void main() {
           find.byKey(const ValueKey('restore-workspace-confirm')),
           findsNothing,
         );
-      } finally {
-        debugDefaultTargetPlatformOverride = null;
-      }
+      });
     });
   }
 
   testWidgets('picker cancellation keeps the workspace without a notice', (
     tester,
   ) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-    try {
+    await withWindowsPlatform(() async {
       picker.pick = () async => null;
       await open(tester);
-      await tester.enterText(field('source-text'), 'keep me');
+      await enterKeptDraft(tester);
 
       await restore(tester);
 
-      expect(textOf(tester, 'source-text'), 'keep me');
+      expectKeptDraft(tester);
       expect(find.byType(SnackBar), findsNothing);
       expect(find.byType(AlertDialog), findsNothing);
-    } finally {
-      debugDefaultTargetPlatformOverride = null;
-    }
+    });
   });
 
   testWidgets('an unsupported file type is rejected with its own notice', (
     tester,
   ) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-    try {
+    await withWindowsPlatform(() async {
       picker.pick = () async =>
           _File(formatWorkspaceExport(restoredDraft()), name: 'workspace.pdf');
       await open(tester);
-      await tester.enterText(field('source-text'), 'keep me');
+      await enterKeptDraft(tester);
 
       await restore(tester);
 
@@ -637,17 +608,14 @@ void main() {
         find.text('Choose a .txt, .md, or .markdown file to restore.'),
         findsOneWidget,
       );
-      expect(textOf(tester, 'source-text'), 'keep me');
-    } finally {
-      debugDefaultTargetPlatformOverride = null;
-    }
+      expectKeptDraft(tester);
+    });
   });
 
   testWidgets('a cancelled picker clears an earlier restore error', (
     tester,
   ) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-    try {
+    await withWindowsPlatform(() async {
       picker.pick = () async =>
           _File(formatWorkspaceExport(restoredDraft()), name: 'workspace.pdf');
       await open(tester);
@@ -668,16 +636,13 @@ void main() {
       );
       expect(find.byKey(const ValueKey('restore-notice')), findsNothing);
       expect(find.byType(SnackBar), findsNothing);
-    } finally {
-      debugDefaultTargetPlatformOverride = null;
-    }
+    });
   });
 
   testWidgets('a successful restore replaces an earlier restore error', (
     tester,
   ) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-    try {
+    await withWindowsPlatform(() async {
       picker.pick = () async =>
           _File(formatWorkspaceExport(restoredDraft()), name: 'workspace.pdf');
       await open(tester);
@@ -701,16 +666,13 @@ void main() {
       expect(notice, findsOneWidget);
       expect(tester.widget<Text>(notice).data, 'Workspace restored.');
       expect(find.byType(SnackBar), findsNothing);
-    } finally {
-      debugDefaultTargetPlatformOverride = null;
-    }
+    });
   });
 
   testWidgets('a cancelled restore leaves an unrelated notice visible', (
     tester,
   ) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-    try {
+    await withWindowsPlatform(() async {
       await open(tester);
       ScaffoldMessenger.of(tester.element(find.byType(Scaffold).first))
           .showSnackBar(const SnackBar(content: Text('Unrelated notice')));
@@ -722,16 +684,13 @@ void main() {
       expect(find.byKey(const ValueKey('restore-notice')), findsNothing);
       expect(find.text('Unrelated notice'), findsOneWidget);
       expect(find.byType(SnackBar), findsOneWidget);
-    } finally {
-      debugDefaultTargetPlatformOverride = null;
-    }
+    });
   });
 
   testWidgets('a queued restore outcome leaves an unrelated notice untouched', (
     tester,
   ) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-    try {
+    await withWindowsPlatform(() async {
       await open(tester);
       ScaffoldMessenger.of(tester.element(find.byType(Scaffold).first))
           .showSnackBar(
@@ -765,19 +724,16 @@ void main() {
       expect(find.text('Workspace restored.'), findsNothing);
       expect(find.text('Unrelated notice'), findsOneWidget);
       expect(find.byType(SnackBar), findsOneWidget);
-    } finally {
-      debugDefaultTargetPlatformOverride = null;
-    }
+    });
   });
 
   testWidgets('an oversized document is rejected with its own notice', (
     tester,
   ) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-    try {
+    await withWindowsPlatform(() async {
       picker.pick = () async => _LargeFile();
       await open(tester);
-      await tester.enterText(field('source-text'), 'keep me');
+      await enterKeptDraft(tester);
 
       await restore(tester);
 
@@ -787,21 +743,18 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(textOf(tester, 'source-text'), 'keep me');
-    } finally {
-      debugDefaultTargetPlatformOverride = null;
-    }
+      expectKeptDraft(tester);
+    });
   });
 
   testWidgets(
     'an unsupported file type is reported before any size preflight',
     (tester) async {
-      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-      try {
+      await withWindowsPlatform(() async {
         final file = _UnsupportedLargeFile();
         picker.pick = () async => file;
         await open(tester);
-        await tester.enterText(field('source-text'), 'keep me');
+        await enterKeptDraft(tester);
 
         await restore(tester);
 
@@ -809,19 +762,16 @@ void main() {
           find.text('Choose a .txt, .md, or .markdown file to restore.'),
           findsOneWidget,
         );
-        expect(textOf(tester, 'source-text'), 'keep me');
+        expectKeptDraft(tester);
         expect(file.lengthCalled, isFalse);
         expect(file.readCalled, isFalse);
-      } finally {
-        debugDefaultTargetPlatformOverride = null;
-      }
+      });
     },
   );
 
   testWidgets('uses the Japanese unsupported-document notice', (tester) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-    binding.platformDispatcher.localesTestValue = const [Locale('ja')];
-    try {
+    await withWindowsPlatform(() async {
+      binding.platformDispatcher.localesTestValue = const [Locale('ja')];
       picker.pick = () async => _File('wrong header');
       await open(tester);
 
@@ -831,17 +781,14 @@ void main() {
         find.text('このファイルはKotoha v3またはv2の作業エクスポートではありません。'),
         findsOneWidget,
       );
-    } finally {
-      debugDefaultTargetPlatformOverride = null;
-    }
+    });
   });
 
   testWidgets('uses the Japanese confirmation and success strings', (
     tester,
   ) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-    binding.platformDispatcher.localesTestValue = const [Locale('ja')];
-    try {
+    await withWindowsPlatform(() async {
+      binding.platformDispatcher.localesTestValue = const [Locale('ja')];
       picker.pick = () async => _File(formatWorkspaceExport(restoredDraft()));
       await open(tester);
       await tester.enterText(field('source-text'), '残す原文');
@@ -854,28 +801,23 @@ void main() {
 
       expect(find.text('作業内容を復元しました。'), findsOneWidget);
       expect(textOf(tester, 'source-text'), '第一行\nsecond 🌏');
-    } finally {
-      debugDefaultTargetPlatformOverride = null;
-    }
+    });
   });
 
   testWidgets('a read failure is reported without changing drafts', (
     tester,
   ) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-    try {
+    await withWindowsPlatform(() async {
       picker.pick = () async =>
           _File('', failure: const FileSystemException('denied'));
       await open(tester);
-      await tester.enterText(field('source-text'), 'keep me');
+      await enterKeptDraft(tester);
 
       await restore(tester);
 
       expect(find.text('Could not restore the workspace.'), findsOneWidget);
-      expect(textOf(tester, 'source-text'), 'keep me');
-    } finally {
-      debugDefaultTargetPlatformOverride = null;
-    }
+      expectKeptDraft(tester);
+    });
   });
 
   for (final (locale, title, question, replaceTitle, success) in [
@@ -898,13 +840,12 @@ void main() {
       'discloses surrogate normalization for $locale before editing',
       (tester) async {
         binding.platformDispatcher.localesTestValue = [locale];
-        debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-        try {
+        await withWindowsPlatform(() async {
           picker.pick = () async =>
               _File(formatWorkspaceExport(surrogateDraft()));
           await open(tester);
           await tester.enterText(field('source-language'), 'keep language');
-          await tester.enterText(field('source-text'), 'keep me');
+          await enterKeptDraft(tester);
 
           await restore(tester);
 
@@ -912,19 +853,17 @@ void main() {
           expect(find.text(question), findsOneWidget);
           expect(find.text(replaceTitle), findsNothing);
           expect(textOf(tester, 'source-language'), 'keep language');
-          expect(textOf(tester, 'source-text'), 'keep me');
+          expectKeptDraft(tester);
 
           await tester.tap(field('restore-workspace-surrogate-cancel'));
           await tester.pumpAndSettle();
 
           expect(find.text(title), findsNothing);
           expect(textOf(tester, 'source-language'), 'keep language');
-          expect(textOf(tester, 'source-text'), 'keep me');
+          expectKeptDraft(tester);
           expect(find.text(success), findsNothing);
           expect(tester.takeException(), isNull);
-        } finally {
-          debugDefaultTargetPlatformOverride = null;
-        }
+        });
       },
     );
   }
@@ -932,8 +871,7 @@ void main() {
   testWidgets('confirming the disclosure normalizes only editable fields', (
     tester,
   ) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-    try {
+    await withWindowsPlatform(() async {
       picker.pick = () async => _File(formatWorkspaceExport(surrogateDraft()));
       await open(tester);
       await tester.enterText(field('source-text'), 'old text');
@@ -968,8 +906,6 @@ void main() {
       ]);
       expect(find.text('Workspace restored.'), findsOneWidget);
       expect(tester.takeException(), isNull);
-    } finally {
-      debugDefaultTargetPlatformOverride = null;
-    }
+    });
   });
 }

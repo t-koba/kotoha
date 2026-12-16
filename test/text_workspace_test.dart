@@ -5,6 +5,20 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kotoha/main.dart';
 
+/// Taps the add-translation action and settles.
+Future<void> _addTranslation(WidgetTester tester) async {
+  await tester.tap(find.text('訳先を追加'));
+  await tester.pumpAndSettle();
+}
+
+/// Sizes the test viewport and restores it after the test.
+void _setViewport(WidgetTester tester, Size size) {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+}
+
 Future<void> _verifyLazyKeyboardTraversal(
   WidgetTester tester, {
   required double textScale,
@@ -127,8 +141,7 @@ void main() {
       const Offset(0, -400),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('訳先を追加'));
-    await tester.pumpAndSettle();
+    await _addTranslation(tester);
     await tester.enterText(
       find.byKey(const ValueKey('translation-text-1')),
       'Hello',
@@ -395,10 +408,7 @@ void main() {
   ) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
     tester.binding.platformDispatcher.localesTestValue = [const Locale('en')];
-    tester.view.physicalSize = const Size(420, 760);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    _setViewport(tester, const Size(420, 760));
     try {
       await tester.pumpWidget(const KotohaApp());
 
@@ -545,8 +555,7 @@ void main() {
       const Offset(0, -400),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('訳先を追加'));
-    await tester.pumpAndSettle();
+    await _addTranslation(tester);
     await tester.tap(find.byKey(const ValueKey('remove-translation-1')));
     await tester.pumpAndSettle();
 
@@ -557,16 +566,11 @@ void main() {
   testWidgets(
     'repeated activation of one rendered Remove callback is harmless',
     (tester) async {
-      tester.view.physicalSize = const Size(1000, 2400);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+      _setViewport(tester, const Size(1000, 2400));
       await tester.pumpWidget(const KotohaApp());
 
-      await tester.tap(find.text('訳先を追加'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('訳先を追加'));
-      await tester.pumpAndSettle();
+      await _addTranslation(tester);
+      await _addTranslation(tester);
       expect(find.byKey(const ValueKey('translation-text-2')), findsOneWidget);
 
       // Invoke the same rendered callback twice with no rebuild in between.
@@ -589,16 +593,11 @@ void main() {
   testWidgets('copying through a callback made stale by removal is harmless', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(1000, 2400);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    _setViewport(tester, const Size(1000, 2400));
     await tester.pumpWidget(const KotohaApp());
 
-    await tester.tap(find.text('訳先を追加'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('訳先を追加'));
-    await tester.pumpAndSettle();
+    await _addTranslation(tester);
+    await _addTranslation(tester);
     expect(find.byKey(const ValueKey('translation-text-2')), findsOneWidget);
 
     // Remove card 2, then invoke the copy callback captured from the card
@@ -683,16 +682,11 @@ void main() {
   testWidgets(
     'removing a middle translation preserves focus and undo on the shifted field',
     (tester) async {
-      tester.view.physicalSize = const Size(1000, 2400);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+      _setViewport(tester, const Size(1000, 2400));
       await tester.pumpWidget(const KotohaApp());
 
-      await tester.tap(find.text('訳先を追加'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('訳先を追加'));
-      await tester.pumpAndSettle();
+      await _addTranslation(tester);
+      await _addTranslation(tester);
       for (final entry in const <(String, String)>[
         ('translation-text-0', 'first'),
         ('translation-text-1', 'middle'),
@@ -747,14 +741,10 @@ void main() {
   testWidgets(
     'removing the last translation by keyboard focuses the Add button',
     (tester) async {
-      tester.view.physicalSize = const Size(1000, 2400);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+      _setViewport(tester, const Size(1000, 2400));
       await tester.pumpWidget(const KotohaApp());
 
-      await tester.tap(find.text('訳先を追加'));
-      await tester.pumpAndSettle();
+      await _addTranslation(tester);
       final first = find.byKey(const ValueKey('translation-text-0'));
       final firstFocus = tester
           .widget<EditableText>(
@@ -804,14 +794,10 @@ void main() {
   testWidgets(
     'canceling removal of a nonempty translation keeps it and its focus',
     (tester) async {
-      tester.view.physicalSize = const Size(1000, 2400);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+      _setViewport(tester, const Size(1000, 2400));
       await tester.pumpWidget(const KotohaApp());
 
-      await tester.tap(find.text('訳先を追加'));
-      await tester.pumpAndSettle();
+      await _addTranslation(tester);
       final language = find.byKey(const ValueKey('target-language-1'));
       final translation = find.byKey(const ValueKey('translation-text-1'));
       const languageTag = 'ja-JP';
@@ -988,10 +974,7 @@ void main() {
     binding.platformDispatcher.localesTestValue = [const Locale('en')];
     binding.platformDispatcher.textScaleFactorTestValue = 2.0;
     addTearDown(binding.platformDispatcher.clearTextScaleFactorTestValue);
-    tester.view.physicalSize = const Size(320, 640);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    _setViewport(tester, const Size(320, 640));
 
     await tester.pumpWidget(const KotohaApp());
     final scrollable = find.byType(Scrollable).first;

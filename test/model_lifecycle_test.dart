@@ -69,6 +69,31 @@ ModelLifecycle fallbackModel(
   return model;
 }
 
+/// Drive a fresh lifecycle to the available (loaded) state.
+ModelLifecycle availableModel() {
+  final model = installedModel();
+  final load = model.beginLoad();
+  model.loadSucceeded(load);
+  return model;
+}
+
+/// Abandon re-consent by declining changed terms.
+void declineReconsent(ModelLifecycle model, ModelOperationHandle consent) =>
+    model.declineConsent(consent);
+
+/// Abandon re-consent by failing its re-acquisition.
+void failReacquisition(ModelLifecycle model, ModelOperationHandle consent) {
+  final acquisition = model.grantConsent(consent);
+  model.acquisitionFailed(acquisition);
+}
+
+/// Abandon re-consent by failing its re-inspection.
+void failReinspection(ModelLifecycle model, ModelOperationHandle consent) {
+  final acquisition = model.grantConsent(consent);
+  final inspection = model.acquisitionSucceeded(acquisition);
+  model.inspectionFailed(inspection);
+}
+
 /// A fallback to installed is not load-eligible, and its refusal is a plain
 /// invalidTransition naming only the state and operation.
 void expectLoadRefused(ModelLifecycle model) {
@@ -339,67 +364,42 @@ void main() {
   // are declined (or whose re-consent re-acquisition/re-inspection fails) must
   // remain deletable; it is still registered, just not usable under new terms.
   test('declining re-consent keeps an installed model deletable', () {
-    final model = installedModel();
-    final consent = model.termsChanged()!;
-    model.declineConsent(consent);
-    expect(model.state, ModelState.installed);
+    final model = fallbackModel(declineReconsent);
     expect(model.isTerminal, isFalse);
     model.requestDeletion();
     expect(model.state, ModelState.pendingDeletion);
   });
 
   test('failed re-acquisition after re-consent keeps the model deletable', () {
-    final model = installedModel();
-    final consent = model.termsChanged()!;
-    final acquisition = model.grantConsent(consent);
-    model.acquisitionFailed(acquisition);
-    expect(model.state, ModelState.installed);
+    final model = fallbackModel(failReacquisition);
     model.requestDeletion();
     expect(model.state, ModelState.pendingDeletion);
   });
 
   test('failed re-inspection after re-consent keeps the model deletable', () {
-    final model = installedModel();
-    final consent = model.termsChanged()!;
-    final acquisition = model.grantConsent(consent);
-    final inspection = model.acquisitionSucceeded(acquisition);
-    model.inspectionFailed(inspection);
-    expect(model.state, ModelState.installed);
+    final model = fallbackModel(failReinspection);
     model.requestDeletion();
     expect(model.state, ModelState.pendingDeletion);
   });
 
   test('declined re-consent keeps bytes installed but refuses load', () {
-    void failConsent(ModelLifecycle model, ModelOperationHandle consent) =>
-        model.declineConsent(consent);
-    final model = fallbackModel(failConsent);
+    final model = fallbackModel(declineReconsent);
     expectLoadRefused(model);
-    expectFallbackControlsReachable(failConsent);
+    expectFallbackControlsReachable(declineReconsent);
     expectFreshCycleRestoresLoad(model);
   });
 
   test('failed re-acquisition keeps bytes installed but refuses load', () {
-    void failConsent(ModelLifecycle model, ModelOperationHandle consent) {
-      final acquisition = model.grantConsent(consent);
-      model.acquisitionFailed(acquisition);
-    }
-
-    final model = fallbackModel(failConsent);
+    final model = fallbackModel(failReacquisition);
     expectLoadRefused(model);
-    expectFallbackControlsReachable(failConsent);
+    expectFallbackControlsReachable(failReacquisition);
     expectFreshCycleRestoresLoad(model);
   });
 
   test('failed re-inspection keeps bytes installed but refuses load', () {
-    void failConsent(ModelLifecycle model, ModelOperationHandle consent) {
-      final acquisition = model.grantConsent(consent);
-      final inspection = model.acquisitionSucceeded(acquisition);
-      model.inspectionFailed(inspection);
-    }
-
-    final model = fallbackModel(failConsent);
+    final model = fallbackModel(failReinspection);
     expectLoadRefused(model);
-    expectFallbackControlsReachable(failConsent);
+    expectFallbackControlsReachable(failReinspection);
     expectFreshCycleRestoresLoad(model);
   });
 
@@ -700,13 +700,6 @@ void main() {
   test(
     'failed release enters an uncertain state that refuses unsafe actions',
     () {
-      ModelLifecycle availableModel() {
-        final model = installedModel();
-        final load = model.beginLoad();
-        model.loadSucceeded(load);
-        return model;
-      }
-
       final model = availableModel();
       final release = model.beginRelease();
       expect(model.state, ModelState.releasing);
@@ -751,13 +744,6 @@ void main() {
   );
 
   test('stale and foreign release handles fail without changing state', () {
-    ModelLifecycle availableModel() {
-      final model = installedModel();
-      final load = model.beginLoad();
-      model.loadSucceeded(load);
-      return model;
-    }
-
     final model = availableModel();
     final first = model.beginRelease();
     model.releaseFailed(first);
@@ -817,13 +803,6 @@ void main() {
   test(
     'retry after failed release confirms installed and restores controls',
     () {
-      ModelLifecycle availableModel() {
-        final model = installedModel();
-        final load = model.beginLoad();
-        model.loadSucceeded(load);
-        return model;
-      }
-
       final model = availableModel();
       final failed = model.beginRelease();
       model.releaseFailed(failed);
@@ -941,13 +920,6 @@ void main() {
   });
 
   test('release failure and retry after invalidation need no re-consent', () {
-    ModelLifecycle availableModel() {
-      final model = installedModel();
-      final load = model.beginLoad();
-      model.loadSucceeded(load);
-      return model;
-    }
-
     // Invalidate while available, then fail the required release.
     final model = availableModel();
     expect(model.termsChanged(), isNull);

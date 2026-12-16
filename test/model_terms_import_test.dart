@@ -83,6 +83,36 @@ Future<void> _rejectBeforeReview(
   expect(reader.requests, requests);
 }
 
+/// Reads a manifest with a single default terms file.
+MemoryReader _singleTermsReader(String terms) =>
+    reader(fullManifest(terms), {'license/terms.txt': terms});
+
+/// Expects only the manifest, signature and single terms reads.
+void _expectTermsRead(MemoryReader reader) {
+  expect(reader.requests, [...manifestRequests, 'license/terms.txt']);
+}
+
+/// Copies manifest rows so mutations do not alias the built manifest.
+List<Map<String, Object?>> _cloneRows(Object? rows) => (rows as List)
+    .map((e) => Map<String, Object?>.of(e as Map<String, dynamic>))
+    .toList();
+
+/// Overrides the manifest language routes with a single user-evidence route.
+Map<String, Object?> _withRoutes(
+  Map<String, Object?> manifest,
+  String source,
+  String target,
+) {
+  final task = (manifest['tasks'] as List).first as Map<String, Object?>;
+  final languages = task['languages'] as Map<String, Object?>;
+  languages['source'] = [source];
+  languages['target'] = [target];
+  languages['routes'] = [
+    {'source': source, 'target': target, 'evidence': 'user'},
+  ];
+  return manifest;
+}
+
 void main() {
   test(
     'RFC 8032 vector verifies; changed message and noncanonical S fail',
@@ -150,7 +180,7 @@ void main() {
         authorization!.manifestDigest,
         sha256.convert(bytes('$json\n')).toString(),
       );
-      expect(package.requests, [...manifestRequests, 'license/terms.txt']);
+      _expectTermsRead(package);
 
       final changed = MemoryReader({
         ...package.files,
@@ -214,7 +244,7 @@ void main() {
     'signed publisher must match the identity assigned to the verifying key',
     () async {
       const terms = 'Terms';
-      final package = reader(fullManifest(terms), {'license/terms.txt': terms});
+      final package = _singleTermsReader(terms);
       final wrongKey = ModelTermsImport(
         trustedKeysJson: jsonEncode([_key('fixture', _wrongPublicKey)]),
       );
@@ -236,9 +266,7 @@ void main() {
   test(
     'signature reader errors fail with a fixed error before review',
     () async {
-      final valid = reader(fullManifest('Terms'), {
-        'license/terms.txt': 'Terms',
-      });
+      final valid = _singleTermsReader('Terms');
       final package = ErrorOnSignatureReader(valid.files);
       await _rejectBeforeReview(fixtureImporter, package, _invalidSignature);
       expect(package.requestLimits, [1024 * 1024, 64]);
@@ -271,16 +299,7 @@ void main() {
       final reviewed = <VerifiedTerms>[];
       final manifest = fullManifest(
         'Synthetic license',
-        mutate: (m) {
-          final task = (m['tasks'] as List).first as Map<String, Object?>;
-          final languages = task['languages'] as Map<String, Object?>;
-          languages['source'] = [tag];
-          languages['target'] = [tag];
-          languages['routes'] = [
-            {'source': tag, 'target': tag, 'evidence': 'user'},
-          ];
-          return m;
-        },
+        mutate: (m) => _withRoutes(m, tag, tag),
       );
       await expectLater(
         fixtureImporter.run(
@@ -339,16 +358,7 @@ void main() {
         VerifiedTerms? reviewed;
         final manifest = fullManifest(
           'Synthetic license',
-          mutate: (m) {
-            final task = (m['tasks'] as List).first as Map<String, Object?>;
-            final languages = task['languages'] as Map<String, Object?>;
-            languages['source'] = [entry.key];
-            languages['target'] = [entry.key];
-            languages['routes'] = [
-              {'source': entry.key, 'target': entry.key, 'evidence': 'user'},
-            ];
-            return m;
-          },
+          mutate: (m) => _withRoutes(m, entry.key, entry.key),
         );
         final authorization = await fixtureImporter.run(
           reader(manifest, {'license/terms.txt': 'Synthetic license'}),
@@ -377,16 +387,7 @@ void main() {
       VerifiedTerms? reviewed;
       final manifest = fullManifest(
         'Synthetic license',
-        mutate: (m) {
-          final task = (m['tasks'] as List).first as Map<String, Object?>;
-          final languages = task['languages'] as Map<String, Object?>;
-          languages['source'] = [tag];
-          languages['target'] = [tag];
-          languages['routes'] = [
-            {'source': tag, 'target': tag, 'evidence': 'user'},
-          ];
-          return m;
-        },
+        mutate: (m) => _withRoutes(m, tag, tag),
       );
       final authorization = await fixtureImporter.run(
         reader(manifest, {'license/terms.txt': 'Synthetic license'}),
@@ -408,13 +409,13 @@ void main() {
     'review only after verified manifest and terms; approval is digest-bound',
     () async {
       const terms = 'Synthetic license';
-      final r = reader(fullManifest(terms), {'license/terms.txt': terms});
+      final r = _singleTermsReader(terms);
       VerifiedTerms? seen;
       final a = await fixtureImporter.run(r, (v) async {
         seen = v;
         return true;
       });
-      expect(r.requests, [...manifestRequests, 'license/terms.txt']);
+      _expectTermsRead(r);
       expect(r.requestLimits, [1024 * 1024, 64, bytes(terms).length]);
       // No weight path is ever requested.
       expect(r.requests.contains('weights.bin'), isFalse);
@@ -436,7 +437,7 @@ void main() {
     'authorization snapshots all file metadata and the exact signature',
     () async {
       const terms = 'Synthetic license';
-      final r = reader(fullManifest(terms), {'license/terms.txt': terms});
+      final r = _singleTermsReader(terms);
       VerifiedTerms? seen;
       final authorization = await fixtureImporter.run(r, (v) async {
         seen = v;
@@ -469,7 +470,7 @@ void main() {
         throwsUnsupportedError,
       );
       // Declaring files never opens them during terms review.
-      expect(r.requests, [...manifestRequests, 'license/terms.txt']);
+      _expectTermsRead(r);
     },
   );
 
@@ -530,7 +531,7 @@ void main() {
       'terms',
       'vocabulary',
     ]);
-    expect(package.requests, [...manifestRequests, 'license/terms.txt']);
+    _expectTermsRead(package);
   });
 
   test(
@@ -735,7 +736,7 @@ void main() {
     });
 
     expect(authorization, isNotNull);
-    expect(r.requests, [...manifestRequests, 'license/terms.txt']);
+    _expectTermsRead(r);
     expect(review!.documents, hasLength(2));
     expect(review!.documents.map((document) => document.id), [
       'license-a',
@@ -954,9 +955,7 @@ void main() {
         '"display_name":',
         r'"di\u0073play_name":',
       );
-      final baseline = reader(fullManifest(terms), {
-        'license/terms.txt': terms,
-      });
+      final baseline = _singleTermsReader(terms);
       final raw = rawReader(escaped, {'license/terms.txt': terms});
       VerifiedTerms? baselineReview;
       VerifiedTerms? escapedReview;
@@ -1067,9 +1066,7 @@ void main() {
       fullManifest(
         terms,
         mutate: (m) {
-          final termsList = (m['terms'] as List)
-              .map((e) => Map<String, Object?>.of(e as Map<String, dynamic>))
-              .toList();
+          final termsList = _cloneRows(m['terms']);
           termsList[0]['covered_files'] = ['weights.bin', 'weights.bin'];
           return {...m, 'terms': termsList};
         },
@@ -1078,9 +1075,7 @@ void main() {
       fullManifest(
         terms,
         mutate: (m) {
-          final termsList = (m['terms'] as List)
-              .map((e) => Map<String, Object?>.of(e as Map<String, dynamic>))
-              .toList();
+          final termsList = _cloneRows(m['terms']);
           termsList[0]['covered_files'] = ['license/terms.txt'];
           return {...m, 'terms': termsList};
         },
@@ -1089,9 +1084,7 @@ void main() {
       fullManifest(
         terms,
         mutate: (m) {
-          final files = (m['files'] as List)
-              .map((e) => Map<String, Object?>.of(e as Map<String, dynamic>))
-              .toList();
+          final files = _cloneRows(m['files']);
           files[0]['unexpected'] = true;
           return {...m, 'files': files};
         },
@@ -1133,16 +1126,12 @@ void main() {
         fullManifest(
           'terms',
           mutate: (m) {
-            final tasks = (m['tasks'] as List)
-                .map((e) => Map<String, Object?>.of(e as Map<String, dynamic>))
-                .toList();
+            final tasks = _cloneRows(m['tasks']);
             final task = Map<String, Object?>.of(tasks[0]);
             final languages = Map<String, Object?>.of(
               task['languages'] as Map<String, dynamic>,
             );
-            final routes = (languages['routes'] as List)
-                .map((e) => Map<String, Object?>.of(e as Map<String, dynamic>))
-                .toList();
+            final routes = _cloneRows(languages['routes']);
             routes[0][secret] = 1;
             languages['routes'] = routes;
             task['languages'] = languages;
@@ -1192,9 +1181,7 @@ void main() {
       final manifest = fullManifest(
         terms,
         mutate: (m) {
-          final files = (m['files'] as List)
-              .map((e) => Map<String, Object?>.of(e as Map<String, dynamic>))
-              .toList();
+          final files = _cloneRows(m['files']);
           final termsFile = files[1];
           final collision = Map<String, Object?>.of(termsFile);
           collision['path'] = (termsFile['path'] as String).toUpperCase();
@@ -1267,7 +1254,7 @@ void main() {
       'license/terms.txt',
       'license/extra.bin',
     ]);
-    expect(package.requests, [...manifestRequests, 'license/terms.txt']);
+    _expectTermsRead(package);
   });
   test(
     'case-aliased directory components are rejected before terms are read',
@@ -1345,9 +1332,7 @@ void main() {
     final manifest = fullManifest(
       terms,
       mutate: (m) {
-        final files = (m['files'] as List)
-            .map((e) => Map<String, Object?>.of(e as Map<String, dynamic>))
-            .toList();
+        final files = _cloneRows(m['files']);
         final termsFile = files[1];
         final first = Map<String, Object?>.of(termsFile);
         final second = Map<String, Object?>.of(termsFile);
@@ -1469,7 +1454,7 @@ void main() {
     'declining verified terms yields no authorization or weight read',
     () async {
       const terms = 'terms';
-      final r = reader(fullManifest(terms), {'license/terms.txt': terms});
+      final r = _singleTermsReader(terms);
       var reviews = 0;
       final authorization = await fixtureImporter.run(r, (review) async {
         reviews++;
@@ -1478,7 +1463,7 @@ void main() {
       });
       expect(reviews, 1);
       expect(authorization, isNull);
-      expect(r.requests, [...manifestRequests, 'license/terms.txt']);
+      _expectTermsRead(r);
     },
   );
 

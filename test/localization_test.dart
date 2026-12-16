@@ -7,6 +7,22 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kotoha/main.dart';
 
+/// Pumps the app for [locale], clearing any previous locale first.
+Future<void> _pumpLocale(WidgetTester tester, Locale locale) async {
+  tester.binding.platformDispatcher.localesTestValue = [locale];
+  await tester.pumpWidget(const SizedBox());
+  await tester.pumpWidget(const KotohaApp());
+  await tester.pumpAndSettle();
+}
+
+/// Sizes the test viewport and restores it after the test.
+void _setViewport(WidgetTester tester, Size size) {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+}
+
 void main() {
   for (final (locales, title, source, notice, language, licenses) in [
     (
@@ -53,10 +69,7 @@ void main() {
     (tester) async {
       final semantics = tester.ensureSemantics();
       try {
-        tester.view.physicalSize = const Size(1000, 2400);
-        tester.view.devicePixelRatio = 1;
-        addTearDown(tester.view.resetPhysicalSize);
-        addTearDown(tester.view.resetDevicePixelRatio);
+        _setViewport(tester, const Size(1000, 2400));
         addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
         debugDefaultTargetPlatformOverride = TargetPlatform.android;
 
@@ -100,10 +113,7 @@ void main() {
                 'Add translation',
               ),
             ]) {
-          tester.binding.platformDispatcher.localesTestValue = [locale];
-          await tester.pumpWidget(const SizedBox());
-          await tester.pumpWidget(const KotohaApp());
-          await tester.pumpAndSettle();
+          await _pumpLocale(tester, locale);
 
           for (final label in fieldLabels) {
             expect(find.bySemanticsLabel(label), findsOneWidget, reason: label);
@@ -202,10 +212,7 @@ void main() {
     (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
-      tester.view.physicalSize = const Size(1000, 3000);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+      _setViewport(tester, const Size(1000, 3000));
 
       try {
         for (final (locale, title, description) in [
@@ -220,10 +227,7 @@ void main() {
             'Off by default each session. Changes apply the next time you focus a text field. When enabled, the Android input method may update personalized typing history or dictionaries; actual behavior is controlled by the keyboard.',
           ),
         ]) {
-          tester.binding.platformDispatcher.localesTestValue = [locale];
-          await tester.pumpWidget(const SizedBox());
-          await tester.pumpWidget(const KotohaApp());
-          await tester.pumpAndSettle();
+          await _pumpLocale(tester, locale);
 
           final setting = find.byKey(
             const ValueKey('android-ime-personalized-learning'),
@@ -346,10 +350,7 @@ void main() {
           "Kotoha cannot control keyboard learning on this platform. Check your input method's privacy settings.",
         ),
       ]) {
-        tester.binding.platformDispatcher.localesTestValue = [locale];
-        await tester.pumpWidget(const SizedBox());
-        await tester.pumpWidget(const KotohaApp());
-        await tester.pumpAndSettle();
+        await _pumpLocale(tester, locale);
 
         expect(
           find.byKey(const ValueKey('android-ime-personalized-learning')),
@@ -367,10 +368,7 @@ void main() {
   ) async {
     final semantics = tester.ensureSemantics();
     try {
-      tester.view.physicalSize = const Size(1000, 2400);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+      _setViewport(tester, const Size(1000, 2400));
       addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
 
       for (final (locale, labels) in [
@@ -385,10 +383,7 @@ void main() {
         ),
         (const Locale('ja'), ['原文の言語', '原文', '1件目の訳先の言語', '1件目の手入力した訳文']),
       ]) {
-        tester.binding.platformDispatcher.localesTestValue = [locale];
-        await tester.pumpWidget(const SizedBox());
-        await tester.pumpWidget(const KotohaApp());
-        await tester.pumpAndSettle();
+        await _pumpLocale(tester, locale);
         const ids = [
           'source-language',
           'source-text',
@@ -437,10 +432,7 @@ void main() {
   ) async {
     final semantics = tester.ensureSemantics();
     try {
-      tester.view.physicalSize = const Size(1000, 2400);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+      _setViewport(tester, const Size(1000, 2400));
       addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
 
@@ -488,10 +480,7 @@ void main() {
               'Add translation',
             ),
           ]) {
-        tester.binding.platformDispatcher.localesTestValue = [locale];
-        await tester.pumpWidget(const SizedBox());
-        await tester.pumpWidget(const KotohaApp());
-        await tester.pumpAndSettle();
+        await _pumpLocale(tester, locale);
         // Settle the backup readiness probe (real worker isolate): the
         // export/restore buttons stay disabled until it completes, and
         // disabled buttons leave keyboard focus traversal.
@@ -906,10 +895,7 @@ void main() {
   ) async {
     tester.binding.platformDispatcher.localesTestValue = [const Locale('ja')];
     addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
-    tester.view.physicalSize = const Size(1000, 2400);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    _setViewport(tester, const Size(1000, 2400));
     await tester.pumpWidget(const KotohaApp());
     await tester.pumpAndSettle();
 
@@ -980,10 +966,7 @@ void main() {
   testWidgets('keeps both locales usable at a narrow width and large text', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(320, 800);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    _setViewport(tester, const Size(320, 800));
     addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
     addTearDown(
       tester.binding.platformDispatcher.clearTextScaleFactorTestValue,

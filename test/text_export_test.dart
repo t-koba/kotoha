@@ -135,6 +135,18 @@ void main() {
 
   Finder field(String key) => find.byKey(ValueKey(key));
 
+  /// Expects [directory] to hold only the exported [path] (no staging leftovers).
+  void expectOnlyExportedFile(Directory directory, String path) {
+    expect(directory.listSync().map((entity) => entity.path).toSet(), {path});
+  }
+
+  /// Creates a scratch directory that is removed after the test.
+  Directory scratchDirectory() {
+    final directory = Directory.systemTemp.createTempSync('kotoha-export');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    return directory;
+  }
+
   Future<void> withPlatform(
     TargetPlatform platform,
     Future<void> Function() body,
@@ -170,31 +182,28 @@ void main() {
   }
 
   test('replaces with exact UTF-8 bytes and removes staging', () async {
-    final directory = Directory.systemTemp.createTempSync('kotoha-export');
-    addTearDown(() => directory.deleteSync(recursive: true));
+    final directory = scratchDirectory();
     final path = '${directory.path}${Platform.pathSeparator}translation.txt';
     File(path).writeAsBytesSync(utf8.encode('previous contents'));
 
     await exportTextDocument(path, 'Hello, 🌏', true);
 
     expect(File(path).readAsBytesSync(), utf8.encode('Hello, 🌏'));
-    expect(directory.listSync().map((entity) => entity.path).toSet(), {path});
+    expectOnlyExportedFile(directory, path);
   });
 
   test('a new export contains exact bytes and removes staging', () async {
-    final directory = Directory.systemTemp.createTempSync('kotoha-export');
-    addTearDown(() => directory.deleteSync(recursive: true));
+    final directory = scratchDirectory();
     final path = '${directory.path}${Platform.pathSeparator}translation.txt';
 
     await exportTextDocument(path, 'Hello, 🌏', false);
 
     expect(File(path).readAsBytesSync(), utf8.encode('Hello, 🌏'));
-    expect(directory.listSync().map((entity) => entity.path).toSet(), {path});
+    expectOnlyExportedFile(directory, path);
   });
 
   test('replacement preserves POSIX mode 0600', () async {
-    final directory = Directory.systemTemp.createTempSync('kotoha-export');
-    addTearDown(() => directory.deleteSync(recursive: true));
+    final directory = scratchDirectory();
     final file = File('${directory.path}/translation.txt');
     file.writeAsStringSync('previous contents');
     await _command('chmod', ['600', file.path]);
@@ -210,8 +219,7 @@ void main() {
   }, skip: !(Platform.isLinux || Platform.isMacOS));
 
   test('replacement supports a read-only POSIX destination', () async {
-    final directory = Directory.systemTemp.createTempSync('kotoha-export');
-    addTearDown(() => directory.deleteSync(recursive: true));
+    final directory = scratchDirectory();
     final file = File('${directory.path}/translation.txt')
       ..writeAsStringSync('previous contents');
     await _command('chmod', ['444', file.path]);
@@ -226,8 +234,7 @@ void main() {
   }, skip: !(Platform.isLinux || Platform.isMacOS));
 
   test('replacement preserves Linux access ACLs, not staged entries', () async {
-    final directory = Directory.systemTemp.createTempSync('kotoha-export');
-    addTearDown(() => directory.deleteSync(recursive: true));
+    final directory = scratchDirectory();
     final file = File('${directory.path}/translation.txt');
     file.writeAsStringSync('previous contents');
     // Linux POSIX ACL xattr version 2; entries are tag, permissions, uid/gid.
@@ -284,8 +291,7 @@ void main() {
   }, skip: !Platform.isLinux);
 
   test('new Linux exports inherit selected-directory ACL defaults', () async {
-    final directory = Directory.systemTemp.createTempSync('kotoha-export');
-    addTearDown(() => directory.deleteSync(recursive: true));
+    final directory = scratchDirectory();
     // Version-2 ACL: owner rw, named user 65534 read, group none, mask read,
     // and other none. Files created directly in this directory inherit it.
     final acl = ByteData(44)..setUint32(0, 2, Endian.little);
@@ -342,8 +348,7 @@ void main() {
   // These tests exercise native OS mechanisms only on their actual platform.
   // They are not evidence of macOS/Windows behavior when run on Linux.
   test('replacement preserves a macOS deny-read ACL privately while staging', () async {
-    final directory = Directory.systemTemp.createTempSync('kotoha-export');
-    addTearDown(() => directory.deleteSync(recursive: true));
+    final directory = scratchDirectory();
     final file = File('${directory.path}/translation.txt');
     file.writeAsStringSync('previous contents');
     await _command('chmod', ['+a', 'everyone deny read', file.path]);
@@ -385,8 +390,7 @@ void main() {
   }, skip: !Platform.isMacOS);
 
   test('an existing macOS file without an ACL does not inherit parent ACLs', () async {
-    final directory = Directory.systemTemp.createTempSync('kotoha-export');
-    addTearDown(() => directory.deleteSync(recursive: true));
+    final directory = scratchDirectory();
     final file = File('${directory.path}/translation.txt')
       ..writeAsStringSync('previous contents');
     Future<List<String>> acl(String path) async => (await _command('ls', [
@@ -421,8 +425,7 @@ void main() {
   }, skip: !Platform.isMacOS);
 
   test('new macOS exports inherit selected-directory ACL defaults', () async {
-    final directory = Directory.systemTemp.createTempSync('kotoha-export');
-    addTearDown(() => directory.deleteSync(recursive: true));
+    final directory = scratchDirectory();
     await _command('chmod', [
       '+a',
       'everyone allow read,file_inherit,directory_inherit',
@@ -446,8 +449,7 @@ void main() {
   test(
     'new Windows exports inherit selected-directory DACL defaults',
     () async {
-      final directory = Directory.systemTemp.createTempSync('kotoha-export');
-      addTearDown(() => directory.deleteSync(recursive: true));
+      final directory = scratchDirectory();
       final reference = File(
         '${directory.path}${Platform.pathSeparator}reference.txt',
       )..writeAsStringSync('reference');
@@ -475,8 +477,7 @@ void main() {
   test(
     'replacement preserves a protected Windows DACL before staging',
     () async {
-      final directory = Directory.systemTemp.createTempSync('kotoha-export');
-      addTearDown(() => directory.deleteSync(recursive: true));
+      final directory = scratchDirectory();
       final file = File(
         '${directory.path}${Platform.pathSeparator}translation.txt',
       );
@@ -533,8 +534,7 @@ $aclPath = if ($env:KOTOHA_EXPORT_STAGE_PATH) { $env:KOTOHA_EXPORT_STAGE_PATH } 
   test(
     'a partial staging write preserves the destination and is cleaned',
     () async {
-      final directory = Directory.systemTemp.createTempSync('kotoha-export');
-      addTearDown(() => directory.deleteSync(recursive: true));
+      final directory = scratchDirectory();
       final path = '${directory.path}${Platform.pathSeparator}translation.txt';
       final previousBytes = utf8.encode('previous destination contents');
       File(path).writeAsBytesSync(previousBytes);
@@ -562,7 +562,7 @@ $aclPath = if ($env:KOTOHA_EXPORT_STAGE_PATH) { $env:KOTOHA_EXPORT_STAGE_PATH } 
         expect(stagingDirectoryMode, isNotNull);
         expect(stagingDirectoryMode! & 0x1ff, 0x1c0);
       }
-      expect(directory.listSync().map((entity) => entity.path).toSet(), {path});
+      expectOnlyExportedFile(directory, path);
     },
   );
 
@@ -570,8 +570,7 @@ $aclPath = if ($env:KOTOHA_EXPORT_STAGE_PATH) { $env:KOTOHA_EXPORT_STAGE_PATH } 
     'an existing selected symlink still writes through to its target',
     () async {
       if (Platform.isWindows) return;
-      final directory = Directory.systemTemp.createTempSync('kotoha-export');
-      addTearDown(() => directory.deleteSync(recursive: true));
+      final directory = scratchDirectory();
       final target = File(
         '${directory.path}${Platform.pathSeparator}target.txt',
       );
@@ -647,8 +646,7 @@ $aclPath = if ($env:KOTOHA_EXPORT_STAGE_PATH) { $env:KOTOHA_EXPORT_STAGE_PATH } 
 
   testWidgets('existing export path: Cancel writes nothing', (tester) async {
     await withPlatform(TargetPlatform.windows, () async {
-      final directory = Directory.systemTemp.createTempSync('kotoha-export');
-      addTearDown(() => directory.deleteSync(recursive: true));
+      final directory = scratchDirectory();
       final destination = File(
         '${directory.path}${Platform.pathSeparator}translation.txt',
       )..writeAsStringSync('previous destination contents');
@@ -688,8 +686,7 @@ $aclPath = if ($env:KOTOHA_EXPORT_STAGE_PATH) { $env:KOTOHA_EXPORT_STAGE_PATH } 
     tester,
   ) async {
     await withPlatform(TargetPlatform.windows, () async {
-      final directory = Directory.systemTemp.createTempSync('kotoha-export');
-      addTearDown(() => directory.deleteSync(recursive: true));
+      final directory = scratchDirectory();
       final destination = File(
         '${directory.path}${Platform.pathSeparator}translation.txt',
       )..writeAsStringSync('previous destination contents');
@@ -715,8 +712,7 @@ $aclPath = if ($env:KOTOHA_EXPORT_STAGE_PATH) { $env:KOTOHA_EXPORT_STAGE_PATH } 
 
   testWidgets('missing export path has no overwrite dialog', (tester) async {
     await withPlatform(TargetPlatform.windows, () async {
-      final directory = Directory.systemTemp.createTempSync('kotoha-export');
-      addTearDown(() => directory.deleteSync(recursive: true));
+      final directory = scratchDirectory();
       final destination =
           '${directory.path}${Platform.pathSeparator}translation.txt';
       expect(File(destination).existsSync(), isFalse);
@@ -736,8 +732,7 @@ $aclPath = if ($env:KOTOHA_EXPORT_STAGE_PATH) { $env:KOTOHA_EXPORT_STAGE_PATH } 
   });
 
   test('a destination created during staging is not replaced', () async {
-    final directory = Directory.systemTemp.createTempSync('kotoha-export');
-    addTearDown(() => directory.deleteSync(recursive: true));
+    final directory = scratchDirectory();
     final path = '${directory.path}${Platform.pathSeparator}translation.txt';
     final inserted = utf8.encode('inserted after the existence check');
     expect(File(path).existsSync(), isFalse);
@@ -756,14 +751,13 @@ $aclPath = if ($env:KOTOHA_EXPORT_STAGE_PATH) { $env:KOTOHA_EXPORT_STAGE_PATH } 
     );
 
     expect(File(path).readAsBytesSync(), inserted);
-    expect(directory.listSync().map((entity) => entity.path).toSet(), {path});
+    expectOnlyExportedFile(directory, path);
   });
 
   test(
     'a destination created after the commit probe is not replaced',
     () async {
-      final directory = Directory.systemTemp.createTempSync('kotoha-export');
-      addTearDown(() => directory.deleteSync(recursive: true));
+      final directory = scratchDirectory();
       final path = '${directory.path}${Platform.pathSeparator}translation.txt';
       final inserted = utf8.encode('inserted after the commit probe');
       expect(File(path).existsSync(), isFalse);
@@ -797,13 +791,12 @@ $aclPath = if ($env:KOTOHA_EXPORT_STAGE_PATH) { $env:KOTOHA_EXPORT_STAGE_PATH } 
       expect(File(path).readAsBytesSync(), inserted);
       expect(stagedFile, isNotNull);
       expect(stagedFile!.existsSync(), isFalse);
-      expect(directory.listSync().map((entity) => entity.path).toSet(), {path});
+      expectOnlyExportedFile(directory, path);
     },
   );
 
   test('an unsupported native move makes one hard-link attempt', () async {
-    final directory = Directory.systemTemp.createTempSync('kotoha-export');
-    addTearDown(() => directory.deleteSync(recursive: true));
+    final directory = scratchDirectory();
     final path = '${directory.path}${Platform.pathSeparator}translation.txt';
     File? stagedFile;
     var moves = 0;
@@ -842,12 +835,11 @@ $aclPath = if ($env:KOTOHA_EXPORT_STAGE_PATH) { $env:KOTOHA_EXPORT_STAGE_PATH } 
     expect(links, 1);
     expect(File(path).readAsBytesSync(), utf8.encode('Hello, 🌏'));
     expect(stagedFile!.existsSync(), isFalse);
-    expect(directory.listSync().map((entity) => entity.path).toSet(), {path});
+    expectOnlyExportedFile(directory, path);
   });
 
   test('a native move succeeds without a hard-link attempt', () async {
-    final directory = Directory.systemTemp.createTempSync('kotoha-export');
-    addTearDown(() => directory.deleteSync(recursive: true));
+    final directory = scratchDirectory();
     final path = '${directory.path}${Platform.pathSeparator}translation.txt';
     File? stagedFile;
     var moves = 0;
@@ -879,12 +871,11 @@ $aclPath = if ($env:KOTOHA_EXPORT_STAGE_PATH) { $env:KOTOHA_EXPORT_STAGE_PATH } 
     expect(moves, 1);
     expect(File(path).readAsBytesSync(), utf8.encode('Hello, 🌏'));
     expect(stagedFile!.existsSync(), isFalse);
-    expect(directory.listSync().map((entity) => entity.path).toSet(), {path});
+    expectOnlyExportedFile(directory, path);
   });
 
   test('a failed native move has no hard-link fallback', () async {
-    final directory = Directory.systemTemp.createTempSync('kotoha-export');
-    addTearDown(() => directory.deleteSync(recursive: true));
+    final directory = scratchDirectory();
     final path = '${directory.path}${Platform.pathSeparator}translation.txt';
     final inserted = utf8.encode('inserted after the existence check');
     File? stagedFile;
@@ -930,7 +921,7 @@ $aclPath = if ($env:KOTOHA_EXPORT_STAGE_PATH) { $env:KOTOHA_EXPORT_STAGE_PATH } 
     expect(File(path).readAsBytesSync(), inserted);
     expect(stagedFile, isNotNull);
     expect(stagedFile!.existsSync(), isFalse);
-    expect(directory.listSync().map((entity) => entity.path).toSet(), {path});
+    expectOnlyExportedFile(directory, path);
   });
 
   testWidgets('cancelling export leaves all drafts unchanged', (tester) async {
