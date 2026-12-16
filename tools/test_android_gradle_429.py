@@ -29,13 +29,19 @@ ENV = {
 
 PURE_LOG = "\n".join(
     [
+        "> Task :app:assembleDebug FAILED",
         "FAILURE: Build failed with an exception.",
         "* What went wrong:",
         "Execution failed for task ':app:assembleDebug'.",
         "> Could not resolve all files for configuration ':app:debugRuntimeClasspath'.",
-        "> Could not GET 'https://repo.maven.apache.org/maven2/x.jar'."
+        "   > Could not resolve org.example:x.jar:1.0.",
+        "     Required by:",
+        "         project :app",
+        "      > Could not get resource 'https://repo.maven.apache.org/maven2/x.jar'.",
+        "         > Could not GET 'https://repo.maven.apache.org/maven2/x.jar'."
         " Received status code 429 from server: Too Many Requests",
-        "> Task :app:assembleDebug FAILED",
+        "* Try:",
+        "> Run with --stacktrace option to get the stack trace.",
         "BUILD FAILED in 12s",
     ]
 )
@@ -67,8 +73,12 @@ KOTLIN_ERROR_LOG = PURE_LOG + "\ne: Foo.kt: (1, 1): Unresolved reference"
 JAVAC_ERROR_LOG = PURE_LOG + "\nFoo.java:10: error: cannot find symbol"
 EXTRA_TASK_LOG = PURE_LOG + "\n> Task :app:other FAILED"
 NO_RESOLVE_LOG = _swapped(
-    PURE_LOG,
-    "> Could not resolve all files for configuration ':app:debugRuntimeClasspath'.\n",
+    _swapped(
+        PURE_LOG,
+        "> Could not resolve all files for configuration ':app:debugRuntimeClasspath'.\n",
+        "",
+    ),
+    "   > Could not resolve org.example:x.jar:1.0.\n",
     "",
 )
 NO_STATUS_LOG = _swapped(
@@ -95,19 +105,12 @@ RESOLVE_OUTSIDE_LOG = _swapped(
 )
 # Numbered multi-failure report: one 429 task plus a separate
 # configuration failure must not be treated as retryable.
-MIXED_NUMBERED_LOG = "\n".join(
-    [
-        "FAILURE: Build failed with an exception.",
-        "* What went wrong:",
-        "Execution failed for task ':app:assembleDebug'.",
-        "> Could not resolve all files for configuration ':app:debugRuntimeClasspath'.",
-        "> Could not GET 'https://repo.maven.apache.org/maven2/x.jar'."
-        " Received status code 429 from server: Too Many Requests",
-        "1: A problem occurred configuring project ':other'.",
-        "   > Could not determine the dependencies of task ':other:compileDebug'.",
-        "> Task :app:assembleDebug FAILED",
-        "BUILD FAILED in 12s",
-    ]
+MIXED_NUMBERED_LOG = _swapped(
+    PURE_LOG,
+    "* Try:\n",
+    "1: A problem occurred configuring project ':other'.\n"
+    "   > Could not determine the dependencies of task ':other:compileDebug'.\n"
+    "* Try:\n",
 )
 
 DIAGNOSTIC_SUMMARY_KEYS = frozenset(
@@ -132,7 +135,7 @@ CLASSIFIER_CASES = [
     ("javac_error", JAVAC_ERROR_LOG, False, "independent_failure_marker"),
     ("extra_failed_task", EXTRA_TASK_LOG, False, "independent_failure_marker"),
     ("two_failed_tasks", TWO_TASK_LOG, False, "independent_failure_marker"),
-    ("resolve_outside_window", RESOLVE_OUTSIDE_LOG, False, "missing_dependency_resolution"),
+    ("resolve_outside_report", RESOLVE_OUTSIDE_LOG, False, "independent_failure_marker"),
     (
         "mixed_numbered_report", MIXED_NUMBERED_LOG, False,
         "independent_failure_marker",

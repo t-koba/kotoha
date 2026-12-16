@@ -28,7 +28,7 @@ _INSTRUMENTATION_SCHEMA_VERSION = 3
 _MAX_LOG_BYTES = 4 * 1024 * 1024
 
 _ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
-_TIMESTAMP = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z\s*")
+_TIMESTAMP = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z")
 _HTTP_STATUS = re.compile(r"Received status code (\d{3}) from server:")
 _TASK_FAILURE = re.compile(r"^> Task (\S+) FAILED$")
 _BUILD_FAILURE = re.compile(r"^BUILD FAILED in \d+(?:m \d+)?s$")
@@ -136,7 +136,14 @@ def _write_summary(path: Path, summary: Mapping[str, object]) -> None:
 
 def classify_dependency_resolution_429(log: str) -> tuple[bool, str]:
     """Check a log for a pure dependency-resolution HTTP 429 failure."""
-    lines = [line for line in _normalized_lines(log) if line]
+    raw_lines = []
+    for line in _ANSI.sub("", log).splitlines():
+        line = _TIMESTAMP.sub("", line)
+        if line.startswith(" "):
+            line = line[1:]
+        if line.strip():
+            raw_lines.append(line.rstrip())
+    lines = [line.strip() for line in raw_lines]
     codes = _HTTP_STATUS.findall("\n".join(lines))
     if not codes:
         return False, "missing_http_status"
@@ -161,8 +168,7 @@ def classify_dependency_resolution_429(log: str) -> tuple[bool, str]:
         for line in lines
     ):
         return False, "independent_failure_marker"
-    # Locate the unique task pair before checking the section boundaries
-    # so a missing cause within the pair retains its diagnostic.
+
     failed_tasks = [
         (index, match.group(1))
         for index, line in enumerate(lines)
@@ -177,37 +183,50 @@ def classify_dependency_resolution_429(log: str) -> tuple[bool, str]:
         len(failed_tasks) != 1
         or len(executed_tasks) != 1
         or failed_tasks[0][1] != executed_tasks[0][1]
+        or failed_tasks[0][0] >= build_failure
     ):
         return False, "independent_failure_marker"
-    execution_index = executed_tasks[0][0]
-    task_failure_index = failed_tasks[0][0]
-    if not execution_index < task_failure_index <= build_failure:
-        return False, "independent_failure_marker"
-    details = lines[execution_index + 1:task_failure_index]
-    if any(_NUMBERED_FAILURE.match(line) for line in lines):
-        return False, "independent_failure_marker"
-    for line in details:
-        if line.startswith("> Could not resolve "):
-            continue
-        if line.startswith("> Could not ") and _HTTP_STATUS.search(line):
-            continue
-        return False, "independent_failure_marker"
-    if not any(line.startswith("> Could not resolve ") for line in details):
-        return False, "missing_dependency_resolution"
-    if not any(_HTTP_STATUS.search(line) for line in details):
-        return False, "missing_dependency_resolution"
 
-    # The pair must span the entire supported What went wrong section.
-    header = "* What went wrong:"
-    if (
-        lines.count(header) != 1
-        or lines.index(header) + 1 != execution_index
-        or task_failure_index + 1 != build_failure
+    headers = [
+        index
+        for index, line in enumerate(lines[:build_failure])
+        if line == "* What went wrong:"
+    ]
+    if len(headers) != 1:
+        return False, "independent_failure_marker"
+    header = headers[0]
+    end = next(
+        (
+            index
+            for index in range(header + 1, build_failure)
+            if lines[index].startswith("* ")
+        ),
+        build_failure,
+    )
+    if executed_tasks[0][0] != header + 1 or header + 1 >= end:
+        return False, "independent_failure_marker"
+
+    report = lines[header + 1:end]
+    raw_report = raw_lines[header + 1:end]
+    if any(_NUMBERED_FAILURE.match(line) for line in lines[:build_failure]):
+        return False, "independent_failure_marker"
+    if not any("Could not resolve" in line for line in report):
+        return False, "missing_dependency_resolution"
+    if any(
+        "Could not resolve" in line
+        for index, line in enumerate(lines[:build_failure])
+        if not header + 1 <= index < end
     ):
         return False, "independent_failure_marker"
-    for index, line in enumerate(lines):
-        if not execution_index < index < task_failure_index and (
-            "Could not resolve" in line or _HTTP_STATUS.search(line)
+    report_codes = _HTTP_STATUS.findall("\n".join(report))
+    if not report_codes or len(report_codes) != len(codes):
+        return False, "independent_failure_marker"
+    for raw, line in zip(raw_report[1:], report[1:]):
+        if not raw.startswith((" ", "\t", ">")):
+            return False, "independent_failure_marker"
+        if line.startswith(">") and not (
+            line.startswith("> Could not ")
+            or line.startswith("> Received status code ")
         ):
             return False, "independent_failure_marker"
     return True, "dependency_resolution_http_429"
