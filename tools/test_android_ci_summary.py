@@ -76,177 +76,103 @@ class AndroidCiSummaryTests(unittest.TestCase):
         job = workflow.split("\n  android:\n", 1)[1].split("\n  ios:\n", 1)[0]
         steps = job.split("\n      - name: ")
         build = next(step for step in steps if step.startswith("Build Android debug APK\n"))
-        upload = next(step for step in steps if step.startswith("Retain sanitized Android build failure classification\n"))
+        upload = next(step for step in steps if step.startswith("Retain sanitized Android build failure summary\n"))
         job_config = job.split("\n    steps:\n", 1)[0]
-        self.assertIn(
-            'if [ -n "${RUNNER_TEMP:-}" ] && diagnostic_root="$(mktemp -d -- '
-            '"$RUNNER_TEMP/android-build-diagnostic-$KOTOHA_GITHUB_RUN_ID-'
-            '$KOTOHA_GITHUB_RUN_ATTEMPT.XXXXXX" 2>/dev/null)"; then\n'
-            "            printf 'diagnostic-root=%s\\n' \"$diagnostic_root\" >> \"$GITHUB_OUTPUT\"\n"
-            '          else\n'
-            '            diagnostic_root=\n'
-            '          fi\n',
-            build,
-        )
-        self.assertNotRegex(build, r"(?m)^\s*rm\b")
-        self.assertIn(
-            '            if [ -n "$diagnostic_root" ]; then\n'
-            '              diagnostic="$diagnostic_root/attempt-$attempt.json"\n'
-            '              summary_args=(--summary-output "$diagnostic")\n',
-            build,
-        )
-        self.assertIn('"${summary_args[@]}"', build)
-        self.assertIn(
-            'if [ -z "$diagnostic_root" ] || ! python3 tools/android_gradle_429.py retryable '
-            '--build-attempt "$attempt" --min-mtime "$attempt_started_epoch" '
-            '"$diagnostic"; then\n',
-            build,
-        )
+
+        self.assertIn('summary_args=(--summary-output "$diagnostic_root/failure.json")', build)
+        self.assertIn("python3 tools/android_gradle.py run", build)
+        self.assertIn("--suite android-debug-build", build)
         self.assertIn('--max-log-bytes "$KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES"', build)
-        self.assertIn("KOTOHA_GITHUB_RUN_ID: ${{ github.run_id }}", build)
-        self.assertIn("KOTOHA_GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}", build)
-        self.assertIn("KOTOHA_GITHUB_SHA: ${{ github.sha }}", build)
+        self.assertIn("-- flutter build apk --debug --no-pub", build)
+        self.assertEqual(build.count("python3 tools/android_gradle.py run"), 1)
+        self.assertNotIn("retryable", build)
+        self.assertNotIn("for attempt", build)
+        self.assertNotIn("android_gradle_429", job)
         self.assertIn("KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES: '4194304'", job_config)
+        self.assertNotIn("KOTOHA_ANDROID_INSTRUMENTATION_MAX_ATTEMPTS", job_config)
+        self.assertNotIn("KOTOHA_ANDROID_INSTRUMENTATION_RETRY_BACKOFF_SECONDS", job_config)
         self.assertIn(
             "if: ${{ always() && steps.android-build.outcome == 'failure' "
             "&& steps.android-build.outputs.diagnostic-root != '' }}",
             upload,
         )
-        diagnostic_glob = "${{ steps.android-build.outputs.diagnostic-root }}/attempt-[123].json"
         self.assertIn(
-            f"          path: |\n            {diagnostic_glob}\n"
-            f"            !{diagnostic_glob}/**/*\n          if-no-files-found: ignore\n",
+            "path: ${{ steps.android-build.outputs.diagnostic-root }}/failure.json",
             upload,
         )
         self.assertIn("retention-days: 7", upload)
         self.assertIn("continue-on-error: true", upload)
         self.assertNotIn(".log", upload)
+        self.assertNotIn("attempt-[123]", upload)
 
-    def test_instrumentation_uses_shared_bounded_capture_without_raw_attempt_logs(self):
+    def test_instrumentation_preserves_commands_with_one_bounded_capture(self):
         workflow = WORKFLOW.read_text(encoding="utf-8")
         job = workflow.split("\n  android:\n", 1)[1].split("\n  ios:\n", 1)[0]
         steps = job.split("\n      - name: ")
-        instrumentation = next(
-            step for step in steps
-            if step.startswith("Check privacy, model import, and draft save on Android Emulator\n")
-        )
-        protected = next(
-            step for step in steps
-            if step.startswith("Check protected-key provider on API-35 Android Emulator\n")
-        )
         job_config = job.split("\n    steps:\n", 1)[0]
-
-        self.assertIn("KOTOHA_ANDROID_INSTRUMENTATION_MAX_ATTEMPTS: '3'", job_config)
-        self.assertIn("KOTOHA_ANDROID_INSTRUMENTATION_RETRY_BACKOFF_SECONDS: '30'", job_config)
+        commands = {
+            "android-existing": next(
+                step for step in steps
+                if step.startswith("Check privacy, model import, and draft save on Android Emulator\n")
+            ),
+            "android-draft-restore": next(
+                step for step in steps if step.startswith("Check draft restore on API-35 Android Emulator\n")
+            ),
+            "android-protected-key": next(
+                step for step in steps if step.startswith("Check protected-key provider on API-35 Android Emulator\n")
+            ),
+            "android-draft-cipher": next(
+                step for step in steps if step.startswith("Check draft cipher native JCE helper on API-35 Android Emulator\n")
+            ),
+        }
         self.assertIn("KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES: '4194304'", job_config)
-        self.assertIn("python3 ../tools/android_gradle_429.py instrumentation", instrumentation)
+        self.assertNotIn("KOTOHA_ANDROID_INSTRUMENTATION_MAX_ATTEMPTS", job_config)
+        self.assertNotIn("KOTOHA_ANDROID_INSTRUMENTATION_RETRY_BACKOFF_SECONDS", job_config)
+        for suite, step in commands.items():
+            with self.subTest(suite=suite):
+                self.assertEqual(step.count("python3 ../tools/android_gradle.py run"), 1)
+                self.assertIn(f"--suite {suite}", step)
+                self.assertIn('--max-log-bytes "$KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES"', step)
+                self.assertNotIn("--max-attempts", step)
+                self.assertNotIn("--retry-backoff-seconds", step)
+                self.assertNotIn("android_gradle_429", step)
+                self.assertNotIn("tee", step)
+                if suite == "android-existing":
+                    self.assertIn("timeout-minutes: 10", step)
+                    self.assertIn("ANDROID_TEST_TIMEOUT: 7m", step)
+                    self.assertIn('timeout "$ANDROID_TEST_TIMEOUT" ./gradlew --no-daemon :app:connectedDebugAndroidTest', step)
+                else:
+                    self.assertIn("timeout-minutes: 6", step)
+                    self.assertIn("timeout --kill-after=10s 5m ./gradlew --no-daemon :app:connectedDebugAndroidTest", step)
+
+        existing = commands["android-existing"]
         self.assertIn(
-            '--max-attempts "$KOTOHA_ANDROID_INSTRUMENTATION_MAX_ATTEMPTS"',
-            instrumentation,
+            "-Pandroid.testInstrumentationRunnerArguments.class="
+            "org.kotoha.app.MainActivityPrivacyTest,org.kotoha.app.TextImportTest,"
+            "org.kotoha.app.ModelPackageTest,org.kotoha.app.MainActivityBackupRouteTest,"
+            "org.kotoha.app.MainActivityDraftRestartTest#testSaveEncryptedDraft",
+            existing,
         )
-        self.assertIn(
-            '--retry-backoff-seconds "$KOTOHA_ANDROID_INSTRUMENTATION_RETRY_BACKOFF_SECONDS"',
-            instrumentation,
-        )
-        self.assertIn('--max-log-bytes "$KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES"', instrumentation)
-        self.assertIn(
-            'timeout "$ANDROID_TEST_TIMEOUT" ./gradlew --no-daemon :app:connectedDebugAndroidTest',
-            instrumentation,
-        )
-        self.assertIn(
-            'org.kotoha.app.MainActivityDraftRestartTest#testSaveEncryptedDraft',
-            instrumentation,
-        )
-        self.assertIn("-Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true", instrumentation)
-        stop = next(step for step in steps if "id: android-draft-force-stop\n" in step)
-        restore = next(step for step in steps if "id: android-draft-restore-test\n" in step)
-        self.assertIn("steps.android-existing-instrumentation.outcome == 'success'", stop)
-        self.assertIn('timeout --kill-after=5s 20s adb -s "$ANDROID_SERIAL" shell am force-stop org.kotoha.app', stop)
-        self.assertIn("steps.android-draft-force-stop.outcome == 'success'", restore)
+        self.assertIn("-Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true", existing)
+        self.assertIn('-Pandroid.testInstrumentationRunnerArguments.axTimeoutMillis="$ANDROID_AX_TIMEOUT_MILLIS"', existing)
+        self.assertIn('-Pandroid.testInstrumentationRunnerArguments.axPollMillis="$ANDROID_AX_POLL_MILLIS"', existing)
+        self.assertIn('-Pandroid.testInstrumentationRunnerArguments.profileBytes="$PROFILE_BYTES"', existing)
+        restore = commands["android-draft-restore"]
         self.assertIn("timeout --kill-after=10s 5m ./gradlew --no-daemon :app:connectedDebugAndroidTest", restore)
-        self.assertIn("--max-attempts 1", restore)
-        self.assertIn("Arguments.class=org.kotoha.app.MainActivityDraftRestartTest#testRestoreEncryptedDraft", restore)
-        # No intervening connected run may uninstall the saved workspace.
-        between = job.split(instrumentation, 1)[1].split(restore, 1)[0]
+        self.assertIn("MainActivityDraftRestartTest#testRestoreEncryptedDraft", restore)
+        protected = commands["android-protected-key"]
+        self.assertIn("ProtectedKeyProviderTest", protected)
+        draft = commands["android-draft-cipher"]
+        self.assertIn("DraftCipherNativeJceTest", draft)
+
+        stop = next(step for step in steps if "id: android-draft-force-stop\n" in step)
+        self.assertIn("steps.android-existing-instrumentation.outcome == 'success'", stop)
+        self.assertIn("timeout --kill-after=5s 20s adb -s \"$ANDROID_SERIAL\" shell am force-stop org.kotoha.app", stop)
+        between = job.split(commands["android-existing"], 1)[1].split(restore, 1)[0]
         self.assertIn(stop, between)
-        self.assertIn("--suite android-existing", between)
         self.assertNotIn("connectedDebugAndroidTest", between)
         self.assertLess(job.index(restore), job.index("id: android-draft-store-integration"))
-        self.assertNotIn("tee", instrumentation)
-        self.assertNotIn("android-test-attempt-", instrumentation)
-        self.assertNotIn("PIPESTATUS", instrumentation)
-        # The protected-key suite reuses the same capped in-memory capture
-        # without adding retries, preserving its no-retry behavior.
-        self.assertIn("python3 ../tools/android_gradle_429.py instrumentation", protected)
-        self.assertIn("--suite android-protected-key", protected)
-        self.assertIn(
-            '--summary-output "$RUNNER_TEMP/android-protected-key-instrumentation-failure-summary.json"',
-            protected,
-        )
-        self.assertIn("--max-attempts 1", protected)
-        self.assertIn("--retry-backoff-seconds 0", protected)
-        self.assertIn('--max-log-bytes "$KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES"', protected)
-        self.assertIn(
-            "timeout --kill-after=10s 5m ./gradlew --no-daemon :app:connectedDebugAndroidTest",
-            protected,
-        )
-        self.assertNotIn("tee", protected)
-        self.assertNotIn("android-test-attempt-", protected)
-        self.assertNotIn("PIPESTATUS", protected)
-        self.assertNotIn("test_failure", protected)
-        # The draft-cipher native JCE suite reuses the same capped in-memory
-        # capture without adding retries, on the already-booted emulator.
-        # Native helper runtime only: no MethodChannel, device, or restart.
-        draft = next(
-            step for step in steps
-            if step.startswith("Check draft cipher native JCE helper on API-35 Android Emulator\n")
-        )
-        self.assertIn("python3 ../tools/android_gradle_429.py instrumentation", draft)
-        self.assertIn("--suite android-draft-cipher", draft)
-        self.assertIn(
-            '--summary-output "$RUNNER_TEMP/android-draft-cipher-native-jce-instrumentation-failure-summary.json"',
-            draft,
-        )
-        self.assertIn("--max-attempts 1", draft)
-        self.assertIn("--retry-backoff-seconds 0", draft)
-        self.assertIn('--max-log-bytes "$KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES"', draft)
-        self.assertIn(
-            "timeout --kill-after=10s 5m ./gradlew --no-daemon :app:connectedDebugAndroidTest",
-            draft,
-        )
-        self.assertIn(
-            "-Pandroid.testInstrumentationRunnerArguments.class=org.kotoha.app.DraftCipherNativeJceTest",
-            draft,
-        )
-        self.assertNotIn("tee", draft)
-        self.assertNotIn("android-test-attempt-", draft)
-        self.assertNotIn("PIPESTATUS", draft)
-        self.assertNotIn("test_failure", draft)
-        # Real on-device Flutter round trip through AndroidDraftStore over the
-        # actual MethodChannel plugins. Single bounded attempt, no retries,
-        # no log capture, and no artifact retains user data: only the fixed
-        # stage outcome reaches the sanitized stage summary.
-        store = next(
-            step for step in steps
-            if step.startswith("Check Android draft store on API-35 Android Emulator\n")
-        )
-        self.assertIn("steps.android-emulator.outcome == 'success'", store)
-        self.assertIn("timeout-minutes: 10", store)
-        self.assertIn(
-            'timeout --kill-after=10s 8m flutter test --no-pub',
-            store,
-        )
-        self.assertIn(
-            'integration_test/android_draft_store_test.dart -d "$ANDROID_SERIAL"',
-            store,
-        )
-        self.assertNotIn("continue-on-error", store)
-        self.assertNotIn("--no-uninstall", store)
-        self.assertNotIn("tee", store)
-        self.assertNotIn("android_gradle_429", store)
-        self.assertNotIn("retry", store.lower())
+        store = next(step for step in steps if step.startswith("Check Android draft store on API-35 Android Emulator\n"))
+        self.assertIn('integration_test/android_draft_store_test.dart -d "$ANDROID_SERIAL"', store)
+        self.assertNotIn("android_gradle.py", store)
         self.assertNotIn("upload-artifact", store)
-        self.assertNotIn("tee", draft)
-        self.assertNotIn("android-test-attempt-", draft)
-        self.assertNotIn("PIPESTATUS", draft)
-        self.assertNotIn("test_failure", draft)

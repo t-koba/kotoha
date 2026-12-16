@@ -1,0 +1,134 @@
+"""Contract tests for bounded, one-shot Android Gradle capture."""
+
+import contextlib
+import io
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+from tools.android_gradle import capture_command, run_command
+
+
+ENV = {
+    "KOTOHA_GITHUB_SHA": "a" * 40,
+    "KOTOHA_GITHUB_RUN_ID": "123",
+    "KOTOHA_GITHUB_RUN_ATTEMPT": "2",
+}
+
+
+class CaptureTests(unittest.TestCase):
+    def test_capture_preserves_exit_status(self):
+        status, output, reason = capture_command(
+            [sys.executable, "-c", "print('ok'); raise SystemExit(7)"],
+            max_bytes=1024,
+        )
+        self.assertEqual(status, 7)
+        self.assertIn(b"ok", output)
+        self.assertIsNone(reason)
+
+    def test_capture_truncates_output_to_limit(self):
+        status, output, reason = capture_command(
+            [sys.executable, "-c", "print('x' * 100)"], max_bytes=10
+        )
+        self.assertEqual(status, 0)
+        self.assertEqual(len(output), 10)
+        self.assertEqual(reason, "log_too_large")
+
+    def test_capture_rejects_invalid_command_or_limit(self):
+        self.assertEqual(capture_command([], max_bytes=10), (2, b"", "invalid_limit"))
+        self.assertEqual(
+            capture_command([sys.executable, "-c", "pass"], max_bytes=0),
+            (2, b"", "invalid_limit"),
+        )
+        status, _, reason = capture_command(["/no-such-kotoha-command"], max_bytes=10)
+        self.assertEqual((status, reason), (127, "command_start_failure"))
+
+    def test_failed_command_summary_contains_only_fixed_metadata(self):
+        sentinel = "PRIVATE-GRADLE-OUTPUT-9F2A"
+        code = f"print({sentinel!r}); raise SystemExit(6)"
+        with tempfile.TemporaryDirectory() as tmpdir:
+            summary_path = Path(tmpdir) / "failure.json"
+            stderr = io.StringIO()
+            with contextlib.redirect_stderr(stderr):
+                status = run_command(
+                    ENV,
+                    [sys.executable, "-c", code],
+                    suite="android-existing",
+                    summary_output=summary_path,
+                    max_log_bytes=8,
+                )
+            self.assertEqual(status, 6)
+            self.assertIn("raw output was not retained", stderr.getvalue())
+            payload = summary_path.read_text(encoding="utf-8")
+            summary = json.loads(payload)
+            self.assertEqual(
+                set(summary),
+                {
+                    "schema_version", "run_id", "attempt", "sha", "suite",
+                    "exit_status", "output_capture",
+                },
+            )
+            self.assertEqual(summary["schema_version"], 1)
+            self.assertEqual(summary["suite"], "android-existing")
+            self.assertEqual(summary["exit_status"], 6)
+            self.assertEqual(summary["output_capture"], "truncated")
+            self.assertNotIn(sentinel, payload)
+            self.assertNotIn("429", payload)
+
+    def test_success_does_not_create_failure_summary(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            summary_path = Path(tmpdir) / "failure.json"
+            status = run_command(
+                ENV,
+                [sys.executable, "-c", "print('ok')"],
+                suite="android-debug-build",
+                summary_output=summary_path,
+                max_log_bytes=1024,
+            )
+            self.assertEqual(status, 0)
+            self.assertFalse(summary_path.exists())
+
+    def test_cli_invokes_failed_command_once_and_preserves_status(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            counter = Path(tmpdir) / "count"
+            counter.write_text("0", encoding="utf-8")
+            summary_path = Path(tmpdir) / "failure.json"
+            child = Path(tmpdir) / "child.py"
+            child.write_text(
+                "from pathlib import Path\n"
+                f"path = Path({str(counter)!r})\n"
+                "path.write_text(str(int(path.read_text()) + 1))\n"
+                "print('PRIVATE-CLI-OUTPUT')\n"
+                "raise SystemExit(5)\n",
+                encoding="utf-8",
+            )
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    "tools/android_gradle.py",
+                    "run",
+                    "--suite",
+                    "android-protected-key",
+                    "--summary-output",
+                    str(summary_path),
+                    "--",
+                    sys.executable,
+                    str(child),
+                ],
+                check=False,
+                capture_output=True,
+                text=True,
+                env={**os.environ, **ENV},
+            )
+            self.assertEqual(result.returncode, 5)
+            self.assertEqual(counter.read_text(encoding="utf-8"), "1")
+            self.assertNotIn("PRIVATE-CLI-OUTPUT", result.stdout + result.stderr)
+            self.assertEqual(json.loads(summary_path.read_text())["exit_status"], 5)
+
+
+if __name__ == "__main__":
+    unittest.main()

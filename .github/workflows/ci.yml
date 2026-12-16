@@ -89,8 +89,8 @@ jobs:
         run: python3 design/specs/validate_specs.py
       - name: Test Android cache-key regression
         run: python3 -m unittest tools/test_android_cache_keys.py
-      - name: Test Android Gradle 429 classification
-        run: python3 -m unittest tools/test_android_gradle_429.py
+      - name: Test Android Gradle capture
+        run: python3 -m unittest tools/test_android_gradle.py
       - name: Test Android NDK install retries
         run: python3 -m unittest tools/test_android_ndk.py
       - name: Test Android POM license collection
@@ -203,10 +203,8 @@ jobs:
     needs: [design-contracts, flutter-tests]
     timeout-minutes: 35
     env:
-      # Shared bounded Gradle capture and retry policy for build and instrumentation.
+      # Keep Gradle output bounded; failed invocations retain only fixed metadata.
       KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES: '4194304'
-      KOTOHA_ANDROID_INSTRUMENTATION_MAX_ATTEMPTS: '3'
-      KOTOHA_ANDROID_INSTRUMENTATION_RETRY_BACKOFF_SECONDS: '30'
       # Keep fixed-field readers aligned with android/build.gradle.kts.
       KOTOHA_ANDROID_INSTRUMENTATION_RESULTS_DIR: build/app/outputs/androidTest-results/connected
     steps:
@@ -261,49 +259,27 @@ jobs:
           KOTOHA_GITHUB_SHA: ${{ github.sha }}
         run: |
           python3 tools/android_ndk.py
-          set +e
           if [ -n "${RUNNER_TEMP:-}" ] && diagnostic_root="$(mktemp -d -- "$RUNNER_TEMP/android-build-diagnostic-$KOTOHA_GITHUB_RUN_ID-$KOTOHA_GITHUB_RUN_ATTEMPT.XXXXXX" 2>/dev/null)"; then
             printf 'diagnostic-root=%s\n' "$diagnostic_root" >> "$GITHUB_OUTPUT"
           else
             diagnostic_root=
           fi
-          status=1
-          for attempt in 1 2 3; do
-            summary_args=()
-            if [ -n "$diagnostic_root" ]; then
-              diagnostic="$diagnostic_root/attempt-$attempt.json"
-              summary_args=(--summary-output "$diagnostic")
-            fi
-            attempt_started_epoch=$(date +%s)
-            python3 tools/android_gradle_429.py run \
-              "${summary_args[@]}" \
-              --build-attempt "$attempt" \
-              --max-log-bytes "$KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES" \
-              -- flutter build apk --debug --no-pub
-            status=$?
-            if [ "$status" -eq 0 ]; then
-              exit 0
-            fi
-            if [ -z "$diagnostic_root" ] || ! python3 tools/android_gradle_429.py retryable --build-attempt "$attempt" --min-mtime "$attempt_started_epoch" "$diagnostic"; then
-              echo "Android build failure not confirmed as dependency-resolution-only HTTP 429; not retrying" >&2
-              exit "$status"
-            fi
-            if [ "$attempt" -lt 3 ]; then
-              echo "Pure dependency-resolution HTTP 429; retrying after backoff"
-              sleep $((attempt * 30))
-            fi
-          done
-          exit "$status"
-      - name: Retain sanitized Android build failure classification
+          summary_args=()
+          if [ -n "$diagnostic_root" ]; then
+            summary_args=(--summary-output "$diagnostic_root/failure.json")
+          fi
+          python3 tools/android_gradle.py run \
+            --suite android-debug-build \
+            "${summary_args[@]}" \
+            --max-log-bytes "$KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES" \
+            -- flutter build apk --debug --no-pub
+      - name: Retain sanitized Android build failure summary
         if: ${{ always() && steps.android-build.outcome == 'failure' && steps.android-build.outputs.diagnostic-root != '' }}
         continue-on-error: true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: android-build-failure-summary-${{ github.run_attempt }}
-          # The glob also matches directories; never upload their contents.
-          path: |
-            ${{ steps.android-build.outputs.diagnostic-root }}/attempt-[123].json
-            !${{ steps.android-build.outputs.diagnostic-root }}/attempt-[123].json/**/*
+          path: ${{ steps.android-build.outputs.diagnostic-root }}/failure.json
           if-no-files-found: ignore
           retention-days: 7
       - name: Save Gradle wrapper cache
@@ -384,11 +360,9 @@ jobs:
             trap capture_android_diagnostics EXIT
           fi
           cd android
-          python3 ../tools/android_gradle_429.py instrumentation \
+          python3 ../tools/android_gradle.py run \
             --suite android-existing \
             --summary-output "$RUNNER_TEMP/android-existing-instrumentation-failure-summary.json" \
-            --max-attempts "$KOTOHA_ANDROID_INSTRUMENTATION_MAX_ATTEMPTS" \
-            --retry-backoff-seconds "$KOTOHA_ANDROID_INSTRUMENTATION_RETRY_BACKOFF_SECONDS" \
             --max-log-bytes "$KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES" \
             -- timeout "$ANDROID_TEST_TIMEOUT" ./gradlew --no-daemon :app:connectedDebugAndroidTest \
               -Pandroid.testInstrumentationRunnerArguments.class=org.kotoha.app.MainActivityPrivacyTest,org.kotoha.app.TextImportTest,org.kotoha.app.ModelPackageTest,org.kotoha.app.MainActivityBackupRouteTest,org.kotoha.app.MainActivityDraftRestartTest#testSaveEncryptedDraft \
@@ -435,11 +409,9 @@ jobs:
           KOTOHA_GITHUB_SHA: ${{ github.sha }}
         shell: bash
         run: |
-          python3 ../tools/android_gradle_429.py instrumentation \
+          python3 ../tools/android_gradle.py run \
             --suite android-draft-restore \
             --summary-output "$RUNNER_TEMP/android-draft-restore-instrumentation-failure-summary.json" \
-            --max-attempts 1 \
-            --retry-backoff-seconds 0 \
             --max-log-bytes "$KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES" \
             -- timeout --kill-after=10s 5m ./gradlew --no-daemon :app:connectedDebugAndroidTest \
               -Pandroid.testInstrumentationRunnerArguments.class=org.kotoha.app.MainActivityDraftRestartTest#testRestoreEncryptedDraft
@@ -473,11 +445,9 @@ jobs:
           KOTOHA_GITHUB_SHA: ${{ github.sha }}
         shell: bash
         run: |
-          python3 ../tools/android_gradle_429.py instrumentation \
+          python3 ../tools/android_gradle.py run \
             --suite android-protected-key \
             --summary-output "$RUNNER_TEMP/android-protected-key-instrumentation-failure-summary.json" \
-            --max-attempts 1 \
-            --retry-backoff-seconds 0 \
             --max-log-bytes "$KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES" \
             -- timeout --kill-after=10s 5m ./gradlew --no-daemon :app:connectedDebugAndroidTest \
               -Pandroid.testInstrumentationRunnerArguments.class=org.kotoha.app.ProtectedKeyProviderTest
@@ -517,11 +487,9 @@ jobs:
           KOTOHA_GITHUB_SHA: ${{ github.sha }}
         shell: bash
         run: |
-          python3 ../tools/android_gradle_429.py instrumentation \
+          python3 ../tools/android_gradle.py run \
             --suite android-draft-cipher \
             --summary-output "$RUNNER_TEMP/android-draft-cipher-native-jce-instrumentation-failure-summary.json" \
-            --max-attempts 1 \
-            --retry-backoff-seconds 0 \
             --max-log-bytes "$KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES" \
             -- timeout --kill-after=10s 5m ./gradlew --no-daemon :app:connectedDebugAndroidTest \
               -Pandroid.testInstrumentationRunnerArguments.class=org.kotoha.app.DraftCipherNativeJceTest
