@@ -508,7 +508,13 @@ internal class ModelPackageStore {
             copy(MANIFEST, MAX_REQUEST_BYTES.toLong(), null, metadata.manifestDigest)
             val parsed = manifestFiles(readBounded(File(payload, MANIFEST), MAX_REQUEST_BYTES, request))
             require(parsed.modelId == metadata.modelId)
-            require(parsed.declarations == files.associateBy { it.path })
+            // Caller declarations bind bytes; the manifest supplies each file's role.
+            val supplied = files.associateBy { it.path }
+            require(parsed.declarations.keys == supplied.keys)
+            require(parsed.declarations.all { (path, manifestFile) ->
+                val suppliedFile = supplied.getValue(path)
+                manifestFile.size == suppliedFile.size && manifestFile.sha256 == suppliedFile.sha256
+            })
             copy(SIGNATURE, SIGNATURE_BYTES.toLong(), SIGNATURE_BYTES.toLong(), metadata.signatureSha256)
             // Terms must fit the review read protocol. Dart's UTF-8 decoder
             // strips an initial BOM before hashing the reviewed text.
