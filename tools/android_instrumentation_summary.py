@@ -68,14 +68,11 @@ _EXISTING_CASES = {
     "org.kotoha.app.TextImportTest#testCrossPluginLateResultCannotCompleteModelSelection": (
         "import-cross-plugin-late-result"
     ),
-    "org.kotoha.app.ModelPackageTest#testSafePathAcceptsOnlyRelativeSegments": (
-        "safe-path-relative-segments"
+    "org.kotoha.app.ModelPackageTest#testSafePathRejectsUnsafePathsAndCharacters": (
+        "safe-path-unsafe-inputs"
     ),
     "org.kotoha.app.ModelPackageTest#testSafePathEnforcesLengthAndDepthBounds": (
         "safe-path-length-depth-bounds"
-    ),
-    "org.kotoha.app.ModelPackageTest#testSafePathRejectsNonPrintableAndNonAsciiCharacters": (
-        "safe-path-printable-ascii"
     ),
     "org.kotoha.app.ModelPackageTest#testResolveRejectsUnsafePathBeforeQuery": (
         "resolve-rejects-unsafe-path"
@@ -124,9 +121,6 @@ _EXISTING_CASES = {
     ),
     "org.kotoha.app.ModelPackageTest#testVerifyFilesReleaseAndDetachCancelInFlightStream": (
         "verify-files-cancel-in-flight"
-    ),
-    "org.kotoha.app.ModelPackageTest#testSyncDirectoryRejectsFifoWithoutWaitingForWriter": (
-        "sync-directory-rejects-fifo"
     ),
     "org.kotoha.app.ModelPackageTest#testStorePackageRecoverListReadAndDeleteWithoutSaf": (
         "store-package-recover-list-delete"

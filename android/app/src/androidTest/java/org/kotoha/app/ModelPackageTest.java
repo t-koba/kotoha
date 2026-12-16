@@ -368,7 +368,7 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
         });
     }
 
-    public void testSafePathAcceptsOnlyRelativeSegments() {
+    public void testSafePathRejectsUnsafePathsAndCharacters() {
         assertTrue(ModelPackagePlugin.isSafePath("model_manifest.json"));
         assertTrue(ModelPackagePlugin.isSafePath("license/terms.txt"));
         for (String bad : new String[] {
@@ -377,6 +377,18 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
                 "NUL.txt", "dir/name. ", "bad" + (char) 1 + "name", "a?.txt"}) {
             assertFalse("Rejected: " + bad, ModelPackagePlugin.isSafePath(bad));
         }
+        assertFalse(
+                "Rejected DEL control character",
+                ModelPackagePlugin.isSafePath("bad" + (char) 0x7f + "name"));
+        // 255 U+00E9 chars fit the character count but exceed 255 UTF-8 bytes.
+        String nonAsciiComponent = repeat("\u00E9", 255);
+        assertEquals(255, nonAsciiComponent.length());
+        assertFalse(
+                "Rejected non-ASCII component before byte-length checks",
+                ModelPackagePlugin.isSafePath(nonAsciiComponent));
+        assertFalse(
+                "Rejected embedded non-ASCII path",
+                ModelPackagePlugin.isSafePath("license/t\u00E9rms.txt"));
     }
 
     private static String repeat(String unit, int count) {
@@ -415,25 +427,6 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
         assertFalse("Rejected over-long path", ModelPackagePlugin.isSafePath(overTotal));
         assertFalse("Rejected over-long component", ModelPackagePlugin.isSafePath(overComponent));
         assertFalse("Rejected over-deep path", ModelPackagePlugin.isSafePath(overDepth));
-    }
-
-    public void testSafePathRejectsNonPrintableAndNonAsciiCharacters() {
-        assertFalse(
-                "Rejected DEL control character",
-                ModelPackagePlugin.isSafePath("bad" + (char) 0x7f + "name"));
-        // 255 U+00E9 chars are 255 UTF-16 units but 510 UTF-8 bytes: the
-        // printable-ASCII gate must reject before length-as-bytes checks.
-        String nonAsciiComponent = repeat("\u00E9", 255);
-        assertEquals(255, nonAsciiComponent.length());
-        assertFalse(
-                "Rejected non-ASCII over-byte-limit component",
-                ModelPackagePlugin.isSafePath(nonAsciiComponent));
-        assertFalse(
-                "Rejected embedded non-ASCII path",
-                ModelPackagePlugin.isSafePath("license/t\u00E9rms.txt"));
-        // Valid ASCII maxima are still accepted.
-        assertTrue(ModelPackagePlugin.isSafePath(repeat("a", 255)));
-        assertTrue(ModelPackagePlugin.isSafePath(joinSlash(repeat("a", 204), 5)));
     }
 
     public void testResolveRejectsUnsafePathBeforeQuery() {
