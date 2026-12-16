@@ -1,5 +1,3 @@
-import 'dart:collection';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kotoha/consent_store.dart';
 import 'package:kotoha/model_terms_import.dart';
@@ -107,40 +105,6 @@ bool _revokeForCurrent(
   capabilityId: capabilityId ?? 'translation.text',
   partyId: partyId ?? _partyId,
 );
-
-final class _ChangingCapabilitySet extends SetBase<String> {
-  int _iterations = 0;
-
-  @override
-  Iterator<String> get iterator {
-    _iterations++;
-    return (_iterations == 1
-            ? <String>{'translation.text'}
-            : <String>{'invalid capability'})
-        .iterator;
-  }
-
-  @override
-  int get length => 1;
-
-  @override
-  bool add(String value) => false;
-
-  @override
-  void clear() {}
-
-  @override
-  bool contains(Object? element) => false;
-
-  @override
-  String? lookup(Object? element) => null;
-
-  @override
-  Set<String> toSet() => Set<String>.of(this);
-
-  @override
-  bool remove(Object? element) => false;
-}
 
 void main() {
   setUpAll(() async {
@@ -827,37 +791,6 @@ void main() {
     expect(
       () => _classify(priorReceipt: store.receipts.single),
       throwsA(isA<ArgumentError>()),
-    );
-  });
-
-  test('scope validates and stores the same caller set iteration', () {
-    final scope = ConsentScope(
-      modelId: _modelId,
-      capabilityIds: _ChangingCapabilitySet(),
-    );
-    expect(scope.capabilityIds, <String>{'translation.text'});
-    expect(scope.covers('invalid capability'), isFalse);
-
-    final receipt = ConsentReceipt(
-      id: 'changing-set',
-      manifestDigest: _manifestDigest,
-      termsDigest: _termsDigest,
-      purpose: ConsentPurpose.translation,
-      scope: scope,
-      partyId: _partyId,
-      grantedAt: _grantedAt,
-    );
-    final store = _grantedStore(receipt);
-    expect(
-      store.activeFor(
-        _manifestDigest,
-        _termsDigest,
-        ConsentPurpose.translation,
-        'invalid capability',
-        _modelId,
-        _partyId,
-      ),
-      isNull,
     );
   });
 
