@@ -33,6 +33,7 @@ _HTTP_STATUS = re.compile(r"Received status code (\d{3}) from server:")
 _TASK_FAILURE = re.compile(r"^> Task (\S+) FAILED$")
 _BUILD_FAILURE = re.compile(r"^BUILD FAILED in \d+(?:m \d+)?s$")
 _EXECUTION_FAILURE = re.compile(r"^Execution failed for task '([^']+)'\.$")
+_NUMBERED_FAILURE = re.compile(r"^\d+:\s*\S")
 _JAVAC_ERROR = re.compile(r"\.java:\d+: error:")
 
 _UNAVAILABLE = frozenset({
@@ -135,7 +136,7 @@ def _write_summary(path: Path, summary: Mapping[str, object]) -> None:
 
 def classify_dependency_resolution_429(log: str) -> tuple[bool, str]:
     """Check a log for a pure dependency-resolution HTTP 429 failure."""
-    lines = _normalized_lines(log)
+    lines = [line for line in _normalized_lines(log) if line]
     codes = _HTTP_STATUS.findall("\n".join(lines))
     if not codes:
         return False, "missing_http_status"
@@ -160,14 +161,11 @@ def classify_dependency_resolution_429(log: str) -> tuple[bool, str]:
         for line in lines
     ):
         return False, "independent_failure_marker"
-    # A retryable failure is one failed task whose own failure summary
-    # carries the dependency-resolution cause. Anything else — several
-    # failed tasks, a mismatched execution line, or a cause floating
-    # outside that task's summary — may hide an independent failure
-    # that a retry must not be allowed to mask.
+    # Locate the unique task pair before checking the section boundaries
+    # so a missing cause within the pair retains its diagnostic.
     failed_tasks = [
-        match.group(1)
-        for line in lines
+        (index, match.group(1))
+        for index, line in enumerate(lines)
         if (match := _TASK_FAILURE.fullmatch(line)) is not None
     ]
     executed_tasks = [
@@ -178,15 +176,40 @@ def classify_dependency_resolution_429(log: str) -> tuple[bool, str]:
     if (
         len(failed_tasks) != 1
         or len(executed_tasks) != 1
-        or failed_tasks[0] != executed_tasks[0][1]
+        or failed_tasks[0][1] != executed_tasks[0][1]
     ):
         return False, "independent_failure_marker"
     execution_index = executed_tasks[0][0]
-    if not any(
-        "Could not resolve" in line
-        for line in lines[execution_index:build_failure]
-    ):
+    task_failure_index = failed_tasks[0][0]
+    if not execution_index < task_failure_index <= build_failure:
+        return False, "independent_failure_marker"
+    details = lines[execution_index + 1:task_failure_index]
+    if any(_NUMBERED_FAILURE.match(line) for line in lines):
+        return False, "independent_failure_marker"
+    for line in details:
+        if line.startswith("> Could not resolve "):
+            continue
+        if line.startswith("> Could not ") and _HTTP_STATUS.search(line):
+            continue
+        return False, "independent_failure_marker"
+    if not any(line.startswith("> Could not resolve ") for line in details):
         return False, "missing_dependency_resolution"
+    if not any(_HTTP_STATUS.search(line) for line in details):
+        return False, "missing_dependency_resolution"
+
+    # The pair must span the entire supported What went wrong section.
+    header = "* What went wrong:"
+    if (
+        lines.count(header) != 1
+        or lines.index(header) + 1 != execution_index
+        or task_failure_index + 1 != build_failure
+    ):
+        return False, "independent_failure_marker"
+    for index, line in enumerate(lines):
+        if not execution_index < index < task_failure_index and (
+            "Could not resolve" in line or _HTTP_STATUS.search(line)
+        ):
+            return False, "independent_failure_marker"
     return True, "dependency_resolution_http_429"
 
 

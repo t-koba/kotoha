@@ -93,6 +93,22 @@ RESOLVE_OUTSIDE_LOG = _swapped(
     "> Could not resolve all files for configuration ':app:debugRuntimeClasspath'.\n"
     "Execution failed for task ':app:assembleDebug'.",
 )
+# Numbered multi-failure report: one 429 task plus a separate
+# configuration failure must not be treated as retryable.
+MIXED_NUMBERED_LOG = "\n".join(
+    [
+        "FAILURE: Build failed with an exception.",
+        "* What went wrong:",
+        "Execution failed for task ':app:assembleDebug'.",
+        "> Could not resolve all files for configuration ':app:debugRuntimeClasspath'.",
+        "> Could not GET 'https://repo.maven.apache.org/maven2/x.jar'."
+        " Received status code 429 from server: Too Many Requests",
+        "1: A problem occurred configuring project ':other'.",
+        "   > Could not determine the dependencies of task ':other:compileDebug'.",
+        "> Task :app:assembleDebug FAILED",
+        "BUILD FAILED in 12s",
+    ]
+)
 
 DIAGNOSTIC_SUMMARY_KEYS = frozenset(
     {
@@ -117,6 +133,10 @@ CLASSIFIER_CASES = [
     ("extra_failed_task", EXTRA_TASK_LOG, False, "independent_failure_marker"),
     ("two_failed_tasks", TWO_TASK_LOG, False, "independent_failure_marker"),
     ("resolve_outside_window", RESOLVE_OUTSIDE_LOG, False, "missing_dependency_resolution"),
+    (
+        "mixed_numbered_report", MIXED_NUMBERED_LOG, False,
+        "independent_failure_marker",
+    ),
     ("missing_build_failed", NO_BUILD_FAILED_LOG, False, "missing_build_failure"),
 ]
 
