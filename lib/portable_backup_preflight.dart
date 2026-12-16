@@ -235,53 +235,6 @@ Uint8List _withBackupKey(
   }
 }
 
-/// Buffers exactly [combinedBytes] from [combined] under trusted [local] limits.
-/// The source must bound its own chunks and finish; authentication waits for EOF.
-Future<Uint8List?> openPortableBackupStream(
-  SodiumSumo sodium, {
-  required BackupLimits? local,
-  required BackupProfile requested,
-  required Uint8List password,
-  required Uint8List salt,
-  required Uint8List nonce,
-  required Uint8List associatedData,
-  required int combinedBytes,
-  required Stream<List<int>> combined,
-}) async {
-  if (!admitsPortableBackup(
-    sodium,
-    local: local,
-    requested: requested,
-    passwordBytes: password.length,
-    saltBytes: salt.length,
-    nonceBytes: nonce.length,
-    associatedDataBytes: associatedData.length,
-    combinedBytes: combinedBytes,
-  )) {
-    return null;
-  }
-  final secret = Uint8List.fromList(password);
-  try {
-    final saltCopy = Uint8List.fromList(salt);
-    final nonceCopy = Uint8List.fromList(nonce);
-    final ad = Uint8List.fromList(associatedData);
-    final bytes = Uint8List(combinedBytes);
-    if (!await _readExact(combined, [bytes])) return null;
-    return openPortableBackupCandidate(
-      sodium,
-      local: local,
-      requested: requested,
-      password: secret,
-      salt: saltCopy,
-      nonce: nonceCopy,
-      associatedData: ad,
-      combined: bytes,
-    );
-  } finally {
-    secret.fillRange(0, secret.length, 0);
-  }
-}
-
 // One subscription through EOF. Advance immediately on filling a field so
 // even a chunk ending exactly at an invalid header triggers cancellation.
 Future<bool> _readExact(
@@ -455,43 +408,6 @@ OpenedManifest? openManifestBackupCandidate(
       : (requiredCapabilities: admitted.bits, plaintext: plaintext);
 }
 
-/// As [openManifestBackupCandidate], with the source requirements of
-/// [openPortableBackupStream]. Authenticate only after exact, clean EOF.
-Future<OpenedManifest?> openManifestBackupStream(
-  SodiumSumo sodium, {
-  required BackupLimits? local,
-  required int supportedCapabilities,
-  required Uint8List password,
-  required Uint8List header,
-  required Uint8List salt,
-  required Uint8List nonce,
-  required int combinedBytes,
-  required Stream<List<int>> combined,
-}) async {
-  if (password.isEmpty) return null;
-  final admitted = _admitManifest(
-    local,
-    supportedCapabilities,
-    header,
-    combinedBytes,
-  );
-  if (admitted == null) return null;
-  final plaintext = await openPortableBackupStream(
-    sodium,
-    local: local,
-    requested: admitted.profile,
-    password: password,
-    salt: salt,
-    nonce: nonce,
-    associatedData: admitted.header,
-    combinedBytes: combinedBytes,
-    combined: combined,
-  );
-  return plaintext == null
-      ? null
-      : (requiredCapabilities: admitted.bits, plaintext: plaintext);
-}
-
 /// Experimental framing only. Seal synchronously and emit the owned fields
 /// in order without concatenating them into a second ciphertext buffer.
 Stream<Uint8List>? sealManifestBackupEnvelope(
@@ -562,8 +478,8 @@ int? manifestPayloadCapacity(
 }
 
 /// Collect one experimental envelope without a password or key derivation.
-/// Supply trusted limits and mask, and a bounded source as for
-/// [openPortableBackupStream]. Even after exact EOF all fields are untrusted:
+/// Supply trusted limits and mask, and a bounded source that finishes.
+/// Even after exact EOF all fields are untrusted:
 /// authenticate with [openManifestBackupCandidate] before using any content.
 Future<ManifestBackupCandidate?> collectManifestBackupEnvelope(
   SodiumSumo sodium, {
@@ -605,37 +521,3 @@ Future<ManifestBackupCandidate?> collectManifestBackupEnvelope(
   return (header: header, sealed: sealed);
 }
 
-/// Snapshots the password before listening. To avoid holding a secret while
-/// waiting for EOF, use [collectManifestBackupEnvelope] first instead.
-Future<OpenedManifest?> openManifestBackupEnvelope(
-  SodiumSumo sodium, {
-  required BackupLimits? local,
-  required int supportedCapabilities,
-  required Uint8List password,
-  required Stream<List<int>> envelope,
-}) async {
-  if (local == null ||
-      password.isEmpty ||
-      !_admitsPassword(sodium, local, password.length)) {
-    return null;
-  }
-  final secret = Uint8List.fromList(password);
-  try {
-    final candidate = await collectManifestBackupEnvelope(
-      sodium,
-      local: local,
-      supportedCapabilities: supportedCapabilities,
-      envelope: envelope,
-    );
-    if (candidate == null) return null;
-    return openManifestBackupCandidate(
-      sodium,
-      local: local,
-      supportedCapabilities: supportedCapabilities,
-      password: secret,
-      candidate: candidate,
-    );
-  } finally {
-    secret.fillRange(0, secret.length, 0);
-  }
-}

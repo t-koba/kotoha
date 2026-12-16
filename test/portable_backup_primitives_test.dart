@@ -60,16 +60,21 @@ Future<OpenedManifest> _restoreFixture(SodiumSumo sodium) async {
     'd9bbd7555370f7405a285bbda193a2410926d4c9df2168f06c60'
     'e8fd0caf996cb1474496cb54bd67223a',
   );
-  return _withFixturePassword<OpenedManifest>(
-    sodium,
-    (password) => openManifestBackupEnvelope(
+  return _withFixturePassword<OpenedManifest>(sodium, (password) async {
+    final candidate = (await collectManifestBackupEnvelope(
+      sodium,
+      local: policy,
+      supportedCapabilities: 3,
+      envelope: Stream.value(envelope),
+    ))!;
+    return openManifestBackupCandidate(
       sodium,
       local: policy,
       supportedCapabilities: 3,
       password: password,
-      envelope: Stream.value(envelope),
-    ),
-  );
+      candidate: candidate,
+    )!;
+  });
 }
 
 void main() {
@@ -298,17 +303,34 @@ void main() {
     int mask = 3,
     Uint8List? password,
     int? length,
-  }) => openManifestBackupStream(
-    sodium,
-    local: local,
-    supportedCapabilities: mask,
-    password: password ?? recovery,
-    header: candidate.header,
-    salt: candidate.sealed.salt,
-    nonce: candidate.sealed.nonce,
-    combinedBytes: length ?? candidate.sealed.combined.length,
-    combined: source,
-  );
+  }) async {
+    final header = Uint8List.fromList(candidate.header);
+    if (length != null) {
+      ByteData.sublistView(header).setUint32(header.length - 4, length);
+    }
+    Stream<List<int>> envelope() async* {
+      yield header;
+      yield candidate.sealed.salt;
+      yield candidate.sealed.nonce;
+      await for (final chunk in source) {
+        yield chunk;
+      }
+    }
+    final collected = await collectManifestBackupEnvelope(
+      sodium,
+      local: local,
+      supportedCapabilities: mask,
+      envelope: envelope(),
+    );
+    if (collected == null) return null;
+    return openManifestBackupCandidate(
+      sodium,
+      local: local,
+      supportedCapabilities: mask,
+      password: password ?? recovery,
+      candidate: collected,
+    );
+  }
 
   test('manifest rejects invalid declarations without listening', () async {
     final candidate = sealManifest()!;
@@ -319,36 +341,22 @@ void main() {
     }
 
     expect(await readManifest(candidate, source(), local: null), isNull);
+    expect(await readManifest(candidate, source(), local: limits), isNull);
+    expect(await readManifest(candidate, source(), mask: 2), isNull);
+    expect(listened, isFalse);
+    // Collect-first must consume the envelope before opening can check the
+    // password or the declared length; rejection is preserved without the
+    // no-listen property unique to the deleted stream opening.
     expect(
       await readManifest(candidate, source(), password: Uint8List(0)),
       isNull,
     );
-    expect(await readManifest(candidate, source(), mask: 2), isNull);
-    expect(await readManifest(candidate, source(), local: limits), isNull);
     expect(await readManifest(candidate, source(), length: 18), isNull);
     candidate.header[0] ^= 1;
+    listened = false;
     expect(await readManifest(candidate, source()), isNull);
     expect(listened, isFalse);
   });
-
-  test(
-    'manifest authenticates the snapshot taken before subscription',
-    () async {
-      final candidate = sealManifest()!;
-      final other = sealManifest(bits: 2)!;
-      final bytes = candidate.sealed.combined;
-      final source = StreamController<List<int>>(
-        onListen: () => candidate.header.setAll(0, other.header),
-      );
-      source.add(bytes.sublist(0, 1));
-      source.add(bytes.sublist(1));
-      final result = readManifest(candidate, source.stream);
-      await source.close();
-      final opened = (await result)!;
-      expect(opened.requiredCapabilities, 1);
-      expect(opened.plaintext, payload);
-    },
-  );
 
   test('manifest stream rejects truncation and tampering', () async {
     final candidate = sealManifest()!;
@@ -471,13 +479,22 @@ void main() {
     BackupLimits? local = policy,
     int mask = 3,
     Uint8List? password,
-  }) => openManifestBackupEnvelope(
-    sodium,
-    local: local,
-    supportedCapabilities: mask,
-    password: password ?? recovery,
-    envelope: input,
-  );
+  }) async {
+    final collected = await collectManifestBackupEnvelope(
+      sodium,
+      local: local,
+      supportedCapabilities: mask,
+      envelope: input,
+    );
+    if (collected == null) return null;
+    return openManifestBackupCandidate(
+      sodium,
+      local: local,
+      supportedCapabilities: mask,
+      password: password ?? recovery,
+      candidate: collected,
+    );
+  }
 
   void checkFixture(OpenedManifest opened) {
     final plaintext = opened.plaintext;
@@ -760,12 +777,6 @@ void main() {
         ],
       ]),
     );
-    final password = Uint8List.fromList(recovery);
-    final source = StreamController<List<int>>(onListen: () => password[0] ^= 1)
-      ..add(bytes);
-    final result = readEnvelope(source.stream, password: password);
-    await source.close();
-    expect((await result)?.plaintext, payload);
   });
 
   test(
@@ -783,10 +794,13 @@ void main() {
       for (final local in [null, limits]) {
         expect(await readEnvelope(source(), local: local), isNull);
       }
+      expect(listened, isFalse);
+      // Collect-first must consume the envelope before opening can check the
+      // password; rejection is preserved without the no-listen property
+      // unique to the deleted envelope opening.
       for (final size in [0, policy.maxPasswordBytes + 1]) {
         expect(await readEnvelope(source(), password: Uint8List(size)), isNull);
       }
-      expect(listened, isFalse);
       expect(await readEnvelope(source(), mask: 2), isNull);
       expect(await readEnvelope(source(), password: payload), isNull);
       for (final i in [0, 17, 18, 37, 38, 54, 78, bytes.length - 1]) {
@@ -1045,80 +1059,4 @@ void main() {
     expect(open(recovery: utf8.encode('月 é 🌙')), isNull);
   });
 
-  Future<Uint8List?> read(
-    Stream<List<int>> source, {
-    int length = 42,
-    Uint8List? data,
-  }) => openPortableBackupStream(
-    sodium,
-    local: limits,
-    requested: profile,
-    password: password,
-    salt: salt,
-    nonce: nonce,
-    associatedData: data ?? ad,
-    combinedBytes: length,
-    combined: source,
-  );
-
-  test('stream rejects invalid declarations before listening', () async {
-    final source = StreamController<List<int>>();
-    expect(await read(source.stream, length: 15), isNull);
-    expect(await read(source.stream, length: 43), isNull);
-    expect(await read(source.stream, data: Uint8List(8)), isNull);
-    expect(source.hasListener, isFalse);
-    unawaited(source.close());
-  });
-
-  test('stream snapshots parameters and copies chunks before reuse', () async {
-    final inputs = [password, salt, nonce, ad].map(Uint8List.fromList).toList();
-    Stream<List<int>> chunks() async* {
-      final chunk = expected.sublist(0, 21);
-      yield chunk;
-      chunk.setRange(0, 21, expected, 21);
-      yield [];
-      yield chunk;
-    }
-
-    final result = openPortableBackupStream(
-      sodium,
-      local: limits,
-      requested: profile,
-      password: inputs[0],
-      salt: inputs[1],
-      nonce: inputs[2],
-      associatedData: inputs[3],
-      combinedBytes: expected.length,
-      combined: chunks(),
-    );
-    for (final bytes in inputs) {
-      bytes[0] ^= 1;
-    }
-    expect(await result, message);
-  });
-
-  test('stream requires exact authenticated bytes and clean EOF', () async {
-    for (final data in [
-      expected.sublist(1),
-      Uint8List.fromList(expected)..last ^= 1,
-      [expected.first + 256, ...expected.skip(1)],
-    ]) {
-      expect(await read(Stream.value(data)), isNull);
-    }
-    for (final extra in [true, false]) {
-      var cancelled = false;
-      final source = StreamController<List<int>>(
-        onCancel: () => cancelled = true,
-      )..add(expected);
-      if (extra) {
-        source.add([0]);
-      } else {
-        source.addError(StateError('source detail'));
-      }
-      expect(await read(source.stream), isNull);
-      expect(cancelled, isTrue);
-      await source.close();
-    }
-    expect(await read(Stream.value(expected.toList())), message);
-  });
 }
