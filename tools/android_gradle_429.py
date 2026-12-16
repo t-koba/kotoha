@@ -217,6 +217,14 @@ def classify_build_failure(log: str) -> tuple[str, str]:
     return "unknown", "no_failure_marker"
 
 
+def _instrumentation_category(failure_class: str) -> str:
+    return {
+        "dependency_resolution": "dependency_resolution_http_429",
+        "compile": "compile_failed",
+        "gradle_invocation": "gradle_invocation_failed",
+    }.get(failure_class, "unknown")
+
+
 def build_diagnostic_summary(
     env: Mapping[str, str], *, log: str | None, build_attempt: int,
     max_log_bytes: int = _MAX_LOG_BYTES, unavailable_reason: str | None = None,
@@ -269,14 +277,8 @@ def build_instrumentation_failure_summary(
     }
     if unavailable_reason is not None or not isinstance(log, str):
         return {**common, "category": "unknown"}
-    if classify_dependency_resolution_429(log)[0]:
-        return {**common, "category": "dependency_resolution_http_429"}
-    lines = _normalized_lines(log)
-    if _is_compile(lines):
-        return {**common, "category": "compile_failed"}
-    if any(_BUILD_FAILURE.fullmatch(line) or line == _BANNER for line in lines):
-        return {**common, "category": "gradle_invocation_failed"}
-    return {**common, "category": "unknown"}
+    failure_class, _basis = classify_build_failure(log)
+    return {**common, "category": _instrumentation_category(failure_class)}
 
 
 def run_build_command(
@@ -355,16 +357,9 @@ def run_instrumentation_with_429_retries(
             )
             write_summary_entry(None, "invalid_encoding")
             return status
-        if not classify_dependency_resolution_429(log)[0]:
-            lines = _normalized_lines(log)
-            if _is_compile(lines):
-                category = "compile_failed"
-            elif any(
-                _BUILD_FAILURE.fullmatch(line) or line == _BANNER for line in lines
-            ):
-                category = "gradle_invocation_failed"
-            else:
-                category = "unknown"
+        failure_class, _basis = classify_build_failure(log)
+        if failure_class != "dependency_resolution":
+            category = _instrumentation_category(failure_class)
             print(
                 f"android_gradle_429: instrumentation failure category={category}; not retrying",
                 file=sys.stderr,

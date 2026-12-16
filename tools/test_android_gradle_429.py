@@ -182,6 +182,10 @@ class ClassifierTests(unittest.TestCase):
         )
         self.assertEqual(instrumentation["schema_version"], 3)
         self.assertEqual(instrumentation["category"], "dependency_resolution_http_429")
+        unknown_instrumentation = build_instrumentation_failure_summary(
+            ENV, suite="android-existing", log="hello"
+        )
+        self.assertEqual(unknown_instrumentation["category"], "unknown")
         self.assertEqual(
             set(instrumentation),
             {"schema_version", "run_id", "attempt", "sha", "suite", "category"},
