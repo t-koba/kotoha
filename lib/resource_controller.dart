@@ -220,16 +220,7 @@ class ResourceController {
   /// reference or a job.
   ResourceDecision observe(ResourceObservation observation) {
     _validateObservation(observation, 'observe');
-    final hostOverBudget =
-        observation.hostMemoryBytes != null &&
-        observation.hostMemoryBytes! > config.hostMemoryBudgetBytes;
-    final acceleratorOverBudget =
-        observation.acceleratorMemoryBytes != null &&
-        observation.acceleratorMemoryBytes! >
-            config.acceleratorMemoryBudgetBytes;
-    if (hostOverBudget ||
-        acceleratorOverBudget ||
-        _hasCallerReportedPressure(observation)) {
+    if (_overBudget(observation) || _hasCallerReportedPressure(observation)) {
       return ResourceDecision.retreat;
     }
     return ResourceDecision.admit;
@@ -247,6 +238,15 @@ class ResourceController {
       );
     }
   }
+
+  /// Whether an observed memory reading exceeds its shared budget. Null
+  /// readings mean "not observed" and never exceed a budget.
+  bool _overBudget(ResourceObservation observation) =>
+      (observation.hostMemoryBytes != null &&
+          observation.hostMemoryBytes! > config.hostMemoryBudgetBytes) ||
+      (observation.acceleratorMemoryBytes != null &&
+          observation.acceleratorMemoryBytes! >
+              config.acceleratorMemoryBudgetBytes);
 
   /// Whether the caller supplied a known pressure signal. Unknown signals are
   /// never inferred from another field or from controller state.
@@ -309,14 +309,7 @@ class ResourceController {
       throw ResourceException(ResourceFailure.queueFull, 'requestJob', _state);
     }
     _validateObservation(observation, 'requestJob');
-    final hostOverBudget =
-        observation.hostMemoryBytes != null &&
-        observation.hostMemoryBytes! > config.hostMemoryBudgetBytes;
-    final acceleratorOverBudget =
-        observation.acceleratorMemoryBytes != null &&
-        observation.acceleratorMemoryBytes! >
-            config.acceleratorMemoryBudgetBytes;
-    if (hostOverBudget || acceleratorOverBudget) {
+    if (_overBudget(observation)) {
       throw ResourceException(
         ResourceFailure.budgetExceeded,
         'requestJob',
