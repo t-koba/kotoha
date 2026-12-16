@@ -522,6 +522,87 @@ class _BackupPassphraseDialogState extends State<_BackupPassphraseDialog> {
 
 /// Snapshot plus mutation watchers for one guarded workspace replacement.
 ///
+/// One auto-dismiss notice channel: a message, its dismissal timer and a
+/// generation so an outcome from an earlier attempt cannot replace or clear
+/// feedback belonging to a newer one. Unguarded channels (draft save,
+/// source import) use the holder's current generation at the call site, so
+/// the guard always passes; guarded channels (restore, backup) increment the
+/// generation per attempt and pass it through. The holder takes mounted and
+/// setState entry points from the owning state so the timing semantics stay
+/// in one place.
+class _TimedNotice {
+  String? message;
+  Timer? timer;
+  int generation = 0;
+
+  int nextGeneration() => ++generation;
+
+  bool isCurrent(int value) => value == generation;
+
+  void clear(
+    int generation, {
+    required bool Function() isMounted,
+    required void Function(void Function()) markDirty,
+  }) {
+    if (!isMounted() || !isCurrent(generation)) return;
+    timer?.cancel();
+    timer = null;
+    if (message != null) {
+      markDirty(() {
+        message = null;
+      });
+    }
+  }
+
+  void show(
+    String text,
+    int generation, {
+    required bool Function() isMounted,
+    required void Function(void Function()) markDirty,
+  }) {
+    if (!isMounted() || !isCurrent(generation)) return;
+    clear(generation, isMounted: isMounted, markDirty: markDirty);
+    if (!isMounted()) return;
+    markDirty(() {
+      message = text;
+    });
+    timer = Timer(const Duration(seconds: 4), () {
+      timer = null;
+      if (!isMounted() || !isCurrent(generation)) return;
+      markDirty(() {
+        message = null;
+      });
+    });
+  }
+
+  void dispose() {
+    timer?.cancel();
+    timer = null;
+  }
+}
+
+/// One auto-dismiss notice banner shared by the four notice channels.
+class _NoticeBanner extends StatelessWidget {
+  const _NoticeBanner({required this.message, required this.textKey});
+
+  final String message;
+  final Key textKey;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Semantics(
+        container: true,
+        liveRegion: true,
+        label: message,
+        excludeSemantics: true,
+        child: Text(message, key: textKey),
+      ),
+    );
+  }
+}
+
 /// Both restore routes capture this while their decoding/authentication is in
 /// flight. The guard owns the draft snapshot, the mutation counter and the
 /// controller watchers; routes keep their lock, notice channel, disclosures
@@ -575,18 +656,12 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
   late final LifecycleResourceBridge _lifecycleResourceBridge =
       LifecycleResourceBridge(_resourceController);
   bool _importing = false;
-  // Restore feedback lives in the workspace panel, with one owner and a
-  // generation so an outcome from an earlier attempt cannot replace or clear
-  // feedback belonging to a newer one.
-  String? _restoreNotice;
-  Timer? _restoreNoticeTimer;
-  int _restoreNoticeGeneration = 0;
-  // Encrypted-backup feedback lives in the workspace panel, with one owner
-  // and a generation so an outcome from an earlier attempt cannot replace or
-  // clear feedback belonging to a newer one.
-  String? _backupNotice;
-  Timer? _backupNoticeTimer;
-  int _backupNoticeGeneration = 0;
+  // Restore feedback lives in the workspace panel: one holder owns the
+  // message, timer and generation.
+  final _restoreNotice = _TimedNotice();
+  // Encrypted-backup feedback lives in the workspace panel: one holder
+  // owns the message, timer and generation.
+  final _backupNotice = _TimedNotice();
   // Null means encrypted backup is unavailable: no enabled backup action is
   // shown and plaintext is never written as a fallback.
   WorkspaceBackupService? _backupService;
@@ -603,8 +678,8 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
   String? _draftRevision;
   bool _draftLoading = true;
   bool _draftSaving = false;
-  String? _draftNotice;
-  Timer? _draftNoticeTimer;
+  // Draft-save feedback: one holder; calls use its current generation.
+  final _draftNotice = _TimedNotice();
   // Monotonic record of user edits while a restore is in flight. A field
   // can be typed into and reverted, so the draft alone cannot tell an
   // editor raced the picker/read from one that never changed.
@@ -614,8 +689,9 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
   int _documentRevision = 0;
   // Import feedback lives in the source panel so it never joins the
   // ScaffoldMessenger queue behind another visible notice.
-  String? _sourceImportNotice;
-  Timer? _sourceImportNoticeTimer;
+  // Import feedback lives in the source panel: one holder; calls use its
+  // current generation.
+  final _sourceImportNotice = _TimedNotice();
   bool _modelBusy = false;
   bool get _modelActionsDisabled => _modelBusy || _importing;
   ModelTermsImport get _modelTermsImporter =>
@@ -716,10 +792,10 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
     WidgetsBinding.instance.removeObserver(this);
     _forgetModelBinding();
     _sessionModelAuthorization = null;
-    _sourceImportNoticeTimer?.cancel();
-    _restoreNoticeTimer?.cancel();
-    _backupNoticeTimer?.cancel();
-    _draftNoticeTimer?.cancel();
+    _sourceImportNotice.dispose();
+    _restoreNotice.dispose();
+    _backupNotice.dispose();
+    _draftNotice.dispose();
     _modelStatusTimer?.cancel();
     _sourceLanguage.dispose();
     _sourceText.dispose();
@@ -1495,60 +1571,43 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
 
   // Only the notice this screen owns is retired here: no SnackBar queue and
   // no notice another caller showed is touched.
-  void _clearRestoreNotice(int generation) {
-    if (!mounted || generation != _restoreNoticeGeneration) return;
-    _restoreNoticeTimer?.cancel();
-    _restoreNoticeTimer = null;
-    if (_restoreNotice != null) {
-      setState(() => _restoreNotice = null);
-    }
-  }
+  // NOTE: draft show previously cancelled its timer before checking mounted
+  // and left the old timer reference in the field until reassigned; the
+  // holder cancels-and-nulls first instead. Unobservable: the field is
+  // reassigned microseconds later and dispose cancels any live timer.
+  void _clearRestoreNotice(int generation) => _restoreNotice.clear(
+    generation,
+    isMounted: () => mounted,
+    markDirty: (update) => setState(update),
+  );
 
-  void _showRestoreNotice(String message, int generation) {
-    if (!mounted || generation != _restoreNoticeGeneration) return;
-    _clearRestoreNotice(generation);
-    if (!mounted) return;
-    setState(() => _restoreNotice = message);
-    _restoreNoticeTimer = Timer(const Duration(seconds: 4), () {
-      _restoreNoticeTimer = null;
-      if (!mounted || generation != _restoreNoticeGeneration) return;
-      setState(() => _restoreNotice = null);
-    });
-  }
+  void _showRestoreNotice(String message, int generation) =>
+      _restoreNotice.show(
+        message,
+        generation,
+        isMounted: () => mounted,
+        markDirty: (update) => setState(update),
+      );
 
-  void _clearBackupNotice(int generation) {
-    if (!mounted || generation != _backupNoticeGeneration) return;
-    _backupNoticeTimer?.cancel();
-    _backupNoticeTimer = null;
-    if (_backupNotice != null) {
-      setState(() => _backupNotice = null);
-    }
-  }
+  void _clearBackupNotice(int generation) => _backupNotice.clear(
+    generation,
+    isMounted: () => mounted,
+    markDirty: (update) => setState(update),
+  );
 
-  void _showBackupNotice(String message, int generation) {
-    if (!mounted || generation != _backupNoticeGeneration) return;
-    _clearBackupNotice(generation);
-    if (!mounted) return;
-    setState(() => _backupNotice = message);
-    _backupNoticeTimer = Timer(const Duration(seconds: 4), () {
-      _backupNoticeTimer = null;
-      if (!mounted || generation != _backupNoticeGeneration) return;
-      setState(() => _backupNotice = null);
-    });
-  }
+  void _showBackupNotice(String message, int generation) => _backupNotice.show(
+    message,
+    generation,
+    isMounted: () => mounted,
+    markDirty: (update) => setState(update),
+  );
 
-  void _showDraftNotice(String message) {
-    _draftNoticeTimer?.cancel();
-    if (!mounted) {
-      return;
-    }
-    setState(() => _draftNotice = message);
-    _draftNoticeTimer = Timer(const Duration(seconds: 4), () {
-      _draftNoticeTimer = null;
-      if (!mounted) return;
-      setState(() => _draftNotice = null);
-    });
-  }
+  void _showDraftNotice(String message) => _draftNotice.show(
+    message,
+    _draftNotice.generation,
+    isMounted: () => mounted,
+    markDirty: (update) => setState(update),
+  );
 
   void _applySavedDraft(TextWorkspaceDraft draft) {
     setState(() {
@@ -1902,23 +1961,22 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
     }
   }
 
-  void _clearSourceImportNotice() {
-    _sourceImportNoticeTimer?.cancel();
-    _sourceImportNoticeTimer = null;
-    if (_sourceImportNotice != null && mounted) {
-      setState(() => _sourceImportNotice = null);
-    }
-  }
+  // NOTE: source-import show previously assigned a live dismissal timer
+  // even when unmounted (after skipping setState); the holder returns early
+  // when unmounted and assigns nothing. Strictly safer and unobservable in
+  // tests; dispose still cancels any live timer.
+  void _clearSourceImportNotice() => _sourceImportNotice.clear(
+    _sourceImportNotice.generation,
+    isMounted: () => mounted,
+    markDirty: (update) => setState(update),
+  );
 
-  void _showSourceImportNotice(String message) {
-    _clearSourceImportNotice();
-    if (mounted) setState(() => _sourceImportNotice = message);
-    _sourceImportNoticeTimer = Timer(const Duration(seconds: 4), () {
-      _sourceImportNoticeTimer = null;
-      if (!mounted) return;
-      setState(() => _sourceImportNotice = null);
-    });
-  }
+  void _showSourceImportNotice(String message) => _sourceImportNotice.show(
+    message,
+    _sourceImportNotice.generation,
+    isMounted: () => mounted,
+    markDirty: (update) => setState(update),
+  );
 
   bool get _workspaceNeedsReview =>
       _translations.any((card) => card.needsReview);
@@ -2007,7 +2065,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
 
   Future<void> _restoreWorkspace() async {
     if (_modelActionsDisabled) return;
-    final generation = ++_restoreNoticeGeneration;
+    final generation = _restoreNotice.nextGeneration();
     _clearRestoreNotice(generation);
     final strings = AppLocalizations.of(context)!;
     setState(() => _importing = true);
@@ -2214,16 +2272,10 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
             label: Text(strings.restoreBackup),
           ),
         ),
-        if (_backupNotice != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Semantics(
-              container: true,
-              liveRegion: true,
-              label: _backupNotice!,
-              excludeSemantics: true,
-              child: Text(_backupNotice!, key: const ValueKey('backup-notice')),
-            ),
+        if (_backupNotice.message != null)
+          _NoticeBanner(
+            message: _backupNotice.message!,
+            textKey: const ValueKey('backup-notice'),
           ),
         if (_backupReady == false)
           Padding(
@@ -2265,7 +2317,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
           passphrase == null) {
         return;
       }
-      final generation = ++_backupNoticeGeneration;
+      final generation = _backupNotice.nextGeneration();
       _clearBackupNotice(generation);
       late final Stream<Uint8List> envelope;
       try {
@@ -2326,7 +2378,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
         if (!saved) return;
         if (!mounted ||
             operation != _backupOperationGeneration ||
-            generation != _backupNoticeGeneration) {
+            !_backupNotice.isCurrent(generation)) {
           return;
         }
         _showBackupNotice(strings.exportedBackupNotice, generation);
@@ -2372,7 +2424,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
       }
       if (!mounted ||
           operation != _backupOperationGeneration ||
-          generation != _backupNoticeGeneration) {
+          !_backupNotice.isCurrent(generation)) {
         return;
       }
       _showBackupNotice(strings.exportedBackupNotice, generation);
@@ -2394,7 +2446,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
     if (service == null) return;
     // Claim the single in-flight owner before any picker or prompt.
     final operation = ++_backupOperationGeneration;
-    final generation = ++_backupNoticeGeneration;
+    final generation = _backupNotice.nextGeneration();
     _clearBackupNotice(generation);
     final strings = AppLocalizations.of(context)!;
     setState(() {
@@ -2839,19 +2891,10 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
                               label: Text(strings.importSource),
                             ),
                           ),
-                        if (_sourceImportNotice != null)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 8),
-                            child: Semantics(
-                              container: true,
-                              liveRegion: true,
-                              label: _sourceImportNotice!,
-                              excludeSemantics: true,
-                              child: Text(
-                                _sourceImportNotice!,
-                                key: const ValueKey('source-import-notice'),
-                              ),
-                            ),
+                        if (_sourceImportNotice.message != null)
+                          _NoticeBanner(
+                            message: _sourceImportNotice.message!,
+                            textKey: const ValueKey('source-import-notice'),
                           ),
                         if (!kIsWeb &&
                             defaultTargetPlatform ==
@@ -3031,19 +3074,10 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
                             label: Text(strings.restoreWorkspace),
                           ),
                         ),
-                        if (_restoreNotice != null)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 8),
-                            child: Semantics(
-                              container: true,
-                              liveRegion: true,
-                              label: _restoreNotice!,
-                              excludeSemantics: true,
-                              child: Text(
-                                _restoreNotice!,
-                                key: const ValueKey('restore-notice'),
-                              ),
-                            ),
+                        if (_restoreNotice.message != null)
+                          _NoticeBanner(
+                            message: _restoreNotice.message!,
+                            textKey: const ValueKey('restore-notice'),
                           ),
                         Builder(
                           builder: (context) {
@@ -3074,20 +3108,11 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
                                     label: Text(strings.saveWorkspace),
                                   ),
                                 ),
-                                if (_draftNotice != null)
-                                  Padding(
-                                    padding: const EdgeInsets.only(top: 8),
-                                    child: Semantics(
-                                      container: true,
-                                      liveRegion: true,
-                                      label: _draftNotice!,
-                                      excludeSemantics: true,
-                                      child: Text(
-                                        _draftNotice!,
-                                        key: const ValueKey(
-                                          'draft-save-notice',
-                                        ),
-                                      ),
+                                if (_draftNotice.message != null)
+                                  _NoticeBanner(
+                                    message: _draftNotice.message!,
+                                    textKey: const ValueKey(
+                                      'draft-save-notice',
                                     ),
                                   ),
                               ],
