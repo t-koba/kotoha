@@ -675,6 +675,10 @@ class ReleaseArtifactTests(unittest.TestCase):
             "attempt-${{ github.run_attempt }}-unsigned"
         )
         self.assertIn(expected_name, workflow)
+        diagnostics = workflow.split("- name: Retain macOS unsigned signature diagnostics", 1)[1].split("- name:", 1)[0]
+        artifact = workflow.split("- name: Retain unsigned CI evidence artifact", 1)[1].split("- name:", 1)[0]
+        self.assertIn("continue-on-error: true", diagnostics)
+        self.assertNotIn("continue-on-error: true", artifact)
         android = workflow.split("- name: Package Android APK")[1].split("- name:")[0]
         self.assertIn('--artifact "$package" --platform android', android)
         self.assertNotIn("--architecture", android)
