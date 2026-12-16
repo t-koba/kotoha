@@ -34,6 +34,9 @@ class CaptureNdkTermsTests(unittest.TestCase):
         self.assertEqual((output / "records/package.xml").read_bytes(), package.read_bytes())
         self.assertLessEqual(manifest["total_bytes"], manifest["bounds"]["max_bytes"])
         self.assertIn("not a legal classification", manifest["capture_scope"])
+        self.assertEqual(manifest["schema"], 2)
+        self.assertEqual(manifest["toolchain_host"], "linux-x86_64")
+        self.assertNotIn("target", manifest)
         return record
 
     def test_labels_embedded_package_license_terms(self):

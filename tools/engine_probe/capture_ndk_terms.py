@@ -144,9 +144,9 @@ def capture(ndk: Path, output: Path, expected_version: str,
         })
 
     manifest = {
-        "schema": 1,
+        "schema": 2,
         "ndk_revision": expected_version,
-        "target": {"host": "linux-x86_64", "android_api": 35, "abi": "x86_64"},
+        "toolchain_host": _TOOLCHAIN.parts[-1],
         "capture_scope": "installed NDK package metadata plus matching root-level and host LLVM toolchain license/notice/copying/copyright-named regular files; not a legal classification or complete selected-member mapping",
         "bounds": {"max_files": max_files, "max_bytes": max_bytes},
         "total_bytes": total_bytes,
