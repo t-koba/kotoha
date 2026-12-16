@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Offline first-party 16 KB ELF preflight for a built APK or AAB archive.
 
-This checks packaged shared objects against the documented first-party ELF
-alignment criteria only. It is not an Android compliance, release, emulator,
-model-load, license or quality gate.
+This checks known 64-bit Android ABI shared objects against the documented
+ELF alignment criteria only; CI checks APK ZIP alignment separately with
+Android SDK ``zipalign``. Known 32-bit ABIs are explicitly skipped. This is
+not an Android compliance, release, emulator, model-load, license or quality
+gate.
 """
 
 from __future__ import annotations
@@ -20,10 +22,32 @@ PF_W = 2
 ELF64_HEADER_SIZE = 64
 ELF64_PHDR_SIZE = 56
 PN_XNUM = 0xFFFF
+ABIS_64 = frozenset({"arm64-v8a", "x86_64"})
+ABIS_32 = frozenset({"armeabi", "armeabi-v7a", "x86"})
 
 
 class ElfError(ValueError):
     """The bytes are not a parseable ELF64 little-endian object."""
+
+
+class PackagePathError(ValueError):
+    """A shared object is not under a known Android ABI directory."""
+
+
+def _abi_for_library(filename: str) -> str:
+    """Return a known ABI from a canonical APK/AAB ``lib/<abi>/<file>`` path."""
+    parts = filename.split("/")
+    if "\\" in filename or any(part in ("", ".", "..") for part in parts):
+        raise PackagePathError(f"invalid shared-library path {filename!r}")
+    lib_positions = [index for index, part in enumerate(parts[:-1]) if part == "lib"]
+    if len(lib_positions) != 1 or lib_positions[0] + 2 != len(parts) - 1:
+        raise PackagePathError(
+            f"{filename!r} is not under one Android lib/<abi>/<file> path"
+        )
+    abi = parts[lib_positions[0] + 1]
+    if abi not in (ABIS_64 | ABIS_32):
+        raise PackagePathError(f"unknown Android ABI {abi!r} in {filename!r}")
+    return abi
 
 
 def check_elf(data: bytes, label: str) -> list[str]:
@@ -125,7 +149,7 @@ def check_elf(data: bytes, label: str) -> list[str]:
 
 
 def inspect(path: str) -> list[str]:
-    """Return one report line per packaged .so, or one explicit failure line."""
+    """Check packaged 64-bit .so files and explicitly report 32-bit skips."""
     try:
         with zipfile.ZipFile(path) as archive:
             entries = [
@@ -136,8 +160,20 @@ def inspect(path: str) -> list[str]:
                 return [f"FAIL {path}: no .so entries found; nothing was checked"]
 
             lines = []
+            checked = 0
             for info in entries:
                 label = f"{path}::{info.filename}"
+                try:
+                    abi = _abi_for_library(info.filename)
+                except PackagePathError as exc:
+                    lines.append(f"FAIL {label}: {exc}")
+                    continue
+                if abi in ABIS_32:
+                    lines.append(
+                        f"SKIP {label}: {abi} is 32-bit; this preflight checks 64-bit ABIs only"
+                    )
+                    continue
+                checked += 1
                 try:
                     data = archive.read(info)
                 except (OSError, zipfile.BadZipFile, RuntimeError, NotImplementedError) as exc:
@@ -155,6 +191,10 @@ def inspect(path: str) -> list[str]:
                         f"PASS {label}: PT_LOAD p_align >= {PAGE_SIZE}; "
                         "PT_GNU_RELRO conditional check satisfied"
                     )
+            if checked == 0:
+                lines.append(
+                    f"FAIL {path}: no known 64-bit Android .so entries found; nothing was checked"
+                )
             return lines
     except (OSError, zipfile.BadZipFile) as exc:
         return [f"FAIL {path}: cannot open APK/AAB ZIP ({exc})"]
@@ -172,7 +212,9 @@ def main(argv: list[str] | None = None) -> int:
     lines = inspect(path)
     for line in lines:
         print(line)
-    return 0 if lines and all(line.startswith("PASS ") for line in lines) else 1
+    checked = any(line.startswith("PASS ") for line in lines)
+    valid = all(line.startswith(("PASS ", "SKIP ")) for line in lines)
+    return 0 if checked and valid else 1
 
 
 if __name__ == "__main__":

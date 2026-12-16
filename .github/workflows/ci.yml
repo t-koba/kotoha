@@ -1675,6 +1675,29 @@ jobs:
           modules = [row[len('module '):] for row in rows if row.startswith('module ')]
           Path(sys.argv[2]).write_text('\n'.join(modules) + '\n', encoding='ascii')
           PY
+      - name: Preflight Android 16 KB native library alignment
+        if: matrix.platform == 'android'
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk=build/app/outputs/flutter-apk/app-release.apk
+          test -s "$apk"
+          python3 tools/android_16kb.py "$apk"
+          sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          if [[ -z "$sdk" || ! -d "$sdk/build-tools" ]]; then
+            echo "Android SDK build-tools directory not found" >&2
+            exit 1
+          fi
+          zipalign="$(
+            find "$sdk/build-tools" -mindepth 2 -maxdepth 2 -type f -name zipalign -print |
+              sort -V | tail -n 1
+          )"
+          if [[ -z "$zipalign" || ! -x "$zipalign" ]]; then
+            echo "Android SDK zipalign tool not found" >&2
+            exit 1
+          fi
+          "$zipalign" -c -P 16 4 "$apk"
+          echo "Android APK ZIP 16 KB alignment preflight passed"
       - name: Collect exact-version Android POM licenses
         if: matrix.platform == 'android'
         shell: bash

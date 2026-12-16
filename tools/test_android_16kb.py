@@ -207,6 +207,7 @@ class ArchivePreflightTest(unittest.TestCase):
                     _load(0, 0x30000, PAGE_SIZE),
                     _relro(0x20000, 0x4000),
                 ]),
+                "lib/armeabi-v7a/lib32.so": b"32-bit payload is outside this preflight",
                 "classes.dex": b"not a shared object",
             })
             output = io.StringIO()
@@ -214,12 +215,14 @@ class ArchivePreflightTest(unittest.TestCase):
                 code = main([str(path)])
             lines = output.getvalue().splitlines()
             self.assertEqual(code, 0)
-            self.assertEqual(len(lines), 2)
-            self.assertEqual(len(inspect(path)), 2)
-            self.assertTrue(all(line.startswith(f"PASS {path}::") for line in lines))
+            self.assertEqual(len(lines), 3)
+            self.assertEqual(len(inspect(path)), 3)
+            self.assertTrue(all(line.startswith(f"PASS {path}::") for line in lines[:2]))
+            self.assertTrue(lines[2].startswith(f"SKIP {path}::lib/armeabi-v7a/"))
+            self.assertIn("32-bit", lines[2])
             self.assertIn("libone.so", lines[0])
             self.assertIn("libtwo.so", lines[1])
-            self.assertTrue(all("16384" in line for line in lines))
+            self.assertTrue(all("16384" in line for line in lines[:2]))
 
     def test_bad_alignment_fails_with_actionable_findings(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -276,7 +279,7 @@ class ArchivePreflightTest(unittest.TestCase):
                 "lib/arm64-v8a/lib32.so": _elf64(
                     [_load(0, 0x20000, PAGE_SIZE)], elf_class=1
                 ),
-                "lib/x86/libbroken.so": b"\x7fELF short",
+                "lib/arm64-v8a/libbroken.so": b"\x7fELF short",
             })
             output = io.StringIO()
             with redirect_stdout(output):
@@ -297,6 +300,36 @@ class ArchivePreflightTest(unittest.TestCase):
                 code = main([str(path)])
             self.assertEqual(code, 0)
             self.assertIn("release.aab::base/lib/arm64-v8a/libx.so", output.getvalue())
+
+    def test_unknown_paths_and_32_bit_only_archives_fail_closed(self):
+        cases = {
+            "unknown ABI": ({"lib/riscv64/libx.so": b"ELF"}, "unknown Android ABI"),
+            "outside lib path": ({"assets/libx.so": b"ELF"}, "not under one Android"),
+            "nested library": (
+                {"lib/arm64-v8a/nested/libx.so": b"ELF"},
+                "not under one Android",
+            ),
+        }
+        for name, (entries, expected) in cases.items():
+            with self.subTest(case=name), tempfile.TemporaryDirectory() as temporary:
+                path = _archive(temporary, "invalid.apk", entries)
+                lines = inspect(path)
+                self.assertTrue(any(line.startswith("FAIL ") for line in lines), lines)
+                self.assertTrue(any(expected in line for line in lines), lines)
+
+        with tempfile.TemporaryDirectory() as temporary:
+            path = _archive(temporary, "32-bit-only.apk", {
+                "lib/x86/libx.so": b"not parsed",
+                "lib/armeabi-v7a/liby.so": b"not parsed",
+            })
+            output = io.StringIO()
+            with redirect_stdout(output):
+                code = main([str(path)])
+            lines = output.getvalue().splitlines()
+            self.assertEqual(code, 1)
+            self.assertEqual(len(lines), 3)
+            self.assertTrue(all(line.startswith("SKIP ") for line in lines[:2]))
+            self.assertIn("no known 64-bit Android .so entries", lines[2])
 
     def test_missing_or_invalid_archive_fails(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -341,6 +374,27 @@ class ArchivePreflightTest(unittest.TestCase):
             )
             self.assertEqual(result.returncode, 1)
             self.assertIn("PATH_TO_APK_OR_AAB", result.stdout)
+
+
+class WorkflowContractTest(unittest.TestCase):
+    def test_unsigned_android_apk_runs_elf_and_zip_alignment_preflights(self):
+        root = Path(__file__).resolve().parents[1]
+        workflow = (root / ".github" / "workflows" / "ci.yml").read_text(
+            encoding="utf-8"
+        )
+        build = workflow.index("      - name: Build unsigned Android APK")
+        preflight = workflow.index(
+            "      - name: Preflight Android 16 KB native library alignment"
+        )
+        package = workflow.index("      - name: Package Android APK and record provenance")
+        self.assertLess(build, preflight)
+        self.assertLess(preflight, package)
+        step_end = workflow.find("\n      - name:", preflight + 1)
+        step = workflow[preflight:step_end]
+        self.assertIn("if: matrix.platform == 'android'", step)
+        self.assertIn("python3 tools/android_16kb.py \"$apk\"", step)
+        self.assertIn("build/app/outputs/flutter-apk/app-release.apk", step)
+        self.assertIn('"$zipalign" -c -P 16 4 "$apk"', step)
 
 
 if __name__ == "__main__":
