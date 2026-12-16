@@ -7,12 +7,13 @@ import '../draft_file_store.dart';
 import '../draft_key_initializer.dart';
 import '../protected_key_store.dart';
 import '../workspace.dart';
+import '../workspace_draft_store.dart';
 import 'draft_operations.dart';
 import 'posix_draft_file_backend.dart';
 
 /// One workspace in application support. Tests may supply an isolated
 /// support directory, not a draft subdirectory.
-abstract base class PosixDraftStore {
+abstract base class PosixDraftStore implements WorkspaceDraftStore {
   const PosixDraftStore({
     required this._directory,
     required this._supported,
@@ -29,19 +30,23 @@ abstract base class PosixDraftStore {
   final Uint8List Function(int) _generate;
   final DraftOperations Function(DraftFileStore, Uint8List) _borrow;
 
+  @override
   Future<DraftSnapshot?> load() => _run((store) async => store?.load());
 
   /// Inspect staging under the profile lock without initializing a key.
+  @override
   Future<DraftSnapshot?> inspectPending() =>
       _run((store) async => store?.inspectPending());
 
   /// Unauthenticated identity for review, including malformed staging.
+  @override
   Future<String?> pendingRevision() =>
       _run((store) async => store?.pendingRevision());
 
   /// Whether staging exists and is zero bytes. Recovery needs this because
   /// preserve rejects empty staging while discard permits reviewed empty
   /// staging; the identity alone cannot distinguish the two.
+  @override
   Future<bool> pendingIsEmpty() => _run(
     (store) async =>
         (await store?.fileStore.inspectPending())?.isEmpty ?? false,
@@ -49,6 +54,7 @@ abstract base class PosixDraftStore {
 
   /// Retain a reviewed nonempty first save, even if incomplete, without
   /// authenticating it or replacing any existing recovery file.
+  @override
   Future<void> preservePending({required String pendingRevision}) =>
       _run((store) {
         if (store == null) throw const DraftConflict();
@@ -57,6 +63,7 @@ abstract base class PosixDraftStore {
 
   /// Reject only reviewed staging, keeping the authenticated committed draft.
   /// Null requires committed absence and permits only reviewed empty staging.
+  @override
   Future<void> discardPending({
     required String pendingRevision,
     required String? expectedRevision,
@@ -69,6 +76,7 @@ abstract base class PosixDraftStore {
   });
 
   /// Publish reviewed staging under the profile lock, without creating a key.
+  @override
   Future<String> resumePending({
     required String pendingRevision,
     required String? expectedRevision,
@@ -81,6 +89,7 @@ abstract base class PosixDraftStore {
   });
 
   /// Null expects absence. Only creation can initialize a missing key.
+  @override
   Future<String> save(
     TextWorkspaceDraft draft, {
     required String? expectedRevision,

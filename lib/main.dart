@@ -17,7 +17,6 @@ import 'package:flutter/foundation.dart';
 
 import 'android_draft_store.dart';
 import 'apple_draft_store.dart';
-import 'src/posix_draft_store.dart';
 import 'content_locale.dart';
 import 'document_format_support.dart';
 import 'document_outline.dart';
@@ -32,6 +31,7 @@ import 'l10n/app_localizations.dart';
 import 'text_document_exporter.dart';
 import 'text_document_picker.dart';
 import 'workspace.dart';
+import 'workspace_draft_store.dart';
 import 'workspace_backup_service.dart';
 import 'workspace_export.dart';
 import 'model_capabilities.dart';
@@ -110,131 +110,6 @@ bool _sameWorkspaceDraft(TextWorkspaceDraft a, TextWorkspaceDraft b) {
   return true;
 }
 
-/// Encrypted workspace persistence boundary for the text workspace.
-///
-/// Keep a platform facade, not a live key. Each operation runs under the
-/// profile lock and clears its key afterwards.
-/// Only the first explicit save may initialize a missing key.
-abstract interface class WorkspaceDraftStore {
-  Future<DraftSnapshot?> load();
-  Future<DraftSnapshot?> inspectPending();
-  Future<String?> pendingRevision();
-  Future<bool> pendingIsEmpty();
-  Future<String> save(
-    TextWorkspaceDraft draft, {
-    required String? expectedRevision,
-  });
-  Future<String> resumePending({
-    required String pendingRevision,
-    required String? expectedRevision,
-  });
-  Future<void> discardPending({
-    required String pendingRevision,
-    required String? expectedRevision,
-  });
-  Future<void> preservePending({required String pendingRevision});
-}
-
-final class _WindowsWorkspaceDraftStore implements WorkspaceDraftStore {
-  const _WindowsWorkspaceDraftStore(this._inner);
-
-  final WindowsDraftStore _inner;
-
-  @override
-  Future<DraftSnapshot?> load() => _inner.load();
-
-  @override
-  Future<DraftSnapshot?> inspectPending() => _inner.inspectPending();
-
-  @override
-  Future<String?> pendingRevision() => _inner.pendingRevision();
-
-  @override
-  Future<bool> pendingIsEmpty() => _inner.pendingIsEmpty();
-
-  @override
-  Future<String> save(
-    TextWorkspaceDraft draft, {
-    required String? expectedRevision,
-  }) => _inner.save(draft, expectedRevision: expectedRevision);
-
-  @override
-  Future<String> resumePending({
-    required String pendingRevision,
-    required String? expectedRevision,
-  }) => _inner.resumePending(
-    pendingRevision: pendingRevision,
-    expectedRevision: expectedRevision,
-  );
-
-  @override
-  Future<void> discardPending({
-    required String pendingRevision,
-    required String? expectedRevision,
-  }) => _inner.discardPending(
-    pendingRevision: pendingRevision,
-    expectedRevision: expectedRevision,
-  );
-
-  @override
-  Future<void> preservePending({required String pendingRevision}) =>
-      _inner.preservePending(pendingRevision: pendingRevision);
-}
-
-final class _AndroidWorkspaceDraftStore extends _PosixWorkspaceDraftStore {
-  const _AndroidWorkspaceDraftStore() : super(const AndroidDraftStore());
-}
-
-final class _AppleWorkspaceDraftStore extends _PosixWorkspaceDraftStore {
-  const _AppleWorkspaceDraftStore() : super(const AppleDraftStore());
-}
-
-sealed class _PosixWorkspaceDraftStore implements WorkspaceDraftStore {
-  const _PosixWorkspaceDraftStore(this._inner);
-
-  final PosixDraftStore _inner;
-
-  @override
-  Future<DraftSnapshot?> load() => _inner.load();
-
-  @override
-  Future<DraftSnapshot?> inspectPending() => _inner.inspectPending();
-
-  @override
-  Future<String?> pendingRevision() => _inner.pendingRevision();
-
-  @override
-  Future<bool> pendingIsEmpty() => _inner.pendingIsEmpty();
-
-  @override
-  Future<String> save(
-    TextWorkspaceDraft draft, {
-    required String? expectedRevision,
-  }) => _inner.save(draft, expectedRevision: expectedRevision);
-
-  @override
-  Future<String> resumePending({
-    required String pendingRevision,
-    required String? expectedRevision,
-  }) => _inner.resumePending(
-    pendingRevision: pendingRevision,
-    expectedRevision: expectedRevision,
-  );
-
-  @override
-  Future<void> discardPending({
-    required String pendingRevision,
-    required String? expectedRevision,
-  }) => _inner.discardPending(
-    pendingRevision: pendingRevision,
-    expectedRevision: expectedRevision,
-  );
-
-  @override
-  Future<void> preservePending({required String pendingRevision}) =>
-      _inner.preservePending(pendingRevision: pendingRevision);
-}
-
 /// Returns the production encrypted-save store on Windows, Android and
 /// Apple platforms, otherwise null.
 ///
@@ -246,16 +121,16 @@ sealed class _PosixWorkspaceDraftStore implements WorkspaceDraftStore {
 WorkspaceDraftStore? openProductionWorkspaceDraftStore() {
   if (kIsWeb) return null;
   if (defaultTargetPlatform == TargetPlatform.android && Platform.isAndroid) {
-    return const _AndroidWorkspaceDraftStore();
+    return const AndroidDraftStore();
   }
   if (defaultTargetPlatform == TargetPlatform.windows && Platform.isWindows) {
-    return _WindowsWorkspaceDraftStore(const WindowsDraftStore());
+    return const WindowsDraftStore();
   }
   if (defaultTargetPlatform == TargetPlatform.macOS && Platform.isMacOS) {
-    return const _AppleWorkspaceDraftStore();
+    return const AppleDraftStore();
   }
   if (defaultTargetPlatform == TargetPlatform.iOS && Platform.isIOS) {
-    return const _AppleWorkspaceDraftStore();
+    return const AppleDraftStore();
   }
   return null;
 }

@@ -10,27 +10,32 @@ import 'windows_draft_aead.dart';
 import 'windows_draft_file_backend.dart';
 import 'windows_protected_key_store.dart';
 import 'workspace.dart';
+import 'workspace_draft_store.dart';
 
 /// One workspace and DPAPI key per private application support directory.
 /// Tests may supply an isolated support directory, not a draft subdirectory.
-final class WindowsDraftStore {
+final class WindowsDraftStore implements WorkspaceDraftStore {
   const WindowsDraftStore({this._directory});
 
   final Directory? _directory;
 
+  @override
   Future<DraftSnapshot?> load() => _run((store) async => store?.load());
 
   /// Inspect staging under the profile lock without initializing a key.
+  @override
   Future<DraftSnapshot?> inspectPending() =>
       _run((store) async => store?.inspectPending());
 
   /// Unauthenticated identity for review, including malformed staging.
+  @override
   Future<String?> pendingRevision() =>
       _run((store) async => store?.pendingRevision());
 
   /// Whether staging exists and is zero bytes. Recovery needs this because
   /// preserve rejects empty staging while discard permits reviewed empty
   /// staging; the identity alone cannot distinguish the two.
+  @override
   Future<bool> pendingIsEmpty() => _run(
     (store) async =>
         (await store?.fileStore.inspectPending())?.isEmpty ?? false,
@@ -38,6 +43,7 @@ final class WindowsDraftStore {
 
   /// Retain a reviewed nonempty first save, even if incomplete, without
   /// authenticating it or replacing any existing recovery file.
+  @override
   Future<void> preservePending({required String pendingRevision}) =>
       _run((store) {
         if (store == null) throw const DraftConflict();
@@ -46,6 +52,7 @@ final class WindowsDraftStore {
 
   /// Reject only reviewed staging, keeping the authenticated committed draft.
   /// Null requires committed absence and permits only reviewed empty staging.
+  @override
   Future<void> discardPending({
     required String pendingRevision,
     required String? expectedRevision,
@@ -58,6 +65,7 @@ final class WindowsDraftStore {
   });
 
   /// Publish reviewed staging under the profile lock, without creating a key.
+  @override
   Future<String> resumePending({
     required String pendingRevision,
     required String? expectedRevision,
@@ -70,6 +78,7 @@ final class WindowsDraftStore {
   });
 
   /// Null expects absence. Only creation can initialize a missing key.
+  @override
   Future<String> save(
     TextWorkspaceDraft draft, {
     required String? expectedRevision,

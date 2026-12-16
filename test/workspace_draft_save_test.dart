@@ -8,6 +8,7 @@ import 'package:kotoha/draft_store.dart';
 import 'package:kotoha/l10n/app_localizations_en.dart';
 import 'package:kotoha/main.dart';
 import 'package:kotoha/workspace.dart';
+import 'package:kotoha/workspace_draft_store.dart';
 
 class _FakeDraftStore implements WorkspaceDraftStore {
   _FakeDraftStore({
