@@ -1334,7 +1334,7 @@ kotoha capabilities --json
 </tr>
 <tr>
 <td>依存の許諾条件</td>
-<td style="text-align:right">32</td>
+<td style="text-align:right">33</td>
 <td>通過</td>
 </tr>
 <tr>
@@ -1359,7 +1359,7 @@ kotoha capabilities --json
 </tr>
 <tr>
 <td>合計</td>
-<td style="text-align:right">139</td>
+<td style="text-align:right">140</td>
 <td>通過</td>
 </tr>
 </tbody>
@@ -3805,6 +3805,7 @@ def main() -&gt; int:
         ("MIT AND BSD-3-Clause", {"MIT", "BSD-3-Clause"}),
         ("MIT OR GPL-3.0-only", {"MIT"}),
         ("GPL-3.0-only OR MIT", {"MIT"}),
+        ("MIT OR GPL-3.0-only AND Apache-2.0", {"MIT"}),
         ("(Apache-2.0 OR MIT) AND ISC", {"Apache-2.0", "ISC"}),
         ("Apache-2.0 WITH LLVM-exception", {"Apache-2.0 WITH LLVM-exception"}),
         ("WTFPL-2", {"WTFPL-2"}),
@@ -4089,8 +4090,8 @@ if __name__ == "__main__":
   }
 }
 </code></pre></div></details><details><summary>検査結果のデータ</summary><div class="detail-body"><p class="filepath">appendices/validation_results.json</p><pre><code>{
-  "checks": 139,
-  "passed": 139,
+  "checks": 140,
+  "passed": 140,
   "results": [
     {
       "name": "Schema: model_manifest",
@@ -4479,6 +4480,11 @@ if __name__ == "__main__":
     },
     {
       "name": "License: GPL-3.0-only OR MIT",
+      "status": "pass",
+      "case": "compatible"
+    },
+    {
+      "name": "License: MIT OR GPL-3.0-only AND Apache-2.0",
       "status": "pass",
       "case": "compatible"
     },

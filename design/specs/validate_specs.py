@@ -1169,6 +1169,7 @@ def main() -> int:
         ("MIT AND BSD-3-Clause", {"MIT", "BSD-3-Clause"}),
         ("MIT OR GPL-3.0-only", {"MIT"}),
         ("GPL-3.0-only OR MIT", {"MIT"}),
+        ("MIT OR GPL-3.0-only AND Apache-2.0", {"MIT"}),
         ("(Apache-2.0 OR MIT) AND ISC", {"Apache-2.0", "ISC"}),
         ("Apache-2.0 WITH LLVM-exception", {"Apache-2.0 WITH LLVM-exception"}),
         ("WTFPL-2", {"WTFPL-2"}),

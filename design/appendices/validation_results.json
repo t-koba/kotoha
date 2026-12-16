@@ -1,6 +1,6 @@
 {
-  "checks": 139,
-  "passed": 139,
+  "checks": 140,
+  "passed": 140,
   "results": [
     {
       "name": "Schema: model_manifest",
@@ -389,6 +389,11 @@
     },
     {
       "name": "License: GPL-3.0-only OR MIT",
+      "status": "pass",
+      "case": "compatible"
+    },
+    {
+      "name": "License: MIT OR GPL-3.0-only AND Apache-2.0",
       "status": "pass",
       "case": "compatible"
     },
