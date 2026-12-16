@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate design contracts, Apple bundle metadata, and synthetic fixtures. The HTML viewing copy is no longer mirror-checked (drift is a docs-maintenance concern; F-id traceability across the markdown sources remains checked)."""
+"""Validate design contracts, Apple bundle metadata, and synthetic fixtures."""
 from __future__ import annotations
 import copy
 import hashlib
