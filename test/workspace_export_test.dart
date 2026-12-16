@@ -125,6 +125,52 @@ void main() {
     await tester.enterText(field('translation-text-1'), 'Hello, 🌏');
   }
 
+  _Writer readyWorkspaceWriter() {
+    final writer = _Writer();
+    selector.result = FileSaveLocation('/user/chosen/workspace.txt');
+    return writer;
+  }
+
+  Future<_Writer> openReadyWorkspace(WidgetTester tester) async {
+    final writer = readyWorkspaceWriter();
+    await openWorkspace(tester, writer);
+    return writer;
+  }
+
+  Future<_Writer> pumpReadyWorkspace(WidgetTester tester) async {
+    final writer = readyWorkspaceWriter();
+    await pumpWorkspace(tester, writer);
+    return writer;
+  }
+
+  Completer<FileSaveLocation?> pendingWorkspacePicker() {
+    final picker = Completer<FileSaveLocation?>();
+    selector.pending = picker;
+    return picker;
+  }
+
+  Future<void> tapKey(WidgetTester tester, String key) async {
+    await tester.ensureVisible(field(key));
+    await tester.tap(field(key));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> beginExport(WidgetTester tester, String key) async {
+    final exportButton = field(key);
+    await tester.ensureVisible(exportButton);
+    await tester.tap(exportButton);
+    await tester.pump();
+  }
+
+  TextWorkspaceDraft unreviewedDraft(String sourceText) => TextWorkspaceDraft(
+    sourceLanguage: 'ja',
+    sourceText: sourceText,
+    translations: [
+      for (final card in _draft().translations)
+        card.copyWith(needsReview: true),
+    ],
+  );
+
   test('formats and parses multiline, emoji and RTL text', () {
     final draft = TextWorkspaceDraft(
       sourceLanguage: 'ja',
@@ -420,9 +466,7 @@ void main() {
       tester,
     ) async {
       await withPlatform(platform, () async {
-        final writer = _Writer();
-        selector.result = FileSaveLocation('/user/chosen/workspace.txt');
-        await openWorkspace(tester, writer);
+        final writer = await openReadyWorkspace(tester);
         final exportButton = field('export-workspace');
         await tester.ensureVisible(exportButton);
 
@@ -459,27 +503,19 @@ void main() {
     'continuing export preserves only the pending review on restore',
     (tester) async {
       await withPlatform(TargetPlatform.macOS, () async {
-        final writer = _Writer();
-        selector.result = FileSaveLocation('/user/chosen/workspace.txt');
-        await openWorkspace(tester, writer);
-        Future<void> tap(String key) async {
-          await tester.ensureVisible(field(key));
-          await tester.tap(field(key));
-          await tester.pumpAndSettle();
-        }
-
+        final writer = await openReadyWorkspace(tester);
         await tester.enterText(field('source-text'), 'Changed');
         await tester.pumpAndSettle();
-        await tap('mark-reviewed-0');
-        await tap('export-workspace');
+        await tapKey(tester, 'mark-reviewed-0');
+        await tapKey(tester, 'export-workspace');
         await continueUnreviewed(tester, writer);
         selector.input = XFile.fromData(
           utf8.encode(writer.writes.single.$2),
           path: 'workspace.txt',
         );
-        await tap('mark-reviewed-1');
-        await tap('restore-workspace');
-        await tap('restore-workspace-confirm');
+        await tapKey(tester, 'mark-reviewed-1');
+        await tapKey(tester, 'restore-workspace');
+        await tapKey(tester, 'restore-workspace-confirm');
         expect(field('mark-reviewed-0'), findsNothing);
         expect(field('mark-reviewed-1'), findsOneWidget);
         final body = field('translation-text-1');
@@ -503,22 +539,22 @@ void main() {
         expect(editor.controller!.text, 'Hello, 🌏');
         expect(field('mark-reviewed-1'), findsOneWidget);
         for (final action in ['copy', 'export']) {
-          await tap('$action-translation-0');
+          await tapKey(tester, '$action-translation-0');
           expect(field('decline-unreviewed-output'), findsNothing);
-          await tap('$action-translation-1');
-          await tap('decline-unreviewed-output');
+          await tapKey(tester, '$action-translation-1');
+          await tapKey(tester, 'decline-unreviewed-output');
         }
         expect(writer.writes.last.$2, 'Bonjour');
         final original = writer.writes.first.$2;
         writer.writes.clear();
-        await tap('export-workspace');
+        await tapKey(tester, 'export-workspace');
         await continueUnreviewed(tester, writer);
         expect(writer.writes.single.$2, original);
 
         // Approval must not travel back through the editor's undo history.
         await tester.enterText(body, 'Corrected');
         await tester.pump(const Duration(seconds: 1));
-        await tap('mark-reviewed-1');
+        await tapKey(tester, 'mark-reviewed-1');
         await tester.showKeyboard(body);
         final controller = editor.controller!;
         controller.selection = const TextSelection.collapsed(offset: 2);
@@ -536,7 +572,7 @@ void main() {
         expect(controller.text, 'Hello, 🌏');
         expect(field('mark-reviewed-1'), findsOneWidget);
         writer.writes.clear();
-        await tap('export-workspace');
+        await tapKey(tester, 'export-workspace');
         await continueUnreviewed(tester, writer);
         expect(writer.writes.single.$2, original);
 
@@ -556,20 +592,12 @@ void main() {
     'cleared pending card keeps its review across export and restore',
     (tester) async {
       await withPlatform(TargetPlatform.macOS, () async {
-        final writer = _Writer();
-        selector.result = FileSaveLocation('/user/chosen/workspace.txt');
-        await openWorkspace(tester, writer);
-        Future<void> tap(String key) async {
-          await tester.ensureVisible(field(key));
-          await tester.tap(field(key));
-          await tester.pumpAndSettle();
-        }
-
+        final writer = await openReadyWorkspace(tester);
         await tester.enterText(field('source-text'), 'Changed');
         await tester.pumpAndSettle();
         await tester.enterText(field('translation-text-1'), '');
         await tester.pumpAndSettle();
-        await tap('export-workspace');
+        await tapKey(tester, 'export-workspace');
         await continueUnreviewed(tester, writer);
         final parsed = parseWorkspaceExport(writer.writes.single.$2);
         expect(parsed.translations[1].text, isEmpty);
@@ -578,8 +606,8 @@ void main() {
           utf8.encode(writer.writes.single.$2),
           path: 'workspace.txt',
         );
-        await tap('restore-workspace');
-        await tap('restore-workspace-confirm');
+        await tapKey(tester, 'restore-workspace');
+        await tapKey(tester, 'restore-workspace-confirm');
         expect(field('mark-reviewed-1'), findsNothing);
         expect(field('mark-reviewed-0'), findsOneWidget);
         await tester.enterText(field('translation-text-1'), 'New text');
@@ -593,33 +621,25 @@ void main() {
     'restored approved card flags review when its wording is edited',
     (tester) async {
       await withPlatform(TargetPlatform.macOS, () async {
-        final writer = _Writer();
-        selector.result = FileSaveLocation('/user/chosen/workspace.txt');
-        await openWorkspace(tester, writer);
-        Future<void> tap(String key) async {
-          await tester.ensureVisible(field(key));
-          await tester.tap(field(key));
-          await tester.pumpAndSettle();
-        }
-
+        final writer = await openReadyWorkspace(tester);
         await tester.enterText(field('source-text'), 'Changed');
         await tester.pumpAndSettle();
-        await tap('mark-reviewed-0');
-        await tap('export-workspace');
+        await tapKey(tester, 'mark-reviewed-0');
+        await tapKey(tester, 'export-workspace');
         await continueUnreviewed(tester, writer);
         selector.input = XFile.fromData(
           utf8.encode(writer.writes.single.$2),
           path: 'workspace.txt',
         );
-        await tap('restore-workspace');
-        await tap('restore-workspace-confirm');
+        await tapKey(tester, 'restore-workspace');
+        await tapKey(tester, 'restore-workspace-confirm');
         expect(field('mark-reviewed-0'), findsNothing);
         expect(field('mark-reviewed-1'), findsOneWidget);
         await tester.enterText(field('translation-text-0'), 'Bonjour edited');
         await tester.pumpAndSettle();
         expect(field('mark-reviewed-0'), findsOneWidget);
         writer.writes.clear();
-        await tap('export-workspace');
+        await tapKey(tester, 'export-workspace');
         await continueUnreviewed(tester, writer);
         final reparsed = parseWorkspaceExport(writer.writes.single.$2);
         expect(reparsed.translations[0].needsReview, isTrue);
@@ -633,14 +653,10 @@ void main() {
   ) async {
     await withPlatform(TargetPlatform.macOS, () async {
       final writer = _Writer();
-      final picker = Completer<FileSaveLocation?>();
-      selector.pending = picker;
+      final picker = pendingWorkspacePicker();
       await openWorkspace(tester, writer);
 
-      final exportButton = field('export-workspace');
-      await tester.ensureVisible(exportButton);
-      await tester.tap(exportButton);
-      await tester.pump();
+      await beginExport(tester, 'export-workspace');
 
       await tester.enterText(field('source-text'), 'Picker 中');
       await tester.pump();
@@ -653,16 +669,7 @@ void main() {
       expect(writer.writes, [
         (
           '/user/chosen/workspace.txt',
-          formatWorkspaceExport(
-            TextWorkspaceDraft(
-              sourceLanguage: 'ja',
-              sourceText: 'Picker 中',
-              translations: [
-                for (final card in _draft().translations)
-                  card.copyWith(needsReview: true),
-              ],
-            ),
-          ),
+          formatWorkspaceExport(unreviewedDraft('Picker 中')),
           false,
         ),
       ]);
@@ -674,44 +681,24 @@ void main() {
     tester,
   ) async {
     await withPlatform(TargetPlatform.macOS, () async {
-      final writer = _Writer();
-      selector.result = FileSaveLocation('/user/chosen/workspace.txt');
-      await openWorkspace(tester, writer);
+      final writer = await openReadyWorkspace(tester);
 
-      final findToggle = field('find-replace-toggle');
-      await tester.ensureVisible(findToggle);
-      await tester.tap(findToggle);
-      await tester.pumpAndSettle();
+      await tapKey(tester, 'find-replace-toggle');
       await tester.enterText(field('find-query'), '原文');
       await tester.enterText(field('find-replacement'), '改文');
-      final replaceAll = field('replace-all');
-      await tester.ensureVisible(replaceAll);
-      await tester.tap(replaceAll);
-      await tester.pumpAndSettle();
+      await tapKey(tester, 'replace-all');
       expect(
         tester.widget<TextField>(field('source-text')).controller!.text,
         '改文',
       );
 
-      final exportButton = field('export-workspace');
-      await tester.ensureVisible(exportButton);
-      await tester.tap(exportButton);
-      await tester.pumpAndSettle();
+      await tapKey(tester, 'export-workspace');
 
       await continueUnreviewed(tester, writer);
       expect(writer.writes, [
         (
           '/user/chosen/workspace.txt',
-          formatWorkspaceExport(
-            TextWorkspaceDraft(
-              sourceLanguage: 'ja',
-              sourceText: '改文',
-              translations: [
-                for (final card in _draft().translations)
-                  card.copyWith(needsReview: true),
-              ],
-            ),
-          ),
+          formatWorkspaceExport(unreviewedDraft('改文')),
           false,
         ),
       ]);
@@ -732,10 +719,7 @@ void main() {
       await tester.enterText(field('target-language-0'), 'en');
       await tester.enterText(field('translation-text-0'), 'Bonjour');
 
-      final exportButton = field('export-workspace');
-      await tester.ensureVisible(exportButton);
-      await tester.tap(exportButton);
-      await tester.pump();
+      await beginExport(tester, 'export-workspace');
 
       for (final key in [
         'source-language',
@@ -763,14 +747,10 @@ void main() {
       'reports a non-restorable notice', (tester) async {
     await withPlatform(TargetPlatform.macOS, () async {
       final writer = _Writer();
-      final picker = Completer<FileSaveLocation?>();
-      selector.pending = picker;
+      final picker = pendingWorkspacePicker();
       await openWorkspace(tester, writer);
 
-      final exportButton = field('export-workspace');
-      await tester.ensureVisible(exportButton);
-      await tester.tap(exportButton);
-      await tester.pump();
+      await beginExport(tester, 'export-workspace');
 
       tester.widget<TextField>(field('source-text')).controller!.text =
           '\\' * (maxTextImportBytes ~/ 2 + 1);
@@ -780,8 +760,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Save a non-restorable export?'), findsOneWidget);
-      await tester.tap(field('workspace-export-too-large-confirm'));
-      await tester.pumpAndSettle();
+      await tapKey(tester, 'workspace-export-too-large-confirm');
 
       await continueUnreviewed(tester, writer);
       expect(writer.writes, hasLength(1));
@@ -801,14 +780,10 @@ void main() {
       'can be canceled at write time', (tester) async {
     await withPlatform(TargetPlatform.macOS, () async {
       final writer = _Writer();
-      final picker = Completer<FileSaveLocation?>();
-      selector.pending = picker;
+      final picker = pendingWorkspacePicker();
       await openWorkspace(tester, writer);
 
-      final exportButton = field('export-workspace');
-      await tester.ensureVisible(exportButton);
-      await tester.tap(exportButton);
-      await tester.pump();
+      await beginExport(tester, 'export-workspace');
 
       tester.widget<TextField>(field('source-text')).controller!.text =
           '\\' * (maxTextImportBytes ~/ 2 + 1);
@@ -846,10 +821,7 @@ void main() {
       selector.result = FileSaveLocation(destination.path);
       await openWorkspace(tester, writer);
 
-      final exportButton = field('export-workspace');
-      await tester.ensureVisible(exportButton);
-      await tester.tap(exportButton);
-      await tester.pumpAndSettle();
+      await tapKey(tester, 'export-workspace');
 
       expect(find.text('Replace existing file?'), findsOneWidget);
       await tester.tap(
@@ -881,10 +853,7 @@ void main() {
       await openWorkspace(tester, writer);
       final expected = utf8.encode(formatWorkspaceExport(_draft()));
 
-      final exportButton = field('export-workspace');
-      await tester.ensureVisible(exportButton);
-      await tester.tap(exportButton);
-      await tester.pumpAndSettle();
+      await tapKey(tester, 'export-workspace');
 
       expect(find.text('Replace existing file?'), findsOneWidget);
       await tester.tap(field('export-overwrite-confirm'));
@@ -901,8 +870,7 @@ void main() {
   ) async {
     await withPlatform(TargetPlatform.macOS, () async {
       final writer = _Writer();
-      final picker = Completer<FileSaveLocation?>();
-      selector.pending = picker;
+      final picker = pendingWorkspacePicker();
       await openWorkspace(tester, writer);
       await tester.tap(field('export-translation-1'));
       await tester.pump();
@@ -920,8 +888,7 @@ void main() {
     (tester) async {
       await withPlatform(TargetPlatform.macOS, () async {
         final writer = _Writer();
-        final picker = Completer<FileSaveLocation?>();
-        selector.pending = picker;
+        final picker = pendingWorkspacePicker();
         await openWorkspace(tester, writer);
         await tester.tap(field('export-translation-1'));
         await tester.pump();
@@ -947,14 +914,10 @@ void main() {
     (tester) async {
       await withPlatform(TargetPlatform.macOS, () async {
         final writer = _Writer();
-        final picker = Completer<FileSaveLocation?>();
-        selector.pending = picker;
+        final picker = pendingWorkspacePicker();
         await openWorkspace(tester, writer);
 
-        final exportButton = field('export-translation-1');
-        await tester.ensureVisible(exportButton);
-        await tester.tap(exportButton);
-        await tester.pump();
+        await beginExport(tester, 'export-translation-1');
 
         await tester.enterText(field('translation-text-1'), 'Edited, 🌏');
         await tester.pump();
@@ -976,14 +939,10 @@ void main() {
     (tester) async {
       await withPlatform(TargetPlatform.macOS, () async {
         final writer = _Writer();
-        final picker = Completer<FileSaveLocation?>();
-        selector.pending = picker;
+        final picker = pendingWorkspacePicker();
         await openWorkspace(tester, writer);
 
-        final exportButton = field('export-translation-1');
-        await tester.ensureVisible(exportButton);
-        await tester.tap(exportButton);
-        await tester.pump();
+        await beginExport(tester, 'export-translation-1');
 
         tester.widget<TextField>(field('translation-text-1')).controller!.text =
             '';
@@ -1005,10 +964,7 @@ void main() {
     await withPlatform(TargetPlatform.macOS, () async {
       final writer = _Writer();
       await openWorkspace(tester, writer);
-      final exportButton = field('export-workspace');
-      await tester.ensureVisible(exportButton);
-      await tester.tap(exportButton);
-      await tester.pump();
+      await beginExport(tester, 'export-workspace');
 
       expect(selector.calls, 1);
       expect(writer.writes, isEmpty);
@@ -1033,10 +989,7 @@ void main() {
     await withPlatform(TargetPlatform.macOS, () async {
       final writer = _Writer();
       await pumpWorkspace(tester, writer);
-      final exportButton = field('export-workspace');
-      await tester.ensureVisible(exportButton);
-      await tester.tap(exportButton);
-      await tester.pump();
+      await beginExport(tester, 'export-workspace');
 
       expect(
         find.text('Enter source text or a translation to export.'),
@@ -1051,15 +1004,10 @@ void main() {
     tester,
   ) async {
     await withPlatform(TargetPlatform.windows, () async {
-      final writer = _Writer();
-      selector.result = FileSaveLocation('/user/chosen/workspace.txt');
-      await pumpWorkspace(tester, writer);
+      final writer = await pumpReadyWorkspace(tester);
       await tester.enterText(field('source-language'), 'ja');
 
-      final exportButton = field('export-workspace');
-      await tester.ensureVisible(exportButton);
-      await tester.tap(exportButton);
-      await tester.pump();
+      await beginExport(tester, 'export-workspace');
 
       expect(selector.calls, 1);
       expect(writer.writes, hasLength(1));
@@ -1073,19 +1021,14 @@ void main() {
 
   testWidgets('added blank cards export and round-trip', (tester) async {
     await withPlatform(TargetPlatform.windows, () async {
-      final writer = _Writer();
-      selector.result = FileSaveLocation('/user/chosen/workspace.txt');
-      await pumpWorkspace(tester, writer);
+      final writer = await pumpReadyWorkspace(tester);
       final addTranslation = find.text('Add translation');
       await tester.ensureVisible(addTranslation);
       await tester.tap(addTranslation);
       await tester.pumpAndSettle();
       expect(field('translation-text-1'), findsOneWidget);
 
-      final exportButton = field('export-workspace');
-      await tester.ensureVisible(exportButton);
-      await tester.tap(exportButton);
-      await tester.pump();
+      await beginExport(tester, 'export-workspace');
 
       expect(selector.calls, 1);
       expect(writer.writes, hasLength(1));
@@ -1104,10 +1047,7 @@ void main() {
       final writer = _Writer()..failure = const FileSystemException('denied');
       selector.result = FileSaveLocation('/user/chosen/workspace.txt');
       await openWorkspace(tester, writer);
-      final exportButton = field('export-workspace');
-      await tester.ensureVisible(exportButton);
-      await tester.tap(exportButton);
-      await tester.pump();
+      await beginExport(tester, 'export-workspace');
 
       expect(find.text('Could not export the workspace.'), findsOneWidget);
       expect(writer.writes, hasLength(1));
@@ -1147,10 +1087,7 @@ void main() {
       final writer = _Writer();
       await fillOversizedWorkspace(tester, writer);
 
-      final exportButton = field('export-workspace');
-      await tester.ensureVisible(exportButton);
-      await tester.tap(exportButton);
-      await tester.pumpAndSettle();
+      await tapKey(tester, 'export-workspace');
 
       expect(find.text('Save a non-restorable export?'), findsOneWidget);
       expect(find.textContaining('Restore will reject it'), findsOneWidget);
@@ -1170,12 +1107,8 @@ void main() {
       selector.result = FileSaveLocation('/user/chosen/workspace.txt');
       await fillOversizedWorkspace(tester, writer);
 
-      final exportButton = field('export-workspace');
-      await tester.ensureVisible(exportButton);
-      await tester.tap(exportButton);
-      await tester.pumpAndSettle();
-      await tester.tap(field('workspace-export-too-large-confirm'));
-      await tester.pumpAndSettle();
+      await tapKey(tester, 'export-workspace');
+      await tapKey(tester, 'workspace-export-too-large-confirm');
 
       expect(selector.calls, 1);
       expect(writer.writes, hasLength(1));
@@ -1204,14 +1137,10 @@ void main() {
         selector.pending = picker;
         await fillOversizedWorkspace(tester, writer);
 
-        final exportButton = field('export-workspace');
-        await tester.ensureVisible(exportButton);
-        await tester.tap(exportButton);
-        await tester.pumpAndSettle();
+        await tapKey(tester, 'export-workspace');
 
         expect(find.text('Save a non-restorable export?'), findsOneWidget);
-        await tester.tap(field('workspace-export-too-large-confirm'));
-        await tester.pumpAndSettle();
+        await tapKey(tester, 'workspace-export-too-large-confirm');
 
         tester.widget<TextField>(field('source-text')).controller!.text = '原文';
         await tester.pump();
@@ -1240,15 +1169,11 @@ void main() {
       selector.result = FileSaveLocation('/user/chosen/workspace.txt');
       await fillOversizedWorkspace(tester, writer);
 
-      final exportButton = field('export-workspace');
-      await tester.ensureVisible(exportButton);
-      await tester.tap(exportButton);
-      await tester.pumpAndSettle();
+      await tapKey(tester, 'export-workspace');
 
       expect(find.text('復元できないファイルを保存しますか？'), findsOneWidget);
       expect(find.textContaining('復元では読み込めません'), findsOneWidget);
-      await tester.tap(field('workspace-export-too-large-confirm'));
-      await tester.pumpAndSettle();
+      await tapKey(tester, 'workspace-export-too-large-confirm');
 
       expect(find.text('テキストとして保存しましたが、Kotohaでは復元できません。'), findsOneWidget);
       expect(writer.writes, hasLength(1));

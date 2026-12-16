@@ -63,10 +63,29 @@ Future<TextEditingController> _pumpApp(
 
   await tester.pumpWidget(const KotohaApp());
   await tester.pumpAndSettle();
-  final field = find.byKey(const ValueKey('source-text'));
+  final field = _sourceField();
   if (source.isNotEmpty) await tester.enterText(field, source);
   await tester.pumpAndSettle();
   return tester.widget<TextField>(field).controller!;
+}
+
+Finder _block(int index) => find.byKey(ValueKey('document-block-$index'));
+
+Finder _searchField() => find.byKey(const ValueKey('document-outline-search'));
+
+Finder _sourceField() => find.byKey(const ValueKey('source-text'));
+
+String _blockLabel(WidgetTester tester, int index) =>
+    (tester.widget<ListTile>(_block(index)).title! as Text).data!;
+
+Future<void> _enterSearch(WidgetTester tester, String query) async {
+  await tester.enterText(_searchField(), query);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _enterSource(WidgetTester tester, String source) async {
+  await tester.enterText(_sourceField(), source);
+  await tester.pumpAndSettle();
 }
 
 String _longSource(String firstHeading) =>
@@ -87,7 +106,7 @@ const _matchCapJa = '一致する構成の項目は最初の200件のみ表示�
 
 bool _focusesSource(WidgetTester tester) {
   final editable = find.descendant(
-    of: find.byKey(const ValueKey('source-text')),
+    of: _sourceField(),
     matching: find.byType(EditableText),
   );
   return identical(
@@ -125,10 +144,10 @@ void main() {
           expect(blocks, hasLength(labels.length));
 
           for (var index = 0; index < blocks.length; index++) {
-            final finder = find.byKey(ValueKey('document-block-$index'));
+            final finder = _block(index);
             expect(finder, findsOneWidget, reason: 'block $index');
             expect(
-              (tester.widget<ListTile>(finder).title! as Text).data,
+              _blockLabel(tester, index),
               labels[index],
               reason: 'block $index',
             );
@@ -138,7 +157,7 @@ void main() {
               reason: 'block $index semantics identifier',
             );
           }
-          expect(find.byKey(const ValueKey('document-block-7')), findsNothing);
+          expect(_block(7), findsNothing);
           expect(controller.text, _source);
         } finally {
           semantics.dispose();
@@ -160,7 +179,7 @@ void main() {
         expect(blocks, hasLength(4));
 
         for (var index = 0; index < blocks.length; index++) {
-          final entry = find.byKey(ValueKey('document-block-$index'));
+          final entry = _block(index);
           await tester.ensureVisible(entry);
           await tester.pumpAndSettle();
           await tester.tap(entry);
@@ -185,22 +204,18 @@ void main() {
       platform,
       (tester) async {
         await _pumpApp(tester, locale: locale, source: '## Before\nOld body');
-        expect(find.byKey(const ValueKey('document-block-0')), findsOneWidget);
+        expect(_block(0), findsOneWidget);
         expect(find.text('Before'), findsOneWidget);
         expect(find.text('Old body'), findsOneWidget);
 
-        await tester.enterText(
-          find.byKey(const ValueKey('source-text')),
-          '## After\nNew body\n\n- item',
-        );
-        await tester.pumpAndSettle();
+        await _enterSource(tester, '## After\nNew body\n\n- item');
 
         expect(find.text('After'), findsOneWidget);
         expect(find.text('New body'), findsOneWidget);
         expect(find.text('item'), findsOneWidget);
-        expect(find.byKey(const ValueKey('document-block-1')), findsOneWidget);
-        expect(find.byKey(const ValueKey('document-block-2')), findsOneWidget);
-        expect(find.byKey(const ValueKey('document-block-3')), findsNothing);
+        expect(_block(1), findsOneWidget);
+        expect(_block(2), findsOneWidget);
+        expect(_block(3), findsNothing);
         expect(find.text('Before'), findsNothing);
         expect(find.text('Old body'), findsNothing);
       },
@@ -238,9 +253,7 @@ void main() {
         final index = int.parse(reached.last.split('-').last);
         await tester.sendKeyEvent(LogicalKeyboardKey.enter);
         await tester.pumpAndSettle();
-        final controller = tester
-            .widget<TextField>(find.byKey(const ValueKey('source-text')))
-            .controller!;
+        final controller = tester.widget<TextField>(_sourceField()).controller!;
         expect(
           controller.selection,
           TextSelection(
@@ -267,7 +280,7 @@ void main() {
       expect(find.text('1234567890. ten'), findsOneWidget);
       expect(find.text('nine'), findsOneWidget);
       expect(find.text('ten'), findsNothing);
-      expect(find.byKey(const ValueKey('document-block-2')), findsNothing);
+      expect(_block(2), findsNothing);
     },
   );
 
@@ -286,15 +299,11 @@ void main() {
         await _pumpApp(tester, locale: locale);
         expect(find.text(title), findsOneWidget);
         expect(find.text(empty), findsOneWidget);
-        expect(find.byKey(const ValueKey('document-block-0')), findsNothing);
+        expect(_block(0), findsNothing);
 
-        await tester.enterText(
-          find.byKey(const ValueKey('source-text')),
-          '  \n\t\n',
-        );
-        await tester.pumpAndSettle();
+        await _enterSource(tester, ' \n\t\n');
         expect(find.text(empty), findsOneWidget);
-        expect(find.byKey(const ValueKey('document-block-0')), findsNothing);
+        expect(_block(0), findsNothing);
       },
     );
   }
@@ -315,20 +324,14 @@ void main() {
           source: source,
         );
         expect(find.text(notice), findsOneWidget);
-        expect(find.byKey(const ValueKey('document-block-0')), findsOneWidget);
-        expect(
-          find.byKey(ValueKey('document-block-${maxVisibleOutlineBlocks - 1}')),
-          findsOneWidget,
-        );
-        expect(
-          find.byKey(ValueKey('document-block-$maxVisibleOutlineBlocks')),
-          findsNothing,
-        );
+        expect(_block(0), findsOneWidget);
+        expect(_block(maxVisibleOutlineBlocks - 1), findsOneWidget);
+        expect(_block(maxVisibleOutlineBlocks), findsNothing);
 
         final expected = parseDocumentBlocks(
           source.substring(0, maxOutlineSourceLength),
         ).first;
-        final entry = find.byKey(const ValueKey('document-block-0'));
+        final entry = _block(0);
         await tester.ensureVisible(entry);
         await tester.pumpAndSettle();
         await tester.tap(entry);
@@ -360,13 +363,10 @@ void main() {
       );
       expect(last, findsOneWidget);
       expect(
-        (tester.widget<ListTile>(last).title! as Text).data,
+        _blockLabel(tester, maxVisibleOutlineBlocks - 1),
         'Heading ${maxVisibleOutlineBlocks - 1}',
       );
-      expect(
-        find.byKey(ValueKey('document-block-$maxVisibleOutlineBlocks')),
-        findsNothing,
-      );
+      expect(_block(maxVisibleOutlineBlocks), findsNothing);
     },
   );
 
@@ -381,21 +381,16 @@ void main() {
       );
       expect(find.text('BeforeEdit'), findsOneWidget);
 
-      final field = find.byKey(const ValueKey('source-text'));
-      await tester.enterText(field, _longSource('AfterEdit'));
-      await tester.pumpAndSettle();
+      await _enterSource(tester, _longSource('AfterEdit'));
 
-      final controller = tester.widget<TextField>(field).controller!;
+      final controller = tester.widget<TextField>(_sourceField()).controller!;
       expect(controller.text.startsWith('## AfterEdit'), isTrue);
       expect(controller.text.length, greaterThan(maxOutlineSourceLength));
       expect(find.text('BeforeEdit'), findsNothing);
       expect(find.text('AfterEdit'), findsOneWidget);
       expect(find.text(_truncatedNoticeEn), findsOneWidget);
-      expect(find.byKey(const ValueKey('document-block-0')), findsOneWidget);
-      expect(
-        find.byKey(ValueKey('document-block-$maxVisibleOutlineBlocks')),
-        findsNothing,
-      );
+      expect(_block(0), findsOneWidget);
+      expect(_block(maxVisibleOutlineBlocks), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
@@ -410,7 +405,7 @@ void main() {
         locale: const Locale('en'),
         source: source,
       );
-      final entry = find.byKey(const ValueKey('document-block-0'));
+      final entry = _block(0);
       final before = tester.widget<ListTile>(entry).title! as Text;
       expect(before.data, 'Heading');
 
@@ -422,11 +417,7 @@ void main() {
         reason: 'a selection-only notification must not rebuild the outline',
       );
 
-      await tester.enterText(
-        find.byKey(const ValueKey('source-text')),
-        '## Updated\nBody',
-      );
-      await tester.pumpAndSettle();
+      await _enterSource(tester, '## Updated\nBody');
       expect(find.text('Updated'), findsOneWidget);
       expect(find.text('Heading'), findsNothing);
       expect(
@@ -448,7 +439,7 @@ void main() {
         final semantics = tester.ensureSemantics();
         try {
           await _pumpApp(tester, locale: locale, source: _source);
-          final search = find.byKey(const ValueKey('document-outline-search'));
+          final search = _searchField();
           expect(search, findsOneWidget);
           expect(
             find.bySemanticsIdentifier('document-outline-search'),
@@ -456,41 +447,24 @@ void main() {
           );
           expect(find.bySemanticsLabel(searchLabel), findsOneWidget);
           for (var index = 0; index < 7; index++) {
-            expect(
-              find.byKey(ValueKey('document-block-$index')),
-              findsOneWidget,
-            );
+            expect(_block(index), findsOneWidget);
           }
 
-          await tester.enterText(search, 'FIRST paragraph');
-          await tester.pumpAndSettle();
-          expect(
-            find.byKey(const ValueKey('document-block-1')),
-            findsOneWidget,
-          );
-          expect(
-            (tester
-                        .widget<ListTile>(
-                          find.byKey(const ValueKey('document-block-1')),
-                        )
-                        .title!
-                    as Text)
-                .data,
-            'First paragraph continues here',
-          );
+          await _enterSearch(tester, 'FIRST paragraph');
+          expect(_block(1), findsOneWidget);
+          expect(_blockLabel(tester, 1), 'First paragraph continues here');
           for (final index in [0, 2, 3, 4, 5, 6]) {
             expect(
-              find.byKey(ValueKey('document-block-$index')),
+              _block(index),
               findsNothing,
               reason: 'block $index should be filtered out',
             );
           }
 
-          await tester.enterText(search, '   ');
-          await tester.pumpAndSettle();
+          await _enterSearch(tester, '   ');
           for (var index = 0; index < 7; index++) {
             expect(
-              find.byKey(ValueKey('document-block-$index')),
+              _block(index),
               findsOneWidget,
               reason: 'whitespace-only query is no filter',
             );
@@ -507,8 +481,6 @@ void main() {
     TargetPlatform.macOS,
     (tester) async {
       await _pumpApp(tester, locale: const Locale('en'), source: _source);
-      final search = find.byKey(const ValueKey('document-outline-search'));
-
       // U+3000 ideographic space (the standard Japanese separator, common in
       // IME and copy-paste input), U+0085 next line and repeated ASCII spaces
       // are collapsed in outline labels, so queries normalize the same way.
@@ -517,10 +489,9 @@ void main() {
         'FIRST   paragraph',
         'FIRST\u0085paragraph',
       ]) {
-        await tester.enterText(search, query);
-        await tester.pumpAndSettle();
+        await _enterSearch(tester, query);
         expect(
-          find.byKey(const ValueKey('document-block-1')),
+          _block(1),
           findsOneWidget,
           reason: 'query ${query.codeUnits} should match the normalized label',
         );
@@ -533,12 +504,10 @@ void main() {
     TargetPlatform.macOS,
     (tester) async {
       await _pumpApp(tester, locale: const Locale('en'), source: '## λόγος\n');
-      final search = find.byKey(const ValueKey('document-outline-search'));
-      expect(find.byKey(const ValueKey('document-block-0')), findsOneWidget);
-      await tester.enterText(search, 'λόγο\u03c3');
-      await tester.pumpAndSettle();
+      expect(_block(0), findsOneWidget);
+      await _enterSearch(tester, 'λόγο\u03c3');
       expect(
-        find.byKey(const ValueKey('document-block-0')),
+        _block(0),
         findsOneWidget,
         reason: 'a regular sigma query should match a final sigma label',
       );
@@ -553,19 +522,16 @@ void main() {
       locale: const Locale('en'),
       source: '## Stra\u00dfe\n',
     );
-    final search = find.byKey(const ValueKey('document-outline-search'));
-    expect(find.byKey(const ValueKey('document-block-0')), findsOneWidget);
-    await tester.enterText(search, 'STRASSE');
-    await tester.pumpAndSettle();
+    expect(_block(0), findsOneWidget);
+    await _enterSearch(tester, 'STRASSE');
     expect(
-      find.byKey(const ValueKey('document-block-0')),
+      _block(0),
       findsOneWidget,
       reason: 'an ss query should match a sharp-s label',
     );
-    await tester.enterText(search, 'STRASB');
-    await tester.pumpAndSettle();
+    await _enterSearch(tester, 'STRASB');
     expect(
-      find.byKey(const ValueKey('document-block-0')),
+      _block(0),
       findsNothing,
       reason: 'an unrelated query must still filter the label out',
     );
@@ -580,14 +546,10 @@ void main() {
         locale: const Locale('en'),
         source: _source,
       );
-      await tester.enterText(
-        find.byKey(const ValueKey('document-outline-search')),
-        'beta',
-      );
-      await tester.pumpAndSettle();
-      final entry = find.byKey(const ValueKey('document-block-3'));
+      await _enterSearch(tester, 'beta');
+      final entry = _block(3);
       expect(entry, findsOneWidget);
-      expect(find.byKey(const ValueKey('document-block-2')), findsNothing);
+      expect(_block(2), findsNothing);
       await tester.tap(entry);
       await tester.pumpAndSettle();
 
@@ -610,14 +572,11 @@ void main() {
       TargetPlatform.macOS,
       (tester) async {
         await _pumpApp(tester, locale: locale, source: _source);
-        final search = find.byKey(const ValueKey('document-outline-search'));
-        await tester.enterText(search, 'no-such-heading');
-        await tester.pumpAndSettle();
+        await _enterSearch(tester, 'no-such-heading');
         expect(find.text(noMatches), findsOneWidget);
-        expect(find.byKey(const ValueKey('document-block-0')), findsNothing);
+        expect(_block(0), findsNothing);
 
-        await tester.enterText(find.byKey(const ValueKey('source-text')), '');
-        await tester.pumpAndSettle();
+        await _enterSource(tester, '');
         expect(find.text(noMatches), findsOneWidget);
         expect(
           find.text(
@@ -650,23 +609,13 @@ void main() {
         );
         expect(find.text(_truncatedNoticeEn), findsNothing);
 
-        await tester.enterText(
-          find.byKey(const ValueKey('document-outline-search')),
-          'heading',
-        );
-        await tester.pumpAndSettle();
+        await _enterSearch(tester, 'heading');
         expect(find.text(matchCap), findsOneWidget);
         expect(find.text(_entryCapEn), findsNothing);
         expect(find.text(_entryCapJa), findsNothing);
-        expect(find.byKey(const ValueKey('document-block-0')), findsOneWidget);
-        expect(
-          find.byKey(ValueKey('document-block-${maxVisibleOutlineBlocks - 1}')),
-          findsOneWidget,
-        );
-        expect(
-          find.byKey(ValueKey('document-block-$maxVisibleOutlineBlocks')),
-          findsNothing,
-        );
+        expect(_block(0), findsOneWidget);
+        expect(_block(maxVisibleOutlineBlocks - 1), findsOneWidget);
+        expect(_block(maxVisibleOutlineBlocks), findsNothing);
       },
     );
   }
@@ -680,47 +629,17 @@ void main() {
         locale: const Locale('en'),
         source: '## Before\nOld body',
       );
-      await tester.enterText(
-        find.byKey(const ValueKey('document-outline-search')),
-        'Before',
-      );
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('document-block-0')), findsOneWidget);
-      expect(
-        (tester
-                    .widget<ListTile>(
-                      find.byKey(const ValueKey('document-block-0')),
-                    )
-                    .title!
-                as Text)
-            .data,
-        'Before',
-      );
+      await _enterSearch(tester, 'Before');
+      expect(_block(0), findsOneWidget);
+      expect(_blockLabel(tester, 0), 'Before');
 
-      await tester.enterText(
-        find.byKey(const ValueKey('source-text')),
-        '## After\nNew body',
-      );
-      await tester.pumpAndSettle();
+      await _enterSource(tester, '## After\nNew body');
       expect(find.text(_noMatchesEn), findsOneWidget);
-      expect(find.byKey(const ValueKey('document-block-0')), findsNothing);
+      expect(_block(0), findsNothing);
 
-      await tester.enterText(
-        find.byKey(const ValueKey('document-outline-search')),
-        'After',
-      );
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('document-block-0')), findsOneWidget);
-      expect(
-        (tester
-                    .widget<ListTile>(
-                      find.byKey(const ValueKey('document-block-0')),
-                    )
-                    .title!
-                as Text)
-            .data,
-        'After',
-      );
+      await _enterSearch(tester, 'After');
+      expect(_block(0), findsOneWidget);
+      expect(_blockLabel(tester, 0), 'After');
       expect(tester.takeException(), isNull);
     },
   );
@@ -734,18 +653,16 @@ void main() {
         locale: const Locale('en'),
         source: '## العربية: English\n',
       );
-      final search = find.byKey(const ValueKey('document-outline-search'));
+      final search = _searchField();
       expect(tester.widget<TextField>(search).textDirection, TextDirection.ltr);
 
-      await tester.enterText(search, 'العربية:');
-      await tester.pumpAndSettle();
+      await _enterSearch(tester, 'العربية:');
       expect(tester.widget<TextField>(search).textDirection, TextDirection.rtl);
-      expect(find.byKey(const ValueKey('document-block-0')), findsOneWidget);
+      expect(_block(0), findsOneWidget);
 
-      await tester.enterText(search, 'English');
-      await tester.pumpAndSettle();
+      await _enterSearch(tester, 'English');
       expect(tester.widget<TextField>(search).textDirection, TextDirection.ltr);
-      expect(find.byKey(const ValueKey('document-block-0')), findsOneWidget);
+      expect(_block(0), findsOneWidget);
     },
   );
 
@@ -759,12 +676,7 @@ void main() {
         source: '## العربية: مرحبا\n## English heading\n',
       );
       Text titleAt(int index) =>
-          tester
-                  .widget<ListTile>(
-                    find.byKey(ValueKey('document-block-$index')),
-                  )
-                  .title!
-              as Text;
+          tester.widget<ListTile>(_block(index)).title! as Text;
       expect(titleAt(0).data, 'العربية: مرحبا');
       expect(titleAt(0).textDirection, TextDirection.rtl);
       expect(titleAt(1).data, 'English heading');
@@ -777,7 +689,7 @@ void main() {
     TargetPlatform.android,
     (tester) async {
       await _pumpApp(tester, locale: const Locale('en'), source: '## Heading');
-      final search = find.byKey(const ValueKey('document-outline-search'));
+      final search = _searchField();
       expect(
         tester.widget<TextField>(search).enableIMEPersonalizedLearning,
         isFalse,
@@ -809,11 +721,11 @@ void main() {
       );
 
       expect(find.text(_truncatedNoticeEn), findsOneWidget);
-      expect(find.byKey(const ValueKey('document-block-0')), findsOneWidget);
-      expect(find.byKey(const ValueKey('document-block-1')), findsNothing);
+      expect(_block(0), findsOneWidget);
+      expect(_block(1), findsNothing);
 
       final expected = parseDocumentBlocks('## Complete').single;
-      final entry = find.byKey(const ValueKey('document-block-0'));
+      final entry = _block(0);
       await tester.tap(entry);
       await tester.pumpAndSettle();
       expect(
@@ -833,7 +745,7 @@ void main() {
       await _pumpApp(tester, locale: const Locale('en'), source: source);
       expect(find.text(_truncatedNoticeEn), findsOneWidget);
       expect(find.text('No blocks in the source text yet.'), findsOneWidget);
-      expect(find.byKey(const ValueKey('document-block-0')), findsNothing);
+      expect(_block(0), findsNothing);
     },
   );
 
@@ -851,7 +763,7 @@ void main() {
         source: source,
       );
       expect(find.text(_truncatedNoticeEn), findsOneWidget);
-      final entry = find.byKey(const ValueKey('document-block-0'));
+      final entry = _block(0);
       expect(entry, findsOneWidget);
       await tester.tap(entry);
       await tester.pumpAndSettle();
@@ -862,7 +774,7 @@ void main() {
           extentOffset: maxOutlineSourceLength,
         ),
       );
-      expect(find.byKey(const ValueKey('document-block-1')), findsNothing);
+      expect(_block(1), findsNothing);
     },
   );
 
@@ -994,7 +906,7 @@ void main() {
       await _pumpApp(tester, locale: const Locale('en'), source: source);
       expect(find.text(_truncatedNoticeEn), findsOneWidget);
       expect(find.text('No blocks in the source text yet.'), findsOneWidget);
-      expect(find.byKey(const ValueKey('document-block-0')), findsNothing);
+      expect(_block(0), findsNothing);
     },
   );
 
@@ -1020,14 +932,12 @@ void main() {
             findsOneWidget,
           );
           final labelled = tester
-              .getSemantics(find.byKey(const ValueKey('document-block-0')))
+              .getSemantics(_block(0))
               .getSemanticsData()
               .label;
           expect(labelled, contains('Version 2 {name} https://example.com'));
           expect(labelled, contains(hint));
-          final plain = tester.widget<ListTile>(
-            find.byKey(const ValueKey('document-block-1')),
-          );
+          final plain = tester.widget<ListTile>(_block(1));
           expect(plain.subtitle, isNull);
         } finally {
           semantics.dispose();
@@ -1055,13 +965,13 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const ValueKey('document-block-0')), findsNothing);
-      expect(find.byKey(const ValueKey('document-block-1')), findsOneWidget);
-      expect(find.byKey(const ValueKey('document-block-2')), findsNothing);
-      expect(find.byKey(const ValueKey('document-block-3')), findsOneWidget);
+      expect(_block(0), findsNothing);
+      expect(_block(1), findsOneWidget);
+      expect(_block(2), findsNothing);
+      expect(_block(3), findsOneWidget);
 
       final expected = parseDocumentBlocks(source)[1];
-      await tester.tap(find.byKey(const ValueKey('document-block-1')));
+      await tester.tap(_block(1));
       await tester.pumpAndSettle();
       expect(
         controller.selection,
@@ -1173,7 +1083,7 @@ void main() {
       await _pumpApp(tester, locale: const Locale('en'), source: source);
       expect(find.text(_truncatedNoticeEn), findsOneWidget);
       expect(find.text('No blocks in the source text yet.'), findsOneWidget);
-      expect(find.byKey(const ValueKey('document-block-0')), findsNothing);
+      expect(_block(0), findsNothing);
     },
   );
 
@@ -1186,24 +1096,22 @@ void main() {
       await _pumpApp(tester, locale: const Locale('en'), source: source);
       expect(find.text(_truncatedNoticeEn), findsNothing);
       expect(find.text(_entriesTruncatedEn), findsOneWidget);
-      expect(find.byKey(const ValueKey('document-block-0')), findsOneWidget);
-      expect(find.byKey(const ValueKey('document-block-199')), findsOneWidget);
-      expect(find.byKey(const ValueKey('document-block-200')), findsNothing);
+      expect(_block(0), findsOneWidget);
+      expect(_block(199), findsOneWidget);
+      expect(_block(200), findsNothing);
     },
   );
 
   testWidgets('an outline tap ignores a source changed during the gesture', (
     tester,
   ) async {
-    tester.binding.platformDispatcher.localesTestValue = const [Locale('en')];
-    addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
     final controller = await _pumpApp(
       tester,
       locale: const Locale('en'),
       source: '## First\n## Second',
     );
 
-    final entry = find.byKey(const ValueKey('document-block-1'));
+    final entry = _block(1);
     expect(entry, findsOneWidget);
     // Press on the second heading, then change the source while the pointer
     // is still down and release without rebuilding the entry first.
@@ -1233,7 +1141,7 @@ void main() {
         source: initial,
       );
 
-      final entry = find.byKey(const ValueKey('document-block-1'));
+      final entry = _block(1);
       expect(entry, findsOneWidget);
       // The replacement keeps the length and the row index, so a recognizer
       // retargeted by the rebuild would apply the new block's 9-18 range.
