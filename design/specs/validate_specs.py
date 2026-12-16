@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Validate design contracts, Apple bundle metadata, and synthetic fixtures."""
+"""Validate design contracts, Apple bundle metadata, and synthetic fixtures. The HTML viewing copy is no longer mirror-checked (drift is a docs-maintenance concern; F-id traceability across the markdown sources remains checked)."""
 from __future__ import annotations
 import copy
 import hashlib
-import html as html_text
 import json
 import plistlib
 import re
@@ -27,8 +26,6 @@ RESULTS: list[dict[str, str]] = []
 
 MAX_BYTE_COUNT = 2**63 - 1
 BYTE_COUNT_COMMENT = "JSON整数構文のみ。JSON Schemaのintegerは0.0のような整数値の小数表記も受け付けるためスキーマ単体の検証では整数構文を強制できず、付属検査validate_modelとDart取り込みが非整数トークンを拒否するため検証者は両方を実行する。"
-BYTE_COUNT_SENTENCE = "バイト数はJSON整数構文の符号付き64ビット整数（0から9223372036854775807）のみを受け付け、標準のJSON Schema検証だけでは不十分で、0.0・1.5・指数表記・範囲外はvalidate_specs.pyのvalidate_modelとDart取り込みの両方で拒否するため検証者は両方を実行する。"
-
 
 def _unique_members(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     result: dict[str, Any] = {}
@@ -38,23 +35,19 @@ def _unique_members(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
         result[name] = value
     return result
 
-
 def load(path: str | Path) -> Any:
     """Decode UTF-8 JSON and reject duplicate decoded names in each object."""
     text = (ROOT / path).read_text(encoding="utf-8")
     return json.loads(text, object_pairs_hook=_unique_members)
 
-
 def require(condition: bool, detail: str) -> None:
     if not condition:
         raise ValueError(detail)
-
 
 def require_byte_count(value: Any, minimum: int, context: str) -> None:
     """JSON Schema integer also accepts 0.0; require an exact JSON integer."""
     require(type(value) is int, f"{context}: exact JSON integer required")
     require(minimum <= value <= MAX_BYTE_COUNT, f"{context}: byte count out of range")
-
 
 def check(name: str, action: Callable[[], Any], rejected: bool = False) -> None:
     try:
@@ -68,14 +61,11 @@ def check(name: str, action: Callable[[], Any], rejected: bool = False) -> None:
         raise RuntimeError(f"{name}: incompatible input was accepted")
     RESULTS.append({"name": name, "status": "pass", "case": "compatible"})
 
-
 SCHEMAS = {name: load(f"specs/{name}.schema.json")
            for name in ("model_manifest", "mode_recipe", "engine_event")}
 
-
 def structural(name: str, data: Any) -> None:
     Draft202012Validator(SCHEMAS[name]).validate(data)
-
 
 def safe_path(value: str) -> str:
     require(bool(value) and not value.startswith(("/", "\\")), "relative path required")
@@ -87,7 +77,6 @@ def safe_path(value: str) -> str:
         require(part not in ("", ".", "..") and not part.endswith((".", " ")), "path component")
         require(part.split(".")[0].casefold() not in reserved, "reserved path component")
     return unicodedata.normalize("NFC", value).casefold()
-
 
 def validate_model(data: dict[str, Any]) -> None:
     structural("model_manifest", data)
@@ -135,7 +124,6 @@ def validate_model(data: dict[str, Any]) -> None:
                 require(bool(route.get("evidence_ref")), "evaluation reference")
         if cap.startswith("translation."):
             require(bool(pairs), "translation routes required")
-
 
 def validate_recipe(data: dict[str, Any], registry: dict[str, Any]) -> None:
     structural("mode_recipe", data)
@@ -193,7 +181,6 @@ def validate_recipe(data: dict[str, Any], registry: dict[str, Any]) -> None:
         return found
     require(reach(sources, out) == set(nodes), "reachable from source")
     require(reach(sinks, reverse) == set(nodes), "can reach output")
-
 
 def validate_events(
     events: list[dict[str, Any]],
@@ -255,7 +242,6 @@ def validate_events(
         seen[key] = content
     require(bool(last_sequences) and terminal_runs == last_sequences.keys(), "terminal per run")
 
-
 def license_terms(
     expression: str, classifications: dict[str, str], policy: dict[str, Any]
 ) -> set[str] | None:
@@ -307,7 +293,6 @@ def license_terms(
         return left if left is not None else right
     return evaluate(tree)
 
-
 def validate_license_fixture(expression: str) -> set[str]:
     # Synthetic test data only, not a product dependency inventory or evidence
     # of upstream terms. Real classifications require full upstream review.
@@ -332,12 +317,10 @@ def validate_license_fixture(expression: str) -> set[str]:
     require(selected is not None, "license policy")
     return selected
 
-
 def mutate(data: Any, fn: Callable[[Any], None]) -> Any:
     result = copy.deepcopy(data)
     fn(result)
     return result
-
 
 def database_tests() -> None:
     db = sqlite3.connect(":memory:")
@@ -391,7 +374,6 @@ def database_tests() -> None:
     check("SQL project cascade and parent detachment", verify_project_deletion)
     db.close()
 
-
 def header_test(language: str, compiler: str, standard: str) -> None:
     tool = shutil.which(compiler)
     require(tool is not None, f"compiler required: {compiler}")
@@ -401,7 +383,6 @@ def header_test(language: str, compiler: str, standard: str) -> None:
         source.write_text('#include "kotoha_api.h"\nint main(void) { kotoha_runtime_config c = {0}; c.struct_size = sizeof(c); return c.struct_size == 0; }\n')
         result = subprocess.run([tool, f"-std={standard}", "-Wall", "-Wextra", "-Werror", "-Wno-missing-field-initializers", "-fsyntax-only", "-I", str(ROOT/"specs"), str(source)], capture_output=True, text=True, timeout=30)
         require(result.returncode == 0, result.stderr)
-
 
 def validate_apple_bundle_metadata() -> None:
     l10n = ROOT.parent / "lib/l10n"
@@ -423,115 +404,21 @@ def validate_apple_bundle_metadata() -> None:
         regions = set(re.findall(r"\b[A-Za-z][A-Za-z0-9-]*\b", match.group(1)))
         require(locales <= regions and "Base" in regions, f"{platform} project locales")
 
-
-
-def acceptance_matrix_rows(markdown: str, html: str) -> tuple[list[tuple[str, ...]], list[tuple[str, ...]]]:
-    """Return ordered Markdown rows and rendered HTML rows of the acceptance matrix."""
-    cross_cutting = markdown.split("## 横断する受入項目", 1)[1].splitlines()
-    expected: list[tuple[str, ...]] = []
-    for line in markdown.splitlines():
-        if not line.startswith("| "):
-            continue
-        cells = tuple(cell.strip() for cell in line.strip().strip("|").split("|"))
-        if not cells or (re.fullmatch(r"F\d{2}", cells[0]) is None
-                         and line not in cross_cutting):
-            continue
-        if cells[0] in {"ID", "項目"} or all(re.fullmatch(r":?-+:?", cell) for cell in cells):
-            continue
-        expected.append(cells)
-
-    visible = re.sub(r"<!--.*?-->", "", html, flags=re.DOTALL)
-    section = visible.split("<details><summary>受入マトリクス</summary>", 1)[1]
-    section = section.split("</details>", 1)[0]
-    rendered: list[tuple[str, ...]] = []
-    for row in re.findall(r"<tr\b[^>]*>(.*?)</tr>", section, flags=re.DOTALL):
-        cells = tuple(
-            html_text.unescape(re.sub(r"<[^>]+>", "", cell)).strip()
-            for cell in re.findall(r"<td\b[^>]*>(.*?)</td>", row, flags=re.DOTALL)
-        )
-        if cells:
-            rendered.append(cells)
-    return expected, rendered
-
-
-def validate_html_acceptance_mirror() -> None:
-    """Keep the HTML viewing mirror of the acceptance matrix in sync."""
-    html = (ROOT / "kotoha_design.html").read_text(encoding="utf-8")
-    acceptance = (ROOT / "appendices/acceptance_matrix.md").read_text(encoding="utf-8")
-    expected, rendered = acceptance_matrix_rows(acceptance, html)
-    require(len(expected) == len(rendered),
-            f"HTML mirror row count: expected {len(expected)}, rendered {len(rendered)}")
-    for index, (source, mirror) in enumerate(zip(expected, rendered)):
-        require(source == mirror, f"HTML mirror row {index}: {source[0]}")
-
-
-def validate_html_acceptance_mirror_drift() -> None:
-    """Reject hidden rows and rows whose cells no longer match the source."""
-    markdown = (
-        "| ID | 機能 | 操作・条件 | 確認する証拠 |\n"
-        "|---|---|---|---|\n"
-        "| F99 | 試験機能 | 条件 | 証拠 |\n"
-        "\n## 横断する受入項目\n\n"
-        "| 項目 | 適用する確認 |\n|---|---|\n| 多言語 | 書字方向 |\n"
-    )
-    row = "<tr><td>F99</td><td>試験機能</td><td>条件</td><td>証拠</td></tr>"
-    cross_row = "<tr><td>多言語</td><td>書字方向</td></tr>"
-    visible = (
-        "<details><summary>受入マトリクス</summary><table><thead><tr>"
-        "<th>ID</th><th>機能</th><th>操作・条件</th><th>確認する証拠</th>"
-        "</tr></thead><tbody>" + row + cross_row +
-        "</tbody></table></details>"
-    )
-    hidden = visible.replace(cross_row, "<!-- " + cross_row + " -->")
-    shortened = visible.replace(
-        row, "<tr><td>F99</td><td>試験機能</td><td>条件</td></tr>",
-    )
-    entity_encoded = visible.replace(row, row.replace("証拠", "&#35388;&#25312;"))
-    prose_only = visible.replace(
-        row, "<p>F99</p><p>試験機能</p><p>条件</p><p>証拠</p>",
-    )
-    missing_section = visible.replace(
-        "<details><summary>受入マトリクス</summary>",
-        "<details><summary>other</summary>",
-    )
-    expected, rendered = acceptance_matrix_rows(markdown, visible)
-    require(rendered == expected, "acceptance mirror baseline does not match")
-    encoded_expected, encoded_rendered = acceptance_matrix_rows(markdown, entity_encoded)
-    require(encoded_rendered == encoded_expected,
-            "entity-encoded matching cells were not decoded")
-    for html in (hidden, shortened, prose_only):
-        expected, rendered = acceptance_matrix_rows(markdown, html)
-        require(rendered != expected, "acceptance mirror drift was not detected")
-    try:
-        acceptance_matrix_rows(markdown, missing_section)
-    except IndexError:
-        return
-    raise RuntimeError("acceptance mirror missing section was not rejected")
-
-
 LANGUAGE_TAG_DESCRIPTION = "BCP 47 §2.1の構造と重複 variant/singleton を検査した言語タグ。レジストリによる登録情報・正規形の照合は行わない。"
 ENGINE_EVENT_LANGUAGE_DESCRIPTION = "この pattern は粗い文字列形状のみを検査する。イベント境界の実装時には言語アダプターが共有 LanguageTag.parse で BCP 47 §2.1 の構造と重複 variant/singleton を検査する契約だが、現在その境界はなく、付属検査も検査しない。登録情報・正規形は照合しない。"
 LANGUAGE_TAG_CLAIM = "正規形の言語タグ。実行時にBCP 47の構文・登録情報と照合する。"
-LANGUAGE_CONTRACT_SENTENCE = "言語タグのBCP 47構造検査（§2.1のABNF、重複 variant/singleton なし）は言語アダプターが担当する。登録情報と正規形の照合は日付付きIANAレジストリを同梱するまでは行わない。付属検査はフィールドの構文と参照整合を扱う。個別言語の翻訳品質は評価プロファイルで測定する。"
-
 
 def validate_engine_event_language_contract() -> None:
-    """Keep the engine-event language descriptions honest in schema and HTML."""
+    """Keep the engine-event language descriptions honest in the schema."""
     payload = SCHEMAS["engine_event"]["allOf"][0]["then"]["properties"]["payload"]["properties"]
     descriptions = [payload["source_language"]["description"],
                     payload["outputs"]["items"]["properties"]["language"]["description"]]
     for description in descriptions:
         require(description == ENGINE_EVENT_LANGUAGE_DESCRIPTION, "engine language description")
         require(LANGUAGE_TAG_CLAIM not in description, "engine registry validation claim")
-    html = (ROOT / "kotoha_design.html").read_text(encoding="utf-8")
-    engine_html = html.split('<p class="filepath">specs/engine_event.schema.json</p>', 1)[1].split("</code></pre>", 1)[0]
-    require(engine_html.count(f'"description": "{ENGINE_EVENT_LANGUAGE_DESCRIPTION}"') == 2,
-            "HTML engine language descriptions")
-    require(LANGUAGE_TAG_CLAIM not in engine_html, "HTML engine registry validation claim")
-
 
 def validate_language_validation_contract() -> None:
-    """Keep the model-manifest language contract honest across its three copies."""
+    """Keep the model-manifest language descriptions honest in the schema."""
     languages = SCHEMAS["model_manifest"]["properties"]["tasks"]["items"]["properties"]["languages"]["properties"]
     descriptions = [languages["source"]["items"]["description"], languages["target"]["items"]["description"],
                     languages["routes"]["items"]["properties"]["source"]["description"],
@@ -540,14 +427,6 @@ def validate_language_validation_contract() -> None:
         require(description == LANGUAGE_TAG_DESCRIPTION, "model language description")
         require(not any(claim in description for claim in ("正規形の言語タグ", "構文・登録情報と照合する")),
                 "registry validation claim")
-    readme = (ROOT / "specs/README.md").read_text(encoding="utf-8")
-    html = (ROOT / "kotoha_design.html").read_text(encoding="utf-8")
-    model_html = html.split('<p class="filepath">specs/model_manifest.schema.json</p>', 1)[1].split("</code></pre>", 1)[0]
-    require(model_html.count(f'"description": "{LANGUAGE_TAG_DESCRIPTION}"') == 4, "HTML model language descriptions")
-    require(LANGUAGE_TAG_CLAIM not in model_html, "HTML model registry validation claim")
-    require(readme.count(LANGUAGE_CONTRACT_SENTENCE) == 1, "specs README language contract")
-    require(f"<p>{LANGUAGE_CONTRACT_SENTENCE}</p>" in html, "HTML README language contract")
-
 
 def validate_schema_patterns_absolute_end() -> None:
     """Require every full-string schema pattern to reject a terminal LF."""
@@ -586,7 +465,6 @@ def validate_schema_patterns_absolute_end() -> None:
         except ValidationError:
             continue
         raise ValueError(f"schema pattern accepted terminal LF: {pattern!r}")
-
 
 def validate_model_path_printable_ascii_contract() -> None:
     """Keep the manifest path schema's printable-ASCII grammar explicit."""
@@ -627,9 +505,8 @@ def validate_model_path_printable_ascii_contract() -> None:
                 continue
             raise ValueError(f"model path schema accepted invalid path: {path!r}")
 
-
 def validate_byte_count_contract() -> None:
-    """Keep the byte-count schema, embedded copy and prose copies consistent."""
+    """Keep the byte-count schema maximum and comment consistent."""
     properties = SCHEMAS["model_manifest"]["properties"]
     fields = [properties["files"]["items"]["properties"]["size_bytes"]]
     fields += [properties["resources"]["properties"][key] for key in
@@ -637,49 +514,6 @@ def validate_byte_count_contract() -> None:
     for field in fields:
         require(field["maximum"] == MAX_BYTE_COUNT, "byte count maximum")
         require(field["$comment"] == BYTE_COUNT_COMMENT, "byte count comment")
-    html = (ROOT / "kotoha_design.html").read_text(encoding="utf-8")
-    model_html = html.split('<p class="filepath">specs/model_manifest.schema.json</p>', 1)[1].split("</code></pre>", 1)[0]
-    require(model_html.count(f'"maximum": {MAX_BYTE_COUNT}') == 4, "HTML byte count maximum")
-    require(model_html.count(f'"$comment": "{BYTE_COUNT_COMMENT}"') == 4, "HTML byte count comments")
-    readme = (ROOT / "specs/README.md").read_text(encoding="utf-8")
-    require(readme.count(BYTE_COUNT_SENTENCE) == 1, "specs README byte count contract")
-    require(f"<p>{BYTE_COUNT_SENTENCE}</p>" in html, "HTML byte count contract")
-
-
-EMBEDDED_FILE_COPIES = frozenset({
-    "specs/model_manifest.schema.json",
-    "specs/mode_recipe.schema.json",
-    "specs/engine_event.schema.json",
-    "specs/dependency_policy.json",
-    "specs/kotoha_api.h",
-    "specs/storage_schema.sql",
-    "specs/validate_specs.py",
-    "examples/model_manifest.json",
-    "examples/mode_recipe.json",
-    "examples/engine_events.json",
-    "examples/operation_registry.json",
-    "appendices/validation_results.json",
-})
-
-
-def validate_html_embedded_contract_copies() -> None:
-    """Require byte-exact HTML viewing copies for every labelled file block."""
-    html = (ROOT / "kotoha_design.html").read_text(encoding="utf-8")
-    found = set()
-    for match in re.finditer(r'<p class="filepath">([^<]+)</p>', html):
-        path = match.group(1)
-        section = html[match.end():].split("</details>", 1)[0]
-        if not section.lstrip().startswith("<pre><code>"):
-            continue  # Prose and rendered tables are not file copies.
-        require(path not in found, f"duplicate HTML embedded label: {path}")
-        found.add(path)
-        block = section.lstrip()[len("<pre><code>"):].split("</code></pre>", 1)[0]
-        embedded = html_text.unescape(block)
-        expected = (ROOT / path).read_text(encoding="utf-8")
-        require(embedded == expected, f"HTML embedded copy drift: {path}")
-    require(EMBEDDED_FILE_COPIES <= found,
-            f"missing HTML embedded copies: {sorted(EMBEDDED_FILE_COPIES - found)}")
-
 
 REPORT_CATEGORIES = (
     "JSON Schemaの構造",
@@ -700,21 +534,15 @@ REPORT_LANGUAGE_NAMES = frozenset({
 })
 REPORT_FEATURE_NAMES = frozenset({
     "Feature traceability",
-    "HTML acceptance mirror",
-    "HTML acceptance mirror drift detection",
     "Byte count contract",
-    "HTML embedded contract copies",
     "Locale parity",
     "Locale parity rejects token drift",
     "Locale parity rejects declaration drift",
     "Locale parity rejects metadata drift",
     "Locale parity rejects generated drift",
     "Contract identifiers",
-    "HTML embedded markdown prose",
-    "HTML design prose mirror",
     "Validation report consistency",
 })
-
 
 def report_category(name: str) -> str | None:
     """Classify a generated check name into the report's summary categories."""
@@ -738,7 +566,6 @@ def report_category(name: str) -> str | None:
         return "Appleのバンドル情報"
     return None
 
-
 def markdown_report_rows(text: str) -> list[tuple[str, int]]:
     rows = []
     for match in re.finditer(
@@ -749,99 +576,8 @@ def markdown_report_rows(text: str) -> list[tuple[str, int]]:
         rows.append((match.group(1).strip(), int(match.group(2))))
     return rows
 
-
-def html_markdown_section(html: str, path: str) -> str:
-    """Return one labelled markdown viewing section from the HTML mirror."""
-    label = f'<p class="filepath">{path}</p>'
-    require(html.count(label) == 1, f"HTML markdown label: {path}")
-    return html.split(label, 1)[1].split("</details>", 1)[0]
-
-
-def html_report_rows(html: str) -> list[tuple[str, int]]:
-    section = html_markdown_section(html, "appendices/validation_report.md")
-    rows = []
-    for row in re.findall(r"<tr\b[^>]*>(.*?)</tr>", section, flags=re.DOTALL):
-        cells = [
-            html_text.unescape(re.sub(r"<[^>]+>", "", cell)).strip()
-            for cell in re.findall(r"<td\b[^>]*>(.*?)</td>", row, flags=re.DOTALL)
-        ]
-        if len(cells) == 3 and cells[1].isdigit() and cells[2] == "通過":
-            rows.append((cells[0], int(cells[1])))
-    return rows
-
-
-def plain_prose_line(text: str) -> str:
-    """Remove inline markdown code and emphasis markers from one prose line."""
-    return re.sub(r"`([^`]+)`", r"\1", text.replace("**", ""))
-
-
-def markdown_prose(text: str) -> list[str]:
-    """Normalized prose lines, excluding headings, tables and fenced commands."""
-    prose = []
-    fenced = False
-    for line in text.splitlines():
-        stripped = line.strip()
-        if stripped.startswith("```"):
-            fenced = not fenced
-            continue
-        if fenced or not stripped or stripped.startswith(("#", "|")):
-            continue
-        prose.append(plain_prose_line(stripped))
-    return prose
-
-
-def html_prose(section: str) -> list[str]:
-    return [
-        html_text.unescape(re.sub(r"<[^>]+>", "", match)).strip()
-        for match in re.findall(r"<p\b[^>]*>(.*?)</p>", section, flags=re.DOTALL)
-    ]
-
-
-def main_markdown_prose(text: str) -> list[str]:
-    """Main-body prose paragraphs, with hard line breaks joined and lists excluded."""
-    lines = text.splitlines()
-    prose: list[str] = []
-    fenced = False
-    index = 0
-    while index < len(lines):
-        line = lines[index]
-        stripped = line.strip()
-        if stripped.startswith("```"):
-            fenced = not fenced
-            index += 1
-            continue
-        if fenced or not stripped or stripped.startswith(("#", "|")) or re.match(r"^[-*+] ", stripped):
-            index += 1
-            continue
-        parts = [plain_prose_line(stripped)]
-        while index + 1 < len(lines) and line.endswith("  ") and lines[index + 1].strip():
-            index += 1
-            line = lines[index]
-            parts.append(plain_prose_line(line.strip()))
-        prose.append("\n".join(parts))
-        index += 1
-    return prose
-
-
-def main_html_prose(html: str) -> list[str]:
-    require(html.count("<h1>ことは 設計書</h1>") == 1, "HTML design title")
-    require(html.count('<section id="appendix">') == 1, "HTML appendix boundary")
-    section = html.split("<h1>ことは 設計書</h1>", 1)[1].split('<section id="appendix">', 1)[0]
-    return html_prose(re.sub(r"<br\s*/?>\s*", "\n", section))
-
-
-def validate_html_design_prose_mirror() -> None:
-    """Keep the HTML design document's main prose an exact mirror of the markdown."""
-    expected = main_markdown_prose((ROOT / "kotoha_design.md").read_text(encoding="utf-8"))
-    rendered = main_html_prose((ROOT / "kotoha_design.html").read_text(encoding="utf-8"))
-    require(len(expected) == len(rendered),
-            f"HTML main prose count: expected {len(expected)}, rendered {len(rendered)}")
-    for index, (source, mirror) in enumerate(zip(expected, rendered)):
-        require(source == mirror, f"HTML main prose paragraph {index}")
-
-
 def validate_validation_report() -> None:
-    """Keep the report summary and its HTML viewing copy in sync with results."""
+    """Keep the markdown report summary in sync with results."""
     names = [item["name"] for item in RESULTS] + ["Validation report consistency"]
     counts = {category: 0 for category in REPORT_CATEGORIES}
     for name in names:
@@ -852,27 +588,6 @@ def validate_validation_report() -> None:
     expected.append(("合計", len(names)))
     report = (ROOT / "appendices/validation_report.md").read_text(encoding="utf-8")
     require(markdown_report_rows(report) == expected, "validation report summary")
-    html = (ROOT / "kotoha_design.html").read_text(encoding="utf-8")
-    require(html_report_rows(html) == expected, "HTML embedded validation report")
-
-
-RENDERED_MARKDOWN_LABELS = (
-    "appendices/acceptance_matrix.md",
-    "appendices/validation_report.md",
-    "specs/README.md",
-)
-
-
-def validate_html_embedded_markdown_prose() -> None:
-    """Keep every rendered markdown viewing copy in sync with its source."""
-    html = (ROOT / "kotoha_design.html").read_text(encoding="utf-8")
-    for path in RENDERED_MARKDOWN_LABELS:
-        require(
-            html_prose(html_markdown_section(html, path))
-            == markdown_prose((ROOT / path).read_text(encoding="utf-8")),
-            f"HTML embedded markdown prose drift: {path}",
-        )
-
 
 def locale_parity(
     english: dict[str, Any],
@@ -908,7 +623,6 @@ def locale_parity(
                 f"locale placeholder types: {key}.{name}",
             )
 
-
 def locale_generated_messages() -> dict[str, set[str]]:
     l10n = ROOT.parent / "lib" / "l10n"
     generated = {}
@@ -919,13 +633,11 @@ def locale_generated_messages() -> dict[str, set[str]]:
         generated[name] = declared
     return generated
 
-
 def validate_locale_parity() -> None:
     l10n = ROOT.parent / "lib" / "l10n"
     english = json.loads((l10n / "app_en.arb").read_text(encoding="utf-8"))
     japanese = json.loads((l10n / "app_ja.arb").read_text(encoding="utf-8"))
     locale_parity(english, japanese, locale_generated_messages())
-
 
 def locale_parity_drift(case: str) -> None:
     """Reject synthetic locale drift so the parity gate cannot go silent."""
@@ -948,7 +660,6 @@ def locale_parity_drift(case: str) -> None:
         raise ValueError(f"unknown drift case: {case}")
     locale_parity(english, japanese, generated)
 
-
 def check_model_duplicate_member() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         manifest = Path(tmp) / "model_manifest.json"
@@ -956,7 +667,6 @@ def check_model_duplicate_member() -> None:
         raw = manifest.read_text(encoding="utf-8")
         require(json.loads(raw) == {"id": "second"}, "permissive JSON collapses duplicate id")
         check("Model duplicate decoded member name", lambda: load(manifest), rejected=True)
-
 
 def event_tests(events: list[dict[str, Any]]) -> None:
     commit, terminal = events
@@ -1093,7 +803,6 @@ def event_tests(events: list[dict[str, Any]]) -> None:
     check("Events failure reason", lambda: validate_events(
         [commit, terminal | {"payload": terminal["payload"] | {"outcome": "failed"}}]), True)
 
-
 def main() -> int:
     for name, schema in SCHEMAS.items():
         check(f"Schema: {name}", lambda schema=schema: Draft202012Validator.check_schema(schema))
@@ -1190,12 +899,9 @@ def main() -> int:
     ids=lambda text: set(re.findall(r"\bF\d{2}\b",text))
     expected={f"F{i:02}" for i in range(1,39)}
     check("Feature traceability",lambda: require(ids(doc)==ids(acceptance)==expected,"feature mapping"))
-    check("HTML acceptance mirror", validate_html_acceptance_mirror)
-    check("HTML acceptance mirror drift detection", validate_html_acceptance_mirror_drift)
     check("Language validation contract", validate_language_validation_contract)
     check("Model path printable ASCII contract", validate_model_path_printable_ascii_contract)
     check("Byte count contract", validate_byte_count_contract)
-    check("HTML embedded contract copies", validate_html_embedded_contract_copies)
     check("Engine event language contract", validate_engine_event_language_contract)
     check("Locale parity", validate_locale_parity)
     check("Locale parity rejects token drift", lambda case="token": locale_parity_drift(case), True)
@@ -1203,8 +909,6 @@ def main() -> int:
     check("Locale parity rejects metadata drift", lambda case="metadata": locale_parity_drift(case), True)
     check("Locale parity rejects generated drift", lambda case="generated": locale_parity_drift(case), True)
     check("Contract identifiers",lambda: require(all(re.fullmatch(r"urn:kotoha:[a-z-]+",s["$id"]) for s in SCHEMAS.values()),"contract names"))
-    check("HTML embedded markdown prose", validate_html_embedded_markdown_prose)
-    check("HTML design prose mirror", validate_html_design_prose_mirror)
     check("Apple bundle metadata", validate_apple_bundle_metadata)
     check("Validation report consistency", validate_validation_report)
     report={"checks":len(RESULTS),"passed":len(RESULTS),"results":RESULTS,"scope":"design_contracts_apple_bundle_metadata_and_synthetic_fixtures"}

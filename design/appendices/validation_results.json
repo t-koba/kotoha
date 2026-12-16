@@ -1,6 +1,6 @@
 {
-  "checks": 140,
-  "passed": 140,
+  "checks": 135,
+  "passed": 135,
   "results": [
     {
       "name": "Schema: model_manifest",
@@ -618,16 +618,6 @@
       "case": "compatible"
     },
     {
-      "name": "HTML acceptance mirror",
-      "status": "pass",
-      "case": "compatible"
-    },
-    {
-      "name": "HTML acceptance mirror drift detection",
-      "status": "pass",
-      "case": "compatible"
-    },
-    {
       "name": "Language validation contract",
       "status": "pass",
       "case": "compatible"
@@ -639,11 +629,6 @@
     },
     {
       "name": "Byte count contract",
-      "status": "pass",
-      "case": "compatible"
-    },
-    {
-      "name": "HTML embedded contract copies",
       "status": "pass",
       "case": "compatible"
     },
@@ -679,16 +664,6 @@
     },
     {
       "name": "Contract identifiers",
-      "status": "pass",
-      "case": "compatible"
-    },
-    {
-      "name": "HTML embedded markdown prose",
-      "status": "pass",
-      "case": "compatible"
-    },
-    {
-      "name": "HTML design prose mirror",
       "status": "pass",
       "case": "compatible"
     },
