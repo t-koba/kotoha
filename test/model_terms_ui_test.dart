@@ -185,20 +185,11 @@ void main() {
 
   Finder reviewButton() => find.byKey(const ValueKey('review-model-terms'));
 
-  Future<void> acceptTerms(
-    WidgetTester tester, {
-    bool clearStatus = true,
-  }) async {
+  Future<void> acceptTerms(WidgetTester tester) async {
     await tapVisible(tester, reviewButton());
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('accept-model-terms')));
     await tester.pumpAndSettle();
-    if (clearStatus) {
-      // Clear the terms snackbar so the integrity result is not queued behind it.
-      ScaffoldMessenger.of(tester.element(find.byType(Scaffold).first))
-          .clearSnackBars();
-      await tester.pumpAndSettle();
-    }
   }
 
   Future<void> confirmCopy(WidgetTester tester) async {
@@ -225,7 +216,6 @@ void main() {
     bool select = true,
     bool releaseFails = false,
     bool accept = true,
-    bool clearStatus = true,
   }) async {
     installFixture(
       terms,
@@ -234,7 +224,7 @@ void main() {
       releaseFails: releaseFails,
     );
     await openAndroid(tester);
-    if (accept) await acceptTerms(tester, clearStatus: clearStatus);
+    if (accept) await acceptTerms(tester);
   }
 
   void testAndroid(String description, WidgetTesterCallback test) =>
@@ -1482,7 +1472,7 @@ void main() {
       await installOpenReview(tester, terms, accept: false);
       expect(find.byKey(const ValueKey('model-session-active')), findsNothing);
 
-      await acceptTerms(tester, clearStatus: false);
+      await acceptTerms(tester);
       expect(
         find.byKey(const ValueKey('model-session-active')),
         findsOneWidget,
@@ -1523,7 +1513,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     try {
       const terms = 'Synthetic license body';
-      await installOpenReview(tester, terms, clearStatus: false);
+      await installOpenReview(tester, terms);
       final verifyButton = find.byKey(const ValueKey('verify-model-files'));
       await tester.ensureVisible(verifyButton);
       await tester.tap(verifyButton);
@@ -1562,7 +1552,7 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       try {
         const terms = 'Synthetic license body';
-        await installOpenReview(tester, terms, clearStatus: false);
+        await installOpenReview(tester, terms);
         expect(
           find.byKey(const ValueKey('model-session-active')),
           findsOneWidget,
@@ -1643,7 +1633,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     try {
       const terms = 'Synthetic license body';
-      await installOpenReview(tester, terms, clearStatus: false);
+      await installOpenReview(tester, terms);
 
       final verifyButton = find.byKey(const ValueKey('verify-model-files'));
       await tester.ensureVisible(verifyButton);
@@ -1718,7 +1708,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     try {
       const terms = 'Synthetic license body';
-      await installOpenReview(tester, terms, clearStatus: false);
+      await installOpenReview(tester, terms);
 
       final strings = AppLocalizationsEn();
       final consentStatus = find.text(strings.modelConsentSessionOnly);
@@ -1760,11 +1750,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     try {
-      await installOpenReview(
-        tester,
-        'Synthetic license body',
-        clearStatus: false,
-      );
+      await installOpenReview(tester, 'Synthetic license body');
       final strings = AppLocalizationsEn();
       final cleared = find.text(strings.modelConsentCleared);
 
