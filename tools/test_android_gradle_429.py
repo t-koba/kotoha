@@ -76,6 +76,23 @@ NO_STATUS_LOG = _swapped(
 )
 NO_BUILD_FAILED_LOG = _swapped(PURE_LOG, "\nBUILD FAILED in 12s", "")
 HTTP_503_LOG = _swapped(PURE_LOG, "429", "503")
+# Two failed tasks, each with its own execution line: an independent
+# failure beside the 429 must not be retried away.
+TWO_TASK_LOG = _swapped(
+    PURE_LOG,
+    "\nBUILD FAILED in 12s",
+    "\n> Task :app:other FAILED"
+    "\nExecution failed for task ':app:other'.\nBUILD FAILED in 12s",
+)
+# The resolve cause sits before the execution line, outside that
+# task's failure summary window.
+RESOLVE_OUTSIDE_LOG = _swapped(
+    PURE_LOG,
+    "Execution failed for task ':app:assembleDebug'.\n"
+    "> Could not resolve all files for configuration ':app:debugRuntimeClasspath'.",
+    "> Could not resolve all files for configuration ':app:debugRuntimeClasspath'.\n"
+    "Execution failed for task ':app:assembleDebug'.",
+)
 
 DIAGNOSTIC_SUMMARY_KEYS = frozenset(
     {
@@ -98,6 +115,8 @@ CLASSIFIER_CASES = [
     ("kotlin_error", KOTLIN_ERROR_LOG, False, "independent_failure_marker"),
     ("javac_error", JAVAC_ERROR_LOG, False, "independent_failure_marker"),
     ("extra_failed_task", EXTRA_TASK_LOG, False, "independent_failure_marker"),
+    ("two_failed_tasks", TWO_TASK_LOG, False, "independent_failure_marker"),
+    ("resolve_outside_window", RESOLVE_OUTSIDE_LOG, False, "missing_dependency_resolution"),
     ("missing_build_failed", NO_BUILD_FAILED_LOG, False, "missing_build_failure"),
 ]
 

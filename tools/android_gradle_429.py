@@ -141,9 +141,15 @@ def classify_dependency_resolution_429(log: str) -> tuple[bool, str]:
         return False, "missing_http_status"
     if any(code != "429" for code in codes):
         return False, "http_status_not_429"
-    if not any("Could not resolve" in line for line in lines):
-        return False, "missing_dependency_resolution"
-    if not any(_BUILD_FAILURE.fullmatch(line) for line in lines):
+    build_failure = next(
+        (
+            index
+            for index, line in enumerate(lines)
+            if _BUILD_FAILURE.fullmatch(line) is not None
+        ),
+        None,
+    )
+    if build_failure is None:
         return False, "missing_build_failure"
     if any(line.startswith("e:") for line in lines):
         return False, "independent_failure_marker"
@@ -154,18 +160,33 @@ def classify_dependency_resolution_429(log: str) -> tuple[bool, str]:
         for line in lines
     ):
         return False, "independent_failure_marker"
-    failed_tasks = {
+    # A retryable failure is one failed task whose own failure summary
+    # carries the dependency-resolution cause. Anything else — several
+    # failed tasks, a mismatched execution line, or a cause floating
+    # outside that task's summary — may hide an independent failure
+    # that a retry must not be allowed to mask.
+    failed_tasks = [
         match.group(1)
         for line in lines
         if (match := _TASK_FAILURE.fullmatch(line)) is not None
-    }
-    executed_tasks = {
-        match.group(1)
-        for line in lines
+    ]
+    executed_tasks = [
+        (index, match.group(1))
+        for index, line in enumerate(lines)
         if (match := _EXECUTION_FAILURE.fullmatch(line)) is not None
-    }
-    if failed_tasks and failed_tasks != executed_tasks:
+    ]
+    if (
+        len(failed_tasks) != 1
+        or len(executed_tasks) != 1
+        or failed_tasks[0] != executed_tasks[0][1]
+    ):
         return False, "independent_failure_marker"
+    execution_index = executed_tasks[0][0]
+    if not any(
+        "Could not resolve" in line
+        for line in lines[execution_index:build_failure]
+    ):
+        return False, "missing_dependency_resolution"
     return True, "dependency_resolution_http_429"
 
 
