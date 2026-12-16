@@ -797,10 +797,10 @@ void main() {
             },
           ),
         );
-        final property = '\"$key\":$marker';
+        final property = '"$key":$marker';
         expect(encoded.contains(property), isTrue, reason: key);
         // Keep large/decimal numbers as source tokens, never Dart doubles.
-        final raw = encoded.replaceFirst(property, '\"$key\":$literal');
+        final raw = encoded.replaceFirst(property, '"$key":$literal');
         final r = rawReader(raw, {'license/terms.txt': terms});
         var called = false;
         await expectLater(
