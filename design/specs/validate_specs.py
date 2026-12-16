@@ -11,7 +11,6 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
-import unicodedata
 from collections import defaultdict, deque
 from pathlib import Path
 from typing import Any, Callable
@@ -70,13 +69,14 @@ def structural(name: str, data: Any) -> None:
 def safe_path(value: str) -> str:
     require(bool(value) and not value.startswith(("/", "\\")), "relative path required")
     require(not re.match(r"^[A-Za-z]:", value), "drive path")
-    require(not any(ord(c) < 32 or c in '\\<>:"|?*' for c in value), "path characters")
+    require(value.isascii() and all(" " <= c <= "~" for c in value), "printable ASCII path")
+    require(not any(c in '\\<>:"|?*' for c in value), "path characters")
     parts = value.split("/")
     reserved = {"con", "prn", "aux", "nul", *(f"com{i}" for i in range(1, 10)), *(f"lpt{i}" for i in range(1, 10))}
     for part in parts:
         require(part not in ("", ".", "..") and not part.endswith((".", " ")), "path component")
-        require(part.split(".")[0].casefold() not in reserved, "reserved path component")
-    return unicodedata.normalize("NFC", value).casefold()
+        require(part.split(".")[0].lower() not in reserved, "reserved path component")
+    return value.lower()
 
 def validate_model(data: dict[str, Any]) -> None:
     structural("model_manifest", data)
@@ -527,7 +527,6 @@ REPORT_CATEGORIES = (
     "Appleのバンドル情報",
 )
 REPORT_LANGUAGE_NAMES = frozenset({
-    "Unicode asset path",
     "Private language syntax",
     "Language validation contract",
     "Engine event language contract",
@@ -819,6 +818,7 @@ def main() -> int:
         ("Model storage accounting", lambda d: d["resources"].update(storage_bytes=1)),
         ("Model traversal", lambda d: d["files"][0].update(path="../weights.bin")),
         ("Model absolute path", lambda d: d["files"][0].update(path="/weights.bin")),
+        ("Model non-ASCII path", lambda d: d["files"][0].update(path="資料/語彙.dat")),
         ("Model terms digest", lambda d: d["terms"][0].update(text_sha256="0"*64)),
         ("Model terms file", lambda d: d["terms"][0].update(text_file="missing.txt")),
         ("Model terms coverage", lambda d: d["terms"][0].update(covered_files=["terms.txt"])),
@@ -841,7 +841,6 @@ def main() -> int:
             check(f"Model {label} {value}",
                   lambda set_value=set_value, value=value: validate_model(
                       mutate(model, lambda d, v=value: set_value(d, v))), True)
-    check("Unicode asset path", lambda: safe_path("資料/語彙.dat"))
     check("Private language syntax", lambda: Draft202012Validator(SCHEMAS["model_manifest"]["properties"]["tasks"]["items"]["properties"]["languages"]["properties"]["source"]["items"]).validate("x-fixture"))
     check("Mode fixture", lambda: validate_recipe(recipe, registry))
     for title, fn in [

@@ -58,6 +58,11 @@
       "case": "incompatible"
     },
     {
+      "name": "Model non-ASCII path",
+      "status": "pass",
+      "case": "incompatible"
+    },
+    {
       "name": "Model terms digest",
       "status": "pass",
       "case": "incompatible"
@@ -161,11 +166,6 @@
       "name": "Model accelerator peak bytes 9223372036854775808",
       "status": "pass",
       "case": "incompatible"
-    },
-    {
-      "name": "Unicode asset path",
-      "status": "pass",
-      "case": "compatible"
     },
     {
       "name": "Private language syntax",
