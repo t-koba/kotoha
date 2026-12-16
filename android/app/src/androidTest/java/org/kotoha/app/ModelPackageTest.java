@@ -369,26 +369,26 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
     }
 
     public void testSafePathRejectsUnsafePathsAndCharacters() {
-        assertTrue(ModelPackagePlugin.isSafePath("model_manifest.json"));
-        assertTrue(ModelPackagePlugin.isSafePath("license/terms.txt"));
+        assertTrue(ModelPackageStore.isSafePath("model_manifest.json"));
+        assertTrue(ModelPackageStore.isSafePath("license/terms.txt"));
         for (String bad : new String[] {
                 "", "/abs.txt", "../terms.txt", "a/../b", "a/./b", "a//b",
                 "a\\b", "C:terms.txt", "a:b", ".", "..", "a/.", "a/..",
                 "NUL.txt", "dir/name. ", "bad" + (char) 1 + "name", "a?.txt"}) {
-            assertFalse("Rejected: " + bad, ModelPackagePlugin.isSafePath(bad));
+            assertFalse("Rejected: " + bad, ModelPackageStore.isSafePath(bad));
         }
         assertFalse(
                 "Rejected DEL control character",
-                ModelPackagePlugin.isSafePath("bad" + (char) 0x7f + "name"));
+                ModelPackageStore.isSafePath("bad" + (char) 0x7f + "name"));
         // 255 U+00E9 chars fit the character count but exceed 255 UTF-8 bytes.
         String nonAsciiComponent = repeat("\u00E9", 255);
         assertEquals(255, nonAsciiComponent.length());
         assertFalse(
                 "Rejected non-ASCII component before byte-length checks",
-                ModelPackagePlugin.isSafePath(nonAsciiComponent));
+                ModelPackageStore.isSafePath(nonAsciiComponent));
         assertFalse(
                 "Rejected embedded non-ASCII path",
-                ModelPackagePlugin.isSafePath("license/t\u00E9rms.txt"));
+                ModelPackageStore.isSafePath("license/t\u00E9rms.txt"));
     }
 
     private static String repeat(String unit, int count) {
@@ -421,17 +421,17 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
         assertEquals(32, maxDepth.split("/").length);
         String overDepth = joinSlash("a", 33);
         assertEquals(33, overDepth.split("/").length);
-        assertTrue(ModelPackagePlugin.isSafePath(maxTotal));
-        assertTrue(ModelPackagePlugin.isSafePath(maxComponent));
-        assertTrue(ModelPackagePlugin.isSafePath(maxDepth));
-        assertFalse("Rejected over-long path", ModelPackagePlugin.isSafePath(overTotal));
-        assertFalse("Rejected over-long component", ModelPackagePlugin.isSafePath(overComponent));
-        assertFalse("Rejected over-deep path", ModelPackagePlugin.isSafePath(overDepth));
+        assertTrue(ModelPackageStore.isSafePath(maxTotal));
+        assertTrue(ModelPackageStore.isSafePath(maxComponent));
+        assertTrue(ModelPackageStore.isSafePath(maxDepth));
+        assertFalse("Rejected over-long path", ModelPackageStore.isSafePath(overTotal));
+        assertFalse("Rejected over-long component", ModelPackageStore.isSafePath(overComponent));
+        assertFalse("Rejected over-deep path", ModelPackageStore.isSafePath(overDepth));
     }
 
     public void testResolveRejectsUnsafePathBeforeQuery() {
         try {
-            ModelPackagePlugin.resolveDocument(
+            ModelPackageStore.resolveDocument(
                     getInstrumentation().getTargetContext().getContentResolver(),
                     Uri.parse("content://org.kotoha.app.test.documents/tree/root"),
                     "../terms.txt");
@@ -449,14 +449,14 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
         ContentResolver resolver = ContentResolver.wrap(provider);
         Uri tree = DocumentsContract.buildTreeDocumentUri(AUTHORITY, "root");
 
-        Uri file = ModelPackagePlugin.resolveDocument(resolver, tree, "license/terms.txt");
+        Uri file = ModelPackageStore.resolveDocument(resolver, tree, "license/terms.txt");
 
         assertEquals("root/license/terms.txt", DocumentsContract.getDocumentId(file));
     }
 
     public void testResolveFailsClosedOnUnresolvableTree() {
         try {
-            ModelPackagePlugin.resolveDocument(
+            ModelPackageStore.resolveDocument(
                     getInstrumentation().getTargetContext().getContentResolver(),
                     Uri.parse("content://org.kotoha.app.test.documents/tree/missing"),
                     "license/terms.txt");
@@ -1261,7 +1261,7 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
                         f.readArgs(WEIGHTS_PATH, 16501)).error);
                 assertEquals("invalid", request(restored, "readStoredFile", f.readArgs("../metadata", 64)).error);
                 assertEquals("invalid", request(restored, "readStoredFile", f.readArgs(MANIFEST_PATH,
-                        ModelPackagePlugin.MAX_REQUEST_BYTES + 1)).error);
+                        ModelPackageStore.MAX_REQUEST_BYTES + 1)).error);
                 assertEquals(Boolean.TRUE, succeeded(restored, "deleteStored", f.key()));
                 assertFalse(new File(f.store, ".tombstone").exists());
                 assertEquals(Collections.emptyList(), pageItems(succeeded(restored, "listStored", null)));
