@@ -20,6 +20,23 @@ permissions:
   contents: read
 
 jobs:
+  candidate-source-archive-hash:
+    name: Candidate llama.cpp archive digest (temporary)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Measure exact candidate archive without extracting or executing it
+        shell: bash
+        run: |
+          set -euo pipefail
+          url='https://github.com/ggml-org/llama.cpp/archive/22d68b8ac3be9f81121b52268de6a8d094dacc07.tar.gz'
+          archive="$RUNNER_TEMP/llama.cpp-22d68b8.tar.gz"
+          trap 'rm -f "$archive"' EXIT
+          curl --fail --location --silent --show-error --retry 3 --connect-timeout 20 --max-time 180 "$url" --output "$archive"
+          printf 'url=%s\n' "$url"
+          printf 'size_bytes=%s\n' "$(stat -c '%s' "$archive")"
+          printf 'sha256=%s\n' "$(sha256sum "$archive" | cut -d' ' -f1)"
+
   windows-cpu:
     if: github.event_name != 'workflow_dispatch' || inputs.run_model_smoke
     name: Windows x64 CPU feasibility
