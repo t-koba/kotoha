@@ -94,6 +94,29 @@ bool _hasPrimaryFocus(WidgetTester tester, Finder finder) {
   return found;
 }
 
+Future<void> _pumpApp(WidgetTester tester, {String locale = 'en'}) async {
+  tester.binding.platformDispatcher.localesTestValue = [Locale(locale)];
+  addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
+  await tester.pumpWidget(const KotohaApp());
+}
+
+Future<void> _pressFind(WidgetTester tester) async {
+  await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+  await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+  await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _pressEscape(WidgetTester tester) async {
+  await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _enterQuery(WidgetTester tester, String query) async {
+  await _tapVisible(tester, find.byKey(const ValueKey('find-query')));
+  await tester.enterText(find.byKey(const ValueKey('find-query')), query);
+}
+
 void main() {
   test('empty query never changes the value or selects a range', () {
     final controller = TextEditingController(text: 'abcabc');
@@ -339,9 +362,7 @@ void main() {
   testWidgets('replace all over the editor limit shows a localized refusal', (
     tester,
   ) async {
-    tester.binding.platformDispatcher.localesTestValue = [const Locale('en')];
-    addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
-    await tester.pumpWidget(const KotohaApp());
+    await _pumpApp(tester);
 
     final source = find.byKey(const ValueKey('source-text'));
     await tester.enterText(source, 'x' * 129);
@@ -351,8 +372,7 @@ void main() {
       tester,
       find.byKey(const ValueKey('find-replace-toggle')),
     );
-    await _tapVisible(tester, find.byKey(const ValueKey('find-query')));
-    await tester.enterText(find.byKey(const ValueKey('find-query')), 'x');
+    await _enterQuery(tester, 'x');
     final replacement = find.byKey(const ValueKey('find-replacement'));
     tester.widget<TextField>(replacement).controller!.text = 'y' * 65536;
     await tester.pumpAndSettle();
@@ -370,16 +390,11 @@ void main() {
   testWidgets('the keyboard shortcut opens the localized panel', (
     tester,
   ) async {
-    tester.binding.platformDispatcher.localesTestValue = [const Locale('ja')];
-    addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
-    await tester.pumpWidget(const KotohaApp());
+    await _pumpApp(tester, locale: 'ja');
     expect(find.byKey(const ValueKey('find-replace-panel')), findsNothing);
     await tester.enterText(find.byKey(const ValueKey('source-text')), 'abc');
 
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
-    await tester.pumpAndSettle();
+    await _pressFind(tester);
 
     expect(find.byKey(const ValueKey('find-replace-panel')), findsOneWidget);
     expect(find.text('検索語'), findsOneWidget);
@@ -389,9 +404,7 @@ void main() {
   testWidgets('finds and replaces in the chosen translation only', (
     tester,
   ) async {
-    tester.binding.platformDispatcher.localesTestValue = [const Locale('en')];
-    addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
-    await tester.pumpWidget(const KotohaApp());
+    await _pumpApp(tester);
 
     final source = find.byKey(const ValueKey('source-text'));
     final translation = find.byKey(const ValueKey('translation-text-0'));
@@ -424,8 +437,7 @@ void main() {
     await _tapVisible(tester, find.byKey(const ValueKey('find-target')));
     await tester.tap(find.text('Translation 1'));
     await tester.pumpAndSettle();
-    await _tapVisible(tester, find.byKey(const ValueKey('find-query')));
-    await tester.enterText(find.byKey(const ValueKey('find-query')), 'beta');
+    await _enterQuery(tester, 'beta');
     await _tapVisible(tester, find.byKey(const ValueKey('find-replacement')));
     await tester.enterText(find.byKey(const ValueKey('find-replacement')), 'B');
 
@@ -442,8 +454,7 @@ void main() {
     );
     expect(sourceController.text, 'source keep');
 
-    await _tapVisible(tester, find.byKey(const ValueKey('find-query')));
-    await tester.enterText(find.byKey(const ValueKey('find-query')), 'alpha');
+    await _enterQuery(tester, 'alpha');
     await _tapVisible(tester, find.byKey(const ValueKey('find-replacement')));
     await tester.enterText(find.byKey(const ValueKey('find-replacement')), 'A');
     await _tapVisible(tester, find.byKey(const ValueKey('replace-all')));
@@ -454,8 +465,7 @@ void main() {
       'Replacements made: 2.',
     );
 
-    await _tapVisible(tester, find.byKey(const ValueKey('find-query')));
-    await tester.enterText(find.byKey(const ValueKey('find-query')), 'missing');
+    await _enterQuery(tester, 'missing');
     await _tapVisible(tester, find.byKey(const ValueKey('find-next')));
     expect(
       tester.widget<Text>(find.byKey(const ValueKey('find-status'))).data,
@@ -474,13 +484,11 @@ void main() {
       reason: 'moving the caret does not edit the query',
     );
 
-    await _tapVisible(tester, find.byKey(const ValueKey('find-query')));
-    await tester.enterText(find.byKey(const ValueKey('find-query')), 'A');
+    await _enterQuery(tester, 'A');
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('find-status')), findsNothing);
 
-    await _tapVisible(tester, find.byKey(const ValueKey('find-query')));
-    await tester.enterText(find.byKey(const ValueKey('find-query')), 'missing');
+    await _enterQuery(tester, 'missing');
     await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey('find-status')),
@@ -494,8 +502,7 @@ void main() {
       'No match found.',
     );
 
-    await _tapVisible(tester, find.byKey(const ValueKey('find-query')));
-    await tester.enterText(find.byKey(const ValueKey('find-query')), 'B');
+    await _enterQuery(tester, 'B');
     await _tapVisible(tester, find.byKey(const ValueKey('find-replacement')));
     await tester.enterText(find.byKey(const ValueKey('find-replacement')), 'b');
     await _tapVisible(tester, find.byKey(const ValueKey('replace-all')));
@@ -509,9 +516,7 @@ void main() {
   testWidgets('keeps the selected field when an earlier card is removed', (
     tester,
   ) async {
-    tester.binding.platformDispatcher.localesTestValue = [const Locale('en')];
-    addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
-    await tester.pumpWidget(const KotohaApp());
+    await _pumpApp(tester);
 
     for (var added = 0; added < 2; added++) {
       await tester.dragUntilVisible(
@@ -551,8 +556,7 @@ void main() {
     await _tapVisible(tester, find.byKey(const ValueKey('find-target')));
     await tester.tap(find.text('Translation 2'));
     await tester.pumpAndSettle();
-    await _tapVisible(tester, find.byKey(const ValueKey('find-query')));
-    await tester.enterText(find.byKey(const ValueKey('find-query')), 'match');
+    await _enterQuery(tester, 'match');
     await _tapVisible(tester, find.byKey(const ValueKey('find-replacement')));
     await tester.enterText(
       find.byKey(const ValueKey('find-replacement')),
@@ -609,9 +613,7 @@ void main() {
   testWidgets('Tab reaches the toggle and Space/Enter opens the panel', (
     tester,
   ) async {
-    tester.binding.platformDispatcher.localesTestValue = [const Locale('en')];
-    addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
-    await tester.pumpWidget(const KotohaApp());
+    await _pumpApp(tester);
 
     final toggle = find.byKey(const ValueKey('find-replace-toggle'));
     final reviewToggle = find.byKey(
@@ -665,9 +667,7 @@ void main() {
   testWidgets('the query field search action selects the next match', (
     tester,
   ) async {
-    tester.binding.platformDispatcher.localesTestValue = [const Locale('en')];
-    addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
-    await tester.pumpWidget(const KotohaApp());
+    await _pumpApp(tester);
 
     final source = find.byKey(const ValueKey('source-text'));
     await tester.enterText(source, 'one two one');
@@ -693,9 +693,7 @@ void main() {
   testWidgets('Enter in the query field still finds the next match', (
     tester,
   ) async {
-    tester.binding.platformDispatcher.localesTestValue = [const Locale('en')];
-    addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
-    await tester.pumpWidget(const KotohaApp());
+    await _pumpApp(tester);
 
     final source = find.byKey(const ValueKey('source-text'));
     await tester.enterText(source, 'one two one');
@@ -716,9 +714,7 @@ void main() {
   });
 
   testWidgets('Enter during IME composition does not search', (tester) async {
-    tester.binding.platformDispatcher.localesTestValue = [const Locale('en')];
-    addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
-    await tester.pumpWidget(const KotohaApp());
+    await _pumpApp(tester);
 
     final source = find.byKey(const ValueKey('source-text'));
     await tester.enterText(source, 'cat dog cat');
@@ -754,9 +750,7 @@ void main() {
   testWidgets('submit action during IME composition does not search', (
     tester,
   ) async {
-    tester.binding.platformDispatcher.localesTestValue = [const Locale('en')];
-    addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
-    await tester.pumpWidget(const KotohaApp());
+    await _pumpApp(tester);
 
     final source = find.byKey(const ValueKey('source-text'));
     await tester.enterText(source, 'cat dog cat');
@@ -788,9 +782,7 @@ void main() {
   });
 
   testWidgets('replace all preserves pasted line breaks', (tester) async {
-    tester.binding.platformDispatcher.localesTestValue = [const Locale('en')];
-    addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
-    await tester.pumpWidget(const KotohaApp());
+    await _pumpApp(tester);
 
     final source = find.byKey(const ValueKey('source-text'));
     await tester.enterText(source, 'foobar\nfoo\nbar');
@@ -816,9 +808,7 @@ void main() {
   testWidgets('find fields follow their content direction and IME setting', (
     tester,
   ) async {
-    tester.binding.platformDispatcher.localesTestValue = [const Locale('en')];
-    addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
-    await tester.pumpWidget(const KotohaApp());
+    await _pumpApp(tester);
 
     await _tapVisible(
       tester,
@@ -855,9 +845,7 @@ void main() {
   testWidgets('Escape closes the find panel while a field has focus', (
     tester,
   ) async {
-    tester.binding.platformDispatcher.localesTestValue = [const Locale('en')];
-    addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
-    await tester.pumpWidget(const KotohaApp());
+    await _pumpApp(tester);
 
     await _tapVisible(
       tester,
@@ -866,8 +854,7 @@ void main() {
     expect(find.byKey(const ValueKey('find-replace-panel')), findsOneWidget);
 
     await _tapVisible(tester, find.byKey(const ValueKey('find-query')));
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
+    await _pressEscape(tester);
 
     expect(find.byKey(const ValueKey('find-replace-panel')), findsNothing);
     expect(tester.takeException(), isNull);
@@ -876,9 +863,7 @@ void main() {
   testWidgets('Escape repeats do not close the panel from a field', (
     tester,
   ) async {
-    tester.binding.platformDispatcher.localesTestValue = [const Locale('en')];
-    addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
-    await tester.pumpWidget(const KotohaApp());
+    await _pumpApp(tester);
 
     final panel = find.byKey(const ValueKey('find-replace-panel'));
     final query = find.byKey(const ValueKey('find-query'));
@@ -894,8 +879,7 @@ void main() {
     expect(panel, findsOneWidget);
     expect(_hasPrimaryFocus(tester, query), isTrue);
 
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
+    await _pressEscape(tester);
     expect(panel, findsNothing);
     expect(tester.takeException(), isNull);
   });
@@ -903,9 +887,7 @@ void main() {
   testWidgets('Escape repeats do not close the panel from an editor', (
     tester,
   ) async {
-    tester.binding.platformDispatcher.localesTestValue = [const Locale('en')];
-    addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
-    await tester.pumpWidget(const KotohaApp());
+    await _pumpApp(tester);
 
     final panel = find.byKey(const ValueKey('find-replace-panel'));
     final source = find.byKey(const ValueKey('source-text'));
@@ -921,8 +903,7 @@ void main() {
     expect(panel, findsOneWidget);
     expect(_hasPrimaryFocus(tester, source), isTrue);
 
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
+    await _pressEscape(tester);
     expect(panel, findsNothing);
     expect(tester.takeException(), isNull);
   });
@@ -930,9 +911,7 @@ void main() {
   testWidgets('Ctrl+F focuses the query field and selects its text', (
     tester,
   ) async {
-    tester.binding.platformDispatcher.localesTestValue = [const Locale('en')];
-    addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
-    await tester.pumpWidget(const KotohaApp());
+    await _pumpApp(tester);
 
     final source = find.byKey(const ValueKey('source-text'));
     await tester.enterText(source, 'abc');
@@ -940,16 +919,11 @@ void main() {
       tester,
       find.byKey(const ValueKey('find-replace-toggle')),
     );
-    await _tapVisible(tester, find.byKey(const ValueKey('find-query')));
-    await tester.enterText(find.byKey(const ValueKey('find-query')), 'needle');
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
+    await _enterQuery(tester, 'needle');
+    await _pressEscape(tester);
     await _tapVisible(tester, source);
 
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
-    await tester.pumpAndSettle();
+    await _pressFind(tester);
 
     final query = find.byKey(const ValueKey('find-query'));
     expect(query, findsOneWidget);
@@ -963,9 +937,7 @@ void main() {
   testWidgets('repeated Enter keeps query focus and finds each match', (
     tester,
   ) async {
-    tester.binding.platformDispatcher.localesTestValue = [const Locale('en')];
-    addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
-    await tester.pumpWidget(const KotohaApp());
+    await _pumpApp(tester);
 
     final source = find.byKey(const ValueKey('source-text'));
     await tester.enterText(source, 'one two one');
@@ -993,9 +965,7 @@ void main() {
   testWidgets('repeated Ctrl+F refocuses the query without closing the panel', (
     tester,
   ) async {
-    tester.binding.platformDispatcher.localesTestValue = [const Locale('en')];
-    addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
-    await tester.pumpWidget(const KotohaApp());
+    await _pumpApp(tester);
 
     await _tapVisible(
       tester,
@@ -1006,10 +976,7 @@ void main() {
     expect(_hasPrimaryFocus(tester, replacement), isTrue);
 
     for (var press = 0; press < 2; press++) {
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-      await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
-      await tester.pumpAndSettle();
+      await _pressFind(tester);
       expect(find.byKey(const ValueKey('find-replace-panel')), findsOneWidget);
       expect(
         _hasPrimaryFocus(tester, find.byKey(const ValueKey('find-query'))),
@@ -1032,10 +999,7 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(const KotohaApp());
 
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-      await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
-      await tester.pumpAndSettle();
+      await _pressFind(tester);
 
       final query = find.byKey(const ValueKey('find-query'));
       expect(_hasPrimaryFocus(tester, query), isTrue);
@@ -1050,10 +1014,7 @@ void main() {
       expect(offscreen.top >= viewport.height || offscreen.bottom <= 0, isTrue);
       expect(_hasPrimaryFocus(tester, query), isTrue);
 
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-      await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
-      await tester.pumpAndSettle();
+      await _pressFind(tester);
 
       final back = tester.getRect(query);
       expect(back.top, greaterThanOrEqualTo(0));
@@ -1066,9 +1027,7 @@ void main() {
   testWidgets('find fields ignore stale input while the app is paused', (
     tester,
   ) async {
-    tester.binding.platformDispatcher.localesTestValue = [const Locale('en')];
-    addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
-    await tester.pumpWidget(const KotohaApp());
+    await _pumpApp(tester);
 
     await _tapVisible(
       tester,
@@ -1092,14 +1051,10 @@ void main() {
     expect(tester.widget<TextField>(replacement).controller!.text, 'also');
     expect(tester.widget<TextField>(query).controller!.text, 'keep');
 
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
-    await tester.pumpAndSettle();
+    await _pressFind(tester);
     expect(find.byKey(const ValueKey('find-replace-panel')), findsOneWidget);
     expect(_hasPrimaryFocus(tester, query), isFalse);
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
+    await _pressEscape(tester);
     expect(find.byKey(const ValueKey('find-replace-panel')), findsOneWidget);
 
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
@@ -1143,29 +1098,20 @@ void main() {
   });
 
   testWidgets('find shortcuts work before any field has focus', (tester) async {
-    tester.binding.platformDispatcher.localesTestValue = [const Locale('en')];
-    addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
-    await tester.pumpWidget(const KotohaApp());
+    await _pumpApp(tester);
 
     final panel = find.byKey(const ValueKey('find-replace-panel'));
     expect(panel, findsNothing);
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
-    await tester.pumpAndSettle();
+    await _pressFind(tester);
     expect(panel, findsOneWidget);
     expect(
       _hasPrimaryFocus(tester, find.byKey(const ValueKey('find-query'))),
       isTrue,
     );
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
+    await _pressEscape(tester);
     expect(panel, findsNothing);
 
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
-    await tester.pumpAndSettle();
+    await _pressFind(tester);
     expect(panel, findsOneWidget);
     expect(
       _hasPrimaryFocus(tester, find.byKey(const ValueKey('find-query'))),
@@ -1179,9 +1125,7 @@ void main() {
   ) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     try {
-      tester.binding.platformDispatcher.localesTestValue = const [Locale('en')];
-      addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
-      await tester.pumpWidget(const KotohaApp());
+      await _pumpApp(tester);
 
       final source = find.byKey(const ValueKey('source-text'));
       await tester.enterText(source, 'abc');
@@ -1200,10 +1144,7 @@ void main() {
 
       final panel = find.byKey(const ValueKey('find-replace-panel'));
       expect(panel, findsNothing);
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-      await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
-      await tester.pumpAndSettle();
+      await _pressFind(tester);
 
       expect(panel, findsOneWidget);
       expect(
@@ -1218,8 +1159,7 @@ void main() {
       );
       await secondClick.up();
       await tester.pumpAndSettle();
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await tester.pumpAndSettle();
+      await _pressEscape(tester);
       expect(panel, findsNothing);
       expect(tester.takeException(), isNull);
     } finally {
@@ -1236,9 +1176,7 @@ void main() {
       final picker = _PendingPicker();
       FileSelectorPlatform.instance = picker;
       addTearDown(() => FileSelectorPlatform.instance = original);
-      tester.binding.platformDispatcher.localesTestValue = const [Locale('en')];
-      addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
-      await tester.pumpWidget(const KotohaApp());
+      await _pumpApp(tester);
 
       final restored = TextWorkspaceDraft(
         sourceLanguage: 'ja',
@@ -1305,23 +1243,17 @@ void main() {
   });
 
   testWidgets('Escape closes the panel from an editor', (tester) async {
-    tester.binding.platformDispatcher.localesTestValue = const [Locale('en')];
-    addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
-    await tester.pumpWidget(const KotohaApp());
+    await _pumpApp(tester);
 
     final toggle = find.byKey(const ValueKey('find-replace-toggle'));
     final panel = find.byKey(const ValueKey('find-replace-panel'));
     await _tapVisible(tester, toggle);
     await _tapVisible(tester, find.byKey(const ValueKey('source-text')));
     expect(panel, findsOneWidget);
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
+    await _pressEscape(tester);
     expect(panel, findsNothing);
 
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
-    await tester.pumpAndSettle();
+    await _pressFind(tester);
     expect(panel, findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -1329,9 +1261,7 @@ void main() {
   testWidgets('Ctrl+F on an open panel focuses the query immediately', (
     tester,
   ) async {
-    tester.binding.platformDispatcher.localesTestValue = const [Locale('en')];
-    addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
-    await tester.pumpWidget(const KotohaApp());
+    await _pumpApp(tester);
 
     await _tapVisible(
       tester,
@@ -1351,9 +1281,7 @@ void main() {
   testWidgets('changing find target keeps focus in the selector', (
     tester,
   ) async {
-    tester.binding.platformDispatcher.localesTestValue = const [Locale('en')];
-    addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
-    await tester.pumpWidget(const KotohaApp());
+    await _pumpApp(tester);
 
     await _tapVisible(
       tester,
@@ -1385,9 +1313,7 @@ void main() {
   });
 
   testWidgets('a successful find shows visible confirmation', (tester) async {
-    tester.binding.platformDispatcher.localesTestValue = const [Locale('en')];
-    addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
-    await tester.pumpWidget(const KotohaApp());
+    await _pumpApp(tester);
 
     final source = find.byKey(const ValueKey('source-text'));
     await tester.enterText(source, 'one two one');
@@ -1433,10 +1359,7 @@ void main() {
         find.byKey(const ValueKey('source-text')),
         'one two one',
       );
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-      await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
-      await tester.pumpAndSettle();
+      await _pressFind(tester);
 
       final query = find.byKey(const ValueKey('find-query'));
       final viewport = tester.view.physicalSize / tester.view.devicePixelRatio;
@@ -1518,10 +1441,7 @@ void main() {
       find.byKey(const ValueKey('source-text')),
       'cat dog cat',
     );
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
-    await tester.pumpAndSettle();
+    await _pressFind(tester);
 
     final query = find.byKey(const ValueKey('find-query'));
     await tester.enterText(query, 'cat');
@@ -1583,9 +1503,7 @@ void main() {
   });
 
   testWidgets('find status is exposed to semantics clients', (tester) async {
-    tester.binding.platformDispatcher.localesTestValue = const [Locale('en')];
-    addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
-    await tester.pumpWidget(const KotohaApp());
+    await _pumpApp(tester);
     final handle = tester.ensureSemantics();
 
     await tester.enterText(
@@ -1619,9 +1537,7 @@ void main() {
   });
 
   testWidgets('editing the found field clears stale feedback', (tester) async {
-    tester.binding.platformDispatcher.localesTestValue = const [Locale('en')];
-    addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
-    await tester.pumpWidget(const KotohaApp());
+    await _pumpApp(tester);
 
     final source = find.byKey(const ValueKey('source-text'));
     await tester.enterText(source, 'cat');
@@ -1658,9 +1574,7 @@ void main() {
       final picker = _PendingPicker();
       FileSelectorPlatform.instance = picker;
       addTearDown(() => FileSelectorPlatform.instance = original);
-      tester.binding.platformDispatcher.localesTestValue = const [Locale('en')];
-      addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
-      await tester.pumpWidget(const KotohaApp());
+      await _pumpApp(tester);
 
       await tester.enterText(
         find.byKey(const ValueKey('source-text')),
@@ -1710,9 +1624,7 @@ void main() {
   testWidgets('Escape hands focus to the found translation, not Source', (
     tester,
   ) async {
-    tester.binding.platformDispatcher.localesTestValue = const [Locale('en')];
-    addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
-    await tester.pumpWidget(const KotohaApp());
+    await _pumpApp(tester);
 
     final source = find.byKey(const ValueKey('source-text'));
     final translation = find.byKey(const ValueKey('translation-text-0'));
@@ -1739,8 +1651,7 @@ void main() {
     await _tapVisible(tester, find.byKey(const ValueKey('find-target')));
     await tester.tap(find.text('Translation 1'));
     await tester.pumpAndSettle();
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
+    await _pressEscape(tester);
     expect(panel, findsNothing);
     await _tapVisible(tester, source);
     sourceController.selection = const TextSelection(
@@ -1749,10 +1660,7 @@ void main() {
     );
     expect(_hasPrimaryFocus(tester, source), isTrue);
 
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
-    await tester.pumpAndSettle();
+    await _pressFind(tester);
     expect(panel, findsOneWidget);
     expect(_hasPrimaryFocus(tester, query), isTrue);
     await tester.enterText(query, 'beta');
@@ -1762,8 +1670,7 @@ void main() {
     expect(translationController.selection.baseOffset, 6);
     expect(translationController.selection.extentOffset, 10);
 
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
+    await _pressEscape(tester);
 
     expect(panel, findsNothing);
     expect(_hasPrimaryFocus(tester, translation), isTrue);
@@ -1791,9 +1698,7 @@ void main() {
   testWidgets(
     'Escape falls back to the toggle when the found translation is removed',
     (tester) async {
-      tester.binding.platformDispatcher.localesTestValue = const [Locale('en')];
-      addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
-      await tester.pumpWidget(const KotohaApp());
+      await _pumpApp(tester);
 
       final source = find.byKey(const ValueKey('source-text'));
       final toggle = find.byKey(const ValueKey('find-replace-toggle'));
@@ -1831,8 +1736,7 @@ void main() {
       await _tapVisible(tester, find.byKey(const ValueKey('find-target')));
       await tester.tap(find.text('Translation 1'));
       await tester.pumpAndSettle();
-      await _tapVisible(tester, find.byKey(const ValueKey('find-query')));
-      await tester.enterText(find.byKey(const ValueKey('find-query')), 'beta');
+      await _enterQuery(tester, 'beta');
       await tester.testTextInput.receiveAction(TextInputAction.search);
       await tester.pumpAndSettle();
 
@@ -1853,8 +1757,7 @@ void main() {
       await _tapVisible(tester, query);
       expect(_hasPrimaryFocus(tester, query), isTrue);
 
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await tester.pumpAndSettle();
+      await _pressEscape(tester);
 
       expect(panel, findsNothing);
       expect(_hasPrimaryFocus(tester, toggle), isTrue);
@@ -1871,9 +1774,7 @@ void main() {
   testWidgets('Ctrl+F after a no-handoff Escape forgets a removed find', (
     tester,
   ) async {
-    tester.binding.platformDispatcher.localesTestValue = const [Locale('en')];
-    addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
-    await tester.pumpWidget(const KotohaApp());
+    await _pumpApp(tester);
 
     final source = find.byKey(const ValueKey('source-text'));
     final toggle = find.byKey(const ValueKey('find-replace-toggle'));
@@ -1934,23 +1835,18 @@ void main() {
     sourceController.selection = sourceSelection;
     expect(_hasPrimaryFocus(tester, source), isTrue);
 
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
+    await _pressEscape(tester);
     expect(panel, findsNothing);
     expect(_hasPrimaryFocus(tester, source), isTrue);
     expect(_hasPrimaryFocus(tester, toggle), isFalse);
 
     // Reopening by Ctrl+F is not a toggle press; the next Escape must not
     // reuse the removal memo from the closed session.
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
-    await tester.pumpAndSettle();
+    await _pressFind(tester);
     expect(panel, findsOneWidget);
     expect(_hasPrimaryFocus(tester, query), isTrue);
 
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
+    await _pressEscape(tester);
 
     expect(panel, findsNothing);
     expect(_hasPrimaryFocus(tester, source), isTrue);
@@ -1963,9 +1859,7 @@ void main() {
   testWidgets('Escape leaves an editor chosen after Find Next focused', (
     tester,
   ) async {
-    tester.binding.platformDispatcher.localesTestValue = const [Locale('en')];
-    addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
-    await tester.pumpWidget(const KotohaApp());
+    await _pumpApp(tester);
 
     final source = find.byKey(const ValueKey('source-text'));
     final translation = find.byKey(const ValueKey('translation-text-0'));
@@ -1993,8 +1887,7 @@ void main() {
     sourceController.selection = sourceSelection;
     expect(_hasPrimaryFocus(tester, source), isTrue);
 
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
+    await _pressEscape(tester);
 
     expect(panel, findsNothing);
     expect(_hasPrimaryFocus(tester, source), isTrue);
@@ -2007,9 +1900,7 @@ void main() {
   testWidgets('Escape after a document edit keeps that editor focused', (
     tester,
   ) async {
-    tester.binding.platformDispatcher.localesTestValue = const [Locale('en')];
-    addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
-    await tester.pumpWidget(const KotohaApp());
+    await _pumpApp(tester);
 
     final source = find.byKey(const ValueKey('source-text'));
     final toggle = find.byKey(const ValueKey('find-replace-toggle'));
@@ -2042,8 +1933,7 @@ void main() {
     await _tapVisible(tester, find.byKey(const ValueKey('find-target')));
     await tester.tap(find.text('Translation 1'));
     await tester.pumpAndSettle();
-    await _tapVisible(tester, find.byKey(const ValueKey('find-query')));
-    await tester.enterText(find.byKey(const ValueKey('find-query')), 'beta');
+    await _enterQuery(tester, 'beta');
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
 
@@ -2063,8 +1953,7 @@ void main() {
     await tester.enterText(source, 'cat dog typed');
     expect(_hasPrimaryFocus(tester, source), isTrue);
 
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
+    await _pressEscape(tester);
 
     expect(panel, findsNothing);
     expect(_hasPrimaryFocus(tester, source), isTrue);
@@ -2076,19 +1965,14 @@ void main() {
   testWidgets('Escape returns keyboard focus to the editor that was found', (
     tester,
   ) async {
-    tester.binding.platformDispatcher.localesTestValue = const [Locale('en')];
-    addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
-    await tester.pumpWidget(const KotohaApp());
+    await _pumpApp(tester);
 
     final source = find.byKey(const ValueKey('source-text'));
     await tester.enterText(source, 'cat dog');
     await tester.pumpAndSettle();
     expect(_hasPrimaryFocus(tester, source), isTrue);
 
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
-    await tester.pumpAndSettle();
+    await _pressFind(tester);
     await tester.enterText(find.byKey(const ValueKey('find-query')), 'cat');
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
@@ -2097,8 +1981,7 @@ void main() {
     expect(controller.selection.baseOffset, 0);
     expect(controller.selection.extentOffset, 3);
 
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
+    await _pressEscape(tester);
     expect(find.byKey(const ValueKey('find-replace-panel')), findsNothing);
     expect(_hasPrimaryFocus(tester, source), isTrue);
     expect(controller.selection.baseOffset, 0);

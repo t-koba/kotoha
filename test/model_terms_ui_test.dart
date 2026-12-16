@@ -218,6 +218,25 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<void> installOpenReview(
+    WidgetTester tester,
+    String terms, {
+    bool verify = true,
+    bool select = true,
+    bool releaseFails = false,
+    bool accept = true,
+    bool clearStatus = true,
+  }) async {
+    installFixture(
+      terms,
+      verify: verify,
+      select: select,
+      releaseFails: releaseFails,
+    );
+    await openAndroid(tester);
+    if (accept) await acceptTerms(tester, clearStatus: clearStatus);
+  }
+
   void testAndroid(String description, WidgetTesterCallback test) =>
       testWidgets(
         description,
@@ -338,9 +357,7 @@ void main() {
   testAndroid('copy refuses a different, validly signed folder', (
     tester,
   ) async {
-    installFixture('Synthetic license');
-    await openAndroid(tester);
-    await acceptTerms(tester);
+    await installOpenReview(tester, 'Synthetic license');
     package = reader(fullManifest('Different license'), {
       'license/terms.txt': 'Different license',
     }).files;
@@ -364,9 +381,7 @@ void main() {
     tester,
   ) async {
     const terms = 'Synthetic license';
-    installFixture(terms);
-    await openAndroid(tester);
-    await acceptTerms(tester);
+    await installOpenReview(tester, terms);
     methods.clear();
     requests.clear();
 
@@ -606,8 +621,7 @@ void main() {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     try {
       const terms = 'Synthetic license body';
-      installFixture(terms);
-      await openAndroid(tester);
+      await installOpenReview(tester, terms, accept: false);
       expect(reviewButton(), findsOneWidget);
       expect(find.byKey(const ValueKey('model-session-active')), findsNothing);
 
@@ -673,8 +687,7 @@ void main() {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     try {
       const terms = 'Synthetic license body';
-      installFixture(terms);
-      await openAndroid(tester);
+      await installOpenReview(tester, terms, accept: false);
 
       await tapVisible(tester, reviewButton());
       await tester.pumpAndSettle();
@@ -957,8 +970,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     try {
       const terms = 'Synthetic license body';
-      installFixture(terms);
-      await openAndroid(tester);
+      await installOpenReview(tester, terms, accept: false);
       expect(find.byKey(const ValueKey('verify-model-files')), findsNothing);
       await acceptTerms(tester);
 
@@ -1085,9 +1097,7 @@ void main() {
   ) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     try {
-      installFixture('Accepted synthetic license');
-      await openAndroid(tester);
-      await acceptTerms(tester);
+      await installOpenReview(tester, 'Accepted synthetic license');
 
       // The selected folder now contains a different, validly signed package
       // with the same declared model-file metadata but different reviewed terms.
@@ -1133,9 +1143,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     try {
       const terms = 'Synthetic license body';
-      installFixture(terms);
-      await openAndroid(tester);
-      await acceptTerms(tester);
+      await installOpenReview(tester, terms);
 
       final strings = AppLocalizationsEn();
       final binding = find.byKey(const ValueKey('model-binding-active'));
@@ -1176,9 +1184,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     try {
       const terms = 'Synthetic license body';
-      installFixture(terms);
-      await openAndroid(tester);
-      await acceptTerms(tester);
+      await installOpenReview(tester, terms);
 
       final binding = find.byKey(const ValueKey('model-binding-active'));
       await verifyModelFiles(tester);
@@ -1220,9 +1226,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     try {
       const terms = 'Synthetic license body';
-      installFixture(terms);
-      await openAndroid(tester);
-      await acceptTerms(tester);
+      await installOpenReview(tester, terms);
 
       final binding = find.byKey(const ValueKey('model-binding-active'));
       await verifyModelFiles(tester);
@@ -1270,9 +1274,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     try {
       const terms = 'Synthetic license body';
-      installFixture(terms, verify: false);
-      await openAndroid(tester);
-      await acceptTerms(tester);
+      await installOpenReview(tester, terms, verify: false);
       final verifyButton = find.byKey(const ValueKey('verify-model-files'));
       await tester.ensureVisible(verifyButton);
       await tester.tap(verifyButton);
@@ -1355,9 +1357,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     try {
       const terms = 'Synthetic license body';
-      installFixture(terms);
-      await openAndroid(tester);
-      await acceptTerms(tester);
+      await installOpenReview(tester, terms);
       // The temporary grant is released after review; a declined re-selection
       // fails closed without invoking the verifier.
       selectReplies = false;
@@ -1416,8 +1416,7 @@ void main() {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     try {
       const terms = 'Synthetic license body';
-      installFixture(terms);
-      await openAndroid(tester);
+      await installOpenReview(tester, terms, accept: false);
 
       await tapVisible(tester, reviewButton());
       await tester.pumpAndSettle();
@@ -1450,8 +1449,7 @@ void main() {
     try {
       binding.platformDispatcher.localesTestValue = [const Locale('ja')];
       const terms = '合成ライセンス本文';
-      installFixture(terms);
-      await openAndroid(tester);
+      await installOpenReview(tester, terms, accept: false);
       await tapVisible(tester, reviewButton());
       await tester.pumpAndSettle();
       final strings = AppLocalizations.of(
@@ -1481,8 +1479,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     try {
       const terms = 'Synthetic license body';
-      installFixture(terms);
-      await openAndroid(tester);
+      await installOpenReview(tester, terms, accept: false);
       expect(find.byKey(const ValueKey('model-session-active')), findsNothing);
 
       await acceptTerms(tester, clearStatus: false);
@@ -1526,9 +1523,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     try {
       const terms = 'Synthetic license body';
-      installFixture(terms);
-      await openAndroid(tester);
-      await acceptTerms(tester, clearStatus: false);
+      await installOpenReview(tester, terms, clearStatus: false);
       final verifyButton = find.byKey(const ValueKey('verify-model-files'));
       await tester.ensureVisible(verifyButton);
       await tester.tap(verifyButton);
@@ -1567,9 +1562,7 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       try {
         const terms = 'Synthetic license body';
-        installFixture(terms);
-        await openAndroid(tester);
-        await acceptTerms(tester, clearStatus: false);
+        await installOpenReview(tester, terms, clearStatus: false);
         expect(
           find.byKey(const ValueKey('model-session-active')),
           findsOneWidget,
@@ -1619,8 +1612,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     try {
       const terms = 'Synthetic license body';
-      installFixture(terms, releaseFails: true);
-      await openAndroid(tester);
+      await installOpenReview(tester, terms, releaseFails: true, accept: false);
 
       await tapVisible(tester, reviewButton());
       await tester.pumpAndSettle();
@@ -1651,9 +1643,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     try {
       const terms = 'Synthetic license body';
-      installFixture(terms);
-      await openAndroid(tester);
-      await acceptTerms(tester, clearStatus: false);
+      await installOpenReview(tester, terms, clearStatus: false);
 
       final verifyButton = find.byKey(const ValueKey('verify-model-files'));
       await tester.ensureVisible(verifyButton);
@@ -1691,8 +1681,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     try {
-      installFixture('Synthetic license body');
-      await openAndroid(tester);
+      await installOpenReview(tester, 'Synthetic license body', accept: false);
       final strings = AppLocalizationsEn();
 
       // Invoke the callbacks directly: at this viewport the controls are
@@ -1729,9 +1718,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     try {
       const terms = 'Synthetic license body';
-      installFixture(terms);
-      await openAndroid(tester);
-      await acceptTerms(tester, clearStatus: false);
+      await installOpenReview(tester, terms, clearStatus: false);
 
       final strings = AppLocalizationsEn();
       final consentStatus = find.text(strings.modelConsentSessionOnly);
@@ -1773,9 +1760,11 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     try {
-      installFixture('Synthetic license body');
-      await openAndroid(tester);
-      await acceptTerms(tester, clearStatus: false);
+      await installOpenReview(
+        tester,
+        'Synthetic license body',
+        clearStatus: false,
+      );
       final strings = AppLocalizationsEn();
       final cleared = find.text(strings.modelConsentCleared);
 
@@ -1808,8 +1797,11 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       try {
-        installFixture('Synthetic license body');
-        await openAndroid(tester);
+        await installOpenReview(
+          tester,
+          'Synthetic license body',
+          accept: false,
+        );
         final strings = AppLocalizationsEn();
 
         // An ordinary notice is visible before the consent notice is queued.
@@ -1879,8 +1871,12 @@ void main() {
   ) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     try {
-      installFixture('Synthetic license body', select: false);
-      await openAndroid(tester);
+      await installOpenReview(
+        tester,
+        'Synthetic license body',
+        select: false,
+        accept: false,
+      );
       final strings = AppLocalizationsEn();
       final notice = find.byKey(const ValueKey('model-folder-provider-notice'));
       expect(notice, findsOneWidget);
@@ -1912,9 +1908,7 @@ void main() {
     (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       try {
-        installFixture('Synthetic license body');
-        await openAndroid(tester);
-        await acceptTerms(tester);
+        await installOpenReview(tester, 'Synthetic license body');
         methods.clear();
         await tapVisible(
           tester,
@@ -1961,9 +1955,7 @@ void main() {
   testAndroid(
     'copy confirmation discloses provider activity before selection',
     (tester) async {
-      installFixture('Synthetic license');
-      await openAndroid(tester);
-      await acceptTerms(tester);
+      await installOpenReview(tester, 'Synthetic license');
       methods.clear();
       await tapVisible(
         tester,
