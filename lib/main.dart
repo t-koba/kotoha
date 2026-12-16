@@ -280,7 +280,7 @@ class KotohaApp extends StatefulWidget {
   final WorkspaceDraftStore? draftStore;
 
   /// Injected encrypted-backup service. Null resolves to the production
-  /// backup service (currently always unavailable). Tests inject fakes here.
+  /// backup service (or to unavailable on unsupported platforms). Tests inject fakes here.
   final WorkspaceBackupService? backupService;
 
   final Future<void> Function(
