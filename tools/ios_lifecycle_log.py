@@ -6,6 +6,12 @@ import signal
 import subprocess
 import sys
 import time
+from pathlib import Path
+
+try:
+    from tools.ci_summary import run_metadata
+except ImportError:
+    from ci_summary import run_metadata
 
 
 # Fixed debug-only messages from ios/Runner/TextImportPlugin.swift.
@@ -24,6 +30,8 @@ SIGNALS = tuple(f"[KotohaTextImport] {signal}" for signal in """
 """.split())
 MAX_RECORD_BYTES = 64 * 1024  # Bound partial NDJSON records kept in memory.
 MAX_SIGNALS = 50
+_CAPTURE_STATES = frozenset({"captured", "no_signals", "unavailable"})
+_MAX_SUMMARY_BYTES = 8192
 
 
 class CaptureFailure(Exception):
@@ -151,7 +159,7 @@ def capture(test, running, os_version, name):
             pass
     else:
         print("Native iOS text import diagnostics unavailable: no matching booted simulator during tests.", flush=True)
-        return
+        return "unavailable", []
 
     predicate = " OR ".join(f"eventMessage == {json.dumps(message)}" for message in SIGNALS)
     try:
@@ -162,19 +170,37 @@ def capture(test, running, os_version, name):
         )
     except (OSError, ValueError, subprocess.SubprocessError):
         raise CaptureFailure("log stream start failed") from None
-    emitted = False
+    signals = []
     try:
         for message in allowed_messages(log_chunks(stream, running)):
             print(message, flush=True)
-            emitted = True
+            signals.append(message)
     finally:
         with stream.stdout:
             stop(stream)
-    if not emitted:
+    if not signals:
         print("No native iOS text import lifecycle signals captured.", flush=True)
+    return ("captured" if signals else "no_signals"), signals
 
 
-def main(os_version, name, command):
+def write_lifecycle_summary(path, capture_state, signals):
+    if (not isinstance(capture_state, str) or capture_state not in _CAPTURE_STATES
+            or not isinstance(signals, list) or len(signals) > MAX_SIGNALS
+            or any(message not in SIGNALS for message in signals)):
+        raise ValueError
+    record = {
+        "schema_version": 1,
+        **run_metadata(os.environ),
+        "capture_state": capture_state,
+        "signals": signals,
+    }
+    encoded = (json.dumps(record, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
+    if len(encoded) > _MAX_SUMMARY_BYTES:
+        raise ValueError
+    Path(path).write_bytes(encoded)
+
+
+def main(os_version, name, command, summary_output=None):
     cancelled = None
 
     def cancel(signum, _frame):
@@ -188,9 +214,11 @@ def main(os_version, name, command):
     def running():
         return cancelled is None and test.poll() is None
 
+    capture_state = "unavailable"
+    signals = []
     try:
         try:
-            capture(test, running, os_version, name)
+            capture_state, signals = capture(test, running, os_version, name)
         except LogStreamEndedEarly as error:
             detail = f" (status {error.status:d})" if error.status is not None else ""
             print(f"Native iOS text import diagnostics unavailable: log stream ended early{detail}.", flush=True)
@@ -210,7 +238,15 @@ def main(os_version, name, command):
     finally:
         if test.poll() is None:
             stop(test)
+        if summary_output is not None:
+            try:
+                write_lifecycle_summary(summary_output, capture_state, signals)
+            except (OSError, ValueError):
+                print("Unable to write sanitized iOS text import lifecycle summary.", flush=True)
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1], sys.argv[2], sys.argv[3:]))
+    sys.exit(main(
+        sys.argv[1], sys.argv[2], sys.argv[3:],
+        summary_output=os.environ.get("KOTOHA_IOS_XCUI_LIFECYCLE_SUMMARY"),
+    ))

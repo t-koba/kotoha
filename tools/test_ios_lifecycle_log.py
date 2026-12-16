@@ -1,8 +1,10 @@
 import json
 import signal
+import tempfile
 import unittest
 from contextlib import nullcontext, redirect_stdout
 from io import StringIO
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -11,6 +13,11 @@ from tools import ios_lifecycle_log as capture
 
 ACCEPTED = "[KotohaTextImport] nativeRequest=accepted"
 SHOWN = "[KotohaTextImport] nativePresentation=shown"
+SUMMARY_ENV = {
+    "KOTOHA_GITHUB_RUN_ID": "123456",
+    "KOTOHA_GITHUB_RUN_ATTEMPT": "2",
+    "KOTOHA_GITHUB_SHA": "a" * 40,
+}
 
 
 def record(message, **metadata):
@@ -187,7 +194,7 @@ class LifecycleLogProcessTest(unittest.TestCase):
         for sig in (signal.SIGINT, signal.SIGTERM):
             self.addCleanup(signal.signal, sig, signal.getsignal(sig))
 
-    def test_diagnostic_failure_preserves_xcodebuild_exit_status(self, popen, diagnostics, stop):
+    def test_diagnostic_and_sidecar_failures_preserve_xcodebuild_exit_status(self, popen, diagnostics, stop):
         child = popen.return_value
         status = 42
         child.poll.return_value = None
@@ -198,8 +205,42 @@ class LifecycleLogProcessTest(unittest.TestCase):
 
         child.wait.side_effect = exit_child
         diagnostics.side_effect = OSError("capture failed")
-        with redirect_stdout(StringIO()):
-            self.assertEqual(capture.main("26.2", "iPhone 17", ["xcodebuild", "test"]), status)
+        with tempfile.TemporaryDirectory() as directory, patch.dict(capture.os.environ, SUMMARY_ENV):
+            missing_parent = Path(directory) / "missing" / "summary.json"
+            with redirect_stdout(StringIO()) as output:
+                self.assertEqual(
+                    capture.main("26.2", "iPhone 17", ["xcodebuild", "test"], missing_parent),
+                    status,
+                )
+        self.assertIn("Unable to write sanitized iOS text import lifecycle summary.", output.getvalue())
+        stop.assert_not_called()
+
+    def test_sidecar_is_run_bound_and_contains_only_fixed_capture_states_and_signals(
+        self, popen, diagnostics, stop
+    ):
+        child = popen.return_value
+        child.poll.return_value = 42
+        cases = (
+            ("captured", [ACCEPTED, SHOWN]),
+            ("no_signals", []),
+            ("unavailable", []),
+        )
+        for capture_state, signals in cases:
+            with self.subTest(capture_state=capture_state), tempfile.TemporaryDirectory() as directory:
+                diagnostics.return_value = (capture_state, signals)
+                output = Path(directory) / "summary.json"
+                with patch.dict(capture.os.environ, SUMMARY_ENV):
+                    self.assertEqual(
+                        capture.main("26.2", "iPhone 17", ["xcodebuild", "test"], output), 42
+                    )
+                self.assertEqual(json.loads(output.read_bytes()), {
+                    "schema_version": 1,
+                    "run_id": 123456,
+                    "attempt": 2,
+                    "sha": "a" * 40,
+                    "capture_state": capture_state,
+                    "signals": signals,
+                })
         stop.assert_not_called()
 
     def test_unexpected_diagnostic_error_cleans_up_running_xcodebuild(self, popen, diagnostics, stop):
@@ -217,7 +258,11 @@ class LifecycleLogProcessTest(unittest.TestCase):
         child.wait.side_effect = AssertionError("waited for a cancelled child")
         # A missing wrapper handler should fail the test, not terminate the runner.
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
-        diagnostics.side_effect = lambda *_: signal.raise_signal(signal.SIGTERM)
 
+        def terminate(*_):
+            signal.raise_signal(signal.SIGTERM)
+            return "unavailable", []
+
+        diagnostics.side_effect = terminate
         self.assertEqual(capture.main("26.2", "iPhone 17", ["xcodebuild", "test"]), 143)
         stop.assert_called_once_with(child)

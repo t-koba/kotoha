@@ -778,6 +778,10 @@ jobs:
           # that request while the default stays 120 for other tests.
           IOS_TEST_MAX_TIMEOUT_SECONDS: '300'
           IOS_AX_TIMEOUT_SECONDS: '10'
+          KOTOHA_GITHUB_RUN_ID: ${{ github.run_id }}
+          KOTOHA_GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
+          KOTOHA_GITHUB_SHA: ${{ github.sha }}
+          KOTOHA_IOS_XCUI_LIFECYCLE_SUMMARY: ${{ runner.temp }}/ios-xcui-lifecycle-summary.json
         run: |
           set -euo pipefail
           export KOTOHA_AX_TIMEOUT_SECONDS="$IOS_AX_TIMEOUT_SECONDS"
@@ -843,6 +847,15 @@ jobs:
           name: ios-xcui-xctest-summary-${{ github.run_attempt }}
           path: ${{ runner.temp }}/ios-xcui-xctest-summary.json
           if-no-files-found: error
+          retention-days: 7
+      - name: Retain allowlisted iOS XCUI lifecycle signals
+        if: ${{ always() && steps.ios-xcui-checkout.outcome == 'success' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ios-xcui-lifecycle-summary-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ios-xcui-lifecycle-summary.json
+          if-no-files-found: ignore
           retention-days: 7
 
   macos-export-permissions:
