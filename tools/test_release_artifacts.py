@@ -681,6 +681,11 @@ class ReleaseArtifactTests(unittest.TestCase):
         self.assertNotIn("continue-on-error: true", artifact)
         android = workflow.split("- name: Package Android APK")[1].split("- name:")[0]
         self.assertIn('--artifact "$package" --platform android', android)
+        self.assertIn('dex packages --defined-only "$package"', android)
+        self.assertIn('android-dex-package-inventory.txt', android)
+        self.assertIn('source_revision=%s', android)
+        self.assertIn('"$GITHUB_SHA"', android)
+        self.assertIn('apk_sha256=', android)
         self.assertNotIn("--architecture", android)
         self.assertNotIn("ZipFile", android)
 

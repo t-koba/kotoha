@@ -1729,6 +1729,22 @@ jobs:
           python3 tools/release_artifacts.py manifest \
             --artifact "$package" --platform android \
             --output-dir "$output" --retention-days "$ARTIFACT_RETENTION_DAYS"
+          sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          analyzer="$sdk/cmdline-tools/latest/bin/apkanalyzer"
+          if [[ -z "$sdk" || ! -x "$analyzer" ]]; then
+            echo "Android SDK apkanalyzer tool not found" >&2
+            exit 1
+          fi
+          report="$output/android-dex-package-inventory.txt"
+          {
+            printf 'source_revision=%s\n' "$GITHUB_SHA"
+            printf 'apk_sha256=%s\n' "$(sha256sum "$package" | cut -d' ' -f1)"
+            LC_ALL=C "$analyzer" dex packages --defined-only "$package" | LC_ALL=C awk '$1 == "P" || $1 == "C"'
+          } > "$report"
+          if ! grep -q '^C ' "$report"; then
+            echo "Android APK DEX package inventory is empty" >&2
+            exit 1
+          fi
       - name: Package unsigned iOS app and record provenance
         if: matrix.platform == 'ios'
         shell: bash
