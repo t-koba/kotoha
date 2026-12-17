@@ -16,6 +16,7 @@ No route is adopted and user-facing automatic translation stays disabled. Each r
 
 - **Apple Translation (iOS 26+, installed-only):** not used — the app targets iOS 15 and the initializer flow is candidate evidence only. Blocked on evidence/release gates in its section.
 - **Browser built-in API (desktop):** not used — rights, offline lifecycle and consent gates unresolved.
+- **Android platform translation (`android.view.translation`, API 31+):** candidate only — not used; OEM system-service availability, opaque model identity/provenance/terms, download/privacy and quality gates unresolved.
 - **PLaMo 3 Translate (0.8B/2B GGUF; evaluation candidate only):** merits separate-acquisition evaluation, not route admission. The first-party cards identify llama.cpp GGUFs and smartphone-oriented Q4_0 files (0.55 GB / 1.70 GB); their 53-language tags include Gujarati and Malayalam but not Kannada. Published FLORES+ results cover English/Japanese and 14 selected languages, excluding Gujarati, Malayalam and Kannada; these vendor scores do not meet Kotoha's per-language acceptance or establish device performance. PFML3 template compatibility and the Community License's conversion, commercial and limited-provision conditions remain gates; no route or release is approved.
 - **Hy-MT3-1.8B (active bounded-proof candidate, not adopted):** Q4_K_M + `llama.cpp@22d68b8` + Android `arm64-v8a`; proof item `wi_fd3e2160b185f8d8de20b6280353406b`. At this pin the GGUF parser rejects embedded NULs in metadata keys and tensor names at source level, not arbitrary string values. Published run `49990457131` passes the standalone arm64 membership, Android x86_64 and Windows x64 probe stages; the Android x86 runtime artifact explicitly records both NUL rejections, but its 16-token smoke uses the separate Qwen2.5-0.5B fixture, not Hy-MT3; its stage summary still mismatches requested/effective-smoke flags, and arm64 remains membership-only. A debug-only consumer prototype checks stored weight bytes, holds a package lease, and uses the specified `kotoha_*` broker/event-queue lifecycle in source; the opt-in prototype APK and its synthetic-package lifecycle/teardown test are built and pass in CI on published SHA `3ccc3015` (run `50181743319`), but the lifecycle is not demonstrated with Hy-MT3, no arm64 instrumentation is recorded, and it has no Hy-MT3 model result. Its pinned llama.cpp backend cannot enforce a hard memory bound, so it passes the explicit unbounded `0` budget and runtime creation refuses any nonzero budget with `KOTOHA_UNSUPPORTED_CONTRACT` before allocation. Product consent/acquisition, route security, selected-member notices, offline behavior and quality proof remain unestablished. Hy-MT2 remains a footprint comparator; Index-Translate-2B remains deferred.
 - **Permissive MT fallbacks:** metadata only — full terms unbound.
@@ -70,6 +71,38 @@ Consequence for this Android-first product: the browser-managed on-device transl
 The built-in API also exposes no documented model identity/version, provenance or redistribution terms, and depends on browser/OS-managed language-pack downloads whose consent and offline lifecycle are not established here. No browser support claim, model-rights conclusion or adoption follows. Rights, offline, consent and adoption gates stay unresolved; automatic translation and engine adoption remain disabled.
 
 Host-maintenance comparison (planning only, no host implementation or adoption): a Flutter Web/WASM host would reuse the existing Dart UI source, workspace state machine and test suite but would need a new browser engine adapter, a new model-acquisition/offline lifecycle, browser accessibility verification and separate web distribution checks. A DOM SPA/PWA would share none of the UI, state or widget tests and would add a second language and UI stack; it would still need engine integration, model lifecycle, accessibility and distribution work of its own. Relative to the current Android-first native path, both browser hosts shift engine and model-offline ownership rather than removing it, and neither is shown here to reduce total maintenance. Unknowns (unstated, not assumed): Web/WASM inference output parity with native, browser model persistence and consent behavior, screen-reader/keyboard parity, and the real cost of maintaining a second host were not measured or implemented. This comparison records shared versus new ownership only; it opens no browser, engine or adoption gate.
+
+## Android platform on-device translation framework candidate (API 31+, external OS service)
+
+Android exposes the public `android.view.translation` framework from API 31. `TranslationManager`
+discovers on-device language-pair capabilities asynchronously, creates a `Translator` for a
+`TranslationContext`, accepts `TranslationRequest`s (with cancellation through `CancellationSignal`),
+and offers a settings activity intent. Capability states distinguish `STATE_ON_DEVICE`,
+`STATE_AVAILABLE_TO_DOWNLOAD`, `STATE_DOWNLOADING` and `STATE_NOT_AVAILABLE`; there is no public
+download/install method. The provider side is an OEM/system `TranslationService` (`@SystemApi @hide`,
+signature-bound), and AOSP's default `config_defaultTranslationService` is empty, so a device may
+expose no service or no ready pair. The primary API references were fetched by the searcher
+(`4b0416cf385dfe2e5ee2df5727d3996dcb55bc41c1db4c441717764cc9de83f8`,
+`02f1682e1d12b2b685cb66050b9c7b435cfc368225d5867d9800656351026a42`,
+`0153fd39eaa2d4dd3a93be3b0e0a2ef223ecfa652df43028b96afee65852a387`).
+
+This is an Android external-OS route candidate, not an app-bundled engine: Kotoha would bundle no
+model weights and would need API-level, null-service and per-pair state checks. The public API
+exposes no model identity, version, digest, provenance or license/redistribution terms, so it
+cannot bind an exact model artifact to Kotoha's manifest/consent contract. Model download, storage
+and offline lifecycle are OEM-managed; service telemetry or network behavior beyond model
+management, translation quality and per-device language coverage are unverified here. These are
+the same unresolved gate classes as the Apple Translation and browser-built-in candidates.
+
+### Evidence and release gates not met
+
+- Device/OEM service and per-pair capability availability, including devices with no translation
+  service; no physical-device test is recorded.
+- Exact model/artifact identity, provenance, terms and redistribution basis; no such fields appear
+  in the public API.
+- Download consent/settings flow, offline behavior after download, cancellation/error handling,
+  unknown service telemetry and a device-level privacy assessment.
+- Translation quality and language coverage measurements; no route adoption follows.
 
 ## PLaMo 3 Translate candidate screen and rights
 
