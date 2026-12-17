@@ -176,6 +176,18 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
         self.assertNotIn(PRIVATE_MARKER, dumped)
         self.assertNotIn(PRIVATE_MESSAGE, dumped)
 
+    def test_evidence_runtime_suite_reports_only_its_single_case(self):
+        key = next(iter(summary.SUITES["android-evidence-runtime"]))
+        slug = summary.SUITES["android-evidence-runtime"][key]
+        self.write_xml("TEST-evidence.xml", suite_xml([(key, "failed")]))
+        result = self.capture(suite="android-evidence-runtime")
+        self.assertEqual((result["availability"], result["reason"]), ("available", None))
+        self.assertEqual(
+            result["counts"], {"total": 1, "passed": 0, "failed": 1, "skipped": 0}
+        )
+        self.assertEqual(result["cases"], [{"id": slug, "outcome": "failed"}])
+        self.assertNotIn(PRIVATE_MARKER, json.dumps(result))
+
     def test_existing_incomplete_subset_preserves_only_observed_cases(self):
         subset = [(key, "passed") for key in EXISTING_IDS[:-1]]
         self.write_xml("TEST-existing.xml", suite_xml(subset))
@@ -579,6 +591,10 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
         self.assertEqual(methods_for("MainActivityDraftRestartTest"), {save, restore})
         expected["android-existing"].add(save)
         expected["android-draft-restore"] = {restore}
+        expected["android-evidence-runtime"] = {
+            "org.kotoha.app.ModelPackageTest#"
+            "testNativeFailureAndCancellationTearDownBeforePackageLeaseRelease"
+        }
         self.assertEqual({suite: set(cases) for suite, cases in summary.SUITES.items()}, expected)
         slugs = [slug for cases in summary.SUITES.values() for slug in cases.values()]
         self.assertEqual(len(set(slugs)), len(slugs))

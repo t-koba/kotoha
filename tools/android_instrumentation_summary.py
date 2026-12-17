@@ -176,6 +176,13 @@ _PROTECTED_KEY_CASES = {
         "protected-key-file-no-replace-fail-closed"
     ),
 }
+# Native teardown/cancellation ordering in the opt-in evidence runtime build.
+# Keep in sync with ModelPackageTest.java.
+_EVIDENCE_RUNTIME_CASES = {
+    "org.kotoha.app.ModelPackageTest#testNativeFailureAndCancellationTearDownBeforePackageLeaseRelease": (
+        "evidence-runtime-native-failure-cancel-teardown-order"
+    ),
+}
 # Native JCE AES/GCM helper runtime on the emulator (not MethodChannel
 # end-to-end, physical device, or app-restart coverage). Keep in sync with
 # android/app/src/androidTest/java/org/kotoha/app/DraftCipherNativeJceTest.java.
@@ -205,6 +212,7 @@ SUITES = {
     },
     "android-protected-key": _PROTECTED_KEY_CASES,
     "android-draft-cipher": _DRAFT_CIPHER_CASES,
+    "android-evidence-runtime": _EVIDENCE_RUNTIME_CASES,
 }
 _FAILURE_FRAME = re.compile(
     r"(?m)^[\t ]*at (?P<class>org\.kotoha\.app\.[A-Za-z][A-Za-z0-9_]*)\."

@@ -1,0 +1,203 @@
+name: Android evidence runtime build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-evidence-runtime-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  KOTOHA_NDK_INSTALL_ATTEMPTS: '2'
+
+jobs:
+  evidence-runtime:
+    name: Build opt-in Android evidence runtime APK and run native teardown test
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      # Keep Gradle output bounded; failed invocations retain only fixed metadata.
+      KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES: '4194304'
+      # Keep fixed-field readers aligned with android/build.gradle.kts.
+      KOTOHA_ANDROID_INSTRUMENTATION_RESULTS_DIR: build/app/outputs/androidTest-results/connected
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Flutter
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: 3.47.9
+          cache: true
+          pub-cache: true
+      - name: Set up Java for Gradle
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Restore Gradle dependency cache
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ~/.gradle/caches
+          key: kotoha-gradle-deps-v2-${{ runner.os }}-3.47.9-${{ hashFiles('android/**/*.gradle', 'android/**/*.gradle.kts', 'android/gradle.properties', 'pubspec.lock') }}
+          restore-keys: |
+            kotoha-gradle-deps-v2-${{ runner.os }}-3.47.9-
+            kotoha-gradle-deps-${{ runner.os }}-3.47.9-
+            setup-java-${{ runner.os }}-x64-gradle-
+      - name: Restore Gradle wrapper cache
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ~/.gradle/wrapper
+          key: kotoha-gradle-wrapper-${{ runner.os }}-3.47.9-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.jar', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            kotoha-gradle-wrapper-${{ runner.os }}-3.47.9-
+            setup-java-${{ runner.os }}-x64-gradle-wrapper-
+      - name: Resolve locked dependencies
+        run: flutter pub get --enforce-lockfile
+      - name: Build opt-in Android evidence runtime APK
+        id: evidence-build
+        env:
+          KOTOHA_GITHUB_RUN_ID: ${{ github.run_id }}
+          KOTOHA_GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
+          KOTOHA_GITHUB_SHA: ${{ github.sha }}
+        run: |
+          python3 tools/android_ndk.py
+          python3 tools/android_gradle.py run \
+            --suite android-evidence-runtime-build \
+            --summary-output "$RUNNER_TEMP/android-evidence-runtime-failure-summary.json" \
+            --max-log-bytes "$KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES" \
+            -- flutter build apk --debug --no-pub \
+              --android-project-arg=kotohaEvidenceRuntime=true
+      - name: Retain sanitized Android evidence build failure summary
+        if: ${{ always() && steps.evidence-build.outcome == 'failure' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: android-evidence-runtime-failure-summary-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/android-evidence-runtime-failure-summary.json
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Verify evidence runtime APK membership
+        run: python3 tools/check_android_runtime_library.py --require build/app/outputs/flutter-apk/app-debug.apk
+      - name: Boot API-35 Android Emulator for evidence runtime test
+        id: evidence-runtime-emulator
+        timeout-minutes: 8
+        env:
+          ANDROID_SYSTEM_IMAGE: system-images;android-35;default;x86_64
+        shell: bash
+        run: |
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/android-avd"
+          export ANDROID_SERIAL=emulator-5554
+          mkdir -p "$ANDROID_AVD_HOME"
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          sdkmanager "platform-tools" "emulator" "$ANDROID_SYSTEM_IMAGE"
+          echo no | avdmanager create avd --force --name kotoha-evidence \
+            --package "$ANDROID_SYSTEM_IMAGE" --device pixel_2
+          test -s "$ANDROID_AVD_HOME/kotoha-evidence.ini"
+          emulator -avd kotoha-evidence -port 5554 -no-window -no-audio \
+            -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on \
+            > "$RUNNER_TEMP/kotoha-evidence-emulator.log" 2>&1 &
+          export emulator_pid=$!
+          printf 'KOTOHA_EMULATOR_PID=%s\nANDROID_SERIAL=%s\n' "$emulator_pid" "$ANDROID_SERIAL" >> "$GITHUB_ENV"
+          if ! timeout --kill-after=5s 180s bash -c '
+            until [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" == 1 ]]; do
+              kill -0 "$emulator_pid" || exit 1
+              sleep 2
+            done
+          '; then
+            echo "API-35 Android emulator failed to boot" >&2
+            exit 1
+          fi
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
+      # Synthetic package bytes only; no downloaded model weights or translation
+      # route proof. Keep this single test aligned with the evidence-only
+      # BuildConfig branch in ModelPackageTest.
+      - name: Check evidence runtime native teardown on API-35 Android Emulator
+        id: evidence-runtime-instrumentation
+        timeout-minutes: 10
+        working-directory: android
+        env:
+          KOTOHA_GITHUB_RUN_ID: ${{ github.run_id }}
+          KOTOHA_GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
+          KOTOHA_GITHUB_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          python3 ../tools/android_gradle.py run \
+            --suite android-evidence-runtime \
+            --summary-output "$RUNNER_TEMP/android-evidence-runtime-instrumentation-failure-summary.json" \
+            --max-log-bytes "$KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES" \
+            -- timeout --kill-after=10s 7m ./gradlew --no-daemon :app:connectedDebugAndroidTest \
+              -PkotohaEvidenceRuntime=true \
+              -Pandroid.testInstrumentationRunnerArguments.class=org.kotoha.app.ModelPackageTest#testNativeFailureAndCancellationTearDownBeforePackageLeaseRelease
+      - name: Write sanitized Android evidence runtime instrumentation outcomes
+        id: evidence-runtime-instrumentation-summary
+        if: ${{ always() && (steps.evidence-runtime-instrumentation.outcome == 'success' || steps.evidence-runtime-instrumentation.outcome == 'failure') }}
+        continue-on-error: true
+        env:
+          KOTOHA_GITHUB_RUN_ID: ${{ github.run_id }}
+          KOTOHA_GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
+          KOTOHA_GITHUB_SHA: ${{ github.sha }}
+        run: python3 -m tools.android_instrumentation_summary --suite android-evidence-runtime --results-dir "$KOTOHA_ANDROID_INSTRUMENTATION_RESULTS_DIR" --output "$RUNNER_TEMP/android-evidence-runtime-instrumentation-summary.json" --max-files 32 --max-file-bytes 524288 --max-total-bytes 2097152
+      - name: Require native teardown test to pass exactly once
+        if: ${{ always() }}
+        env:
+          KOTOHA_EVIDENCE_SUMMARY: ${{ runner.temp }}/android-evidence-runtime-instrumentation-summary.json
+        run: |
+          python3 - <<'PYCODE'
+          import json
+          import os
+          import sys
+          from pathlib import Path
+          from tools.android_instrumentation_summary import SUITES
+
+          try:
+              result = json.loads(
+                  Path(os.environ["KOTOHA_EVIDENCE_SUMMARY"]).read_text(encoding="utf-8")
+              )
+          except (OSError, ValueError):
+              sys.exit("Evidence runtime instrumentation summary is unavailable")
+          required = SUITES["android-evidence-runtime"]
+          if len(required) != 1:
+              sys.exit("Evidence runtime suite must name exactly one native test")
+          expected = [
+              {"id": slug, "outcome": "passed"} for slug in required.values()
+          ]
+          count = len(expected)
+          counts = {"total": count, "passed": count, "failed": 0, "skipped": 0}
+          if (result.get("availability") != "available" or
+                  result.get("cases") != expected or result.get("counts") != counts):
+              sys.exit("Evidence runtime native teardown test did not pass exactly once")
+          PYCODE
+      - name: Retain sanitized Android evidence runtime instrumentation failure summary
+        id: evidence-runtime-instrumentation-failure-summary-upload
+        if: ${{ always() && steps.evidence-runtime-instrumentation.outcome == 'failure' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: android-evidence-runtime-instrumentation-failure-summary-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/android-evidence-runtime-instrumentation-failure-summary.json
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Retain sanitized Android evidence runtime instrumentation outcomes
+        id: evidence-runtime-instrumentation-summary-upload
+        if: ${{ always() && steps.evidence-runtime-instrumentation-summary.outcome == 'success' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: android-evidence-runtime-instrumentation-summary-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/android-evidence-runtime-instrumentation-summary.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Stop Android Emulator
+        id: evidence-runtime-emulator-stop
+        if: ${{ always() && env.KOTOHA_EMULATOR_PID != '' }}
+        run: kill "$KOTOHA_EMULATOR_PID" 2>/dev/null || true

@@ -7,6 +7,16 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+val kotohaEvidenceRuntime = providers.gradleProperty("kotohaEvidenceRuntime")
+    .map { value ->
+        require(value == "true" || value == "false") {
+            "kotohaEvidenceRuntime must be true or false"
+        }
+        value == "true"
+    }
+    .getOrElse(false)
+val evidenceRuntimeAbis = setOf("arm64-v8a", "x86_64")
+
 android {
     namespace = "org.kotoha.app"
     compileSdk = flutter.compileSdkVersion
@@ -19,6 +29,10 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     defaultConfig {
@@ -37,26 +51,36 @@ android {
         versionName = flutter.versionName
     }
 
-    externalNativeBuild {
-        cmake {
-            path = file("src/main/cpp/CMakeLists.txt")
-            version = "3.24.0"
+    if (kotohaEvidenceRuntime) {
+        externalNativeBuild {
+            cmake {
+                path = file("src/main/cpp/CMakeLists.txt")
+                version = "3.24.0"
+            }
         }
     }
 
     buildTypes {
         debug {
-            // Inference exists only in the debug/evidence target; release CMake
-            // configures without defining or packaging a native runtime library.
-            ndk {
-                abiFilters += setOf("arm64-v8a", "x86_64")
-            }
-            externalNativeBuild {
-                cmake {
-                    arguments += listOf(
-                        "-DKOTOHA_EVIDENCE_RUNTIME=ON",
-                        "-DANDROID_PLATFORM=android-35",
-                    )
+            buildConfigField(
+                "boolean",
+                "KOTOHA_EVIDENCE_RUNTIME",
+                kotohaEvidenceRuntime.toString(),
+            )
+            // The evidence runtime is opt-in through -PkotohaEvidenceRuntime=true;
+            // ordinary workspace debug builds neither configure nor package it.
+            if (kotohaEvidenceRuntime) {
+                ndk {
+                    abiFilters.clear()
+                    abiFilters += evidenceRuntimeAbis
+                }
+                externalNativeBuild {
+                    cmake {
+                        arguments += listOf(
+                            "-DKOTOHA_EVIDENCE_RUNTIME=ON",
+                            "-DANDROID_PLATFORM=android-35",
+                        )
+                    }
                 }
             }
         }

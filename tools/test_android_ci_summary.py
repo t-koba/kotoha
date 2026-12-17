@@ -105,6 +105,24 @@ class AndroidCiSummaryTests(unittest.TestCase):
         self.assertNotIn(".log", upload)
         self.assertNotIn("attempt-[123]", upload)
 
+    def test_evidence_runtime_is_a_separate_manual_artifact_and_test_gate(self):
+        workflow = WORKFLOW.with_name("android-evidence-runtime.yml").read_text(
+            encoding="utf-8"
+        )
+        ci_workflow = WORKFLOW.read_text(encoding="utf-8")
+        self.assertIn("python3 tools/check_android_runtime_library.py --forbid "
+                      "build/app/outputs/flutter-apk/app-debug.apk", ci_workflow)
+        self.assertIn("python3 tools/check_android_runtime_library.py --forbid "
+                      "build/app/outputs/flutter-apk/app-release.apk", ci_workflow)
+        self.assertIn("on:\n  workflow_dispatch:", workflow)
+        self.assertNotIn("\n  push:", workflow)
+        self.assertIn("flutter build apk --debug --no-pub", workflow)
+        self.assertIn("--android-project-arg=kotohaEvidenceRuntime=true", workflow)
+        self.assertIn("--suite android-evidence-runtime-build", workflow)
+        self.assertIn("--require build/app/outputs/flutter-apk/app-debug.apk", workflow)
+        self.assertIn("--suite android-evidence-runtime", workflow)
+        self.assertIn("Require native teardown test to pass exactly once", workflow)
+
     def test_instrumentation_preserves_commands_with_one_bounded_capture(self):
         workflow = WORKFLOW.read_text(encoding="utf-8")
         job = workflow.split("\n  android:\n", 1)[1].split("\n  ios:\n", 1)[0]

@@ -1337,6 +1337,10 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
     }
 
     public void testNativeFailureAndCancellationTearDownBeforePackageLeaseRelease() throws Throwable {
+        if (!BuildConfig.KOTOHA_EVIDENCE_RUNTIME) {
+            // The ordinary workspace debug build intentionally omits the native runtime.
+            return;
+        }
         try (StorageFixture f = new StorageFixture()) {
             assertEquals(Boolean.TRUE, succeeded(f.plugin, "storePackage", f.args));
             String digest = (String) f.args.get("manifestDigest");

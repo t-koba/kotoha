@@ -19,6 +19,8 @@ except ImportError:
 _MAX_LOG_BYTES = 4 * 1024 * 1024
 _SUITES = frozenset({
     "android-debug-build",
+    "android-evidence-runtime-build",
+    "android-evidence-runtime",
     "android-existing",
     "android-draft-restore",
     "android-protected-key",

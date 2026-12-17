@@ -79,6 +79,22 @@ class CaptureTests(unittest.TestCase):
             self.assertNotIn(sentinel, payload)
             self.assertNotIn("429", payload)
 
+    def test_evidence_runtime_commands_use_distinct_suite_labels(self):
+        for suite in ("android-evidence-runtime-build", "android-evidence-runtime"):
+            with self.subTest(suite=suite), tempfile.TemporaryDirectory() as tmpdir:
+                summary_path = Path(tmpdir) / "failure.json"
+                status = run_command(
+                    ENV,
+                    [sys.executable, "-c", "raise SystemExit(4)"],
+                    suite=suite,
+                    summary_output=summary_path,
+                    max_log_bytes=1024,
+                )
+                self.assertEqual(status, 4)
+                summary = json.loads(summary_path.read_text(encoding="utf-8"))
+                self.assertEqual(summary["suite"], suite)
+                self.assertEqual(summary["exit_status"], 4)
+
     def test_success_does_not_create_failure_summary(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             summary_path = Path(tmpdir) / "failure.json"
