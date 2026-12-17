@@ -320,6 +320,11 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                 Method destroyJob = method(pluginClass, "nativeDestroyJob", long.class);
                 load.invoke(plugin);
 
+                // A nonzero memory budget requests a hard bound the pinned
+                // llama.cpp backend cannot enforce; zero explicitly caps nothing.
+                final Object runtimePlugin = plugin;
+                expectNativeError("unsupported_contract", () -> createRuntime.invoke(
+                        runtimePlugin, 1, 1L, 1024L * 1024, 1024L * 1024));
                 long runtime = (Long) createRuntime.invoke(
                         plugin, 1, 0L, 1024L * 1024, 1024L * 1024);
                 assertTrue(runtime != 0);

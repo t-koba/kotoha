@@ -850,6 +850,11 @@ KOTOHA_API kotoha_status kotoha_runtime_create(
         config->event_queue_budget_bytes == 0) {
         return KOTOHA_INVALID_ARGUMENT;
     }
+    // The pinned llama.cpp backend cannot enforce a hard memory bound; zero
+    // explicitly requests no cap.
+    if (config->memory_budget_bytes != 0) {
+        return KOTOHA_UNSUPPORTED_CONTRACT;
+    }
     try {
         auto runtime = std::make_unique<kotoha_runtime>();
         runtime->config = *config;

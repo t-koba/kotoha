@@ -39,6 +39,15 @@ enum {
  KOTOHA_INVALID_STATE = -9
 };
 
+/* max_compute_threads must be positive. control_message_budget_bytes and
+ * event_queue_budget_bytes are positive byte bounds. memory_budget_bytes is a
+ * hard bound on native model/context memory; control messages and event queues
+ * have separate bounds. Zero explicitly requests no cap, and any nonzero value
+ * is a hard bound. When the selected backend cannot enforce the
+ * requested memory bound, kotoha_runtime_create returns
+ * KOTOHA_UNSUPPORTED_CONTRACT and leaves *out_runtime null without allocating
+ * a runtime or accepting engine/job/model work.
+ */
 typedef struct {
  uint32_t struct_size;
  uint32_t max_compute_threads;

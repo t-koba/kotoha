@@ -594,6 +594,8 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
         private const val MAX_SOURCE_BYTES = 64 * 1024
         private const val MAX_OUTPUT_TOKENS = 128
         private const val MAX_COMPUTE_THREADS = 1
+        // Zero explicitly requests no cap; the pinned llama.cpp backend cannot
+        // enforce a nonzero hard memory bound and rejects it at runtime creation.
         private const val MEMORY_BUDGET_BYTES = 0L
         private const val CONTROL_MESSAGE_BUDGET_BYTES = 1024L * 1024
         private const val EVENT_QUEUE_BUDGET_BYTES = 1024L * 1024

@@ -128,7 +128,11 @@ text job, carries the snapshot identifier unchanged into the committed event,
 and exposes committed/terminal events through polling; missing, malformed or
 mismatched snapshot identifiers are rejected. The bridge drains the terminal
 event and releases native handles, the broker reference, and the package lease
-only after successful destruction.
+only after successful destruction. The current pinned llama.cpp backend cannot
+enforce a hard memory bound, so the debug adapter passes the explicit unbounded
+`memory_budget_bytes = 0`; `kotoha_runtime_create` rejects any nonzero budget
+with `KOTOHA_UNSUPPORTED_CONTRACT` before allocating a runtime or accepting
+engine/job/model work.
 The native API receives no consent receipt, consumer-party binding, or
 runtime-grant token, so it does not independently enforce the Dart grant. The
 library is included only in the dedicated evidence/debug build (native CMake
