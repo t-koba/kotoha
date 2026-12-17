@@ -1,31 +1,19 @@
 package org.kotoha.app;
 
-import android.accessibilityservice.AccessibilityServiceInfo;
 import android.app.Activity;
 import android.app.Instrumentation;
-import android.app.UiAutomation;
 import android.content.Intent;
 import android.net.Uri;
-import android.os.Build;
-import android.os.Bundle;
 import android.os.SystemClock;
-import android.test.ActivityInstrumentationTestCase2;
-import android.test.InstrumentationTestRunner;
-import android.view.KeyEvent;
-import android.view.Window;
-import android.view.WindowInsets;
 import android.view.accessibility.AccessibilityNodeInfo;
-import android.view.accessibility.AccessibilityWindowInfo;
 import java.nio.charset.StandardCharsets;
-import java.util.List;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Predicate;
 
 /** Synthetic backup bytes on the emulator; ActivityMonitor stands in for DocumentsUI. */
 @SuppressWarnings("deprecation") // Android SDK test APIs; no third-party test dependencies.
-public final class MainActivityBackupRouteTest
-        extends ActivityInstrumentationTestCase2<MainActivity> {
+public final class MainActivityBackupRouteTest extends MainActivityTestBase {
     // Fixed synthetic workspace. Values stay in memory and on the ephemeral
     // emulator only; diagnostics never emit them.
     private static final String SOURCE_LANGUAGE = "en";
@@ -43,36 +31,8 @@ public final class MainActivityBackupRouteTest
     private static final String RESTORE_FAILURE_NOTICE = "Could not restore the encrypted backup.";
     private static final String RESTORED_NOTICE = "Encrypted backup restored.";
 
-    private UiAutomation automation;
-    private String appPackageName;
-    private long timeoutMillis;
-    private long pollMillis;
-
     public MainActivityBackupRouteTest() {
-        super(MainActivity.class);
-    }
-
-    @Override
-    protected void setUp() throws Exception {
-        super.setUp();
-        Bundle args = ((InstrumentationTestRunner) getInstrumentation()).getArguments();
-        timeoutMillis = Long.parseLong(args.getString("axTimeoutMillis", "10000"));
-        pollMillis = Long.parseLong(args.getString("axPollMillis", "100"));
-        assertTrue(timeoutMillis > 0 && pollMillis > 0);
-        appPackageName = getInstrumentation().getTargetContext().getPackageName();
-        automation = getInstrumentation().getUiAutomation();
-        assertNotNull("UiAutomation must be available", automation);
-        AccessibilityServiceInfo service = automation.getServiceInfo();
-        service.flags |= AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
-                | AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS;
-        automation.setServiceInfo(service);
-
-        assertNotNull("Production activity must launch", getActivity());
-        click("stage=setup-language-menu", n -> named(n, "Interface language")
-                || named(n, "表示言語"));
-        click("stage=setup-english", n -> named(n, "English"));
-        // Disabled until production startup has finished reading the encrypted draft.
-        reveal("stage=setup-save-available", MainActivityBackupRouteTest::canSave).recycle();
+        super(/* stageDiagnostics= */ true);
     }
 
     public void testBackupExportRestoreRoundTrip() throws TimeoutException {
@@ -173,10 +133,6 @@ public final class MainActivityBackupRouteTest
         return monitor;
     }
 
-    private static boolean canSave(AccessibilityNodeInfo node) {
-        return named(node, "Save workspace") && node.isEnabled();
-    }
-
     private void awaitMonitor(String stage, AtomicBoolean seen) {
         long deadline = SystemClock.uptimeMillis() + timeoutMillis;
         do {
@@ -243,7 +199,7 @@ public final class MainActivityBackupRouteTest
     }
 
     private void awaitNotice(String stage, String notice) {
-        awaitVisible(stage, n -> named(n, notice), true).recycle();
+        reveal(stage, n -> named(n, notice)).recycle();
     }
 
     private void confirmReplaceIfShown() {
@@ -278,130 +234,14 @@ public final class MainActivityBackupRouteTest
     }
 
     private void setPassphraseField(String value) throws TimeoutException {
-        // The dialog field carries a widget key but no semantics identifier;
-        // its decoration label names the empty editable.
         click("stage=passphrase-tap", MainActivityBackupRouteTest::passphraseField);
-        // Let Flutter bring the focused editor into view before typing.
-        AccessibilityNodeInfo editor = awaitVisible("stage=passphrase-focus",
-                n -> n.isEditable() && n.isFocused(), false);
-        try {
-            if (Build.VERSION.SDK_INT >= 30) awaitIme();
-            int length = string(editor.getText()).length();
-            if (length > 0) {
-                Bundle selection = new Bundle();
-                selection.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, 0);
-                selection.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, length);
-                if (!editor.getActionList().contains(
-                        AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_SELECTION)
-                        || !editor.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, selection)) {
-                    controlKey(KeyEvent.KEYCODE_A);
-                }
-            }
-        } finally {
-            editor.recycle();
-        }
-        // The values use only ASCII letters, digits and hyphens.
-        getInstrumentation().sendStringSync(value);
-
-        // Restore the adjustResize viewport before checking the typed text.
-        // Target only the IME: Back could close the activity on a hardware keyboard.
-        if (Build.VERSION.SDK_INT >= 30) {
-            getInstrumentation().runOnMainSync(() -> {
-                Window window = getActivity().getWindow();
-                if (imeVisible(window)) {
-                    window.getInsetsController().hide(WindowInsets.Type.ime());
-                }
-            });
-            awaitIdle("passphrase-idle-timeout");
-        }
+        typeIntoFocusedEditor("stage=passphrase-focus", AccessibilityNodeInfo::isEditable,
+                value, "passphrase-idle-timeout");
         awaitPassphraseEdit(value);
     }
 
-    private void setField(String id, String value) throws TimeoutException {
-        setField(id, null, value);
-    }
-
-    private void setField(String id, String current, String value) throws TimeoutException {
-        // Instrumentation key injection occasionally drops an entire entry
-        // under emulator load: the editor is focused yet still empty after
-        // typing. That one signature (edit-<id>-empty) is retried; every
-        // other failure (click, focus, wrong text) fails on first attempt.
-        for (int attempt = 0; ; attempt++) {
-            try {
-                setFieldOnce(id, current, value);
-                return;
-            } catch (AssertionError error) {
-                String message = String.valueOf(error.getMessage());
-                boolean droppedEntry = message.equals("stage=edit-" + id + "-empty");
-                if (!droppedEntry || attempt >= 2) throw error;
-            }
-        }
-    }
-
-    private void setFieldOnce(String id, String current, String value) throws TimeoutException {
-        // A populated manual field may no longer carry its identifier on the
-        // editable node; its known current synthetic text identifies it instead.
-        Predicate<AccessibilityNodeInfo> target = n -> field(n, id)
-                || (current != null && n.isEditable() && current.equals(string(n.getText())));
-        click("stage=set-" + id, target);
-        // Let Flutter bring the focused editor into view. Scrolling while waiting
-        // for focus or an edit can move it off screen before semantics update.
-        AccessibilityNodeInfo editor = awaitVisible("stage=focus-" + id,
-                n -> target.test(n) && n.isFocused(), false);
-        try {
-            if (Build.VERSION.SDK_INT >= 30) awaitIme();
-            int length = string(editor.getText()).length();
-            if (length > 0) {
-                Bundle selection = new Bundle();
-                selection.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, 0);
-                selection.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, length);
-                if (!editor.getActionList().contains(
-                        AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_SELECTION)
-                        || !editor.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, selection)) {
-                    controlKey(KeyEvent.KEYCODE_A);
-                }
-            }
-        } finally {
-            editor.recycle();
-        }
-        // The synthetic values use only ASCII letters and spaces.
-        getInstrumentation().sendStringSync(value);
-
-        // Restore the adjustResize viewport before checking the typed text.
-        // Target only the IME: Back could close the activity on a hardware keyboard.
-        if (Build.VERSION.SDK_INT >= 30) {
-            getInstrumentation().runOnMainSync(() -> {
-                Window window = getActivity().getWindow();
-                if (imeVisible(window)) {
-                    window.getInsetsController().hide(WindowInsets.Type.ime());
-                }
-            });
-            awaitIdle("edit-" + id + "-idle-timeout");
-        }
-        awaitEdit(id, value);
-    }
-
-    private static boolean imeVisible(Window window) {
-        WindowInsets insets = window.getDecorView().getRootWindowInsets();
-        return insets != null && insets.isVisible(WindowInsets.Type.ime());
-    }
-
-    private void awaitIme() {
-        // A hardware keyboard may leave the IME hidden throughout the edit.
-        long deadline = SystemClock.uptimeMillis() + Math.min(2000L, timeoutMillis);
-        boolean[] visible = new boolean[1];
-        do {
-            getInstrumentation().runOnMainSync(() ->
-                    visible[0] = imeVisible(getActivity().getWindow()));
-            long remaining = deadline - SystemClock.uptimeMillis();
-            if (visible[0] || remaining <= 0) return;
-            SystemClock.sleep(Math.min(pollMillis, remaining));
-        } while (SystemClock.uptimeMillis() < deadline);
-    }
-
-
-
-    private void awaitIdle(String stage) throws TimeoutException {
+    @Override
+    void awaitIdle(String stage) throws TimeoutException {
         // UiAutomation.waitForIdle throws TimeoutException; convert it to a
         // stage-tagged assertion so the summary can name the failing stage,
         // retrying once while the emulator is loaded.
@@ -437,222 +277,10 @@ public final class MainActivityBackupRouteTest
         fail("stage=passphrase-edit-length");
     }
 
-    private void awaitEdit(String id, String value) {
-        // Flutter may expose the identifier separately from the focused editor.
-        class EditPoll implements Predicate<AccessibilityNodeInfo> {
-            int lastLength = -1;
-            boolean exactWithoutId;
-
-            @Override
-            public boolean test(AccessibilityNodeInfo node) {
-                boolean identified = id.equals(node.getViewIdResourceName());
-                if (identified) lastLength = string(node.getText()).length();
-                if (!node.isEditable() || !value.equals(string(node.getText()))) return false;
-                if (!identified) exactWithoutId = true;
-                return identified || node.isFocused();
-            }
-        }
-        EditPoll poll = new EditPoll();
-        // A clipped editor can expose its text even when not marked visible.
-        long deadline = SystemClock.uptimeMillis() + timeoutMillis;
-        do {
-            AccessibilityNodeInfo node = findInApplication(poll);
-            if (node != null) {
-                node.recycle();
-                return;
-            }
-            SystemClock.sleep(pollMillis);
-        } while (SystemClock.uptimeMillis() < deadline);
-        if (poll.exactWithoutId) fail("stage=edit-" + id + "-noid");
-        if (poll.lastLength == 0) fail("stage=edit-" + id + "-empty");
-        if (poll.lastLength > 0) fail("stage=edit-" + id + "-other");
-
-        // Flutter may omit the editor entirely until scrolled back into view.
-        AccessibilityNodeInfo match = findVisible(
-                n -> fieldWithValue(n, id, value), true);
-        if (match == null) fail("stage=edit-" + id + "-absent");
-        match.recycle();
-    }
-
-    private void controlKey(int keyCode) {
-        long now = SystemClock.uptimeMillis();
-        int meta = KeyEvent.META_CTRL_ON | KeyEvent.META_CTRL_LEFT_ON;
-        getInstrumentation().sendKeySync(
-                new KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_CTRL_LEFT, 0, meta));
-        try {
-            pressKey(keyCode, meta);
-        } finally {
-            getInstrumentation().sendKeySync(new KeyEvent(now, SystemClock.uptimeMillis(),
-                    KeyEvent.ACTION_UP, KeyEvent.KEYCODE_CTRL_LEFT, 0, 0));
-        }
-    }
-
-    private void pressKey(int keyCode, int meta) {
-        long downTime = SystemClock.uptimeMillis();
-        getInstrumentation().sendKeySync(
-                new KeyEvent(downTime, downTime, KeyEvent.ACTION_DOWN, keyCode, 0, meta));
-        getInstrumentation().sendKeySync(new KeyEvent(downTime, SystemClock.uptimeMillis(),
-                KeyEvent.ACTION_UP, keyCode, 0, meta));
-    }
-
-    private void assertField(String id, String value) {
-        reveal("stage=assert-" + id, n -> fieldWithValue(n, id, value)).recycle();
-    }
-
-    private static boolean fieldWithValue(AccessibilityNodeInfo node, String id, String value) {
-        // The exact value must sit in the editable node bound to this field's
-        // identifier (itself, its container, or its unique label), so values
-        // swapped between cards still fail.
-        return field(node, id) && value.equals(string(node.getText()));
-    }
-
-    private void click(String description, Predicate<AccessibilityNodeInfo> predicate) {
-        AccessibilityNodeInfo node = reveal(description, predicate);
-        try {
-            assertTrue(description, node.performAction(AccessibilityNodeInfo.ACTION_CLICK));
-        } finally {
-            node.recycle();
-        }
-    }
-
-    private AccessibilityNodeInfo reveal(String description,
-            Predicate<AccessibilityNodeInfo> predicate) {
-        return awaitVisible(description, predicate, true);
-    }
-
-    private AccessibilityNodeInfo awaitVisible(String description,
-            Predicate<AccessibilityNodeInfo> predicate, boolean allowScroll) {
-        // findVisible polls until its deadline. Keep a stage= description at
-        // the message start so the instrumentation summary can report it.
-        AccessibilityNodeInfo node = findVisible(predicate, allowScroll);
-        if (node == null) {
-            fail(description.startsWith("stage=")
-                    ? description
-                    : "Visible accessibility state unavailable: " + description);
-        }
-        return node;
-    }
-
-    private AccessibilityNodeInfo findVisible(Predicate<AccessibilityNodeInfo> predicate,
-            boolean allowScroll) {
-        // Flutter's Android bridge omits hidden children, so an absent field cannot
-        // be addressed with ACTION_SHOW_ON_SCREEN. setUp leaves the list scrolled
-        // to Save, so search back once forward scrolling stops being accepted.
-        long deadline = SystemClock.uptimeMillis() + timeoutMillis;
-        int direction = AccessibilityNodeInfo.ACTION_SCROLL_FORWARD;
-        boolean scrollExhausted = !allowScroll;
-        do {
-            AccessibilityNodeInfo node = findInApplication(
-                    n -> n.isVisibleToUser() && predicate.test(n));
-            if (node != null) return node;
-            AccessibilityNodeInfo scroll = scrollExhausted ? null : findInApplication(
-                    n -> n.isScrollable() && !n.isEditable());
-            if (scroll != null) {
-                try {
-                    if ((scroll.getActions() & direction) == 0
-                            || !scroll.performAction(direction)) {
-                        if (direction == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) {
-                            direction = AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD;
-                        } else {
-                            scrollExhausted = true;
-                        }
-                    }
-                } finally {
-                    scroll.recycle();
-                }
-            }
-            SystemClock.sleep(pollMillis);
-        } while (SystemClock.uptimeMillis() < deadline);
-        return null;
-    }
-
-    private AccessibilityNodeInfo findInApplication(Predicate<AccessibilityNodeInfo> predicate) {
-        List<AccessibilityWindowInfo> windows = automation.getWindows();
-        try {
-            for (AccessibilityWindowInfo window : windows) {
-                if (window.getType() != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
-                AccessibilityNodeInfo node = find(window.getRoot(), n ->
-                        appPackageName.contentEquals(string(n.getPackageName()))
-                                && predicate.test(n));
-                if (node != null) return node;
-            }
-            return null;
-        } finally {
-            for (AccessibilityWindowInfo window : windows) window.recycle();
-        }
-    }
-
-    private static AccessibilityNodeInfo find(AccessibilityNodeInfo node,
-            Predicate<AccessibilityNodeInfo> predicate) {
-        if (node == null) return null;
-        try {
-            if (predicate.test(node)) return AccessibilityNodeInfo.obtain(node);
-            for (int i = 0; i < node.getChildCount(); i++) {
-                AccessibilityNodeInfo found = find(node.getChild(i), predicate);
-                if (found != null) return found;
-            }
-            return null;
-        } finally {
-            node.recycle();
-        }
-    }
-
-    private static boolean ancestorCarriesId(AccessibilityNodeInfo node, String id) {
-        AccessibilityNodeInfo parent = node.getParent();
-        while (parent != null) {
-            boolean carries = id.equals(parent.getViewIdResourceName());
-            AccessibilityNodeInfo next = parent.getParent();
-            parent.recycle();
-            if (carries) {
-                if (next != null) next.recycle();
-                return true;
-            }
-            parent = next;
-        }
-        return false;
-    }
-
-    private static boolean subtreeCarriesId(AccessibilityNodeInfo node, String id) {
-        for (int i = 0; i < node.getChildCount(); i++) {
-            AccessibilityNodeInfo child = node.getChild(i);
-            boolean carries = child != null
-                    && (id.equals(child.getViewIdResourceName()) || subtreeCarriesId(child, id));
-            if (child != null) child.recycle();
-            if (carries) return true;
-        }
-        return false;
-    }
-
-    private static boolean field(AccessibilityNodeInfo node, String id) {
-        if (!node.isEditable()) return false;
-        if (id.equals(node.getViewIdResourceName())) return true;
-        if (ancestorCarriesId(node, id) || subtreeCarriesId(node, id)) return true;
-        // Once a manual field is non-empty, its attributed-value Semantics may
-        // expose the identifier separately from the editable node. The manual
-        // fields have unique English labels (setUp forces English), unlike the
-        // target-language fields, whose labels repeat and which keep their ids.
-        String label = switch (id) {
-            case "source-text" -> "Source text";
-            case "translation-text-0" -> "Manual translation 1";
-            default -> null;
-        };
-        return label != null && named(node, label);
-    }
-
     private static boolean passphraseField(AccessibilityNodeInfo node) {
         // The production dialog exposes this editor under the stable
         // backup-passphrase-field accessibility identifier, like the
         // workspace editors; no label guessing.
         return node.isEditable() && field(node, "backup-passphrase-field");
-    }
-
-    private static boolean named(AccessibilityNodeInfo node, String label) {
-        return label.equals(string(node.getContentDescription()))
-                || label.equals(string(node.getText()))
-                || label.equals(string(node.getTooltipText()));
-    }
-
-    private static String string(CharSequence value) {
-        return value == null ? "" : value.toString();
     }
 }
