@@ -842,24 +842,6 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Escape closes the find panel while a field has focus', (
-    tester,
-  ) async {
-    await _pumpApp(tester);
-
-    await _tapVisible(
-      tester,
-      find.byKey(const ValueKey('find-replace-toggle')),
-    );
-    expect(find.byKey(const ValueKey('find-replace-panel')), findsOneWidget);
-
-    await _tapVisible(tester, find.byKey(const ValueKey('find-query')));
-    await _pressEscape(tester);
-
-    expect(find.byKey(const ValueKey('find-replace-panel')), findsNothing);
-    expect(tester.takeException(), isNull);
-  });
-
   testWidgets('Escape repeats do not close the panel from a field', (
     tester,
   ) async {
@@ -884,29 +866,33 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Escape repeats do not close the panel from an editor', (
-    tester,
-  ) async {
-    await _pumpApp(tester);
+  testWidgets(
+    'Escape repeats are ignored before closing and Ctrl+F reopens from an editor',
+    (tester) async {
+      await _pumpApp(tester);
 
-    final panel = find.byKey(const ValueKey('find-replace-panel'));
-    final source = find.byKey(const ValueKey('source-text'));
-    await _tapVisible(
-      tester,
-      find.byKey(const ValueKey('find-replace-toggle')),
-    );
-    await _tapVisible(tester, source);
-    expect(panel, findsOneWidget);
+      final panel = find.byKey(const ValueKey('find-replace-panel'));
+      final source = find.byKey(const ValueKey('source-text'));
+      await _tapVisible(
+        tester,
+        find.byKey(const ValueKey('find-replace-toggle')),
+      );
+      await _tapVisible(tester, source);
+      expect(panel, findsOneWidget);
 
-    await simulateKeyRepeatEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
-    expect(panel, findsOneWidget);
-    expect(_hasPrimaryFocus(tester, source), isTrue);
+      await simulateKeyRepeatEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(panel, findsOneWidget);
+      expect(_hasPrimaryFocus(tester, source), isTrue);
 
-    await _pressEscape(tester);
-    expect(panel, findsNothing);
-    expect(tester.takeException(), isNull);
-  });
+      await _pressEscape(tester);
+      expect(panel, findsNothing);
+
+      await _pressFind(tester);
+      expect(panel, findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('Ctrl+F focuses the query field and selects its text', (
     tester,
@@ -1240,22 +1226,6 @@ void main() {
     } finally {
       debugDefaultTargetPlatformOverride = null;
     }
-  });
-
-  testWidgets('Escape closes the panel from an editor', (tester) async {
-    await _pumpApp(tester);
-
-    final toggle = find.byKey(const ValueKey('find-replace-toggle'));
-    final panel = find.byKey(const ValueKey('find-replace-panel'));
-    await _tapVisible(tester, toggle);
-    await _tapVisible(tester, find.byKey(const ValueKey('source-text')));
-    expect(panel, findsOneWidget);
-    await _pressEscape(tester);
-    expect(panel, findsNothing);
-
-    await _pressFind(tester);
-    expect(panel, findsOneWidget);
-    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Ctrl+F on an open panel focuses the query immediately', (
