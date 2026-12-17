@@ -86,6 +86,13 @@ constexpr int32_t kMaxOutputTokens = 128;
 constexpr const char *kResultRef = "translation-1";
 
 std::once_flag backend_once;
+thread_local bool model_load_nul_diagnostic = false;
+
+void capture_model_load_log(enum ggml_log_level, const char *text, void *) {
+    if (text != nullptr && std::strstr(text, "contains a NUL byte") != nullptr) {
+        model_load_nul_diagnostic = true;
+    }
+}
 
 // ---- Small fixed helpers -------------------------------------------------
 
@@ -494,13 +501,17 @@ bool run_inference(const kotoha_job &job, int descriptor, std::string &output,
         reason = "cancelled";
         return false;
     }
-    std::call_once(backend_once, [] { llama_backend_init(); });
+    std::call_once(backend_once, [] {
+        llama_backend_init();
+        llama_log_set(capture_model_load_log, nullptr);
+    });
     if (job.cancelled.load(std::memory_order_relaxed)) {
         reason = "cancelled";
         return false;
     }
     const std::string model_path =
         "/proc/self/fd/" + std::to_string(descriptor);
+    model_load_nul_diagnostic = false;
     llama_model_params model_params = llama_model_default_params();
     model_params.n_gpu_layers = 0;
     model_params.progress_callback = continue_loading;
@@ -512,7 +523,9 @@ bool run_inference(const kotoha_job &job, int descriptor, std::string &output,
     if (!model) {
         reason = job.cancelled.load(std::memory_order_relaxed)
                      ? "cancelled"
-                     : "native_load_failed";
+                     : model_load_nul_diagnostic
+                           ? "embedded_nul_rejected"
+                           : "native_load_failed";
         return false;
     }
     if (job.cancelled.load(std::memory_order_relaxed)) {

@@ -629,6 +629,7 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
             "cancelled",
             "invalid_asset_reference",
             "native_load_failed",
+            "embedded_nul_rejected",
             "native_context_failed",
             "native_sampler_failed",
             "native_batch_failed",

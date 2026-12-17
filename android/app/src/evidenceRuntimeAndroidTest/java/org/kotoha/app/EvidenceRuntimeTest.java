@@ -1,6 +1,7 @@
 package org.kotoha.app;
 
 import android.test.InstrumentationTestCase;
+import java.io.ByteArrayOutputStream;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
@@ -105,6 +106,55 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                 assertEquals("invalid_snapshot", expected.getCause().getMessage());
             }
         }
+    }
+
+    private static void writeNumber(ByteArrayOutputStream out, long value, int bytes) {
+        for (int i = 0; i < bytes; i++) {
+            out.write((int) ((value >>> (8 * i)) & 0xff));
+        }
+    }
+
+    private static void writeGgufString(ByteArrayOutputStream out, byte[] value) {
+        writeNumber(out, value.length, 8);
+        out.write(value, 0, value.length);
+    }
+
+    private static byte[] nulGgufFixture(boolean inKey) {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] key = "general.alignment".getBytes(StandardCharsets.UTF_8);
+        byte[] invalid = "invalid".getBytes(StandardCharsets.UTF_8);
+        byte[] name = "probe".getBytes(StandardCharsets.UTF_8);
+        byte[] weight = "weight".getBytes(StandardCharsets.UTF_8);
+        out.write("GGUF".getBytes(StandardCharsets.UTF_8), 0, 4);
+        writeNumber(out, 3, 4);
+        writeNumber(out, 1, 8);
+        writeNumber(out, 1, 8);
+        if (inKey) {
+            writeNumber(out, key.length + 1 + invalid.length, 8);
+            out.write(key, 0, key.length);
+            out.write(0);
+            out.write(invalid, 0, invalid.length);
+        } else {
+            writeGgufString(out, key);
+        }
+        writeNumber(out, 4, 4);
+        writeNumber(out, 32, 4);
+        if (inKey) {
+            writeGgufString(out, "probe.weight".getBytes(StandardCharsets.UTF_8));
+        } else {
+            writeNumber(out, name.length + 1 + weight.length, 8);
+            out.write(name, 0, name.length);
+            out.write(0);
+            out.write(weight, 0, weight.length);
+        }
+        writeNumber(out, 1, 4);
+        writeNumber(out, 1, 8);
+        writeNumber(out, 0, 4);
+        writeNumber(out, 0, 8);
+        int dataOffset = (out.size() + 31) & ~31;
+        while (out.size() < dataOffset) out.write(0);
+        writeNumber(out, 0, 4);
+        return out.toByteArray();
     }
 
     private static byte[] pollEvent(
@@ -284,6 +334,57 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
         assertEquals(1, concurrentDestroys.get());
     }
 
+    private static void assertEmbeddedNulRejected(
+            Class<?> pluginClass, Object plugin, long engine,
+            ModelPackageTest fixtureOwner, boolean inKey,
+            String jobId, String runId) throws Throwable {
+        byte[] bytes = nulGgufFixture(inKey);
+        try (ModelPackageTest.StorageFixture f =
+                fixtureOwner.new StorageFixture(bytes)) {
+            assertEquals(Boolean.TRUE,
+                    fixtureOwner.succeeded(f.plugin, "storePackage", f.args));
+            String digest = (String) f.args.get("manifestDigest");
+            ModelPackageStore store = new ModelPackageStore();
+            ModelPackageStore.RuntimeWeightLease lease = store.openRuntimeWeight(
+                    f.privateRoot, digest, ModelPackageTest.MODEL_ID,
+                    (String) f.args.get("termsDigest"),
+                    new ModelPackageTest.StoreOperation());
+            try {
+                Method begin = method(pluginClass, "nativeBegin",
+                        String.class, int.class, String.class, String.class,
+                        String.class, long.class, String.class);
+                Method end = method(pluginClass, "nativeEnd", String.class, String.class);
+                Method submit = method(pluginClass, "nativeSubmit", long.class, byte[].class);
+                Method poll = method(pluginClass, "nativePollEvent",
+                        long.class, int.class, int.class);
+                Method destroyJob = method(pluginClass, "nativeDestroyJob", long.class);
+                String reference = (String) begin.invoke(
+                        plugin, jobId, lease.getDescriptor().getFd(), digest,
+                        ModelPackageTest.MODEL_ID, lease.getTermsDigest(),
+                        lease.getWeightSize(), lease.getWeightSha256());
+                assertNotNull(reference);
+                long job = (Long) submit.invoke(plugin, engine, requestJson(
+                        jobId, runId, reference, "hello", "de", "ar", INPUT_SNAPSHOT));
+                assertTrue(job != 0);
+                byte[] event = pollEvent(plugin, poll, job);
+                JSONObject json = new JSONObject(
+                        new String(event, StandardCharsets.UTF_8));
+                assertEquals(jobId, json.getString("job_id"));
+                assertEquals("job.terminal", json.getString("kind"));
+                JSONObject payload = json.getJSONObject("payload");
+                assertEquals("failed", payload.getString("outcome"));
+                assertEquals("embedded_nul_rejected",
+                        payload.getString("reason_code"));
+                assertEquals(0, destroyJobWhenReady(plugin, destroyJob, job));
+                assertEquals(Boolean.FALSE, end.invoke(plugin, jobId, reference));
+            } finally {
+                lease.close();
+            }
+            assertEquals(Boolean.TRUE,
+                    fixtureOwner.succeeded(f.plugin, "deleteStored", f.key()));
+        }
+    }
+
     public void testNativeFailureAndCancellationTearDownBeforePackageLeaseRelease()
             throws Throwable {
         assertNativeJobHandleSynchronization();
@@ -421,6 +522,12 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                 assertEquals(Boolean.FALSE, end.invoke(plugin, "job-503", cancelReference));
                 assertPackageDeleteBusy(fixtureOwner, f);
 
+                assertEmbeddedNulRejected(
+                        pluginClass, plugin, engine, fixtureOwner, true,
+                        "job-504", "run-504");
+                assertEmbeddedNulRejected(
+                        pluginClass, plugin, engine, fixtureOwner, false,
+                        "job-505", "run-505");
                 assertEquals(0, ((Integer) destroyEngine.invoke(plugin, engine)).intValue());
                 assertEquals(0, ((Integer) destroyRuntime.invoke(plugin, runtime)).intValue());
             } finally {

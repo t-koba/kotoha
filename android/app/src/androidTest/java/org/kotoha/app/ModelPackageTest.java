@@ -1072,8 +1072,11 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
         final ModelPackagePlugin plugin;
 
         StorageFixture() throws Throwable {
+            this(knownBytes(16501)); // Multiple 8 KiB reads plus a tail.
+        }
+
+        StorageFixture(byte[] weights) throws Throwable {
             byte[] signature = knownBytes(64);
-            byte[] weights = knownBytes(16501); // Multiple 8 KiB reads plus a tail.
             byte[] terms = "\ufeffSynthetic review terms.\n".getBytes(StandardCharsets.UTF_8);
             String termsSha = digest(terms);
             String weightsSha = digest(weights);
