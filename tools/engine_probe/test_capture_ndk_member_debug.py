@@ -145,7 +145,6 @@ class CaptureMemberDebugTest(unittest.TestCase):
             'max_members': 64,
             'max_object_bytes': 1024,
             'max_tool_output_bytes': 1024 * 1024,
-            'max_diagnostic_bytes': 8192,
             'max_line_table_output_bytes': 1024 * 1024,
             'timeout_seconds': 5,
         }
@@ -383,19 +382,14 @@ class CaptureMemberDebugTest(unittest.TestCase):
             capture.parse_line_tables(b'x' * 64)
 
     @unittest.skipUnless(os.name == 'posix', 'POSIX pipe tools are exercised on the Android Linux runner')
-    def test_capture_reports_safe_bounded_diagnostic_for_rejected_line_table(self):
-        raw = (b'not a line table /private/build/secret.cpp\x1b[31m\x01 ' + b'x' * 256)
-        self.line_file.write_bytes(raw)
-        with self.assertRaises(ValueError) as raised:
-            self.run_capture(max_diagnostic_bytes=96)
-        message = str(raised.exception)
-        diagnostic = message.split('; diagnostic: ', 1)[1].split('; capture incomplete', 1)[0]
-        self.assertIn('[path]', diagnostic)
-        self.assertNotIn('/private/build/secret.cpp', diagnostic)
-        self.assertTrue(diagnostic.endswith('[truncated]'))
-        self.assertLessEqual(len(diagnostic.encode('utf-8')), 96)
-        self.assertFalse(any(ord(char) < 32 or 0x7f <= ord(char) <= 0x9f
-                             for char in diagnostic))
+    def test_rejected_line_table_error_omits_raw_output(self):
+        self.line_file.write_bytes(b'not a line table /private/build/secret.cpp\x1b[31m\x01')
+        with self.assertRaisesRegex(ValueError, 'unrecognized') as caught:
+            self.run_capture()
+        message = str(caught.exception)
+        self.assertNotIn('/private/build/secret.cpp', message)
+        self.assertNotIn('\x1b', message)
+        self.assertNotIn('\x01', message)
 
     @unittest.skipUnless(os.name == 'posix', 'POSIX pipe tools are exercised on the Android Linux runner')
     def test_successful_capture_artifact_has_no_diagnostics(self):
@@ -471,241 +465,24 @@ class CaptureMemberDebugTest(unittest.TestCase):
             self.run_capture(timeout_seconds=0.1)
 
     @unittest.skipUnless(os.name == 'posix', 'POSIX pipe tools are exercised on the Android Linux runner')
-    def test_nonzero_debug_tool_reports_safe_member_context(self):
-        self.dwarfdump.write_text(
-            '#!/usr/bin/env python3\nimport sys\nsys.exit(7)\n', encoding='utf-8')
+    def test_failed_debug_tool_omits_stdout_and_stderr(self):
+        script = (
+            '#!/usr/bin/env python3\nimport sys\n'
+            'sys.stdout.write("/private/build/secret.cpp\\x1b[31m\\n")\n'
+            'sys.stderr.write("/home/runner/private/fixture.cpp\\x07\\n")\n'
+            'sys.exit(7)\n'
+        )
+        self.dwarfdump.write_text(script, encoding='utf-8')
         self.dwarfdump.chmod(0o755)
-        with self.assertRaisesRegex(
-                ValueError,
-                r'llvm-dwarfdump DWARF scan for algorithm\.cpp\.o returned exit status 7') as caught:
+        with self.assertRaises(ValueError) as caught:
             self.run_capture()
-        self.assertNotIn(str(self.root), str(caught.exception))
-
-    def test_tool_diagnostic_strips_c0_and_c1_controls(self):
-        raw = 'before\x07\u009b31mCSI\u0085next\u009dtitle'
-        diagnostic = capture._safe_tool_diagnostic(raw.encode('utf-8'), 256)
-        self.assertIn('before', diagnostic)
-        self.assertIn('CSI', diagnostic)
-        self.assertIn('next', diagnostic)
-        self.assertFalse(any(
-            ord(char) < 32 or 0x7f <= ord(char) <= 0x9f for char in diagnostic))
-
-    def test_tool_diagnostic_has_a_utf8_byte_bound(self):
-        diagnostic = capture._safe_tool_diagnostic(b'error: ' + b'x' * 128, 32)
-        self.assertLessEqual(len(diagnostic.encode('utf-8')), 32)
-        self.assertTrue(diagnostic.endswith('[truncated]'))
-
-    def test_tool_diagnostic_redacts_complete_quoted_paths_with_spaces(self):
-        diagnostic = capture._safe_tool_diagnostic(
-            b'DW_AT_comp_dir: "/home/alice/Private Project/secret.cpp"', 256)
-        self.assertEqual(diagnostic, 'DW_AT_comp_dir: "[path]"')
-        for leaked in ('/home/alice', 'Private', 'Project', 'secret.cpp'):
-            self.assertNotIn(leaked, diagnostic)
-
-    def test_tool_diagnostic_ignores_contraction_before_quoted_path(self):
-        self.assertEqual(capture._safe_tool_diagnostic(b"can't open", 256), "can't open")
-        raw = b"can't open '/home/alice/Private Project'"
-        diagnostic = capture._safe_tool_diagnostic(raw, 256)
-        self.assertEqual(diagnostic, "can't open '[path]'")
-        for leaked in ('/home/alice', 'Private', 'Project'):
-            self.assertNotIn(leaked, diagnostic)
-
-    def test_tool_diagnostic_redacts_word_prefixed_quoted_path(self):
-        raw = b'error: L"/home/alice/Private Project"'
-        diagnostic = capture._safe_tool_diagnostic(raw, 256)
-        self.assertEqual(diagnostic, 'error: L"[path]"')
-        for leaked in ('/home/alice', 'Private', 'Project'):
-            self.assertNotIn(leaked, diagnostic)
-
-    def test_tool_diagnostic_redacts_word_prefixed_path_tokens(self):
-        cases = (
-            (b'error: L"src/Synthetic FolderMarker"', 'error: L"[path]"'),
-            (b"error: source'src/Synthetic FolderMarker'", "error: source'[path]'"),
-            (br"error: source'C:\fixture\Synthetic FolderMarker'", "error: source'[path]'"),
-        )
-        for raw, expected in cases:
-            with self.subTest(diagnostic=raw):
-                self.assertEqual(capture._safe_tool_diagnostic(raw, 256), expected)
-
-    def test_tool_diagnostic_omits_word_adjacent_quote_before_path(self):
-        raw = b'error: size 5" at "/home/alice/Private Project"'
-        diagnostic = capture._safe_tool_diagnostic(raw, 256)
-        self.assertEqual(diagnostic, '[diagnostic omitted: ambiguous quoted path]')
-        for leaked in ('/home/alice', 'Private', 'Project'):
-            self.assertNotIn(leaked, diagnostic)
-
-    def test_tool_diagnostic_preserves_path_free_quoted_contraction(self):
-        raw = b"error: \"can't find symbol\""
-        diagnostic = capture._safe_tool_diagnostic(raw, 512)
-        self.assertEqual(diagnostic, "error: \"can't find symbol\"")
-
-    def test_tool_diagnostic_contraction_inside_quoted_path_never_leaks(self):
-        cases = (
-            (b"error: 'can't open /fixture/Synthetic FolderMarker'",
-             "error: '[path]'"),
-            (b'error: "can\'t open /fixture/Synthetic FolderMarker"',
-             '[diagnostic omitted: ambiguous quoted path]'),
-        )
-        for raw, expected in cases:
-            with self.subTest(diagnostic=raw):
-                diagnostic = capture._safe_tool_diagnostic(raw, 256)
-                self.assertEqual(diagnostic, expected)
-                for leaked in ('/fixture', 'Synthetic', 'FolderMarker'):
-                    self.assertNotIn(leaked, diagnostic)
-
-    def test_tool_diagnostic_omits_ambiguous_nested_quote_pairing(self):
-        raw = b"error: 'argument \"can't find /home/synthetic/Private Folder SyntheticFolderMarker\"' "
-        diagnostic = capture._safe_tool_diagnostic(raw, 512)
-        self.assertEqual(diagnostic, '[diagnostic omitted: ambiguous quoted path]')
-        for leaked in ('/home/synthetic', 'Private', 'Folder', 'SyntheticFolderMarker'):
-            self.assertNotIn(leaked, diagnostic)
-
-    def test_tool_diagnostic_omits_ambiguous_quote_pairing(self):
-        cases = (
-            b'error: size 5" in src/tool at "/fixture/Fake Folder"',
-            b"source' /fixture/Synthetic FolderMarker'",
-            b'error: size 5", in src/tool at "/fixture/Fake Folder"',
-            b'error: size 5"; in src/tool at "/fixture/Fake Folder"',
-            b'error: size 5"/src/tool at "/fixture/Fake Folder"',
-            b'error: size 5)" in src/tool at '
-            b'"/fixture/Private FolderMarker SyntheticFolderMarker"',
-        )
-        for raw in cases:
-            with self.subTest(diagnostic=raw):
-                diagnostic = capture._safe_tool_diagnostic(raw, 256)
-                self.assertEqual(diagnostic, '[diagnostic omitted: ambiguous quoted path]')
-                self.assertNotIn(raw.decode(), diagnostic)
-                for leaked in ('src/tool', '/fixture', 'Fake', 'Folder',
-                               'FolderMarker', 'SyntheticFolderMarker'):
-                    self.assertNotIn(leaked, diagnostic)
-
-        bounded = capture._safe_tool_diagnostic(cases[0], 24)
-        self.assertLessEqual(len(bounded.encode('utf-8')), 24)
-        for leaked in ('src/tool', '/fixture', 'Fake', 'Folder'):
-            self.assertNotIn(leaked, bounded)
-
-    def test_tool_diagnostic_omits_word_prefix_split_path(self):
-        for raw in (
-                b"source'prefix /fixture/Synthetic FolderMarker'",
-                b"source'prefix /fixture/Synthetic FolderMarker '"):
-            diagnostic = capture._safe_tool_diagnostic(raw, 256)
-            self.assertEqual(diagnostic,
-                             '[diagnostic omitted: ambiguous quoted path]')
-            for leaked in ('Synthetic', 'FolderMarker'):
-                self.assertNotIn(leaked, diagnostic)
-
-    def test_path_free_quote_pairs_are_owned_before_path_detection(self):
-        cases = (
-            (b'error: value "5) " src/tool "/home/alice/Private Folder SyntheticFolderMarker"',
-             '"5) "'),
-            (b"error: value '5)' src/tool '/home/alice/Private Folder SyntheticFolderMarker'",
-             "'5)'"),
-            (b'error: size "5)" in src/tool at "/fixture/Private FolderMarker SyntheticFolderMarker"',
-             '"5)"'),
-        )
-        for raw, preserved in cases:
-            with self.subTest(diagnostic=raw):
-                diagnostic = capture._safe_tool_diagnostic(raw, 512)
-                self.assertIn(preserved, diagnostic)
-                for leaked in ('src/tool', '/home/alice', 'Private', 'Folder',
-                               'SyntheticFolderMarker'):
-                    self.assertNotIn(leaked, diagnostic)
-
-    def test_tool_diagnostic_omits_overlapping_quote_with_leading_whitespace_path(self):
-        raw = b'error: size 5"/src/tool at " /home/alice/Private Project"'
-        diagnostic = capture._safe_tool_diagnostic(raw, 256)
-        self.assertEqual(diagnostic, '[diagnostic omitted: ambiguous quoted path]')
-        self.assertNotIn(raw.decode(), diagnostic)
-        for leaked in ('/src/tool', '/home/alice', 'Private', 'Project'):
-            self.assertNotIn(leaked, diagnostic)
-
-    def test_tool_diagnostic_redacts_unterminated_quoted_path_with_spaces(self):
-        raw = b'DW_AT_comp_dir: "/home/alice/Private Project/secret.cpp'
-        diagnostic = capture._safe_tool_diagnostic(raw, 32)
-        for leaked in ('/home/alice', 'Private', 'Project', 'secret.cpp'):
-            self.assertNotIn(leaked, diagnostic)
-        self.assertLessEqual(len(diagnostic.encode('utf-8')), 32)
-        self.assertFalse(any(ord(char) < 32 or 0x7f <= ord(char) <= 0x9f
-                             for char in diagnostic))
-
-    def test_tool_diagnostic_redacts_quoted_windows_path_and_preserves_plain_text(self):
-        diagnostic = capture._safe_tool_diagnostic(
-            b'DW_AT_comp_dir: "C:\\Users\\Alice\\Private Project"', 256)
-        self.assertEqual(diagnostic, 'DW_AT_comp_dir: "[path]"')
-        plain = capture._safe_tool_diagnostic(b'warning: "ordinary value"', 256)
-        self.assertEqual(plain, 'warning: "ordinary value"')
-
-    def test_tool_diagnostic_redacts_path_with_escaped_quotes(self):
-        raw = br'DW_AT_comp_dir: "/home/alice/Private \"Project\"/secret.cpp"'
-        diagnostic = capture._safe_tool_diagnostic(raw, 256)
-        self.assertEqual(diagnostic, 'DW_AT_comp_dir: "[path]"')
-        for leaked in ('/home/alice', 'Private', 'Project', 'secret.cpp'):
-            self.assertNotIn(leaked, diagnostic)
-
-    def test_member_record_redacts_rejected_quoted_path_with_spaces(self):
-        raw = b'include_directories[ 0] = "/home/alice/Private Project"'
-        with self.assertRaisesRegex(ValueError, 'Malformed line-table directory record') as caught:
-            capture._member_record('a.o', b'', b'', raw)
         message = str(caught.exception)
-        self.assertIn('diagnostic:', message)
-        self.assertIn('"[path]"', message)
-        for leaked in ('/home/alice', 'Private', 'Project'):
-            self.assertNotIn(leaked, message)
-
-    @unittest.skipUnless(os.name == 'posix', 'POSIX pipe tools are exercised on the Android Linux runner')
-    def test_nonzero_debug_tool_reports_bounded_path_redacted_stderr(self):
-        stderr = ('error: /home/runner/private/member.o: unsupported DWARF; '
-                  'C:\\agent\\_work\\object.o\n')
-        script = ('#!/usr/bin/env python3\nimport sys\n'
-                  'sys.stderr.write(' + repr(stderr) + ')\n'
-                  'sys.exit(7)\n')
-        self.dwarfdump.write_text(script, encoding='utf-8')
-        self.dwarfdump.chmod(0o755)
-        with self.assertRaisesRegex(
-                ValueError,
-                r'llvm-dwarfdump DWARF scan for algorithm\.cpp\.o returned exit status 7') as caught:
-            self.run_capture(max_diagnostic_bytes=256)
-        message = str(caught.exception)
-        self.assertIn('unsupported DWARF', message)
-        self.assertIn('[path]', message)
-        self.assertNotIn('/home/runner', message)
-        self.assertNotIn('C:\\agent', message)
-        self.assertNotIn(str(self.root), message)
-        self.assertNotIn('[truncated]', message)
-
-    @unittest.skipUnless(os.name == 'posix', 'POSIX pipe tools are exercised on the Android Linux runner')
-    def test_nonzero_debug_tool_reports_sanitized_stdout_with_total_byte_bound(self):
-        stdout = 'error: /home/runner/private/object.o: ' + 'x' * 512
-        stderr = 'warning: /private/diagnostic.log\n'
-        script = ('#!/usr/bin/env python3\nimport sys\n'
-                  'sys.stdout.write(' + repr(stdout) + ')\n'
-                  'sys.stderr.write(' + repr(stderr) + ')\n'
-                  'sys.exit(1)\n')
-        self.dwarfdump.write_text(script, encoding='utf-8')
-        self.dwarfdump.chmod(0o755)
-        with self.assertRaisesRegex(ValueError, 'exit status 1') as caught:
-            self.run_capture(max_diagnostic_bytes=64)
-        message = str(caught.exception)
-        diagnostic = message.split('; diagnostic: ', 1)[1].split('; capture incomplete', 1)[0]
-        self.assertLessEqual(len(diagnostic.encode('utf-8')), 64)
-        self.assertIn('[path]', diagnostic)
-        self.assertIn('error:', diagnostic)  # The stdout stream is included after stderr.
-        self.assertIn('warning:', diagnostic)
-        self.assertNotIn('/home/runner', message)
-        self.assertNotIn('/private/diagnostic.log', message)
-        self.assertTrue(diagnostic.endswith('[truncated]'))
-
-    @unittest.skipUnless(os.name == 'posix', 'POSIX pipe tools are exercised on the Android Linux runner')
-    def test_nonzero_debug_tool_reports_stdout_only_failure(self):
-        stdout = 'no debug section\n'
-        script = ('#!/usr/bin/env python3\nimport sys\n'
-                  'sys.stdout.write(' + repr(stdout) + ')\n'
-                  'sys.exit(1)\n')
-        self.dwarfdump.write_text(script, encoding='utf-8')
-        self.dwarfdump.chmod(0o755)
-        with self.assertRaisesRegex(ValueError, 'exit status 1') as caught:
-            self.run_capture()
-        self.assertIn('no debug section', str(caught.exception))
+        self.assertEqual(
+            message,
+            'llvm-dwarfdump DWARF scan for algorithm.cpp.o returned exit status 7; capture incomplete',
+        )
+        for private_value in ('/private/build/secret.cpp', '/home/runner/private/fixture.cpp', '\x1b', '\x07'):
+            self.assertNotIn(private_value, message)
 
     @unittest.skipUnless(os.name == 'posix', 'POSIX pipe tools are exercised on the Android Linux runner')
     def test_debug_tool_stderr_counts_against_output_bound(self):

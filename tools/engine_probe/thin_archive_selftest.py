@@ -344,7 +344,7 @@ def _validate_capture(build, src, manifest, args, deadline):
             _fail('synthetic duplicate basenames were not preserved')
         output, _ = _run(['ninja', '-C', str(build), '-t', 'query', path], deadline,
                          args.max_bytes, 'thin self-test Ninja query',
-                         capture_stderr=True, max_diagnostic_bytes=8192)
+                         capture_stderr=True)
         query_outputs[path] = output
         objects = build_member_sources._archive_objects(output, path, set(members), build)
         for object_path in objects.values():
@@ -417,12 +417,12 @@ def main():
                   '-DANDROID_ABI=x86_64', '-DANDROID_PLATFORM=android-35',
                   '-DANDROID_STL=c++_shared', '-DCMAKE_BUILD_TYPE=Release'],
                  deadline, args.max_bytes, 'thin self-test configure',
-                 capture_stderr=True, max_diagnostic_bytes=8192)
+                 capture_stderr=True)
             stage = 'toolchain'
             _check_selected_toolchain(build, ndk, args.max_bytes, mark_stage)
             stage = 'build'
             _run(['cmake', '--build', str(build)], deadline, args.max_bytes,
-                 'thin self-test build', capture_stderr=True, max_diagnostic_bytes=8192)
+                 'thin self-test build', capture_stderr=True)
             stage = 'linker_map'
             maps = list(build.glob('thinmain.map'))
             if len(maps) != 1 or maps[0].is_symlink() or not maps[0].is_file():

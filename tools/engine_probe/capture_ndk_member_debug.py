@@ -27,12 +27,6 @@ ARCHIVE_NAME_RE = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.+-]*\.a')
 COMPONENT_RE = re.compile(r'[A-Za-z][A-Za-z0-9_+-]*')
 CLANG_VERSION_RE = re.compile(r'\bclang version\s+([0-9][A-Za-z0-9.+_-]*)', re.IGNORECASE)
 CHUNK_BYTES = 1024 * 1024
-ANSI_ESCAPE_RE = re.compile(r'\x1b\[[0-?]*[ -/]*[@-~]')
-PATH_RE = re.compile(
-    r'''(?<![A-Za-z0-9_-])(?:[A-Za-z]:[\\/]|[\\/]{1,2}|\.{1,2}[\\/]|[^\s\"'<>:=]+[\\/])[^\s\"'<>]*''')
-# A word apostrophe joins word characters; its right-hand token must not
-# contain a slash or backslash (including in relative and drive paths).
-WORD_APOSTROPHE_RE = re.compile(r"""(?<=\w)'\w[^\s"'<>/\\]*(?=[\s"'<>]|$)""")
 
 
 def sha256_file(path):
@@ -126,140 +120,10 @@ def _safe_archive_manifest(path, linker_map, ndk_root, max_members,
     return raw, map_record, archive, relative, archive_path, sorted(members)
 
 
-def _quoted_spans(text):
-    """Pair unescaped value quotes, keeping word-internal apostrophes literal.
-
-    A trailing unpaired quote is preserved as an unterminated span so that
-    ambiguous ownership of path-bearing text can fail closed; a genuinely
-    unclosed quoted path remains redactable via its has_path flag.
-    """
-    spans = []
-    quote = None
-    start = None
-    has_path = False
-    backslashes = 0
-    for index, char in enumerate(text):
-        escaped = backslashes % 2 == 1
-        if char in ("'", '"') and not escaped:
-            if quote is None:
-                if WORD_APOSTROPHE_RE.match(text, index) is None:
-                    quote, start, has_path = char, index, False
-            elif char == quote:
-                # A lexically word-internal apostrophe (as in can't) never
-                # closes a span; ownership is lexical and independent of PATH_RE.
-                if WORD_APOSTROPHE_RE.match(text, index) is None:
-                    spans.append((start, index + 1, quote, True, has_path))
-                    quote, start, has_path = None, None, False
-        elif quote is not None and char in ('/', '\\'):
-            has_path = True
-        backslashes = backslashes + 1 if char == '\\' else 0
-    if quote is not None:
-        # Preserve an unpaired trailing quote as evidence: it owns no path
-        # itself when has_path is False, but its presence can leave the
-        # ownership of path-bearing text ambiguous. A genuinely unclosed
-        # quoted path stays redactable through its has_path flag.
-        spans.append((start, len(text), quote, False, has_path))
-    return spans
-
-
-def _overlapping_quoted_path(text, closing, quote):
-    """Whether reusing a path-bearing close would swallow another path."""
-    backslashes = 0
-    has_path = False
-    for index in range(closing + 1, len(text)):
-        char = text[index]
-        escaped = backslashes % 2 == 1
-        if char == quote and not escaped:
-            return has_path
-        has_path |= char in ('/', '\\')
-        backslashes = backslashes + 1 if char == '\\' else 0
-    return False
-
-
-def _has_ambiguous_quote_pairing(text, spans):
-    path_bearing = PATH_RE.search(text) is not None
-    for start, end, quote, closed, has_path in spans:
-        if path_bearing:
-            # Opposite-quote nesting has no reliable owner once an apostrophe
-            # in a contraction can close the outer span; omit path-bearing text.
-            content_end = end - 1 if closed else end
-            backslashes = 0
-            for char in text[start + 1:content_end]:
-                if char in ("'", '"') and char != quote and backslashes % 2 == 0:
-                    return True
-                backslashes = backslashes + 1 if char == '\\' else 0
-        previous = text[start - 1] if start else ''
-        word_adjacent = previous and not previous.isspace() and previous != '\\'
-        path_starts_at_open = PATH_RE.match(text, start + 1) is not None
-        if not closed and not has_path:
-            # Preserve unpaired quote evidence: a trailing quote with no path
-            # of its own leaves ownership ambiguous whenever the diagnostic
-            # contains a path (for example source'prefix /fixture/Synthetic
-            # FolderMarker'). Path-free text keeps the stray for context, and
-            # a genuinely unclosed quoted path stays redactable through its
-            # own has_path span.
-            if path_bearing:
-                return True
-            continue
-        if has_path and word_adjacent and not path_starts_at_open:
-            return True
-        if closed:
-            closing = end - 1
-            next_path = PATH_RE.match(text, closing + 1) is not None
-            overlapping_path = _overlapping_quoted_path(text, closing, quote)
-            if has_path and (next_path or overlapping_path):
-                return True
-            if not has_path and word_adjacent and not path_starts_at_open and (next_path or overlapping_path):
-                return True
-    return False
-
-
-def _redact_quoted_paths(text, spans):
-    parts = []
-    cursor = 0
-    for start, end, quote, closed, has_path in spans:
-        parts.append(text[cursor:start])
-        if has_path:
-            parts.append(quote + '[path]' + (quote if closed else ''))
-        else:
-            parts.append(text[start:end])
-        cursor = end
-    parts.append(text[cursor:])
-    return ''.join(parts)
-
-
-def _safe_tool_diagnostic(data, max_bytes, truncated=False):
-    text = data.decode('utf-8', errors='replace')
-    text = ANSI_ESCAPE_RE.sub('', text)
-    spans = _quoted_spans(text)
-    if _has_ambiguous_quote_pairing(text, spans):
-        # Omit ambiguous ownership only when it could conceal a path; path-free
-        # pairs remain available to explain ordinary tool failures.
-        text = '[diagnostic omitted: ambiguous quoted path]'
-    else:
-        text = _redact_quoted_paths(text, spans)
-    text = PATH_RE.sub('[path]', text)
-    text = ''.join(
-        ' ' if ord(char) < 32 or 0x7f <= ord(char) <= 0x9f else char
-        for char in text)
-    text = ' '.join(text.split())
-    marker = ' [truncated]'
-    encoded = text.encode('utf-8')
-    if truncated or len(encoded) > max_bytes:
-        marker_bytes = marker.encode('utf-8')
-        budget = max(0, max_bytes - len(marker_bytes))
-        text = encoded[:budget].decode('utf-8', errors='ignore')
-        if max_bytes >= len(marker_bytes):
-            text += marker
-    return text
-
-
 def _run(argv, deadline, max_output_bytes, operation, *, capture_stderr=False,
-         max_diagnostic_bytes=0, cwd=None, env=None):
+         cwd=None, env=None):
     if max_output_bytes < 0:
         raise ValueError(operation + ' has no remaining output budget; capture incomplete')
-    if capture_stderr and max_diagnostic_bytes < 1:
-        raise ValueError(operation + ' has no diagnostic byte budget; capture incomplete')
     remaining = deadline - time.monotonic()
     if not math.isfinite(remaining) or remaining <= 0:
         raise ValueError(operation + ' exceeded its configured timeout')
@@ -271,7 +135,6 @@ def _run(argv, deadline, max_output_bytes, operation, *, capture_stderr=False,
         raise ValueError(operation + ' invocation failed; capture incomplete') from error
     try:
         output = bytearray()
-        stderr_output = bytearray()
         stderr_bytes = 0
         output_bytes = 0
         with selectors.DefaultSelector() as selector:
@@ -297,9 +160,6 @@ def _run(argv, deadline, max_output_bytes, operation, *, capture_stderr=False,
                     output_bytes += len(chunk)
                     if is_stderr:
                         stderr_bytes += len(chunk)
-                        remaining_diagnostic = max_diagnostic_bytes - len(stderr_output)
-                        if remaining_diagnostic > 0:
-                            stderr_output.extend(chunk[:remaining_diagnostic])
                     else:
                         output.extend(chunk)
                     if output_bytes > max_output_bytes:
@@ -312,24 +172,8 @@ def _run(argv, deadline, max_output_bytes, operation, *, capture_stderr=False,
         except subprocess.TimeoutExpired as error:
             raise ValueError(operation + ' exceeded its configured timeout') from error
         if return_code != 0:
-            diagnostic = ''
-            if capture_stderr:
-                # Keep the existing stderr-first priority while using one strict
-                # raw-byte budget across both streams. Only bounded, sanitized
-                # diagnostics are returned; raw DWARF output is not retained.
-                stderr_kept = bytes(stderr_output[:max_diagnostic_bytes])
-                stdout_budget = max_diagnostic_bytes - len(stderr_kept)
-                separator = b' ' if stderr_kept and output and stdout_budget else b''
-                stdout_budget -= len(separator)
-                stdout_kept = bytes(output[:stdout_budget])
-                diagnostic_bytes = stderr_kept + separator + stdout_kept
-                truncated = (stderr_bytes > len(stderr_kept) or
-                             len(output) > len(stdout_kept))
-                diagnostic = _safe_tool_diagnostic(
-                    diagnostic_bytes, max_diagnostic_bytes, truncated=truncated)
-            suffix = '; diagnostic: ' + diagnostic if diagnostic else ''
             raise ValueError(operation + ' returned exit status ' + str(return_code) +
-                             suffix + '; capture incomplete')
+                             '; capture incomplete')
         if capture_stderr:
             return bytes(output), stderr_bytes
         return bytes(output)
@@ -619,18 +463,13 @@ def parse_line_tables(data, component=COMPONENT):
     return tables
 
 
-def _member_record(name, data, dwarfdump_output, line_table_output=b'', component=COMPONENT,
-                   max_diagnostic_bytes=8192):
+def _member_record(name, data, dwarfdump_output, line_table_output=b'', component=COMPONENT):
     try:
         text = dwarfdump_output.decode('utf-8', errors='replace')
     except AttributeError as error:
         raise ValueError('Debug tool output is malformed; capture incomplete') from error
     units = parse_compile_units(text)
-    try:
-        line_tables = parse_line_tables(line_table_output, component)
-    except ValueError as error:
-        diagnostic = _safe_tool_diagnostic(line_table_output, max_diagnostic_bytes)
-        raise ValueError(str(error) + '; diagnostic: ' + diagnostic) from error
+    line_tables = parse_line_tables(line_table_output, component)
     safe_units = []
     for unit in units:
         source_path, path_state = _safe_source_path(unit.get('name'), unit.get('comp_dir'), component)
@@ -660,12 +499,12 @@ def _member_record(name, data, dwarfdump_output, line_table_output=b'', componen
 
 def capture(*, archive_manifest, linker_map, ndk_root, llvm_ar, llvm_dwarfdump,
             temp_root, max_members, max_object_bytes, max_tool_output_bytes,
-            max_line_table_output_bytes, max_diagnostic_bytes=8192, timeout_seconds=120,
+            max_line_table_output_bytes, timeout_seconds=120,
             archive_name=ARCHIVE_NAME, component=COMPONENT, selected_member=None):
     if not isinstance(component, str) or not COMPONENT_RE.fullmatch(component):
         raise ValueError('DWARF component name is malformed; capture incomplete')
     if (max_members < 1 or max_object_bytes < 1 or max_tool_output_bytes < 1 or
-            max_diagnostic_bytes < 1 or max_line_table_output_bytes < 1):
+            max_line_table_output_bytes < 1):
         raise ValueError('Configured member capture limits must be positive')
     if not math.isfinite(timeout_seconds) or timeout_seconds <= 0:
         raise ValueError('Member-debug timeout must be finite positive')
@@ -716,8 +555,7 @@ def capture(*, archive_manifest, linker_map, ndk_root, llvm_ar, llvm_dwarfdump,
             dwarf, diagnostic_bytes = _run(
                 [str(Path(llvm_dwarfdump).resolve()), '--debug-info', str(object_path)],
                 deadline, max_tool_output_bytes - total_tool_output_bytes,
-                'llvm-dwarfdump DWARF scan for ' + name, capture_stderr=True,
-                max_diagnostic_bytes=max_diagnostic_bytes)
+                'llvm-dwarfdump DWARF scan for ' + name, capture_stderr=True)
             total_dwarf_bytes += len(dwarf)
             total_tool_output_bytes += len(dwarf) + diagnostic_bytes
             if total_tool_output_bytes > max_tool_output_bytes:
@@ -725,15 +563,13 @@ def capture(*, archive_manifest, linker_map, ndk_root, llvm_ar, llvm_dwarfdump,
             line_table, line_diagnostic_bytes = _run(
                 [str(Path(llvm_dwarfdump).resolve()), '--debug-line', str(object_path)],
                 deadline, max_line_table_output_bytes - total_line_output_bytes,
-                'llvm-dwarfdump line-table scan for ' + name, capture_stderr=True,
-                max_diagnostic_bytes=max_diagnostic_bytes)
+                'llvm-dwarfdump line-table scan for ' + name, capture_stderr=True)
             total_line_output_bytes += len(line_table) + line_diagnostic_bytes
             if total_tool_output_bytes + total_line_output_bytes > max_tool_output_bytes + max_line_table_output_bytes:
                 raise ValueError('Aggregate tool output exceeds its configured byte bound; capture incomplete')
             if total_line_output_bytes > max_line_table_output_bytes:
                 raise ValueError('Line-table output exceeds its configured byte bound; capture incomplete')
-            member_records.append(_member_record(
-                name, data, dwarf, line_table, component, max_diagnostic_bytes))
+            member_records.append(_member_record(name, data, dwarf, line_table, component))
             object_path.unlink()
     final_map_size, final_map_hash = sha256_file(linker_map)
     final_archive_size, final_archive_hash = sha256_file(archive_path)
@@ -796,7 +632,6 @@ def main():
     parser.add_argument('--max-members', type=positive_int, default=64)
     parser.add_argument('--max-object-bytes', type=positive_int, default=16 * 1024 * 1024)
     parser.add_argument('--max-tool-output-bytes', type=positive_int, default=64 * 1024 * 1024)
-    parser.add_argument('--max-diagnostic-bytes', type=positive_int, default=8192)
     parser.add_argument('--max-line-table-output-bytes', type=positive_int, required=True)
     parser.add_argument('--timeout-seconds', type=positive_seconds, default=120)
     parser.add_argument('--archive-name', default=ARCHIVE_NAME)
@@ -811,7 +646,6 @@ def main():
             ndk_root=args.ndk_root, llvm_ar=args.llvm_ar, llvm_dwarfdump=args.llvm_dwarfdump,
             temp_root=args.temp_root, max_members=args.max_members,
             max_object_bytes=args.max_object_bytes, max_tool_output_bytes=args.max_tool_output_bytes,
-            max_diagnostic_bytes=args.max_diagnostic_bytes,
             max_line_table_output_bytes=args.max_line_table_output_bytes,
             timeout_seconds=args.timeout_seconds, archive_name=args.archive_name,
             component=args.component, selected_member=args.selected_member)

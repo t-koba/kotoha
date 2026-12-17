@@ -223,7 +223,6 @@ capture_member_archive() {
     --max-object-bytes "$ENGINE_NDK_MEMBER_MAX_BYTES" \
     --max-tool-output-bytes "$ENGINE_NDK_MEMBER_MAX_TOOL_OUTPUT_BYTES" \
     --max-line-table-output-bytes "$ENGINE_NDK_MEMBER_LINE_OUTPUT_BYTES" \
-    --max-diagnostic-bytes "$ENGINE_OUTPUT_BYTES" \
     --timeout-seconds "$ENGINE_NDK_MEMBER_SECONDS" || {
       status=$?
       printf 'Android probe %s member capture failed (exit %d).\n' "$component" "$status" >&2

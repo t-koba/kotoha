@@ -219,7 +219,7 @@ def _preprocess(compiler, flags, build, deadline, max_output_bytes):
         try:
             output, _ = _run([str(compiler), *flags, '-E', '-P', '-x', 'c++', str(probe)],
                              deadline, max_output_bytes, 'NDK Clang preprocessing',
-                             capture_stderr=True, max_diagnostic_bytes=1, cwd=build,
+                             capture_stderr=True, cwd=build,
                              env={'LC_ALL': 'C'})
         except ValueError:
             fail('NDK Clang preprocessing failed or exceeded its bounds')
