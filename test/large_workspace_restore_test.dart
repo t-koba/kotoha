@@ -119,6 +119,7 @@ void main() {
         find.byKey(const ValueKey('translation-text-0')),
         'edited off-screen row',
       );
+      await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('target-language-0')), findsOneWidget);
       expect(find.byKey(const ValueKey('target-language-199')), findsNothing);
 

@@ -1164,6 +1164,88 @@ void main() {
     }
   });
 
+  testWidgets(
+    'scrolling source section away preserves model session and pending JSON edits',
+    (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      try {
+        await installOpenReview(tester, 'Synthetic license body');
+        await verifyModelFiles(tester);
+        expect(
+          find.byKey(const ValueKey('model-session-active')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('model-binding-active')),
+          findsOneWidget,
+        );
+
+        final sourceField = find.byKey(const ValueKey('source-text'));
+        await tapVisible(tester, sourceField);
+        await tester.enterText(sourceField, '{"title":"hello"}');
+        await tester.pumpAndSettle();
+        await tapVisible(
+          tester,
+          find.byKey(const ValueKey('structured-json-panel')),
+        );
+        final jsonField = find.byKey(
+          const ValueKey<String>('structured-json-field-0'),
+        );
+        await tapVisible(tester, jsonField);
+        await tester.enterText(jsonField, 'pending edit');
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<TextField>(jsonField).controller!.text,
+          'pending edit',
+        );
+
+        tester.view.physicalSize = const Size(800, 200);
+        tester.view.devicePixelRatio = 1;
+        await tester.pumpAndSettle();
+        final pageList = find.byType(ListView).first;
+        for (var index = 1; index < 6; index++) {
+          final addTranslation = find.text('Add translation');
+          await tester.dragUntilVisible(
+            addTranslation,
+            pageList,
+            const Offset(0, -400),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(addTranslation);
+          await tester.pumpAndSettle();
+        }
+        final position = tester
+            .state<ScrollableState>(find.byType(Scrollable).first)
+            .position;
+        position.jumpTo(position.maxScrollExtent);
+        await tester.pumpAndSettle();
+        position.jumpTo(0);
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const ValueKey('model-session-active')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('model-binding-active')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey<String>('structured-json-field-0')),
+          findsOneWidget,
+        );
+        expect(
+          tester.widget<TextField>(jsonField).controller!.text,
+          'pending edit',
+        );
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    },
+  );
+
   testWidgets('a failed recheck invalidates an earlier verified binding', (
     tester,
   ) async {

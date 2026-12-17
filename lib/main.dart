@@ -175,6 +175,28 @@ ThemeData _themeFor(Brightness brightness) => ThemeData(
   useMaterial3: true,
 );
 
+class _WorkspaceSetupKeepAlive extends StatefulWidget {
+  const _WorkspaceSetupKeepAlive({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_WorkspaceSetupKeepAlive> createState() =>
+      _WorkspaceSetupKeepAliveState();
+}
+
+class _WorkspaceSetupKeepAliveState extends State<_WorkspaceSetupKeepAlive>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
+  }
+}
+
 class TextWorkspacePage extends StatefulWidget {
   const TextWorkspacePage({
     super.key,
@@ -1862,8 +1884,10 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
                 itemBuilder: (context, index) {
                   if (index == 0) {
                     // Keep the initial fields focusable even when a short
-                    // viewport excludes them from the lazy scroll cache.
-                    return Column(
+                    // viewport excludes them from the lazy scroll cache, and
+                    // keep the page-lifetime model session and JSON edits
+                    // alive when the source section scrolls out of the cache.
+                    final header = Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
@@ -2116,6 +2140,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
                         _translationSlot(context, 0),
                       ],
                     );
+                    return _WorkspaceSetupKeepAlive(child: header);
                   }
                   return _translationSlot(context, index);
                 },

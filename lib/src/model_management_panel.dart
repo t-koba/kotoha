@@ -207,6 +207,11 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
     _forgetModelBinding();
     _sessionModelAuthorization = null;
     _modelStatusTimer?.cancel();
+    if (_busy) {
+      // Release the page action lock without calling setState during unmount.
+      final onBusyChanged = widget.onBusyChanged;
+      WidgetsBinding.instance.addPostFrameCallback((_) => onBusyChanged(false));
+    }
     super.dispose();
   }
 
