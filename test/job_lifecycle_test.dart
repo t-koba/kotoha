@@ -1,6 +1,10 @@
+import 'dart:async';
 import 'dart:io';
+import 'dart:convert';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kotoha/android_evidence_translation.dart';
 import 'package:kotoha/consent_store.dart';
 import 'package:kotoha/execution_plan.dart';
 import 'package:kotoha/job_lifecycle.dart';
@@ -28,6 +32,8 @@ void expectInvalidTransition(
 // accepts only a runtime grant; the grant and registry modules are in-memory
 // binding/lease mechanisms with no file, network, engine or persistence calls.
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   test('job grant invariant cannot be overridden', () {
     final source = File('lib/job_lifecycle.dart').readAsStringSync();
     expect(
@@ -49,11 +55,11 @@ void main() {
 
   ModelRegistry registryWithPrimary() => ModelRegistry()..install(primary);
 
-  PlanRequest translationRequest() => PlanRequest(
+  PlanRequest translationRequest({String targetLanguage = 'ar'}) => PlanRequest(
     inputType: 'text',
     outputType: 'translations',
     sourceLanguage: 'de',
-    targetLanguage: 'ar',
+    targetLanguage: targetLanguage,
     storageBudgetBytes: 100,
     hostBudgetBytes: 10,
     acceleratorBudgetBytes: 10,
@@ -82,6 +88,7 @@ void main() {
     ModelRegistry registry,
     EphemeralModelAuthorization authorization, {
     ConsentStore? consents,
+    PlanRequest? request,
   }) {
     final now = DateTime.utc(2026, 1, 1, 0, 0, 1);
     return authorizeModelRuntimeUse(
@@ -91,10 +98,128 @@ void main() {
       purpose: ConsentPurpose.translation,
       capabilityId: 'translation.text',
       partyId: 'kotoha.local',
-      request: translationRequest(),
+      request: request ?? translationRequest(),
       now: now,
     );
   }
+
+  const runtimeChannel = MethodChannel('org.kotoha/evidence_runtime');
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  tearDown(() => messenger.setMockMethodCallHandler(runtimeChannel, null));
+
+  test('translation holds job grant until native teardown and returns memory output', () async {
+    final registry = registryWithPrimary();
+    final grant = grantFor(
+      registry,
+      primary,
+      request: translationRequest(targetLanguage: 'ar'),
+    );
+    final reply = Completer<Uint8List>();
+    final received = Completer<MethodCall>();
+    messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
+      received.complete(call);
+      expect(call.method, 'translate');
+      return reply.future;
+    });
+
+    final job = AndroidEvidenceTranslation(channel: runtimeChannel)
+        .start(grant: grant, sourceText: 'Good morning.');
+    expect(job.lifecycle.state, JobState.running);
+    expect(job.lifecycle.holdsLease, isTrue);
+    expect(registry.leaseCount(primaryDigest), 1);
+    final call = await received.future;
+    final arguments = call.arguments as Map<Object?, Object?>;
+    expect(arguments['manifestDigest'], primaryDigest);
+    expect(arguments['termsDigest'], primary.termsDigest);
+    expect(
+      utf8.decode(arguments['promptUtf8'] as Uint8List),
+      contains('Arabic'),
+    );
+    expect(
+      utf8.decode(arguments['promptUtf8'] as Uint8List),
+      contains('Good morning.'),
+    );
+
+    reply.complete(Uint8List.fromList(utf8.encode('おはようございます。')));
+    expect(await job.result, 'おはようございます。');
+    expect(job.lifecycle.state, JobState.succeeded);
+    expect(job.lifecycle.holdsLease, isFalse);
+    expect(registry.leaseCount(primaryDigest), 0);
+  });
+
+  test('consumer rejects NUL before claiming its runtime grant', () {
+    final registry = registryWithPrimary();
+    final grant = grantFor(
+      registry,
+      primary,
+      request: translationRequest(targetLanguage: 'ar'),
+    );
+    expect(
+      () =>
+          AndroidEvidenceTranslation(channel: runtimeChannel)
+              .start(grant: grant, sourceText: 'before\u0000after'),
+      throwsArgumentError,
+    );
+    expect(grant.isOpen, isTrue);
+    expect(registry.leaseCount(primaryDigest), 1);
+    grant.release();
+    expect(registry.leaseCount(primaryDigest), 0);
+  });
+
+  test(
+    'cancellation keeps the job pin until the native call settles',
+    () async {
+      final registry = registryWithPrimary();
+      final grant = grantFor(
+        registry,
+        primary,
+        request: translationRequest(targetLanguage: 'ar'),
+      );
+      final reply = Completer<Uint8List>();
+      var cancelled = false;
+      messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
+        if (call.method == 'cancel') {
+          cancelled = true;
+          return true;
+        }
+        return reply.future;
+      });
+
+      final job = AndroidEvidenceTranslation(channel: runtimeChannel)
+          .start(grant: grant, sourceText: 'Good morning.');
+      await job.cancel();
+      expect(cancelled, isTrue);
+      expect(job.lifecycle.state, JobState.cancelRequested);
+      expect(job.lifecycle.holdsLease, isTrue);
+      reply.completeError(PlatformException(code: 'cancelled'));
+      await expectLater(
+        job.result,
+        throwsA(isA<AndroidEvidenceTranslationCancelled>()),
+      );
+      expect(job.lifecycle.state, JobState.cancelled);
+      expect(job.lifecycle.holdsLease, isFalse);
+      expect(registry.leaseCount(primaryDigest), 0);
+    },
+  );
+
+  test('native load failure releases the job grant', () async {
+    final registry = registryWithPrimary();
+    final grant = grantFor(
+      registry,
+      primary,
+      request: translationRequest(targetLanguage: 'ar'),
+    );
+    messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
+      throw PlatformException(code: 'native_failure');
+    });
+    final job = AndroidEvidenceTranslation(channel: runtimeChannel)
+        .start(grant: grant, sourceText: 'Good morning.');
+    await expectLater(job.result, throwsA(isA<PlatformException>()));
+    expect(job.lifecycle.state, JobState.failed);
+    expect(job.lifecycle.holdsLease, isFalse);
+    expect(registry.leaseCount(primaryDigest), 0);
+  });
 
   test('construction pins installed content and starts preparing', () {
     final registry = registryWithPrimary();

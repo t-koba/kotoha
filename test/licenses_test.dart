@@ -248,6 +248,11 @@ void main() {
       'libsodium-1.0.21-native.txt',
       '74198e02b951fcdc03915bda459b1d1bf29e36e84ab0256f350c34c29cf77aeb',
     );
+    await supplemental(
+      'llama.cpp MIT license',
+      'llama.cpp-MIT.txt',
+      '94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d',
+    );
     // The archive notice omits the MIT terms; this pins the complete upstream
     // zlib.js LICENSE body, whose exact derived-code revision is not named.
     final zlibJsLicense = await supplemental(

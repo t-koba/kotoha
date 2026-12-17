@@ -82,6 +82,7 @@ void main() {
       'archive 4.7.1 zlib.js MIT license': 'archive-4.7.1-zlib.js-LICENSE.txt',
       'jni 1.1.2 native sources': 'jni-1.1.2-native.txt',
       'libsodium 1.0.21 native sources': 'libsodium-1.0.21-native.txt',
+      if (kDebugMode) 'llama.cpp MIT license': 'llama.cpp-MIT.txt',
     };
     for (final notice in notices.entries) {
       yield LicenseEntryWithLineBreaks([
@@ -518,7 +519,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
   bool _allowImePersonalizedLearning = false;
   bool _appResumed = true;
   // One controller per workspace screen, built from deployment policy only.
-  // This records lifecycle decisions; the app loads no engine or model.
+  // This records lifecycle decisions; the manual workspace loads no engine.
   final ResourceController _resourceController = ResourceController(
     ResourceConfig(
       hostMemoryBudgetBytes: resourceHostMemoryBudgetBytes,

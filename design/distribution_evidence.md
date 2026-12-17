@@ -72,8 +72,10 @@ and closed until evidence is tied to the same release artifact:
   to distribute. A selected notice test or a clean dependency restore is not a
   complete distribution audit.
 - Actual package/runtime membership and any required platform dependencies.
-  Candidate engines and models are not adopted; source-level or feasibility
-  probes do not establish product inclusion, runtime closure, origin, or rights.
+  The release product has no adopted engine or model. An unpublished debug-only
+  Android target references the pinned llama.cpp source and carries its top-level
+  MIT notice, but its binary membership, selected native-member notices,
+  runtime closure, origin, and rights remain unverified; this is not release evidence.
 - Product capabilities and acceptance, including language routes, model/engine
   identity, and verified user outcomes. The current workspace is manual text
   editing, not automatic translation; model assets remain separately

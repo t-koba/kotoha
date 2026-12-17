@@ -37,7 +37,29 @@ android {
         versionName = flutter.versionName
     }
 
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.24.0"
+        }
+    }
+
     buildTypes {
+        debug {
+            // Inference exists only in the debug/evidence target; release CMake
+            // configures without defining or packaging a native runtime library.
+            ndk {
+                abiFilters += setOf("arm64-v8a", "x86_64")
+            }
+            externalNativeBuild {
+                cmake {
+                    arguments += listOf(
+                        "-DKOTOHA_EVIDENCE_RUNTIME=ON",
+                        "-DANDROID_PLATFORM=android-35",
+                    )
+                }
+            }
+        }
         release {
             // No signing identity exists for Kotoha. Release builds are
             // intentionally unsigned; do not fall back to the public debug key,

@@ -32,6 +32,7 @@ class MainActivity : FlutterActivity() {
         if (!flutterEngine.plugins.has(DraftCipherPlugin::class.java)) {
             flutterEngine.plugins.add(DraftCipherPlugin())
         }
+        EvidenceRuntimeRegistrar.register(flutterEngine)
     }
 
     private var secureFlagCaptured = false

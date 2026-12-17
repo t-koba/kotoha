@@ -324,6 +324,8 @@ class ModelPackagePlugin :
             try {
                 val value = operation(request)
                 main.post { completeOperation(request, value = value) }
+            } catch (_: ModelPackageStore.AssetInUse) {
+                main.post { completeOperation(request, error = "busy") }
             } catch (_: Exception) {
                 main.post { completeOperation(request, error = failure) }
             }

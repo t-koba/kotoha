@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.content.ContentValues
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import android.system.ErrnoException
 import android.system.Os
@@ -14,6 +15,7 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.io.Closeable
 import java.io.InputStream
 import java.io.InputStreamReader
 import java.io.OutputStream
@@ -71,6 +73,31 @@ internal class ModelPackageStore {
 
     /** Declared length differs from the stream. */
     internal class IntegrityMismatch : IllegalArgumentException("integrity mismatch")
+
+    /** A stored package cannot be removed while a native job holds its file. */
+    internal class AssetInUse : IllegalStateException("model package is in use")
+
+    /** Read-only file descriptor and package pin owned until native teardown. */
+    internal class RuntimeWeightLease internal constructor(
+        val descriptor: ParcelFileDescriptor,
+        val manifestDigest: String,
+        val modelId: String,
+        val termsDigest: String,
+        val weightSize: Long,
+        val weightSha256: String,
+        private val releasePin: () -> Unit,
+    ) : Closeable {
+        private var closed = false
+
+        @Synchronized
+        override fun close() {
+            if (closed) return
+            // A failed descriptor close must not release the package pin.
+            descriptor.close()
+            closed = true
+            releasePin()
+        }
+    }
 
     internal data class ManifestFiles(
         val modelId: String,
@@ -311,6 +338,106 @@ internal class ModelPackageStore {
         return withStorage(baseDir, request) { directory, database, operation ->
             delete(directory, database, digest, operation)
         }
+    }
+
+    /** Opens exactly one manifest-declared weight file without exposing its path. */
+    @JvmName("openRuntimeWeight")
+    internal fun openRuntimeWeight(
+        baseDir: File,
+        digest: String,
+        modelId: String,
+        termsDigest: String,
+        request: Operation,
+    ): RuntimeWeightLease {
+        require(HEX_SHA256.matches(digest) && MODEL_ID.matches(modelId) &&
+            HEX_SHA256.matches(termsDigest))
+        val (lease, declaration) = withStorage(
+            baseDir,
+            request,
+        ) { directory, database, operation ->
+            val target = File(directory, digest)
+            check(isDirectory(target))
+            val metadata = readMetadata(target, operation)
+            require(metadata.modelId == modelId && metadata.termsDigest == termsDigest)
+            database.rawQuery(
+                "SELECT model_id, terms_digest FROM $INDEX_TABLE WHERE manifest_digest = ?",
+                arrayOf(digest),
+            ).use { cursor ->
+                require(cursor.moveToFirst() && cursor.getString(0) == modelId &&
+                    cursor.getString(1) == termsDigest && !cursor.moveToNext())
+            }
+            val payload = File(target, PAYLOAD)
+            check(isDirectory(payload))
+            val manifestFile = storedFile(payload, MANIFEST)
+            val manifest = readChecked(
+                manifestFile, MAX_REQUEST_BYTES, digest, null, operation,
+            )
+            val parsed = manifestFiles(manifest)
+            require(parsed.modelId == modelId)
+            val weights = parsed.declarations.values.filter { it.manifestRole == "weights" }
+            require(weights.size == 1)
+            val declaration = weights.single()
+            val file = storedFile(payload, declaration.path)
+            var raw: java.io.FileDescriptor? = null
+            var descriptor: ParcelFileDescriptor? = null
+            var pinned = false
+            try {
+                operation.checkActive()
+                val openedRaw = Os.open(
+                    file.path,
+                    OsConstants.O_RDONLY or OsConstants.O_CLOEXEC or OsConstants.O_NOFOLLOW,
+                    0,
+                )
+                raw = openedRaw
+                val stat = Os.fstat(openedRaw)
+                require(OsConstants.S_ISREG(stat.st_mode) && stat.st_size == declaration.size)
+                val opened = ParcelFileDescriptor.dup(openedRaw)
+                descriptor = opened
+                raw = null
+                Os.close(openedRaw)
+                val lease = RuntimeWeightLease(
+                    opened,
+                    digest,
+                    modelId,
+                    termsDigest,
+                    declaration.size,
+                    declaration.sha256,
+                ) { releaseRuntimeLease(digest) }
+                runtimeLeaseCounts[digest] = (runtimeLeaseCounts[digest] ?: 0) + 1
+                pinned = true
+                lease to declaration
+            } catch (failure: Throwable) {
+                try {
+                    descriptor?.close()
+                } finally {
+                    if (pinned) releaseRuntimeLease(digest)
+                }
+                throw failure
+            } finally {
+                raw?.let { Os.close(it) }
+            }
+        }
+        var verified = false
+        try {
+            val duplicate = ParcelFileDescriptor.dup(lease.descriptor.fileDescriptor)
+            ParcelFileDescriptor.AutoCloseInputStream(duplicate).use { input ->
+                if (hashCopy(input, null, declaration.size, declaration.size, request) !=
+                    declaration.sha256
+                ) {
+                    throw IntegrityMismatch()
+                }
+            }
+            request.checkActive()
+            verified = true
+            return lease
+        } finally {
+            if (!verified) lease.close()
+        }
+    }
+
+    private fun releaseRuntimeLease(digest: String) = synchronized(STORAGE_LOCK) {
+        val count = checkNotNull(runtimeLeaseCounts[digest])
+        if (count == 1) runtimeLeaseCounts.remove(digest) else runtimeLeaseCounts[digest] = count - 1
     }
 
     private fun prepareDirectory(directory: File): File {
@@ -648,6 +775,17 @@ internal class ModelPackageStore {
         return StoredPage(rows, hasMore)
     }
 
+    private fun storedFile(payload: File, path: String): File {
+        require(isSafePath(path) && isDirectory(payload))
+        var parent = payload
+        val components = path.split('/')
+        for (component in components.dropLast(1)) {
+            parent = File(parent, component)
+            check(isDirectory(parent))
+        }
+        return File(parent, components.last()).also { check(isRegularFile(it)) }
+    }
+
     private fun readStored(target: File, path: String, limit: Int, request: Operation): ByteArray {
         check(isDirectory(target))
         val payload = File(target, PAYLOAD)
@@ -687,6 +825,7 @@ internal class ModelPackageStore {
         digest: String,
         request: Operation,
     ): Boolean {
+        if ((runtimeLeaseCounts[digest] ?: 0) > 0) throw AssetInUse()
         val target = File(directory, digest)
         if (mode(target) == null) {
             deleteIndexRow(database, digest)
@@ -751,6 +890,7 @@ internal class ModelPackageStore {
         private val FILE_ROLES = setOf("weights", "tokenizer", "vocabulary", "configuration",
             "terms", "auxiliary")
         private val STORAGE_LOCK = Any()
+        private val runtimeLeaseCounts = mutableMapOf<String, Int>()
         private const val STORE_DIRECTORY = "model-packages"
         private const val STAGING = ".staging"
         private const val TOMBSTONE = ".tombstone"

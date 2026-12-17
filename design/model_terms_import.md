@@ -115,7 +115,14 @@ terms) into its app-private, no-backup directory. It checks the digests and
 declared lengths during copying and publishes the copy only after successful
 verification. The same configured file limits apply to all declared files
 for the copy; the manifest and sidecar have their own metadata bounds. Only
-bounded review metadata enters Dart. No engine reads or uses the stored files.
+bounded review metadata enters Dart. A debug-only Android evidence prototype
+opens the one manifest-declared weights file read-only, rechecks its size and
+SHA-256, and holds a process-local package lease through synchronous JNI
+teardown. It does not change acceptance or copy consent and is not part of
+release/profile builds. This prototype has not passed an Android build or a
+real-model run and uses a private, per-job JNI descriptor reference. It does not
+implement the `kotoha_*` asset-broker or event-queue/job-destruction contract in
+`specs/kotoha_api.h`, and is not a user-facing route.
 
 **Stored model packages** lists copies from Android storage by model ID,
 with digest-keyset pages from an app-private SQLite index that contains only
@@ -140,9 +147,13 @@ Dart uses `sodium` **4.0.3** via `SodiumInit.init()` and
 libsodium 1.0.21 stable source archive; no `sodium_libs` package is used. SHA-256
 uses Dart `crypto` 3.0.8 and Android `MessageDigest` for in-place streaming
 and copying.
-Local native tests are not Android or Apple build, distribution, or runtime
-readiness evidence. Changed-source Android and Apple CI and release bundles
-have not been verified here.
+The debug-only prototype fetches `ggml-org/llama.cpp@22d68b8ac3be9f81121b52268de6a8d094dacc07`
+from the SHA-pinned archive in `tools/engine_probe/fixtures.json`. Its exact
+upstream top-level MIT license (`94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d`)
+is available in the user-visible license page. This is not a complete notice
+or redistribution review for selected native members. Local Flutter tests are
+not Android or Apple build, distribution, or runtime readiness evidence;
+changed-source Android/Apple CI and release bundles have not been verified here.
 
 The following are the selected terms for the added resolved packages under
 [`dependency_policy.json`](specs/dependency_policy.json). Each selected term

@@ -1,0 +1,23 @@
+cmake_minimum_required(VERSION 3.24)
+project(kotoha_android_runtime LANGUAGES C CXX)
+
+option(KOTOHA_EVIDENCE_RUNTIME "Build the debug-only Android model consumer" OFF)
+if(NOT KOTOHA_EVIDENCE_RUNTIME)
+    return()
+endif()
+if(NOT ANDROID OR NOT ANDROID_PLATFORM STREQUAL "android-35" OR
+   NOT (ANDROID_ABI STREQUAL "arm64-v8a" OR ANDROID_ABI STREQUAL "x86_64") OR
+   NOT ANDROID_STL STREQUAL "c++_static")
+    message(FATAL_ERROR "Kotoha evidence runtime requires Android API 35, x86_64/arm64-v8a and c++_static")
+endif()
+
+get_filename_component(REPOSITORY_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../../../.." ABSOLUTE)
+include("${REPOSITORY_ROOT}/cmake/KotohaLlama.cmake")
+kotoha_add_pinned_llama("${REPOSITORY_ROOT}/tools/engine_probe/fixtures.json")
+
+add_library(kotoha_android_runtime SHARED native_runtime_jni.cpp)
+find_library(android-lib android)
+find_library(log-lib log)
+target_link_libraries(kotoha_android_runtime PRIVATE llama ${android-lib} ${log-lib})
+target_compile_features(kotoha_android_runtime PRIVATE cxx_std_17)
+target_compile_options(kotoha_android_runtime PRIVATE -Wall -Wextra -Werror)
