@@ -75,8 +75,18 @@ KOTOHA_API kotoha_status kotoha_runtime_create(
 KOTOHA_API kotoha_status kotoha_capabilities(
  kotoha_runtime *runtime, uint8_t *output, uint64_t capacity,
  uint64_t *required_length);
-/* The broker registers verified assets and exposes scoped read-only references.
- * The descriptor names those references, an adapter and required capabilities.
+/* The engine descriptor names an adapter and required capabilities only; it
+ * contains no OS path or model bytes. A submit request may name opaque,
+ * process-private asset references issued by the platform broker after package
+ * and live use-grant validation. References bind exact manifest, terms and
+ * model identities to one job; the runtime verifies declared size/hash on the
+ * same open read-only handle passed to its backend. The backend never receives
+ * an arbitrary path and model bytes never cross the caller boundary.
+ *
+ * The broker keeps each reference and its app-private package lease until the
+ * job is terminal, its event queue is drained, and kotoha_job_destroy succeeds.
+ * BUSY or failed destruction preserves the reference and lease; only
+ * successful destruction releases them.
  */
 KOTOHA_API kotoha_status kotoha_engine_create(
  kotoha_runtime *runtime, const kotoha_control_request *descriptor,
