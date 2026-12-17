@@ -35,7 +35,7 @@ JSON Schemaはフィールドと型を扱う。ファイルの参照、許諾の
 
 ## イベントと保存
 
-イベントは`job_id`、`run_id`、`sequence`、`kind`、`payload`で識別する。部分結果、確定結果、訂正結果を区別する。`input_snapshot`は保存側の`segment_snapshots.snapshot_id`に対応し、現在の処理対象との一致を実行時に確認する。
+イベントは`job_id`、`run_id`、`sequence`、`kind`、`payload`で識別する。部分結果、確定結果、訂正結果を区別する。`input_snapshot`は保存側の`segment_snapshots.snapshot_id`から呼出側が明示的に渡す64文字の小文字SHA-256形状IDとし、実行要求からジョブと`segment.committed`まで変更せずに引き継ぐ。欠落・不正形状・現在の処理対象との不一致は実行時に拒否する。
 
 同一イベントの再送は冪等に適用し、同じ順序位置に異なる内容が到着した場合は整合性エラーとして扱う。終端イベントを確定し、確定結果を安全に受け渡してから資源を解放する。保留キューは設定した予算でバックプレッシャーをかける。
 

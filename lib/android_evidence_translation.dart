@@ -17,6 +17,7 @@ final class AndroidEvidenceTranslationJob {
     String termsDigest,
     Uint8List prompt,
     String sourceText,
+    String inputSnapshot,
     String sourceLanguage,
     String targetLanguage,
   ) {
@@ -26,6 +27,7 @@ final class AndroidEvidenceTranslationJob {
       termsDigest,
       prompt,
       sourceText,
+      inputSnapshot,
       sourceLanguage,
       targetLanguage,
     );
@@ -54,6 +56,7 @@ final class AndroidEvidenceTranslationJob {
     String termsDigest,
     Uint8List prompt,
     String sourceText,
+    String inputSnapshot,
     String sourceLanguage,
     String targetLanguage,
   ) async {
@@ -65,6 +68,7 @@ final class AndroidEvidenceTranslationJob {
         'termsDigest': termsDigest,
         'promptUtf8': prompt,
         'sourceText': sourceText,
+        'inputSnapshot': inputSnapshot,
         'sourceLanguage': sourceLanguage,
         'targetLanguage': targetLanguage,
       });
@@ -115,6 +119,7 @@ final class AndroidEvidenceTranslation {
 
   final MethodChannel _channel;
   static int _nextJobId = 1;
+  static final _snapshotPattern = RegExp(r'^[a-f0-9]{64}$');
 
   static const _targetNames = <String, String>{
     'ar': 'Arabic',
@@ -125,14 +130,21 @@ final class AndroidEvidenceTranslation {
     'ml': 'Malayalam',
   };
 
-  /// Starts one grant-owned text translation. Unsupported target tags fail
+  /// Starts one grant-owned text translation. [inputSnapshot] is the caller's
+  /// explicit 64-character lowercase SHA-256-shaped identifier from storage
+  /// `segment_snapshots.snapshot_id`; it is carried unchanged to the native
+  /// request and must match the committed event. Unsupported target tags fail
   /// before claiming the grant; only this route's mapped target names are
   /// formatted into the English Hy-MT3 instruction template.
   AndroidEvidenceTranslationJob start({
     required ModelRuntimeGrant grant,
     required String sourceText,
+    required String inputSnapshot,
   }) {
     grant.requireCurrent();
+    if (!_snapshotPattern.hasMatch(inputSnapshot)) {
+      throw ArgumentError('Invalid input snapshot');
+    }
     if (grant.request.inputType != 'text' ||
         grant.request.outputType != 'translations') {
       throw ArgumentError(
@@ -178,6 +190,7 @@ final class AndroidEvidenceTranslation {
       grant.termsDigest,
       Uint8List.fromList(prompt),
       sourceText,
+      inputSnapshot,
       grant.request.sourceLanguage,
       grant.request.targetLanguage,
     );

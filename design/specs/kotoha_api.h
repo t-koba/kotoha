@@ -87,6 +87,11 @@ KOTOHA_API kotoha_status kotoha_capabilities(
  * job is terminal, its event queue is drained, and kotoha_job_destroy succeeds.
  * BUSY or failed destruction preserves the reference and lease; only
  * successful destruction releases them.
+ *
+ * A submit control request carries the caller's explicit input_snapshot: a
+ * 64-character lowercase SHA-256-shaped identifier taken from storage
+ * segment_snapshots.snapshot_id. Missing or malformed values are rejected, and
+ * the runtime echoes the accepted value unchanged in segment.committed.
  */
 KOTOHA_API kotoha_status kotoha_engine_create(
  kotoha_runtime *runtime, const kotoha_control_request *descriptor,

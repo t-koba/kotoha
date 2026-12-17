@@ -49,6 +49,7 @@ struct kotoha_job {
     std::string run_id;
     std::string segment_id;
     std::string source_text;
+    std::string input_snapshot;
     std::string source_language;
     std::string target_language;
     std::string prompt;
@@ -199,7 +200,7 @@ bool is_language_tag(std::string_view value) {
     return true;
 }
 
-// Minimal SHA-256 (FIPS 180-4) used for the input snapshot digest.
+// Minimal SHA-256 (FIPS 180-4) used for weight byte verification.
 class Sha256 {
   public:
     Sha256() = default;
@@ -318,12 +319,6 @@ class Sha256 {
     uint64_t total_bits_ = 0;
 };
 
-std::string sha256_hex(std::string_view input) {
-    Sha256 hash;
-    hash.update(input.data(), input.size());
-    return hash.hex_digest();
-}
-
 // ---- Broker registry -----------------------------------------------------
 
 struct BrokerAsset {
@@ -417,7 +412,7 @@ std::string make_committed_event(const kotoha_job &job,
     event["kind"] = "segment.committed";
     nlohmann::json payload;
     payload["segment_id"] = job.segment_id;
-    payload["input_snapshot"] = sha256_hex(job.source_text);
+    payload["input_snapshot"] = job.input_snapshot;
     payload["source_text"] = job.source_text;
     payload["source_language"] = job.source_language;
     nlohmann::json output;
@@ -961,14 +956,15 @@ KOTOHA_API kotoha_status kotoha_submit(
     if (!parse_json_object(text, object)) return KOTOHA_INVALID_ARGUMENT;
     if (!only_keys(object,
                    {"job_id", "run_id", "segment_id", "asset_reference",
-                    "source_text", "source_language", "target_language",
-                    "prompt", "max_output_tokens"})) {
+                    "input_snapshot", "source_text", "source_language",
+                    "target_language", "prompt", "max_output_tokens"})) {
         return KOTOHA_INVALID_ARGUMENT;
     }
 
     std::string job_id;
     std::string run_id;
     std::string segment_id = "segment-1";
+    std::string input_snapshot;
     std::string source_text;
     std::string source_language = "und";
     std::string target_language = "und";
@@ -977,6 +973,8 @@ KOTOHA_API kotoha_status kotoha_submit(
         !get_string(object, "run_id", run_id) || !is_lower_id(run_id) ||
         !get_optional_string(object, "segment_id", segment_id) ||
         !is_lower_id(segment_id) ||
+        !get_string(object, "input_snapshot", input_snapshot) ||
+        !is_sha256(input_snapshot) ||
         !get_string(object, "source_text", source_text) ||
         !get_optional_string(object, "source_language", source_language) ||
         !is_language_tag(source_language) ||
@@ -1073,6 +1071,7 @@ KOTOHA_API kotoha_status kotoha_submit(
         job->job_id = job_id;
         job->run_id = run_id;
         job->segment_id = segment_id;
+        job->input_snapshot = input_snapshot;
         job->source_text = source_text;
         job->source_language = source_language;
         job->target_language = target_language;

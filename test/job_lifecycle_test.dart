@@ -104,6 +104,8 @@ void main() {
   }
 
   const runtimeChannel = MethodChannel('org.kotoha/evidence_runtime');
+  const inputSnapshot =
+      '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   tearDown(() => messenger.setMockMethodCallHandler(runtimeChannel, null));
@@ -123,8 +125,11 @@ void main() {
       return reply.future;
     });
 
-    final job = AndroidEvidenceTranslation(channel: runtimeChannel)
-        .start(grant: grant, sourceText: 'Good morning.');
+    final job = AndroidEvidenceTranslation(channel: runtimeChannel).start(
+      grant: grant,
+      sourceText: 'Good morning.',
+      inputSnapshot: inputSnapshot,
+    );
     expect(job.lifecycle.state, JobState.running);
     expect(job.lifecycle.holdsLease, isTrue);
     expect(registry.leaseCount(primaryDigest), 1);
@@ -132,6 +137,7 @@ void main() {
     final arguments = call.arguments as Map<Object?, Object?>;
     expect(arguments['manifestDigest'], primaryDigest);
     expect(arguments['termsDigest'], primary.termsDigest);
+    expect(arguments['inputSnapshot'], inputSnapshot);
     expect(
       utf8.decode(arguments['promptUtf8'] as Uint8List),
       contains('Arabic'),
@@ -156,9 +162,11 @@ void main() {
       request: translationRequest(targetLanguage: 'ar'),
     );
     expect(
-      () =>
-          AndroidEvidenceTranslation(channel: runtimeChannel)
-              .start(grant: grant, sourceText: 'before\u0000after'),
+      () => AndroidEvidenceTranslation(channel: runtimeChannel).start(
+        grant: grant,
+        sourceText: 'before\u0000after',
+        inputSnapshot: inputSnapshot,
+      ),
       throwsArgumentError,
     );
     expect(grant.isOpen, isTrue);
@@ -166,6 +174,38 @@ void main() {
     grant.release();
     expect(registry.leaseCount(primaryDigest), 0);
   });
+
+  test(
+    'consumer rejects malformed input snapshot before claiming its grant',
+    () {
+      final registry = registryWithPrimary();
+      final grant = grantFor(
+        registry,
+        primary,
+        request: translationRequest(targetLanguage: 'ar'),
+      );
+      for (final invalid in [
+        '',
+        'A' * 64,
+        'a' * 63,
+        'g' * 64,
+        '$inputSnapshot ',
+      ]) {
+        expect(
+          () => AndroidEvidenceTranslation(channel: runtimeChannel).start(
+            grant: grant,
+            sourceText: 'Good morning.',
+            inputSnapshot: invalid,
+          ),
+          throwsArgumentError,
+        );
+      }
+      expect(grant.isOpen, isTrue);
+      expect(registry.leaseCount(primaryDigest), 1);
+      grant.release();
+      expect(registry.leaseCount(primaryDigest), 0);
+    },
+  );
 
   test(
     'cancellation keeps the job pin until the native call settles',
@@ -186,8 +226,11 @@ void main() {
         return reply.future;
       });
 
-      final job = AndroidEvidenceTranslation(channel: runtimeChannel)
-          .start(grant: grant, sourceText: 'Good morning.');
+      final job = AndroidEvidenceTranslation(channel: runtimeChannel).start(
+        grant: grant,
+        sourceText: 'Good morning.',
+        inputSnapshot: inputSnapshot,
+      );
       await job.cancel();
       expect(cancelled, isTrue);
       expect(job.lifecycle.state, JobState.cancelRequested);
@@ -213,8 +256,11 @@ void main() {
     messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
       throw PlatformException(code: 'native_failure');
     });
-    final job = AndroidEvidenceTranslation(channel: runtimeChannel)
-        .start(grant: grant, sourceText: 'Good morning.');
+    final job = AndroidEvidenceTranslation(channel: runtimeChannel).start(
+      grant: grant,
+      sourceText: 'Good morning.',
+      inputSnapshot: inputSnapshot,
+    );
     await expectLater(job.result, throwsA(isA<PlatformException>()));
     expect(job.lifecycle.state, JobState.failed);
     expect(job.lifecycle.holdsLease, isFalse);

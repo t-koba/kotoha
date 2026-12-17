@@ -10,11 +10,15 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 /** Native lifecycle checks compiled only for the opt-in evidence-runtime target. */
 @SuppressWarnings("deprecation")
 public final class EvidenceRuntimeTest extends InstrumentationTestCase {
+    private static final String INPUT_SNAPSHOT =
+            "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
     private interface NativeCall {
         Object run() throws Throwable;
     }
@@ -39,14 +43,68 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
 
     private static byte[] requestJson(
             String jobId, String runId, String assetReference, String sourceText,
-            String sourceLanguage, String targetLanguage) {
+            String sourceLanguage, String targetLanguage, String inputSnapshot) {
+        String snapshotField = inputSnapshot == null
+                ? ""
+                : String.format(Locale.ROOT, "\"input_snapshot\":\"%s\",", inputSnapshot);
         return String.format(Locale.ROOT,
-                "{\"job_id\":\"%s\",\"run_id\":\"%s\",\"asset_reference\":\"%s\","
+                "{\"job_id\":\"%s\",\"run_id\":\"%s\",\"asset_reference\":\"%s\",%s"
                         + "\"source_text\":\"%s\",\"source_language\":\"%s\","
                         + "\"target_language\":\"%s\",\"prompt\":\"%s\","
                         + "\"max_output_tokens\":8}",
-                jobId, runId, assetReference, sourceText, sourceLanguage,
-                targetLanguage, sourceText).getBytes(StandardCharsets.UTF_8);
+                jobId, runId, assetReference, snapshotField, sourceText,
+                sourceLanguage, targetLanguage, sourceText)
+                .getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static byte[] committedEvent(
+            String jobId, String runId, String sourceText, String inputSnapshot)
+            throws Exception {
+        JSONObject payload = new JSONObject();
+        payload.put("segment_id", "segment-1");
+        if (inputSnapshot != null) payload.put("input_snapshot", inputSnapshot);
+        payload.put("source_text", sourceText);
+        payload.put("source_language", "de");
+        JSONObject output = new JSONObject();
+        output.put("language", "ar");
+        output.put("text", "translated");
+        output.put("result_ref", "translation-1");
+        payload.put("outputs", new JSONArray().put(output));
+        JSONObject event = new JSONObject();
+        event.put("job_id", jobId);
+        event.put("run_id", runId);
+        event.put("sequence", 0);
+        event.put("kind", "segment.committed");
+        event.put("payload", payload);
+        return event.toString().getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static void assertSnapshotEventValidation(Object plugin) throws Throwable {
+        Class<?> pluginClass = plugin.getClass();
+        Method parseEvent = method(pluginClass, "parseEvent",
+                byte[].class, String.class, String.class, int.class,
+                String.class, String.class);
+        String text = "hello";
+        parseEvent.invoke(plugin,
+                committedEvent("job-70", "run-70", text, INPUT_SNAPSHOT),
+                "job-70", "run-70", 0, text, INPUT_SNAPSHOT);
+        String[] invalidSnapshots = {
+                INPUT_SNAPSHOT.replace('0', '1'),
+                INPUT_SNAPSHOT.toUpperCase(Locale.ROOT),
+                INPUT_SNAPSHOT.substring(1),
+                null,
+        };
+        for (String invalid : invalidSnapshots) {
+            try {
+                parseEvent.invoke(plugin,
+                        committedEvent("job-70", "run-70", text, invalid),
+                        "job-70", "run-70", 0, text, INPUT_SNAPSHOT);
+                fail("missing, malformed or mismatched snapshot must be rejected");
+            } catch (InvocationTargetException expected) {
+                assertTrue(expected.getCause() instanceof IllegalStateException);
+                assertEquals("invalid_snapshot", expected.getCause().getMessage());
+            }
+        }
     }
 
     private static byte[] pollEvent(
@@ -229,6 +287,9 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
     public void testNativeFailureAndCancellationTearDownBeforePackageLeaseRelease()
             throws Throwable {
         assertNativeJobHandleSynchronization();
+        Class<?> pluginClass = Class.forName("org.kotoha.app.EvidenceModelRuntimePlugin");
+        Object snapshotPlugin = pluginClass.getDeclaredConstructor().newInstance();
+        assertSnapshotEventValidation(snapshotPlugin);
         ModelPackageTest fixtureOwner = new ModelPackageTest();
         fixtureOwner.injectInstrumentation(getInstrumentation());
         try (ModelPackageTest.StorageFixture f = fixtureOwner.new StorageFixture()) {
@@ -240,7 +301,6 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                     f.privateRoot, digest, ModelPackageTest.MODEL_ID,
                     (String) f.args.get("termsDigest"), new ModelPackageTest.StoreOperation());
             try {
-                Class<?> pluginClass = Class.forName("org.kotoha.app.EvidenceModelRuntimePlugin");
                 Object plugin = pluginClass.getDeclaredConstructor().newInstance();
                 Method load = method(pluginClass, "loadNativeRuntime");
                 Method createRuntime = method(pluginClass, "nativeCreateRuntime",
@@ -280,10 +340,22 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                 final Object pluginRef = plugin;
                 expectNativeError("invalid_asset_reference", () -> submit.invoke(
                         pluginRef, engineHandle, requestJson(
-                                "job-501", "run-501", "asset-unknown", "hello", "de", "ar")));
+                                "job-501", "run-501", "asset-unknown", "hello",
+                                "de", "ar", INPUT_SNAPSHOT)));
                 expectNativeError("invalid_asset_reference", () -> submit.invoke(
                         pluginRef, engineHandle, requestJson(
-                                "job-502", "run-502", unclaimed, "hello", "de", "ar")));
+                                "job-502", "run-502", unclaimed, "hello",
+                                "de", "ar", INPUT_SNAPSHOT)));
+                for (String invalidSnapshot : new String[] {
+                        INPUT_SNAPSHOT.toUpperCase(Locale.ROOT),
+                        INPUT_SNAPSHOT.substring(1),
+                        null,
+                }) {
+                    expectNativeError("invalid_argument", () -> submit.invoke(
+                            pluginRef, engineHandle, requestJson(
+                                    "job-501", "run-501", unclaimed, "hello",
+                                    "de", "ar", invalidSnapshot)));
+                }
                 assertEquals(Boolean.TRUE, end.invoke(plugin, "job-501", unclaimed));
                 assertEquals(Boolean.FALSE, end.invoke(plugin, "job-501", unclaimed));
 
@@ -294,7 +366,8 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                         lease.getWeightSize(), lease.getWeightSha256());
                 assertNotNull(failReference);
                 long failJob = (Long) submit.invoke(plugin, engine, requestJson(
-                        "job-502", "run-502", failReference, "hello", "de", "ar"));
+                        "job-502", "run-502", failReference, "hello", "de", "ar",
+                        INPUT_SNAPSHOT));
                 assertTrue(failJob != 0);
                 assertEquals(-6, ((Integer) destroyEngine.invoke(plugin, engine)).intValue());
                 assertEquals(Boolean.FALSE, end.invoke(plugin, "job-502", failReference));
@@ -323,7 +396,8 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                         lease.getWeightSize(), lease.getWeightSha256());
                 assertNotNull(cancelReference);
                 long cancelJob = (Long) submit.invoke(plugin, engine, requestJson(
-                        "job-503", "run-503", cancelReference, "hello", "de", "ar"));
+                        "job-503", "run-503", cancelReference, "hello", "de", "ar",
+                        INPUT_SNAPSHOT));
                 assertTrue(cancelJob != 0);
                 assertEquals(Boolean.TRUE, cancel.invoke(plugin, cancelJob));
                 assertEquals(Boolean.TRUE, cancel.invoke(plugin, cancelJob));

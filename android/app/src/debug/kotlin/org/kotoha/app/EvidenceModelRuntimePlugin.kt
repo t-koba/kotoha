@@ -175,6 +175,7 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
         val terms = args["termsDigest"] as? String
         val prompt = args["promptUtf8"] as? ByteArray
         val sourceText = args["sourceText"] as? String
+        val inputSnapshot = args["inputSnapshot"] as? String
         val sourceLanguage = args["sourceLanguage"] as? String
         val targetLanguage = args["targetLanguage"] as? String
         val context = appContext
@@ -190,6 +191,7 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
             sourceText == null || sourceText.contains('\u0000') ||
             sourceText.length > MAX_SOURCE_BYTES ||
             sourceText.toByteArray(Charsets.UTF_8).size > MAX_SOURCE_BYTES ||
+            inputSnapshot == null || !HEX_SHA256.matches(inputSnapshot) ||
             sourceLanguage == null || !LANGUAGE_TAG.matches(sourceLanguage) ||
             targetLanguage == null || !LANGUAGE_TAG.matches(targetLanguage)
         ) return invalid(result)
@@ -198,6 +200,7 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
         if (operations.putIfAbsent(id, operation) != null) return invalid(result)
         val promptCopy = prompt.copyOf()
         val sourceCopy = sourceText
+        val snapshotCopy = inputSnapshot
         try {
             executor.execute {
                 var lease: ModelPackageStore.RuntimeWeightLease? = null
@@ -244,7 +247,7 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
                     operation.checkActive()
                     val request = buildRequest(
                         jobId, runId, reference, promptText, sourceCopy,
-                        sourceLanguage, targetLanguage,
+                        snapshotCopy, sourceLanguage, targetLanguage,
                     )
                     jobHandle = nativeSubmit(engineHandle, request)
                     assetClaimed = true
@@ -256,7 +259,10 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
                         if (operation.isCancelled()) operation.cancelIfRequested()
                         val bytes = pollEvent(jobHandle) ?: continue
                         val event = try {
-                            parseEvent(bytes, jobId, runId, sequence, sourceCopy)
+                            parseEvent(
+                                bytes, jobId, runId, sequence, sourceCopy,
+                                snapshotCopy,
+                            )
                         } catch (_: Exception) {
                             failure = "native_failure"
                             if (eventKind(bytes) == "job.terminal") {
@@ -387,6 +393,7 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
         assetReference: String,
         prompt: String,
         sourceText: String,
+        inputSnapshot: String,
         sourceLanguage: String,
         targetLanguage: String,
     ): ByteArray {
@@ -394,6 +401,7 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
         request.put("job_id", jobId)
         request.put("run_id", runId)
         request.put("asset_reference", assetReference)
+        request.put("input_snapshot", inputSnapshot)
         request.put("source_text", sourceText)
         request.put("source_language", sourceLanguage)
         request.put("target_language", targetLanguage)
@@ -449,6 +457,7 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
         expectedRunId: String,
         expectedSequence: Int,
         expectedSourceText: String,
+        expectedInputSnapshot: String,
     ): ParsedEvent {
         val text = decodeUtf8(bytes) ?: throw IllegalStateException("invalid_event")
         val event = JSONObject(text)
@@ -459,7 +468,7 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
         val payload = event.getJSONObject("payload")
         return when (kind) {
             "segment.committed" -> {
-                check(payload.getString("input_snapshot").matches(HEX_SHA256)) {
+                check(payload.optString("input_snapshot") == expectedInputSnapshot) {
                     "invalid_snapshot"
                 }
                 check(payload.getString("source_text") == expectedSourceText) {
@@ -600,7 +609,7 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
                 .toByteArray(Charsets.UTF_8)
         private val REQUEST_KEYS = setOf(
             "jobId", "manifestDigest", "modelId", "termsDigest", "promptUtf8",
-            "sourceText", "sourceLanguage", "targetLanguage",
+            "sourceText", "inputSnapshot", "sourceLanguage", "targetLanguage",
         )
         private val CANCEL_KEYS = setOf("jobId")
         private val HEX_SHA256 = Regex("^[a-f0-9]{64}$")
