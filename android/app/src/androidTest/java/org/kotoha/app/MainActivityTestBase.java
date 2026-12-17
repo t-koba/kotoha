@@ -10,6 +10,7 @@ import android.test.InstrumentationTestRunner;
 import android.view.KeyEvent;
 import android.view.Window;
 import android.view.WindowInsets;
+import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityWindowInfo;
 import java.util.List;
@@ -265,22 +266,39 @@ abstract class MainActivityTestBase extends ActivityInstrumentationTestCase2<Mai
             AccessibilityNodeInfo scroll = scrollExhausted ? null : findInApplication(
                     n -> n.isScrollable() && !n.isEditable());
             if (scroll != null) {
+                boolean scrolled;
                 try {
-                    if ((scroll.getActions() & direction) == 0
-                            || !scroll.performAction(direction)) {
-                        if (direction == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) {
-                            direction = AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD;
-                        } else {
-                            scrollExhausted = true;
-                        }
-                    }
+                    scrolled = performScroll(scroll, direction);
                 } finally {
                     scroll.recycle();
+                }
+                if (scrolled) continue;
+                if (direction == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) {
+                    direction = AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD;
+                } else {
+                    scrollExhausted = true;
                 }
             }
             SystemClock.sleep(pollMillis);
         } while (SystemClock.uptimeMillis() < deadline);
         return null;
+    }
+
+    private boolean performScroll(AccessibilityNodeInfo scroll, int direction) {
+        if ((scroll.getActions() & direction) == 0) return false;
+        // Wait for Flutter's scroll event so the next search reads the updated
+        // semantics tree instead of issuing a second scroll past the target.
+        final boolean[] accepted = {false};
+        try {
+            automation.executeAndWaitForEvent(
+                    () -> accepted[0] = scroll.performAction(direction),
+                    event -> event.getEventType() == AccessibilityEvent.TYPE_VIEW_SCROLLED
+                            && appPackageName.contentEquals(string(event.getPackageName())),
+                    Math.min(timeoutMillis, 2000L));
+        } catch (TimeoutException ignored) {
+            return false;
+        }
+        return accepted[0];
     }
 
     AccessibilityNodeInfo findInApplication(Predicate<AccessibilityNodeInfo> predicate) {
