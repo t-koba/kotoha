@@ -122,7 +122,14 @@ class TransportTest(unittest.TestCase):
             self.assertEqual(args[-1], 'probe' if load_failure else smoke.PROMPT)
             if load_failure:
                 self.assertEqual(code, 1)
-                return b'', b'error: unable to load model', False
+                path = args[args.index('-m') + 1]
+                if path.endswith('/nul-key.gguf'):
+                    diagnostic = b'key 0 contains a NUL byte'
+                elif path.endswith('/nul-tensor-name.gguf'):
+                    diagnostic = b'tensor name 0 contains a NUL byte'
+                else:
+                    diagnostic = b''
+                return b'', b'error: unable to load model; ' + diagnostic, False
             return smoke.PROMPT.encode() + b'Bonjour.\n', DECODED, False
         return b'', b'', False
 
@@ -138,10 +145,15 @@ class TransportTest(unittest.TestCase):
         with patch.object(smoke, 'invoke', side_effect=self.fake):
             android.run(self.args)
         engines = [c for c in self.calls if '-m ' in c[0][-1]]
-        self.assertEqual(len(engines), 3)
-        self.assertIn('missing.gguf', engines[0][0][-1])
-        self.assertIn('truncated.gguf', engines[1][0][-1])
-        self.assertTrue(any(data == b'GGUF\x03\0\0\0' for data in self.pushed.values()))
+        self.assertEqual(len(engines), 5)
+        for command, filename in zip(engines, ('missing.gguf', 'truncated.gguf',
+                                               'nul-key.gguf', 'nul-tensor-name.gguf',
+                                               'model.gguf')):
+            self.assertIn(filename, command[0][-1])
+        pushed = tuple(self.pushed.values())
+        self.assertTrue(any(data == b'GGUF\x03\0\0\0' for data in pushed))
+        self.assertTrue(any(b'general.alignment\0invalid' in data for data in pushed))
+        self.assertTrue(any(b'probe\0weight' in data for data in pushed))
         self.assertIn('rm -r', self.calls[-1][0][-1])
         self.assertIn('test ! -e', self.calls[-1][0][-1])
         report = json.loads(self.args.runtime_output.read_text(encoding='utf-8'))
@@ -149,6 +161,8 @@ class TransportTest(unittest.TestCase):
         self.assertEqual(report['linker']['providers'][0], {
             'soname': 'libc.so', 'path': '/system/lib64/libc.so', 'sha256': '0' * 64})
         self.assertEqual(report['smoke']['narrow_translation_smoke'], 'passed')
+        self.assertTrue(report['smoke']['nul_key_rejected'])
+        self.assertTrue(report['smoke']['nul_tensor_name_rejected'])
         self.assertNotIn('0x71234567', self.args.runtime_output.read_text(encoding='utf-8'))
 
     def test_unrecognized_provider_record_fail_closed(self):

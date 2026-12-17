@@ -162,7 +162,8 @@ class Android:
             self.owned = False
 
     def push(self, local, name):
-        if name not in ('llama-simple', 'model.gguf', 'truncated.gguf'):
+        if name not in ('llama-simple', 'model.gguf', 'truncated.gguf',
+                        'nul-key.gguf', 'nul-tensor-name.gguf'):
             raise ValueError('unowned destination')
         remote = self.root / name
         with local.open('rb') as stream:
@@ -211,9 +212,13 @@ def run(args):
                 raise RuntimeError('missing runtime provider hashes')
             provider['sha256'] = match.group(1)
         with tempfile.TemporaryDirectory(prefix='kotoha-android-invalid-') as directory:
-            malformed = Path(directory) / 'truncated.gguf'
-            smoke.write_malformed(malformed)
-            device.push(malformed, 'truncated.gguf')
+            for name, write in (
+                    ('truncated.gguf', smoke.write_malformed),
+                    ('nul-key.gguf', smoke.write_nul_key),
+                    ('nul-tensor-name.gguf', smoke.write_nul_tensor_name)):
+                malformed = Path(directory) / name
+                write(malformed)
+                device.push(malformed, name)
         remote_model = device.push(model, 'model.gguf')
         smoke.exercise(str(executable), device.root, remote_model, args.tokens,
                        args.timeout_seconds, args.output_bytes, run=device.invoke)
@@ -227,6 +232,8 @@ def run(args):
             'smoke': {
                 'missing_model_rejected': True,
                 'truncated_gguf_rejected': True,
+                'nul_key_rejected': True,
+                'nul_tensor_name_rejected': True,
                 'narrow_translation_smoke': 'passed',
                 'token_limit': args.tokens,
                 'model_sha256': model.name,

@@ -159,6 +159,8 @@ def main():
     with tempfile.TemporaryDirectory(prefix="kotoha-engine-probe-") as directory:
         root = Path(directory)
         write_malformed(root / "truncated.gguf")
+        write_nul_key(root / "nul-key.gguf")
+        write_nul_tensor_name(root / "nul-tensor-name.gguf")
         exercise(executable, root, model, args.tokens, args.timeout_seconds,
                  args.output_bytes)
 
@@ -168,13 +170,46 @@ def write_malformed(path):
     path.write_bytes(b"GGUF\x03\x00\x00\x00")
 
 
+def write_nul_key(path):
+    write_nul_gguf(path, b"general.alignment\0invalid", b"probe.weight")
+
+
+def write_nul_tensor_name(path):
+    write_nul_gguf(path, b"general.alignment", b"probe\0weight")
+
+
+def write_nul_gguf(path, key, tensor_name):
+    # A v3 file with one scalar F32 tensor; only the selected string contains NUL.
+    def gguf_string(value):
+        return struct.pack("<Q", len(value)) + value
+
+    content = b"".join((
+        b"GGUF", struct.pack("<IQQ", 3, 1, 1),
+        gguf_string(key), struct.pack("<II", 4, 32),  # UINT32 general.alignment
+        gguf_string(tensor_name), struct.pack("<I", 1), struct.pack("<Q", 1),
+        struct.pack("<I", 0), struct.pack("<Q", 0),  # one F32 tensor at offset 0
+    ))
+    # GGUF's default alignment is 32 bytes; include the scalar payload so the
+    # parser reaches the NUL check before any unrelated truncation failure.
+    data_offset = (len(content) + 31) & ~31
+    path.write_bytes(content + bytes(data_offset - len(content)) + bytes(4))
+
+
 def exercise(executable, root, model, tokens, timeout, output_bytes, run=invoke):
     """Same real loader, prompt and generated-only checks on either transport."""
-    for invalid in (root / "missing.gguf", root / "truncated.gguf"):
+    invalid_inputs = (
+        (root / "missing.gguf", None),
+        (root / "truncated.gguf", None),
+        (root / "nul-key.gguf", b"key 0 contains a NUL byte"),
+        (root / "nul-tensor-name.gguf", b"tensor name 0 contains a NUL byte"),
+    )
+    for invalid, expected_diagnostic in invalid_inputs:
         print(f"Loader rejection: {invalid.name}", flush=True)
-        run([executable, "-m", str(invalid), "-n", "1", "-ngl", "0", "probe"],
-            timeout, output_bytes, 1, load_failure=True)
-    print("PASS: missing and malformed GGUF rejected by the real upstream loader")
+        output = run([executable, "-m", str(invalid), "-n", "1", "-ngl", "0", "probe"],
+                     timeout, output_bytes, 1, load_failure=True)
+        if expected_diagnostic is not None and expected_diagnostic not in output[1]:
+            raise RuntimeError(f"missing expected embedded-NUL rejection diagnostic for {invalid.name}")
+    print("PASS: missing, truncated and embedded-NUL GGUF inputs rejected by the real upstream loader")
     if model is None:
         print("REAL INFERENCE NOT RUN: no --fixture-dir supplied; loader evidence only")
     else:
