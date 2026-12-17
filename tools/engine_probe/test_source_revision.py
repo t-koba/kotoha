@@ -18,8 +18,13 @@ class SourceRevisionTest(unittest.TestCase):
     def test_archive_revision_is_explicit_and_ggml_does_not_inherit_checkout(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            source, build = root / 'probe', root / 'build'
-            source.mkdir()
+            source, build = root / 'tools' / 'engine_probe', root / 'build'
+            source.mkdir(parents=True)
+            module_dir = root / 'cmake'
+            module_dir.mkdir()
+            shutil.copyfile(
+                (PROBE / '../../cmake/KotohaLlama.cmake').resolve(),
+                module_dir / 'KotohaLlama.cmake')
             outer = root / 'outer'
             upstream = outer / 'vendor' / 'llama'
             example = upstream / 'examples' / 'simple'

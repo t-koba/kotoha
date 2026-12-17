@@ -149,6 +149,15 @@ _EXISTING_CASES = {
     "org.kotoha.app.ModelPackageTest#testReleaseCancelsStoreAndRemovesPrivateStaging": (
         "release-cancels-store-staging"
     ),
+    "org.kotoha.app.ModelPackageTest#testRuntimeWeightLeaseVerifiesBytesAndPreventsDeleteRace": (
+        "runtime-weight-lease-prevents-delete"
+    ),
+    "org.kotoha.app.ModelPackageTest#testRuntimeWeightHashMismatchReleasesStoreLease": (
+        "runtime-weight-hash-mismatch-releases-lease"
+    ),
+    "org.kotoha.app.ModelPackageTest#testNativeFailureAndCancellationTearDownBeforePackageLeaseRelease": (
+        "native-failure-cancel-teardown-order"
+    ),
 }
 _PROTECTED_KEY_CASES = {
     "org.kotoha.app.ProtectedKeyProviderTest#testRoundTripReuseAndTamperRejection": (
