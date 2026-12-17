@@ -27,8 +27,6 @@ import java.io.InputStream;
 import java.io.RandomAccessFile;
 import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
-import java.lang.reflect.Method;
-import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -58,7 +56,7 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
         super(MainActivity.class);
     }
 
-    private static final class StoreOperation implements ModelPackageStore.Operation {
+    static final class StoreOperation implements ModelPackageStore.Operation {
         private InputStream stream;
         private volatile boolean cancelled;
 
@@ -1058,13 +1056,13 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
             }
         }
     }
-    private static final String MODEL_ID = "synthetic-model";
+    static final String MODEL_ID = "synthetic-model";
     private static final String MANIFEST_PATH = "model_manifest.json";
     private static final String SIGNATURE_PATH = "model_manifest.sig";
     private static final String TERMS_PATH = "license/terms.txt";
     private static final String WEIGHTS_PATH = "weights/model.bin";
 
-    private final class StorageFixture implements AutoCloseable {
+    final class StorageFixture implements AutoCloseable {
         final IntegrityPackageProvider provider = installIntegrityProvider();
         final CapturingActivity activity = new CapturingActivity();
         final File privateRoot;
@@ -1154,7 +1152,7 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
         return reply;
     }
 
-    private Object succeeded(ModelPackagePlugin plugin, String method, Map<String, Object> args)
+    Object succeeded(ModelPackagePlugin plugin, String method, Map<String, Object> args)
             throws Throwable {
         Reply reply = request(plugin, method, args);
         assertNull(reply.error);
@@ -1333,76 +1331,6 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
             } catch (ModelPackageStore.IntegrityMismatch expected) {
                 assertEquals(Boolean.TRUE, succeeded(f.plugin, "deleteStored", f.key()));
             }
-        }
-    }
-
-    public void testNativeFailureAndCancellationTearDownBeforePackageLeaseRelease() throws Throwable {
-        if (!BuildConfig.KOTOHA_EVIDENCE_RUNTIME) {
-            // The ordinary workspace debug build intentionally omits the native runtime.
-            return;
-        }
-        try (StorageFixture f = new StorageFixture()) {
-            assertEquals(Boolean.TRUE, succeeded(f.plugin, "storePackage", f.args));
-            String digest = (String) f.args.get("manifestDigest");
-            ModelPackageStore store = new ModelPackageStore();
-            ModelPackageStore.RuntimeWeightLease lease = store.openRuntimeWeight(
-                    f.privateRoot, digest, MODEL_ID, (String) f.args.get("termsDigest"),
-                    new StoreOperation());
-            try {
-                Class<?> pluginClass = Class.forName("org.kotoha.app.EvidenceModelRuntimePlugin");
-                Object plugin = pluginClass.getDeclaredConstructor().newInstance();
-                Method load = pluginClass.getDeclaredMethod("loadNativeRuntime");
-                Method begin = pluginClass.getDeclaredMethod(
-                        "nativeBegin", long.class, int.class, String.class, String.class,
-                        String.class, long.class, String.class);
-                Method end = pluginClass.getDeclaredMethod("nativeEnd", long.class, long.class);
-                Method cancel = pluginClass.getDeclaredMethod("nativeCancel", long.class);
-                Method translate = pluginClass.getDeclaredMethod(
-                        "nativeTranslate", long.class, long.class, byte[].class, int.class);
-                load.setAccessible(true);
-                begin.setAccessible(true);
-                end.setAccessible(true);
-                cancel.setAccessible(true);
-                translate.setAccessible(true);
-                load.invoke(plugin);
-                long assetReference = (Long) begin.invoke(
-                        plugin, 501L, lease.getDescriptor().getFd(), digest, MODEL_ID,
-                        lease.getTermsDigest(), lease.getWeightSize(), lease.getWeightSha256());
-                assertTrue(assetReference > 0);
-                try {
-                    translate.invoke(plugin, 501L, assetReference + 1, new byte[] {1}, 1);
-                    fail("asset references are scoped to their issuing job");
-                } catch (InvocationTargetException expected) {
-                    assertTrue(expected.getCause() instanceof IllegalStateException);
-                    assertEquals("invalid_asset_reference", expected.getCause().getMessage());
-                }
-                try {
-                    translate.invoke(plugin, 501L, assetReference, new byte[] {1}, 1);
-                    fail("synthetic bytes are not a GGUF model");
-                } catch (InvocationTargetException expected) {
-                    assertTrue(expected.getCause() instanceof IllegalStateException);
-                    assertEquals("native_load_failed", expected.getCause().getMessage());
-                } finally {
-                    assertEquals(Boolean.TRUE, end.invoke(plugin, 501L, assetReference));
-                }
-                long cancelledReference = (Long) begin.invoke(
-                        plugin, 502L, lease.getDescriptor().getFd(), digest, MODEL_ID,
-                        lease.getTermsDigest(), lease.getWeightSize(), lease.getWeightSha256());
-                assertTrue(cancelledReference > 0);
-                assertEquals(Boolean.TRUE, cancel.invoke(plugin, 502L));
-                try {
-                    translate.invoke(plugin, 502L, cancelledReference, new byte[] {1}, 1);
-                    fail("cancelled native jobs must not load the model");
-                } catch (InvocationTargetException expected) {
-                    assertTrue(expected.getCause() instanceof IllegalStateException);
-                    assertEquals("cancelled", expected.getCause().getMessage());
-                } finally {
-                    assertEquals(Boolean.TRUE, end.invoke(plugin, 502L, cancelledReference));
-                }
-            } finally {
-                lease.close();
-            }
-            assertEquals(Boolean.TRUE, succeeded(f.plugin, "deleteStored", f.key()));
         }
     }
 

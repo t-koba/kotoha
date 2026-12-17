@@ -35,6 +35,10 @@ android {
         buildConfig = true
     }
 
+    if (kotohaEvidenceRuntime) {
+        sourceSets.getByName("androidTest").java.srcDir("src/evidenceRuntimeAndroidTest/java")
+    }
+
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "org.kotoha.app"

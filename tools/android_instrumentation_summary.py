@@ -25,6 +25,7 @@ from tools.ci_summary import run_metadata
 #   android/app/src/androidTest/java/org/kotoha/app/MainActivityBackupRouteTest.java
 #   android/app/src/androidTest/java/org/kotoha/app/TextImportTest.java
 #   android/app/src/androidTest/java/org/kotoha/app/ModelPackageTest.java
+#   android/app/src/evidenceRuntimeAndroidTest/java/org/kotoha/app/EvidenceRuntimeTest.java
 #   android/app/src/androidTest/java/org/kotoha/app/ProtectedKeyProviderTest.java
 #   android/app/src/androidTest/java/org/kotoha/app/DraftCipherNativeJceTest.java
 # Keys are "ClassName#methodName"; values are fixed public slugs.
@@ -155,9 +156,6 @@ _EXISTING_CASES = {
     "org.kotoha.app.ModelPackageTest#testRuntimeWeightHashMismatchReleasesStoreLease": (
         "runtime-weight-hash-mismatch-releases-lease"
     ),
-    "org.kotoha.app.ModelPackageTest#testNativeFailureAndCancellationTearDownBeforePackageLeaseRelease": (
-        "native-failure-cancel-teardown-order"
-    ),
 }
 _PROTECTED_KEY_CASES = {
     "org.kotoha.app.ProtectedKeyProviderTest#testRoundTripReuseAndTamperRejection": (
@@ -177,9 +175,9 @@ _PROTECTED_KEY_CASES = {
     ),
 }
 # Native teardown/cancellation ordering in the opt-in evidence runtime build.
-# Keep in sync with ModelPackageTest.java.
+# Keep in sync with EvidenceRuntimeTest.java, included only for that target.
 _EVIDENCE_RUNTIME_CASES = {
-    "org.kotoha.app.ModelPackageTest#testNativeFailureAndCancellationTearDownBeforePackageLeaseRelease": (
+    "org.kotoha.app.EvidenceRuntimeTest#testNativeFailureAndCancellationTearDownBeforePackageLeaseRelease": (
         "evidence-runtime-native-failure-cancel-teardown-order"
     ),
 }

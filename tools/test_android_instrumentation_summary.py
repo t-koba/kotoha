@@ -176,17 +176,40 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
         self.assertNotIn(PRIVATE_MARKER, dumped)
         self.assertNotIn(PRIVATE_MESSAGE, dumped)
 
+    def test_native_teardown_case_is_only_in_opt_in_suite(self):
+        key = (
+            "org.kotoha.app.EvidenceRuntimeTest#"
+            "testNativeFailureAndCancellationTearDownBeforePackageLeaseRelease"
+        )
+        slug = "evidence-runtime-native-failure-cancel-teardown-order"
+        self.assertNotIn(key, summary.SUITES["android-existing"])
+        self.assertEqual(summary.SUITES["android-evidence-runtime"], {key: slug})
+
+        self.write_xml(
+            "TEST-existing.xml",
+            suite_xml([(case, "passed") for case in EXISTING_IDS]),
+        )
+        result = self.capture(suite="android-existing")
+        self.assertEqual((result["availability"], result["reason"]), ("available", None))
+        self.assertEqual(result["counts"]["total"], len(EXISTING_IDS))
+        self.assertEqual(result["counts"]["passed"], len(EXISTING_IDS))
+        self.assertEqual(result["counts"]["skipped"], 0)
+        self.assertNotIn(slug, {case["id"] for case in result["cases"]})
+
     def test_evidence_runtime_suite_reports_only_its_single_case(self):
         key = next(iter(summary.SUITES["android-evidence-runtime"]))
         slug = summary.SUITES["android-evidence-runtime"][key]
-        self.write_xml("TEST-evidence.xml", suite_xml([(key, "failed")]))
-        result = self.capture(suite="android-evidence-runtime")
-        self.assertEqual((result["availability"], result["reason"]), ("available", None))
-        self.assertEqual(
-            result["counts"], {"total": 1, "passed": 0, "failed": 1, "skipped": 0}
-        )
-        self.assertEqual(result["cases"], [{"id": slug, "outcome": "failed"}])
-        self.assertNotIn(PRIVATE_MARKER, json.dumps(result))
+        for outcome, counts in (
+            ("passed", {"total": 1, "passed": 1, "failed": 0, "skipped": 0}),
+            ("failed", {"total": 1, "passed": 0, "failed": 1, "skipped": 0}),
+        ):
+            with self.subTest(outcome=outcome):
+                self.write_xml("TEST-evidence.xml", suite_xml([(key, outcome)]))
+                result = self.capture(suite="android-evidence-runtime")
+                self.assertEqual((result["availability"], result["reason"]), ("available", None))
+                self.assertEqual(result["counts"], counts)
+                self.assertEqual(result["cases"], [{"id": slug, "outcome": outcome}])
+                self.assertNotIn(PRIVATE_MARKER, json.dumps(result))
 
     def test_existing_incomplete_subset_preserves_only_observed_cases(self):
         subset = [(key, "passed") for key in EXISTING_IDS[:-1]]
@@ -572,6 +595,7 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
     def test_allowlist_covers_exact_android_test_methods(self):
         root = Path(__file__).resolve().parent.parent
         directory = root / "android/app/src/androidTest/java/org/kotoha/app"
+        evidence_directory = root / "android/app/src/evidenceRuntimeAndroidTest/java/org/kotoha/app"
         classes = {
             "android-existing": ["MainActivityPrivacyTest", "TextImportTest", "ModelPackageTest",
                                  "MainActivityBackupRouteTest"],
@@ -580,8 +604,8 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
         }
         pattern = re.compile(r"public\s+void\s+(test\w+)\s*\(")
 
-        def methods_for(name):
-            source = (directory / f"{name}.java").read_text(encoding="utf-8")
+        def methods_for(name, source_directory=directory):
+            source = (source_directory / f"{name}.java").read_text(encoding="utf-8")
             return {f"org.kotoha.app.{name}#{method}" for method in pattern.findall(source)}
 
         expected = {suite: set().union(*(methods_for(name) for name in names))
@@ -591,10 +615,9 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
         self.assertEqual(methods_for("MainActivityDraftRestartTest"), {save, restore})
         expected["android-existing"].add(save)
         expected["android-draft-restore"] = {restore}
-        expected["android-evidence-runtime"] = {
-            "org.kotoha.app.ModelPackageTest#"
-            "testNativeFailureAndCancellationTearDownBeforePackageLeaseRelease"
-        }
+        expected["android-evidence-runtime"] = methods_for(
+            "EvidenceRuntimeTest", evidence_directory
+        )
         self.assertEqual({suite: set(cases) for suite, cases in summary.SUITES.items()}, expected)
         slugs = [slug for cases in summary.SUITES.values() for slug in cases.values()]
         self.assertEqual(len(set(slugs)), len(slugs))

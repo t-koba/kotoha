@@ -119,8 +119,7 @@ jobs:
           adb shell input keyevent KEYCODE_WAKEUP
           adb shell wm dismiss-keyguard
       # Synthetic package bytes only; no downloaded model weights or translation
-      # route proof. Keep this single test aligned with the evidence-only
-      # BuildConfig branch in ModelPackageTest.
+      # route proof. The test class is compiled only for the opt-in source set.
       - name: Check evidence runtime native teardown on API-35 Android Emulator
         id: evidence-runtime-instrumentation
         timeout-minutes: 10
@@ -137,7 +136,7 @@ jobs:
             --max-log-bytes "$KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES" \
             -- timeout --kill-after=10s 7m ./gradlew --no-daemon :app:connectedDebugAndroidTest \
               -PkotohaEvidenceRuntime=true \
-              -Pandroid.testInstrumentationRunnerArguments.class=org.kotoha.app.ModelPackageTest#testNativeFailureAndCancellationTearDownBeforePackageLeaseRelease
+              -Pandroid.testInstrumentationRunnerArguments.class=org.kotoha.app.EvidenceRuntimeTest#testNativeFailureAndCancellationTearDownBeforePackageLeaseRelease
       - name: Write sanitized Android evidence runtime instrumentation outcomes
         id: evidence-runtime-instrumentation-summary
         if: ${{ always() && (steps.evidence-runtime-instrumentation.outcome == 'success' || steps.evidence-runtime-instrumentation.outcome == 'failure') }}
