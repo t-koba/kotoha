@@ -1,7 +1,7 @@
 """Pinned vec.h branch chain shared by the compiler witnesses."""
 import re
 
-VEC_SHA256 = "6afaaa70b626987e15dc37594e434a0cec28437b02391e8f72367239654ec768"
+VEC_SHA256 = "438716d27a30d8229ce6107ee0bd25741ed146fb4b7fdb8cf9e29cac03b3212a"
 EXP_CONDITIONS = (
     "defined(__ARM_FEATURE_SVE) && defined(__aarch64__)",
     "defined(__ARM_NEON) && defined(__aarch64__)",

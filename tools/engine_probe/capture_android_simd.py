@@ -16,7 +16,7 @@ from safe_command import positive_int, write_report
 from vec_simd import CaptureError, MACRO_NAMES, VEC_SHA256, conditions, fail, selected_branch
 
 _CPU = Path('ggml/src/ggml-cpu')
-_OPS_SHA256 = '071c64257e4b625abd22e7c4670290d8477e220c8e684871b8d9c16abf867a73'
+_OPS_SHA256 = '0962e9bd46183b70c5270704ac424872c4d2bfd7abd846686b10998ac04550de'
 _LLVM = Path('toolchains/llvm/prebuilt/linux-x86_64')
 _TRIPLE = re.compile(r'--target=x86_64(?:-none|-unknown)?-linux-android([1-9][0-9]{0,2})')
 _VERSION = r'[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}'
