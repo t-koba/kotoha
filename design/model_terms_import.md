@@ -115,14 +115,23 @@ terms) into its app-private, no-backup directory. It checks the digests and
 declared lengths during copying and publishes the copy only after successful
 verification. The same configured file limits apply to all declared files
 for the copy; the manifest and sidecar have their own metadata bounds. Only
-bounded review metadata enters Dart. A debug-only Android evidence prototype
-opens the one manifest-declared weights file read-only, rechecks its size and
-SHA-256, and holds a process-local package lease through synchronous JNI
-teardown. It does not change acceptance or copy consent and is not part of
-release/profile builds. This prototype has not passed an Android build or a
-real-model run and uses a private, per-job JNI descriptor reference. It does not
-implement the `kotoha_*` asset-broker or event-queue/job-destruction contract in
-`specs/kotoha_api.h`, and is not a user-facing route.
+bounded review metadata enters Dart. The opt-in Android evidence consumer
+uses the Kotoha `kotoha_*` runtime through a debug-only Kotlin/JNI bridge. The
+Dart caller checks its volatile per-job runtime grant; the bridge opens the
+accepted app-private package under a lease, rechecks its manifest/terms/model
+identity, and registers a process-private broker reference to the read-only
+weights descriptor. The native worker rechecks the descriptor's exact size and
+SHA-256, runs a bounded text job, and exposes committed/terminal events through
+polling. The bridge drains the terminal event and releases native handles, the
+broker reference, and the package lease only after successful destruction.
+The native API receives no consent receipt, consumer-party binding, or
+runtime-grant token, so it does not independently enforce the Dart grant. The
+library is included only in the dedicated evidence/debug build (native CMake
+option off by default) and excluded from ordinary, profile, and release builds.
+No current-source Android build, instrumentation run, or real-model translation
+is recorded; the prior published evidence-runtime build failed before native
+teardown testing. This is not a user-facing or release route and establishes no
+model adoption, rights, offline behavior, or distribution approval.
 
 **Stored model packages** lists copies from Android storage by model ID,
 with digest-keyset pages from an app-private SQLite index that contains only
