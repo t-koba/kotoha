@@ -65,19 +65,24 @@ void main() {
     acceleratorBudgetBytes: 10,
   );
 
-  ConsentStore consentsFor(EphemeralModelAuthorization authorization) {
+  ConsentStore consentsFor(
+    EphemeralModelAuthorization authorization, {
+    ConsentPurpose purpose = ConsentPurpose.translation,
+    String capabilityId = 'translation.text',
+    String partyId = 'kotoha.local',
+  }) {
     final now = DateTime.utc(2026, 1, 1, 0, 0, 1);
     return ConsentStore()..grant(
       ConsentReceipt(
         id: 'runtime-use',
         manifestDigest: authorization.manifestDigest,
         termsDigest: authorization.termsDigest,
-        purpose: ConsentPurpose.translation,
+        purpose: purpose,
         scope: ConsentScope(
           modelId: authorization.modelId,
-          capabilityIds: const {'translation.text'},
+          capabilityIds: {capabilityId},
         ),
-        partyId: 'kotoha.local',
+        partyId: partyId,
         grantedAt: DateTime.utc(2026, 1, 1),
       ),
       now: now,
@@ -89,15 +94,25 @@ void main() {
     EphemeralModelAuthorization authorization, {
     ConsentStore? consents,
     PlanRequest? request,
+    ConsentPurpose purpose = ConsentPurpose.translation,
+    String capabilityId = 'translation.text',
+    String partyId = 'kotoha.local',
   }) {
     final now = DateTime.utc(2026, 1, 1, 0, 0, 1);
     return authorizeModelRuntimeUse(
-      consents: consents ?? consentsFor(authorization),
+      consents:
+          consents ??
+          consentsFor(
+            authorization,
+            purpose: purpose,
+            capabilityId: capabilityId,
+            partyId: partyId,
+          ),
       registry: registry,
       authorization: authorization,
-      purpose: ConsentPurpose.translation,
-      capabilityId: 'translation.text',
-      partyId: 'kotoha.local',
+      purpose: purpose,
+      capabilityId: capabilityId,
+      partyId: partyId,
       request: request ?? translationRequest(),
       now: now,
     );
@@ -173,6 +188,58 @@ void main() {
     expect(registry.leaseCount(primaryDigest), 1);
     grant.release();
     expect(registry.leaseCount(primaryDigest), 0);
+  });
+
+  test('consumer rejects grants outside the local translation scope before claiming', () async {
+    final otherCapability = await acceptSyntheticModel(
+      extraTasks: [
+        {
+          'capability': 'ocr.text',
+          'input_types': ['text'],
+          'output_types': ['translations'],
+          'languages': {
+            'source': ['de'],
+            'target': ['ar'],
+            'routes': [
+              {'source': 'de', 'target': 'ar', 'evidence': 'user'},
+            ],
+            'scripts': ['Latn'],
+          },
+        },
+      ],
+    );
+    final cases = [
+      (primary, ConsentPurpose.ocr, 'translation.text', 'kotoha.local'),
+      (
+        primary,
+        ConsentPurpose.translation,
+        'translation.text',
+        'cloud.example',
+      ),
+      (otherCapability, ConsentPurpose.translation, 'ocr.text', 'kotoha.local'),
+    ];
+    for (final (authorization, purpose, capabilityId, partyId) in cases) {
+      final registry = ModelRegistry()..install(authorization);
+      final grant = grantFor(
+        registry,
+        authorization,
+        purpose: purpose,
+        capabilityId: capabilityId,
+        partyId: partyId,
+      );
+      expect(
+        () => AndroidEvidenceTranslation(channel: runtimeChannel).start(
+          grant: grant,
+          sourceText: 'Good morning.',
+          inputSnapshot: inputSnapshot,
+        ),
+        throwsArgumentError,
+      );
+      expect(grant.isOpen, isTrue);
+      expect(registry.leaseCount(authorization.manifestDigest), 1);
+      grant.release();
+      expect(registry.leaseCount(authorization.manifestDigest), 0);
+    }
   });
 
   test(

@@ -117,9 +117,10 @@ verification. The same configured file limits apply to all declared files
 for the copy; the manifest and sidecar have their own metadata bounds. Only
 bounded review metadata enters Dart. The opt-in Android evidence consumer
 uses the Kotoha `kotoha_*` runtime through a debug-only Kotlin/JNI bridge. The
-Dart caller checks its volatile per-job runtime grant and supplies the explicit
-64-character lowercase SHA-256-shaped `input_snapshot` from storage
-`segment_snapshots.snapshot_id`; the prototype does not integrate storage, so
+Dart caller checks its volatile per-job runtime grant, requires it to be bound
+to the translation purpose, `translation.text` capability and local consumer
+party `kotoha.local`, and supplies the explicit 64-character lowercase
+SHA-256-shaped `input_snapshot` from storage `segment_snapshots.snapshot_id`; the prototype does not integrate storage, so
 the caller supplies that identifier. The bridge opens the accepted app-private
 package under a lease, rechecks its manifest/terms/model identity, and registers
 a process-private broker reference to the read-only weights descriptor. The

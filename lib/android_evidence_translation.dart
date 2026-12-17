@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 
+import 'consent_store.dart';
 import 'job_lifecycle.dart';
 import 'model_runtime_grant.dart';
 
@@ -120,6 +121,8 @@ final class AndroidEvidenceTranslation {
   final MethodChannel _channel;
   static int _nextJobId = 1;
   static final _snapshotPattern = RegExp(r'^[a-f0-9]{64}$');
+  static const _translationCapability = 'translation.text';
+  static const _localParty = 'kotoha.local';
 
   static const _targetNames = <String, String>{
     'ar': 'Arabic',
@@ -142,6 +145,13 @@ final class AndroidEvidenceTranslation {
     required String inputSnapshot,
   }) {
     grant.requireCurrent();
+    if (grant.purpose != ConsentPurpose.translation ||
+        grant.capabilityId != _translationCapability ||
+        grant.partyId != _localParty) {
+      throw ArgumentError(
+        'Evidence consumer requires a local translation runtime grant',
+      );
+    }
     if (!_snapshotPattern.hasMatch(inputSnapshot)) {
       throw ArgumentError('Invalid input snapshot');
     }

@@ -155,11 +155,26 @@ Future<EphemeralModelAuthorization> acceptSyntheticModel({
   String modelId = 'synthetic-model',
   String terms = 'Synthetic license',
   String weightsPath = 'weights.bin',
+  List<Map<String, Object?>>? extraTasks,
 }) async {
   final manifest = fullManifest(
     terms,
     weightsPath: weightsPath,
-    mutate: (m) => {...m, 'id': modelId},
+    mutate: (m) => {
+      ...m,
+      'id': modelId,
+      if (extraTasks != null) ...{
+        'tasks': [...(m['tasks'] as List), ...extraTasks],
+        'executor': {
+          ...(m['executor'] as Map<String, Object?>),
+          'required_capabilities': [
+            ...((m['executor'] as Map<String, Object?>)['required_capabilities']
+                as List),
+            ...extraTasks.map((task) => task['capability']),
+          ],
+        },
+      },
+    },
   );
   final authorization = await fixtureImporter.run(
     reader(manifest, {'license/terms.txt': terms}),
