@@ -807,9 +807,7 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
             List<Map<String, Object>> files = new ArrayList<>();
             files.add(declaration("weights/model.gguf", weights));
             files.add(declaration("config.json", config));
-            Reply reply = new Reply();
-            call(plugin, "verifyFiles", verifyArgs(files), reply);
-            await(reply);
+            Reply reply = request(plugin, "verifyFiles", verifyArgs(files));
             assertNull(reply.error);
             assertEquals(Boolean.TRUE, reply.value);
             assertTrue("reply is status only, never file bytes",
@@ -818,9 +816,7 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
 
             List<Map<String, Object>> wrong = new ArrayList<>(files);
             wrong.set(1, declaration("config.json", config.length, "0".repeat(64)));
-            Reply mismatch = new Reply();
-            call(plugin, "verifyFiles", verifyArgs(wrong), mismatch);
-            await(mismatch);
+            Reply mismatch = request(plugin, "verifyFiles", verifyArgs(wrong));
             assertNull(mismatch.error);
             assertEquals(Boolean.FALSE, mismatch.value);
         } finally {
@@ -841,25 +837,19 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
         try {
             List<Map<String, Object>> tooShort = new ArrayList<>();
             tooShort.add(declaration("weights/model.gguf", 8191, digest(exact)));
-            Reply shortReply = new Reply();
-            call(plugin, "verifyFiles", verifyArgs(tooShort), shortReply);
-            await(shortReply);
+            Reply shortReply = request(plugin, "verifyFiles", verifyArgs(tooShort));
             assertNull("a length mismatch replies false, not an error", shortReply.error);
             assertEquals(Boolean.FALSE, shortReply.value);
 
             List<Map<String, Object>> tooLong = new ArrayList<>();
             tooLong.add(declaration("weights/model.gguf", 8193, digest(exact)));
-            Reply longReply = new Reply();
-            call(plugin, "verifyFiles", verifyArgs(tooLong), longReply);
-            await(longReply);
+            Reply longReply = request(plugin, "verifyFiles", verifyArgs(tooLong));
             assertNull("a length mismatch replies false, not an error", longReply.error);
             assertEquals(Boolean.FALSE, longReply.value);
 
             List<Map<String, Object>> extraByte = new ArrayList<>();
             extraByte.add(declaration("weights/extra.gguf", 8192, digest(extra)));
-            Reply extraReply = new Reply();
-            call(plugin, "verifyFiles", verifyArgs(extraByte), extraReply);
-            await(extraReply);
+            Reply extraReply = request(plugin, "verifyFiles", verifyArgs(extraByte));
             assertNull("an extra byte replies false, not an error", extraReply.error);
             assertEquals("extra byte past declared length is detected",
                     Boolean.FALSE, extraReply.value);
@@ -879,9 +869,7 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
         runTestOnUiThread(() -> plugin.onAttachedToActivity(binding(activity)));
         List<Map<String, Object>> files = new ArrayList<>();
         files.add(declaration("weights/model.gguf", 16, digest(knownBytes(16))));
-        Reply noSelection = new Reply();
-        call(plugin, "verifyFiles", verifyArgs(files), noSelection);
-        await(noSelection);
+        Reply noSelection = request(plugin, "verifyFiles", verifyArgs(files));
         assertEquals("cancelled", noSelection.error);
 
         runTestOnUiThread(() -> plugin.onDetachedFromActivity());
@@ -898,21 +886,15 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
             }) {
                 List<Map<String, Object>> invalid = new ArrayList<>();
                 invalid.add(bad);
-                Reply reply = new Reply();
-                call(selected, "verifyFiles", verifyArgs(invalid), reply);
-                await(reply);
+                Reply reply = request(selected, "verifyFiles", verifyArgs(invalid));
                 assertEquals("invalid declaration fails closed", "invalid", reply.error);
             }
-            Reply empty = new Reply();
-            call(selected, "verifyFiles", verifyArgs(new ArrayList<>()), empty);
-            await(empty);
+            Reply empty = request(selected, "verifyFiles", verifyArgs(new ArrayList<>()));
             assertEquals("invalid", empty.error);
         } finally {
             runTestOnUiThread(selected::onDetachedFromActivity);
         }
-        Reply afterDetach = new Reply();
-        call(selected, "verifyFiles", verifyArgs(files), afterDetach);
-        await(afterDetach);
+        Reply afterDetach = request(selected, "verifyFiles", verifyArgs(files));
         assertEquals("detached", afterDetach.error);
     }
 
@@ -929,19 +911,15 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
             List<Map<String, Object>> largeDeclaration = new ArrayList<>();
             long aboveDefault = 2L * 1024 * 1024 * 1024 + 1;
             largeDeclaration.add(declaration("weights/model.gguf", aboveDefault, digest(small)));
-            Reply configured = new Reply();
-            call(plugin, "verifyFiles", verifyArgs(largeDeclaration, 1,
-                    aboveDefault, aboveDefault), configured);
-            await(configured);
+            Reply configured = request(plugin, "verifyFiles", verifyArgs(
+                    largeDeclaration, 1, aboveDefault, aboveDefault));
             assertNull("configured limit accepts the declared policy bound", configured.error);
             assertEquals("actual stream still must match declared length", Boolean.FALSE, configured.value);
 
             List<Map<String, Object>> twoFiles = new ArrayList<>();
             twoFiles.add(declaration("weights/model.gguf", small));
             twoFiles.add(declaration("config.json", knownBytes(8)));
-            Reply countLimited = new Reply();
-            call(plugin, "verifyFiles", verifyArgs(twoFiles, 1, 16, 24), countLimited);
-            await(countLimited);
+            Reply countLimited = request(plugin, "verifyFiles", verifyArgs(twoFiles, 1, 16, 24));
             assertEquals("file-count policy fails closed", "invalid", countLimited.error);
         } finally {
             runTestOnUiThread(plugin::onDetachedFromActivity);
@@ -964,9 +942,7 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
             Map<String, Object> floating = verifyArgs(files, 1, 16, 16);
             floating.put("maxFileBytes", 16.0);
             for (Map<String, Object> args : new Map[] {missing, nonPositive, floating}) {
-                Reply reply = new Reply();
-                call(plugin, "verifyFiles", args, reply);
-                await(reply);
+                Reply reply = request(plugin, "verifyFiles", args);
                 assertEquals("invalid policy fails closed", "invalid", reply.error);
             }
         } finally {
