@@ -3,12 +3,232 @@ package org.kotoha.app;
 import android.test.InstrumentationTestCase;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
+import java.util.Locale;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
+import org.json.JSONObject;
 
-/** Native teardown checks compiled only for the opt-in evidence-runtime target. */
+/** Native lifecycle checks compiled only for the opt-in evidence-runtime target. */
 @SuppressWarnings("deprecation")
 public final class EvidenceRuntimeTest extends InstrumentationTestCase {
+    private interface NativeCall {
+        Object run() throws Throwable;
+    }
+
+    private static Method method(Class<?> type, String name, Class<?>... parameters)
+            throws Exception {
+        Method result = type.getDeclaredMethod(name, parameters);
+        result.setAccessible(true);
+        return result;
+    }
+
+    private static void expectNativeError(String code, NativeCall call) throws Throwable {
+        try {
+            call.run();
+            fail("expected native error " + code);
+        } catch (InvocationTargetException expected) {
+            Throwable cause = expected.getCause();
+            assertTrue("unexpected cause " + cause, cause instanceof IllegalStateException);
+            assertEquals(code, cause.getMessage());
+        }
+    }
+
+    private static byte[] requestJson(
+            String jobId, String runId, String assetReference, String sourceText,
+            String sourceLanguage, String targetLanguage) {
+        return String.format(Locale.ROOT,
+                "{\"job_id\":\"%s\",\"run_id\":\"%s\",\"asset_reference\":\"%s\","
+                        + "\"source_text\":\"%s\",\"source_language\":\"%s\","
+                        + "\"target_language\":\"%s\",\"prompt\":\"%s\","
+                        + "\"max_output_tokens\":8}",
+                jobId, runId, assetReference, sourceText, sourceLanguage,
+                targetLanguage, sourceText).getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static byte[] pollEvent(
+            Object plugin, Method poll, long jobHandle) throws Throwable {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+        while (System.nanoTime() < deadline) {
+            Object result = poll.invoke(plugin, jobHandle, 100, 1024 * 1024);
+            if (result != null) return (byte[]) result;
+        }
+        fail("job did not produce an event");
+        return null;
+    }
+
+    private static byte[] pollPreservingSmallBuffer(
+            Object plugin, Method poll, long jobHandle) throws Throwable {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+        String message = null;
+        while (System.nanoTime() < deadline && message == null) {
+            try {
+                Object result = poll.invoke(plugin, jobHandle, 100, 1);
+                assertNull("a one-byte buffer must not consume an event", result);
+            } catch (InvocationTargetException expected) {
+                Throwable cause = expected.getCause();
+                assertTrue(cause instanceof IllegalStateException);
+                message = cause.getMessage();
+                assertTrue("expected buffer_too_small, got " + message,
+                        message.startsWith("buffer_too_small:"));
+            }
+        }
+        assertNotNull("terminal event did not arrive", message);
+        int required = Integer.parseInt(message.substring("buffer_too_small:".length()));
+        assertTrue(required > 1);
+        Object result = poll.invoke(plugin, jobHandle, 100, required);
+        assertNotNull("small buffer must preserve the queued event", result);
+        byte[] event = (byte[]) result;
+        assertEquals(required, event.length);
+        return event;
+    }
+
+    private static int destroyJobWhenReady(
+            Object plugin, Method destroy, long jobHandle) throws Throwable {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (System.nanoTime() < deadline) {
+            int status = ((Integer) destroy.invoke(plugin, jobHandle)).intValue();
+            if (status == 0 || status != -6) return status;
+            Thread.sleep(5);
+        }
+        return -6;
+    }
+
+    private static void assertPackageDeleteBusy(
+            ModelPackageTest fixtureOwner, ModelPackageTest.StorageFixture f)
+            throws Throwable {
+        boolean rejected = false;
+        try {
+            fixtureOwner.succeeded(f.plugin, "deleteStored", f.key());
+        } catch (AssertionError expected) {
+            rejected = true;
+        }
+        assertTrue("package delete must be busy while its lease is open", rejected);
+    }
+
+    private static void assertNativeJobHandleSynchronization() throws Throwable {
+        final AtomicInteger pendingCancels = new AtomicInteger();
+        final AtomicLong pendingCancelHandle = new AtomicLong();
+        final AtomicInteger pendingDestroys = new AtomicInteger();
+        NativeJobActions pendingActions = new NativeJobActions() {
+            @Override
+            public boolean cancel(long handle) {
+                pendingCancels.incrementAndGet();
+                pendingCancelHandle.set(handle);
+                return true;
+            }
+
+            @Override
+            public int destroy(long handle) {
+                pendingDestroys.incrementAndGet();
+                return 0;
+            }
+        };
+        NativeJobHandle pending = new NativeJobHandle(pendingActions);
+        assertTrue("cancel before publication must be accepted", pending.requestCancel());
+        assertEquals(0, pendingCancels.get());
+        assertTrue(pending.isCancelled());
+        pending.publish(11L);
+        assertEquals(1, pendingCancels.get());
+        assertEquals(11L, pendingCancelHandle.get());
+        assertTrue("repeated cancel while live is idempotent", pending.requestCancel());
+        assertEquals(2, pendingCancels.get());
+        assertEquals(0, pending.destroyOnce());
+        assertEquals(1, pendingDestroys.get());
+        assertFalse("retired handle must reject cancellation", pending.requestCancel());
+        pending.cancelIfRequested();
+        assertEquals(2, pendingCancels.get());
+        assertEquals(0, pending.destroyOnce());
+        assertEquals(1, pendingDestroys.get());
+
+        final CountDownLatch destroyEntered = new CountDownLatch(1);
+        final CountDownLatch releaseDestroy = new CountDownLatch(1);
+        final CountDownLatch cancelEntered = new CountDownLatch(1);
+        final AtomicInteger concurrentCancels = new AtomicInteger();
+        final AtomicInteger concurrentDestroys = new AtomicInteger();
+        NativeJobActions orderedActions = new NativeJobActions() {
+            @Override
+            public boolean cancel(long handle) {
+                concurrentCancels.incrementAndGet();
+                cancelEntered.countDown();
+                return true;
+            }
+
+            @Override
+            public int destroy(long handle) {
+                concurrentDestroys.incrementAndGet();
+                destroyEntered.countDown();
+                try {
+                    if (!releaseDestroy.await(10, TimeUnit.SECONDS)) {
+                        throw new AssertionError("destroy latch timed out");
+                    }
+                } catch (InterruptedException error) {
+                    Thread.currentThread().interrupt();
+                    throw new AssertionError("destroy interrupted", error);
+                }
+                return 0;
+            }
+        };
+        final NativeJobHandle ordered = new NativeJobHandle(orderedActions);
+        ordered.publish(23L);
+        final AtomicReference<Throwable> destroyFailure = new AtomicReference<>();
+        final AtomicReference<Throwable> cancelFailure = new AtomicReference<>();
+        final AtomicReference<Boolean> cancelAccepted = new AtomicReference<>();
+
+        Thread destroyer = new Thread(() -> {
+            try {
+                int status = ordered.destroyOnce();
+                if (status != 0) throw new AssertionError("destroy status " + status);
+            } catch (Throwable error) {
+                destroyFailure.set(error);
+            }
+        }, "kotoha-test-destroy");
+        Thread canceller = new Thread(() -> {
+            try {
+                cancelAccepted.set(ordered.requestCancel());
+            } catch (Throwable error) {
+                cancelFailure.set(error);
+            }
+        }, "kotoha-test-cancel");
+
+        destroyer.start();
+        assertTrue("destroy did not start",
+                destroyEntered.await(10, TimeUnit.SECONDS));
+        canceller.start();
+        try {
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+            while (canceller.isAlive() && canceller.getState() != Thread.State.BLOCKED
+                    && System.nanoTime() < deadline) {
+                Thread.sleep(1);
+            }
+            assertEquals("cancel must block on the handle boundary",
+                    Thread.State.BLOCKED, canceller.getState());
+            assertEquals("cancel must not enter native while destroy holds the boundary",
+                    0, concurrentCancels.get());
+            assertEquals(1, cancelEntered.getCount());
+        } finally {
+            releaseDestroy.countDown();
+            destroyer.join(TimeUnit.SECONDS.toMillis(10));
+            canceller.join(TimeUnit.SECONDS.toMillis(10));
+        }
+        assertFalse("destroy thread did not finish", destroyer.isAlive());
+        assertFalse("cancel thread did not finish", canceller.isAlive());
+        if (destroyFailure.get() != null) throw destroyFailure.get();
+        if (cancelFailure.get() != null) throw cancelFailure.get();
+        assertEquals(1, concurrentDestroys.get());
+        assertEquals("retired handle must not be cancelled", 0, concurrentCancels.get());
+        assertEquals(Boolean.FALSE, cancelAccepted.get());
+        assertFalse(ordered.isCancelled());
+        assertEquals(0, ordered.destroyOnce());
+        assertEquals(1, concurrentDestroys.get());
+    }
+
     public void testNativeFailureAndCancellationTearDownBeforePackageLeaseRelease()
             throws Throwable {
+        assertNativeJobHandleSynchronization();
         ModelPackageTest fixtureOwner = new ModelPackageTest();
         fixtureOwner.injectInstrumentation(getInstrumentation());
         try (ModelPackageTest.StorageFixture f = fixtureOwner.new StorageFixture()) {
@@ -22,56 +242,108 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
             try {
                 Class<?> pluginClass = Class.forName("org.kotoha.app.EvidenceModelRuntimePlugin");
                 Object plugin = pluginClass.getDeclaredConstructor().newInstance();
-                Method load = pluginClass.getDeclaredMethod("loadNativeRuntime");
-                Method begin = pluginClass.getDeclaredMethod(
-                        "nativeBegin", long.class, int.class, String.class, String.class,
+                Method load = method(pluginClass, "loadNativeRuntime");
+                Method createRuntime = method(pluginClass, "nativeCreateRuntime",
+                        int.class, long.class, long.class, long.class);
+                Method destroyRuntime = method(pluginClass, "nativeDestroyRuntime", long.class);
+                Method createEngine = method(pluginClass, "nativeCreateEngine",
+                        long.class, byte[].class);
+                Method destroyEngine = method(pluginClass, "nativeDestroyEngine", long.class);
+                Method begin = method(pluginClass, "nativeBegin",
+                        String.class, int.class, String.class, String.class,
                         String.class, long.class, String.class);
-                Method end = pluginClass.getDeclaredMethod("nativeEnd", long.class, long.class);
-                Method cancel = pluginClass.getDeclaredMethod("nativeCancel", long.class);
-                Method translate = pluginClass.getDeclaredMethod(
-                        "nativeTranslate", long.class, long.class, byte[].class, int.class);
-                load.setAccessible(true);
-                begin.setAccessible(true);
-                end.setAccessible(true);
-                cancel.setAccessible(true);
-                translate.setAccessible(true);
+                Method end = method(pluginClass, "nativeEnd", String.class, String.class);
+                Method submit = method(pluginClass, "nativeSubmit", long.class, byte[].class);
+                Method poll = method(pluginClass, "nativePollEvent",
+                        long.class, int.class, int.class);
+                Method cancel = method(pluginClass, "nativeCancel", long.class);
+                Method destroyJob = method(pluginClass, "nativeDestroyJob", long.class);
                 load.invoke(plugin);
-                long assetReference = (Long) begin.invoke(
-                        plugin, 501L, lease.getDescriptor().getFd(), digest,
+
+                long runtime = (Long) createRuntime.invoke(
+                        plugin, 1, 0L, 1024L * 1024, 1024L * 1024);
+                assertTrue(runtime != 0);
+                byte[] descriptor = ("{\"adapter_id\":\"llama.cpp\","
+                        + "\"required_capabilities\":[\"translation.text\"]}")
+                        .getBytes(StandardCharsets.UTF_8);
+                long engine = (Long) createEngine.invoke(plugin, runtime, descriptor);
+                assertTrue(engine != 0);
+
+                // Invalid asset references fail closed without claiming the broker entry.
+                String unclaimed = (String) begin.invoke(
+                        plugin, "job-501", lease.getDescriptor().getFd(), digest,
                         ModelPackageTest.MODEL_ID, lease.getTermsDigest(),
                         lease.getWeightSize(), lease.getWeightSha256());
-                assertTrue(assetReference > 0);
-                try {
-                    translate.invoke(plugin, 501L, assetReference + 1, new byte[] {1}, 1);
-                    fail("asset references are scoped to their issuing job");
-                } catch (InvocationTargetException expected) {
-                    assertTrue(expected.getCause() instanceof IllegalStateException);
-                    assertEquals("invalid_asset_reference", expected.getCause().getMessage());
-                }
-                try {
-                    translate.invoke(plugin, 501L, assetReference, new byte[] {1}, 1);
-                    fail("synthetic bytes are not a GGUF model");
-                } catch (InvocationTargetException expected) {
-                    assertTrue(expected.getCause() instanceof IllegalStateException);
-                    assertEquals("native_load_failed", expected.getCause().getMessage());
-                } finally {
-                    assertEquals(Boolean.TRUE, end.invoke(plugin, 501L, assetReference));
-                }
-                long cancelledReference = (Long) begin.invoke(
-                        plugin, 502L, lease.getDescriptor().getFd(), digest,
+                assertNotNull(unclaimed);
+                assertTrue(unclaimed.startsWith("asset-"));
+                final long engineHandle = engine;
+                final Object pluginRef = plugin;
+                expectNativeError("invalid_asset_reference", () -> submit.invoke(
+                        pluginRef, engineHandle, requestJson(
+                                "job-501", "run-501", "asset-unknown", "hello", "de", "ar")));
+                expectNativeError("invalid_asset_reference", () -> submit.invoke(
+                        pluginRef, engineHandle, requestJson(
+                                "job-502", "run-502", unclaimed, "hello", "de", "ar")));
+                assertEquals(Boolean.TRUE, end.invoke(plugin, "job-501", unclaimed));
+                assertEquals(Boolean.FALSE, end.invoke(plugin, "job-501", unclaimed));
+
+                // Failure with the synthetic package: event backpressure/drain and teardown.
+                String failReference = (String) begin.invoke(
+                        plugin, "job-502", lease.getDescriptor().getFd(), digest,
                         ModelPackageTest.MODEL_ID, lease.getTermsDigest(),
                         lease.getWeightSize(), lease.getWeightSha256());
-                assertTrue(cancelledReference > 0);
-                assertEquals(Boolean.TRUE, cancel.invoke(plugin, 502L));
-                try {
-                    translate.invoke(plugin, 502L, cancelledReference, new byte[] {1}, 1);
-                    fail("cancelled native jobs must not load the model");
-                } catch (InvocationTargetException expected) {
-                    assertTrue(expected.getCause() instanceof IllegalStateException);
-                    assertEquals("cancelled", expected.getCause().getMessage());
-                } finally {
-                    assertEquals(Boolean.TRUE, end.invoke(plugin, 502L, cancelledReference));
-                }
+                assertNotNull(failReference);
+                long failJob = (Long) submit.invoke(plugin, engine, requestJson(
+                        "job-502", "run-502", failReference, "hello", "de", "ar"));
+                assertTrue(failJob != 0);
+                assertEquals(-6, ((Integer) destroyEngine.invoke(plugin, engine)).intValue());
+                assertEquals(Boolean.FALSE, end.invoke(plugin, "job-502", failReference));
+                assertEquals(-6, ((Integer) destroyJob.invoke(plugin, failJob)).intValue());
+                byte[] failedEvent = pollPreservingSmallBuffer(plugin, poll, failJob);
+                JSONObject failedJson = new JSONObject(
+                        new String(failedEvent, StandardCharsets.UTF_8));
+                assertEquals("job-502", failedJson.getString("job_id"));
+                assertEquals("run-502", failedJson.getString("run_id"));
+                assertEquals(0, failedJson.getInt("sequence"));
+                assertEquals("job.terminal", failedJson.getString("kind"));
+                JSONObject failedPayload = failedJson.getJSONObject("payload");
+                assertEquals("failed", failedPayload.getString("outcome"));
+                assertEquals(0, failedPayload.getJSONArray("result_refs").length());
+                assertTrue(failedPayload.getString("reason_code").matches("^[a-z][a-z0-9._-]*$"));
+                assertNull("draining the terminal event leaves the queue empty",
+                        poll.invoke(plugin, failJob, 0, 4096));
+                assertEquals(0, destroyJobWhenReady(plugin, destroyJob, failJob));
+                assertEquals(Boolean.FALSE, end.invoke(plugin, "job-502", failReference));
+                assertPackageDeleteBusy(fixtureOwner, f);
+
+                // Cooperative cancellation produces terminal cancelled with a fixed reason.
+                String cancelReference = (String) begin.invoke(
+                        plugin, "job-503", lease.getDescriptor().getFd(), digest,
+                        ModelPackageTest.MODEL_ID, lease.getTermsDigest(),
+                        lease.getWeightSize(), lease.getWeightSha256());
+                assertNotNull(cancelReference);
+                long cancelJob = (Long) submit.invoke(plugin, engine, requestJson(
+                        "job-503", "run-503", cancelReference, "hello", "de", "ar"));
+                assertTrue(cancelJob != 0);
+                assertEquals(Boolean.TRUE, cancel.invoke(plugin, cancelJob));
+                assertEquals(Boolean.TRUE, cancel.invoke(plugin, cancelJob));
+                byte[] cancelledEvent = pollEvent(plugin, poll, cancelJob);
+                JSONObject cancelledJson = new JSONObject(
+                        new String(cancelledEvent, StandardCharsets.UTF_8));
+                assertEquals("job-503", cancelledJson.getString("job_id"));
+                assertEquals("run-503", cancelledJson.getString("run_id"));
+                assertEquals(0, cancelledJson.getInt("sequence"));
+                assertEquals("job.terminal", cancelledJson.getString("kind"));
+                JSONObject cancelledPayload = cancelledJson.getJSONObject("payload");
+                assertEquals("cancelled", cancelledPayload.getString("outcome"));
+                assertEquals("cancelled", cancelledPayload.getString("reason_code"));
+                assertEquals(0, cancelledPayload.getJSONArray("result_refs").length());
+                assertEquals(0, destroyJobWhenReady(plugin, destroyJob, cancelJob));
+                assertEquals(Boolean.FALSE, end.invoke(plugin, "job-503", cancelReference));
+                assertPackageDeleteBusy(fixtureOwner, f);
+
+                assertEquals(0, ((Integer) destroyEngine.invoke(plugin, engine)).intValue());
+                assertEquals(0, ((Integer) destroyRuntime.invoke(plugin, runtime)).intValue());
             } finally {
                 lease.close();
             }

@@ -15,7 +15,10 @@ get_filename_component(REPOSITORY_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../../../..
 include("${REPOSITORY_ROOT}/cmake/KotohaLlama.cmake")
 kotoha_add_pinned_llama("${REPOSITORY_ROOT}/tools/engine_probe/fixtures.json")
 
-add_library(kotoha_android_runtime SHARED native_runtime_jni.cpp)
+add_library(kotoha_android_runtime SHARED native_runtime_jni.cpp kotoha_runtime.cpp)
+target_include_directories(kotoha_android_runtime PRIVATE
+    "${REPOSITORY_ROOT}/design/specs"
+    "${KOTOHA_LLAMA_SOURCE_DIR}/vendor")
 find_library(android-lib android)
 find_library(log-lib log)
 target_link_libraries(kotoha_android_runtime PRIVATE llama ${android-lib} ${log-lib})

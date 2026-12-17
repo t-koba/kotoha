@@ -16,8 +16,19 @@ final class AndroidEvidenceTranslationJob {
     String modelId,
     String termsDigest,
     Uint8List prompt,
+    String sourceText,
+    String sourceLanguage,
+    String targetLanguage,
   ) {
-    result = _execute(manifestDigest, modelId, termsDigest, prompt);
+    result = _execute(
+      manifestDigest,
+      modelId,
+      termsDigest,
+      prompt,
+      sourceText,
+      sourceLanguage,
+      targetLanguage,
+    );
   }
 
   final int id;
@@ -42,6 +53,9 @@ final class AndroidEvidenceTranslationJob {
     String modelId,
     String termsDigest,
     Uint8List prompt,
+    String sourceText,
+    String sourceLanguage,
+    String targetLanguage,
   ) async {
     try {
       final output = await _channel.invokeMethod<Uint8List>('translate', {
@@ -50,6 +64,9 @@ final class AndroidEvidenceTranslationJob {
         'modelId': modelId,
         'termsDigest': termsDigest,
         'promptUtf8': prompt,
+        'sourceText': sourceText,
+        'sourceLanguage': sourceLanguage,
+        'targetLanguage': targetLanguage,
       });
       if (lifecycle.state == JobState.cancelRequested) {
         lifecycle.confirmCancelled();
@@ -122,7 +139,8 @@ final class AndroidEvidenceTranslation {
         'Evidence consumer accepts text-to-text requests only',
       );
     }
-    if (sourceText.length > 64 * 1024) {
+    final sourceBytes = utf8.encode(sourceText);
+    if (sourceBytes.length > 64 * 1024) {
       throw ArgumentError('Translation text is too large');
     }
     if (sourceText.contains('\u0000')) {
@@ -159,6 +177,9 @@ final class AndroidEvidenceTranslation {
       grant.modelId,
       grant.termsDigest,
       Uint8List.fromList(prompt),
+      sourceText,
+      grant.request.sourceLanguage,
+      grant.request.targetLanguage,
     );
   }
 }

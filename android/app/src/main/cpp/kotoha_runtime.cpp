@@ -1,0 +1,1217 @@
+#include "kotoha_api.h"
+#include "kotoha_runtime_internal.h"
+
+#include <llama.h>
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <deque>
+#include <fcntl.h>
+#include <memory>
+#include <mutex>
+#include <new>
+#include <string>
+#include <string_view>
+#include <sys/stat.h>
+#include <thread>
+#include <unistd.h>
+#include <unordered_map>
+#include <utility>
+#include <vector>
+
+struct kotoha_runtime {
+    kotoha_runtime_config config{};
+    std::mutex mutex;
+    size_t live_engines = 0;
+};
+
+struct kotoha_engine {
+    kotoha_runtime *runtime = nullptr;
+    std::string adapter_id;
+    std::mutex mutex;
+    size_t active_jobs = 0;
+};
+
+struct JobEvent {
+    std::string json;
+    bool terminal = false;
+};
+
+struct kotoha_job {
+    kotoha_engine *engine = nullptr;
+    std::string job_id;
+    std::string run_id;
+    std::string segment_id;
+    std::string source_text;
+    std::string source_language;
+    std::string target_language;
+    std::string prompt;
+    uint32_t max_output_tokens = 128;
+    uint32_t compute_threads = 1;
+    std::string asset_reference;
+    int asset_fd = -1;
+    std::string manifest_digest;
+    std::string model_id;
+    std::string terms_digest;
+    std::string weight_sha256;
+    uint64_t weight_size = 0;
+
+    std::mutex api_mutex;
+    std::mutex mutex;
+    std::condition_variable cv_event;
+    std::condition_variable cv_space;
+    std::deque<JobEvent> queue;
+    size_t queue_bytes = 0;
+    size_t event_budget = 0;
+    std::atomic_bool cancelled{false};
+    bool cleanup_done = false;
+    bool worker_done = false;
+    bool terminal_consumed = false;
+    std::thread worker;
+};
+
+namespace {
+
+constexpr size_t kMaxTextBytes = 64 * 1024;
+constexpr size_t kMaxIdBytes = 128;
+constexpr int32_t kMaxPromptTokens = 2048;
+constexpr int32_t kMaxOutputTokens = 128;
+constexpr const char *kResultRef = "translation-1";
+
+std::once_flag backend_once;
+
+// ---- Small fixed helpers -------------------------------------------------
+
+bool valid_utf8(std::string_view input) {
+    size_t pos = 0;
+    while (pos < input.size()) {
+        const auto byte = static_cast<unsigned char>(input[pos]);
+        if (byte <= 0x7F) {
+            ++pos;
+            continue;
+        }
+        size_t length = 0;
+        uint32_t code_point = 0;
+        if ((byte & 0xE0) == 0xC0) {
+            length = 2;
+            code_point = byte & 0x1F;
+        } else if ((byte & 0xF0) == 0xE0) {
+            length = 3;
+            code_point = byte & 0x0F;
+        } else if ((byte & 0xF8) == 0xF0) {
+            length = 4;
+            code_point = byte & 0x07;
+        } else {
+            return false;
+        }
+        if (pos + length > input.size()) return false;
+        for (size_t index = 1; index < length; ++index) {
+            const auto next = static_cast<unsigned char>(input[pos + index]);
+            if ((next & 0xC0) != 0x80) return false;
+            code_point = (code_point << 6) | (next & 0x3F);
+        }
+        if ((length == 2 && code_point < 0x80) ||
+            (length == 3 && code_point < 0x800) ||
+            (length == 4 && code_point < 0x10000) ||
+            code_point > 0x10FFFF ||
+            (code_point >= 0xD800 && code_point <= 0xDFFF)) {
+            return false;
+        }
+        pos += length;
+    }
+    return true;
+}
+
+bool has_nul(std::string_view value) {
+    return value.find('\0') != std::string_view::npos;
+}
+
+bool is_sha256(std::string_view value) {
+    if (value.size() != 64) return false;
+    return std::all_of(value.begin(), value.end(), [](char c) {
+        return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+    });
+}
+
+bool is_lower_id(std::string_view value) {
+    if (value.empty() || value.size() > kMaxIdBytes) return false;
+    if (!(value.front() >= 'a' && value.front() <= 'z')) return false;
+    return std::all_of(value.begin() + 1, value.end(), [](char c) {
+        return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+               c == '.' || c == '_' || c == '-';
+    });
+}
+
+bool is_subtag(std::string_view value, bool alpha_only) {
+    if (value.empty() || value.size() > 8) return false;
+    for (const char c : value) {
+        const bool alpha = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
+        const bool digit = c >= '0' && c <= '9';
+        if (alpha_only ? !alpha : !(alpha || digit)) return false;
+    }
+    return true;
+}
+
+// Coarse BCP 47 shape matching the engine event schema pattern.
+bool is_language_tag(std::string_view value) {
+    if (value.empty() || value.size() > 128) return false;
+    size_t start = 0;
+    size_t first_end = value.find('-');
+    const std::string_view first = value.substr(
+        0, first_end == std::string_view::npos ? value.size() : first_end);
+    if (first_end == std::string_view::npos) {
+        return is_subtag(first, true);
+    }
+    if (first == "x" || first == "X") {
+        start = first_end + 1;
+        if (start >= value.size()) return false;
+        while (start <= value.size()) {
+            const size_t end = value.find('-', start);
+            const std::string_view part = value.substr(
+                start, end == std::string_view::npos ? value.size() - start
+                                                     : end - start);
+            if (!is_subtag(part, false)) return false;
+            if (end == std::string_view::npos) return true;
+            start = end + 1;
+            if (start >= value.size()) return false;
+        }
+        return false;
+    }
+    if (!is_subtag(first, true)) return false;
+    start = first_end + 1;
+    if (start >= value.size()) return false;
+    while (start < value.size()) {
+        const size_t end = value.find('-', start);
+        const std::string_view part = value.substr(
+            start, end == std::string_view::npos ? value.size() - start
+                                                 : end - start);
+        if (!is_subtag(part, false)) return false;
+        if (end == std::string_view::npos) return true;
+        start = end + 1;
+        if (start >= value.size()) return false;
+    }
+    return true;
+}
+
+// Minimal SHA-256 (FIPS 180-4) used for the input snapshot digest.
+class Sha256 {
+  public:
+    Sha256() = default;
+
+    void update(const void *data, size_t length) {
+        const auto *bytes = static_cast<const uint8_t *>(data);
+        total_bits_ += static_cast<uint64_t>(length) * 8;
+        while (length > 0) {
+            const size_t take = std::min(length, sizeof(buffer_) - buffered_);
+            std::memcpy(buffer_ + buffered_, bytes, take);
+            buffered_ += take;
+            bytes += take;
+            length -= take;
+            if (buffered_ == sizeof(buffer_)) {
+                transform(buffer_);
+                buffered_ = 0;
+            }
+        }
+    }
+
+    std::string hex_digest() {
+        const uint64_t bits = total_bits_;
+        const uint8_t padding = 0x80;
+        update(&padding, 1);
+        const uint8_t zero = 0;
+        while (buffered_ != 56) update(&zero, 1);
+        uint8_t length_bytes[8];
+        for (size_t i = 0; i < 8; ++i) {
+            length_bytes[i] = static_cast<uint8_t>(bits >> (56 - i * 8));
+        }
+        update(length_bytes, sizeof(length_bytes));
+        static constexpr char kHex[] = "0123456789abcdef";
+        std::string output;
+        output.reserve(64);
+        for (const uint32_t word : state_) {
+            for (int shift = 28; shift >= 0; shift -= 4) {
+                output.push_back(kHex[(word >> shift) & 0x0F]);
+            }
+        }
+        return output;
+    }
+
+  private:
+    static uint32_t rotate_right(uint32_t value, uint32_t count) {
+        return (value >> count) | (value << (32 - count));
+    }
+
+    void transform(const uint8_t block[64]) {
+        static constexpr uint32_t kRound[64] = {
+            0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b,
+            0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01,
+            0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7,
+            0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc,
+            0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152,
+            0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147,
+            0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc,
+            0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+            0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819,
+            0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08,
+            0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f,
+            0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208,
+            0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+        };
+        uint32_t words[64];
+        for (size_t i = 0; i < 16; ++i) {
+            words[i] = (static_cast<uint32_t>(block[i * 4]) << 24) |
+                       (static_cast<uint32_t>(block[i * 4 + 1]) << 16) |
+                       (static_cast<uint32_t>(block[i * 4 + 2]) << 8) |
+                       static_cast<uint32_t>(block[i * 4 + 3]);
+        }
+        for (size_t i = 16; i < 64; ++i) {
+            const uint32_t s0 = rotate_right(words[i - 15], 7) ^
+                                rotate_right(words[i - 15], 18) ^
+                                (words[i - 15] >> 3);
+            const uint32_t s1 = rotate_right(words[i - 2], 17) ^
+                                rotate_right(words[i - 2], 19) ^
+                                (words[i - 2] >> 10);
+            words[i] = words[i - 16] + s0 + words[i - 7] + s1;
+        }
+        uint32_t a = state_[0], b = state_[1], c = state_[2], d = state_[3];
+        uint32_t e = state_[4], f = state_[5], g = state_[6], h = state_[7];
+        for (size_t i = 0; i < 64; ++i) {
+            const uint32_t s1 = rotate_right(e, 6) ^ rotate_right(e, 11) ^
+                                rotate_right(e, 25);
+            const uint32_t ch = (e & f) ^ (~e & g);
+            const uint32_t temp1 = h + s1 + ch + kRound[i] + words[i];
+            const uint32_t s0 = rotate_right(a, 2) ^ rotate_right(a, 13) ^
+                                rotate_right(a, 22);
+            const uint32_t maj = (a & b) ^ (a & c) ^ (b & c);
+            const uint32_t temp2 = s0 + maj;
+            h = g;
+            g = f;
+            f = e;
+            e = d + temp1;
+            d = c;
+            c = b;
+            b = a;
+            a = temp1 + temp2;
+        }
+        state_[0] += a;
+        state_[1] += b;
+        state_[2] += c;
+        state_[3] += d;
+        state_[4] += e;
+        state_[5] += f;
+        state_[6] += g;
+        state_[7] += h;
+    }
+
+    uint32_t state_[8] = {
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+        0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+    };
+    uint8_t buffer_[64] = {};
+    size_t buffered_ = 0;
+    uint64_t total_bits_ = 0;
+};
+
+std::string sha256_hex(std::string_view input) {
+    Sha256 hash;
+    hash.update(input.data(), input.size());
+    return hash.hex_digest();
+}
+
+// ---- Broker registry -----------------------------------------------------
+
+struct BrokerAsset {
+    std::string owner_job_id;
+    int file_descriptor = -1;
+    std::string manifest_digest;
+    std::string model_id;
+    std::string terms_digest;
+    uint64_t weight_size = 0;
+    std::string weight_sha256;
+    bool claimed = false;
+};
+
+std::mutex broker_mutex;
+std::unordered_map<std::string, std::shared_ptr<BrokerAsset>> broker_assets;
+std::unordered_map<std::string, std::string> broker_owners;
+std::atomic<uint64_t> next_asset_id{1};
+
+bool descriptor_is_read_only_regular(int descriptor, uint64_t weight_size) {
+    struct stat stat_buffer {};
+    const int flags = fcntl(descriptor, F_GETFL);
+    return flags >= 0 && (flags & O_ACCMODE) == O_RDONLY &&
+           fstat(descriptor, &stat_buffer) == 0 &&
+           S_ISREG(stat_buffer.st_mode) &&
+           stat_buffer.st_size == static_cast<off_t>(weight_size);
+}
+
+bool broker_claim(const std::string &owner_job_id,
+                  const std::string &asset_reference, int &out_fd,
+                  std::string &out_manifest, std::string &out_model,
+                  std::string &out_terms, uint64_t &out_size,
+                  std::string &out_sha256) {
+    std::lock_guard<std::mutex> lock(broker_mutex);
+    const auto found = broker_assets.find(asset_reference);
+    if (found == broker_assets.end()) return false;
+    const auto &asset = found->second;
+    if (asset->claimed || asset->owner_job_id != owner_job_id) return false;
+    out_manifest = asset->manifest_digest;
+    out_model = asset->model_id;
+    out_terms = asset->terms_digest;
+    out_size = asset->weight_size;
+    out_sha256 = asset->weight_sha256;
+    const int duplicate = fcntl(asset->file_descriptor, F_DUPFD_CLOEXEC, 0);
+    if (duplicate < 0) return false;
+    asset->claimed = true;
+    out_fd = duplicate;
+    return true;
+}
+
+void broker_unclaim(const std::string &asset_reference) {
+    std::lock_guard<std::mutex> lock(broker_mutex);
+    const auto found = broker_assets.find(asset_reference);
+    if (found != broker_assets.end()) found->second->claimed = false;
+}
+
+bool broker_release_claimed(const std::string &asset_reference) {
+    std::lock_guard<std::mutex> lock(broker_mutex);
+    const auto found = broker_assets.find(asset_reference);
+    if (found == broker_assets.end() || !found->second->claimed) return false;
+    const auto asset = found->second;
+    broker_owners.erase(asset->owner_job_id);
+    broker_assets.erase(found);
+    if (asset->file_descriptor >= 0) close(asset->file_descriptor);
+    return true;
+}
+
+std::string make_terminal_event(const kotoha_job &job, int64_t sequence,
+                                const std::string &outcome,
+                                const std::string &reason_code) {
+    nlohmann::json event;
+    event["job_id"] = job.job_id;
+    event["run_id"] = job.run_id;
+    event["sequence"] = sequence;
+    event["kind"] = "job.terminal";
+    nlohmann::json payload;
+    payload["outcome"] = outcome;
+    nlohmann::json refs = nlohmann::json::array();
+    if (outcome == "succeeded") refs.push_back(kResultRef);
+    payload["result_refs"] = std::move(refs);
+    if (!reason_code.empty()) payload["reason_code"] = reason_code;
+    event["payload"] = std::move(payload);
+    return event.dump();
+}
+
+std::string make_committed_event(const kotoha_job &job,
+                                 const std::string &output_text) {
+    nlohmann::json event;
+    event["job_id"] = job.job_id;
+    event["run_id"] = job.run_id;
+    event["sequence"] = 0;
+    event["kind"] = "segment.committed";
+    nlohmann::json payload;
+    payload["segment_id"] = job.segment_id;
+    payload["input_snapshot"] = sha256_hex(job.source_text);
+    payload["source_text"] = job.source_text;
+    payload["source_language"] = job.source_language;
+    nlohmann::json output;
+    output["language"] = job.target_language;
+    output["text"] = output_text;
+    output["result_ref"] = kResultRef;
+    nlohmann::json outputs = nlohmann::json::array();
+    outputs.push_back(std::move(output));
+    payload["outputs"] = std::move(outputs);
+    event["payload"] = std::move(payload);
+    return event.dump();
+}
+
+bool enqueue_event(kotoha_job *job, std::string json, bool terminal) {
+    std::unique_lock<std::mutex> lock(job->mutex);
+    while (job->queue_bytes + json.size() > job->event_budget &&
+           !job->queue.empty()) {
+        job->cv_space.wait(lock);
+    }
+    if (job->queue_bytes + json.size() > job->event_budget) return false;
+    job->queue_bytes += json.size();
+    job->queue.push_back(JobEvent{std::move(json), terminal});
+    lock.unlock();
+    job->cv_event.notify_all();
+    return true;
+}
+
+bool verify_asset_descriptor(int descriptor, uint64_t weight_size,
+                             const std::string &weight_sha256,
+                             const std::atomic_bool &cancelled) {
+    if (!descriptor_is_read_only_regular(descriptor, weight_size)) return false;
+    Sha256 hash;
+    char buffer[8192];
+    uint64_t offset = 0;
+    while (offset < weight_size) {
+        if (cancelled.load(std::memory_order_relaxed)) return false;
+        const size_t wanted = static_cast<size_t>(std::min<uint64_t>(
+            sizeof(buffer), weight_size - offset));
+        const ssize_t count = pread(descriptor, buffer, wanted,
+                                    static_cast<off_t>(offset));
+        if (count <= 0) return false;
+        hash.update(buffer, static_cast<size_t>(count));
+        offset += static_cast<uint64_t>(count);
+    }
+    return hash.hex_digest() == weight_sha256;
+}
+
+bool continue_loading(float, void *user_data) {
+    const auto *cancelled = static_cast<const std::atomic_bool *>(user_data);
+    return cancelled != nullptr && !cancelled->load(std::memory_order_relaxed);
+}
+
+bool set_tokens(llama_batch_ext *batch, const llama_token *tokens,
+                int32_t count, llama_pos start) {
+    llama_batch_ext_clear(batch);
+    for (int32_t i = 0; i < count; ++i) {
+        const int32_t index = llama_batch_ext_add_token(batch, 0, tokens[i]);
+        if (index < 0) return false;
+        const llama_pos position = start + i;
+        llama_batch_ext_set_pos(batch, index, &position);
+    }
+    llama_batch_ext_set_output_logits(batch, count - 1, true);
+    return true;
+}
+
+bool append_piece(const llama_vocab *vocab, llama_token token,
+                  std::string &output) {
+    char piece[256];
+    const int32_t count =
+        llama_token_to_piece(vocab, token, piece, sizeof(piece), 0, true);
+    if (count < 0) return false;
+    output.append(piece, static_cast<size_t>(count));
+    return output.size() <= kMaxTextBytes;
+}
+
+bool run_inference(const kotoha_job &job, int descriptor, std::string &output,
+                   std::string &reason) {
+    if (job.cancelled.load(std::memory_order_relaxed)) {
+        reason = "cancelled";
+        return false;
+    }
+    std::call_once(backend_once, [] { llama_backend_init(); });
+    if (job.cancelled.load(std::memory_order_relaxed)) {
+        reason = "cancelled";
+        return false;
+    }
+    const std::string model_path =
+        "/proc/self/fd/" + std::to_string(descriptor);
+    llama_model_params model_params = llama_model_default_params();
+    model_params.n_gpu_layers = 0;
+    model_params.progress_callback = continue_loading;
+    model_params.progress_callback_user_data =
+        const_cast<std::atomic_bool *>(&job.cancelled);
+    std::unique_ptr<llama_model, decltype(&llama_model_free)> model(
+        llama_model_load_from_file(model_path.c_str(), model_params),
+        llama_model_free);
+    if (!model) {
+        reason = job.cancelled.load(std::memory_order_relaxed)
+                     ? "cancelled"
+                     : "native_load_failed";
+        return false;
+    }
+    if (job.cancelled.load(std::memory_order_relaxed)) {
+        reason = "cancelled";
+        return false;
+    }
+
+    const llama_vocab *vocab = llama_model_get_vocab(model.get());
+    const int32_t needed = -llama_tokenize(
+        vocab, job.prompt.data(), static_cast<int32_t>(job.prompt.size()),
+        nullptr, 0, true, true);
+    if (needed < 1 || needed > kMaxPromptTokens) {
+        reason = "invalid_prompt";
+        return false;
+    }
+    std::vector<llama_token> tokens(static_cast<size_t>(needed));
+    if (llama_tokenize(vocab, job.prompt.data(),
+                       static_cast<int32_t>(job.prompt.size()), tokens.data(),
+                       static_cast<int32_t>(tokens.size()), true,
+                       true) < 0) {
+        reason = "invalid_prompt";
+        return false;
+    }
+
+    llama_context_params context_params = llama_context_default_params();
+    context_params.n_ctx =
+        static_cast<uint32_t>(needed + job.max_output_tokens);
+    context_params.n_batch = static_cast<uint32_t>(needed);
+    context_params.n_threads = static_cast<int32_t>(job.compute_threads);
+    context_params.n_threads_batch = static_cast<int32_t>(job.compute_threads);
+    context_params.no_perf = true;
+    std::unique_ptr<llama_context, decltype(&llama_free)> context(
+        llama_init_from_model(model.get(), context_params), llama_free);
+    if (!context) {
+        reason = "native_context_failed";
+        return false;
+    }
+
+    auto sampler_params = llama_sampler_chain_default_params();
+    sampler_params.no_perf = true;
+    std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)> sampler(
+        llama_sampler_chain_init(sampler_params), llama_sampler_free);
+    if (!sampler) {
+        reason = "native_sampler_failed";
+        return false;
+    }
+    llama_sampler_chain_add(sampler.get(), llama_sampler_init_greedy());
+    std::unique_ptr<llama_batch_ext, decltype(&llama_batch_ext_free)> batch(
+        llama_batch_ext_init(context.get()), llama_batch_ext_free);
+    if (!batch) {
+        reason = "native_batch_failed";
+        return false;
+    }
+
+    if (!set_tokens(batch.get(), tokens.data(), needed, 0)) {
+        reason = "native_batch_failed";
+        return false;
+    }
+    int32_t token_count = needed;
+    if (llama_model_has_encoder(model.get())) {
+        if (llama_process(context.get(), LLAMA_PROCESS_TYPE_ENCODE,
+                          batch.get())) {
+            reason = "native_decode_failed";
+            return false;
+        }
+        llama_token start = llama_model_decoder_start_token(model.get());
+        if (start == LLAMA_TOKEN_NULL) start = llama_vocab_bos(vocab);
+        if (!set_tokens(batch.get(), &start, 1, 0)) {
+            reason = "native_batch_failed";
+            return false;
+        }
+        token_count = 1;
+    }
+
+    int32_t position = 0;
+    for (int32_t generated = 0;
+         generated < static_cast<int32_t>(job.max_output_tokens);
+         ++generated) {
+        if (job.cancelled.load(std::memory_order_relaxed)) {
+            reason = "cancelled";
+            return false;
+        }
+        if (llama_process(context.get(), LLAMA_PROCESS_TYPE_DECODE,
+                          batch.get())) {
+            reason = "native_decode_failed";
+            return false;
+        }
+        position += token_count;
+        const llama_token token =
+            llama_sampler_sample(sampler.get(), context.get(), -1);
+        if (llama_vocab_is_eog(vocab, token)) break;
+        if (!append_piece(vocab, token, output)) {
+            reason = "native_output_failed";
+            return false;
+        }
+        if (!set_tokens(batch.get(), &token, 1, position)) {
+            reason = "native_batch_failed";
+            return false;
+        }
+        token_count = 1;
+    }
+    if (!valid_utf8(output)) {
+        output.clear();
+        reason = "native_output_failed";
+        return false;
+    }
+    return true;
+}
+
+void worker_main(kotoha_job *job) {
+    std::this_thread::yield();
+    std::string output;
+    std::string outcome;
+    std::string reason;
+    int descriptor = job->asset_fd;
+    job->asset_fd = -1;
+    try {
+        if (job->cancelled.load(std::memory_order_relaxed)) {
+            outcome = "cancelled";
+            reason = "cancelled";
+        } else if (!verify_asset_descriptor(descriptor, job->weight_size,
+                                            job->weight_sha256,
+                                            job->cancelled)) {
+            if (job->cancelled.load(std::memory_order_relaxed)) {
+                outcome = "cancelled";
+                reason = "cancelled";
+            } else {
+                outcome = "failed";
+                reason = "invalid_asset_reference";
+            }
+        } else if (run_inference(*job, descriptor, output, reason)) {
+            if (job->cancelled.load(std::memory_order_relaxed)) {
+                outcome = "cancelled";
+                reason = "cancelled";
+                output.clear();
+            } else {
+                outcome = "success";
+            }
+        } else if (job->cancelled.load(std::memory_order_relaxed)) {
+            outcome = "cancelled";
+            reason = "cancelled";
+            output.clear();
+        } else {
+            outcome = "failed";
+            reason = reason.empty() ? "native_failure" : reason;
+            output.clear();
+        }
+    } catch (const std::bad_alloc &) {
+        outcome = job->cancelled.load(std::memory_order_relaxed)
+                      ? "cancelled"
+                      : "failed";
+        reason = outcome == "cancelled" ? "cancelled"
+                                        : "native_resource_exhausted";
+        output.clear();
+    } catch (...) {
+        outcome = job->cancelled.load(std::memory_order_relaxed)
+                      ? "cancelled"
+                      : "failed";
+        reason = outcome == "cancelled" ? "cancelled" : "native_failure";
+        output.clear();
+    }
+    if (descriptor >= 0) close(descriptor);
+    {
+        std::lock_guard<std::mutex> lock(job->mutex);
+        job->cleanup_done = true;
+    }
+    job->cv_event.notify_all();
+    if (job->cancelled.load(std::memory_order_relaxed)) {
+        outcome = "cancelled";
+        reason = "cancelled";
+        output.clear();
+    }
+
+    if (outcome == "success") {
+        if (enqueue_event(job, make_committed_event(*job, output), false)) {
+            if (!enqueue_event(
+                    job, make_terminal_event(*job, 1, "succeeded", ""), true)) {
+                // The terminal event is sized below the configured budget at
+                // submit time; if it still fails, preserve a failed terminal.
+                enqueue_event(job,
+                              make_terminal_event(*job, 1, "failed",
+                                                  "native_resource_exhausted"),
+                              true);
+            }
+        } else {
+            outcome = "failed";
+            reason = "native_resource_exhausted";
+            enqueue_event(
+                job, make_terminal_event(*job, 0, outcome, reason), true);
+        }
+    } else {
+        // The terminal event is sized to fit at submit time.
+        enqueue_event(job, make_terminal_event(*job, 0, outcome, reason),
+                      true);
+    }
+    {
+        std::lock_guard<std::mutex> lock(job->mutex);
+        job->worker_done = true;
+    }
+    job->cv_event.notify_all();
+}
+
+kotoha_status validate_control_request(const kotoha_control_request *request,
+                                       uint64_t budget, std::string &output) {
+    if (request == nullptr || request->struct_size != sizeof(*request) ||
+        request->reserved != 0 || request->json_utf8 == nullptr ||
+        request->json_length == 0) {
+        return KOTOHA_INVALID_ARGUMENT;
+    }
+    if (request->json_length > budget ||
+        request->json_length > static_cast<uint64_t>(SIZE_MAX)) {
+        return KOTOHA_RESOURCE_EXHAUSTED;
+    }
+    try {
+        output.assign(reinterpret_cast<const char *>(request->json_utf8),
+                      static_cast<size_t>(request->json_length));
+    } catch (const std::bad_alloc &) {
+        return KOTOHA_RESOURCE_EXHAUSTED;
+    }
+    if (!valid_utf8(output)) return KOTOHA_INVALID_ARGUMENT;
+    return KOTOHA_OK;
+}
+
+bool parse_json_object(const std::string &text, nlohmann::json &out) {
+    try {
+        out = nlohmann::json::parse(text);
+    } catch (...) {
+        return false;
+    }
+    return out.is_object();
+}
+
+bool only_keys(const nlohmann::json &object,
+               const std::vector<std::string> &allowed) {
+    for (auto it = object.begin(); it != object.end(); ++it) {
+        if (std::find(allowed.begin(), allowed.end(), it.key()) ==
+            allowed.end()) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool get_string(const nlohmann::json &object, const char *key,
+                std::string &out) {
+    const auto found = object.find(key);
+    if (found == object.end() || !found->is_string()) return false;
+    out = found->get<std::string>();
+    return true;
+}
+
+bool get_optional_string(const nlohmann::json &object, const char *key,
+                         std::string &out) {
+    if (object.find(key) == object.end()) return true;
+    return get_string(object, key, out);
+}
+
+}  // namespace
+
+namespace kotoha_internal {
+
+std::string broker_register_asset(
+    const std::string &owner_job_id, int file_descriptor,
+    const std::string &manifest_digest, const std::string &model_id,
+    const std::string &terms_digest, uint64_t weight_size,
+    const std::string &weight_sha256) {
+    if (!is_lower_id(owner_job_id) || !is_sha256(manifest_digest) ||
+        !is_lower_id(model_id) || !is_sha256(terms_digest) ||
+        !is_sha256(weight_sha256) || weight_size == 0 ||
+        !descriptor_is_read_only_regular(file_descriptor, weight_size)) {
+        return {};
+    }
+    const int duplicate = fcntl(file_descriptor, F_DUPFD_CLOEXEC, 0);
+    if (duplicate < 0) return {};
+    std::lock_guard<std::mutex> lock(broker_mutex);
+    if (broker_owners.find(owner_job_id) != broker_owners.end()) {
+        close(duplicate);
+        return {};
+    }
+    std::string reference;
+    do {
+        const uint64_t next =
+            next_asset_id.fetch_add(1, std::memory_order_relaxed);
+        if (next == 0) {
+            close(duplicate);
+            return {};
+        }
+        reference = "asset-" + std::to_string(next);
+    } while (broker_assets.find(reference) != broker_assets.end());
+    auto asset = std::make_shared<BrokerAsset>();
+    asset->owner_job_id = owner_job_id;
+    asset->file_descriptor = duplicate;
+    asset->manifest_digest = manifest_digest;
+    asset->model_id = model_id;
+    asset->terms_digest = terms_digest;
+    asset->weight_size = weight_size;
+    asset->weight_sha256 = weight_sha256;
+    broker_assets.emplace(reference, std::move(asset));
+    broker_owners.emplace(owner_job_id, reference);
+    return reference;
+}
+
+bool broker_release_unclaimed(const std::string &owner_job_id,
+                              const std::string &asset_reference) {
+    std::lock_guard<std::mutex> lock(broker_mutex);
+    const auto found = broker_assets.find(asset_reference);
+    if (found == broker_assets.end() || found->second->claimed ||
+        found->second->owner_job_id != owner_job_id) {
+        return false;
+    }
+    const auto asset = found->second;
+    broker_owners.erase(owner_job_id);
+    broker_assets.erase(found);
+    if (asset->file_descriptor >= 0) close(asset->file_descriptor);
+    return true;
+}
+
+}  // namespace kotoha_internal
+
+extern "C" {
+
+KOTOHA_API kotoha_status kotoha_runtime_create(
+    const kotoha_runtime_config *config, kotoha_runtime **out_runtime) {
+    if (out_runtime == nullptr) return KOTOHA_INVALID_ARGUMENT;
+    *out_runtime = nullptr;
+    if (config == nullptr || config->struct_size != sizeof(*config)) {
+        return KOTOHA_INVALID_ARGUMENT;
+    }
+    for (const uint64_t reserved : config->reserved) {
+        if (reserved != 0) return KOTOHA_INVALID_ARGUMENT;
+    }
+    if (config->max_compute_threads == 0 ||
+        config->max_compute_threads > 0x7FFFFFFF ||
+        config->control_message_budget_bytes == 0 ||
+        config->event_queue_budget_bytes == 0) {
+        return KOTOHA_INVALID_ARGUMENT;
+    }
+    try {
+        auto runtime = std::make_unique<kotoha_runtime>();
+        runtime->config = *config;
+        *out_runtime = runtime.release();
+        return KOTOHA_OK;
+    } catch (const std::bad_alloc &) {
+        return KOTOHA_RESOURCE_EXHAUSTED;
+    } catch (...) {
+        return KOTOHA_INTERNAL_ERROR;
+    }
+}
+
+KOTOHA_API kotoha_status kotoha_capabilities(
+    kotoha_runtime *runtime, uint8_t *output, uint64_t capacity,
+    uint64_t *required_length) {
+    if (runtime == nullptr || required_length == nullptr) {
+        return KOTOHA_INVALID_ARGUMENT;
+    }
+    if (output == nullptr && capacity != 0) return KOTOHA_INVALID_ARGUMENT;
+    static constexpr char kCapabilities[] =
+        "{\"capabilities\":[\"translation.text\"]}";
+    constexpr uint64_t kLength = sizeof(kCapabilities) - 1;
+    *required_length = kLength;
+    if (output == nullptr || capacity < kLength) {
+        return KOTOHA_BUFFER_TOO_SMALL;
+    }
+    std::memcpy(output, kCapabilities, kLength);
+    return KOTOHA_OK;
+}
+
+KOTOHA_API kotoha_status kotoha_engine_create(
+    kotoha_runtime *runtime, const kotoha_control_request *descriptor,
+    kotoha_engine **out_engine) {
+    if (out_engine == nullptr) return KOTOHA_INVALID_ARGUMENT;
+    *out_engine = nullptr;
+    if (runtime == nullptr || descriptor == nullptr) {
+        return KOTOHA_INVALID_ARGUMENT;
+    }
+    std::string text;
+    const kotoha_status read =
+        validate_control_request(descriptor,
+                                 runtime->config.control_message_budget_bytes,
+                                 text);
+    if (read != KOTOHA_OK) return read;
+    nlohmann::json object;
+    if (!parse_json_object(text, object)) return KOTOHA_INVALID_ARGUMENT;
+    if (!only_keys(object, {"adapter_id", "adapter",
+                            "required_capabilities"})) {
+        return KOTOHA_UNSUPPORTED_CONTRACT;
+    }
+    if (object.contains("adapter_id") && object.contains("adapter")) {
+        return KOTOHA_INVALID_ARGUMENT;
+    }
+    std::string adapter_id;
+    if (!get_string(object, "adapter_id", adapter_id) &&
+        !get_string(object, "adapter", adapter_id)) {
+        return KOTOHA_INVALID_ARGUMENT;
+    }
+    if (!is_lower_id(adapter_id)) return KOTOHA_INVALID_ARGUMENT;
+    const auto capabilities = object.find("required_capabilities");
+    if (capabilities == object.end() || !capabilities->is_array()) {
+        return KOTOHA_INVALID_ARGUMENT;
+    }
+    bool requires_translation = false;
+    for (const auto &entry : *capabilities) {
+        if (!entry.is_string()) return KOTOHA_INVALID_ARGUMENT;
+        const std::string capability = entry.get<std::string>();
+        if (capability != "translation.text") {
+            return KOTOHA_UNSUPPORTED_CAPABILITY;
+        }
+        requires_translation = true;
+    }
+    if (!requires_translation) return KOTOHA_UNSUPPORTED_CAPABILITY;
+    try {
+        auto engine = std::make_unique<kotoha_engine>();
+        engine->runtime = runtime;
+        engine->adapter_id = adapter_id;
+        {
+            std::lock_guard<std::mutex> lock(runtime->mutex);
+            ++runtime->live_engines;
+        }
+        *out_engine = engine.release();
+        return KOTOHA_OK;
+    } catch (const std::bad_alloc &) {
+        return KOTOHA_RESOURCE_EXHAUSTED;
+    } catch (...) {
+        return KOTOHA_INTERNAL_ERROR;
+    }
+}
+
+KOTOHA_API kotoha_status kotoha_submit(
+    kotoha_engine *engine, const kotoha_control_request *request,
+    kotoha_job **out_job) {
+    if (out_job == nullptr) return KOTOHA_INVALID_ARGUMENT;
+    *out_job = nullptr;
+    if (engine == nullptr || request == nullptr) {
+        return KOTOHA_INVALID_ARGUMENT;
+    }
+    std::string text;
+    const kotoha_status read = validate_control_request(
+        request, engine->runtime->config.control_message_budget_bytes, text);
+    if (read != KOTOHA_OK) return read;
+    nlohmann::json object;
+    if (!parse_json_object(text, object)) return KOTOHA_INVALID_ARGUMENT;
+    if (!only_keys(object,
+                   {"job_id", "run_id", "segment_id", "asset_reference",
+                    "source_text", "source_language", "target_language",
+                    "prompt", "max_output_tokens"})) {
+        return KOTOHA_INVALID_ARGUMENT;
+    }
+
+    std::string job_id;
+    std::string run_id;
+    std::string segment_id = "segment-1";
+    std::string source_text;
+    std::string source_language = "und";
+    std::string target_language = "und";
+    std::string prompt;
+    if (!get_string(object, "job_id", job_id) || !is_lower_id(job_id) ||
+        !get_string(object, "run_id", run_id) || !is_lower_id(run_id) ||
+        !get_optional_string(object, "segment_id", segment_id) ||
+        !is_lower_id(segment_id) ||
+        !get_string(object, "source_text", source_text) ||
+        !get_optional_string(object, "source_language", source_language) ||
+        !is_language_tag(source_language) ||
+        !get_optional_string(object, "target_language", target_language) ||
+        !is_language_tag(target_language)) {
+        return KOTOHA_INVALID_ARGUMENT;
+    }
+    if (!valid_utf8(source_text) || has_nul(source_text) ||
+        source_text.size() > kMaxTextBytes) {
+        return KOTOHA_INVALID_ARGUMENT;
+    }
+    const bool has_prompt = object.find("prompt") != object.end();
+    if (has_prompt) {
+        if (!get_string(object, "prompt", prompt) || !valid_utf8(prompt) ||
+            has_nul(prompt) || prompt.empty() ||
+            prompt.size() > kMaxTextBytes) {
+            return KOTOHA_INVALID_ARGUMENT;
+        }
+    } else {
+        prompt = source_text;
+        if (prompt.empty()) return KOTOHA_INVALID_ARGUMENT;
+    }
+
+    int64_t max_output_tokens = kMaxOutputTokens;
+    const auto token_entry = object.find("max_output_tokens");
+    if (token_entry != object.end()) {
+        if (!token_entry->is_number_integer()) return KOTOHA_INVALID_ARGUMENT;
+        max_output_tokens = token_entry->get<int64_t>();
+        if (max_output_tokens < 1 || max_output_tokens > kMaxOutputTokens) {
+            return KOTOHA_INVALID_ARGUMENT;
+        }
+    }
+
+    const auto reference_entry = object.find("asset_reference");
+    if (reference_entry == object.end()) return KOTOHA_INVALID_ASSET;
+    std::string asset_reference;
+    if (reference_entry->is_string()) {
+        asset_reference = reference_entry->get<std::string>();
+    } else if (reference_entry->is_number_unsigned()) {
+        asset_reference =
+            "asset-" + std::to_string(reference_entry->get<uint64_t>());
+    } else if (reference_entry->is_number_integer()) {
+        const int64_t number = reference_entry->get<int64_t>();
+        if (number <= 0) return KOTOHA_INVALID_ASSET;
+        asset_reference = "asset-" + std::to_string(number);
+    } else {
+        return KOTOHA_INVALID_ASSET;
+    }
+    if (asset_reference.empty() || asset_reference.size() > 64) {
+        return KOTOHA_INVALID_ASSET;
+    }
+
+    const size_t event_budget =
+        static_cast<size_t>(engine->runtime->config.event_queue_budget_bytes);
+    try {
+        kotoha_job sizing;
+        sizing.job_id = job_id;
+        sizing.run_id = run_id;
+        sizing.segment_id = segment_id;
+        const std::string failed_terminal =
+            make_terminal_event(sizing, 0, "failed",
+                                "native_resource_exhausted");
+        const std::string cancelled_terminal =
+            make_terminal_event(sizing, 0, "cancelled", "cancelled");
+        const std::string succeeded_terminal =
+            make_terminal_event(sizing, 1, "succeeded", "");
+        if (event_budget < failed_terminal.size() ||
+            event_budget < cancelled_terminal.size() ||
+            event_budget < succeeded_terminal.size()) {
+            return KOTOHA_RESOURCE_EXHAUSTED;
+        }
+    } catch (...) {
+        return KOTOHA_INTERNAL_ERROR;
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(engine->mutex);
+        if (engine->active_jobs != 0) return KOTOHA_BUSY;
+        engine->active_jobs = 1;
+    }
+    const auto release_engine_slot = [engine]() {
+        std::lock_guard<std::mutex> lock(engine->mutex);
+        if (engine->active_jobs != 0) --engine->active_jobs;
+    };
+
+    kotoha_job *job = nullptr;
+    try {
+        job = new (std::nothrow) kotoha_job();
+        if (job == nullptr) {
+            release_engine_slot();
+            return KOTOHA_RESOURCE_EXHAUSTED;
+        }
+        job->engine = engine;
+        job->job_id = job_id;
+        job->run_id = run_id;
+        job->segment_id = segment_id;
+        job->source_text = source_text;
+        job->source_language = source_language;
+        job->target_language = target_language;
+        job->prompt = prompt;
+        job->max_output_tokens = static_cast<uint32_t>(max_output_tokens);
+        job->compute_threads = engine->runtime->config.max_compute_threads;
+        job->asset_reference = asset_reference;
+        job->event_budget = event_budget;
+        if (!broker_claim(job_id, asset_reference, job->asset_fd,
+                          job->manifest_digest, job->model_id,
+                          job->terms_digest, job->weight_size,
+                          job->weight_sha256)) {
+            delete job;
+            release_engine_slot();
+            return KOTOHA_INVALID_ASSET;
+        }
+        try {
+            job->worker = std::thread([job] { worker_main(job); });
+        } catch (...) {
+            if (job->asset_fd >= 0) close(job->asset_fd);
+            broker_unclaim(asset_reference);
+            delete job;
+            release_engine_slot();
+            return KOTOHA_RESOURCE_EXHAUSTED;
+        }
+        *out_job = job;
+        return KOTOHA_OK;
+    } catch (...) {
+        if (job != nullptr) {
+            if (job->asset_fd >= 0) {
+                close(job->asset_fd);
+                broker_unclaim(job->asset_reference);
+            }
+            delete job;
+        }
+        release_engine_slot();
+        return KOTOHA_INTERNAL_ERROR;
+    }
+}
+
+KOTOHA_API kotoha_status kotoha_submit_audio(
+    kotoha_job *job, const kotoha_audio_chunk *chunk) {
+    (void)chunk;
+    if (job == nullptr) return KOTOHA_INVALID_ARGUMENT;
+    return KOTOHA_UNSUPPORTED_CAPABILITY;
+}
+
+KOTOHA_API kotoha_status kotoha_finish_input(kotoha_job *job) {
+    if (job == nullptr) return KOTOHA_INVALID_ARGUMENT;
+    return KOTOHA_OK;
+}
+
+KOTOHA_API kotoha_status kotoha_poll_event(
+    kotoha_job *job, uint32_t timeout_ms, uint8_t *output,
+    uint64_t capacity, uint64_t *required_length) {
+    if (job == nullptr || required_length == nullptr) {
+        return KOTOHA_INVALID_ARGUMENT;
+    }
+    if (output == nullptr && capacity != 0) return KOTOHA_INVALID_ARGUMENT;
+    *required_length = 0;
+    std::unique_lock<std::mutex> api_lock(job->api_mutex);
+    std::unique_lock<std::mutex> lock(job->mutex);
+    if (job->queue.empty()) {
+        const auto deadline =
+            std::chrono::steady_clock::now() +
+            std::chrono::milliseconds(timeout_ms);
+        job->cv_event.wait_until(lock, deadline,
+                                 [job] { return !job->queue.empty(); });
+    }
+    if (job->queue.empty()) return KOTOHA_TIMEOUT;
+    const std::string &event = job->queue.front().json;
+    *required_length = event.size();
+    if (output == nullptr || capacity < event.size()) {
+        return KOTOHA_BUFFER_TOO_SMALL;
+    }
+    std::memcpy(output, event.data(), event.size());
+    const bool terminal = job->queue.front().terminal;
+    job->queue_bytes -= event.size();
+    job->queue.pop_front();
+    if (terminal) job->terminal_consumed = true;
+    lock.unlock();
+    job->cv_space.notify_all();
+    return KOTOHA_OK;
+}
+
+KOTOHA_API kotoha_status kotoha_cancel(kotoha_job *job) {
+    if (job == nullptr) return KOTOHA_INVALID_ARGUMENT;
+    job->cancelled.store(true, std::memory_order_release);
+    job->cv_event.notify_all();
+    job->cv_space.notify_all();
+    return KOTOHA_OK;
+}
+
+KOTOHA_API kotoha_status kotoha_job_destroy(kotoha_job *job) {
+    if (job == nullptr) return KOTOHA_INVALID_ARGUMENT;
+    std::unique_lock<std::mutex> api_lock(job->api_mutex, std::try_to_lock);
+    if (!api_lock.owns_lock()) return KOTOHA_BUSY;
+    {
+        std::lock_guard<std::mutex> lock(job->mutex);
+        if (!job->cleanup_done || !job->worker_done ||
+            !job->terminal_consumed || !job->queue.empty()) {
+            return KOTOHA_BUSY;
+        }
+    }
+    if (job->worker.joinable()) job->worker.join();
+    kotoha_engine *engine = job->engine;
+    const std::string reference = job->asset_reference;
+    broker_release_claimed(reference);
+    delete job;
+    if (engine != nullptr) {
+        std::lock_guard<std::mutex> lock(engine->mutex);
+        if (engine->active_jobs != 0) --engine->active_jobs;
+    }
+    return KOTOHA_OK;
+}
+
+KOTOHA_API kotoha_status kotoha_engine_destroy(kotoha_engine *engine) {
+    if (engine == nullptr) return KOTOHA_INVALID_ARGUMENT;
+    {
+        std::lock_guard<std::mutex> lock(engine->mutex);
+        if (engine->active_jobs != 0) return KOTOHA_BUSY;
+    }
+    kotoha_runtime *runtime = engine->runtime;
+    delete engine;
+    if (runtime != nullptr) {
+        std::lock_guard<std::mutex> lock(runtime->mutex);
+        if (runtime->live_engines != 0) --runtime->live_engines;
+    }
+    return KOTOHA_OK;
+}
+
+KOTOHA_API kotoha_status kotoha_runtime_destroy(kotoha_runtime *runtime) {
+    if (runtime == nullptr) return KOTOHA_INVALID_ARGUMENT;
+    {
+        std::lock_guard<std::mutex> lock(runtime->mutex);
+        if (runtime->live_engines != 0) return KOTOHA_BUSY;
+    }
+    delete runtime;
+    return KOTOHA_OK;
+}
+
+}  // extern "C"

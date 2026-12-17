@@ -1,59 +1,45 @@
-#include <jni.h>
-#include <llama.h>
+#include "kotoha_api.h"
+#include "kotoha_runtime_internal.h"
 
-#include <atomic>
+#include <jni.h>
+
 #include <algorithm>
-#include <fcntl.h>
 #include <cstdint>
-#include <memory>
+#include <cstring>
 #include <new>
-#include <mutex>
 #include <string>
-#include <unordered_map>
 #include <vector>
-#include <sys/stat.h>
-#include <unistd.h>
 
 namespace {
-constexpr int32_t kMaxPromptTokens = 2048;
-constexpr int32_t kMaxOutputTokens = 128;
-std::once_flag backend_once;
-std::mutex jobs_mutex;
-std::atomic<jlong> next_asset_reference{1};
-
-// The package store supplies this only after exact manifest/terms/model checks
-// and SHA-256 verification of the same read-only inode; Dart sees only the job.
-struct NativeJob {
-    jlong asset_reference = 0;
-    int file_descriptor = -1;
-    uint64_t weight_size = 0;
-    std::string manifest_digest;
-    std::string model_id;
-    std::string terms_digest;
-    std::string weight_sha256;
-    std::atomic_bool cancelled{false};
-
-    ~NativeJob() {
-        if (file_descriptor >= 0) close(file_descriptor);
-    }
-};
-
-std::unordered_map<jlong, std::shared_ptr<NativeJob>> jobs;
-
-bool continue_loading(float, void *user_data) {
-    const auto *cancelled = static_cast<const std::atomic_bool *>(user_data);
-    return cancelled != nullptr && !cancelled->load(std::memory_order_relaxed);
-}
 
 void raise(JNIEnv *env, const char *message) {
     jclass type = env->FindClass("java/lang/IllegalStateException");
     if (type != nullptr) env->ThrowNew(type, message);
 }
 
-std::shared_ptr<NativeJob> find_job(jlong id) {
-    std::lock_guard<std::mutex> lock(jobs_mutex);
-    const auto found = jobs.find(id);
-    return found == jobs.end() ? nullptr : found->second;
+const char *status_message(kotoha_status status) {
+    switch (status) {
+        case KOTOHA_INVALID_ARGUMENT:
+            return "invalid_argument";
+        case KOTOHA_UNSUPPORTED_CONTRACT:
+            return "unsupported_contract";
+        case KOTOHA_UNSUPPORTED_CAPABILITY:
+            return "unsupported_capability";
+        case KOTOHA_INVALID_ASSET:
+            return "invalid_asset_reference";
+        case KOTOHA_RESOURCE_EXHAUSTED:
+            return "resource_exhausted";
+        case KOTOHA_BUSY:
+            return "busy";
+        case KOTOHA_CANCELLED:
+            return "cancelled";
+        case KOTOHA_INTERNAL_ERROR:
+            return "internal_error";
+        case KOTOHA_INVALID_STATE:
+            return "invalid_state";
+        default:
+            return "native_failure";
+    }
 }
 
 bool read_ascii(JNIEnv *env, jstring value, size_t limit, std::string &output) {
@@ -70,276 +56,253 @@ bool read_ascii(JNIEnv *env, jstring value, size_t limit, std::string &output) {
     return !env->ExceptionCheck();
 }
 
-bool is_sha256(const std::string &value) {
-    return value.size() == 64 && std::all_of(value.begin(), value.end(), [](char c) {
-        return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
-    });
+bool read_bytes(JNIEnv *env, jbyteArray value, std::vector<uint8_t> &output) {
+    if (value == nullptr) return false;
+    const jsize length = env->GetArrayLength(value);
+    if (length <= 0) return false;
+    output.resize(static_cast<size_t>(length));
+    env->GetByteArrayRegion(value, 0, length,
+                            reinterpret_cast<jbyte *>(output.data()));
+    return !env->ExceptionCheck();
 }
 
-bool is_model_id(const std::string &value) {
-    return !value.empty() && value.front() >= 'a' && value.front() <= 'z' &&
-        std::all_of(value.begin() + 1, value.end(), [](char c) {
-            return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
-                c == '.' || c == '_' || c == '-';
-        });
+jlong handle_of(void *object) {
+    return static_cast<jlong>(reinterpret_cast<intptr_t>(object));
 }
 
-bool set_tokens(llama_batch_ext *batch, const llama_token *tokens, int32_t count, llama_pos start) {
-    llama_batch_ext_clear(batch);
-    for (int32_t i = 0; i < count; ++i) {
-        const int32_t index = llama_batch_ext_add_token(batch, 0, tokens[i]);
-        if (index < 0) return false;
-        const llama_pos position = start + i;
-        llama_batch_ext_set_pos(batch, index, &position);
-    }
-    llama_batch_ext_set_output_logits(batch, count - 1, true);
-    return true;
+void *object_of(jlong handle) {
+    return reinterpret_cast<void *>(static_cast<intptr_t>(handle));
 }
 
-bool append_piece(const llama_vocab *vocab, llama_token token, std::string &output) {
-    char piece[256];
-    const int32_t count = llama_token_to_piece(vocab, token, piece, sizeof(piece), 0, true);
-    if (count < 0) return false;
-    output.append(piece, static_cast<size_t>(count));
-    return output.size() <= 64 * 1024;
-}
 }  // namespace
 
-extern "C" JNIEXPORT jbyteArray JNICALL
-Java_org_kotoha_app_EvidenceModelRuntimePlugin_nativeTranslate(
-    JNIEnv *env, jobject, jlong job_id, jlong asset_reference,
-    jbyteArray prompt_bytes, jint max_output_tokens) {
-  try {
-    const auto job = find_job(job_id);
-    if (!job || asset_reference <= 0 || job->asset_reference != asset_reference ||
-        job->file_descriptor < 0 || job->weight_size == 0 ||
-        !is_sha256(job->manifest_digest) || !is_model_id(job->model_id) ||
-        !is_sha256(job->terms_digest) || !is_sha256(job->weight_sha256)) {
-        raise(env, "invalid_asset_reference");
-        return nullptr;
+extern "C" JNIEXPORT jlong JNICALL
+Java_org_kotoha_app_EvidenceModelRuntimePlugin_nativeCreateRuntime(
+    JNIEnv *env, jobject, jint max_compute_threads, jlong memory_budget_bytes,
+    jlong control_message_budget_bytes, jlong event_queue_budget_bytes) {
+    if (max_compute_threads <= 0 || memory_budget_bytes < 0 ||
+        control_message_budget_bytes < 0 || event_queue_budget_bytes < 0) {
+        raise(env, "invalid_argument");
+        return 0;
     }
-    const auto cancelled = [&job] {
-        return job->cancelled.load(std::memory_order_relaxed);
-    };
-    if (prompt_bytes == nullptr || max_output_tokens < 1 ||
-        max_output_tokens > kMaxOutputTokens) {
-        raise(env, "invalid_request");
-        return nullptr;
-    }
-
-    const jsize prompt_size = env->GetArrayLength(prompt_bytes);
-    if (prompt_size <= 0 || prompt_size > 64 * 1024) {
-        raise(env, "invalid_prompt");
-        return nullptr;
-    }
-    std::string prompt(static_cast<size_t>(prompt_size), '\0');
-    env->GetByteArrayRegion(prompt_bytes, 0, prompt_size,
-                            reinterpret_cast<jbyte *>(prompt.data()));
-    if (env->ExceptionCheck()) return nullptr;
-
-    if (cancelled()) {
-        raise(env, "cancelled");
-        return nullptr;
-    }
-    std::call_once(backend_once, [] { llama_backend_init(); });
-    if (cancelled()) {
-        raise(env, "cancelled");
-        return nullptr;
-    }
-
-    struct stat stat_buffer {};
-    const int descriptor_flags = fcntl(job->file_descriptor, F_GETFL);
-    if (descriptor_flags < 0 || (descriptor_flags & O_ACCMODE) != O_RDONLY ||
-        fstat(job->file_descriptor, &stat_buffer) != 0 ||
-        !S_ISREG(stat_buffer.st_mode) ||
-        stat_buffer.st_size != static_cast<off_t>(job->weight_size)) {
-        raise(env, "invalid_asset_reference");
-        return nullptr;
-    }
-    const std::string model_path = "/proc/self/fd/" + std::to_string(job->file_descriptor);
-    llama_model_params model_params = llama_model_default_params();
-    model_params.n_gpu_layers = 0;
-    model_params.progress_callback = continue_loading;
-    model_params.progress_callback_user_data = &job->cancelled;
-    std::unique_ptr<llama_model, decltype(&llama_model_free)> model(
-        llama_model_load_from_file(model_path.c_str(), model_params), llama_model_free);
-    if (!model) {
-        raise(env, cancelled() ? "cancelled" : "native_load_failed");
-        return nullptr;
-    }
-    if (cancelled()) {
-        raise(env, "cancelled");
-        return nullptr;
-    }
-
-    const llama_vocab *vocab = llama_model_get_vocab(model.get());
-    const int32_t needed = -llama_tokenize(vocab, prompt.data(),
-        static_cast<int32_t>(prompt.size()), nullptr, 0, true, true);
-    if (needed < 1 || needed > kMaxPromptTokens) {
-        raise(env, "invalid_prompt");
-        return nullptr;
-    }
-    std::vector<llama_token> tokens(static_cast<size_t>(needed));
-    if (llama_tokenize(vocab, prompt.data(), static_cast<int32_t>(prompt.size()),
-                       tokens.data(), static_cast<int32_t>(tokens.size()), true, true) < 0) {
-        raise(env, "invalid_prompt");
-        return nullptr;
-    }
-
-    llama_context_params context_params = llama_context_default_params();
-    context_params.n_ctx = static_cast<uint32_t>(needed + max_output_tokens);
-    context_params.n_batch = static_cast<uint32_t>(needed);
-    context_params.no_perf = true;
-    std::unique_ptr<llama_context, decltype(&llama_free)> context(
-        llama_init_from_model(model.get(), context_params), llama_free);
-    if (!context) {
-        raise(env, "native_context_failed");
-        return nullptr;
-    }
-
-    auto sampler_params = llama_sampler_chain_default_params();
-    sampler_params.no_perf = true;
-    std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)> sampler(
-        llama_sampler_chain_init(sampler_params), llama_sampler_free);
-    if (!sampler) {
-        raise(env, "native_sampler_failed");
-        return nullptr;
-    }
-    llama_sampler_chain_add(sampler.get(), llama_sampler_init_greedy());
-    std::unique_ptr<llama_batch_ext, decltype(&llama_batch_ext_free)> batch(
-        llama_batch_ext_init(context.get()), llama_batch_ext_free);
-    if (!batch) {
-        raise(env, "native_batch_failed");
-        return nullptr;
-    }
-
-    if (!set_tokens(batch.get(), tokens.data(), needed, 0)) {
-        raise(env, "native_batch_failed");
-        return nullptr;
-    }
-    int32_t token_count = needed;
-    if (llama_model_has_encoder(model.get())) {
-        if (llama_process(context.get(), LLAMA_PROCESS_TYPE_ENCODE, batch.get())) {
-            raise(env, "native_decode_failed");
-            return nullptr;
+    try {
+        kotoha_runtime_config config{};
+        config.struct_size = sizeof(config);
+        config.max_compute_threads =
+            static_cast<uint32_t>(max_compute_threads);
+        config.memory_budget_bytes =
+            static_cast<uint64_t>(memory_budget_bytes);
+        config.control_message_budget_bytes =
+            static_cast<uint64_t>(control_message_budget_bytes);
+        config.event_queue_budget_bytes =
+            static_cast<uint64_t>(event_queue_budget_bytes);
+        kotoha_runtime *runtime = nullptr;
+        const kotoha_status status = kotoha_runtime_create(&config, &runtime);
+        if (status != KOTOHA_OK) {
+            raise(env, status_message(status));
+            return 0;
         }
-        llama_token start = llama_model_decoder_start_token(model.get());
-        if (start == LLAMA_TOKEN_NULL) start = llama_vocab_bos(vocab);
-        if (!set_tokens(batch.get(), &start, 1, 0)) {
-            raise(env, "native_batch_failed");
-            return nullptr;
-        }
-        token_count = 1;
+        return handle_of(runtime);
+    } catch (const std::bad_alloc &) {
+        raise(env, "resource_exhausted");
+    } catch (...) {
+        raise(env, "internal_error");
     }
+    return 0;
+}
 
-    std::string output;
-    int32_t position = 0;
-    for (int32_t generated = 0; generated < max_output_tokens; ++generated) {
-        if (cancelled()) {
-            raise(env, "cancelled");
-            return nullptr;
-        }
-        if (llama_process(context.get(), LLAMA_PROCESS_TYPE_DECODE, batch.get())) {
-            raise(env, "native_decode_failed");
-            return nullptr;
-        }
-        position += token_count;
-        const llama_token token = llama_sampler_sample(sampler.get(), context.get(), -1);
-        if (llama_vocab_is_eog(vocab, token)) break;
-        if (!append_piece(vocab, token, output)) {
-            raise(env, "native_output_failed");
-            return nullptr;
-        }
-        if (!set_tokens(batch.get(), &token, 1, position)) {
-            raise(env, "native_batch_failed");
-            return nullptr;
-        }
-        token_count = 1;
-    }
-
-    jbyteArray result = env->NewByteArray(static_cast<jsize>(output.size()));
-    if (result == nullptr) return nullptr;
-    env->SetByteArrayRegion(result, 0, static_cast<jsize>(output.size()),
-                            reinterpret_cast<const jbyte *>(output.data()));
-    return result;
-  } catch (const std::bad_alloc &) {
-    raise(env, "native_resource_exhausted");
-  } catch (...) {
-    raise(env, "native_failure");
-  }
-  return nullptr;
+extern "C" JNIEXPORT jint JNICALL
+Java_org_kotoha_app_EvidenceModelRuntimePlugin_nativeDestroyRuntime(
+    JNIEnv *, jobject, jlong runtime_handle) {
+    if (runtime_handle == 0) return KOTOHA_INVALID_ARGUMENT;
+    return kotoha_runtime_destroy(
+        static_cast<kotoha_runtime *>(object_of(runtime_handle)));
 }
 
 extern "C" JNIEXPORT jlong JNICALL
-Java_org_kotoha_app_EvidenceModelRuntimePlugin_nativeBegin(
-    JNIEnv *env, jobject, jlong job_id, jint file_descriptor,
-    jstring manifest_digest, jstring model_id, jstring terms_digest,
-    jlong weight_size, jstring weight_sha256) {
-    if (job_id <= 0 || file_descriptor < 0 || weight_size <= 0) return 0;
-    try {
-        auto job = std::make_shared<NativeJob>();
-        if (!read_ascii(env, manifest_digest, 64, job->manifest_digest) ||
-            !read_ascii(env, model_id, 128, job->model_id) ||
-            !read_ascii(env, terms_digest, 64, job->terms_digest) ||
-            !read_ascii(env, weight_sha256, 64, job->weight_sha256) ||
-            !is_sha256(job->manifest_digest) || !is_model_id(job->model_id) ||
-            !is_sha256(job->terms_digest) || !is_sha256(job->weight_sha256)) {
-            return 0;
-        }
-        struct stat stat_buffer {};
-        const int flags = fcntl(file_descriptor, F_GETFL);
-        if (flags < 0 || (flags & O_ACCMODE) != O_RDONLY ||
-            fstat(file_descriptor, &stat_buffer) != 0 ||
-            !S_ISREG(stat_buffer.st_mode) || stat_buffer.st_size != weight_size) {
-            return 0;
-        }
-        job->file_descriptor = fcntl(file_descriptor, F_DUPFD_CLOEXEC, 0);
-        if (job->file_descriptor < 0) return 0;
-        job->weight_size = static_cast<uint64_t>(weight_size);
-        job->asset_reference = next_asset_reference.fetch_add(1, std::memory_order_relaxed);
-        if (job->asset_reference <= 0) return 0;
-        std::lock_guard<std::mutex> lock(jobs_mutex);
-        if (jobs.find(job_id) != jobs.end()) return 0;
-        jobs.emplace(job_id, std::move(job));
-        const auto found = jobs.find(job_id);
-        return found == jobs.end() ? 0 : found->second->asset_reference;
-    } catch (const std::bad_alloc &) {
-        raise(env, "native_resource_exhausted");
-        return 0;
-    } catch (...) {
+Java_org_kotoha_app_EvidenceModelRuntimePlugin_nativeCreateEngine(
+    JNIEnv *env, jobject, jlong runtime_handle, jbyteArray descriptor_bytes) {
+    if (runtime_handle == 0) {
+        raise(env, "invalid_argument");
         return 0;
     }
+    try {
+        std::vector<uint8_t> bytes;
+        if (!read_bytes(env, descriptor_bytes, bytes)) {
+            raise(env, "invalid_argument");
+            return 0;
+        }
+        kotoha_control_request request{};
+        request.struct_size = sizeof(request);
+        request.json_utf8 = bytes.data();
+        request.json_length = bytes.size();
+        kotoha_engine *engine = nullptr;
+        const kotoha_status status = kotoha_engine_create(
+            static_cast<kotoha_runtime *>(object_of(runtime_handle)),
+            &request, &engine);
+        if (status != KOTOHA_OK) {
+            raise(env, status_message(status));
+            return 0;
+        }
+        return handle_of(engine);
+    } catch (const std::bad_alloc &) {
+        raise(env, "resource_exhausted");
+    } catch (...) {
+        raise(env, "internal_error");
+    }
+    return 0;
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_org_kotoha_app_EvidenceModelRuntimePlugin_nativeDestroyEngine(
+    JNIEnv *, jobject, jlong engine_handle) {
+    if (engine_handle == 0) return KOTOHA_INVALID_ARGUMENT;
+    return kotoha_engine_destroy(
+        static_cast<kotoha_engine *>(object_of(engine_handle)));
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_org_kotoha_app_EvidenceModelRuntimePlugin_nativeBegin(
+    JNIEnv *env, jobject, jstring job_id, jint file_descriptor,
+    jstring manifest_digest, jstring model_id, jstring terms_digest,
+    jlong weight_size, jstring weight_sha256) {
+    if (file_descriptor < 0 || weight_size <= 0) return nullptr;
+    try {
+        std::string owner;
+        std::string manifest;
+        std::string model;
+        std::string terms;
+        std::string sha256;
+        if (!read_ascii(env, job_id, 128, owner) ||
+            !read_ascii(env, manifest_digest, 64, manifest) ||
+            !read_ascii(env, model_id, 128, model) ||
+            !read_ascii(env, terms_digest, 64, terms) ||
+            !read_ascii(env, weight_sha256, 64, sha256)) {
+            return nullptr;
+        }
+        const std::string reference = kotoha_internal::broker_register_asset(
+            owner, file_descriptor, manifest, model, terms,
+            static_cast<uint64_t>(weight_size), sha256);
+        if (reference.empty()) return nullptr;
+        return env->NewStringUTF(reference.c_str());
+    } catch (const std::bad_alloc &) {
+        raise(env, "resource_exhausted");
+    } catch (...) {
+        raise(env, "internal_error");
+    }
+    return nullptr;
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
 Java_org_kotoha_app_EvidenceModelRuntimePlugin_nativeEnd(
-    JNIEnv *, jobject, jlong job_id, jlong asset_reference) {
+    JNIEnv *env, jobject, jstring job_id, jstring asset_reference) {
     try {
-        std::shared_ptr<NativeJob> job;
-        {
-            std::lock_guard<std::mutex> lock(jobs_mutex);
-            const auto found = jobs.find(job_id);
-            if (found == jobs.end() || found->second->asset_reference != asset_reference) {
-                return JNI_FALSE;
-            }
-            job = std::move(found->second);
-            jobs.erase(found);
+        std::string owner;
+        std::string reference;
+        if (!read_ascii(env, job_id, 128, owner) ||
+            !read_ascii(env, asset_reference, 64, reference)) {
+            return JNI_FALSE;
         }
-        return JNI_TRUE;
+        return kotoha_internal::broker_release_unclaimed(owner, reference)
+                   ? JNI_TRUE
+                   : JNI_FALSE;
     } catch (...) {
         return JNI_FALSE;
     }
 }
 
-extern "C" JNIEXPORT jboolean JNICALL
-Java_org_kotoha_app_EvidenceModelRuntimePlugin_nativeCancel(JNIEnv *, jobject, jlong job_id) {
-    try {
-        std::lock_guard<std::mutex> lock(jobs_mutex);
-        const auto found = jobs.find(job_id);
-        if (found == jobs.end()) return JNI_FALSE;
-        found->second->cancelled.store(true, std::memory_order_relaxed);
-        return JNI_TRUE;
-    } catch (...) {
-        return JNI_FALSE;
+extern "C" JNIEXPORT jlong JNICALL
+Java_org_kotoha_app_EvidenceModelRuntimePlugin_nativeSubmit(
+    JNIEnv *env, jobject, jlong engine_handle, jbyteArray request_bytes) {
+    if (engine_handle == 0) {
+        raise(env, "invalid_argument");
+        return 0;
     }
+    try {
+        std::vector<uint8_t> bytes;
+        if (!read_bytes(env, request_bytes, bytes)) {
+            raise(env, "invalid_argument");
+            return 0;
+        }
+        kotoha_control_request request{};
+        request.struct_size = sizeof(request);
+        request.json_utf8 = bytes.data();
+        request.json_length = bytes.size();
+        kotoha_job *job = nullptr;
+        const kotoha_status status = kotoha_submit(
+            static_cast<kotoha_engine *>(object_of(engine_handle)), &request,
+            &job);
+        if (status != KOTOHA_OK) {
+            raise(env, status_message(status));
+            return 0;
+        }
+        return handle_of(job);
+    } catch (const std::bad_alloc &) {
+        raise(env, "resource_exhausted");
+    } catch (...) {
+        raise(env, "internal_error");
+    }
+    return 0;
+}
+
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_org_kotoha_app_EvidenceModelRuntimePlugin_nativePollEvent(
+    JNIEnv *env, jobject, jlong job_handle, jint timeout_ms, jint capacity) {
+    if (job_handle == 0 || timeout_ms < 0 || capacity < 0) {
+        raise(env, "invalid_argument");
+        return nullptr;
+    }
+    try {
+        std::vector<uint8_t> buffer(
+            capacity > 0 ? static_cast<size_t>(capacity) : 0);
+        uint64_t required = 0;
+        const kotoha_status status = kotoha_poll_event(
+            static_cast<kotoha_job *>(object_of(job_handle)),
+            static_cast<uint32_t>(timeout_ms),
+            capacity > 0 ? buffer.data() : nullptr,
+            static_cast<uint64_t>(std::max(capacity, 0)), &required);
+        if (status == KOTOHA_TIMEOUT) return nullptr;
+        if (status == KOTOHA_BUFFER_TOO_SMALL) {
+            const std::string message =
+                "buffer_too_small:" + std::to_string(required);
+            raise(env, message.c_str());
+            return nullptr;
+        }
+        if (status != KOTOHA_OK) {
+            raise(env, status_message(status));
+            return nullptr;
+        }
+        if (required == 0 || required > buffer.size()) {
+            raise(env, "internal_error");
+            return nullptr;
+        }
+        jbyteArray result = env->NewByteArray(static_cast<jsize>(required));
+        if (result == nullptr) return nullptr;
+        env->SetByteArrayRegion(result, 0, static_cast<jsize>(required),
+                                reinterpret_cast<const jbyte *>(buffer.data()));
+        return result;
+    } catch (const std::bad_alloc &) {
+        raise(env, "resource_exhausted");
+    } catch (...) {
+        raise(env, "internal_error");
+    }
+    return nullptr;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_org_kotoha_app_EvidenceModelRuntimePlugin_nativeCancel(
+    JNIEnv *, jobject, jlong job_handle) {
+    if (job_handle == 0) return JNI_FALSE;
+    return kotoha_cancel(static_cast<kotoha_job *>(object_of(job_handle))) ==
+                   KOTOHA_OK
+               ? JNI_TRUE
+               : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_org_kotoha_app_EvidenceModelRuntimePlugin_nativeDestroyJob(
+    JNIEnv *, jobject, jlong job_handle) {
+    if (job_handle == 0) return KOTOHA_INVALID_ARGUMENT;
+    return kotoha_job_destroy(
+        static_cast<kotoha_job *>(object_of(job_handle)));
 }
