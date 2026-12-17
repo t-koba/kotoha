@@ -32,7 +32,13 @@ public final class MainActivityDraftRestartTest extends MainActivityTestBase {
         setField("translation-text-1", TRANSLATION_1);
         assertWorkspace();
         click("save workspace", MainActivityDraftRestartTest::canSave);
-        reveal("save completed", n -> named(n, "Workspace saved.")).recycle();
+        AccessibilityNodeInfo saveNotice = reveal("save result", n ->
+                named(n, "Workspace saved.") || named(n, "Could not save the workspace."));
+        try {
+            assertTrue("save failure notice", named(saveNotice, "Workspace saved."));
+        } finally {
+            saveNotice.recycle();
+        }
     }
 
     public void testRestoreEncryptedDraft() throws TimeoutException {
