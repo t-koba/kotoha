@@ -637,9 +637,9 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # Keep this independent evidence gate active on development, PR and release refs.
   android-evidence-runtime:
     name: Android evidence runtime build
-    if: ${{ !cancelled() && github.ref == 'refs/heads/mizu' }}
     uses: ./.github/workflows/android-evidence-runtime.yml
 
   # Isolate platform test failures so iOS simulator UI issues do not suppress

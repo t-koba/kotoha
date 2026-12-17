@@ -117,10 +117,20 @@ class AndroidCiSummaryTests(unittest.TestCase):
         self.assertIn("on:\n  workflow_call:", workflow)
         self.assertNotIn("workflow_dispatch:", workflow)
         self.assertIn("uses: ./.github/workflows/android-evidence-runtime.yml", ci_workflow)
-        self.assertIn(
-            "if: ${{ !cancelled() && github.ref == 'refs/heads/mizu' }}",
-            ci_workflow,
-        )
+        evidence_job = ci_workflow.split(
+            "\n  android-evidence-runtime:\n", 1
+        )[1].split("\n  ios:", 1)[0]
+        self.assertNotIn("if:", evidence_job)
+        triggers = ci_workflow.split("\non:\n", 1)[1].split("\npermissions:\n", 1)[0]
+        for event, marker in (
+            ("push to dev", "      - dev"),
+            ("push to mizu/dev", "      - mizu/dev"),
+            ("release tag", "      - 'v*'"),
+            ("pull request", "  pull_request:"),
+            ("manual dispatch", "  workflow_dispatch:"),
+        ):
+            with self.subTest(event=event):
+                self.assertIn(marker, triggers)
         self.assertIn("flutter build apk --debug --no-pub", workflow)
         self.assertIn("--android-project-arg=kotohaEvidenceRuntime=true", workflow)
         self.assertIn("--suite android-evidence-runtime-build", workflow)
