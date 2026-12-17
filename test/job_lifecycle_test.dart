@@ -188,6 +188,70 @@ void main() {
     },
   );
 
+  test('grant ownership transfers once and ends at job teardown', () {
+    final registry = registryWithPrimary();
+    final grant = grantFor(registry, primary);
+    final job = JobLifecycle(grant)
+      ..toWaiting()
+      ..toRunning();
+
+    expect(
+      () => JobLifecycle(grant),
+      throwsA(
+        isA<ModelRuntimeGrantException>().having(
+          (e) => e.failure,
+          'failure',
+          ModelRuntimeGrantFailure.alreadyClaimed,
+        ),
+      ),
+    );
+    expect(
+      grant.release,
+      throwsA(
+        isA<ModelRuntimeGrantException>().having(
+          (e) => e.failure,
+          'failure',
+          ModelRuntimeGrantFailure.jobOwned,
+        ),
+      ),
+    );
+    expect(job.state, JobState.running);
+    expect(job.holdsLease, isTrue);
+    expect(registry.leaseCount(primaryDigest), 1);
+    expect(
+      () => registry.remove(primaryDigest),
+      throwsA(
+        isA<ModelRegistryException>().having(
+          (e) => e.failure,
+          'failure',
+          ModelRegistryFailure.inUse,
+        ),
+      ),
+    );
+
+    job
+      ..requestCancel()
+      ..confirmCancelled();
+    expect(job.holdsLease, isFalse);
+    expect(registry.leaseCount(primaryDigest), 0);
+    expect(grant.release, returnsNormally);
+    registry.remove(primaryDigest);
+
+    final unusedRegistry = registryWithPrimary();
+    final unusedGrant = grantFor(unusedRegistry, primary)..release();
+    expect(unusedRegistry.leaseCount(primaryDigest), 0);
+    expect(
+      () => JobLifecycle(unusedGrant),
+      throwsA(
+        isA<ModelRuntimeGrantException>().having(
+          (e) => e.failure,
+          'failure',
+          ModelRuntimeGrantFailure.released,
+        ),
+      ),
+    );
+  });
+
   test('happy path releases the lease exactly once at success', () {
     final registry = registryWithPrimary();
     final job = JobLifecycle(grantFor(registry, primary));

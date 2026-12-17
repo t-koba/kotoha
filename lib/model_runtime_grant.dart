@@ -16,7 +16,13 @@ enum ModelRuntimeGrantFailure {
   /// The installed binding could not be pinned for this job.
   registryChanged,
 
-  /// The grant was released at job termination.
+  /// A grant was already transferred to one job.
+  alreadyClaimed,
+
+  /// The job owns this grant's lease and only terminal cleanup can release it.
+  jobOwned,
+
+  /// The grant was released before it was transferred to a job.
   released,
 }
 
@@ -57,6 +63,7 @@ final class ModelRuntimeGrant {
   final ModelLease _lease;
   final ConsentGrantBinding _consent;
   final InstalledModel _installed;
+  bool _claimed = false;
   bool _released = false;
 
   final ConsentPurpose purpose;
@@ -92,19 +99,61 @@ final class ModelRuntimeGrant {
     }
   }
 
-  /// Releases the registry lease after engine teardown. Repeated cleanup is
-  /// harmless; the first successful release ends this grant permanently.
+  /// Transfers this grant's lease to exactly one job lifecycle.
+  ///
+  /// The returned handle is the only way to release a claimed grant. The
+  /// original caller may still inspect and validate this grant, but cannot
+  /// share it with another job or release the job's pin.
+  ModelRuntimeJobLease claimForJob() {
+    if (_released) {
+      throw const ModelRuntimeGrantException(ModelRuntimeGrantFailure.released);
+    }
+    if (_claimed) {
+      throw const ModelRuntimeGrantException(
+        ModelRuntimeGrantFailure.alreadyClaimed,
+      );
+    }
+    _claimed = true;
+    return ModelRuntimeJobLease._(this);
+  }
+
+  /// Releases an unused grant. After a job claims it, only that job's terminal
+  /// cleanup can release the registry lease. Cleanup after job release is safe.
   void release() {
+    if (_released) return;
+    if (_claimed) {
+      throw const ModelRuntimeGrantException(ModelRuntimeGrantFailure.jobOwned);
+    }
+    _releaseLease();
+  }
+
+  void _releaseFromJob() => _releaseLease();
+
+  void _releaseLease() {
     if (_released) return;
     _registry.release(_lease);
     _released = true;
   }
 }
 
+/// The exclusive lease handle retained privately by one [JobLifecycle].
+final class ModelRuntimeJobLease {
+  ModelRuntimeJobLease._(this._grant);
+
+  final ModelRuntimeGrant _grant;
+
+  bool get isOpen => _grant.isOpen;
+
+  void requireCurrent() => _grant.requireCurrent();
+
+  void release() => _grant._releaseFromJob();
+}
+
 /// Establishes one job-scoped runtime grant after the complete declaration
 /// gate succeeds and pins that exact installed model before returning.
 ///
-/// The caller must retain the returned grant through engine teardown. A
+/// Pass the returned grant to one [JobLifecycle]; its private lease handle
+/// remains held through engine teardown. An unused grant can be released. A
 /// refused decision creates no lease; registry changes during pinning fail
 /// closed. [partyId] is the receiving local consumer, not a user identity.
 ModelRuntimeGrant authorizeModelRuntimeUse({

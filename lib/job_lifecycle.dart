@@ -38,8 +38,9 @@ class JobLifecycleException implements Exception {
 
 /// In-memory job state machine over one authorized runtime grant.
 ///
-/// Construction takes ownership of a [ModelRuntimeGrant], which already
-/// binds current use consent and pins the exact installed model. Entering a
+/// Construction exclusively claims a [ModelRuntimeGrant], which already
+/// binds current use consent and pins the exact installed model. The caller
+/// cannot reuse or release that grant after the claim. Entering a
 /// running state rechecks the live consent binding; the grant remains held
 /// through cooperative cancellation and is released only at terminal
 /// teardown. This makes design §7.5's deletion/reference boundary checkable
@@ -51,10 +52,10 @@ class JobLifecycleException implements Exception {
 /// persistence, or claims support, availability, rights or output quality.
 final class JobLifecycle {
   JobLifecycle(ModelRuntimeGrant grant)
-    : _runtimeGrant = grant,
+    : _runtimeLease = grant.claimForJob(),
       pinnedDigest = grant.manifestDigest;
 
-  final ModelRuntimeGrant _runtimeGrant;
+  final ModelRuntimeJobLease _runtimeLease;
 
   /// The exact installed digest identity pinned by the grant. A later registry
   /// switch never changes what this job holds.
@@ -66,7 +67,7 @@ final class JobLifecycle {
   bool get isTerminal => _state.isTerminal;
 
   /// Whether the job still owns its runtime grant and content lease.
-  bool get holdsLease => _runtimeGrant.isOpen;
+  bool get holdsLease => _runtimeLease.isOpen;
 
   void toWaiting() => _transition(
     JobState.waiting,
@@ -79,7 +80,7 @@ final class JobLifecycle {
     JobState.running,
     'toRunning',
     const <JobState>{JobState.waiting, JobState.paused},
-    beforeCommit: _runtimeGrant.requireCurrent,
+    beforeCommit: _runtimeLease.requireCurrent,
   );
 
   void toPaused() => _transition(JobState.paused, 'toPaused', const <JobState>{
@@ -131,6 +132,6 @@ final class JobLifecycle {
     }
     beforeCommit?.call();
     _state = next;
-    if (next.isTerminal) _runtimeGrant.release();
+    if (next.isTerminal) _runtimeLease.release();
   }
 }
