@@ -637,6 +637,11 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  android-evidence-runtime:
+    name: Android evidence runtime build
+    if: ${{ !cancelled() && github.ref == 'refs/heads/mizu' }}
+    uses: ./.github/workflows/android-evidence-runtime.yml
+
   # Isolate platform test failures so iOS simulator UI issues do not suppress
   # the separate macOS accessibility probe (or vice versa).
   ios:

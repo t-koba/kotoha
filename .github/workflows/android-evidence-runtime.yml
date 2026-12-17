@@ -1,14 +1,10 @@
 name: Android evidence runtime build
 
 on:
-  workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
-
-concurrency:
-  group: android-evidence-runtime-${{ github.ref }}
-  cancel-in-progress: true
 
 env:
   KOTOHA_NDK_INSTALL_ATTEMPTS: '2'

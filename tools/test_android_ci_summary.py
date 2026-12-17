@@ -105,7 +105,7 @@ class AndroidCiSummaryTests(unittest.TestCase):
         self.assertNotIn(".log", upload)
         self.assertNotIn("attempt-[123]", upload)
 
-    def test_evidence_runtime_is_a_separate_manual_artifact_and_test_gate(self):
+    def test_evidence_runtime_is_a_separate_opt_in_artifact_and_test_gate(self):
         workflow = WORKFLOW.with_name("android-evidence-runtime.yml").read_text(
             encoding="utf-8"
         )
@@ -114,8 +114,13 @@ class AndroidCiSummaryTests(unittest.TestCase):
                       "build/app/outputs/flutter-apk/app-debug.apk", ci_workflow)
         self.assertIn("python3 tools/check_android_runtime_library.py --forbid "
                       "build/app/outputs/flutter-apk/app-release.apk", ci_workflow)
-        self.assertIn("on:\n  workflow_dispatch:", workflow)
-        self.assertNotIn("\n  push:", workflow)
+        self.assertIn("on:\n  workflow_call:", workflow)
+        self.assertNotIn("workflow_dispatch:", workflow)
+        self.assertIn("uses: ./.github/workflows/android-evidence-runtime.yml", ci_workflow)
+        self.assertIn(
+            "if: ${{ !cancelled() && github.ref == 'refs/heads/mizu' }}",
+            ci_workflow,
+        )
         self.assertIn("flutter build apk --debug --no-pub", workflow)
         self.assertIn("--android-project-arg=kotohaEvidenceRuntime=true", workflow)
         self.assertIn("--suite android-evidence-runtime-build", workflow)
