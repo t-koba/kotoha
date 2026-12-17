@@ -17,6 +17,7 @@ class _FakeDraftStore implements WorkspaceDraftStore {
     TextWorkspaceDraft? pending,
     String? pendingRevision,
     this.saveError,
+    this.loadError,
     this.inspectError,
     this.pendingRevisionError,
     this.pendingEmpty = false,
@@ -33,6 +34,7 @@ class _FakeDraftStore implements WorkspaceDraftStore {
   String? _pendingRevision;
 
   Object? saveError;
+  Object? loadError;
   // When set, inspectPending throws (malformed/truncated staging) while
   // pendingRevision still reports the unauthenticated identity.
   Object? inspectError;
@@ -52,6 +54,7 @@ class _FakeDraftStore implements WorkspaceDraftStore {
 
   @override
   Future<DraftSnapshot?> load() async {
+    if (loadError != null) throw loadError!;
     final draft = _committed;
     final revision = _committedRevision;
     if (draft == null || revision == null) {
@@ -206,6 +209,25 @@ void main() {
     expect(find.byKey(const ValueKey('source-text')), findsOneWidget);
     // Release before the binding's invariant checks at test completion.
     debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('failed draft restore has a fixed notice and no Save action', (
+    tester,
+  ) async {
+    final store = _FakeDraftStore(
+      loadError: const DraftFileStoreException(DraftFileFailure.read),
+    );
+    await _pumpWithStore(tester, store);
+    expect(find.byKey(const ValueKey('save-workspace')), findsNothing);
+    expect(find.byKey(const ValueKey('draft-save-unavailable')), findsNothing);
+    expect(find.byKey(const ValueKey('draft-restore-failure')), findsOneWidget);
+    expect(
+      find.text(AppLocalizationsEn().draftRestoreFailureNotice),
+      findsOneWidget,
+    );
+    expect(find.textContaining('DraftFileStoreException'), findsNothing);
+    expect(find.byKey(const ValueKey('source-text')), findsOneWidget);
+    expect(store.saveCalls, 0);
   });
 
   test('production resolver requires the matching host platform', () {

@@ -1286,6 +1286,12 @@ abstract class AppLocalizations {
   /// **'暗号化保存を利用できません。作業内容は一時的なままです。'**
   String get draftSaveUnavailableNotice;
 
+  /// 保存された作業内容の読み込みに失敗したときの固定案内。
+  ///
+  /// In ja, this message translates to:
+  /// **'保存された作業内容を復元できませんでした。'**
+  String get draftRestoreFailureNotice;
+
   /// 保存された下書きから作業内容を復元したことを伝える案内。
   ///
   /// In ja, this message translates to:

@@ -553,6 +553,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
   String? _draftRevision;
   bool _draftLoading = true;
   bool _draftSaving = false;
+  bool _draftRestoreFailed = false;
   // Draft-save feedback: one holder; calls use its current generation.
   final _draftNotice = _TimedNotice();
   // Monotonic record of user edits while a restore is in flight. A field
@@ -1667,6 +1668,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
       setState(() {
         _draftStore = null;
         _draftLoading = false;
+        _draftRestoreFailed = true;
       });
       return;
     }
@@ -2958,12 +2960,19 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
                           builder: (context) {
                             final draftStore = _draftStore;
                             if (draftStore == null) {
+                              final strings = AppLocalizations.of(context)!;
+                              final restoreFailed = _draftRestoreFailed;
                               return Padding(
                                 padding: const EdgeInsets.only(top: 8),
                                 child: Text(
-                                  AppLocalizations.of(context)!
-                                      .draftSaveUnavailableNotice,
-                                  key: const ValueKey('draft-save-unavailable'),
+                                  restoreFailed
+                                      ? strings.draftRestoreFailureNotice
+                                      : strings.draftSaveUnavailableNotice,
+                                  key: ValueKey(
+                                    restoreFailed
+                                        ? 'draft-restore-failure'
+                                        : 'draft-save-unavailable',
+                                  ),
                                 ),
                               );
                             }

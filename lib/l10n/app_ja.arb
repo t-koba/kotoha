@@ -627,6 +627,10 @@
   "@draftSaveUnavailableNotice": {
     "description": "暗号化保存が利用できない場合の案内。"
   },
+  "draftRestoreFailureNotice": "保存された作業内容を復元できませんでした。",
+  "@draftRestoreFailureNotice": {
+    "description": "保存された作業内容の読み込みに失敗したときの固定案内。"
+  },
   "restoredDraftNotice": "保存された下書きから作業内容を復元しました。",
   "@restoredDraftNotice": {
     "description": "保存された下書きから作業内容を復元したことを伝える案内。"

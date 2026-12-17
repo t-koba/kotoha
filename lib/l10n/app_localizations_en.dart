@@ -727,6 +727,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Encrypted save is unavailable. The workspace stays temporary.';
 
   @override
+  String get draftRestoreFailureNotice =>
+      'Could not restore the saved workspace.';
+
+  @override
   String get restoredDraftNotice => 'Workspace restored from the saved draft.';
 
   @override

@@ -627,6 +627,10 @@
   "@draftSaveUnavailableNotice": {
     "description": "Notice shown where encrypted save is unavailable."
   },
+  "draftRestoreFailureNotice": "Could not restore the saved workspace.",
+  "@draftRestoreFailureNotice": {
+    "description": "Fixed notice shown when loading the saved workspace fails."
+  },
   "restoredDraftNotice": "Workspace restored from the saved draft.",
   "@restoredDraftNotice": {
     "description": "Notice confirming the workspace was restored from the saved draft."

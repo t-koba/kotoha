@@ -698,6 +698,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get draftSaveUnavailableNotice => '暗号化保存を利用できません。作業内容は一時的なままです。';
 
   @override
+  String get draftRestoreFailureNotice => '保存された作業内容を復元できませんでした。';
+
+  @override
   String get restoredDraftNotice => '保存された下書きから作業内容を復元しました。';
 
   @override
