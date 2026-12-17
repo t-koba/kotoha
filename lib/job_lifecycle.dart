@@ -1,4 +1,4 @@
-import 'model_registry.dart';
+import 'model_runtime_grant.dart';
 
 /// Job states of design §10.3. Terminal states fix the outcome and end the
 /// job's hold on its pinned content; no transition leaves a terminal state.
@@ -36,39 +36,37 @@ class JobLifecycleException implements Exception {
       'JobLifecycleException(${failure.name}: $attempted from ${from.name})';
 }
 
-/// In-memory job state machine over an immutable content pin.
+/// In-memory job state machine over one authorized runtime grant.
 ///
-/// Construction pins an already-installed digest through [ModelRegistry.pin],
-/// so the job holds exactly one lease it owns. That lease is released only on
-/// a confirmed terminal transition, making design §7.5's "deletion of content
-/// in use is synchronized with release of references" enforceable: while a
-/// job is non-terminal the registry refuses to remove its pinned model.
+/// Construction takes ownership of a [ModelRuntimeGrant], which already
+/// binds current use consent and pins the exact installed model. Entering a
+/// running state rechecks the live consent binding; the grant remains held
+/// through cooperative cancellation and is released only at terminal
+/// teardown. This makes design §7.5's deletion/reference boundary checkable
+/// without treating a declaration-only gate as engine authorization.
 ///
 /// Cancellation is cooperative (design §10.2): [requestCancel] records the
-/// request and keeps the pin until [confirmCancelled] confirms termination.
-/// This module never reads a file, invokes an engine, uses networking or
-/// persistence, or claims support, availability, quality or runtime
-/// authorization. A terminal state records the outcome only.
+/// request and keeps the grant until [confirmCancelled] confirms termination.
+/// This state machine never reads a file, invokes an engine, uses networking or
+/// persistence, or claims support, availability, rights or output quality.
 final class JobLifecycle {
-  JobLifecycle(this._registry, String manifestDigest)
-    : pinnedDigest = manifestDigest,
-      _lease = _registry.pin(manifestDigest);
+  JobLifecycle(ModelRuntimeGrant grant)
+    : _runtimeGrant = grant,
+      pinnedDigest = grant.manifestDigest;
 
-  final ModelRegistry _registry;
+  final ModelRuntimeGrant _runtimeGrant;
 
-  /// The exact installed digest identity pinned at construction. A later
-  /// registry switch never changes what this job holds.
+  /// The exact installed digest identity pinned by the grant. A later registry
+  /// switch never changes what this job holds.
   final String pinnedDigest;
 
-  ModelLease? _lease;
   JobState _state = JobState.preparing;
 
   JobState get state => _state;
   bool get isTerminal => _state.isTerminal;
 
-  /// Whether the job still holds its content pin. False only after a terminal
-  /// transition has released it.
-  bool get holdsLease => _lease != null;
+  /// Whether the job still owns its runtime grant and content lease.
+  bool get holdsLease => _runtimeGrant.isOpen;
 
   void toWaiting() => _transition(
     JobState.waiting,
@@ -81,6 +79,7 @@ final class JobLifecycle {
     JobState.running,
     'toRunning',
     const <JobState>{JobState.waiting, JobState.paused},
+    beforeCommit: _runtimeGrant.requireCurrent,
   );
 
   void toPaused() => _transition(JobState.paused, 'toPaused', const <JobState>{
@@ -117,7 +116,12 @@ final class JobLifecycle {
     JobState.cancelRequested,
   });
 
-  void _transition(JobState next, String op, Set<JobState> allowed) {
+  void _transition(
+    JobState next,
+    String op,
+    Set<JobState> allowed, {
+    void Function()? beforeCommit,
+  }) {
     if (!allowed.contains(_state)) {
       throw JobLifecycleException(
         JobLifecycleFailure.invalidTransition,
@@ -125,14 +129,8 @@ final class JobLifecycle {
         op,
       );
     }
+    beforeCommit?.call();
     _state = next;
-    if (next.isTerminal) _releaseLease();
-  }
-
-  void _releaseLease() {
-    final lease = _lease;
-    if (lease == null) return;
-    _registry.release(lease);
-    _lease = null;
+    if (next.isTerminal) _runtimeGrant.release();
   }
 }

@@ -1,8 +1,12 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kotoha/consent_store.dart';
+import 'package:kotoha/execution_plan.dart';
 import 'package:kotoha/job_lifecycle.dart';
 import 'package:kotoha/model_registry.dart';
+import 'package:kotoha/model_runtime_grant.dart';
+import 'package:kotoha/model_use_gate.dart';
 import 'package:kotoha/model_terms_import.dart';
 
 import 'support/synthetic_model_package.dart';
@@ -20,17 +24,16 @@ void expectInvalidTransition(
 }
 
 // Design §10.2-§10.3: that a job never reads a file, invokes an engine or
-// touches the network cannot be probed in pure Dart. It is enforced
-// structurally: lib/job_lifecycle.dart imports only model_registry.dart (no
-// dart:io, dart:ffi, networking, persistence, timers, isolates or engine calls).
-// The registry's lease is the real reference counted here.
+// touches the network cannot be probed in pure Dart. The job state machine
+// accepts only a runtime grant; the grant and registry modules are in-memory
+// binding/lease mechanisms with no file, network, engine or persistence calls.
 void main() {
-  test('job lease invariant cannot be overridden', () {
+  test('job grant invariant cannot be overridden', () {
     final source = File('lib/job_lifecycle.dart').readAsStringSync();
     expect(
       source,
       matches(RegExp(r'^final class JobLifecycle\s*\{', multiLine: true)),
-      reason: 'job transitions own the content lease-release invariant',
+      reason: 'job transitions own the runtime grant-release invariant',
     );
   });
 
@@ -46,9 +49,65 @@ void main() {
 
   ModelRegistry registryWithPrimary() => ModelRegistry()..install(primary);
 
+  PlanRequest translationRequest() => PlanRequest(
+    inputType: 'text',
+    outputType: 'translations',
+    sourceLanguage: 'de',
+    targetLanguage: 'ar',
+    storageBudgetBytes: 100,
+    hostBudgetBytes: 10,
+    acceleratorBudgetBytes: 10,
+  );
+
+  ConsentStore consentsFor(EphemeralModelAuthorization authorization) {
+    final now = DateTime.utc(2026, 1, 1, 0, 0, 1);
+    return ConsentStore()..grant(
+      ConsentReceipt(
+        id: 'runtime-use',
+        manifestDigest: authorization.manifestDigest,
+        termsDigest: authorization.termsDigest,
+        purpose: ConsentPurpose.translation,
+        scope: ConsentScope(
+          modelId: authorization.modelId,
+          capabilityIds: const {'translation.text'},
+        ),
+        partyId: 'kotoha.local',
+        grantedAt: DateTime.utc(2026, 1, 1),
+      ),
+      now: now,
+    );
+  }
+
+  ModelRuntimeGrant grantFor(
+    ModelRegistry registry,
+    EphemeralModelAuthorization authorization, {
+    ConsentStore? consents,
+  }) {
+    final now = DateTime.utc(2026, 1, 1, 0, 0, 1);
+    return authorizeModelRuntimeUse(
+      consents: consents ?? consentsFor(authorization),
+      registry: registry,
+      authorization: authorization,
+      purpose: ConsentPurpose.translation,
+      capabilityId: 'translation.text',
+      partyId: 'kotoha.local',
+      request: translationRequest(),
+      now: now,
+    );
+  }
+
   test('construction pins installed content and starts preparing', () {
     final registry = registryWithPrimary();
-    final job = JobLifecycle(registry, primaryDigest);
+    final grant = grantFor(registry, primary);
+    expect(grant.manifestDigest, primaryDigest);
+    expect(grant.termsDigest, primary.termsDigest);
+    expect(grant.modelId, primary.modelId);
+    expect(grant.purpose, ConsentPurpose.translation);
+    expect(grant.capabilityId, 'translation.text');
+    expect(grant.partyId, 'kotoha.local');
+    expect(grant.request.sourceLanguage, 'de');
+    expect(grant.request.targetLanguage, 'ar');
+    final job = JobLifecycle(grant);
     expect(job.state, JobState.preparing);
     expect(job.isTerminal, isFalse);
     expect(job.holdsLease, isTrue);
@@ -59,21 +118,79 @@ void main() {
   test('construction fails closed for an uninstalled digest', () {
     final registry = registryWithPrimary();
     expect(
-      () => JobLifecycle(registry, secondaryDigest),
+      () => JobLifecycle(grantFor(registry, secondary)),
       throwsA(
-        isA<ModelRegistryException>().having(
-          (e) => e.failure,
-          'failure',
-          ModelRegistryFailure.notInstalled,
-        ),
+        isA<ModelRuntimeGrantException>()
+            .having(
+              (e) => e.failure,
+              'failure',
+              ModelRuntimeGrantFailure.notAuthorized,
+            )
+            .having(
+              (e) => e.decision?.failures,
+              'gate failures',
+              contains(ModelUseGateFailure.notInstalled),
+            ),
       ),
     );
     expect(registry.leaseCount(primaryDigest), 0);
   });
 
+  test('missing use consent creates no runtime lease', () {
+    final registry = registryWithPrimary();
+    expect(
+      () => grantFor(registry, primary, consents: ConsentStore()),
+      throwsA(
+        isA<ModelRuntimeGrantException>()
+            .having(
+              (e) => e.failure,
+              'failure',
+              ModelRuntimeGrantFailure.notAuthorized,
+            )
+            .having(
+              (e) => e.decision?.failures,
+              'gate failures',
+              contains(ModelUseGateFailure.consentMissing),
+            ),
+      ),
+    );
+    expect(registry.leaseCount(primaryDigest), 0);
+  });
+
+  test(
+    'withdrawn use consent blocks starting and keeps the lease to teardown',
+    () {
+      final registry = registryWithPrimary();
+      final consents = consentsFor(primary);
+      final grant = grantFor(registry, primary, consents: consents);
+      final job = JobLifecycle(grant)..toWaiting();
+
+      expect(grant.isCurrent, isTrue);
+      expect(consents.revoke('runtime-use'), isTrue);
+      expect(grant.isCurrent, isFalse);
+      expect(
+        job.toRunning,
+        throwsA(
+          isA<ModelRuntimeGrantException>().having(
+            (e) => e.failure,
+            'failure',
+            ModelRuntimeGrantFailure.consentChanged,
+          ),
+        ),
+      );
+      expect(job.state, JobState.waiting);
+      expect(job.holdsLease, isTrue);
+      expect(registry.leaseCount(primaryDigest), 1);
+
+      job.fail();
+      expect(grant.isOpen, isFalse);
+      expect(registry.leaseCount(primaryDigest), 0);
+    },
+  );
+
   test('happy path releases the lease exactly once at success', () {
     final registry = registryWithPrimary();
-    final job = JobLifecycle(registry, primaryDigest);
+    final job = JobLifecycle(grantFor(registry, primary));
     job.toWaiting();
     expect(registry.leaseCount(primaryDigest), 1);
     job.toRunning();
@@ -87,7 +204,7 @@ void main() {
 
   test('pause and resume keep the same pin', () {
     final registry = registryWithPrimary();
-    final job = JobLifecycle(registry, primaryDigest)
+    final job = JobLifecycle(grantFor(registry, primary))
       ..toWaiting()
       ..toRunning()
       ..toPaused();
@@ -101,7 +218,7 @@ void main() {
 
   test('cooperative cancellation keeps the pin until confirmed', () {
     final registry = registryWithPrimary();
-    final job = JobLifecycle(registry, primaryDigest)
+    final job = JobLifecycle(grantFor(registry, primary))
       ..toWaiting()
       ..toRunning()
       ..requestCancel();
@@ -131,7 +248,7 @@ void main() {
     'cancellation can be requested before running and can fail in teardown',
     () {
       final registry = registryWithPrimary();
-      final job = JobLifecycle(registry, primaryDigest)..requestCancel();
+      final job = JobLifecycle(grantFor(registry, primary))..requestCancel();
       expect(job.state, JobState.cancelRequested);
       job.fail();
       expect(job.state, JobState.failed);
@@ -155,7 +272,7 @@ void main() {
       },
     ]) {
       final registry = registryWithPrimary();
-      final job = JobLifecycle(registry, primaryDigest);
+      final job = JobLifecycle(grantFor(registry, primary));
       prepare(job);
       job.fail();
       expect(job.state, JobState.failed);
@@ -166,7 +283,7 @@ void main() {
 
   test('out-of-order transitions fail closed without changing state', () {
     final registry = registryWithPrimary();
-    final job = JobLifecycle(registry, primaryDigest);
+    final job = JobLifecycle(grantFor(registry, primary));
     expectInvalidTransition(
       JobLifecycleFailure.invalidTransition,
       job.toRunning,
@@ -186,7 +303,7 @@ void main() {
 
   test('leaving a terminal state fails closed and never re-releases', () {
     final registry = registryWithPrimary();
-    final job = JobLifecycle(registry, primaryDigest)
+    final job = JobLifecycle(grantFor(registry, primary))
       ..toWaiting()
       ..toRunning()
       ..succeed();
@@ -210,8 +327,8 @@ void main() {
 
   test('multiple jobs pin the same digest independently', () {
     final registry = registryWithPrimary();
-    final first = JobLifecycle(registry, primaryDigest);
-    final second = JobLifecycle(registry, primaryDigest)..toWaiting();
+    final first = JobLifecycle(grantFor(registry, primary));
+    final second = JobLifecycle(grantFor(registry, primary))..toWaiting();
     expect(registry.leaseCount(primaryDigest), 2);
     first
       ..toWaiting()
@@ -228,7 +345,7 @@ void main() {
 
   test('a later registry switch does not change what a job pinned', () {
     final registry = registryWithPrimary();
-    final job = JobLifecycle(registry, primaryDigest);
+    final job = JobLifecycle(grantFor(registry, primary));
     registry.install(secondary);
     registry.activate(secondaryDigest);
     expect(registry.activeId, secondaryDigest);
@@ -239,7 +356,7 @@ void main() {
 
   test('exception classification names only states and the operation', () {
     final registry = registryWithPrimary();
-    final job = JobLifecycle(registry, primaryDigest);
+    final job = JobLifecycle(grantFor(registry, primary));
     try {
       job.succeed();
       fail('expected a refusal');
