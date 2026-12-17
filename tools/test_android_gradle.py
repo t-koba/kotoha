@@ -49,35 +49,63 @@ class CaptureTests(unittest.TestCase):
 
     def test_failed_command_summary_contains_only_fixed_metadata(self):
         sentinel = "PRIVATE-GRADLE-OUTPUT-9F2A"
-        code = f"print({sentinel!r}); raise SystemExit(6)"
-        with tempfile.TemporaryDirectory() as tmpdir:
-            summary_path = Path(tmpdir) / "failure.json"
-            stderr = io.StringIO()
-            with contextlib.redirect_stderr(stderr):
-                status = run_command(
-                    ENV,
-                    [sys.executable, "-c", code],
-                    suite="android-existing",
-                    summary_output=summary_path,
-                    max_log_bytes=8,
+        cases = (
+            (
+                f"> Task :app:externalNativeBuildDebug[arm64-v8a] FAILED\n"
+                f"{sentinel} /home/runner/private\n",
+                4096,
+                "complete",
+                ":app:externalNativeBuildDebug[arm64-v8a]",
+            ),
+            (
+                f"Execution failed for task ':app:compileDebugKotlin'.\n"
+                f"{sentinel}\n",
+                4096,
+                "complete",
+                ":app:compileDebugKotlin",
+            ),
+            (f"{sentinel} /home/runner/private\n", 4096, "complete", None),
+            (
+                "Execution failed for task ':app:compileDebugKotlin'.\n" + "x" * 100,
+                8,
+                "truncated",
+                None,
+            ),
+        )
+        for output, max_bytes, capture, expected_task in cases:
+            with (
+                self.subTest(capture=capture, expected_task=expected_task),
+                tempfile.TemporaryDirectory() as tmpdir,
+            ):
+                summary_path = Path(tmpdir) / "failure.json"
+                code = f"import sys; sys.stdout.write({output!r}); raise SystemExit(6)"
+                stderr = io.StringIO()
+                with contextlib.redirect_stderr(stderr):
+                    status = run_command(
+                        ENV,
+                        [sys.executable, "-c", code],
+                        suite="android-existing",
+                        summary_output=summary_path,
+                        max_log_bytes=max_bytes,
+                    )
+                self.assertEqual(status, 6)
+                self.assertIn("raw output was not retained", stderr.getvalue())
+                payload = summary_path.read_text(encoding="utf-8")
+                summary = json.loads(payload)
+                self.assertEqual(
+                    set(summary),
+                    {
+                        "schema_version", "run_id", "attempt", "sha", "suite",
+                        "exit_status", "output_capture", "failed_task",
+                    },
                 )
-            self.assertEqual(status, 6)
-            self.assertIn("raw output was not retained", stderr.getvalue())
-            payload = summary_path.read_text(encoding="utf-8")
-            summary = json.loads(payload)
-            self.assertEqual(
-                set(summary),
-                {
-                    "schema_version", "run_id", "attempt", "sha", "suite",
-                    "exit_status", "output_capture",
-                },
-            )
-            self.assertEqual(summary["schema_version"], 1)
-            self.assertEqual(summary["suite"], "android-existing")
-            self.assertEqual(summary["exit_status"], 6)
-            self.assertEqual(summary["output_capture"], "truncated")
-            self.assertNotIn(sentinel, payload)
-            self.assertNotIn("429", payload)
+                self.assertEqual(summary["schema_version"], 2)
+                self.assertEqual(summary["suite"], "android-existing")
+                self.assertEqual(summary["exit_status"], 6)
+                self.assertEqual(summary["output_capture"], capture)
+                self.assertEqual(summary["failed_task"], expected_task)
+                self.assertNotIn(sentinel, payload)
+                self.assertNotIn("/home/runner", payload)
 
     def test_evidence_runtime_commands_use_distinct_suite_labels(self):
         for suite in ("android-evidence-runtime-build", "android-evidence-runtime"):

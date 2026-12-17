@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -26,6 +27,21 @@ _SUITES = frozenset({
     "android-protected-key",
     "android-draft-cipher",
 })
+
+_MAX_TASK_PATH_CHARS = 192
+_TASK_PATH = re.compile(
+    r":[A-Za-z0-9_.-]{1,64}"
+    r"(?::[A-Za-z0-9_.-]{1,64})*"
+    r"(?:\[[A-Za-z0-9_.-]{1,32}\])?"
+)
+_TASK_PATH_BYTES = (
+    rb":[A-Za-z0-9_.:-]{1,192}"
+    rb"(?:\[[A-Za-z0-9_.-]{1,32}\])?"
+)
+_FAILED_TASK_PATTERNS = (
+    re.compile(rb"Execution failed for task '(" + _TASK_PATH_BYTES + rb")'\."),
+    re.compile(rb"(?m)^> Task (" + _TASK_PATH_BYTES + rb") FAILED$"),
+)
 
 
 def _normalize_exit_status(status: int) -> int:
@@ -72,6 +88,27 @@ def capture_command(command: list[str], *, max_bytes: int) -> tuple[int, bytes, 
     return status, bytes(output), "log_too_large" if overflow else None
 
 
+def _extract_failed_task(output: bytes, capture_reason: str | None) -> str | None:
+    """Retain only a strictly validated Gradle task path from complete output."""
+    if capture_reason is not None:
+        return None
+    matches = [
+        (match.start(), match.group(1))
+        for pattern in _FAILED_TASK_PATTERNS
+        for match in pattern.finditer(output)
+    ]
+    for _, candidate in sorted(matches, reverse=True):
+        if len(candidate) > _MAX_TASK_PATH_CHARS:
+            continue
+        try:
+            task = candidate.decode("ascii")
+        except UnicodeDecodeError:
+            continue
+        if _TASK_PATH.fullmatch(task) is not None:
+            return task
+    return None
+
+
 def _write_summary(path: Path, summary: Mapping[str, object]) -> None:
     temporary = path.with_name(path.name + ".tmp")
     try:
@@ -89,7 +126,7 @@ def _write_summary(path: Path, summary: Mapping[str, object]) -> None:
 
 def build_failure_summary(
     env: Mapping[str, str], *, suite: str, exit_status: int,
-    capture_reason: str | None,
+    capture_reason: str | None, failed_task: str | None,
 ) -> dict[str, object]:
     """Return fixed, non-sensitive metadata for a failed Gradle invocation."""
     if suite not in _SUITES:
@@ -102,12 +139,18 @@ def build_failure_summary(
     normalized_status = (
         exit_status if type(exit_status) is int and 0 <= exit_status <= 255 else None
     )
+    if failed_task is not None and (
+        len(failed_task) > _MAX_TASK_PATH_CHARS
+        or _TASK_PATH.fullmatch(failed_task) is None
+    ):
+        raise ValueError("invalid Gradle task path")
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         **run_metadata(env),
         "suite": suite,
         "exit_status": normalized_status,
         "output_capture": capture,
+        "failed_task": failed_task,
     }
 
 
@@ -116,7 +159,7 @@ def run_command(
     summary_output: Path | None = None, max_log_bytes: int = _MAX_LOG_BYTES,
 ) -> int:
     """Run one Gradle command and retain only fixed failure metadata."""
-    status, _captured, capture_reason = capture_command(command, max_bytes=max_log_bytes)
+    status, captured, capture_reason = capture_command(command, max_bytes=max_log_bytes)
     if status != 0:
         print(
             f"android_gradle: {suite} failed (exit {status}); raw output was not retained",
@@ -126,6 +169,7 @@ def run_command(
             try:
                 summary = build_failure_summary(
                     env, suite=suite, exit_status=status, capture_reason=capture_reason,
+                    failed_task=_extract_failed_task(captured, capture_reason),
                 )
                 _write_summary(summary_output, summary)
             except (OSError, ValueError):
