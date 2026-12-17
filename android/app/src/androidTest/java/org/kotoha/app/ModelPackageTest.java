@@ -1028,7 +1028,7 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
     private static final String TERMS_PATH = "license/terms.txt";
     private static final String WEIGHTS_PATH = "weights/model.bin";
 
-    private final class StorageFixture {
+    private final class StorageFixture implements AutoCloseable {
         final IntegrityPackageProvider provider = installIntegrityProvider();
         final CapturingActivity activity = new CapturingActivity();
         final File privateRoot;
@@ -1086,8 +1086,15 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
             assertEquals(Collections.emptyList(), pageItems(succeeded(plugin, "listStored", null)));
         }
 
-        void close() throws Throwable {
-            runTestOnUiThread(plugin::onDetachedFromActivity);
+        @Override
+        public void close() throws Exception {
+            try {
+                runTestOnUiThread(plugin::onDetachedFromActivity);
+            } catch (Throwable failure) {
+                if (failure instanceof Exception) throw (Exception) failure;
+                if (failure instanceof Error) throw (Error) failure;
+                throw new AssertionError(failure);
+            }
             removeFixture(privateRoot);
         }
     }
@@ -1188,8 +1195,7 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
     }
 
     public void testStorePackageRecoverListReadAndDeleteWithoutSaf() throws Throwable {
-        StorageFixture f = new StorageFixture();
-        try {
+        try (StorageFixture f = new StorageFixture()) {
             byte[] terms = f.provider.contents.get(TERMS_PATH);
             Map<String, Object> safRead = new HashMap<>();
             safRead.put("maxBytes", 20000);
@@ -1248,14 +1254,11 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
             } finally {
                 runTestOnUiThread(restored::onDetachedFromActivity);
             }
-        } finally {
-            f.close();
         }
     }
 
     public void testIndexedListUsesBoundedKeysetPagesAndDeletesRows() throws Throwable {
-        StorageFixture f = new StorageFixture();
-        try {
+        try (StorageFixture f = new StorageFixture()) {
             assertTrue(pageItems(succeeded(f.plugin, "listStored", null)).isEmpty());
             String signature = (String) f.args.get("signatureSha256");
             String terms = (String) f.args.get("termsDigest");
@@ -1302,14 +1305,11 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
             assertEquals(Collections.singletonList(
                     ((Map<?, ?>) pageItems(second).get(1))), pageItems(afterDelete));
             assertFalse(pageHasMore(afterDelete));
-        } finally {
-            f.close();
         }
     }
 
     public void testIndexMigrationAndJournalRecovery() throws Throwable {
-        StorageFixture f = new StorageFixture();
-        try {
+        try (StorageFixture f = new StorageFixture()) {
             String signature = (String) f.args.get("signatureSha256");
             String terms = (String) f.args.get("termsDigest");
             String legacy = testDigest(101);
@@ -1385,14 +1385,11 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
             assertEquals(1, pageItems(afterTempRecovery).size());
             assertFalse(new File(f.store, ".staging").exists());
             assertFalse(new File(f.store, ".index-operation.tmp").exists());
-        } finally {
-            f.close();
         }
     }
 
     public void testStorePackageRejectsInvalidRequestsBeforeOpeningProvider() throws Throwable {
-        StorageFixture f = new StorageFixture();
-        try {
+        try (StorageFixture f = new StorageFixture()) {
             for (Object[] mutation : new Object[][] {
                     {"manifestDigest", "../package"}, {"signatureSha256", 1},
                     {"termsDigest", "A" + f.args.get("termsDigest").toString().substring(1)},
@@ -1410,14 +1407,11 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
             }
             assertEquals(0, f.provider.opens.get());
             f.assertUncommitted();
-        } finally {
-            f.close();
         }
     }
 
     public void testStorePackageRejectsMismatchesAndDoesNotOverwrite() throws Throwable {
-        StorageFixture f = new StorageFixture();
-        try {
+        try (StorageFixture f = new StorageFixture()) {
             for (Object[] mutation : new Object[][] {
                     {"manifestDigest", digest(knownBytes(1))}, {"signatureSha256", digest(knownBytes(1))},
                     {"termsDigest", digest(knownBytes(1))}, {"modelId", "other-model"},
@@ -1488,14 +1482,11 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
                 assertTrue(Arrays.equals(weights, copied));
                 assertEquals(-1, input.read());
             }
-        } finally {
-            f.close();
         }
     }
 
     public void testStorePackageAcceptsSingleLeadingBomManifest() throws Throwable {
-        StorageFixture f = new StorageFixture();
-        try {
+        try (StorageFixture f = new StorageFixture()) {
             byte[] plain = f.provider.contents.get(MANIFEST_PATH);
             byte[] bomManifest = new byte[plain.length + 3];
             bomManifest[0] = (byte) 0xEF;
@@ -1516,14 +1507,11 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
                     (byte[]) succeeded(f.plugin, "readStoredFile", manifestRead)));
             assertEquals(Boolean.TRUE, succeeded(f.plugin, "deleteStored", key));
             assertEquals(Collections.emptyList(), pageItems(succeeded(f.plugin, "listStored", null)));
-        } finally {
-            f.close();
         }
     }
 
     public void testAbandonedRecoveryOnListPreservesCommitted() throws Throwable {
-        StorageFixture f = new StorageFixture();
-        try {
+        try (StorageFixture f = new StorageFixture()) {
             assertEquals(Boolean.TRUE, succeeded(f.plugin, "storePackage", f.args));
             File committed = new File(f.store, (String) f.args.get("manifestDigest"));
             assertTrue(committed.isDirectory());
@@ -1540,64 +1528,63 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
             assertTrue(Arrays.equals(manifest,
                     (byte[]) succeeded(f.plugin, "readStoredFile",
                             f.readArgs(MANIFEST_PATH, manifest.length))));
-        } finally {
-            f.close();
         }
     }
 
     public void testDeleteTombstoneCleanupFailureRetainsJournalForRecovery() throws Throwable {
-        StorageFixture f = new StorageFixture();
-        File tombstonePayload = new File(new File(f.store, ".tombstone"), "package");
-        try {
-            assertEquals(Boolean.TRUE, succeeded(f.plugin, "storePackage", f.args));
-            String digest = (String) f.args.get("manifestDigest");
-            File target = new File(f.store, digest);
-            assertTrue(target.isDirectory());
-            // Deny write on the payload so recursive tombstone cleanup cannot
-            // remove its children; the directory remains listable.
-            assertTrue(new File(target, "package").setWritable(false, false));
-            Reply delete = request(f.plugin, "deleteStored", f.key());
-            assertEquals("delete_failed", delete.error);
-            assertNull(delete.value);
-            // Durable recovery state remains: journal plus tombstone, with the
-            // target already renamed away from its live name.
-            assertTrue(new File(f.store, ".index-operation").exists());
-            assertTrue(new File(f.store, ".tombstone").exists());
-            assertTrue(new File(tombstonePayload, MANIFEST_PATH).isFile());
-            assertFalse(target.exists());
-            // Restore permissions so the next storage operation can retry cleanup.
-            assertTrue(tombstonePayload.setWritable(true, false));
-            Object listed = succeeded(f.plugin, "listStored", null);
-            assertEquals(Collections.emptyList(), pageItems(listed));
-            assertFalse(new File(f.store, ".tombstone").exists());
-            assertFalse(new File(f.store, ".index-operation").exists());
-            assertFalse(new File(f.store, digest).exists());
-        } finally {
-            // Best-effort permission restore before fixture cleanup.
-            tombstonePayload.setWritable(true, false);
-            new File(new File(f.store, (String) f.args.get("manifestDigest")), "package")
-                    .setWritable(true, false);
-            f.close();
+        try (StorageFixture f = new StorageFixture()) {
+            File tombstonePayload = new File(new File(f.store, ".tombstone"), "package");
+
+            try {
+                assertEquals(Boolean.TRUE, succeeded(f.plugin, "storePackage", f.args));
+                String digest = (String) f.args.get("manifestDigest");
+                File target = new File(f.store, digest);
+                assertTrue(target.isDirectory());
+                // Deny write on the payload so recursive tombstone cleanup cannot
+                // remove its children; the directory remains listable.
+                assertTrue(new File(target, "package").setWritable(false, false));
+                Reply delete = request(f.plugin, "deleteStored", f.key());
+                assertEquals("delete_failed", delete.error);
+                assertNull(delete.value);
+                // Durable recovery state remains: journal plus tombstone, with the
+                // target already renamed away from its live name.
+                assertTrue(new File(f.store, ".index-operation").exists());
+                assertTrue(new File(f.store, ".tombstone").exists());
+                assertTrue(new File(tombstonePayload, MANIFEST_PATH).isFile());
+                assertFalse(target.exists());
+                // Restore permissions so the next storage operation can retry cleanup.
+                assertTrue(tombstonePayload.setWritable(true, false));
+                Object listed = succeeded(f.plugin, "listStored", null);
+                assertEquals(Collections.emptyList(), pageItems(listed));
+                assertFalse(new File(f.store, ".tombstone").exists());
+                assertFalse(new File(f.store, ".index-operation").exists());
+                assertFalse(new File(f.store, digest).exists());
+            } finally {
+                // Best-effort permission restore before fixture cleanup.
+                tombstonePayload.setWritable(true, false);
+                new File(new File(f.store, (String) f.args.get("manifestDigest")), "package")
+                        .setWritable(true, false);
+            }
         }
     }
 
     public void testReleaseCancelsStoreAndRemovesPrivateStaging() throws Throwable {
-        StorageFixture f = new StorageFixture();
-        f.provider.blockPath = WEIGHTS_PATH;
-        f.provider.openEntered = new CountDownLatch(1);
-        f.provider.releaseOpen = new CountDownLatch(1);
-        Reply store = new Reply();
-        try {
-            call(f.plugin, "storePackage", f.args, store);
-            assertTrue("provider reached final copy", f.provider.openEntered.await(10, TimeUnit.SECONDS));
-            assertTrue(new File(f.store, ".staging/package/" + TERMS_PATH).isFile());
-            succeeded(f.plugin, "release", null);
-            await(store);
-            assertEquals("released", store.error);
-            assertEquals("busy", request(f.plugin, "listStored", null).error);
-        } finally {
-            f.provider.releaseOpen.countDown();
+        try (StorageFixture f = new StorageFixture()) {
+            f.provider.blockPath = WEIGHTS_PATH;
+            f.provider.openEntered = new CountDownLatch(1);
+            f.provider.releaseOpen = new CountDownLatch(1);
+            Reply store = new Reply();
+
             try {
+                call(f.plugin, "storePackage", f.args, store);
+                assertTrue("provider reached final copy", f.provider.openEntered.await(10, TimeUnit.SECONDS));
+                assertTrue(new File(f.store, ".staging/package/" + TERMS_PATH).isFile());
+                succeeded(f.plugin, "release", null);
+                await(store);
+                assertEquals("released", store.error);
+                assertEquals("busy", request(f.plugin, "listStored", null).error);
+            } finally {
+                f.provider.releaseOpen.countDown();
                 long deadline = SystemClock.uptimeMillis() + 10000;
                 Reply list;
                 do {
@@ -1609,8 +1596,6 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
                 assertEquals(1, store.completions.get());
                 assertTrue(descriptorClosed(f.provider.lastDescriptor.get()));
                 f.assertUncommitted();
-            } finally {
-                f.close();
             }
         }
     }
