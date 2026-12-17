@@ -53,6 +53,14 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        if (kotohaEvidenceRuntime) {
+            // defaultConfig filters the native ABIs that AGP configures;
+            // build-type filters alone still configure every Flutter ABI.
+            ndk {
+                abiFilters.clear()
+                abiFilters += evidenceRuntimeAbis
+            }
+        }
     }
 
     if (kotohaEvidenceRuntime) {
@@ -74,10 +82,6 @@ android {
             // The evidence runtime is opt-in through -PkotohaEvidenceRuntime=true;
             // ordinary workspace debug builds neither configure nor package it.
             if (kotohaEvidenceRuntime) {
-                ndk {
-                    abiFilters.clear()
-                    abiFilters += evidenceRuntimeAbis
-                }
                 externalNativeBuild {
                     cmake {
                         arguments += listOf(
