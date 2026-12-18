@@ -259,7 +259,28 @@ public final class MainActivityBackupRouteTest extends MainActivityTestBase {
     }
 
     private void setPassphraseField(String value) throws TimeoutException {
-        click("stage=passphrase-tap", MainActivityBackupRouteTest::passphraseField);
+        // The dialog is a modal overlay: poll in place for its visible
+        // editor instead of scrolling the list behind it.
+        long deadline = SystemClock.uptimeMillis() + timeoutMillis;
+        boolean tapped = false;
+        do {
+            AccessibilityNodeInfo node = findInApplication(
+                    n -> n.isVisibleToUser() && passphraseField(n));
+            if (node != null) {
+                try {
+                    assertTrue("stage=passphrase-tap",
+                            node.performAction(AccessibilityNodeInfo.ACTION_CLICK));
+                } finally {
+                    node.recycle();
+                }
+                tapped = true;
+                break;
+            }
+            SystemClock.sleep(pollMillis);
+        } while (SystemClock.uptimeMillis() < deadline);
+        if (!tapped) {
+            fail("stage=passphrase-tap");
+        }
         typeIntoFocusedEditor("stage=passphrase-focus", AccessibilityNodeInfo::isEditable,
                 value, "passphrase-idle-timeout");
         awaitPassphraseEdit(value);
