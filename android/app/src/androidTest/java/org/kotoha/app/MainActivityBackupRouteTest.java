@@ -200,16 +200,27 @@ public final class MainActivityBackupRouteTest extends MainActivityTestBase {
 
     private void awaitNotice(String stage, String notice) {
         // Restore derives the key before the outcome notice exists. Wait at
-        // the current scroll position for the in-flight owner to release so
-        // reveal() does not sweep away while the notice is still absent.
+        // the current scroll position for the in-flight owner to release,
+        // then poll in place for the notice node: it is shown for only a
+        // few seconds, so a scrolling reveal() can miss the whole window.
+        // The header item stays in the tree at this scroll position,
+        // visible or not.
         long deadline = SystemClock.uptimeMillis() + timeoutMillis;
         do {
             AccessibilityNodeInfo restore = findInApplication(
                     n -> named(n, "Restore encrypted backup") && n.isEnabled());
             if (restore != null) {
                 restore.recycle();
-                reveal(stage, n -> named(n, notice)).recycle();
-                return;
+                do {
+                    AccessibilityNodeInfo node = findInApplication(
+                            n -> named(n, notice));
+                    if (node != null) {
+                        node.recycle();
+                        return;
+                    }
+                    SystemClock.sleep(pollMillis);
+                } while (SystemClock.uptimeMillis() < deadline);
+                fail(stage);
             }
             SystemClock.sleep(pollMillis);
         } while (SystemClock.uptimeMillis() < deadline);
