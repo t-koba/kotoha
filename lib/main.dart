@@ -47,6 +47,7 @@ part 'src/model_management_panel.dart';
 part 'src/workspace_translation_fields.dart';
 part 'src/backup_passphrase_dialog.dart';
 part 'src/workspace_notices.dart';
+part 'src/workspace_setup_keepalive.dart';
 
 void main() {
   LicenseRegistry.addLicense(() async* {
@@ -177,28 +178,6 @@ ThemeData _themeFor(Brightness brightness) => ThemeData(
   ),
   useMaterial3: true,
 );
-
-class _WorkspaceSetupKeepAlive extends StatefulWidget {
-  const _WorkspaceSetupKeepAlive({required this.child});
-
-  final Widget child;
-
-  @override
-  State<_WorkspaceSetupKeepAlive> createState() =>
-      _WorkspaceSetupKeepAliveState();
-}
-
-class _WorkspaceSetupKeepAliveState extends State<_WorkspaceSetupKeepAlive>
-    with AutomaticKeepAliveClientMixin {
-  @override
-  bool get wantKeepAlive => true;
-
-  @override
-  Widget build(BuildContext context) {
-    super.build(context);
-    return widget.child;
-  }
-}
 
 class TextWorkspacePage extends StatefulWidget {
   const TextWorkspacePage({
