@@ -50,6 +50,7 @@ part 'src/workspace_notices.dart';
 part 'src/workspace_setup_keepalive.dart';
 part 'src/workspace_backup.dart';
 part 'src/draft_persistence.dart';
+part 'src/stored_models_dialog.dart';
 
 void main() {
   LicenseRegistry.addLicense(() async* {
