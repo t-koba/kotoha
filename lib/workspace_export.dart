@@ -1,7 +1,7 @@
 import './workspace.dart';
 
 /// Header of the reversible plain-text workspace format.
-const String workspaceExportHeader = 'Kotoha workspace export v3';
+const String _workspaceExportHeader = 'Kotoha workspace export v3';
 
 // Every field is escaped onto one line, so no field can mimic a structural
 // line. This is what makes the format reversible: unlike v1, a verbatim text
@@ -172,7 +172,7 @@ String _field(String line, String prefix) {
 /// Renders the whole in-memory workspace as one portable, reversible document.
 String formatWorkspaceExport(TextWorkspaceDraft draft) {
   final lines = <String>[
-    workspaceExportHeader,
+    _workspaceExportHeader,
     'Source language: ${_escape(draft.sourceLanguage)}',
     'Source text: ${_escape(draft.sourceText)}',
   ];
@@ -209,7 +209,7 @@ TextWorkspaceDraft parseWorkspaceExport(String text) {
   }
   final lines = text.substring(0, text.length - 1).split('\n');
   final legacy = lines.first == 'Kotoha workspace export v2';
-  if (!legacy && lines.first != workspaceExportHeader) {
+  if (!legacy && lines.first != _workspaceExportHeader) {
     throw const FormatException('Unsupported workspace export version.');
   }
   final width = legacy ? 2 : 3;

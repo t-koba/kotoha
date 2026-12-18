@@ -38,7 +38,7 @@ int _scalarBoundaryAtOrAfter(String text, int offset) {
 
 /// Returns the half-open range of the first literal, case-sensitive [query]
 /// at or after [start], or null when [query] is empty, malformed or absent.
-TextRange? findLiteralMatch(String text, String query, int start) {
+TextRange? _findLiteralMatch(String text, String query, int start) {
   if (query.isEmpty ||
       _hasUnpairedSurrogate(query) ||
       start < 0 ||
@@ -62,7 +62,8 @@ bool findNext(TextEditingController controller, String query) {
   // A match at `start` is included in the forward pass; the wrap only runs
   // when nothing remains ahead of the current selection.
   final match =
-      findLiteralMatch(text, query, start) ?? findLiteralMatch(text, query, 0);
+      _findLiteralMatch(text, query, start) ??
+      _findLiteralMatch(text, query, 0);
   if (match == null) return false;
   controller.value = value.copyWith(
     selection: TextSelection(baseOffset: match.start, extentOffset: match.end),

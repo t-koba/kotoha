@@ -864,7 +864,7 @@ counts, target limits or a recommendation to use either profile.
   9,437,184-byte combined cap (the 8 MiB document bound plus 1 MiB of
   format/JSON overhead). The interactive limits are libsodium's
   recommendation, measured locally above, not a device guarantee.
-  `ProductionWorkspaceBackupService` runs seal and restore derivation in a
+  the production backup service runs seal and restore derivation in a
   worker isolate (`Isolate.run`): the worker initializes its own sodium
   handle with `SodiumSumoInit.init()` and uses the existing manifest backup
   helpers with capability mask `1`, while the calling isolate only buffers

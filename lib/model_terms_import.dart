@@ -29,8 +29,6 @@ abstract interface class PackageReader {
   Future<Uint8List?> readDirectoryFile(String relativePath, int maxBytes);
 }
 
-typedef TermsReviewer = Future<bool> Function(VerifiedTerms review);
-
 /// A file declared in the manifest. Only metadata crosses the
 /// platform boundary; the native side streams the bytes in place when asked.
 final class DeclaredModelFile {
@@ -181,7 +179,7 @@ class ModelTermsImport {
 
   Future<EphemeralModelAuthorization?> run(
     PackageReader reader,
-    TermsReviewer reviewer,
+    Future<bool> Function(VerifiedTerms review) reviewer,
   ) async {
     final review = await verify(reader);
     if (!await reviewer(review)) return null;

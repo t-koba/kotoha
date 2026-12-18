@@ -127,8 +127,9 @@ final maxProductionBackupEnvelopeBytes =
 /// Only plain Dart data crosses the isolate boundary. Failures and
 /// rejections return null without throwing raw details; there is never a
 /// plaintext fallback.
-final class ProductionWorkspaceBackupService implements WorkspaceBackupService {
-  const ProductionWorkspaceBackupService();
+final class _ProductionWorkspaceBackupService
+    implements WorkspaceBackupService {
+  const _ProductionWorkspaceBackupService();
 
   @override
   Future<bool> probeReady() async {
@@ -254,7 +255,7 @@ Future<TextWorkspaceDraft?> _restoreProductionBackup(
 /// null and never fall back to plaintext.
 WorkspaceBackupService? openProductionWorkspaceBackupService() {
   if (kIsWeb) return null;
-  return const ProductionWorkspaceBackupService();
+  return const _ProductionWorkspaceBackupService();
 }
 
 /// Document bridge for the mobile backup route (Android SAF / iOS document flow).
