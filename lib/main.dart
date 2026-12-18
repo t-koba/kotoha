@@ -49,6 +49,7 @@ part 'src/backup_passphrase_dialog.dart';
 part 'src/workspace_notices.dart';
 part 'src/workspace_setup_keepalive.dart';
 part 'src/workspace_backup.dart';
+part 'src/draft_persistence.dart';
 
 void main() {
   LicenseRegistry.addLicense(() async* {
@@ -209,7 +210,12 @@ class TextWorkspacePage extends StatefulWidget {
 }
 
 class _TextWorkspacePageState extends State<TextWorkspacePage>
-    with WidgetsBindingObserver, _FindReplaceInteractions, _BackupInteractions {
+    with
+        WidgetsBindingObserver,
+        _FindReplaceInteractions,
+        _BackupInteractions,
+        _DraftPersistence {
+  @override
   late final _sourceLanguage = _DraftController(() => _appResumed);
   @override
   late final _sourceText = _DraftController(() => _appResumed);
@@ -239,24 +245,6 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
       LifecycleResourceBridge(_resourceController);
   @override
   bool _importing = false;
-  // Restore feedback lives in the workspace panel: one holder owns the
-  // message, timer and generation.
-  final _restoreNotice = _TimedNotice();
-  // The revision belongs to the same store for the lifetime of this page.
-  WorkspaceDraftStore? _draftStore;
-  String? _draftRevision;
-  bool _draftLoading = true;
-  bool _draftSaving = false;
-  bool _draftRestoreFailed = false;
-  // Draft-save feedback: one holder; calls use its current generation.
-  final _draftNotice = _TimedNotice();
-  // Monotonic record of user edits while a restore is in flight. A field
-  // can be typed into and reverted, so the draft alone cannot tell an
-  // editor raced the picker/read from one that never changed.
-  int _workspaceMutationCount = 0;
-  // Increment only for whole-source replacements: the JSON editor uses this
-  // to discard pending edits when another document has identical bytes.
-  int _documentRevision = 0;
   // Import feedback lives in the source panel so it never joins the
   // ScaffoldMessenger queue behind another visible notice.
   // Import feedback lives in the source panel: one holder; calls use its
@@ -272,10 +260,12 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
   }
 
   final _sourceGeneration = ValueNotifier(0);
+  @override
   _RemovedTranslation? _lastRemoval;
   @override
   late List<_TranslationFields> _translations = [_newTranslation()];
 
+  @override
   _TranslationFields _newTranslation([ManualTranslationDraft? draft]) =>
       _TranslationFields(
         inputEnabled: () => _appResumed,
@@ -337,9 +327,8 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _sourceImportNotice.dispose();
-    _restoreNotice.dispose();
+    disposeDraft();
     disposeBackup();
-    _draftNotice.dispose();
     _sourceLanguage.dispose();
     _sourceText.dispose();
     _sourceGeneration.dispose();
@@ -446,388 +435,6 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
   // and left the old timer reference in the field until reassigned; the
   // holder cancels-and-nulls first instead. Unobservable: the field is
   // reassigned microseconds later and dispose cancels any live timer.
-  void _clearRestoreNotice(int generation) => _restoreNotice.clear(
-    generation,
-    isMounted: () => mounted,
-    markDirty: (update) => setState(update),
-  );
-
-  void _showRestoreNotice(String message, int generation) =>
-      _restoreNotice.show(
-        message,
-        generation,
-        isMounted: () => mounted,
-        markDirty: (update) => setState(update),
-      );
-
-  void _showDraftNotice(String message) => _draftNotice.show(
-    message,
-    _draftNotice.generation,
-    isMounted: () => mounted,
-    markDirty: (update) => setState(update),
-  );
-
-  @override
-  void _applySavedDraft(TextWorkspaceDraft draft) {
-    setState(() {
-      _sourceLanguage.replaceText(draft.sourceLanguage);
-      _replaceDocumentText(_sourceText, draft.sourceText);
-      for (final old in _translations) {
-        if (identical(_selectedFindTarget, old)) {
-          _selectedFindTarget = null;
-        }
-        old.dispose();
-      }
-      _lastRemoval = null;
-      _translations = draft.translations.map(_newTranslation).toList();
-    });
-  }
-
-  /// One guarded-replacement path owned by the editor state. Both restore
-  /// routes capture this guard while their decoding/authentication is in
-  /// flight; the guard owns the snapshot, mutation counter, controller
-  /// watchers and the destructive-replacement confirmation. Routes keep
-  /// their lock, notice channel, disclosures and error mapping.
-  @override
-  _RestoreGuard _beginGuardedRestore() {
-    final before = _workspaceDraft();
-    final mutationsBefore = _workspaceMutationCount;
-    // Watch text, not selection/focus changes: a user who types and reverts a
-    // field during the picker/read has still edited the workspace.
-    final watched = <_DraftController>[
-      _sourceLanguage,
-      _sourceText,
-      for (final fields in _translations)
-        for (final controller in fields.materializedControllers) controller,
-    ];
-    final watchers = <({_DraftController controller, VoidCallback listener})>[];
-    for (final controller in watched) {
-      var observed = controller.text;
-      void watch() {
-        if (controller.text == observed) return;
-        observed = controller.text;
-        _workspaceMutationCount++;
-      }
-
-      watchers.add((controller: controller, listener: watch));
-      controller.addListener(watch);
-    }
-    return _RestoreGuard(before, mutationsBefore, watchers);
-  }
-
-  @override
-  bool _guardedRestoreChanged(_RestoreGuard guard) =>
-      _workspaceMutationCount != guard.mutationsBefore ||
-      !_sameWorkspaceDraft(_workspaceDraft(), guard.before);
-
-  @override
-  void _endGuardedRestore(_RestoreGuard guard) {
-    for (final watcher in guard.watchers) {
-      watcher.controller.removeListener(watcher.listener);
-    }
-  }
-
-  /// Shared destructive-replacement confirmation. Returns true only when the
-  /// workspace still holds content-checked replacement consent and no edit
-  /// raced the dialog. [stillCurrent] preserves each route's liveness and
-  /// single-flight token checks; [showChanged] preserves its notice channel.
-  @override
-  Future<bool> _confirmGuardedRestore(
-    _RestoreGuard guard, {
-    required AppLocalizations strings,
-    required bool Function() stillCurrent,
-    required void Function(String message) showChanged,
-  }) async {
-    if (!_workspaceHasWorkspaceContent()) return true;
-    final replace = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(strings.restoreWorkspaceTitle),
-        content: Text(strings.restoreWorkspaceQuestion),
-        actions: [
-          TextButton(
-            key: const ValueKey('restore-workspace-cancel'),
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(strings.cancelImport),
-          ),
-          TextButton(
-            key: const ValueKey('restore-workspace-confirm'),
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(strings.restoreWorkspaceReplace),
-          ),
-        ],
-      ),
-    );
-    if (!stillCurrent() || replace != true) return false;
-    if (_guardedRestoreChanged(guard)) {
-      showChanged(strings.restoreWorkspaceChangedNotice);
-      return false;
-    }
-    return true;
-  }
-
-  Future<void> _saveWorkspace() async {
-    final store = _draftStore;
-    if (store == null || _draftSaving || _draftLoading) return;
-    setState(() => _draftSaving = true);
-    try {
-      final revision = await store.save(
-        _workspaceDraft(),
-        expectedRevision: _draftRevision,
-      );
-      if (!mounted) return;
-      setState(() {
-        _draftRevision = revision;
-        _draftSaving = false;
-      });
-      _showDraftNotice(AppLocalizations.of(context)!.savedWorkspaceNotice);
-    } catch (_) {
-      if (!mounted) return;
-      setState(() => _draftSaving = false);
-      _showDraftNotice(
-        AppLocalizations.of(context)!.saveWorkspaceFailureNotice,
-      );
-    }
-  }
-
-  /// Startup restore: load the committed draft and offer recovery for a
-  /// pending revision. Fail-closed: on any error the workspace is left alone
-  /// and staging is never discarded silently.
-  Future<void> _startDraftRestore() async {
-    final before = _workspaceDraft();
-    final mutationsBefore = _workspaceMutationCount;
-    DraftSnapshot? committed;
-    DraftSnapshot? pending;
-    String? pendingId;
-    var pendingUnknown = false;
-    var pendingEmpty = false;
-    final WorkspaceDraftStore? store;
-    try {
-      store = widget.draftStore ?? openProductionWorkspaceDraftStore();
-      if (store == null) {
-        _draftLoading = false;
-        return;
-      }
-      _draftStore = store;
-      try {
-        committed = await store.load();
-      } on DraftFileStoreException catch (error) {
-        // An interrupted first save leaves staging without a committed
-        // draft, which load() reports as savePending. Resolve the pending
-        // bytes through recovery below instead of disabling encrypted
-        // save on every later start.
-        if (error.failure != DraftFileFailure.savePending) rethrow;
-        committed = null;
-      }
-      // Identity first, unauthenticated: pendingRevision() works even for
-      // malformed staging. Authentication (inspectPending) is attempted
-      // separately; its failure must not disable the store or hide the
-      // committed draft — the unauthenticated preserve/discard paths
-      // remain available below.
-      try {
-        pendingId = await store.pendingRevision();
-      } catch (_) {
-        // Staging identity is unavailable (e.g. staging held exclusively
-        // or not a regular entry). Pending mutation/recovery stays
-        // fail-closed — no preserve/discard/resume is offered — but the
-        // already-authenticated committed draft must still be restored
-        // below; the staging problem is surfaced separately there.
-        pendingUnknown = true;
-      }
-      if (pendingId != null) {
-        try {
-          pendingEmpty = await store.pendingIsEmpty();
-        } catch (_) {
-          pendingEmpty = false;
-        }
-        try {
-          pending = await store.inspectPending();
-        } catch (_) {
-          pending = null;
-        }
-        if (pending != null && pending.revision != pendingId) {
-          pending = null;
-        }
-      }
-    } catch (_) {
-      if (!mounted) return;
-      // Never treat a failed load as an empty profile eligible for creation.
-      setState(() {
-        _draftStore = null;
-        _draftLoading = false;
-        _draftRestoreFailed = true;
-      });
-      return;
-    }
-    if (!mounted) return;
-    bool changed() =>
-        _workspaceMutationCount != mutationsBefore ||
-        !_sameWorkspaceDraft(_workspaceDraft(), before);
-    if (changed()) {
-      setState(() {
-        _draftRevision = committed?.revision;
-        _draftLoading = false;
-      });
-      _showDraftNotice(
-        AppLocalizations.of(context)!.draftRecoveryFailureNotice,
-      );
-      return;
-    }
-    if (pendingId != null) {
-      final committedSnapshot = committed;
-      final pendingSnapshot = pending;
-      final pendingEmptySnapshot = pendingEmpty;
-      final pendingRevision = pendingId;
-      setState(() {
-        _draftRevision = committedSnapshot?.revision;
-        _draftLoading = false;
-      });
-      final choice = await showDialog<String>(
-        context: context,
-        barrierDismissible: true,
-        builder: (context) {
-          final strings = AppLocalizations.of(context)!;
-          return AlertDialog(
-            title: Text(strings.draftPendingTitle),
-            content: Text(strings.draftPendingQuestion),
-            actions: [
-              // Preserve is defined only with no committed draft and
-              // nonempty staging; with a committed draft, dismissing the
-              // dialog leaves staging untouched, which is the same
-              // keep-for-later outcome without a store call.
-              if (committedSnapshot == null && !pendingEmptySnapshot)
-                TextButton(
-                  key: const ValueKey('draft-preserve'),
-                  onPressed: () => Navigator.pop(context, 'preserve'),
-                  child: Text(strings.draftPreservePending),
-                ),
-              // Discard is defined against a committed draft, or for
-              // reviewed empty staging with none; otherwise DraftStore
-              // never destroys sole pending staging bytes.
-              if (committedSnapshot != null || pendingEmptySnapshot)
-                TextButton(
-                  key: const ValueKey('draft-discard'),
-                  onPressed: () => Navigator.pop(context, 'discard'),
-                  child: Text(strings.draftDiscardPending),
-                ),
-              // Resume requires authenticated staging; malformed staging
-              // can only be preserved or discarded (see gates above).
-              if (pendingSnapshot != null)
-                TextButton(
-                  key: const ValueKey('draft-resume'),
-                  onPressed: () => Navigator.pop(context, 'resume'),
-                  child: Text(strings.draftResumePending),
-                ),
-            ],
-          );
-        },
-      );
-      if (!mounted) return;
-      if (changed()) {
-        _showDraftNotice(
-          AppLocalizations.of(context)!.draftRecoveryFailureNotice,
-        );
-        return;
-      }
-      try {
-        if (choice == 'resume') {
-          final revision = await store.resumePending(
-            pendingRevision: pendingRevision,
-            expectedRevision: committedSnapshot?.revision,
-          );
-          final snapshot = await store.load();
-          if (snapshot == null) throw const DraftConflict();
-          if (!mounted) return;
-          if (changed()) {
-            setState(() => _draftRevision = revision);
-            _showDraftNotice(
-              AppLocalizations.of(context)!.draftRecoveryFailureNotice,
-            );
-            return;
-          }
-          _applySavedDraft(snapshot.draft);
-          setState(() => _draftRevision = revision);
-          _showDraftNotice(AppLocalizations.of(context)!.restoredDraftNotice);
-        } else if (choice == 'discard') {
-          await store.discardPending(
-            pendingRevision: pendingRevision,
-            expectedRevision: committedSnapshot?.revision,
-          );
-          if (!mounted) return;
-          if (changed()) {
-            setState(() => _draftRevision = committedSnapshot?.revision);
-            _showDraftNotice(
-              AppLocalizations.of(context)!.draftRecoveryFailureNotice,
-            );
-            return;
-          }
-          if (committedSnapshot != null) {
-            _applySavedDraft(committedSnapshot.draft);
-            setState(() => _draftRevision = committedSnapshot.revision);
-            _showDraftNotice(AppLocalizations.of(context)!.restoredDraftNotice);
-          } else {
-            // Discarded empty staging with no committed draft; nothing to
-            // apply. (Unreachable through the current dialog, which offers
-            // Discard only alongside a committed draft.)
-            setState(() => _draftRevision = null);
-          }
-        } else if (choice == 'preserve') {
-          await store.preservePending(pendingRevision: pendingRevision);
-          if (!mounted) return;
-          if (changed()) {
-            setState(() => _draftRevision = committedSnapshot?.revision);
-            _showDraftNotice(
-              AppLocalizations.of(context)!.draftRecoveryFailureNotice,
-            );
-            return;
-          }
-          if (committedSnapshot != null) {
-            _applySavedDraft(committedSnapshot.draft);
-            setState(() => _draftRevision = committedSnapshot.revision);
-            _showDraftNotice(AppLocalizations.of(context)!.restoredDraftNotice);
-          } else {
-            setState(() => _draftRevision = null);
-          }
-        } else {
-          // Dismissed: leave staging untouched for the next start, but
-          // still restore any committed draft into the workspace.
-          if (committedSnapshot != null) {
-            _applySavedDraft(committedSnapshot.draft);
-            setState(() => _draftRevision = committedSnapshot.revision);
-          } else {
-            setState(() => _draftRevision = null);
-          }
-        }
-      } catch (_) {
-        if (!mounted) return;
-        setState(() => _draftRevision = committedSnapshot?.revision);
-        _showDraftNotice(
-          AppLocalizations.of(context)!.draftRecoveryFailureNotice,
-        );
-      }
-      return;
-    }
-    final restored = committed;
-    if (restored != null) {
-      _applySavedDraft(restored.draft);
-      setState(() {
-        _draftRevision = restored.revision;
-        _draftLoading = false;
-      });
-      _showDraftNotice(AppLocalizations.of(context)!.restoredDraftNotice);
-    } else {
-      setState(() => _draftLoading = false);
-    }
-    if (pendingUnknown && mounted) {
-      _showDraftNotice(
-        AppLocalizations.of(context)!.draftRecoveryFailureNotice,
-      );
-    }
-  }
-
-  // NOTE: source-import show previously assigned a live dismissal timer
-  // even when unmounted (after skipping setState); the holder returns early
-  // when unmounted and assigns nothing. Strictly safer and unobservable in
   // tests; dispose still cancels any live timer.
   void _clearSourceImportNotice() => _sourceImportNotice.clear(
     _sourceImportNotice.generation,
@@ -899,35 +506,6 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
 
   // Every field, including empty bodies and language labels, so an edit guard
   // never treats a language-only change as no change.
-  TextWorkspaceDraft _workspaceDraft() => TextWorkspaceDraft(
-    sourceLanguage: _sourceLanguage.text,
-    sourceText: _sourceText.text,
-    translations: [for (final fields in _translations) fields.draft],
-  );
-
-  // Snapshot the in-memory fields once for both output routes. Null means
-  // no text and no added card to copy or export.
-  @override
-  TextWorkspaceDraft? _nonEmptyWorkspaceDraft() {
-    // Any populated field counts, matching restore's unsaved-change check:
-    // a language-only workspace round-trips through the export format.
-    if (!_workspaceHasWorkspaceContent()) return null;
-    return _workspaceDraft();
-  }
-
-  bool _workspaceHasWorkspaceContent() =>
-      _workspaceHasAnyText() ||
-      // The format keeps one entry per card, so cards the user explicitly
-      // added are workspace content even while their fields are still blank.
-      _translations.length > 1;
-
-  bool _workspaceHasAnyText() =>
-      _sourceLanguage.text.isNotEmpty ||
-      _sourceText.text.isNotEmpty ||
-      _translations.any(
-        (fields) =>
-            fields.languageText.isNotEmpty || fields.bodyText.isNotEmpty,
-      );
 
   Future<void> _restoreWorkspace() async {
     if (_modelActionsDisabled) return;
@@ -1666,6 +1244,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
 
   /// A programmatic document replacement bypasses TextField.onChanged, so it
   /// must clear find feedback itself. Callers own the surrounding setState.
+  @override
   void _replaceDocumentText(_DraftController controller, String text) {
     controller.replaceText(text);
     _documentRevision++;
