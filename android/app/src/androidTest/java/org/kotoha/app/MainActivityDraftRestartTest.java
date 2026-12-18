@@ -1,5 +1,6 @@
 package org.kotoha.app;
 
+import android.os.SystemClock;
 import android.view.accessibility.AccessibilityNodeInfo;
 import java.util.concurrent.TimeoutException;
 
@@ -32,8 +33,21 @@ public final class MainActivityDraftRestartTest extends MainActivityTestBase {
         setField("translation-text-1", TRANSLATION_1);
         assertWorkspace();
         click("save workspace", MainActivityDraftRestartTest::canSave);
-        AccessibilityNodeInfo saveNotice = reveal("save result", n ->
-                named(n, "Workspace saved.") || named(n, "Could not save the workspace."));
+        // The outcome notice is shown for only a few seconds, so poll in
+        // place instead of reveal(): scrolling away from Save can miss the
+        // whole window before the search comes back. The header item stays
+        // in the tree at this scroll position, visible or not.
+        AccessibilityNodeInfo saveNotice = null;
+        long deadline = SystemClock.uptimeMillis() + timeoutMillis;
+        do {
+            saveNotice = findInApplication(n ->
+                    named(n, "Workspace saved.") || named(n, "Could not save the workspace."));
+            if (saveNotice != null) break;
+            SystemClock.sleep(pollMillis);
+        } while (SystemClock.uptimeMillis() < deadline);
+        if (saveNotice == null) {
+            fail("Visible accessibility state unavailable: save result");
+        }
         try {
             assertTrue("save failure notice", named(saveNotice, "Workspace saved."));
         } finally {
