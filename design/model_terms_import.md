@@ -138,13 +138,13 @@ The native API receives no consent receipt, consumer-party binding, or
 runtime-grant token, so it does not independently enforce the Dart grant. The
 library is included only in the dedicated evidence/debug build (native CMake
 option off by default) and excluded from ordinary, profile, and release builds.
-Published SHA `3ccc301521e733d44cc2581dc260e6d4d5a3b1c7` (run `50181743319`)
+Published SHA `54b0f4efa73a948a3196778bb34ecb2bf8c18e16` (run `50192229505`)
 built the opt-in evidence APK, verified the runtime library is present, and ran
 the synthetic-package native lifecycle/teardown and failure-path test on an
 API-35 x86_64 emulator (one passed case;
-`vcs-read/ff464e344b7a46778e99fe29a3ec77b0`); the ordinary Android debug suite
+`vcs-read/bd846f59ca224d4f93abeca72e46df82`); the ordinary Android debug suite
 passed 42 cases without counting that opt-in test
-(`vcs-read/91776f34116f4c40852c2a8fa8c272af`). No real-model translation,
+(`vcs-read/16674890f7e74c6b919e57b20abba93c`). No real-model translation,
 arm64 instrumentation, or user-facing route is recorded. This is not a user-facing or release route and establishes no
 model adoption, rights, offline behavior, or distribution approval.
 
