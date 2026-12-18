@@ -63,6 +63,13 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  void setTestViewport(WidgetTester tester, Size size) {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+  }
+
   void installFixture(
     String terms, {
     String displayName = 'Test model',
@@ -954,10 +961,7 @@ void main() {
     tester,
   ) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
-    tester.view.physicalSize = const Size(800, 1000);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestViewport(tester, const Size(800, 1000));
     try {
       const terms = 'Synthetic license body';
       await installOpenReview(tester, terms, accept: false);
@@ -1127,10 +1131,7 @@ void main() {
     tester,
   ) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
-    tester.view.physicalSize = const Size(800, 1400);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestViewport(tester, const Size(800, 1400));
     try {
       const terms = 'Synthetic license body';
       await installOpenReview(tester, terms);
@@ -1250,10 +1251,7 @@ void main() {
     tester,
   ) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
-    tester.view.physicalSize = const Size(800, 1400);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestViewport(tester, const Size(800, 1400));
     try {
       const terms = 'Synthetic license body';
       await installOpenReview(tester, terms);
@@ -1292,10 +1290,7 @@ void main() {
     tester,
   ) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
-    tester.view.physicalSize = const Size(800, 1400);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestViewport(tester, const Size(800, 1400));
     try {
       const terms = 'Synthetic license body';
       await installOpenReview(tester, terms);
@@ -1340,10 +1335,7 @@ void main() {
     tester,
   ) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
-    tester.view.physicalSize = const Size(800, 1000);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestViewport(tester, const Size(800, 1000));
     try {
       const terms = 'Synthetic license body';
       await installOpenReview(tester, terms, verify: false);
@@ -1377,10 +1369,7 @@ void main() {
     tester,
   ) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
-    tester.view.physicalSize = const Size(800, 1000);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestViewport(tester, const Size(800, 1000));
     try {
       installFixture('Synthetic license body');
       verifyGate = Completer<Object?>();
@@ -1423,10 +1412,7 @@ void main() {
     tester,
   ) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
-    tester.view.physicalSize = const Size(800, 1000);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestViewport(tester, const Size(800, 1000));
     try {
       const terms = 'Synthetic license body';
       await installOpenReview(tester, terms);
@@ -1452,10 +1438,7 @@ void main() {
   testWidgets('a long model name keeps the terms reachable', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     try {
-      tester.view.physicalSize = const Size(360, 1100);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+      setTestViewport(tester, const Size(360, 1100));
       installFixture(
         'Synthetic license body',
         displayName: 'Multilingual Model Edition ' * 40,
@@ -1545,10 +1528,7 @@ void main() {
     tester,
   ) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
-    tester.view.physicalSize = const Size(800, 1000);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestViewport(tester, const Size(800, 1000));
     try {
       const terms = 'Synthetic license body';
       await installOpenReview(tester, terms, accept: false);
@@ -1589,10 +1569,7 @@ void main() {
     tester,
   ) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
-    tester.view.physicalSize = const Size(800, 1400);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestViewport(tester, const Size(800, 1400));
     try {
       const terms = 'Synthetic license body';
       await installOpenReview(tester, terms);
@@ -1628,10 +1605,7 @@ void main() {
     'restarting review after integrity success removes the stale status',
     (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
-      tester.view.physicalSize = const Size(800, 1400);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+      setTestViewport(tester, const Size(800, 1400));
       try {
         const terms = 'Synthetic license body';
         await installOpenReview(tester, terms);
@@ -1678,10 +1652,7 @@ void main() {
     tester,
   ) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
-    tester.view.physicalSize = const Size(800, 1000);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestViewport(tester, const Size(800, 1000));
     try {
       const terms = 'Synthetic license body';
       await installOpenReview(tester, terms, releaseFails: true, accept: false);
@@ -1709,10 +1680,7 @@ void main() {
     tester,
   ) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
-    tester.view.physicalSize = const Size(800, 1400);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestViewport(tester, const Size(800, 1400));
     try {
       const terms = 'Synthetic license body';
       await installOpenReview(tester, terms);
@@ -1748,10 +1716,7 @@ void main() {
 
   testWidgets('model status is visible on a short viewport', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
-    tester.view.physicalSize = const Size(800, 250);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestViewport(tester, const Size(800, 250));
     try {
       await installOpenReview(tester, 'Synthetic license body', accept: false);
       final strings = AppLocalizationsEn();
@@ -1784,10 +1749,7 @@ void main() {
     tester,
   ) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
-    tester.view.physicalSize = const Size(800, 1400);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestViewport(tester, const Size(800, 1400));
     try {
       const terms = 'Synthetic license body';
       await installOpenReview(tester, terms);
@@ -1827,10 +1789,7 @@ void main() {
     tester,
   ) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
-    tester.view.physicalSize = const Size(800, 1400);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    setTestViewport(tester, const Size(800, 1400));
     try {
       await installOpenReview(tester, 'Synthetic license body');
       final strings = AppLocalizationsEn();
@@ -1860,10 +1819,7 @@ void main() {
     'a cancelled review during snackbar exit does not show stale consent',
     (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
-      tester.view.physicalSize = const Size(800, 1400);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+      setTestViewport(tester, const Size(800, 1400));
       try {
         await installOpenReview(
           tester,
