@@ -1,0 +1,268 @@
+part of '../main.dart';
+
+mixin _WorkspaceLayout on State<TextWorkspacePage>
+    implements _FindReplaceInteractions, _DraftPersistence, _WorkspaceTransfer {
+  ValueNotifier<int> get _sourceGeneration;
+  FocusNode get _addTranslationFocusNode;
+  _RemovedTranslation? get _lastRemoval;
+
+  void _addTranslation();
+  Future<void> _removeTranslation(_TranslationFields fields);
+  void _finishRemoval(_RemovedTranslation removal, {required bool undo});
+
+  Widget _privacyShield(Widget child, AppLocalizations strings) => Stack(
+    fit: StackFit.expand,
+    children: [
+      Focus(
+        key: const ValueKey('workspace-keyboard-shield'),
+        skipTraversal: true,
+        onKeyEvent: (_, _) =>
+            _appResumed ? KeyEventResult.ignored : KeyEventResult.handled,
+        child: AbsorbPointer(
+          key: const ValueKey('workspace-input-shield'),
+          absorbing: !_appResumed,
+          child: ExcludeSemantics(
+            key: const ValueKey('workspace-semantics-shield'),
+            excluding: !_appResumed,
+            child: child,
+          ),
+        ),
+      ),
+      if (!_appResumed)
+        Positioned.fill(
+          child: ColoredBox(
+            color: Theme.of(context).colorScheme.surface,
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text(
+                  strings.inactiveDraftNotice,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodyLarge,
+                ),
+              ),
+            ),
+          ),
+        ),
+    ],
+  );
+
+  Widget _translationSlot(BuildContext context, int index) {
+    final strings = AppLocalizations.of(context)!;
+    final child = index < _translations.length
+        ? _translationCard(context, index)
+        : Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              focusNode: _addTranslationFocusNode,
+              onPressed: _addTranslation,
+              icon: const Icon(Icons.add),
+              label: Text(strings.addTranslation),
+            ),
+          );
+    final removal = _lastRemoval;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (removal != null && removal.index == index)
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Semantics(
+                liveRegion: true,
+                child: Text(strings.translationRemoved),
+              ),
+              TextButton(
+                key: const ValueKey('undo-translation-removal'),
+                onPressed: () => _finishRemoval(removal, undo: true),
+                child: Text(strings.undoTranslationRemoval),
+              ),
+              IconButton(
+                tooltip: strings.dismissTranslationRemoval,
+                onPressed: () => _finishRemoval(removal, undo: false),
+                icon: const Icon(Icons.close),
+              ),
+            ],
+          ),
+        child,
+      ],
+    );
+  }
+
+  Widget _translationCard(BuildContext context, int index) {
+    assert(() {
+      _debugTranslationCardBuildCount++;
+      return true;
+    }());
+    final strings = AppLocalizations.of(context)!;
+    final fields = _translations[index];
+    return Card(
+      key: ObjectKey(fields),
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: _languageField(
+                    fields.language,
+                    strings.targetLanguageNumber(index + 1),
+                    strings.targetLanguageHint,
+                    key: ValueKey('target-language-$index'),
+                  ),
+                ),
+                IconButton(
+                  key: ValueKey('copy-translation-$index'),
+                  tooltip: strings.copyTranslationNumber(index + 1),
+                  onPressed: () => _copyTranslation(fields),
+                  icon: const Icon(Icons.content_copy),
+                ),
+                if (!kIsWeb &&
+                    (defaultTargetPlatform == TargetPlatform.macOS ||
+                        defaultTargetPlatform == TargetPlatform.windows))
+                  IconButton(
+                    key: ValueKey('export-translation-$index'),
+                    tooltip: strings.exportTranslationNumber(index + 1),
+                    onPressed: () => _exportTranslation(fields),
+                    icon: const Icon(Icons.file_download_outlined),
+                  ),
+                if (_translations.length > 1)
+                  IconButton(
+                    key: ValueKey('remove-translation-$index'),
+                    tooltip: strings.removeTranslationNumber(index + 1),
+                    onPressed: () => _removeTranslation(fields),
+                    icon: const Icon(Icons.delete_outline),
+                  ),
+              ],
+            ),
+            ListenableBuilder(
+              listenable: Listenable.merge([
+                _sourceGeneration,
+                fields.text,
+                fields.language,
+              ]),
+              builder: (context, _) => !fields.needsReview
+                  ? const SizedBox.shrink()
+                  : Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            strings.translationNeedsReview(index + 1),
+                          ),
+                        ),
+                        TextButton(
+                          key: ValueKey('mark-reviewed-$index'),
+                          onPressed: () => setState(() {
+                            fields.markReviewed();
+                            _workspaceMutationCount++;
+                          }),
+                          child: Text(strings.markReviewed),
+                        ),
+                      ],
+                    ),
+            ),
+            const SizedBox(height: 12),
+            _manualTextField(
+              key: ValueKey('translation-text-$index'),
+              controller: fields.text,
+              contentLanguage: fields.language,
+              focusNode: fields.textFocusNode,
+              label: strings.manualTranslationNumber(index + 1),
+              minLines: 4,
+              maxLines: 10,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _languageField(
+    TextEditingController controller,
+    String label,
+    String hint, {
+    required ValueKey<String> key,
+  }) => ValueListenableBuilder<TextEditingValue>(
+    valueListenable: controller,
+    builder: (context, value, _) => Semantics(
+      identifier: key.value,
+      child: TextField(
+        key: key,
+        controller: controller,
+        readOnly: !_appResumed,
+        autofillHints: null,
+        enableIMEPersonalizedLearning: _allowImePersonalizedLearning,
+        textDirection: firstStrongDirection(value.text),
+        minLines: 1,
+        maxLines: 2,
+        decoration: InputDecoration(
+          labelText: label,
+          hintText: hint,
+          border: const OutlineInputBorder(),
+        ),
+      ),
+    ),
+  );
+
+  Widget _manualTextField({
+    required ValueKey<String> key,
+    required TextEditingController controller,
+    required String label,
+    required int minLines,
+    required int maxLines,
+    TextEditingController? contentLanguage,
+    FocusNode? focusNode,
+  }) {
+    Widget field(Locale? locale) => ValueListenableBuilder<TextEditingValue>(
+      valueListenable: controller,
+      builder: (context, value, _) {
+        // Attribute the exact value the field already exposes, so native
+        // accessibility reads of the text stay byte-identical; only the voice
+        // hint changes. Empty fields are left untouched.
+        final attributedValue = locale == null || value.text.isEmpty
+            ? null
+            : AttributedString(
+                value.text,
+                attributes: [
+                  LocaleStringAttribute(
+                    range: TextRange(start: 0, end: value.text.length),
+                    locale: locale,
+                  ),
+                ],
+              );
+        return Semantics(
+          identifier: key.value,
+          attributedValue: attributedValue,
+          child: TextField(
+            key: key,
+            controller: controller,
+            focusNode: focusNode,
+            onChanged: (_) => _onDocumentChanged(),
+            readOnly: !_appResumed,
+            autofillHints: null,
+            enableIMEPersonalizedLearning: _allowImePersonalizedLearning,
+            textDirection: firstStrongDirection(value.text),
+            minLines: minLines,
+            maxLines: maxLines,
+            decoration: InputDecoration(
+              labelText: label,
+              alignLabelWithHint: true,
+              border: const OutlineInputBorder(),
+            ),
+          ),
+        );
+      },
+    );
+    if (contentLanguage == null) return field(null);
+    return ValueListenableBuilder<TextEditingValue>(
+      valueListenable: contentLanguage,
+      builder: (context, language, _) =>
+          field(parseContentLocale(language.text)),
+    );
+  }
+}
