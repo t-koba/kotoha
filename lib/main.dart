@@ -44,6 +44,7 @@ import 'windows_draft_store.dart';
 
 part 'src/text_workspace_find_replace.dart';
 part 'src/model_management_panel.dart';
+part 'src/model_terms_review_dialog.dart';
 part 'src/workspace_translation_fields.dart';
 part 'src/backup_passphrase_dialog.dart';
 part 'src/workspace_notices.dart';

@@ -84,51 +84,9 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
   }
 
   Future<void> _showCoveredFiles(BuildContext context, TermsDocument document) {
-    final title = AppLocalizations.of(context)!
-        .modelCoveredFilesTitle(document.id);
     return showDialog<void>(
       context: context,
-      builder: (context) => Dialog(
-        child: SizedBox(
-          width: 560,
-          child: Column(
-            children: [
-              Expanded(
-                child: ListView.builder(
-                  padding: const EdgeInsets.all(20),
-                  itemCount: document.coveredFiles.length + 1,
-                  itemBuilder: (context, index) {
-                    if (index == 0) {
-                      return Semantics(
-                        namesRoute: true,
-                        header: true,
-                        child: Text(
-                          title,
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                      );
-                    }
-                    // Quotes cannot occur in validated paths. Keep spaces and
-                    // punctuation literal and each path in its own row.
-                    return Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: Text(
-                        '"${document.coveredFiles[index - 1]}"',
-                        textDirection: TextDirection.ltr,
-                        style: const TextStyle(fontFamily: 'monospace'),
-                      ),
-                    );
-                  },
-                ),
-              ),
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: Text(MaterialLocalizations.of(context).closeButtonLabel),
-              ),
-            ],
-          ),
-        ),
-      ),
+      builder: (context) => _CoveredFilesDialog(document: document),
     );
   }
 
@@ -136,140 +94,12 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
     VerifiedTerms review, {
     bool inspectOnly = false,
   }) async {
-    final strings = AppLocalizations.of(context)!;
     return await showDialog<bool>(
           context: context,
-          builder: (context) => AlertDialog(
-            scrollable: true,
-            title: Text(strings.modelTermsTitle(review.modelName)),
-            content: SizedBox(
-              width: 560,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(strings.modelRuntimeDisabled),
-                  const SizedBox(height: 8),
-                  Text(strings.modelIntegrityOnly),
-                  const SizedBox(height: 8),
-                  Text(strings.modelPackageId(review.modelId)),
-                  const SizedBox(height: 4),
-                  Text(strings.modelDeclaredPublisher(review.publisher)),
-                  const SizedBox(height: 8),
-                  Text(
-                    strings.modelAllTermsVerified(
-                      review.verifiedTermsFileCount,
-                    ),
-                  ),
-                  if (review.capabilities.tasks.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    Text(
-                      strings.modelDeclaredCapabilitiesTitle,
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    Text(strings.modelDeclaredCapabilitiesNote),
-                    for (final task in review.capabilities.tasks) ...[
-                      const SizedBox(height: 4),
-                      Text(strings.modelDeclaredCapability(task.id)),
-                      for (final route in task.routes) ...[
-                        const SizedBox(height: 4),
-                        Text(switch (route.evidence) {
-                          DeclaredRouteEvidence.provider =>
-                            strings.modelDeclaredRouteProvider(
-                              route.source,
-                              route.target,
-                            ),
-                          DeclaredRouteEvidence.evaluation =>
-                            strings.modelDeclaredRouteEvaluation(
-                              route.source,
-                              route.target,
-                            ),
-                          DeclaredRouteEvidence.user =>
-                            strings.modelDeclaredRouteUser(
-                              route.source,
-                              route.target,
-                            ),
-                        }),
-                      ],
-                    ],
-                  ],
-                  const SizedBox(height: 12),
-                  Text(
-                    strings.modelDeclaredResourcesTitle,
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  Text(strings.modelDeclaredResourcesNote),
-                  const SizedBox(height: 4),
-                  Text(
-                    strings.modelDeclaredStorageBytes(
-                      review.capabilities.resources.storageBytes,
-                    ),
-                  ),
-                  Text(
-                    strings.modelDeclaredPeakHostBytes(
-                      review.capabilities.resources.peakHostBytes,
-                    ),
-                  ),
-                  Text(
-                    strings.modelDeclaredPeakAcceleratorBytes(
-                      review.capabilities.resources.peakAcceleratorBytes,
-                    ),
-                  ),
-                  Text(
-                    review.capabilities.resources.basis == 'measured'
-                        ? strings.modelDeclaredResourcesBasisMeasured
-                        : strings.modelDeclaredResourcesBasisDeclared,
-                  ),
-                  for (final document in review.documents) ...[
-                    const SizedBox(height: 12),
-                    Text(
-                      document.id,
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    TextButton(
-                      onPressed: () => _showCoveredFiles(context, document),
-                      child: Text(
-                        strings.modelCoveredFiles(
-                          document.id,
-                          document.coveredFiles.length,
-                        ),
-                      ),
-                    ),
-                    SelectableText(document.text),
-                    if (document.usageRequirements.isNotEmpty) ...[
-                      Text(strings.modelUsageRequirements),
-                      for (final value in document.usageRequirements)
-                        Text('• $value'),
-                    ],
-                    if (document.attributions.isNotEmpty) ...[
-                      Text(strings.modelAttributions),
-                      for (final value in document.attributions)
-                        Text('• $value'),
-                    ],
-                  ],
-                ],
-              ),
-            ),
-            actions: inspectOnly
-                ? [
-                    TextButton(
-                      onPressed: () => Navigator.pop(context),
-                      child: Text(
-                        MaterialLocalizations.of(context).closeButtonLabel,
-                      ),
-                    ),
-                  ]
-                : [
-                    TextButton(
-                      key: const ValueKey('decline-model-terms'),
-                      onPressed: () => Navigator.pop(context, false),
-                      child: Text(strings.modelDecline),
-                    ),
-                    FilledButton(
-                      key: const ValueKey('accept-model-terms'),
-                      onPressed: () => Navigator.pop(context, true),
-                      child: Text(strings.modelAccept),
-                    ),
-                  ],
+          builder: (context) => _ModelTermsReviewDialog(
+            review: review,
+            inspectOnly: inspectOnly,
+            onShowCoveredFiles: _showCoveredFiles,
           ),
         ) ??
         false;
