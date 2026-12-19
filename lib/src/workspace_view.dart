@@ -1,0 +1,373 @@
+part of '../main.dart';
+
+mixin _WorkspaceView on State<TextWorkspacePage>
+    implements
+        _FindReplaceInteractions,
+        _BackupInteractions,
+        _DraftPersistence,
+        _WorkspaceTransfer,
+        _WorkspaceLayout {
+  FocusNode get _imePersonalizedLearningFocusNode;
+  @override
+  bool get _allowImePersonalizedLearning;
+  set _allowImePersonalizedLearning(bool value);
+  void _onModelBusyChanged(bool busy);
+  FocusScopeNode get _workspaceFocusNode;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context)!;
+    final scaffold = Scaffold(
+      appBar: AppBar(
+        title: Text(strings.appTitle),
+        actions: [
+          PopupMenuButton<Locale>(
+            key: const ValueKey('ui-language'),
+            tooltip: strings.uiLanguage,
+            initialValue: Localizations.localeOf(context),
+            onSelected: widget.onLocaleChanged,
+            icon: const Icon(Icons.translate),
+            itemBuilder: (context) {
+              final selectedLocale = Localizations.localeOf(context);
+              return [
+                CheckedPopupMenuItem<Locale>(
+                  value: const Locale('ja'),
+                  checked: selectedLocale.languageCode == 'ja',
+                  child: Text(strings.japanese),
+                ),
+                CheckedPopupMenuItem<Locale>(
+                  value: const Locale('en'),
+                  checked: selectedLocale.languageCode == 'en',
+                  child: Text(strings.english),
+                ),
+              ];
+            },
+          ),
+          Builder(
+            builder: (innerContext) => IconButton(
+              key: const ValueKey('show-licenses'),
+              tooltip: strings.licenses,
+              onPressed: () => showLicensePage(context: innerContext),
+              icon: const Icon(Icons.info_outline),
+            ),
+          ),
+        ],
+      ),
+      // Keep offscreen body geometry from reordering traversal around the toolbar.
+      body: FocusTraversalGroup(
+        child: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 920),
+              child: ListView.builder(
+                // Let toolbar focus use the standard Page Up/Down scroll actions
+                // on desktop too, without overriding text-editing shortcuts.
+                primary: true,
+                // Lazy children need to be built before Tab can reach them.
+                // Scale this bounded cache with the viewport and accessibility text.
+                scrollCacheExtent: ScrollCacheExtent.viewport(
+                  4 * MediaQuery.textScalerOf(context).scale(1),
+                ),
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: const EdgeInsets.all(20),
+                itemCount: _translations.length + 1,
+                itemBuilder: (context, index) {
+                  if (index == 0) {
+                    // Keep the initial fields focusable even when a short
+                    // viewport excludes them from the lazy scroll cache, and
+                    // keep the page-lifetime model session and JSON edits
+                    // alive when the source section scrolls out of the cache.
+                    final header = Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          strings.workspaceTitle,
+                          style: Theme.of(context).textTheme.headlineMedium,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          strings.manualEditingNotice,
+                          style: Theme.of(context).textTheme.bodyLarge,
+                        ),
+                        const SizedBox(height: 16),
+                        const _TemporaryDraftNotice(),
+                        const SizedBox(height: 8),
+                        if (defaultTargetPlatform == TargetPlatform.android)
+                          SwitchListTile(
+                            key: const ValueKey(
+                              'android-ime-personalized-learning',
+                            ),
+                            contentPadding: EdgeInsets.zero,
+                            focusNode: _imePersonalizedLearningFocusNode,
+                            value: _allowImePersonalizedLearning,
+                            onChanged: (value) {
+                              // Reopen the input connection on the next field focus so
+                              // Android receives the updated IME configuration.
+                              if (!_imePersonalizedLearningFocusNode.hasFocus) {
+                                FocusManager.instance.primaryFocus?.unfocus();
+                              }
+                              setState(
+                                () => _allowImePersonalizedLearning = value,
+                              );
+                            },
+                            title: Text(strings.androidImePersonalizedLearning),
+                            subtitle: Text(
+                              strings.androidImePersonalizedLearningDescription,
+                            ),
+                          )
+                        else
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            child: Text(strings.externalKeyboardPrivacyNotice),
+                          ),
+                        const SizedBox(height: 12),
+                        _languageField(
+                          _sourceLanguage,
+                          strings.sourceLanguage,
+                          strings.sourceLanguageHint,
+                          key: const ValueKey('source-language'),
+                        ),
+                        const SizedBox(height: 12),
+                        if (!kIsWeb &&
+                            (defaultTargetPlatform == TargetPlatform.macOS ||
+                                defaultTargetPlatform ==
+                                    TargetPlatform.windows ||
+                                defaultTargetPlatform ==
+                                    TargetPlatform.android ||
+                                defaultTargetPlatform == TargetPlatform.iOS))
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: OutlinedButton.icon(
+                              key: const ValueKey('import-source'),
+                              onPressed: _modelActionsDisabled
+                                  ? null
+                                  : _importSource,
+                              icon: const Icon(Icons.file_open_outlined),
+                              label: Text(strings.importSource),
+                            ),
+                          ),
+                        if (_sourceImportNotice.message != null)
+                          _NoticeBanner(
+                            message: _sourceImportNotice.message!,
+                            textKey: const ValueKey('source-import-notice'),
+                          ),
+                        if (!kIsWeb &&
+                            defaultTargetPlatform == TargetPlatform.android)
+                          _ModelManagementPanel(
+                            trustedModelManifestKeysJson:
+                                widget.trustedModelManifestKeysJson,
+                            disabled: _modelActionsDisabled,
+                            onBusyChanged: _onModelBusyChanged,
+                          ),
+                        _manualTextField(
+                          key: const ValueKey('source-text'),
+                          controller: _sourceText,
+                          contentLanguage: _sourceLanguage,
+                          label: strings.sourceText,
+                          focusNode: _sourceTextFocusNode,
+                          minLines: 5,
+                          maxLines: 12,
+                        ),
+                        DocumentOutline(
+                          controller: _sourceText,
+                          sourceFocusNode: _sourceTextFocusNode,
+                          enableIMEPersonalizedLearning:
+                              _allowImePersonalizedLearning,
+                        ),
+                        const DocumentFormatSupport(),
+                        StructuredJsonPanel(
+                          controller: _sourceText,
+                          sourceRevision: _documentRevision,
+                          enableIMEPersonalizedLearning:
+                              _allowImePersonalizedLearning,
+                        ),
+                        const SizedBox(height: 12),
+                        // Keep the toggle in normal Tab order; Ctrl/⌘+F is an
+                        // additional way to reach the same action.
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Tooltip(
+                            message: strings.findReplaceShortcut,
+                            child: OutlinedButton.icon(
+                              key: const ValueKey('find-replace-toggle'),
+                              focusNode: _findToggleFocusNode,
+                              onPressed: _toggleFindReplace,
+                              icon: const Icon(Icons.search),
+                              label: Text(strings.findReplaceTitle),
+                            ),
+                          ),
+                        ),
+                        if (_findReplaceOpen) _findReplacePanel(strings),
+                        const SizedBox(height: 24),
+                        Text(
+                          strings.translations,
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(strings.clipboardNotice),
+                        const SizedBox(height: 8),
+                        Text(strings.copyWorkspaceNotice),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: OutlinedButton.icon(
+                            key: const ValueKey('copy-workspace'),
+                            onPressed: _copyWorkspace,
+                            icon: const Icon(Icons.copy_all_outlined),
+                            label: Text(strings.copyWorkspace),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(strings.restoreWorkspaceNotice),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: OutlinedButton.icon(
+                            key: const ValueKey('restore-workspace'),
+                            onPressed: _modelActionsDisabled
+                                ? null
+                                : _restoreWorkspace,
+                            icon: const Icon(Icons.restore_outlined),
+                            label: Text(strings.restoreWorkspace),
+                          ),
+                        ),
+                        if (_restoreNotice.message != null)
+                          _NoticeBanner(
+                            message: _restoreNotice.message!,
+                            textKey: const ValueKey('restore-notice'),
+                          ),
+                        Builder(
+                          builder: (context) {
+                            final draftStore = _draftStore;
+                            if (draftStore == null) {
+                              final strings = AppLocalizations.of(context)!;
+                              final restoreFailed = _draftRestoreFailed;
+                              return Padding(
+                                padding: const EdgeInsets.only(top: 8),
+                                child: Text(
+                                  restoreFailed
+                                      ? strings.draftRestoreFailureNotice
+                                      : strings.draftSaveUnavailableNotice,
+                                  key: ValueKey(
+                                    restoreFailed
+                                        ? 'draft-restore-failure'
+                                        : 'draft-save-unavailable',
+                                  ),
+                                ),
+                              );
+                            }
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const SizedBox(height: 8),
+                                Text(strings.saveWorkspaceNotice),
+                                Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: OutlinedButton.icon(
+                                    key: const ValueKey('save-workspace'),
+                                    onPressed: (_draftLoading || _draftSaving)
+                                        ? null
+                                        : _saveWorkspace,
+                                    icon: const Icon(Icons.save_outlined),
+                                    label: Text(strings.saveWorkspace),
+                                  ),
+                                ),
+                                if (_draftNotice.message != null)
+                                  _NoticeBanner(
+                                    message: _draftNotice.message!,
+                                    textKey: const ValueKey(
+                                      'draft-save-notice',
+                                    ),
+                                  ),
+                              ],
+                            );
+                          },
+                        ),
+                        if (!kIsWeb &&
+                            (defaultTargetPlatform == TargetPlatform.macOS ||
+                                defaultTargetPlatform ==
+                                    TargetPlatform.windows)) ...[
+                          const SizedBox(height: 8),
+                          Text(strings.exportTranslationNotice),
+                          const SizedBox(height: 8),
+                          Text(strings.exportWorkspaceNotice),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: OutlinedButton.icon(
+                              key: const ValueKey('export-workspace'),
+                              onPressed: _exportWorkspace,
+                              icon: const Icon(Icons.file_download_outlined),
+                              label: Text(strings.exportWorkspace),
+                            ),
+                          ),
+                          Builder(
+                            builder: (context) {
+                              final backup = _backupService;
+                              if (backup == null) {
+                                // Backup unavailable: offer nothing rather
+                                // than a dead action.
+                                return const SizedBox.shrink();
+                              }
+                              return _backupControls();
+                            },
+                          ),
+                        ],
+                        if (!kIsWeb &&
+                            (defaultTargetPlatform == TargetPlatform.android ||
+                                defaultTargetPlatform ==
+                                    TargetPlatform.iOS)) ...[
+                          Builder(
+                            builder: (context) {
+                              final backup = _backupService;
+                              if (backup == null) {
+                                // Backup unavailable: offer nothing rather
+                                // than a dead action.
+                                return const SizedBox.shrink();
+                              }
+                              return _backupControls();
+                            },
+                          ),
+                        ],
+                        const SizedBox(height: 12),
+                        _translationSlot(context, 0),
+                      ],
+                    );
+                    return _WorkspaceSetupKeepAlive(child: header);
+                  }
+                  return _translationSlot(context, index);
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    return _privacyShield(
+      CallbackShortcuts(
+        bindings: <ShortcutActivator, VoidCallback>{
+          const SingleActivator(
+            LogicalKeyboardKey.keyF,
+            control: true,
+            includeRepeats: false,
+          ): _findFromShortcut,
+          const SingleActivator(
+            LogicalKeyboardKey.keyF,
+            meta: true,
+            includeRepeats: false,
+          ): _findFromShortcut,
+          if (_findReplaceOpen)
+            const SingleActivator(
+              LogicalKeyboardKey.escape,
+              includeRepeats: false,
+            ): _closeFindReplace,
+        },
+        child: FocusScope(
+          node: _workspaceFocusNode,
+          autofocus: true,
+          skipTraversal: true,
+          child: scaffold,
+        ),
+      ),
+      strings,
+    );
+  }
+}
