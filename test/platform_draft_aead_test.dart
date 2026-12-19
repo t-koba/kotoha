@@ -3,8 +3,9 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:kotoha/draft_envelope.dart';
 import 'package:kotoha/apple_draft_aead.dart';
+import 'package:kotoha/draft_envelope.dart';
+import 'package:kotoha/windows_draft_aead.dart';
 
 import 'support/hex_bytes.dart';
 
@@ -12,24 +13,30 @@ Matcher _throwsEnvelope(String reason) => throwsA(
   isA<DraftEnvelopeException>().having((e) => e.reason, 'reason', reason),
 );
 
-void main() {
-  const aead = AppleDraftAead();
-  const codec = DraftEnvelopeCodec(aead: aead, nonce: aead);
+/// Every platform provider repeats the same envelope contract, so each case
+/// runs once per provider and only the native group is host-gated.
+void _providerCases({
+  required String name,
+  required DraftEnvelopeAead aead,
+  required DraftNonceGenerator nonce,
+  required bool nativeHost,
+  required String offHostReason,
+}) {
+  final codec = DraftEnvelopeCodec(aead: aead, nonce: nonce);
 
-  final apple = Platform.isMacOS || Platform.isIOS;
-  test('requires an Apple host for secure nonces', () {
+  test('$name fails closed off its host without loading the provider', () {
+    expect(() => nonce.next(aead.nonceLength), _throwsEnvelope(offHostReason));
+  }, skip: nativeHost);
+
+  test('$name rejects invalid nonce sizes before provider access', () {
     expect(
-      () => aead.next(12),
-      _throwsEnvelope('CommonCrypto requires macOS or iOS'),
+      () => nonce.next(aead.nonceLength - 1),
+      _throwsEnvelope('invalid nonce length'),
     );
-  }, skip: apple);
-
-  test('rejects invalid nonce sizes before provider access', () {
-    expect(() => aead.next(11), _throwsEnvelope('invalid nonce length'));
     expect(
       () => aead.seal(
         key: Uint8List(32),
-        nonce: Uint8List(13),
+        nonce: Uint8List(aead.nonceLength + 1),
         associatedData: Uint8List(0),
         plaintext: Uint8List(0),
       ),
@@ -37,7 +44,7 @@ void main() {
     );
   });
 
-  group('Apple CommonCrypto draft AEAD', () {
+  group('$name draft AEAD', () {
     test('round-trips synthetic drafts with fresh nonces and rejects corrupt envelopes', () {
       const headerLength = 6 + 12;
       final key = Uint8List.fromList(List.generate(32, (i) => i));
@@ -59,6 +66,17 @@ void main() {
       expect(
         () => codec.open(key: key, envelope: empty),
         _throwsEnvelope('authentication failed'),
+      );
+
+      final badMagic = Uint8List.fromList(first)..[0] ^= 1;
+      expect(
+        () => codec.open(key: key, envelope: badMagic),
+        _throwsEnvelope('invalid magic'),
+      );
+      expect(
+        () =>
+            codec.open(key: key, envelope: first.sublist(0, headerLength + 15)),
+        _throwsEnvelope('truncated envelope'),
       );
     });
 
@@ -123,5 +141,31 @@ void main() {
       expect(sealed, snapshot);
       expect(badTag, badTagSnapshot);
     });
-  }, skip: !apple);
+  }, skip: !nativeHost);
+}
+
+void main() {
+  _providerCases(
+    name: 'Apple CommonCrypto',
+    aead: const AppleDraftAead(),
+    nonce: const AppleDraftAead(),
+    nativeHost: Platform.isMacOS || Platform.isIOS,
+    offHostReason: 'CommonCrypto requires macOS or iOS',
+  );
+  _providerCases(
+    name: 'Windows CNG',
+    aead: const WindowsDraftAead(),
+    nonce: const WindowsDraftAead(),
+    nativeHost: Platform.isWindows,
+    offHostReason: 'CNG requires Windows',
+  );
+
+  test('bounds CNG random requests to draft nonce and key sizes', () {
+    for (final length in [0, 33, 0xffffffff + 1]) {
+      expect(
+        () => windowsCngRandomBytes(length),
+        _throwsEnvelope('CNG RNG length out of range'),
+      );
+    }
+  });
 }
