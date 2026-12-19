@@ -5,66 +5,26 @@ import 'dart:typed_data';
 import 'package:ffi/ffi.dart';
 
 import 'draft_envelope.dart';
+import 'src/aes_gcm_draft_aead.dart';
 
 /// Windows CNG AES-256-GCM and the system-preferred CNG random generator.
 /// Use the same provider for both boundaries of [DraftEnvelopeCodec]. Importing
 /// this library is safe on other platforms; operations require Windows.
-final class WindowsDraftAead implements DraftEnvelopeAead, DraftNonceGenerator {
+final class WindowsDraftAead extends AesGcmDraftAead {
   const WindowsDraftAead();
 
   @override
-  int get nonceLength => 12;
+  Uint8List randomBytes(int length) => windowsCngRandomBytes(length);
 
   @override
-  int get tagLength => 16;
-
-  @override
-  Uint8List next(int length) {
-    if (length != nonceLength) {
-      throw const DraftEnvelopeException('invalid nonce length');
-    }
-    return windowsCngRandomBytes(length);
-  }
-
-  @override
-  Uint8List seal({
+  Uint8List? crypt({
     required Uint8List key,
     required Uint8List nonce,
-    required Uint8List associatedData,
-    required Uint8List plaintext,
-  }) => _crypt(key, nonce, associatedData, plaintext, null)!;
-
-  @override
-  Uint8List? open({
-    required Uint8List key,
-    required Uint8List nonce,
-    required Uint8List associatedData,
-    required Uint8List ciphertextWithTag,
+    required Uint8List aad,
+    required Uint8List input,
+    required Uint8List? inputTag,
   }) {
-    final length = ciphertextWithTag.length - tagLength;
-    if (length < 0) throw const DraftEnvelopeException('truncated tag');
-    return _crypt(
-      key,
-      nonce,
-      associatedData,
-      Uint8List.sublistView(ciphertextWithTag, 0, length),
-      Uint8List.sublistView(ciphertextWithTag, length),
-    );
-  }
-
-  Uint8List? _crypt(
-    Uint8List key,
-    Uint8List nonce,
-    Uint8List aad,
-    Uint8List input,
-    Uint8List? inputTag,
-  ) {
-    if (key.length != 32) {
-      throw const DraftEnvelopeException('invalid AES-256 key length');
-    }
-    if (nonce.length != nonceLength) {
-      throw const DraftEnvelopeException('invalid nonce length');
-    }
+    validateKeyAndNonce(key, nonce);
     // The CNG ABI represents data and AAD lengths as ULONGs.
     final length = input.length;
     if (length > 0xffffffff || aad.length > 0xffffffff) {

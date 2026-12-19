@@ -6,64 +6,24 @@ import 'dart:typed_data';
 import 'package:ffi/ffi.dart';
 
 import 'draft_envelope.dart';
+import 'src/aes_gcm_draft_aead.dart';
 
 /// CommonCrypto AES-256-GCM. Native symbols are resolved only on Apple hosts.
-final class AppleDraftAead implements DraftEnvelopeAead, DraftNonceGenerator {
+final class AppleDraftAead extends AesGcmDraftAead {
   const AppleDraftAead();
 
   @override
-  int get nonceLength => 12;
+  Uint8List randomBytes(int length) => appleRandomBytes(length);
 
   @override
-  int get tagLength => 16;
-
-  @override
-  Uint8List next(int length) {
-    if (length != nonceLength) {
-      throw const DraftEnvelopeException('invalid nonce length');
-    }
-    return appleRandomBytes(length);
-  }
-
-  @override
-  Uint8List seal({
+  Uint8List? crypt({
     required Uint8List key,
     required Uint8List nonce,
-    required Uint8List associatedData,
-    required Uint8List plaintext,
-  }) => _crypt(key, nonce, associatedData, plaintext, null)!;
-
-  @override
-  Uint8List? open({
-    required Uint8List key,
-    required Uint8List nonce,
-    required Uint8List associatedData,
-    required Uint8List ciphertextWithTag,
+    required Uint8List aad,
+    required Uint8List input,
+    required Uint8List? inputTag,
   }) {
-    final length = ciphertextWithTag.length - tagLength;
-    if (length < 0) throw const DraftEnvelopeException('truncated tag');
-    return _crypt(
-      key,
-      nonce,
-      associatedData,
-      Uint8List.sublistView(ciphertextWithTag, 0, length),
-      Uint8List.sublistView(ciphertextWithTag, length),
-    );
-  }
-
-  Uint8List? _crypt(
-    Uint8List key,
-    Uint8List nonce,
-    Uint8List aad,
-    Uint8List input,
-    Uint8List? inputTag,
-  ) {
-    if (key.length != 32) {
-      throw const DraftEnvelopeException('invalid AES-256 key length');
-    }
-    if (nonce.length != nonceLength) {
-      throw const DraftEnvelopeException('invalid nonce length');
-    }
+    validateKeyAndNonce(key, nonce);
     _requireApple();
     final decrypt = inputTag != null;
     try {
