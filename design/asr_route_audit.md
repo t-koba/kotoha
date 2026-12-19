@@ -95,6 +95,49 @@ multilingual route, runtime binding, rights clearance or adoption decision.
 Access gating, model and code terms, selected dependency closure, benchmark
 bias, normalization, memory, energy, latency and device behavior remain open.
 
+## External OS service candidate: ML Kit GenAI Speech Translation (evidence only)
+
+`com.google.mlkit:genai-speech-translation:1.0.0-alpha1` (with
+`com.google.mlkit:common:18.10.0`) offers on-device speech-to-text translation
+from 16 kHz mono PCM audio through `SpeechTranslation.getClient(...)`: a Kotlin
+Flow of partial and final `SpeechTranslatorResponse.Text` plus error and
+completed responses, with `checkStatus()` and `download()` for the model. The
+model is Gemini Nano V4, downloaded and managed by the AICore system service;
+the reviewed page exposes no artifact digest or version that an app could bind
+to Kotoha's manifest and consent contract. Google documents the audio analysis
+and translation as on-device and lists NPU-class devices (Tensor G5/G6+ on
+Android 14+, selected Snapdragon and Dimensity SoCs on Android 15+), a model
+download needing 4.0 GB free storage and a beta `com.google.android.tts`
+build; language-pair availability is a runtime check, not a published table.
+
+The page labels the SDK alpha, "not subject to any SLA or deprecation policy".
+The ML Kit GenAI API Additional Terms (2025-05-14) require the developer to be
+18+, keep the app away from under-18 audiences, allow rate limits, and bar
+"Preview" or "Experimental" services from production; they prohibit using the
+service to develop competing models and extracting model components. The ML Kit
+Terms & Privacy (2025-05-14) say input and output are processed on-device, but
+Google may contact its servers for bug fixes, updated models and accelerator
+compatibility, and collects performance/utilization metrics the developer must
+disclose to users.
+
+This is not an adopted route. Opaque model identity, alpha terms and an
+audience restriction, an unverified device list and unmeasured quality,
+latency, memory and battery behavior keep it behind the same gate classes as
+the other external OS translation candidates. It bundles no weights and does
+expose partial and final text, which is relevant to F17-F20 and F27.
+
+Primary-source receipts (fetched 2026-12-19): the Speech Translation guide
+(`https://developers.google.com/ml-kit/genai/speech-translation/android`,
+receipt `3ccc5e584786fcdc3ba7c016bda40b4fd65eac9bc53e15a8025427b9d1bb38ae`,
+SHA-256 `2c78080fa578f0fad6be74097696f4369491970bf355554962483ce0f4f0185b`,
+last updated 2026-11-05); the ML Kit GenAI API Additional Terms
+(`https://developers.google.com/ml-kit/genai-terms`, receipt
+`d2f9afa68c6b27ca1a949f2471b8e465e92c0c9728e8a3c761ebf343f7b1569a`, SHA-256
+`75f6cacb6e2786598d9d25da2eb26b949df57036a5f7493cac255c54e8efd14f`); and the
+ML Kit Terms & Privacy (`https://developers.google.com/ml-kit/terms`, receipt
+`d5d35bc7fa84e1eb6bc4fa4fcc701746ca3d1875609f3a89caf6ac57413c2551`, SHA-256
+`b6543472cc770c074aae2951067214140a097b1b27419f6f966d108678155b41`).
+
 ## Adoption gates
 
 - Pin and inspect the exact runtime binding, model/inference source, build
