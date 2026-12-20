@@ -279,7 +279,15 @@ public final class MainActivityBackupRouteTest extends MainActivityTestBase {
             SystemClock.sleep(pollMillis);
         } while (SystemClock.uptimeMillis() < deadline);
         if (!tapped) {
-            fail("stage=passphrase-tap");
+            // Tell a missing dialog apart from a dialog whose editor lost
+            // its stable identifier, so the retained summary names which.
+            AccessibilityNodeInfo editor = findInApplication(
+                    n -> n.isVisibleToUser() && n.isEditable());
+            if (editor != null) {
+                editor.recycle();
+                fail("stage=edit-backup-passphrase-field-noid");
+            }
+            fail("stage=edit-backup-passphrase-field-absent");
         }
         typeIntoFocusedEditor("stage=passphrase-focus", AccessibilityNodeInfo::isEditable,
                 value, "passphrase-idle-timeout");
