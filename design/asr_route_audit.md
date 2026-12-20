@@ -138,6 +138,47 @@ ML Kit Terms & Privacy (`https://developers.google.com/ml-kit/terms`, receipt
 `d5d35bc7fa84e1eb6bc4fa4fcc701746ca3d1875609f3a89caf6ac57413c2551`, SHA-256
 `b6543472cc770c074aae2951067214140a097b1b27419f6f966d108678155b41`).
 
+## Speaker diarization candidates (evidence only, not adopted)
+
+A searcher screening covered §14's separate speaker capabilities
+(speaker-interval estimation, enrolled-voice matching, language estimation,
+source separation and seat assignment). The figures below are upstream or
+author published as reported in that screening; none is a Kotoha build,
+device or quality measurement.
+
+- **sherpa-onnx** (already screened above as an Apache-2.0 runtime binding
+  candidate) also exposes offline and stream-based speaker diarization with
+  per-stream options, speaker identification and verification, VAD, source
+  separation and speech enhancement. Its diarization documentation pairs
+  pyannote segmentation-3.0 with 3D-Speaker or NeMo speaker-embedding ONNX
+  models. Published asset file sizes are 6,958,444 B for segmentation,
+  28,281,139 B (zh-cn), 28,281,165 B (zh/en) and 29,596,979 B (en) for CAM++
+  embeddings, and 71,441,527 B for ERes2NetV2 (zh-cn); a minimal
+  segmentation+CAM++ pipeline is therefore about 35 MB of files before
+  quantization. File size is not peak RAM.
+- **3D-Speaker** (Apache-2.0 code) publishes the same model family: CAM++ has
+  7.2M parameters, and its diarization recipe is VAD + segmentation +
+  embedding + clustering with optional overlap detection. The authors report
+  DER 10.30% on Aishell-4, 19.73% AliMeeting, 21.76% AMI-SDM, 11.75%
+  VoxConverse and 18.91%/12.78% on two Chinese meeting sets.
+- **NVIDIA Sortformer v1** is a 123M-parameter FastConformer-Transformer
+  diarizer producing up to 4 speakers at 80 ms frames, with card-reported DER
+  14.76% on DIHARD3 and 5.85/8.46/12.59% on CALLHOME 2/3/4-speaker sets. It is
+  CC-BY-NC-4.0 and a NeMo/PyTorch model, so its licence and runtime do not fit
+  Kotoha's distribution and engine boundary; it is not adoptable as a route.
+
+Open points: the embedding models and benchmarks are English/Mandarin, so
+Japanese voices are unmeasured; no phone latency, memory or battery figures
+exist (asset sizes are not peak RAM); overlap is only detected or handed to
+source separation; model terms are per artefact (the sherpa-onnx and
+3D-Speaker code is Apache-2.0, while pyannote segmentation, the embedding
+weights and Sortformer carry their own terms, and the pyannote model card was
+gated and unaudited); and Kotoha's §21.2 acceptance (Japanese, short
+utterances, similar voices, distance and noise, language switching, overlap,
+unregistered speakers) remains entirely its own measurement. Diarization
+models are separately acquired weights under §7.1, and voice enrolment
+follows §14's consent requirements.
+
 ## Adoption gates
 
 - Pin and inspect the exact runtime binding, model/inference source, build
