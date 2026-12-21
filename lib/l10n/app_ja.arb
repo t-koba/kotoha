@@ -797,5 +797,14 @@
   },
   "@glossaryCancel": {
     "description": "用語ダイアログを破棄します。"
+  },
+  "glossaryReviewHint": "用語集: 訳文に {details} がありません。",
+  "@glossaryReviewHint": {
+    "description": "原文の用語に対応する訳語が訳文にないことを示すローカルの案内。details は用語と訳語を示します。",
+    "placeholders": {
+      "details": {
+        "type": "String"
+      }
+    }
   }
 }

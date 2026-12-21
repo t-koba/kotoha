@@ -26,6 +26,7 @@ import 'draft_store.dart';
 import 'editor_config.dart';
 import 'lifecycle_resource_bridge.dart';
 import 'first_strong_direction.dart';
+import 'glossary_check.dart';
 import 'structured_json_panel.dart';
 import 'text_find_replace.dart';
 import 'l10n/app_localizations.dart';

@@ -1075,4 +1075,53 @@ void main() {
     expect(find.text('Kotoha → コトハ'), findsNothing);
     expect(find.text('用語はまだありません。用語を追加すると表記をそろえられます。'), findsOneWidget);
   });
+
+  testWidgets('hints when a translation omits a glossary rendering', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const KotohaApp());
+
+    await tester.dragUntilVisible(
+      find.byKey(const ValueKey('glossary-add')),
+      find.byType(Scrollable).first,
+      const Offset(0, -400),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('glossary-add')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('glossary-term-input')),
+      'Kotoha',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('glossary-rendering-input')),
+      'ことは',
+    );
+    await tester.tap(find.byKey(const ValueKey('glossary-dialog-save')));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byKey(const ValueKey('source-text')),
+      'Kotoha は端末内で動く',
+    );
+    await tester.dragUntilVisible(
+      find.byKey(const ValueKey('translation-text-0')),
+      find.byType(Scrollable).first,
+      const Offset(0, -400),
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('translation-text-0')),
+      'Kotoha runs on device',
+    );
+    await tester.pump();
+    expect(find.byKey(const ValueKey('glossary-review-0')), findsOneWidget);
+    expect(find.text('用語集: 訳文に Kotoha → ことは がありません。'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('translation-text-0')),
+      'ことはは端末内で動く',
+    );
+    await tester.pump();
+    expect(find.byKey(const ValueKey('glossary-review-0')), findsNothing);
+  });
 }

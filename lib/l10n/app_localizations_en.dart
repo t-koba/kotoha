@@ -856,4 +856,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get glossaryCancel => 'Cancel';
+
+  @override
+  String glossaryReviewHint(String details) {
+    return 'Glossary: $details missing from the translation.';
+  }
 }

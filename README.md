@@ -76,7 +76,9 @@ saving or exporting.
 rendering and language direction. Terms belong to the workspace: they are
 stored with the encrypted draft when you save one and are never sent anywhere.
 The list is a reference while you translate; nothing in your text is rewritten
-automatically.
+automatically. When a source term occurs in the source text and a translation
+lacks its preferred rendering, that card shows a **Glossary:** hint naming the
+term - a hint only, matched case-insensitively over a bounded prefix.
 
 ## Bring text in: Import text or Markdown
 

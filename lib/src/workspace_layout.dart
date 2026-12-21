@@ -181,7 +181,18 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
                 final missing = fields.bodyText.isEmpty
                     ? const <StructureItem>[]
                     : _sourceStructure().missingFrom(fields.bodyText);
-                if (!fields.needsReview && missing.isEmpty) {
+                final missingTerms = fields.bodyText.isEmpty
+                    ? const <GlossaryTerm>[]
+                    : missingGlossaryRenderings(
+                        _glossary,
+                        _sourceText.text,
+                        fields.bodyText,
+                        sourceLanguage: _sourceLanguage.text,
+                        targetLanguage: fields.languageText,
+                      );
+                if (!fields.needsReview &&
+                    missing.isEmpty &&
+                    missingTerms.isEmpty) {
                   return const SizedBox.shrink();
                 }
                 return Column(
@@ -209,6 +220,8 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
                       ),
                     if (missing.isNotEmpty)
                       _structureReviewHint(context, index, missing),
+                    if (missingTerms.isNotEmpty)
+                      _glossaryReviewHint(context, index, missingTerms),
                   ],
                 );
               },
@@ -278,6 +291,42 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
           Expanded(
             child: Text(
               strings.structureReviewHint(details.join(', ')),
+              style: theme.textTheme.bodySmall,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _glossaryReviewHint(
+    BuildContext context,
+    int index,
+    List<GlossaryTerm> missing,
+  ) {
+    final strings = AppLocalizations.of(context)!;
+    const displayLimit = 3;
+    final details = [
+      for (final term in missing.take(displayLimit))
+        '${term.term} → ${term.rendering}',
+    ];
+    if (missing.length > displayLimit) details.add('…');
+    final theme = Theme.of(context);
+    return Padding(
+      key: ValueKey('glossary-review-$index'),
+      padding: const EdgeInsets.only(top: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            Icons.menu_book_outlined,
+            size: 16,
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+          const SizedBox(width: 4),
+          Expanded(
+            child: Text(
+              strings.glossaryReviewHint(details.join(', ')),
               style: theme.textTheme.bodySmall,
             ),
           ),

@@ -817,4 +817,9 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get glossaryCancel => 'キャンセル';
+
+  @override
+  String glossaryReviewHint(String details) {
+    return '用語集: 訳文に $details がありません。';
+  }
 }

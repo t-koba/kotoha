@@ -1507,6 +1507,12 @@ abstract class AppLocalizations {
   /// In ja, this message translates to:
   /// **'キャンセル'**
   String get glossaryCancel;
+
+  /// 原文の用語に対応する訳語が訳文にないことを示すローカルの案内。details は用語と訳語を示します。
+  ///
+  /// In ja, this message translates to:
+  /// **'用語集: 訳文に {details} がありません。'**
+  String glossaryReviewHint(String details);
 }
 
 class _AppLocalizationsDelegate

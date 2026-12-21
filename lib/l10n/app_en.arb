@@ -797,5 +797,14 @@
   "glossaryCancel": "Cancel",
   "@glossaryCancel": {
     "description": "Discards the glossary term dialog."
+  },
+  "glossaryReviewHint": "Glossary: {details} missing from the translation.",
+  "@glossaryReviewHint": {
+    "description": "Local hint that a translation lacks the preferred rendering of a source glossary term; details names the term and rendering.",
+    "placeholders": {
+      "details": {
+        "type": "String"
+      }
+    }
   }
 }
