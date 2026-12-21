@@ -29,6 +29,11 @@ public final class MainActivityDraftRestartTest extends MainActivityTestBase {
         // Only the first translation predates this source revision.
         setField("source-text", SOURCE_INITIAL, SOURCE_FINAL);
         click("add translation", n -> named(n, "Add translation"));
+        // The second card is added below the fold of a long workspace list.
+        // Reveal the add button after it so both of its fields are on screen
+        // before editing them; Flutter omits off-screen semantics.
+        reveal("end of cards", n -> named(n, "Add translation")).recycle();
+        automation.waitForIdle(250, timeoutMillis);
         setField("target-language-1", TARGET_LANGUAGE_1);
         setField("translation-text-1", TRANSLATION_1);
         assertWorkspace();
