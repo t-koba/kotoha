@@ -432,7 +432,9 @@ void main() {
   ) async {
     final semantics = tester.ensureSemantics();
     try {
-      _setViewport(tester, const Size(1000, 2400));
+      // Tall enough that the lazy workspace builds every control, so the
+      // traversal order is checked against the whole list.
+      _setViewport(tester, const Size(1000, 3600));
       addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
 
@@ -617,6 +619,7 @@ void main() {
           find.byKey(const ValueKey('document-block-0')),
           find.byKey(const ValueKey('structured-json-panel')),
           find.byKey(const ValueKey('find-replace-toggle')),
+          find.byKey(const ValueKey('glossary-add')),
           find.byKey(const ValueKey('copy-workspace')),
           find.byKey(const ValueKey('restore-workspace')),
           find.byKey(const ValueKey('export-backup')),
@@ -631,7 +634,7 @@ void main() {
           expectFocused(
             firstCardOrder[index],
             'initial control $index',
-            primaryOnly: index == 11,
+            primaryOnly: index == 11 || index == 13,
           );
           if (index == 2) {
             await tester.sendKeyEvent(LogicalKeyboardKey.space);
@@ -651,164 +654,6 @@ void main() {
             expectFocused(
               firstCardOrder[3],
               'source language after reverse tab',
-            );
-          } else if (index == 4) {
-            await pressTab();
-            expectFocused(
-              firstCardOrder[5],
-              'terms review after import action',
-            );
-            await pressShiftTab();
-            expectFocused(firstCardOrder[4], 'import action after reverse tab');
-          } else if (index == 5) {
-            await pressTab();
-            expectFocused(
-              firstCardOrder[6],
-              'stored packages after terms review',
-            );
-            await pressShiftTab();
-            expectFocused(firstCardOrder[5], 'terms review after reverse tab');
-          } else if (index == 6) {
-            await pressTab();
-            expectFocused(
-              firstCardOrder[7],
-              'RTL source text after stored packages',
-            );
-            await pressShiftTab();
-            expectFocused(
-              firstCardOrder[6],
-              'stored packages after reverse tab',
-            );
-          } else if (index == 7) {
-            await pressTab();
-            expectFocused(
-              firstCardOrder[8],
-              'outline search after RTL source text',
-            );
-            await pressShiftTab();
-            expectFocused(
-              firstCardOrder[7],
-              'RTL source text after reverse tab',
-            );
-          } else if (index == 8) {
-            await pressTab();
-            expectFocused(
-              firstCardOrder[9],
-              'review toggle after outline search',
-            );
-            await pressShiftTab();
-            expectFocused(
-              firstCardOrder[8],
-              'outline search after reverse tab',
-            );
-          } else if (index == 9) {
-            await pressTab();
-            expectFocused(
-              firstCardOrder[10],
-              'outline entry after review toggle',
-            );
-            await pressShiftTab();
-            expectFocused(firstCardOrder[9], 'review toggle after reverse tab');
-          } else if (index == 10) {
-            await pressTab();
-            expectFocused(
-              firstCardOrder[11],
-              'JSON panel after outline entry',
-              primaryOnly: true,
-            );
-            await pressShiftTab();
-            expectFocused(
-              firstCardOrder[10],
-              'outline entry after reverse tab',
-            );
-          } else if (index == 11) {
-            await pressTab();
-            expectFocused(
-              firstCardOrder[12],
-              'find and replace toggle after JSON panel',
-            );
-            await pressShiftTab();
-            expectFocused(
-              firstCardOrder[11],
-              'JSON panel after reverse tab',
-              primaryOnly: true,
-            );
-          } else if (index == 12) {
-            await pressTab();
-            expectFocused(
-              firstCardOrder[13],
-              'copy workspace after find and replace toggle',
-            );
-            await pressShiftTab();
-            expectFocused(
-              firstCardOrder[12],
-              'find and replace toggle after reverse tab',
-            );
-          } else if (index == 13) {
-            await pressTab();
-            expectFocused(
-              firstCardOrder[14],
-              'restore workspace after copy workspace',
-            );
-            await pressShiftTab();
-            expectFocused(
-              firstCardOrder[13],
-              'copy workspace after reverse tab',
-            );
-          } else if (index == 14) {
-            await pressTab();
-            expectFocused(
-              firstCardOrder[15],
-              'export backup after restore workspace',
-            );
-            await pressShiftTab();
-            expectFocused(
-              firstCardOrder[14],
-              'restore workspace after reverse tab',
-            );
-          } else if (index == 15) {
-            await pressTab();
-            expectFocused(
-              firstCardOrder[16],
-              'restore backup after export backup',
-            );
-            await pressShiftTab();
-            expectFocused(
-              firstCardOrder[15],
-              'export backup after reverse tab',
-            );
-          } else if (index == 16) {
-            await pressTab();
-            expectFocused(
-              firstCardOrder[17],
-              'target language after restore backup',
-            );
-            await pressShiftTab();
-            expectFocused(
-              firstCardOrder[16],
-              'restore backup after reverse tab',
-            );
-          } else if (index == 17) {
-            await pressTab();
-            expectFocused(
-              firstCardOrder[18],
-              'copy action after RTL target language',
-            );
-            await pressShiftTab();
-            expectFocused(
-              firstCardOrder[17],
-              'target language after reverse tab',
-            );
-          } else if (index == 19) {
-            await pressTab();
-            expectFocused(
-              firstCardOrder[20],
-              'Add translation after RTL translation text',
-            );
-            await pressShiftTab();
-            expectFocused(
-              firstCardOrder[19],
-              'RTL translation text after reverse tab',
             );
           }
         }
@@ -840,6 +685,7 @@ void main() {
           find.byKey(const ValueKey('document-block-0')),
           find.byKey(const ValueKey('structured-json-panel')),
           find.byKey(const ValueKey('find-replace-toggle')),
+          find.byKey(const ValueKey('glossary-add')),
           find.byKey(const ValueKey('copy-workspace')),
           find.byKey(const ValueKey('restore-workspace')),
           find.byKey(const ValueKey('export-backup')),

@@ -71,6 +71,21 @@ void main() {
     await tester.pumpWidget(const KotohaApp());
   }
 
+  // scrollUntilVisible stops once the lazy list has built the widget, which
+  // can leave it just past the viewport edge; ensureVisible brings it fully
+  // on screen so the tap actually lands.
+  Future<void> tapVisible(WidgetTester tester, Finder finder) async {
+    await tester.scrollUntilVisible(
+      finder,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(finder);
+    await tester.pumpAndSettle();
+    await tester.tap(finder);
+    await tester.pump();
+  }
+
   Future<void> fillWorkspace(WidgetTester tester) async {
     await tester.enterText(find.byKey(const ValueKey('source-language')), 'ja');
     await tester.enterText(find.byKey(const ValueKey('source-text')), '原文');
@@ -85,12 +100,7 @@ void main() {
     final add = find.text('Add translation');
     // The Android backup controls lengthen the panel; the lazy list may not
     // have built the add button yet.
-    await tester.scrollUntilVisible(
-      add,
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.tap(add);
+    await tapVisible(tester, add);
     await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const ValueKey('target-language-1')),
@@ -102,16 +112,8 @@ void main() {
     );
   }
 
-  Future<void> tapCopy(WidgetTester tester) async {
-    final button = find.byKey(const ValueKey('copy-workspace'));
-    await tester.scrollUntilVisible(
-      button,
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.tap(button);
-    await tester.pump();
-  }
+  Future<void> tapCopy(WidgetTester tester) =>
+      tapVisible(tester, find.byKey(const ValueKey('copy-workspace')));
 
   testWidgets(
     'source changes flag populated translations until explicitly reviewed',
@@ -220,7 +222,7 @@ void main() {
       find.byKey(const ValueKey('decline-unreviewed-output')),
       findsOneWidget,
     );
-    await tester.tap(find.text('Continue anyway'));
+    await tapVisible(tester, find.text('Continue anyway'));
     await tester.pumpAndSettle();
     expect(calls, hasLength(1));
     exported = parseWorkspaceExport(calls.single.arguments!['text'] as String);
@@ -251,12 +253,15 @@ void main() {
     await tester.pumpAndSettle();
     await tapCopy(tester);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('decline-unreviewed-output')));
+    await tapVisible(
+      tester,
+      find.byKey(const ValueKey('decline-unreviewed-output')),
+    );
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('copy-translation-0')));
+    await tapVisible(tester, find.byKey(const ValueKey('copy-translation-0')));
     await tester.pumpAndSettle();
     expect(calls, isEmpty);
-    await tester.tap(find.text('Continue anyway'));
+    await tapVisible(tester, find.text('Continue anyway'));
     await tester.pumpAndSettle();
     expect(calls.single.arguments, {'text': 'Bonjour'});
     expect(find.text('Mark reviewed'), findsNWidgets(2));
