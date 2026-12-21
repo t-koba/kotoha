@@ -507,7 +507,7 @@ void main() {
       await restore(tester);
 
       expect(
-        find.text('This file is not a Kotoha v3 or v2 workspace export.'),
+        find.text('This file is not a Kotoha v4, v3 or v2 workspace export.'),
         findsOneWidget,
       );
       expect(textOf(tester, 'source-language'), 'current-language');
@@ -527,7 +527,7 @@ void main() {
       await restore(tester);
 
       expect(
-        find.text('This file is not a Kotoha v3 or v2 workspace export.'),
+        find.text('This file is not a Kotoha v4, v3 or v2 workspace export.'),
         findsOneWidget,
       );
       expectKeptDraft(tester);
@@ -778,7 +778,7 @@ void main() {
       await restore(tester);
 
       expect(
-        find.text('このファイルはKotoha v3またはv2の作業エクスポートではありません。'),
+        find.text('このファイルはKotoha v4、v3またはv2の作業エクスポートではありません。'),
         findsOneWidget,
       );
     });

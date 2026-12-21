@@ -60,7 +60,7 @@ return to the approved wording. Moving the cursor or selecting text does not.
 
 Copying or exporting a flagged translation or
 the whole workspace asks you to cancel or **Continue anyway** without marking
-anything reviewed. Workspace copy and export (v3) preserve each reminder on
+anything reviewed. Workspace copy and export (v4) preserve each reminder on
 restore, not the history of approvals. An unflagged restored translation edits
 like a new draft. Since older v2 files lack review state, restoring one flags every
 non-empty translation. The ambiguous v1 format is not supported.
@@ -150,13 +150,13 @@ source field and every translation field.
 | Action | Where | What it writes or reads |
 |---|---|---|
 | **Export translation {N}** | macOS, Windows only | Only that translation, as UTF-8 text, to a file you choose. |
-| **Export workspace** | macOS, Windows only | Source language, source text, and every translation as one reversible **v3** document (LF endings). Mobile builds have no export action. |
-| **Restore workspace** | All platforms | Reads a v3 or v2 export through the same text picker (`.txt`, `.md`, `.markdown`) and replaces the in-memory source and translations. |
+| **Export workspace** | macOS, Windows only | Source language, source text, and every translation and the glossary as one reversible **v4** document (LF endings). Mobile builds have no export action. |
+| **Restore workspace** | All platforms | Reads a v4, v3 or v2 export through the same text picker (`.txt`, `.md`, `.markdown`) and replaces the in-memory source, translations and glossary. |
 
 - Removing a translation while its save picker is open cancels that export.
 - Export asks its own in-app **Replace existing file?** confirmation when the
   chosen path already exists; **Cancel** writes nothing.
-- A workspace whose UTF-8 v3 bytes exceed what Restore accepts (8 MiB) is
+- A workspace whose UTF-8 v4 bytes exceed what Restore accepts (8 MiB) is
   disclosed before saving: the file can still be saved as text with **Save
   anyway**, but the success notice says Kotoha cannot restore it.
 - If the current workspace holds text or a card, **Restore workspace** first

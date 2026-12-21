@@ -392,10 +392,10 @@ abstract class AppLocalizations {
   /// **'作業内容を復元'**
   String get restoreWorkspace;
 
-  /// 復元が現在の作業内容をファイルから置き換える旨の案内。
+  /// 復元時に原文・訳文・用語集が置き換わることを示す案内。
   ///
   /// In ja, this message translates to:
-  /// **'復元するとKotoha v3またはv2の作業ファイルを読み込み、現在の原文と訳文を置き換えます。'**
+  /// **'復元するとKotoha v4、v3またはv2の作業ファイルを読み込み、現在の原文、訳文、用語集を置き換えます。'**
   String get restoreWorkspaceNotice;
 
   /// 作業内容の置き換え前に表示する確認ダイアログのタイトル。
@@ -428,10 +428,10 @@ abstract class AppLocalizations {
   /// **'作業内容を復元できませんでした。'**
   String get restoreWorkspaceFailureNotice;
 
-  /// v3またはv2の作業エクスポートとして解析できないファイルの案内。
+  /// v4・v3またはv2の作業エクスポートとして解析できないファイルの案内。
   ///
   /// In ja, this message translates to:
-  /// **'このファイルはKotoha v3またはv2の作業エクスポートではありません。'**
+  /// **'このファイルはKotoha v4、v3またはv2の作業エクスポートではありません。'**
   String get restoreWorkspaceUnsupportedNotice;
 
   /// 作業ファイルがサイズ上限を超えたときの案内。

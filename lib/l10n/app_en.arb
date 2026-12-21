@@ -144,9 +144,9 @@
   "@restoreWorkspace": {
     "description": "Label for restoring a previously exported whole workspace."
   },
-  "restoreWorkspaceNotice": "Restore reads a Kotoha v3 or v2 workspace file and replaces the current source and translations.",
+  "restoreWorkspaceNotice": "Restore reads a Kotoha v4, v3 or v2 workspace file and replaces the current source, translations and glossary.",
   "@restoreWorkspaceNotice": {
-    "description": "Notice explaining that restore replaces the current workspace from a file."
+    "description": "Notice shown when restoring: explains that the file replaces the source, translations and glossary."
   },
   "restoreWorkspaceTitle": "Replace the current workspace?",
   "@restoreWorkspaceTitle": {
@@ -168,9 +168,9 @@
   "@restoreWorkspaceFailureNotice": {
     "description": "Notice shown when reading or picking the workspace file fails."
   },
-  "restoreWorkspaceUnsupportedNotice": "This file is not a Kotoha v3 or v2 workspace export.",
+  "restoreWorkspaceUnsupportedNotice": "This file is not a Kotoha v4, v3 or v2 workspace export.",
   "@restoreWorkspaceUnsupportedNotice": {
-    "description": "Notice shown when the file is not a parseable v3 or v2 workspace export."
+    "description": "Notice shown when the file is not a parseable v4, v3 or v2 workspace export."
   },
   "restoreWorkspaceTooLargeNotice": "This file is too large to restore. Choose a smaller workspace export.",
   "@restoreWorkspaceTooLargeNotice": {

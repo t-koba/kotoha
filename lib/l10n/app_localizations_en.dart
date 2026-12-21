@@ -184,7 +184,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get restoreWorkspaceNotice =>
-      'Restore reads a Kotoha v3 or v2 workspace file and replaces the current source and translations.';
+      'Restore reads a Kotoha v4, v3 or v2 workspace file and replaces the current source, translations and glossary.';
 
   @override
   String get restoreWorkspaceTitle => 'Replace the current workspace?';
@@ -205,7 +205,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get restoreWorkspaceUnsupportedNotice =>
-      'This file is not a Kotoha v3 or v2 workspace export.';
+      'This file is not a Kotoha v4, v3 or v2 workspace export.';
 
   @override
   String get restoreWorkspaceTooLargeNotice =>

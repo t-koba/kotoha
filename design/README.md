@@ -7,7 +7,7 @@ kotoha／ことはの製品要求、システム構造、データ・処理契�
 | [kotoha_design.md](kotoha_design.md) | 設計書の正本（製品要求・構造・受入項目） |
 | [SQLCipher候補の監査](sqlcipher_audit.md) | sqlite3 3.9.0のネイティブ資産・プロバイダー・許諾根拠と未解決項目 |
 | [メモリー限定テキスト取込みの監査](text_import_audit.md) | デスクトップのピッカー採用根拠、依存許諾、データフロー、未対応プラットフォームの前提 |
-| [テキスト出力とワークスペース復元の監査](text_export_audit.md) | アプリ側の上書き確認、可逆v3形式（v2も復元可）、全プラットフォームの復元と残る実機確認 |
+| [テキスト出力とワークスペース復元の監査](text_export_audit.md) | アプリ側の上書き確認、可逆v4形式（v3・v2も復元可）、全プラットフォームの復元と残る実機確認 |
 | [Translation-route audit](translation_route_audit.md) | Current manual text workspace, Apple Translation and model-license candidates, pinned Hy-MT2 provenance, and unmet adoption gates |
 | [ASR route audit](asr_route_audit.md) | sherpa-onnx evidence-only candidate and unmet build, model, lifecycle, resource, accessibility, and quality gates |
 | [Document OCR route audit](ocr_route_audit.md) | Stockmark-OCR screening, the current no-OCR boundary, and unmet on-device, terms and quality gates |

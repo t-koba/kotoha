@@ -144,9 +144,9 @@
   "@restoreWorkspace": {
     "description": "以前エクスポートした作業全体を復元する操作のラベル。"
   },
-  "restoreWorkspaceNotice": "復元するとKotoha v3またはv2の作業ファイルを読み込み、現在の原文と訳文を置き換えます。",
+  "restoreWorkspaceNotice": "復元するとKotoha v4、v3またはv2の作業ファイルを読み込み、現在の原文、訳文、用語集を置き換えます。",
   "@restoreWorkspaceNotice": {
-    "description": "復元が現在の作業内容をファイルから置き換える旨の案内。"
+    "description": "復元時に原文・訳文・用語集が置き換わることを示す案内。"
   },
   "restoreWorkspaceTitle": "現在の作業内容を置き換えますか？",
   "@restoreWorkspaceTitle": {
@@ -168,9 +168,9 @@
   "@restoreWorkspaceFailureNotice": {
     "description": "ファイルの読み取りや選択に失敗したときの案内。"
   },
-  "restoreWorkspaceUnsupportedNotice": "このファイルはKotoha v3またはv2の作業エクスポートではありません。",
+  "restoreWorkspaceUnsupportedNotice": "このファイルはKotoha v4、v3またはv2の作業エクスポートではありません。",
   "@restoreWorkspaceUnsupportedNotice": {
-    "description": "v3またはv2の作業エクスポートとして解析できないファイルの案内。"
+    "description": "v4・v3またはv2の作業エクスポートとして解析できないファイルの案内。"
   },
   "restoreWorkspaceTooLargeNotice": "このファイルは大きすぎて復元できません。小さい作業エクスポートを選んでください。",
   "@restoreWorkspaceTooLargeNotice": {

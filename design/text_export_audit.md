@@ -8,7 +8,7 @@ Overwrite confirmation is app-level and shared by both explicit desktop exports.
 
 The real-filesystem failure-injection test forces a partial staging write, then checks that the old destination bytes remain and staging is removed. A separate success test checks the exact UTF-8 bytes and cleanup. The platform CI results below show both tests executing on macOS and Windows.
 
-## Reversible v3 format and restore
+## Reversible v4 format and restore
 
 The earlier v1 workspace export was a presentation format, not a reversible serialization: verbatim bodies could contain the format's own header lines, so two different drafts serialized to byte-identical output (experiment `8e73a3c20fb6463ebf482443b263b78b`). A parser could not recover the original field boundaries without risking silent corruption. v1 is neither written nor accepted.
 
