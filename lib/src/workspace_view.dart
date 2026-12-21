@@ -200,6 +200,14 @@ mixin _WorkspaceView on State<TextWorkspacePage>
                         ),
                         if (_findReplaceOpen) _findReplacePanel(strings),
                         const SizedBox(height: 24),
+                        _GlossaryPanel(
+                          terms: _glossary,
+                          enabled: _appResumed,
+                          onAdd: _addGlossaryTerm,
+                          onEdit: _editGlossaryTerm,
+                          onDelete: _deleteGlossaryTerm,
+                        ),
+                        const SizedBox(height: 24),
                         Text(
                           strings.translations,
                           style: Theme.of(context).textTheme.titleLarge,

@@ -57,6 +57,7 @@ part 'src/workspace_transfer.dart';
 part 'src/workspace_layout.dart';
 part 'src/workspace_view.dart';
 part 'src/workspace_lifecycle.dart';
+part 'src/glossary_panel.dart';
 
 void main() {
   LicenseRegistry.addLicense(() async* {
@@ -81,7 +82,8 @@ void main() {
 bool _sameWorkspaceDraft(TextWorkspaceDraft a, TextWorkspaceDraft b) {
   if (a.sourceLanguage != b.sourceLanguage ||
       a.sourceText != b.sourceText ||
-      a.translations.length != b.translations.length) {
+      a.translations.length != b.translations.length ||
+      !listEquals(a.glossary, b.glossary)) {
     return false;
   }
   for (var index = 0; index < a.translations.length; index++) {
@@ -282,6 +284,8 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
   _RemovedTranslation? _lastRemoval;
   @override
   late List<_TranslationFields> _translations = [_newTranslation()];
+  @override
+  List<GlossaryTerm> _glossary = const [];
 
   @override
   _TranslationFields _newTranslation([ManualTranslationDraft? draft]) =>

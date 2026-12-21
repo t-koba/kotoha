@@ -787,4 +787,34 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get backupUnavailableNotice => '暗号化バックアップはこのデバイスでは利用できません。';
+
+  @override
+  String get glossaryTitle => '用語集';
+
+  @override
+  String get glossaryAdd => '用語を追加';
+
+  @override
+  String get glossaryEdit => '用語を編集';
+
+  @override
+  String get glossaryEmpty => '用語はまだありません。用語を追加すると表記をそろえられます。';
+
+  @override
+  String get glossaryTerm => '用語';
+
+  @override
+  String get glossaryRendering => '優先する訳語';
+
+  @override
+  String get glossaryAnyLanguage => '指定なし';
+
+  @override
+  String get glossaryDelete => '用語を削除';
+
+  @override
+  String get glossarySave => '保存';
+
+  @override
+  String get glossaryCancel => 'キャンセル';
 }

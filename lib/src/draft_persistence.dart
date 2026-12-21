@@ -5,6 +5,8 @@ mixin _DraftPersistence on State<TextWorkspacePage> {
   _DraftController get _sourceLanguage;
   List<_TranslationFields> get _translations;
   set _translations(List<_TranslationFields> value);
+  List<GlossaryTerm> get _glossary;
+  set _glossary(List<GlossaryTerm> value);
   Object? get _selectedFindTarget;
   set _selectedFindTarget(Object? value);
   set _lastRemoval(_RemovedTranslation? value);
@@ -67,6 +69,7 @@ mixin _DraftPersistence on State<TextWorkspacePage> {
       }
       _lastRemoval = null;
       _translations = draft.translations.map(_newTranslation).toList();
+      _glossary = draft.glossary;
     });
   }
 
@@ -416,6 +419,7 @@ mixin _DraftPersistence on State<TextWorkspacePage> {
     sourceLanguage: _sourceLanguage.text,
     sourceText: _sourceText.text,
     translations: [for (final fields in _translations) fields.draft],
+    glossary: _glossary,
   );
 
   // Snapshot the in-memory fields once for both output routes. Null means
@@ -436,6 +440,7 @@ mixin _DraftPersistence on State<TextWorkspacePage> {
   bool _workspaceHasAnyText() =>
       _sourceLanguage.text.isNotEmpty ||
       _sourceText.text.isNotEmpty ||
+      _glossary.isNotEmpty ||
       _translations.any(
         (fields) =>
             fields.languageText.isNotEmpty || fields.bodyText.isNotEmpty,

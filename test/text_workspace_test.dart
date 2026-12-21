@@ -1033,4 +1033,46 @@ void main() {
     await tester.pump();
     expect(find.byKey(const ValueKey('structure-review-1')), findsNothing);
   });
+
+  testWidgets('adds, edits and deletes glossary terms', (tester) async {
+    await tester.pumpWidget(const KotohaApp());
+
+    await tester.dragUntilVisible(
+      find.byKey(const ValueKey('glossary-add')),
+      find.byType(Scrollable).first,
+      const Offset(0, -400),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('用語集'), findsOneWidget);
+    expect(find.text('用語はまだありません。用語を追加すると表記をそろえられます。'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('glossary-add')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('glossary-term-input')),
+      'Kotoha',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('glossary-rendering-input')),
+      'ことは',
+    );
+    await tester.tap(find.byKey(const ValueKey('glossary-dialog-save')));
+    await tester.pumpAndSettle();
+    expect(find.text('Kotoha → ことは'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('glossary-term-0')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('glossary-rendering-input')),
+      'コトハ',
+    );
+    await tester.tap(find.byKey(const ValueKey('glossary-dialog-save')));
+    await tester.pumpAndSettle();
+    expect(find.text('Kotoha → コトハ'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('glossary-delete-0')));
+    await tester.pumpAndSettle();
+    expect(find.text('Kotoha → コトハ'), findsNothing);
+    expect(find.text('用語はまだありません。用語を追加すると表記をそろえられます。'), findsOneWidget);
+  });
 }

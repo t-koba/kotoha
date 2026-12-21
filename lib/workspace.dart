@@ -76,6 +76,77 @@ class ManualTranslationDraft {
   }
 }
 
+/// One user-managed term pair for consistent translation.
+///
+/// [term] is matched in source text and [rendering] is the wording the user
+/// wants translations to use. Empty language fields mean the term applies to
+/// any language direction. This is workspace data, never model output.
+final class GlossaryTerm {
+  const GlossaryTerm({
+    required this.term,
+    this.rendering = '',
+    this.sourceLanguage = '',
+    this.targetLanguage = '',
+  });
+
+  final String term;
+  final String rendering;
+  final String sourceLanguage;
+  final String targetLanguage;
+
+  GlossaryTerm copyWith({
+    String? term,
+    String? rendering,
+    String? sourceLanguage,
+    String? targetLanguage,
+  }) => GlossaryTerm(
+    term: term ?? this.term,
+    rendering: rendering ?? this.rendering,
+    sourceLanguage: sourceLanguage ?? this.sourceLanguage,
+    targetLanguage: targetLanguage ?? this.targetLanguage,
+  );
+
+  Map<String, Object> toJson() => {
+    'term': term,
+    'rendering': rendering,
+    'source_language': sourceLanguage,
+    'target_language': targetLanguage,
+  };
+
+  factory GlossaryTerm.fromJson(Object? value) {
+    if (value is! Map<String, dynamic> ||
+        value.length != 4 ||
+        value['term'] is! String ||
+        (value['term'] as String).isEmpty ||
+        value['rendering'] is! String ||
+        value['source_language'] is! String ||
+        value['target_language'] is! String) {
+      throw const FormatException('Invalid glossary term.');
+    }
+    return GlossaryTerm(
+      term: value['term'] as String,
+      rendering: value['rendering'] as String,
+      sourceLanguage: value['source_language'] as String,
+      targetLanguage: value['target_language'] as String,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is GlossaryTerm &&
+      other.term == term &&
+      other.rendering == rendering &&
+      other.sourceLanguage == sourceLanguage &&
+      other.targetLanguage == targetLanguage;
+
+  @override
+  int get hashCode =>
+      Object.hash(term, rendering, sourceLanguage, targetLanguage);
+
+  @override
+  String toString() => 'GlossaryTerm($term -> $rendering)';
+}
+
 /// The editable, model-independent text workspace; every translation is manual.
 /// Copies each manual translation into a plain record at construction, so
 /// later caller-side changes cannot alter this workspace's serialized content.
@@ -84,7 +155,9 @@ class TextWorkspaceDraft {
     required this.sourceLanguage,
     required this.sourceText,
     required List<ManualTranslationDraft> translations,
-  }) : translations = List.unmodifiable(
+    List<GlossaryTerm> glossary = const [],
+  }) : glossary = List.unmodifiable(glossary),
+       translations = List.unmodifiable(
          translations.map(
            (translation) => ManualTranslationDraft(
              targetLanguage: translation.targetLanguage,
@@ -108,20 +181,23 @@ class TextWorkspaceDraft {
     translations: [ManualTranslationDraft.empty()],
   );
 
-  static const int currentFormatVersion = 2;
+  static const int currentFormatVersion = 3;
 
   final String sourceLanguage;
   final String sourceText;
   final List<ManualTranslationDraft> translations;
+  final List<GlossaryTerm> glossary;
 
   TextWorkspaceDraft copyWith({
     String? sourceLanguage,
     String? sourceText,
     List<ManualTranslationDraft>? translations,
+    List<GlossaryTerm>? glossary,
   }) => TextWorkspaceDraft(
     sourceLanguage: sourceLanguage ?? this.sourceLanguage,
     sourceText: sourceText ?? this.sourceText,
     translations: translations ?? this.translations,
+    glossary: glossary ?? this.glossary,
   );
 
   /// The `translations` value converts each card only when read, so a
@@ -132,32 +208,36 @@ class TextWorkspaceDraft {
     'source_language': sourceLanguage,
     'source_text': sourceText,
     'translations': _TranslationJsonList(translations),
+    'glossary': [for (final term in glossary) term.toJson()],
   };
 
   factory TextWorkspaceDraft.fromJson(Object? value) {
+    final version = value is Map<String, dynamic>
+        ? value['format_version']
+        : null;
+    final hasGlossary = version == currentFormatVersion;
     if (value is! Map<String, dynamic> ||
         value.keys.toSet().difference({
           'format_version',
           'source_language',
           'source_text',
           'translations',
+          if (hasGlossary) 'glossary',
         }).isNotEmpty ||
-        value.keys.toSet().length != 4 ||
-        value['format_version'] is! int ||
-        (value['format_version'] != 1 &&
-            value['format_version'] != currentFormatVersion) ||
+        value.keys.toSet().length != (hasGlossary ? 5 : 4) ||
+        version is! int ||
+        (version != 1 && version != 2 && version != currentFormatVersion) ||
         value['source_language'] is! String ||
         value['source_text'] is! String ||
-        value['translations'] is! List) {
+        value['translations'] is! List ||
+        (hasGlossary && value['glossary'] is! List)) {
       throw const FormatException('Invalid text workspace draft.');
     }
 
     final translations = (value['translations'] as List)
         .map(
-          (entry) => ManualTranslationDraft.fromJson(
-            entry,
-            legacy: value['format_version'] == 1,
-          ),
+          (entry) =>
+              ManualTranslationDraft.fromJson(entry, legacy: version == 1),
         )
         .toList(growable: false);
     if (translations.isEmpty) {
@@ -169,6 +249,11 @@ class TextWorkspaceDraft {
       sourceLanguage: value['source_language'] as String,
       sourceText: value['source_text'] as String,
       translations: translations,
+      glossary: hasGlossary
+          ? (value['glossary'] as List)
+                .map(GlossaryTerm.fromJson)
+                .toList(growable: false)
+          : const [],
     );
   }
 }

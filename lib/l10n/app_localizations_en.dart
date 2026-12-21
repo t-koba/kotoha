@@ -825,4 +825,35 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get backupUnavailableNotice =>
       'Encrypted backup is unavailable on this device.';
+
+  @override
+  String get glossaryTitle => 'Glossary';
+
+  @override
+  String get glossaryAdd => 'Add term';
+
+  @override
+  String get glossaryEdit => 'Edit term';
+
+  @override
+  String get glossaryEmpty =>
+      'No terms yet. Add a term to keep its wording consistent.';
+
+  @override
+  String get glossaryTerm => 'Term';
+
+  @override
+  String get glossaryRendering => 'Preferred rendering';
+
+  @override
+  String get glossaryAnyLanguage => 'Any';
+
+  @override
+  String get glossaryDelete => 'Delete term';
+
+  @override
+  String get glossarySave => 'Save';
+
+  @override
+  String get glossaryCancel => 'Cancel';
 }

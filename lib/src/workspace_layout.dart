@@ -10,6 +10,39 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
   Future<void> _removeTranslation(_TranslationFields fields);
   void _finishRemoval(_RemovedTranslation removal, {required bool undo});
 
+  @override
+  List<GlossaryTerm> get _glossary;
+  @override
+  set _glossary(List<GlossaryTerm> value);
+  @override
+  _DraftController get _sourceLanguage;
+
+  Future<void> _addGlossaryTerm() async {
+    final term = await _showGlossaryTermDialog(
+      context,
+      initial: const GlossaryTerm(term: ''),
+      defaultSourceLanguage: _sourceLanguage.text,
+    );
+    if (!mounted || term == null) return;
+    setState(() => _glossary = [..._glossary, term]);
+  }
+
+  Future<void> _editGlossaryTerm(int index) async {
+    if (index < 0 || index >= _glossary.length) return;
+    final term = await _showGlossaryTermDialog(
+      context,
+      initial: _glossary[index],
+      defaultSourceLanguage: _sourceLanguage.text,
+    );
+    if (!mounted || term == null || index >= _glossary.length) return;
+    setState(() => _glossary = [..._glossary]..[index] = term);
+  }
+
+  void _deleteGlossaryTerm(int index) {
+    if (index < 0 || index >= _glossary.length) return;
+    setState(() => _glossary = [..._glossary]..removeAt(index));
+  }
+
   Widget _privacyShield(Widget child, AppLocalizations strings) => Stack(
     fit: StackFit.expand,
     children: [

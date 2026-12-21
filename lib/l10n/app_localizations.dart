@@ -1447,6 +1447,66 @@ abstract class AppLocalizations {
   /// In ja, this message translates to:
   /// **'暗号化バックアップはこのデバイスでは利用できません。'**
   String get backupUnavailableNotice;
+
+  /// 利用者が管理する用語一覧の見出し。
+  ///
+  /// In ja, this message translates to:
+  /// **'用語集'**
+  String get glossaryTitle;
+
+  /// 用語を1件追加するダイアログを開きます。
+  ///
+  /// In ja, this message translates to:
+  /// **'用語を追加'**
+  String get glossaryAdd;
+
+  /// 既存の用語を変更するときのダイアログ見出し。
+  ///
+  /// In ja, this message translates to:
+  /// **'用語を編集'**
+  String get glossaryEdit;
+
+  /// 用語がないときの表示。
+  ///
+  /// In ja, this message translates to:
+  /// **'用語はまだありません。用語を追加すると表記をそろえられます。'**
+  String get glossaryEmpty;
+
+  /// 原文側の用語欄のラベル。
+  ///
+  /// In ja, this message translates to:
+  /// **'用語'**
+  String get glossaryTerm;
+
+  /// 訳文で使いたい表記のラベル。
+  ///
+  /// In ja, this message translates to:
+  /// **'優先する訳語'**
+  String get glossaryRendering;
+
+  /// 訳先言語が空のときの案内。用語はすべての訳先言語に適用されます。
+  ///
+  /// In ja, this message translates to:
+  /// **'指定なし'**
+  String get glossaryAnyLanguage;
+
+  /// 用語の削除ボタンのツールチップ。
+  ///
+  /// In ja, this message translates to:
+  /// **'用語を削除'**
+  String get glossaryDelete;
+
+  /// 用語ダイアログを保存します。
+  ///
+  /// In ja, this message translates to:
+  /// **'保存'**
+  String get glossarySave;
+
+  /// 用語ダイアログを破棄します。
+  ///
+  /// In ja, this message translates to:
+  /// **'キャンセル'**
+  String get glossaryCancel;
 }
 
 class _AppLocalizationsDelegate

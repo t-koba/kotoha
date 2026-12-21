@@ -757,5 +757,45 @@
   "backupUnavailableNotice": "Encrypted backup is unavailable on this device.",
   "@backupUnavailableNotice": {
     "description": "Notice shown when the encrypted backup provider is unavailable on this device."
+  },
+  "glossaryTitle": "Glossary",
+  "@glossaryTitle": {
+    "description": "Section heading for the user-managed term list."
+  },
+  "glossaryAdd": "Add term",
+  "@glossaryAdd": {
+    "description": "Opens the dialog that adds one glossary term."
+  },
+  "glossaryEdit": "Edit term",
+  "@glossaryEdit": {
+    "description": "Dialog title when changing an existing glossary term."
+  },
+  "glossaryEmpty": "No terms yet. Add a term to keep its wording consistent.",
+  "@glossaryEmpty": {
+    "description": "Empty glossary state."
+  },
+  "glossaryTerm": "Term",
+  "@glossaryTerm": {
+    "description": "Label for the source-side glossary term field."
+  },
+  "glossaryRendering": "Preferred rendering",
+  "@glossaryRendering": {
+    "description": "Label for the wording the user wants in translations."
+  },
+  "glossaryAnyLanguage": "Any",
+  "@glossaryAnyLanguage": {
+    "description": "Hint for an empty target language: the term applies to every target language."
+  },
+  "glossaryDelete": "Delete term",
+  "@glossaryDelete": {
+    "description": "Tooltip for the delete button of one glossary term."
+  },
+  "glossarySave": "Save",
+  "@glossarySave": {
+    "description": "Saves the glossary term dialog."
+  },
+  "glossaryCancel": "Cancel",
+  "@glossaryCancel": {
+    "description": "Discards the glossary term dialog."
   }
 }

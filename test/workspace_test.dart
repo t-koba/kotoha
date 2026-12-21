@@ -61,6 +61,7 @@ void main() {
   test('only v1 infers review from nonempty translations', () {
     final legacy = TextWorkspaceDraft.empty().toJson()
       ..['format_version'] = 1
+      ..remove('glossary')
       ..['translations'] = [
         {'target_language': 'ja', 'text': ' '},
         {'target_language': 'en', 'text': ''},
@@ -71,7 +72,7 @@ void main() {
       false,
     ]);
     final current = migrated.toJson();
-    expect(current['format_version'], 2);
+    expect(current['format_version'], 3);
     final card = migrated.translations.first.toJson();
     for (final invalid in [
       {...legacy, 'format_version': 2},
@@ -91,14 +92,82 @@ void main() {
     }
   });
 
+  test('adds an empty glossary when reading v1 and v2 drafts', () {
+    for (final version in [1, 2]) {
+      final legacy = TextWorkspaceDraft.empty().toJson()
+        ..['format_version'] = version
+        ..remove('glossary');
+      if (version == 1) {
+        legacy['translations'] = [
+          {'target_language': 'ja', 'text': ''},
+        ];
+      }
+      final migrated = TextWorkspaceDraft.fromJson(legacy);
+      expect(migrated.glossary, isEmpty);
+      expect(migrated.toJson()['format_version'], 3);
+    }
+  });
+
+  test('round-trips glossary terms and rejects malformed entries', () {
+    final draft = TextWorkspaceDraft(
+      sourceLanguage: 'ja',
+      sourceText: 'こんにちは',
+      translations: const [
+        ManualTranslationDraft(targetLanguage: 'en', text: 'Hello'),
+      ],
+      glossary: const [
+        GlossaryTerm(
+          term: 'こんにちは',
+          rendering: 'Hello',
+          sourceLanguage: 'ja',
+          targetLanguage: 'en',
+        ),
+        GlossaryTerm(term: 'Kotoha'),
+      ],
+    );
+    final restored = TextWorkspaceDraft.fromJson(
+      jsonDecode(jsonEncode(draft.toJson())),
+    );
+    expect(restored.glossary, draft.glossary);
+
+    final term = const GlossaryTerm(term: 'x').toJson();
+    for (final invalid in [
+      {...TextWorkspaceDraft.empty().toJson(), 'glossary': 'none'},
+      {
+        ...TextWorkspaceDraft.empty().toJson(),
+        'glossary': ['x'],
+      },
+      {
+        ...TextWorkspaceDraft.empty().toJson(),
+        'glossary': [
+          {...term, 'term': ''},
+        ],
+      },
+      {
+        ...TextWorkspaceDraft.empty().toJson(),
+        'glossary': [
+          {...term, 'rendering': 1},
+        ],
+      },
+      {
+        ...TextWorkspaceDraft.empty().toJson(),
+        'glossary': [
+          {...term, 'extra': ''},
+        ],
+      },
+    ]) {
+      expect(() => TextWorkspaceDraft.fromJson(invalid), throwsFormatException);
+    }
+  });
+
   test('rejects unsupported formats and empty translation collections', () {
-    final invalid = TextWorkspaceDraft.empty().toJson()..['format_version'] = 3;
+    final invalid = TextWorkspaceDraft.empty().toJson()..['format_version'] = 4;
     expect(() => TextWorkspaceDraft.fromJson(invalid), throwsFormatException);
 
     // A double that compares numerically equal to the int version is not a
     // supported format version; every other scalar field is strictly typed.
     final doubleVersion = TextWorkspaceDraft.empty().toJson()
-      ..['format_version'] = 2.0;
+      ..['format_version'] = 3.0;
     expect(
       () => TextWorkspaceDraft.fromJson(doubleVersion),
       throwsFormatException,
@@ -131,6 +200,10 @@ void main() {
       () => draft.translations.add(
         const ManualTranslationDraft(targetLanguage: 'de', text: 'Hallo'),
       ),
+      throwsUnsupportedError,
+    );
+    expect(
+      () => draft.glossary.add(const GlossaryTerm(term: 'x')),
       throwsUnsupportedError,
     );
   });

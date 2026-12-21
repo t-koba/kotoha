@@ -757,5 +757,45 @@
   "backupUnavailableNotice": "暗号化バックアップはこのデバイスでは利用できません。",
   "@backupUnavailableNotice": {
     "description": "暗号化バックアップの提供元がこの端末で利用できないときの案内。"
+  },
+  "glossaryTitle": "用語集",
+  "glossaryAdd": "用語を追加",
+  "glossaryEdit": "用語を編集",
+  "glossaryEmpty": "用語はまだありません。用語を追加すると表記をそろえられます。",
+  "glossaryTerm": "用語",
+  "glossaryRendering": "優先する訳語",
+  "glossaryAnyLanguage": "指定なし",
+  "glossaryDelete": "用語を削除",
+  "glossarySave": "保存",
+  "glossaryCancel": "キャンセル",
+  "@glossaryTitle": {
+    "description": "利用者が管理する用語一覧の見出し。"
+  },
+  "@glossaryAdd": {
+    "description": "用語を1件追加するダイアログを開きます。"
+  },
+  "@glossaryEdit": {
+    "description": "既存の用語を変更するときのダイアログ見出し。"
+  },
+  "@glossaryEmpty": {
+    "description": "用語がないときの表示。"
+  },
+  "@glossaryTerm": {
+    "description": "原文側の用語欄のラベル。"
+  },
+  "@glossaryRendering": {
+    "description": "訳文で使いたい表記のラベル。"
+  },
+  "@glossaryAnyLanguage": {
+    "description": "訳先言語が空のときの案内。用語はすべての訳先言語に適用されます。"
+  },
+  "@glossaryDelete": {
+    "description": "用語の削除ボタンのツールチップ。"
+  },
+  "@glossarySave": {
+    "description": "用語ダイアログを保存します。"
+  },
+  "@glossaryCancel": {
+    "description": "用語ダイアログを破棄します。"
   }
 }

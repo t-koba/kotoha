@@ -72,6 +72,12 @@ them. The check reads a bounded prefix of long documents, never rewrites text,
 and is a hint only: it does not judge translation quality or block copying,
 saving or exporting.
 
+**Glossary.** Add terms under **Glossary**, each with an optional preferred
+rendering and language direction. Terms belong to the workspace: they are
+stored with the encrypted draft when you save one and are never sent anywhere.
+The list is a reference while you translate; nothing in your text is rewritten
+automatically.
+
 ## Bring text in: Import text or Markdown
 
 Choose **Import text or Markdown** to pick a UTF-8 `.txt`, `.md`, or
