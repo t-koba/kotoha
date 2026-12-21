@@ -156,5 +156,96 @@ void main() {
         DocumentReviewFlag.placeholder,
       });
     });
+
+    group('structure preservation hints', () {
+      test('reports each source category the translation lacks', () {
+        final inventory = StructureInventory.fromSource(
+          'Version 2 for {name}: https://example.com/a.',
+        );
+        expect(inventory.missingFrom('バージョン 2: https://example.com/a'), [
+          StructureItem(StructureItemKind.placeholder, '{name}'),
+        ]);
+        expect(inventory.missingFrom('バージョン {name}: https://example.com/a'), [
+          StructureItem(StructureItemKind.number, '2'),
+        ]);
+        expect(inventory.missingFrom('バージョン 2: {name}'), [
+          StructureItem(StructureItemKind.link, 'https://example.com/a'),
+        ]);
+      });
+
+      test('a fully carried-over translation has no missing items', () {
+        final inventory = StructureInventory.fromSource(
+          'Version 2 for {name}: https://example.com/a.',
+        );
+        expect(
+          inventory.missingFrom('{name} のバージョン 2: https://example.com/a'),
+          isEmpty,
+        );
+      });
+
+      test('digits inside a placeholder or link are not separate numbers', () {
+        final inventory = StructureInventory.fromSource(
+          '{count2} https://example.com/v2',
+        );
+        expect(
+          inventory.missingFrom('{count2} https://example.com/v2'),
+          isEmpty,
+        );
+        expect(inventory.missingFrom('https://example.com/v2'), [
+          StructureItem(StructureItemKind.placeholder, '{count2}'),
+        ]);
+      });
+
+      test('compares occurrences, not just presence', () {
+        final inventory = StructureInventory.fromSource('{n} {n} 7 and 7');
+        expect(inventory.missingFrom('{n} 7'), [
+          StructureItem(StructureItemKind.placeholder, '{n}'),
+          StructureItem(StructureItemKind.number, '7'),
+        ]);
+        expect(inventory.missingFrom('{n} {n} 7 7'), isEmpty);
+      });
+
+      test('matches exact text only, including localized numerals', () {
+        final inventory = StructureInventory.fromSource('2');
+        expect(inventory.missingFrom('２'), [
+          StructureItem(StructureItemKind.number, '2'),
+        ]);
+        expect(inventory.missingFrom('2'), isEmpty);
+      });
+
+      test('extra translation tokens do not create missing items', () {
+        final inventory = StructureInventory.fromSource('{name}');
+        expect(
+          inventory.missingFrom('{name} さん 3 https://example.com'),
+          isEmpty,
+        );
+      });
+
+      test('an empty translation reports every source item', () {
+        final inventory = StructureInventory.fromSource('2 {name}');
+        expect(inventory.missingFrom(''), [
+          StructureItem(StructureItemKind.number, '2'),
+          StructureItem(StructureItemKind.placeholder, '{name}'),
+        ]);
+      });
+
+      test('a token cut by the check bound is never reported', () {
+        final padding = 'x' * (maxStructureCheckLength - 1);
+        final inventory = StructureInventory.fromSource('${padding}12');
+        expect(inventory.missingFrom(''), isEmpty);
+        final within = StructureInventory.fromSource(
+          '${'x' * 10}12${'y' * maxStructureCheckLength}',
+        );
+        expect(within.missingFrom(''), [
+          StructureItem(StructureItemKind.number, '12'),
+        ]);
+      });
+
+      test('ignores source tokens beyond the check bound', () {
+        final source = '${'x' * maxStructureCheckLength} {late} 9';
+        final inventory = StructureInventory.fromSource(source);
+        expect(inventory.missingFrom(''), isEmpty);
+      });
+    });
   });
 }

@@ -600,6 +600,26 @@ class AppLocalizationsJa extends AppLocalizations {
   String get documentReviewPlaceholder => 'プレースホルダー';
 
   @override
+  String documentReviewNumberNamed(String token) {
+    return '数字 $token';
+  }
+
+  @override
+  String documentReviewLinkNamed(String token) {
+    return 'リンク $token';
+  }
+
+  @override
+  String documentReviewPlaceholderNamed(String token) {
+    return 'プレースホルダー $token';
+  }
+
+  @override
+  String structureReviewHint(String details) {
+    return '確認: 原文にある $details が訳文にありません。';
+  }
+
+  @override
   String get documentOutlineReviewOnly => '確認が必要な項目のみ';
 
   @override

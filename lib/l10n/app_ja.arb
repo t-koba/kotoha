@@ -534,6 +534,42 @@
   "@documentReviewPlaceholder": {
     "description": "プレースホルダーを含む原文に対する確認案内。"
   },
+  "documentReviewNumberNamed": "数字 {token}",
+  "@documentReviewNumberNamed": {
+    "description": "訳文に残っていない数字を、その値とともに示す確認案内。",
+    "placeholders": {
+      "token": {
+        "type": "String"
+      }
+    }
+  },
+  "documentReviewLinkNamed": "リンク {token}",
+  "@documentReviewLinkNamed": {
+    "description": "訳文に残っていないリンクを、その値とともに示す確認案内。",
+    "placeholders": {
+      "token": {
+        "type": "String"
+      }
+    }
+  },
+  "documentReviewPlaceholderNamed": "プレースホルダー {token}",
+  "@documentReviewPlaceholderNamed": {
+    "description": "訳文に残っていないプレースホルダーを、その値とともに示す確認案内。",
+    "placeholders": {
+      "token": {
+        "type": "String"
+      }
+    }
+  },
+  "structureReviewHint": "確認: 原文にある {details} が訳文にありません。",
+  "@structureReviewHint": {
+    "description": "原文の数字・リンク・プレースホルダーが訳文に残っているかを示すローカルの案内。",
+    "placeholders": {
+      "details": {
+        "type": "String"
+      }
+    }
+  },
   "documentOutlineReviewOnly": "確認が必要な項目のみ",
   "@documentOutlineReviewOnly": {
     "description": "ローカルの確認案内がある構成の項目だけを表示する切り替え。"

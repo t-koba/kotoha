@@ -999,4 +999,38 @@ void main() {
     expect(find.byKey(const ValueKey('remove-translation-1')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('hints when a translation drops source structure', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const KotohaApp());
+
+    await tester.enterText(
+      find.byKey(const ValueKey('source-text')),
+      '合計 {amount} 円 (2 件)',
+    );
+    await tester.dragUntilVisible(
+      find.text('訳先を追加'),
+      find.byType(Scrollable).first,
+      const Offset(0, -400),
+    );
+    await tester.pumpAndSettle();
+    await _addTranslation(tester);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('translation-text-1')),
+      '合計 円',
+    );
+    await tester.pump();
+    expect(find.byKey(const ValueKey('structure-review-1')), findsOneWidget);
+    expect(find.textContaining('プレースホルダー {amount}'), findsOneWidget);
+    expect(find.textContaining('数字 2'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('translation-text-1')),
+      '合計 {amount} 円 (2 件)',
+    );
+    await tester.pump();
+    expect(find.byKey(const ValueKey('structure-review-1')), findsNothing);
+  });
 }

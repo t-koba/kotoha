@@ -65,6 +65,13 @@ restore, not the history of approvals. An unflagged restored translation edits
 like a new draft. Since older v2 files lack review state, restoring one flags every
 non-empty translation. The ambiguous v1 format is not supported.
 
+Each non-empty translation is also checked locally against the source: when
+source numbers, links or placeholder tokens such as `{name}` or `%COUNT%` are
+no longer present in the translation, the card shows a **Review:** line naming
+them. The check reads a bounded prefix of long documents, never rewrites text,
+and is a hint only: it does not judge translation quality or block copying,
+saving or exporting.
+
 ## Bring text in: Import text or Markdown
 
 Choose **Import text or Markdown** to pick a UTF-8 `.txt`, `.md`, or

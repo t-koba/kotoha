@@ -622,6 +622,26 @@ class AppLocalizationsEn extends AppLocalizations {
   String get documentReviewPlaceholder => 'placeholder';
 
   @override
+  String documentReviewNumberNamed(String token) {
+    return 'number $token';
+  }
+
+  @override
+  String documentReviewLinkNamed(String token) {
+    return 'link $token';
+  }
+
+  @override
+  String documentReviewPlaceholderNamed(String token) {
+    return 'placeholder $token';
+  }
+
+  @override
+  String structureReviewHint(String details) {
+    return 'Review: the source has $details that this translation does not.';
+  }
+
+  @override
   String get documentOutlineReviewOnly => 'Review only';
 
   @override

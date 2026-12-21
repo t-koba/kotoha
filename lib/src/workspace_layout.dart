@@ -144,27 +144,41 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
                 fields.text,
                 fields.language,
               ]),
-              builder: (context, _) => !fields.needsReview
-                  ? const SizedBox.shrink()
-                  : Wrap(
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Semantics(
-                          liveRegion: true,
-                          child: Text(
-                            strings.translationNeedsReview(index + 1),
+              builder: (context, _) {
+                final missing = fields.bodyText.isEmpty
+                    ? const <StructureItem>[]
+                    : _sourceStructure().missingFrom(fields.bodyText);
+                if (!fields.needsReview && missing.isEmpty) {
+                  return const SizedBox.shrink();
+                }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (fields.needsReview)
+                      Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Semantics(
+                            liveRegion: true,
+                            child: Text(
+                              strings.translationNeedsReview(index + 1),
+                            ),
                           ),
-                        ),
-                        TextButton(
-                          key: ValueKey('mark-reviewed-$index'),
-                          onPressed: () => setState(() {
-                            fields.markReviewed();
-                            _workspaceMutationCount++;
-                          }),
-                          child: Text(strings.markReviewed),
-                        ),
-                      ],
-                    ),
+                          TextButton(
+                            key: ValueKey('mark-reviewed-$index'),
+                            onPressed: () => setState(() {
+                              fields.markReviewed();
+                              _workspaceMutationCount++;
+                            }),
+                            child: Text(strings.markReviewed),
+                          ),
+                        ],
+                      ),
+                    if (missing.isNotEmpty)
+                      _structureReviewHint(context, index, missing),
+                  ],
+                );
+              },
             ),
             const SizedBox(height: 12),
             _manualTextField(
@@ -178,6 +192,63 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  int? _structureSourceGeneration;
+  StructureInventory? _structureSource;
+
+  /// The source side of the preservation hint, read once per source change
+  /// rather than once per translation keystroke.
+  StructureInventory _sourceStructure() {
+    final generation = _sourceGeneration.value;
+    if (_structureSource == null || _structureSourceGeneration != generation) {
+      _structureSourceGeneration = generation;
+      _structureSource = StructureInventory.fromSource(_sourceText.text);
+    }
+    return _structureSource!;
+  }
+
+  Widget _structureReviewHint(
+    BuildContext context,
+    int index,
+    List<StructureItem> missing,
+  ) {
+    final strings = AppLocalizations.of(context)!;
+    const displayLimit = 5;
+    final details = [
+      for (final item in missing.take(displayLimit))
+        switch (item.kind) {
+          StructureItemKind.number => strings.documentReviewNumberNamed(
+            item.text,
+          ),
+          StructureItemKind.link => strings.documentReviewLinkNamed(item.text),
+          StructureItemKind.placeholder =>
+            strings.documentReviewPlaceholderNamed(item.text),
+        },
+    ];
+    if (missing.length > displayLimit) details.add('…');
+    final theme = Theme.of(context);
+    return Padding(
+      key: ValueKey('structure-review-$index'),
+      padding: const EdgeInsets.only(top: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            Icons.report_outlined,
+            size: 16,
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+          const SizedBox(width: 4),
+          Expanded(
+            child: Text(
+              strings.structureReviewHint(details.join(', ')),
+              style: theme.textTheme.bodySmall,
+            ),
+          ),
+        ],
       ),
     );
   }

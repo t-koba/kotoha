@@ -1106,6 +1106,30 @@ abstract class AppLocalizations {
   /// **'プレースホルダー'**
   String get documentReviewPlaceholder;
 
+  /// 訳文に残っていない数字を、その値とともに示す確認案内。
+  ///
+  /// In ja, this message translates to:
+  /// **'数字 {token}'**
+  String documentReviewNumberNamed(String token);
+
+  /// 訳文に残っていないリンクを、その値とともに示す確認案内。
+  ///
+  /// In ja, this message translates to:
+  /// **'リンク {token}'**
+  String documentReviewLinkNamed(String token);
+
+  /// 訳文に残っていないプレースホルダーを、その値とともに示す確認案内。
+  ///
+  /// In ja, this message translates to:
+  /// **'プレースホルダー {token}'**
+  String documentReviewPlaceholderNamed(String token);
+
+  /// 原文の数字・リンク・プレースホルダーが訳文に残っているかを示すローカルの案内。
+  ///
+  /// In ja, this message translates to:
+  /// **'確認: 原文にある {details} が訳文にありません。'**
+  String structureReviewHint(String details);
+
   /// ローカルの確認案内がある構成の項目だけを表示する切り替え。
   ///
   /// In ja, this message translates to:

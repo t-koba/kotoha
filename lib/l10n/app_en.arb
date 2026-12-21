@@ -534,6 +534,42 @@
   "@documentReviewPlaceholder": {
     "description": "Review hint for source text containing a placeholder."
   },
+  "documentReviewNumberNamed": "number {token}",
+  "@documentReviewNumberNamed": {
+    "description": "Review hint naming a source number the translation does not contain.",
+    "placeholders": {
+      "token": {
+        "type": "String"
+      }
+    }
+  },
+  "documentReviewLinkNamed": "link {token}",
+  "@documentReviewLinkNamed": {
+    "description": "Review hint naming a source link the translation does not contain.",
+    "placeholders": {
+      "token": {
+        "type": "String"
+      }
+    }
+  },
+  "documentReviewPlaceholderNamed": "placeholder {token}",
+  "@documentReviewPlaceholderNamed": {
+    "description": "Review hint naming a source placeholder the translation does not contain.",
+    "placeholders": {
+      "token": {
+        "type": "String"
+      }
+    }
+  },
+  "structureReviewHint": "Review: the source has {details} that this translation does not.",
+  "@structureReviewHint": {
+    "description": "Local hint that a translation no longer carries source numbers, links or placeholders.",
+    "placeholders": {
+      "details": {
+        "type": "String"
+      }
+    }
+  },
   "documentOutlineReviewOnly": "Review only",
   "@documentOutlineReviewOnly": {
     "description": "Toggle that shows only outline entries with local review hints."
