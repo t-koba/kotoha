@@ -922,8 +922,9 @@ void main() {
       final writer = _Writer();
       final picker = pendingWorkspacePicker();
       await openWorkspace(tester, writer);
-      await tester.tap(field('export-translation-1'));
-      await tester.pump();
+      // The glossary section above the cards pushes later cards off the test
+      // viewport, so scroll the button into view before tapping it.
+      await tapKey(tester, 'export-translation-1');
       await tester.enterText(field('source-text'), 'Changed');
       picker.complete(FileSaveLocation('/user/chosen/translation.txt'));
       await tester.pumpAndSettle();
@@ -940,15 +941,12 @@ void main() {
         final writer = _Writer();
         final picker = pendingWorkspacePicker();
         await openWorkspace(tester, writer);
-        await tester.tap(field('export-translation-1'));
-        await tester.pump();
+        await tapKey(tester, 'export-translation-1');
         await tester.enterText(field('source-text'), 'Changed');
         await tester.pumpAndSettle();
         expect(selector.calls, 1);
-        await tester.tap(field('remove-translation-1'));
-        await tester.pumpAndSettle();
-        await tester.tap(field('remove-translation-confirm'));
-        await tester.pumpAndSettle();
+        await tapKey(tester, 'remove-translation-1');
+        await tapKey(tester, 'remove-translation-confirm');
         expect(field('translation-text-1'), findsNothing);
 
         picker.complete(FileSaveLocation('/user/chosen/translation.txt'));
