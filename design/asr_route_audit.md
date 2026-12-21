@@ -179,6 +179,42 @@ unregistered speakers) remains entirely its own measurement. Diarization
 models are separately acquired weights under §7.1, and voice enrolment
 follows §14's consent requirements.
 
+## Streaming model candidate: chibi-asr (evidence only, not adopted)
+
+A searcher screening reported chibi-asr (simulacra-inc;
+[HF card](https://huggingface.co/simulacra-inc/chibi-asr),
+[GitHub](https://github.com/simulacra-inc/chibi-asr)): a 27.7M-parameter
+Conformer encoder with a kana CTC head and a display CTC head. It writes text
+while the speaker talks, 0.64 s at a time, and re-reads the utterance with a
+decoder beam when speech stops. The HF card publishes Apache-2.0 weights and
+code: fp32 safetensors 110.9 MB, plus int8 30.0 MB and int4 18.0 MB GGUF files
+for chibi-runtime. The Python path needs PyTorch, NumPy and safetensors; the
+GGUF files use chibi-runtime's own layout and run only with that
+WebAssembly/browser runtime.
+
+Card-published Japanese results, decoded as the card states and not by Kotoha:
+on asr-ja-bench v1.1 (18,318 utterances, 23.4 h, scored with jacer 1.2) CER
+strict mean is 12.1% (JSUT 10.0, JVNV 9.5, TEDxJP-10K 16.8, FLEURS 9.3,
+SpeechBSD 8.8), flex 9.6% and kana 6.7%. The repository's comparison table lists
+moonshine-streaming-small-ja 112.9M mean CER 9.0, reazonspeech-k2-v2 159M 7.4,
+whisper-large-v3 1.55B 7.0, japanese-zipformer-base-k2-rs35kh 98.2M 10.7,
+moonshine-streaming-tiny-ja 27.0M 10.8, chibi-asr 27.7M 12.1 and
+kodama-ja-streaming-small 140.1M 25.4; each model is decoded as its own card
+shows, so cross-family ranks are indicative, not one protocol. In Chrome on an
+Apple M5, one thread, the int8 file runs 29.7x faster than real time with
+relaxed SIMD and 20.6x with SIMD, using 61.3 MB of WebAssembly memory.
+
+Open points: the GitHub README says the model is in development and its weights
+are not published yet while the HF card publishes them, so the two first-party
+sources disagree; the HF files are the current artefact with that caveat. There
+is no Flutter, Android or iOS integration and no phone latency, memory or
+battery measurement - the speed figure is desktop Chrome, not a phone. The
+model is Japanese-only and outputs kana plus display text. Training used
+ReazonSpeech v2 under Article 30-4 of the Japanese Copyright Act (not
+redistributed) and Common Voice 17 (CC0), while the weights are Apache-2.0;
+code and weight terms still need their own closure. Kotoha has no build, run or
+quality measurement with this model.
+
 ## Adoption gates
 
 - Pin and inspect the exact runtime binding, model/inference source, build
