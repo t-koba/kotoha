@@ -200,6 +200,10 @@ void main() {
           document(formatWorkspaceExport(TextWorkspaceDraft.empty()));
       await open(tester, source: 'stale source');
       await populate(tester);
+      // The glossary section made the workspace taller than the default
+      // surface, so give this test room for the second card's add button.
+      await tester.binding.setSurfaceSize(const Size(1200, 2600));
+      await tester.pumpAndSettle();
       final addTranslation = find.text('Add translation');
       await tester.ensureVisible(addTranslation);
       await tester.tap(addTranslation);
