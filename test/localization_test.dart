@@ -892,7 +892,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(clipboardNotice, findsOneWidget);
     final workspaceClipboardNotice = find.textContaining(
-      'Copy writes the source and all translations',
+      'Copy writes the source, all translations and the glossary',
     );
     await tester.dragUntilVisible(
       workspaceClipboardNotice,
