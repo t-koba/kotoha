@@ -105,7 +105,9 @@ class _GlossaryTermDialogState extends State<_GlossaryTermDialog> {
   late final _term = TextEditingController(text: widget.initial.term);
   late final _rendering = TextEditingController(text: widget.initial.rendering);
   late final _sourceLanguage = TextEditingController(
-    text: widget.initial.sourceLanguage.isEmpty
+    // Only a new term starts from the workspace language: an existing term
+    // with no language applies to any direction and must stay that way.
+    text: widget.initial.term.isEmpty
         ? widget.defaultSourceLanguage
         : widget.initial.sourceLanguage,
   );

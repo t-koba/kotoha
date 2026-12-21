@@ -1,7 +1,7 @@
 import './workspace.dart';
 
 /// Header of the reversible plain-text workspace format.
-const String _workspaceExportHeader = 'Kotoha workspace export v3';
+const String _workspaceExportHeader = 'Kotoha workspace export v4';
 
 // Every field is escaped onto one line, so no field can mimic a structural
 // line. This is what makes the format reversible: unlike v1, a verbatim text
@@ -144,6 +144,15 @@ TextWorkspaceDraft? normalizeWorkspaceDraftForEditing(
         text: normalize(translation.text),
       ),
   ];
+  final glossary = [
+    for (final term in draft.glossary)
+      term.copyWith(
+        term: normalize(term.term),
+        rendering: normalize(term.rendering),
+        sourceLanguage: normalize(term.sourceLanguage),
+        targetLanguage: normalize(term.targetLanguage),
+      ),
+  ];
   var changed =
       sourceLanguage != draft.sourceLanguage || sourceText != draft.sourceText;
   for (var index = 0; index < translations.length; index++) {
@@ -154,11 +163,15 @@ TextWorkspaceDraft? normalizeWorkspaceDraftForEditing(
       break;
     }
   }
+  for (var index = 0; index < glossary.length && !changed; index++) {
+    changed = glossary[index] != draft.glossary[index];
+  }
   if (!changed) return null;
   return draft.copyWith(
     sourceLanguage: sourceLanguage,
     sourceText: sourceText,
     translations: translations,
+    glossary: glossary,
   );
 }
 
@@ -176,6 +189,13 @@ String formatWorkspaceExport(TextWorkspaceDraft draft) {
     'Source language: ${_escape(draft.sourceLanguage)}',
     'Source text: ${_escape(draft.sourceText)}',
   ];
+  for (final term in draft.glossary) {
+    lines
+      ..add('Glossary term: ${_escape(term.term)}')
+      ..add('Glossary rendering: ${_escape(term.rendering)}')
+      ..add('Glossary source language: ${_escape(term.sourceLanguage)}')
+      ..add('Glossary target language: ${_escape(term.targetLanguage)}');
+  }
   for (var index = 0; index < draft.translations.length; index++) {
     final card = draft.translations[index];
     lines
@@ -191,7 +211,8 @@ String formatWorkspaceExport(TextWorkspaceDraft draft) {
 
 /// Parses a document produced by [formatWorkspaceExport].
 ///
-/// Also accepts v2, flagging every nonempty translation for review.
+/// Also accepts v3 and v2, which carry no glossary. v2 flags every nonempty
+/// translation for review.
 /// Rejects any other version, shape or escape with a [FormatException] rather
 /// than guessing field boundaries.
 TextWorkspaceDraft parseWorkspaceExport(String text) {
@@ -208,18 +229,39 @@ TextWorkspaceDraft parseWorkspaceExport(String text) {
     throw const FormatException('Workspace export must end with a newline.');
   }
   final lines = text.substring(0, text.length - 1).split('\n');
-  final legacy = lines.first == 'Kotoha workspace export v2';
-  if (!legacy && lines.first != _workspaceExportHeader) {
-    throw const FormatException('Unsupported workspace export version.');
-  }
+  final version = switch (lines.first) {
+    _workspaceExportHeader => 4,
+    'Kotoha workspace export v3' => 3,
+    'Kotoha workspace export v2' => 2,
+    _ => throw const FormatException('Unsupported workspace export version.'),
+  };
+  final legacy = version == 2;
   final width = legacy ? 2 : 3;
-  final remaining = lines.length - 3;
+  final glossary = <GlossaryTerm>[];
+  var next = 3;
+  while (version >= 4 &&
+      next < lines.length &&
+      lines[next].startsWith('Glossary term: ')) {
+    if (next + 3 >= lines.length) {
+      throw const FormatException('Incomplete workspace export.');
+    }
+    glossary.add(
+      GlossaryTerm(
+        term: _field(lines[next], 'Glossary term: '),
+        rendering: _field(lines[next + 1], 'Glossary rendering: '),
+        sourceLanguage: _field(lines[next + 2], 'Glossary source language: '),
+        targetLanguage: _field(lines[next + 3], 'Glossary target language: '),
+      ),
+    );
+    next += 4;
+  }
+  final remaining = lines.length - next;
   if (remaining < width || remaining % width != 0) {
     throw const FormatException('Incomplete workspace export.');
   }
 
   final translations = <ManualTranslationDraft>[];
-  for (var i = 3; i < lines.length; i += width) {
+  for (var i = next; i < lines.length; i += width) {
     final language = _field(
       lines[i],
       'Translation ${translations.length + 1} language: ',
@@ -244,5 +286,6 @@ TextWorkspaceDraft parseWorkspaceExport(String text) {
     sourceLanguage: _field(lines[1], 'Source language: '),
     sourceText: _field(lines[2], 'Source text: '),
     translations: translations,
+    glossary: glossary,
   );
 }

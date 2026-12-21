@@ -186,15 +186,27 @@ void main() {
           text: 'שלום 🌷\nline two',
         ),
       ],
+      glossary: const [
+        GlossaryTerm(
+          term: 'ことは',
+          rendering: 'Kotoha',
+          sourceLanguage: 'ja',
+          targetLanguage: 'en',
+        ),
+      ],
     );
 
     final output = formatWorkspaceExport(draft);
     expect(
       output,
-      'Kotoha workspace export v3\n'
+      'Kotoha workspace export v4\n'
       'Source language: ja\n'
       r'Source text: 一行目\n二行目 🌏'
       '\n'
+      'Glossary term: ことは\n'
+      'Glossary rendering: Kotoha\n'
+      'Glossary source language: ja\n'
+      'Glossary target language: en\n'
       'Translation 1 language: en\n'
       r'Translation text: line one\nline two'
       '\n'
@@ -214,15 +226,31 @@ void main() {
       translations: [
         const ManualTranslationDraft(targetLanguage: 'x\\y\nz', text: '🌏\r\n'),
       ],
+      glossary: const [
+        GlossaryTerm(
+          term: 'a\\b\nc',
+          rendering: '🌏\r',
+          sourceLanguage: 'x\ny',
+          targetLanguage: 'z\u0000',
+        ),
+      ],
     );
 
     final output = formatWorkspaceExport(draft);
     expect(
       output,
-      'Kotoha workspace export v3\n'
+      'Kotoha workspace export v4\n'
       r'Source language: a\\b\nc\rd'
       '\n'
       r'Source text: keep\nthis'
+      '\n'
+      r'Glossary term: a\\b\nc'
+      '\n'
+      r'Glossary rendering: 🌏\r'
+      '\n'
+      r'Glossary source language: x\ny'
+      '\n'
+      r'Glossary target language: z\0'
       '\n'
       r'Translation 1 language: x\\y\nz'
       '\n'
@@ -237,7 +265,7 @@ void main() {
     final output = formatWorkspaceExport(TextWorkspaceDraft.empty());
     expect(
       output,
-      'Kotoha workspace export v3\n'
+      'Kotoha workspace export v4\n'
       'Source language: \n'
       'Source text: \n'
       'Translation 1 language: \n'
@@ -328,6 +356,7 @@ void main() {
           needsReview: true,
         ),
       ],
+      glossary: [GlossaryTerm(term: high, rendering: 'r', targetLanguage: low)],
     );
     final normalized = normalizeWorkspaceDraftForEditing(draft);
     expect(normalized, isNotNull);
@@ -346,6 +375,9 @@ void main() {
     expect(normalized.translations.single.targetLanguage.codeUnits, [0xFFFD]);
     expect(normalized.translations.single.needsReview, isTrue);
     expect(normalized.translations.single.text, 'body');
+    expect(normalized.glossary.single.term.codeUnits, [0xFFFD]);
+    expect(normalized.glossary.single.rendering, 'r');
+    expect(normalized.glossary.single.targetLanguage.codeUnits, [0xFFFD]);
     expect(draft.sourceText.codeUnits.first, 0xD800);
     expect(normalizeWorkspaceDraftForEditing(normalized), isNull);
   });
@@ -415,7 +447,7 @@ void main() {
     }
   });
 
-  test('v2 flags nonempty translations and rejects v3 state lines', () {
+  test('v2 flags nonempty translations and rejects state lines', () {
     const legacy =
         'Kotoha workspace export v2\n'
         'Source language: ja\nSource text: 月\n'
@@ -435,10 +467,28 @@ void main() {
     );
   });
 
+  test('parses a v3 document without a glossary', () {
+    const document =
+        'Kotoha workspace export v3\n'
+        'Source language: ja\n'
+        'Source text: 月\n'
+        'Translation 1 language: en\n'
+        'Translation text: moon\n'
+        'Needs review: true\n';
+    final draft = parseWorkspaceExport(document);
+    expect(draft.glossary, isEmpty);
+    expect(draft.translations.single.text, 'moon');
+    expect(draft.translations.single.needsReview, isTrue);
+  });
+
   test('rejects malformed documents instead of guessing fields', () {
     final valid = formatWorkspaceExport(_draft());
     final documents = <String>[
-      valid.replaceFirst('v3', 'v1'),
+      valid.replaceFirst('v4', 'v1'),
+      valid.replaceFirst(
+        'Translation 1 language: ',
+        'Glossary term: x\nGlossary rendering: y\nTranslation 1 language: ',
+      ),
       valid.replaceFirst('Needs review: false\n', ''),
       valid.replaceFirst('Needs review: false', 'Needs review: FALSE'),
       valid.replaceFirst('Needs review: false', r'Needs review: \u0066alse'),
@@ -1114,7 +1164,7 @@ void main() {
       expect(writer.writes, hasLength(1));
       expect(
         writer.writes.single.$2,
-        startsWith('Kotoha workspace export v3\n'),
+        startsWith('Kotoha workspace export v4\n'),
       );
       expect(
         utf8.encode(writer.writes.single.$2).length,

@@ -1036,11 +1036,12 @@ void main() {
 
   testWidgets('adds, edits and deletes glossary terms', (tester) async {
     await tester.pumpWidget(const KotohaApp());
+    await tester.enterText(find.byKey(const ValueKey('source-language')), 'ja');
 
     await tester.dragUntilVisible(
-      find.byKey(const ValueKey('glossary-add')),
+      find.byKey(const ValueKey('glossary-add')).hitTestable(),
       find.byType(Scrollable).first,
-      const Offset(0, -400),
+      const Offset(0, -200),
     );
     await tester.pumpAndSettle();
     expect(find.text('用語集'), findsOneWidget);
@@ -1056,12 +1057,38 @@ void main() {
       find.byKey(const ValueKey('glossary-rendering-input')),
       'ことは',
     );
+    // A new term starts from the workspace language; clearing it makes the
+    // term apply to any direction.
+    expect(
+      tester
+          .widget<TextField>(
+            find.byKey(const ValueKey('glossary-source-language-input')),
+          )
+          .controller!
+          .text,
+      'ja',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('glossary-source-language-input')),
+      '',
+    );
     await tester.tap(find.byKey(const ValueKey('glossary-dialog-save')));
     await tester.pumpAndSettle();
     expect(find.text('Kotoha → ことは'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('glossary-term-0')));
     await tester.pumpAndSettle();
+    // Editing keeps the any-direction choice: no workspace language is
+    // pre-filled into an existing term.
+    expect(
+      tester
+          .widget<TextField>(
+            find.byKey(const ValueKey('glossary-source-language-input')),
+          )
+          .controller!
+          .text,
+      '',
+    );
     await tester.enterText(
       find.byKey(const ValueKey('glossary-rendering-input')),
       'コトハ',
@@ -1082,9 +1109,9 @@ void main() {
     await tester.pumpWidget(const KotohaApp());
 
     await tester.dragUntilVisible(
-      find.byKey(const ValueKey('glossary-add')),
+      find.byKey(const ValueKey('glossary-add')).hitTestable(),
       find.byType(Scrollable).first,
-      const Offset(0, -400),
+      const Offset(0, -200),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('glossary-add')));
