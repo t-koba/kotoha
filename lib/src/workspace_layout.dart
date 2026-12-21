@@ -1,5 +1,14 @@
 part of '../main.dart';
 
+/// A card's cached review hints and the exact inputs they came from.
+class _ReviewHint {
+  const _ReviewHint(this.key, this.missing, this.missingTerms);
+
+  final Object key;
+  final List<StructureItem> missing;
+  final List<GlossaryTerm> missingTerms;
+}
+
 mixin _WorkspaceLayout on State<TextWorkspacePage>
     implements _FindReplaceInteractions, _DraftPersistence, _WorkspaceTransfer {
   ValueNotifier<int> get _sourceGeneration;
@@ -178,18 +187,9 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
                 fields.language,
               ]),
               builder: (context, _) {
-                final missing = fields.bodyText.isEmpty
-                    ? const <StructureItem>[]
-                    : _sourceStructure().missingFrom(fields.bodyText);
-                final missingTerms = fields.bodyText.isEmpty
-                    ? const <GlossaryTerm>[]
-                    : missingGlossaryRenderings(
-                        _glossary,
-                        _sourceText.text,
-                        fields.bodyText,
-                        sourceLanguage: _sourceLanguage.text,
-                        targetLanguage: fields.languageText,
-                      );
+                final hint = _reviewHint(fields);
+                final missing = hint.missing;
+                final missingTerms = hint.missingTerms;
                 if (!fields.needsReview &&
                     missing.isEmpty &&
                     missingTerms.isEmpty) {
@@ -240,6 +240,42 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
         ),
       ),
     );
+  }
+
+  /// The last review-hint result per card, reused while its inputs are
+  /// unchanged: the text controller also notifies on caret, selection and
+  /// composing changes, which must not rescan the document.
+  final Expando<_ReviewHint> _reviewHints = Expando<_ReviewHint>();
+
+  _ReviewHint _reviewHint(_TranslationFields fields) {
+    // The glossary list is replaced on every change, so its identity is its
+    // revision; the source generation covers every source-side edit.
+    final key = (
+      fields.bodyText,
+      fields.languageText,
+      _sourceGeneration.value,
+      _glossary,
+      _sourceLanguage.text,
+    );
+    final cached = _reviewHints[fields];
+    if (cached != null && cached.key == key) return cached;
+    assert(() {
+      _debugReviewHintComputeCount++;
+      return true;
+    }());
+    final missing = fields.bodyText.isEmpty
+        ? const <StructureItem>[]
+        : _sourceStructure().missingFrom(fields.bodyText);
+    final missingTerms = fields.bodyText.isEmpty
+        ? const <GlossaryTerm>[]
+        : missingGlossaryRenderings(
+            _glossary,
+            _sourceText.text,
+            fields.bodyText,
+            sourceLanguage: _sourceLanguage.text,
+            targetLanguage: fields.languageText,
+          );
+    return _reviewHints[fields] = _ReviewHint(key, missing, missingTerms);
   }
 
   int? _structureSourceGeneration;

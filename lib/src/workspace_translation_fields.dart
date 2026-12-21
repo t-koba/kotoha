@@ -123,6 +123,11 @@ class _TranslationFields {
 }
 
 int _debugTranslationCardBuildCount = 0;
+int _debugReviewHintComputeCount = 0;
+
+/// Number of review-hint computations in debug/test runs.
+@visibleForTesting
+int get debugReviewHintComputeCount => _debugReviewHintComputeCount;
 
 /// Number of translation cards built by the lazy list in debug/test runs.
 @visibleForTesting

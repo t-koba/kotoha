@@ -1151,4 +1151,32 @@ void main() {
     await tester.pump();
     expect(find.byKey(const ValueKey('glossary-review-0')), findsNothing);
   });
+
+  testWidgets('a caret move does not recompute review hints', (tester) async {
+    await tester.pumpWidget(const KotohaApp());
+    await tester.enterText(
+      find.byKey(const ValueKey('source-text')),
+      'Chapter 1\n\n1. First item',
+    );
+    await tester.dragUntilVisible(
+      find.byKey(const ValueKey('translation-text-0')),
+      find.byType(Scrollable).first,
+      const Offset(0, -400),
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('translation-text-0')),
+      'Chapter one, first item',
+    );
+    await tester.pump();
+    // The numbered item is missing from the translation, so the scan has work.
+    expect(find.byKey(const ValueKey('structure-review-0')), findsOneWidget);
+
+    final computes = debugReviewHintComputeCount;
+    final controller = tester
+        .widget<TextField>(find.byKey(const ValueKey('translation-text-0')))
+        .controller!;
+    controller.selection = const TextSelection.collapsed(offset: 3);
+    await tester.pump();
+    expect(debugReviewHintComputeCount, computes);
+  });
 }
