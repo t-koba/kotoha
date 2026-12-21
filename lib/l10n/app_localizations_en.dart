@@ -24,6 +24,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'This draft is temporary. It is not saved in this app.';
 
   @override
+  String get temporaryDraftSaveAvailableNotice =>
+      'This draft is temporary until you save it.';
+
+  @override
   String get inactiveDraftNotice =>
       'Drafts stay only in memory and are hidden while Kotoha is inactive.';
 
@@ -714,7 +718,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get saveWorkspaceNotice =>
-      'Save encrypts the source and all translations on this device; only this Windows profile can reopen them.';
+      'Save encrypts the source and all translations in this device\'s protected store; only this device can reopen them.';
 
   @override
   String get savedWorkspaceNotice => 'Workspace saved.';

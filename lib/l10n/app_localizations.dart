@@ -116,11 +116,17 @@ abstract class AppLocalizations {
   /// **'原文と手入力した訳文を並べて作業できます。自動翻訳は行いません。'**
   String get manualEditingNotice;
 
-  /// No description provided for @temporaryDraftNotice.
+  /// このプラットフォームには保護された下書きストアがないため、保存できない場合に表示します。
   ///
   /// In ja, this message translates to:
   /// **'この下書きは一時的なものです。このアプリには保存されません。'**
   String get temporaryDraftNotice;
+
+  /// 保護された下書きストアがあり、ワークスペースの保存を提供できる場合に表示します。
+  ///
+  /// In ja, this message translates to:
+  /// **'この下書きは、保存するまで一時的なものです。'**
+  String get temporaryDraftSaveAvailableNotice;
 
   /// No description provided for @inactiveDraftNotice.
   ///
@@ -1265,7 +1271,7 @@ abstract class AppLocalizations {
   /// 保存がデバイス上で暗号化されることを説明する案内。
   ///
   /// In ja, this message translates to:
-  /// **'保存すると原文とすべての訳文をこのデバイス上で暗号化します。開けるのはこのWindowsプロファイルのみです。'**
+  /// **'保存すると原文とすべての訳文をこのデバイスの保護ストアに暗号化して保存します。開けるのはこのデバイスのみです。'**
   String get saveWorkspaceNotice;
 
   /// 作業内容を保存したことを伝える案内。

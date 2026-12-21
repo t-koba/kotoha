@@ -91,7 +91,7 @@ mixin _WorkspaceView on State<TextWorkspacePage>
                           style: Theme.of(context).textTheme.bodyLarge,
                         ),
                         const SizedBox(height: 16),
-                        const _TemporaryDraftNotice(),
+                        _TemporaryDraftNotice(canSave: _draftStore != null),
                         const SizedBox(height: 8),
                         if (defaultTargetPlatform == TargetPlatform.android)
                           SwitchListTile(

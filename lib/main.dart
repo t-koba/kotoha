@@ -303,11 +303,17 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
 }
 
 class _TemporaryDraftNotice extends StatelessWidget {
-  const _TemporaryDraftNotice();
+  const _TemporaryDraftNotice({required this.canSave});
+
+  /// Whether a protected draft store is available, so saving is offered.
+  final bool canSave;
 
   @override
   Widget build(BuildContext context) {
-    final notice = AppLocalizations.of(context)!.temporaryDraftNotice;
+    final strings = AppLocalizations.of(context)!;
+    final notice = canSave
+        ? strings.temporaryDraftSaveAvailableNotice
+        : strings.temporaryDraftNotice;
     return Semantics(
       label: notice,
       container: true,

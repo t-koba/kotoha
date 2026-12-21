@@ -205,6 +205,11 @@ void main() {
       find.text(AppLocalizationsEn().draftSaveUnavailableNotice),
       findsOneWidget,
     );
+    // No store: the draft notice says it cannot be saved in the app.
+    expect(
+      find.text(AppLocalizationsEn().temporaryDraftNotice),
+      findsOneWidget,
+    );
     // Workspace stays usable: fields still present.
     expect(find.byKey(const ValueKey('source-text')), findsOneWidget);
     // Release before the binding's invariant checks at test completion.
@@ -249,6 +254,14 @@ void main() {
     final store = _FakeDraftStore();
     await _pumpWithStore(tester, store);
     expect(find.byKey(const ValueKey('save-workspace')), findsOneWidget);
+    // With a store, both notices describe saving on this device, not a
+    // Windows-only or unavailable path.
+    expect(
+      find.text(AppLocalizationsEn().temporaryDraftSaveAvailableNotice),
+      findsOneWidget,
+    );
+    expect(find.text(AppLocalizationsEn().temporaryDraftNotice), findsNothing);
+    expect(find.text(AppLocalizationsEn().saveWorkspaceNotice), findsOneWidget);
     await tester.enterText(
       find.byKey(const ValueKey('source-text')),
       'hello-save',

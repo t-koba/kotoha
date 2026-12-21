@@ -4,6 +4,13 @@
   "workspaceTitle": "テキスト作業",
   "manualEditingNotice": "原文と手入力した訳文を並べて作業できます。自動翻訳は行いません。",
   "temporaryDraftNotice": "この下書きは一時的なものです。このアプリには保存されません。",
+  "@temporaryDraftNotice": {
+    "description": "このプラットフォームには保護された下書きストアがないため、保存できない場合に表示します。"
+  },
+  "temporaryDraftSaveAvailableNotice": "この下書きは、保存するまで一時的なものです。",
+  "@temporaryDraftSaveAvailableNotice": {
+    "description": "保護された下書きストアがあり、ワークスペースの保存を提供できる場合に表示します。"
+  },
   "inactiveDraftNotice": "下書きはメモリ内にのみ保持され、Kotohaが非アクティブの間は非表示です。",
   "androidImePersonalizedLearning": "Androidキーボードの個人学習を許可",
   "androidImePersonalizedLearningDescription": "各セッションの初期設定では無効です。設定変更は次にテキスト欄へフォーカスしたときに反映されます。有効にすると、Androidの入力方法に入力履歴やユーザー辞書などの個人データの更新を許可します。実際の動作はキーボード側で管理されます。",
@@ -611,7 +618,7 @@
   "@saveWorkspace": {
     "description": "暗号化保存で作業内容を保存するボタンのラベル。"
   },
-  "saveWorkspaceNotice": "保存すると原文とすべての訳文をこのデバイス上で暗号化します。開けるのはこのWindowsプロファイルのみです。",
+  "saveWorkspaceNotice": "保存すると原文とすべての訳文をこのデバイスの保護ストアに暗号化して保存します。開けるのはこのデバイスのみです。",
   "@saveWorkspaceNotice": {
     "description": "保存がデバイス上で暗号化されることを説明する案内。"
   },

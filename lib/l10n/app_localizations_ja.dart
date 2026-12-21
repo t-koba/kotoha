@@ -22,6 +22,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get temporaryDraftNotice => 'この下書きは一時的なものです。このアプリには保存されません。';
 
   @override
+  String get temporaryDraftSaveAvailableNotice => 'この下書きは、保存するまで一時的なものです。';
+
+  @override
   String get inactiveDraftNotice => '下書きはメモリ内にのみ保持され、Kotohaが非アクティブの間は非表示です。';
 
   @override
@@ -686,7 +689,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get saveWorkspaceNotice =>
-      '保存すると原文とすべての訳文をこのデバイス上で暗号化します。開けるのはこのWindowsプロファイルのみです。';
+      '保存すると原文とすべての訳文をこのデバイスの保護ストアに暗号化して保存します。開けるのはこのデバイスのみです。';
 
   @override
   String get savedWorkspaceNotice => '作業内容を保存しました。';

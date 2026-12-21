@@ -4,6 +4,13 @@
   "workspaceTitle": "Text workspace",
   "manualEditingNotice": "Work with source text and manually entered translations side by side. No automatic translation is performed.",
   "temporaryDraftNotice": "This draft is temporary. It is not saved in this app.",
+  "@temporaryDraftNotice": {
+    "description": "Shown when no protected draft store exists on this platform, so saving is unavailable."
+  },
+  "temporaryDraftSaveAvailableNotice": "This draft is temporary until you save it.",
+  "@temporaryDraftSaveAvailableNotice": {
+    "description": "Shown when a protected draft store is available and Save workspace is offered."
+  },
   "inactiveDraftNotice": "Drafts stay only in memory and are hidden while Kotoha is inactive.",
   "androidImePersonalizedLearning": "Allow Android keyboard learning",
   "androidImePersonalizedLearningDescription": "Off by default each session. Changes apply the next time you focus a text field. When enabled, the Android input method may update personalized typing history or dictionaries; actual behavior is controlled by the keyboard.",
@@ -611,7 +618,7 @@
   "@saveWorkspace": {
     "description": "Label for saving the workspace with encrypted on-device storage."
   },
-  "saveWorkspaceNotice": "Save encrypts the source and all translations on this device; only this Windows profile can reopen them.",
+  "saveWorkspaceNotice": "Save encrypts the source and all translations in this device's protected store; only this device can reopen them.",
   "@saveWorkspaceNotice": {
     "description": "Notice explaining that save encrypts the workspace on this device."
   },
