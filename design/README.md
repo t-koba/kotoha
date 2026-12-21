@@ -10,6 +10,7 @@ kotoha／ことはの製品要求、システム構造、データ・処理契�
 | [テキスト出力とワークスペース復元の監査](text_export_audit.md) | アプリ側の上書き確認、可逆v3形式（v2も復元可）、全プラットフォームの復元と残る実機確認 |
 | [Translation-route audit](translation_route_audit.md) | Current manual text workspace, Apple Translation and model-license candidates, pinned Hy-MT2 provenance, and unmet adoption gates |
 | [ASR route audit](asr_route_audit.md) | sherpa-onnx evidence-only candidate and unmet build, model, lifecycle, resource, accessibility, and quality gates |
+| [Document OCR route audit](ocr_route_audit.md) | Stockmark-OCR screening, the current no-OCR boundary, and unmet on-device, terms and quality gates |
 | [Distribution evidence gates](distribution_evidence.md) | F38 / §22 release-evidence requirements and current fail-closed boundary |
 | [Resource-control audit](resource_control_audit.md) | F34 contract state and the measured, platform and artefact evidence still required for closure |
 | [Signed model catalogue audit](model_catalogue_audit.md) | TUF as a bounded metadata-framework candidate, current provenance gap, and the integration decisions required before support |

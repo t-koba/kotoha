@@ -1,0 +1,71 @@
+# Document OCR route audit
+
+## Current Kotoha state
+
+Kotoha has no adopted OCR or document-parsing route. The text workspace reads
+UTF-8 text and Markdown through the text importer, and the structured JSON
+panel edits string values of already-valid JSON. Image, camera, screen and PDF
+extraction (F06, F07, F09, F10) are defined in the design and acceptance
+matrix but are not delivered, and no OCR engine, model or runtime is a
+dependency.
+
+## Model candidate: Stockmark-OCR (evidence only, not adopted)
+
+A searcher screening reported [Stockmark-OCR](https://huggingface.co/stockmark/Stockmark-OCR)
+(Stockmark; arXiv:2612.12515): a 0.8B-parameter end-to-end OCR/document-parsing
+VLM for Japanese, initialized from Qwen3.5-0.8B-Base and released under
+Apache-2.0. Given one page image it outputs every block as JSON: class,
+bounding box, transcribed content and reading order. It targets mixed
+vertical/horizontal writing, non-local reading order in multi-column (段組) and
+two-page-spread (見開き) layouts, tate-chū-yoko, warichū, furigana and
+handwriting. Training was supervised fine-tuning on about 600K synthetic
+rendered pages, verifiable preference optimization on born-digital PDF pages
+scored against the PDF text layer, and online DAPO with a composite verifiable
+reward.
+
+Author-run figures, greedy under one protocol with 16 compared models, as
+summarized in that screening; none is a Kotoha measurement:
+
+- OmniDocBench-JASyn, 518 synthetic Japanese pages over 14 layouts: overall
+  93.58, text ED 0.0579, table TEDS 93.89, formula CDM 92.63, reading-order ED
+  0.1925. The same table reports Qwen3.8-Flash-Next (125B-A6B) 91.64,
+  MistralOCR-4.1 (API) 93.07, MinerU2.5-Pro-2605 (1.2B) 92.08, PaddleOCR-VL-1.6
+  (0.9B) 81.38, sarashina2.2-ocr (3B) 80.96 and YomiToku 0.16.2 50.57.
+- VJRODa, 89 real vertically written pages (public notices, council reports):
+  CER 0.0628, BLEU 96.27. YomiToku reports CER 0.0715 and BLEU 97.15 there.
+- JaWildText handwriting_ocr, 1,065 photos: all 0.8849 (horizontal 0.8901,
+  vertical 0.8710), below general VLMs such as Qwen3.8-Flash-Next 0.9654 and
+  Qwen3.8-27B 0.9513, and below YomiToku 0.9069. The card attributes this to
+  synthetic-only handwriting training data.
+
+Conditions: bf16 weights are about 3.4 GB. The published quickstart serves it
+with vLLM (vllm/vllm-openai:v0.26.0), recommends 16 GB or more GPU memory for
+the KV cache, uses max_model_len 16384 (about 3,500 image tokens plus 8,192
+output tokens), input images of 2.5-3.6 MP with sides as multiples of 32 sent
+as PNG, the fixed prompt `STMK OCR`, temperature 0 and no thinking.
+
+Open points: every figure is publisher-run and the Japanese benchmark is
+synthetic; handwriting is weak; there is no phone or CPU latency, memory or
+quantized-weight measurement, and the documented runtime is a GPU vLLM server,
+not an on-device engine; no independent reproduction exists. Base-model
+provenance and any Qwen terms beyond the Apache-2.0 declaration need checking
+before acquisition. The bf16 artefact is far above a phone-friendly working
+set without quantization, which is unmeasured.
+
+## Adoption gates
+
+- Establish an on-device runtime and quantization path with measured peak
+  memory, latency and thermal behaviour on target hardware; a GPU vLLM server
+  is not a route.
+- Pin the exact weights and source, verify their hashes, and close the licence
+  and notice inventory for the artefact, including base-model provenance.
+- Prove reading order, block classification and text fidelity on
+  rights-cleared Japanese pages with declared layouts (vertical/horizontal,
+  multi-column, spread, furigana, handwriting) against a fixed normalization.
+- Define how OCR text enters the workspace's existing source/translation
+  editing contract and how regions map back to the page without rewriting
+  user text.
+
+Until these gates are met, Stockmark-OCR remains a research candidate only:
+no model acquisition, engine adoption, quality or platform claim follows from
+this audit.
