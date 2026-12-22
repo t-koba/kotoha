@@ -152,7 +152,7 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
       snapshot: () => fields.isDisposed
           ? null
           : (content: fields.bodyText, needsReview: fields.needsReview),
-      suggestedName: 'translation.txt',
+      suggestedName: 'translation${subtitleFileExtension(fields.bodyText)}',
       successNoticeFor: (_) => strings.exportedTranslationNotice,
       emptyNotice: strings.emptyTranslationExportNotice,
       failureNotice: strings.exportFailureNotice,

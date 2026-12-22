@@ -76,8 +76,10 @@ cue count is split back by cue; otherwise blank-line-separated text is tried,
 and unassignable text is kept in the first field as above. Only plain
 subtitle text is recognised: a WebVTT header title, NOTE, STYLE or REGION
 block leaves the source as ordinary text, and a malformed cue anywhere
-rejects the whole subtitle. Subtitles are pasted into the source field; the
-import picker still offers only .txt, .md and .markdown.
+rejects the whole subtitle. Subtitle files are imported like any text
+document (.srt and .vtt included) or pasted into the source field. Exporting a
+subtitle translation suggests `translation.srt` or `translation.vtt` to match
+the format.
 
 Copying or exporting a flagged translation or
 the whole workspace asks you to cancel or **Continue anyway** without marking

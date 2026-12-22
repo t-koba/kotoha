@@ -135,6 +135,15 @@ void main() {
     });
   });
 
+  group('subtitleFileExtension', () {
+    test('matches the parsed format and falls back to text', () {
+      expect(subtitleFileExtension(_srt), '.srt');
+      expect(subtitleFileExtension(_webVtt), '.vtt');
+      expect(subtitleFileExtension('plain text'), '.txt');
+      expect(subtitleFileExtension('1\nnot a cue'), '.txt');
+    });
+  });
+
   group('applySubtitleTranslation', () {
     test('keeps source timings, format and settings', () {
       final source = parseSubtitleDocument(_webVtt)!;

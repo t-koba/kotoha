@@ -215,6 +215,16 @@ String formatSubtitleDocument(SubtitleFormat format, List<SubtitleCue> cues) {
   return buffer.toString();
 }
 
+/// The file extension matching [text] as a subtitle document, or `.txt`.
+String subtitleFileExtension(String text) {
+  final format = parseSubtitleDocument(text)?.format;
+  return switch (format) {
+    SubtitleFormat.srt => '.srt',
+    SubtitleFormat.webVtt => '.vtt',
+    null => '.txt',
+  };
+}
+
 /// The label for one cue: source text under its time range.
 String subtitleCueLabel(SubtitleCue cue) {
   final timing =
