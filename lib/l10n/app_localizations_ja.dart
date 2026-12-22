@@ -150,9 +150,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get removeTranslationCancel => '保持する';
 
   @override
-  String get manualTranslation => '手入力した訳文';
-
-  @override
   String manualTranslationNumber(int number) {
     return '$number件目の手入力した訳文';
   }

@@ -133,7 +133,6 @@
   "@removeTranslationCancel": {
     "description": "訳文を削除せずに保持するボタン。"
   },
-  "manualTranslation": "手入力した訳文",
   "manualTranslationNumber": "{number}件目の手入力した訳文",
   "@manualTranslationNumber": {
     "description": "Accessible label for the numbered manual translation field.",

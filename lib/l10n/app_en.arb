@@ -133,7 +133,6 @@
   "@removeTranslationCancel": {
     "description": "Button to keep the translation."
   },
-  "manualTranslation": "Manual translation",
   "manualTranslationNumber": "Manual translation {number}",
   "@manualTranslationNumber": {
     "description": "Accessible label for the numbered manual translation field.",

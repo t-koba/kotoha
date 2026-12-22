@@ -344,12 +344,6 @@ abstract class AppLocalizations {
   /// **'保持する'**
   String get removeTranslationCancel;
 
-  /// No description provided for @manualTranslation.
-  ///
-  /// In ja, this message translates to:
-  /// **'手入力した訳文'**
-  String get manualTranslation;
-
   /// Accessible label for the numbered manual translation field.
   ///
   /// In ja, this message translates to:

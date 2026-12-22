@@ -158,9 +158,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get removeTranslationCancel => 'Keep';
 
   @override
-  String get manualTranslation => 'Manual translation';
-
-  @override
   String manualTranslationNumber(int number) {
     return 'Manual translation $number';
   }
