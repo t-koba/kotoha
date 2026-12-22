@@ -1,4 +1,5 @@
 import 'dart:io' show Platform;
+import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -552,4 +553,66 @@ void main() {
       );
     },
   );
+
+  testWidgets('back with unsaved edits asks before discarding', (tester) async {
+    final store = _FakeDraftStore();
+    await _pumpWithStore(tester, store);
+    await tester.enterText(
+      find.byKey(const ValueKey('source-text')),
+      'hello-guard',
+    );
+    await tester.pump();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(
+      find.text(AppLocalizationsEn().unsavedWorkspaceTitle),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('unsaved-workspace-cancel')));
+    await tester.pumpAndSettle();
+    expect(find.text(AppLocalizationsEn().unsavedWorkspaceTitle), findsNothing);
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('source-text')))
+          .controller!
+          .text,
+      'hello-guard',
+    );
+    // Saving clears the guard: the next back does not ask again.
+    await tester.ensureVisible(find.byKey(const ValueKey('save-workspace')));
+    await tester.tap(find.byKey(const ValueKey('save-workspace')));
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text(AppLocalizationsEn().unsavedWorkspaceTitle), findsNothing);
+  });
+
+  testWidgets('exit request asks with unsaved edits and honors the answer', (
+    tester,
+  ) async {
+    final store = _FakeDraftStore();
+    await _pumpWithStore(tester, store);
+    // Nothing unsaved: the exit proceeds without a prompt.
+    expect(await tester.binding.handleRequestAppExit(), AppExitResponse.exit);
+    await tester.enterText(
+      find.byKey(const ValueKey('source-text')),
+      'hello-exit',
+    );
+    await tester.pump();
+    final cancelling = tester.binding.handleRequestAppExit();
+    await tester.pumpAndSettle();
+    expect(
+      find.text(AppLocalizationsEn().unsavedWorkspaceTitle),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('unsaved-workspace-cancel')));
+    await tester.pumpAndSettle();
+    expect(await cancelling, AppExitResponse.cancel);
+    // Confirming the discard lets the exit through.
+    final discarding = tester.binding.handleRequestAppExit();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('unsaved-workspace-discard')));
+    await tester.pumpAndSettle();
+    expect(await discarding, AppExitResponse.exit);
+  });
 }

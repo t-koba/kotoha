@@ -1328,6 +1328,24 @@ abstract class AppLocalizations {
   /// **'保存された下書きから作業内容を復元しました。'**
   String get restoredDraftNotice;
 
+  /// 未保存の編集を残したまま終了しようとしたときの確認ダイアログのタイトル。
+  ///
+  /// In ja, this message translates to:
+  /// **'未保存の編集があります'**
+  String get unsavedWorkspaceTitle;
+
+  /// 未保存の編集を破棄して終了してよいかを尋ねる確認ダイアログの質問。
+  ///
+  /// In ja, this message translates to:
+  /// **'保存していない編集は、終了すると失われます。破棄して終了しますか？'**
+  String get unsavedWorkspaceQuestion;
+
+  /// 未保存の編集を破棄して終了する確認ダイアログのボタン。
+  ///
+  /// In ja, this message translates to:
+  /// **'破棄して終了'**
+  String get discardWorkspace;
+
   /// 中断された保存の回復ダイアログのタイトル。
   ///
   /// In ja, this message translates to:

@@ -678,6 +678,18 @@
   "@restoredDraftNotice": {
     "description": "Notice confirming the workspace was restored from the saved draft."
   },
+  "unsavedWorkspaceTitle": "Unsaved edits",
+  "@unsavedWorkspaceTitle": {
+    "description": "Title of the confirmation dialog shown when exiting with unsaved edits."
+  },
+  "unsavedWorkspaceQuestion": "Unsaved edits will be lost if you exit now. Discard them and exit?",
+  "@unsavedWorkspaceQuestion": {
+    "description": "Question in the confirmation dialog before discarding unsaved edits on exit."
+  },
+  "discardWorkspace": "Discard and exit",
+  "@discardWorkspace": {
+    "description": "Button in the exit confirmation dialog that discards unsaved edits and exits."
+  },
   "draftPendingTitle": "Unfinished save found?",
   "@draftPendingTitle": {
     "description": "Title of the recovery dialog for an interrupted save."

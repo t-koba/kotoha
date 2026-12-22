@@ -758,6 +758,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get restoredDraftNotice => 'Workspace restored from the saved draft.';
 
   @override
+  String get unsavedWorkspaceTitle => 'Unsaved edits';
+
+  @override
+  String get unsavedWorkspaceQuestion =>
+      'Unsaved edits will be lost if you exit now. Discard them and exit?';
+
+  @override
+  String get discardWorkspace => 'Discard and exit';
+
+  @override
   String get draftPendingTitle => 'Unfinished save found?';
 
   @override

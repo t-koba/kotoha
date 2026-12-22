@@ -12,6 +12,9 @@ mixin _WorkspaceLifecycle on State<TextWorkspacePage>
   LifecycleResourceBridge get _lifecycleResourceBridge;
   set _appResumed(bool value);
 
+  // Window close and app quit ask before unsaved edits are dropped.
+  late final AppLifecycleListener _exitListener;
+
   @override
   void initState() {
     super.initState();
@@ -27,6 +30,7 @@ mixin _WorkspaceLifecycle on State<TextWorkspacePage>
     }
     initFindReplace();
     WidgetsBinding.instance.addObserver(this);
+    _exitListener = AppLifecycleListener(onExitRequested: _onExitRequested);
     final lifecycle = WidgetsBinding.instance.lifecycleState;
     if (lifecycle != null) {
       _appResumed = lifecycle == AppLifecycleState.resumed;
@@ -60,8 +64,15 @@ mixin _WorkspaceLifecycle on State<TextWorkspacePage>
     );
   }
 
+  /// Window close or app quit on desktop: answer from the live workspace.
+  Future<AppExitResponse> _onExitRequested() async {
+    final leave = await _confirmDiscardWorkspace();
+    return leave ? AppExitResponse.exit : AppExitResponse.cancel;
+  }
+
   @override
   void dispose() {
+    _exitListener.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _sourceImportNotice.dispose();
     disposeDraft();

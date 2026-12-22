@@ -21,6 +21,12 @@ mixin _DraftPersistence on State<TextWorkspacePage> {
   bool _draftLoading = true;
   bool _draftSaving = false;
   bool _draftRestoreFailed = false;
+  // The last draft known to be in the encrypted store: applied at startup or
+  // written by a successful save. Compared by value, so an edit that is
+  // reverted is not reported as unsaved. Null means nothing persisted yet.
+  TextWorkspaceDraft? _persistedDraft;
+  // Single-flight exit confirmation shared by back and window close.
+  Future<bool>? _discardPrompt;
   // Draft-save feedback: one holder; calls use its current generation.
   final _draftNotice = _TimedNotice();
   // Monotonic record of user edits while a restore is in flight. A field
@@ -71,6 +77,7 @@ mixin _DraftPersistence on State<TextWorkspacePage> {
       _translations = draft.translations.map(_newTranslation).toList();
       _glossary = draft.glossary;
     });
+    _persistedDraft = _workspaceDraft();
   }
 
   /// One guarded-replacement path owned by the editor state. Both restore
@@ -155,16 +162,18 @@ mixin _DraftPersistence on State<TextWorkspacePage> {
   Future<void> _saveWorkspace() async {
     final store = _draftStore;
     if (store == null || _draftSaving || _draftLoading) return;
+    final draft = _workspaceDraft();
     setState(() => _draftSaving = true);
     try {
       final revision = await store.save(
-        _workspaceDraft(),
+        draft,
         expectedRevision: _draftRevision,
       );
       if (!mounted) return;
       setState(() {
         _draftRevision = revision;
         _draftSaving = false;
+        _persistedDraft = draft;
       });
       _showDraftNotice(AppLocalizations.of(context)!.savedWorkspaceNotice);
     } catch (_) {
@@ -174,6 +183,48 @@ mixin _DraftPersistence on State<TextWorkspacePage> {
         AppLocalizations.of(context)!.saveWorkspaceFailureNotice,
       );
     }
+  }
+
+  /// True when leaving now would silently drop content: the workspace
+  /// differs from what the encrypted store holds, or holds content that was
+  /// never saved at all.
+  bool get _workspaceHasUnsavedChanges {
+    if (_draftLoading) return false;
+    final persisted = _persistedDraft;
+    if (persisted == null) return _workspaceHasWorkspaceContent();
+    return !_sameWorkspaceDraft(_workspaceDraft(), persisted);
+  }
+
+  /// Asks before unsaved edits are lost; true means the caller may leave.
+  Future<bool> _confirmDiscardWorkspace() {
+    if (!_workspaceHasUnsavedChanges) return Future.value(true);
+    return _discardPrompt ??= _showDiscardPrompt().whenComplete(
+      () => _discardPrompt = null,
+    );
+  }
+
+  Future<bool> _showDiscardPrompt() async {
+    final strings = AppLocalizations.of(context)!;
+    final discard = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(strings.unsavedWorkspaceTitle),
+        content: Text(strings.unsavedWorkspaceQuestion),
+        actions: [
+          TextButton(
+            key: const ValueKey('unsaved-workspace-cancel'),
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(strings.cancelImport),
+          ),
+          TextButton(
+            key: const ValueKey('unsaved-workspace-discard'),
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(strings.discardWorkspace),
+          ),
+        ],
+      ),
+    );
+    return discard == true;
   }
 
   /// Startup restore: load the committed draft and offer recovery for a

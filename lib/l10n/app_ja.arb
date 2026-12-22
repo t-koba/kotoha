@@ -678,6 +678,18 @@
   "@restoredDraftNotice": {
     "description": "保存された下書きから作業内容を復元したことを伝える案内。"
   },
+  "unsavedWorkspaceTitle": "未保存の編集があります",
+  "@unsavedWorkspaceTitle": {
+    "description": "未保存の編集を残したまま終了しようとしたときの確認ダイアログのタイトル。"
+  },
+  "unsavedWorkspaceQuestion": "保存していない編集は、終了すると失われます。破棄して終了しますか？",
+  "@unsavedWorkspaceQuestion": {
+    "description": "未保存の編集を破棄して終了してよいかを尋ねる確認ダイアログの質問。"
+  },
+  "discardWorkspace": "破棄して終了",
+  "@discardWorkspace": {
+    "description": "未保存の編集を破棄して終了する確認ダイアログのボタン。"
+  },
   "draftPendingTitle": "未完了の保存があります",
   "@draftPendingTitle": {
     "description": "中断された保存の回復ダイアログのタイトル。"

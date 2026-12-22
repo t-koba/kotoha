@@ -727,6 +727,15 @@ class AppLocalizationsJa extends AppLocalizations {
   String get restoredDraftNotice => '保存された下書きから作業内容を復元しました。';
 
   @override
+  String get unsavedWorkspaceTitle => '未保存の編集があります';
+
+  @override
+  String get unsavedWorkspaceQuestion => '保存していない編集は、終了すると失われます。破棄して終了しますか？';
+
+  @override
+  String get discardWorkspace => '破棄して終了';
+
+  @override
   String get draftPendingTitle => '未完了の保存があります';
 
   @override

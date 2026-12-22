@@ -14,6 +14,15 @@ mixin _WorkspaceView on State<TextWorkspacePage>
   void _onModelBusyChanged(bool busy);
   FocusScopeNode get _workspaceFocusNode;
 
+  /// Back on the workspace route. The workspace is the app's only page, so a
+  /// confirmed pop exits the app.
+  Future<void> _onPopInvoked(bool didPop, Object? result) async {
+    if (didPop) return;
+    if (!await _confirmDiscardWorkspace()) return;
+    if (!mounted) return;
+    await SystemNavigator.pop();
+  }
+
   @override
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context)!;
@@ -350,29 +359,36 @@ mixin _WorkspaceView on State<TextWorkspacePage>
       ),
     );
     return _privacyShield(
-      CallbackShortcuts(
-        bindings: <ShortcutActivator, VoidCallback>{
-          const SingleActivator(
-            LogicalKeyboardKey.keyF,
-            control: true,
-            includeRepeats: false,
-          ): _findFromShortcut,
-          const SingleActivator(
-            LogicalKeyboardKey.keyF,
-            meta: true,
-            includeRepeats: false,
-          ): _findFromShortcut,
-          if (_findReplaceOpen)
+      PopScope(
+        // The workspace is the app's only route, so a pop leaves the app.
+        // canPop stays false: unsaved state is judged when the exit happens,
+        // not from a build-time flag that typing does not refresh.
+        canPop: false,
+        onPopInvokedWithResult: _onPopInvoked,
+        child: CallbackShortcuts(
+          bindings: <ShortcutActivator, VoidCallback>{
             const SingleActivator(
-              LogicalKeyboardKey.escape,
+              LogicalKeyboardKey.keyF,
+              control: true,
               includeRepeats: false,
-            ): _closeFindReplace,
-        },
-        child: FocusScope(
-          node: _workspaceFocusNode,
-          autofocus: true,
-          skipTraversal: true,
-          child: scaffold,
+            ): _findFromShortcut,
+            const SingleActivator(
+              LogicalKeyboardKey.keyF,
+              meta: true,
+              includeRepeats: false,
+            ): _findFromShortcut,
+            if (_findReplaceOpen)
+              const SingleActivator(
+                LogicalKeyboardKey.escape,
+                includeRepeats: false,
+              ): _closeFindReplace,
+          },
+          child: FocusScope(
+            node: _workspaceFocusNode,
+            autofocus: true,
+            skipTraversal: true,
+            child: scaffold,
+          ),
         ),
       ),
       strings,
