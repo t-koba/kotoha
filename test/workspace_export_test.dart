@@ -1128,7 +1128,7 @@ void main() {
         '\\' * (bytes ~/ 2) + 'x' * (bytes % 2);
   }
 
-  testWidgets('an over-limit export warns before saving and can be canceled', (
+  testWidgets('an over-limit export warns before saving in each locale', (
     tester,
   ) async {
     await withPlatform(TargetPlatform.windows, () async {
@@ -1141,13 +1141,24 @@ void main() {
       expect(find.textContaining('Restore will reject it'), findsOneWidget);
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
-
       expect(selector.calls, 0);
       expect(writer.writes, isEmpty);
+
+      binding.platformDispatcher.localesTestValue = const [Locale('ja')];
+      await tester.pumpAndSettle();
+      selector.result = FileSaveLocation('/user/chosen/workspace.txt');
+      await tapKey(tester, 'export-workspace');
+
+      expect(find.text('復元できないファイルを保存しますか？'), findsOneWidget);
+      expect(find.textContaining('復元では読み込めません'), findsOneWidget);
+      await tapKey(tester, 'workspace-export-too-large-confirm');
+
+      expect(find.text('テキストとして保存しましたが、Kotohaでは復元できません。'), findsOneWidget);
+      expect(writer.writes, hasLength(1));
     });
   });
 
-  testWidgets('an over-limit export can be saved with a distinct notice', (
+  testWidgets('an over-limit export saves with the matching notice', (
     tester,
   ) async {
     await withPlatform(TargetPlatform.windows, () async {
@@ -1172,59 +1183,32 @@ void main() {
         find.text('Saved as text, but too large for Kotoha to restore.'),
         findsOneWidget,
       );
-    });
-  });
 
-  testWidgets(
-    'workspace export shrunk below the cap while the picker is pending '
-    'reports a normal notice',
-    (tester) async {
-      await withPlatform(TargetPlatform.windows, () async {
-        final writer = _Writer();
-        final picker = Completer<FileSaveLocation?>();
-        selector.pending = picker;
-        await fillOversizedWorkspace(tester, writer);
-
-        await tapKey(tester, 'export-workspace');
-
-        expect(find.text('Save a non-restorable export?'), findsOneWidget);
-        await tapKey(tester, 'workspace-export-too-large-confirm');
-
-        tester.widget<TextField>(field('source-text')).controller!.text = '原文';
-        await tester.pump();
-
-        picker.complete(FileSaveLocation('/user/chosen/workspace.txt'));
-        await tester.pumpAndSettle();
-
-        expect(writer.writes, hasLength(1));
-        expect(
-          utf8.encode(writer.writes.single.$2).length,
-          lessThanOrEqualTo(maxTextImportBytes),
-        );
-        expect(find.text('Workspace exported.'), findsOneWidget);
-        expect(
-          find.text('Saved as text, but too large for Kotoha to restore.'),
-          findsNothing,
-        );
-      });
-    },
-  );
-
-  testWidgets('uses the Japanese over-limit export disclosure', (tester) async {
-    binding.platformDispatcher.localesTestValue = const [Locale('ja')];
-    await withPlatform(TargetPlatform.windows, () async {
-      final writer = _Writer();
-      selector.result = FileSaveLocation('/user/chosen/workspace.txt');
-      await fillOversizedWorkspace(tester, writer);
-
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      final picker = Completer<FileSaveLocation?>();
+      selector.pending = picker;
       await tapKey(tester, 'export-workspace');
 
-      expect(find.text('復元できないファイルを保存しますか？'), findsOneWidget);
-      expect(find.textContaining('復元では読み込めません'), findsOneWidget);
+      expect(find.text('Save a non-restorable export?'), findsOneWidget);
       await tapKey(tester, 'workspace-export-too-large-confirm');
 
-      expect(find.text('テキストとして保存しましたが、Kotohaでは復元できません。'), findsOneWidget);
-      expect(writer.writes, hasLength(1));
+      tester.widget<TextField>(field('source-text')).controller!.text = '原文';
+      await tester.pump();
+
+      picker.complete(FileSaveLocation('/user/chosen/workspace.txt'));
+      await tester.pumpAndSettle();
+
+      expect(writer.writes, hasLength(2));
+      expect(
+        utf8.encode(writer.writes.last.$2).length,
+        lessThanOrEqualTo(maxTextImportBytes),
+      );
+      expect(find.text('Workspace exported.'), findsOneWidget);
+      expect(
+        find.text('Saved as text, but too large for Kotoha to restore.'),
+        findsNothing,
+      );
     });
   });
 
