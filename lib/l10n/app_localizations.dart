@@ -218,6 +218,48 @@ abstract class AppLocalizations {
   /// **'{number}件目の訳文は要確認です'**
   String translationNeedsReview(int number);
 
+  /// 原文の段落ごとに訳す編集画面を開くボタン。
+  ///
+  /// In ja, this message translates to:
+  /// **'段落ごと'**
+  String get segmentTranslationButton;
+
+  /// 段落ごとの訳文編集画面のタイトル。
+  ///
+  /// In ja, this message translates to:
+  /// **'段落ごとに翻訳'**
+  String get segmentTranslationTitle;
+
+  /// 編集した段落の訳文を訳文欄に反映するボタン。
+  ///
+  /// In ja, this message translates to:
+  /// **'段落を反映'**
+  String get segmentTranslationApply;
+
+  /// 段落の入力欄のラベル。
+  ///
+  /// In ja, this message translates to:
+  /// **'段落{number}'**
+  String segmentTranslationNumber(int number);
+
+  /// 訳文を原文の段落数に分けられないときの通知。
+  ///
+  /// In ja, this message translates to:
+  /// **'現在の訳文は原文の{count}段落に分けられません。段落の間に空行を入れてください。'**
+  String segmentTranslationMismatch(int count);
+
+  /// 原文に複数の段落がないときの通知。
+  ///
+  /// In ja, this message translates to:
+  /// **'原文は1つの段落だけです。'**
+  String get segmentTranslationSingle;
+
+  /// 原文が段落編集の上限を超えているときの通知。
+  ///
+  /// In ja, this message translates to:
+  /// **'原文が大きすぎるため、段落ごとの編集はできません。'**
+  String get segmentTranslationTooLarge;
+
   /// No description provided for @markReviewed.
   ///
   /// In ja, this message translates to:

@@ -44,6 +44,7 @@ import 'model_file_integrity.dart';
 import 'model_package_android.dart';
 import 'model_registry.dart';
 import 'resource_controller.dart';
+import 'segment_alignment.dart';
 import 'windows_draft_store.dart';
 
 part 'src/text_workspace_find_replace.dart';
@@ -61,6 +62,7 @@ part 'src/workspace_layout.dart';
 part 'src/workspace_view.dart';
 part 'src/workspace_lifecycle.dart';
 part 'src/glossary_panel.dart';
+part 'src/translation_segments_dialog.dart';
 
 void main() {
   LicenseRegistry.addLicense(() async* {

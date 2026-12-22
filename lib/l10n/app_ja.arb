@@ -41,6 +41,44 @@
       }
     }
   },
+  "segmentTranslationButton": "段落ごと",
+  "segmentTranslationTitle": "段落ごとに翻訳",
+  "segmentTranslationApply": "段落を反映",
+  "segmentTranslationNumber": "段落{number}",
+  "segmentTranslationMismatch": "現在の訳文は原文の{count}段落に分けられません。段落の間に空行を入れてください。",
+  "segmentTranslationSingle": "原文は1つの段落だけです。",
+  "segmentTranslationTooLarge": "原文が大きすぎるため、段落ごとの編集はできません。",
+  "@segmentTranslationButton": {
+    "description": "原文の段落ごとに訳す編集画面を開くボタン。"
+  },
+  "@segmentTranslationTitle": {
+    "description": "段落ごとの訳文編集画面のタイトル。"
+  },
+  "@segmentTranslationApply": {
+    "description": "編集した段落の訳文を訳文欄に反映するボタン。"
+  },
+  "@segmentTranslationNumber": {
+    "description": "段落の入力欄のラベル。",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "@segmentTranslationMismatch": {
+    "description": "訳文を原文の段落数に分けられないときの通知。",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@segmentTranslationSingle": {
+    "description": "原文に複数の段落がないときの通知。"
+  },
+  "@segmentTranslationTooLarge": {
+    "description": "原文が段落編集の上限を超えているときの通知。"
+  },
   "markReviewed": "確認済みにする",
   "reviewOutputTitle": "訳文の確認が必要です",
   "reviewOutputQuestion": "古い可能性のある訳文を含めたまま続けますか？",

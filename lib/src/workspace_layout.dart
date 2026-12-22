@@ -158,6 +158,41 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
     );
   }
 
+  /// Opens the per-segment editor for one translation. The card text is the
+  /// only stored state: segments are split from it and joined back into it.
+  Future<void> _editTranslationSegments(_TranslationFields fields) async {
+    final strings = AppLocalizations.of(context)!;
+    final segments = sourceSegments(_sourceText.text);
+    if (segments == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(strings.segmentTranslationTooLarge)),
+      );
+      return;
+    }
+    if (segments.length < 2) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(strings.segmentTranslationSingle)));
+      return;
+    }
+    final initial = splitTranslation(fields.bodyText, segments.length);
+    if (initial == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(strings.segmentTranslationMismatch(segments.length)),
+        ),
+      );
+      return;
+    }
+    final joined = await showDialog<String>(
+      context: context,
+      builder: (context) =>
+          _TranslationSegmentsDialog(segments: segments, initial: initial),
+    );
+    if (!mounted || joined == null) return;
+    setState(() => fields.text.text = joined);
+  }
+
   Widget _translationCard(BuildContext context, int index) {
     assert(() {
       _debugTranslationCardBuildCount++;
@@ -182,6 +217,14 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
                     strings.targetLanguageHint,
                     key: ValueKey('target-language-$index'),
                   ),
+                ),
+                IconButton(
+                  key: ValueKey('segment-translation-$index'),
+                  tooltip: strings.segmentTranslationButton,
+                  onPressed: fields.inputEnabled()
+                      ? () => _editTranslationSegments(fields)
+                      : null,
+                  icon: const Icon(Icons.segment),
                 ),
                 IconButton(
                   key: ValueKey('copy-translation-$index'),

@@ -83,6 +83,32 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get segmentTranslationButton => 'Segments';
+
+  @override
+  String get segmentTranslationTitle => 'Translate segment by segment';
+
+  @override
+  String get segmentTranslationApply => 'Apply segments';
+
+  @override
+  String segmentTranslationNumber(int number) {
+    return 'Segment $number';
+  }
+
+  @override
+  String segmentTranslationMismatch(int count) {
+    return 'The current translation cannot be split into $count source segments. Separate the segments with blank lines.';
+  }
+
+  @override
+  String get segmentTranslationSingle => 'The source has only one segment.';
+
+  @override
+  String get segmentTranslationTooLarge =>
+      'The source is too large for segment editing.';
+
+  @override
   String get markReviewed => 'Mark reviewed';
 
   @override

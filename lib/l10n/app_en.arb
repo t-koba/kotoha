@@ -41,6 +41,44 @@
       }
     }
   },
+  "segmentTranslationButton": "Segments",
+  "segmentTranslationTitle": "Translate segment by segment",
+  "segmentTranslationApply": "Apply segments",
+  "segmentTranslationNumber": "Segment {number}",
+  "segmentTranslationMismatch": "The current translation cannot be split into {count} source segments. Separate the segments with blank lines.",
+  "segmentTranslationSingle": "The source has only one segment.",
+  "segmentTranslationTooLarge": "The source is too large for segment editing.",
+  "@segmentTranslationButton": {
+    "description": "Opens the editor that translates one source segment at a time."
+  },
+  "@segmentTranslationTitle": {
+    "description": "Title of the segment-by-segment translation editor."
+  },
+  "@segmentTranslationApply": {
+    "description": "Applies the edited segments to the translation card."
+  },
+  "@segmentTranslationNumber": {
+    "description": "Label of one segment field.",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "@segmentTranslationMismatch": {
+    "description": "Notice when the translation cannot be split into the source segments.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@segmentTranslationSingle": {
+    "description": "Notice when the source has no multiple segments to align."
+  },
+  "@segmentTranslationTooLarge": {
+    "description": "Notice when the source exceeds the segment-editing bounds."
+  },
   "markReviewed": "Mark reviewed",
   "reviewOutputTitle": "Review needed",
   "reviewOutputQuestion": "Continue with translations that may be out of date?",

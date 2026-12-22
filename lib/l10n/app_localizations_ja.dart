@@ -78,6 +78,31 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String get segmentTranslationButton => '段落ごと';
+
+  @override
+  String get segmentTranslationTitle => '段落ごとに翻訳';
+
+  @override
+  String get segmentTranslationApply => '段落を反映';
+
+  @override
+  String segmentTranslationNumber(int number) {
+    return '段落$number';
+  }
+
+  @override
+  String segmentTranslationMismatch(int count) {
+    return '現在の訳文は原文の$count段落に分けられません。段落の間に空行を入れてください。';
+  }
+
+  @override
+  String get segmentTranslationSingle => '原文は1つの段落だけです。';
+
+  @override
+  String get segmentTranslationTooLarge => '原文が大きすぎるため、段落ごとの編集はできません。';
+
+  @override
   String get markReviewed => '確認済みにする';
 
   @override

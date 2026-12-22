@@ -1231,4 +1231,69 @@ void main() {
     );
     expect(find.text('用語集をコピーしました。'), findsOneWidget);
   });
+
+  testWidgets('edits a translation one source segment at a time', (
+    tester,
+  ) async {
+    tester.binding.platformDispatcher.localesTestValue = [const Locale('en')];
+    addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
+    tester.view.physicalSize = const Size(1000, 2000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(const KotohaApp());
+
+    await tester.enterText(
+      find.byKey(const ValueKey('source-text')),
+      '# Title\n\nFirst paragraph.\n\nSecond paragraph.',
+    );
+    await tester.pump();
+
+    final segmentButton = find.byKey(const ValueKey('segment-translation-0'));
+    await tester.ensureVisible(segmentButton);
+    await tester.pumpAndSettle();
+    await tester.tap(segmentButton);
+    await tester.pumpAndSettle();
+    expect(find.text('Translate segment by segment'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('segment-translation-field-0')),
+      'Title',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('segment-translation-field-1')),
+      'First paragraph.',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('segment-translation-field-2')),
+      'Second paragraph.',
+    );
+    await tester.tap(find.byKey(const ValueKey('segment-translation-apply')));
+    await tester.pumpAndSettle();
+
+    final translation = tester
+        .widget<TextField>(find.byKey(const ValueKey('translation-text-0')))
+        .controller!;
+    expect(translation.text, 'Title\n\nFirst paragraph.\n\nSecond paragraph.');
+
+    // A translation that cannot be split into the source segments is refused
+    // instead of being reassigned to the wrong segment.
+    await tester.enterText(
+      find.byKey(const ValueKey('translation-text-0')),
+      'unmatched',
+    );
+    await tester.pump();
+    await tester.ensureVisible(segmentButton);
+    await tester.pumpAndSettle();
+    await tester.tap(segmentButton);
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'The current translation cannot be split into 3 source segments. '
+        'Separate the segments with blank lines.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Translate segment by segment'), findsNothing);
+  });
 }

@@ -60,6 +60,12 @@ pending reminder. Check the translation against the current source and choose
 translation text, including Undo or Redo, requires another review, even if you
 return to the approved wording. Moving the cursor or selecting text does not.
 
+**Segments.** The **Segments** action on a card edits its translation as one
+field per source block, each shown with its source segment. Applying joins the
+filled fields with a blank line between them. It opens only when the current
+translation already splits into that many blank-line-separated parts (or is
+empty), so text is never reassigned to the wrong segment.
+
 Copying or exporting a flagged translation or
 the whole workspace asks you to cancel or **Continue anyway** without marking
 anything reviewed. Workspace copy and export (v4) preserve each reminder on
