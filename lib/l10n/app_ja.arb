@@ -566,6 +566,10 @@
   "@documentReviewPlaceholder": {
     "description": "プレースホルダーを含む原文に対する確認案内。"
   },
+  "documentReviewCode": "コード",
+  "@documentReviewCode": {
+    "description": "インラインのコード表記を含む原文に対する確認案内。"
+  },
   "documentReviewNumberNamed": "数字 {token}",
   "@documentReviewNumberNamed": {
     "description": "訳文に残っていない数字を、その値とともに示す確認案内。",

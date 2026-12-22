@@ -12,14 +12,15 @@ void _detectFlagsInIsolate(List<Object> args) {
 
 void main() {
   group('local review flags', () {
-    test('flags all three review categories in stable order', () {
+    test('flags all four review categories in stable order', () {
       final flags = detectDocumentReviewFlags(
-        'Version 2 for {name}: https://example.com',
+        'Version 2 for {name}: https://example.com `v1`',
       );
       expect(flags.toList(), [
         DocumentReviewFlag.number,
         DocumentReviewFlag.link,
         DocumentReviewFlag.placeholder,
+        DocumentReviewFlag.code,
       ]);
     });
 
@@ -36,6 +37,8 @@ void main() {
 
     test('leaves ordinary text unflagged', () {
       expect(detectDocumentReviewFlags('plain words only'), isEmpty);
+      // An unmatched backtick is not a code span.
+      expect(detectDocumentReviewFlags('a ` b'), isEmpty);
     });
 
     test('flags an email with an internationalized domain', () {

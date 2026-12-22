@@ -644,6 +644,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get documentReviewPlaceholder => 'placeholder';
 
   @override
+  String get documentReviewCode => 'code';
+
+  @override
   String documentReviewNumberNamed(String token) {
     return 'number $token';
   }

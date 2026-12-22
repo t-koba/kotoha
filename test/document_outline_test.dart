@@ -911,8 +911,8 @@ void main() {
   );
 
   for (final (locale, hint) in [
-    (const Locale('en'), 'Review: number, link, placeholder'),
-    (const Locale('ja'), '確認: 数字, リンク, プレースホルダー'),
+    (const Locale('en'), 'Review: number, link, placeholder, code'),
+    (const Locale('ja'), '確認: 数字, リンク, プレースホルダー, コード'),
   ]) {
     _platformTest(
       'review hints appear only on flagged outline entries for $locale',
@@ -921,7 +921,7 @@ void main() {
         final semantics = tester.ensureSemantics();
         try {
           final source =
-              '## Version 2 {name} https://example.com\n'
+              '## Version 2 {name} https://example.com `v1`\n'
               '## Plain heading';
           await _pumpApp(tester, locale: locale, source: source);
           expect(find.text(hint), findsOneWidget);

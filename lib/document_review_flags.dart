@@ -1,7 +1,7 @@
 /// A local, explainable hint that source text may need manual checking.
 ///
 /// These flags never rewrite text and make no claim about translation quality.
-enum DocumentReviewFlag { number, link, placeholder }
+enum DocumentReviewFlag { number, link, placeholder, code }
 
 // Decimal digits in every script, so localized numerals (full-width,
 // Arabic-Indic, ...) are flagged for review just like ASCII 0-9.
@@ -29,6 +29,9 @@ bool _isDomainRune(int rune) =>
 
 const String _placeholderSource = r'\{[^{}]+\}|%[A-Za-z_][A-Za-z0-9_]*%';
 final RegExp _placeholderPattern = RegExp(_placeholderSource);
+// One inline code span (a backtick run around text on a single line).
+const String _codeSource = r'`[^`\n]+`';
+final RegExp _codePattern = RegExp(_codeSource);
 
 /// Returns the categories present in [text], in stable display order.
 Set<DocumentReviewFlag> detectDocumentReviewFlags(String text) {
@@ -40,6 +43,7 @@ Set<DocumentReviewFlag> detectDocumentReviewFlags(String text) {
   if (_placeholderPattern.hasMatch(text)) {
     flags.add(DocumentReviewFlag.placeholder);
   }
+  if (_codePattern.hasMatch(text)) flags.add(DocumentReviewFlag.code);
   return flags;
 }
 
@@ -112,7 +116,7 @@ const int maxStructureCheckLength = 128 * 1024;
 // being counted as separate numbers.
 final RegExp _structureTokenPattern = RegExp(
   '(?<placeholder>$_placeholderSource)'
-  r'|(?<code>`[^`\n]+`)'
+  '|(?<code>$_codeSource)'
   r'|(?<link>(?:https?://|www\.)\S+)'
   r'|(?<number>\p{Nd}+)',
   unicode: true,

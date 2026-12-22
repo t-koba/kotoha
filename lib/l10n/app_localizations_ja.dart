@@ -621,6 +621,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get documentReviewPlaceholder => 'プレースホルダー';
 
   @override
+  String get documentReviewCode => 'コード';
+
+  @override
   String documentReviewNumberNamed(String token) {
     return '数字 $token';
   }

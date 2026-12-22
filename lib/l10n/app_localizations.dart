@@ -1142,6 +1142,12 @@ abstract class AppLocalizations {
   /// **'プレースホルダー'**
   String get documentReviewPlaceholder;
 
+  /// インラインのコード表記を含む原文に対する確認案内。
+  ///
+  /// In ja, this message translates to:
+  /// **'コード'**
+  String get documentReviewCode;
+
   /// 訳文に残っていない数字を、その値とともに示す確認案内。
   ///
   /// In ja, this message translates to:

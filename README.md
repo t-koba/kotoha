@@ -115,15 +115,15 @@ paragraphs, list items, and fenced code blocks.
 
 - **Search outline** filters the cached entries without changing the source;
   choosing an entry selects that block in the editor.
-- Entries containing digits, links, or placeholders carry a local **Review:**
-  hint. **Review only** shows just those entries. Hints are navigation aids and
+- Entries containing digits, links, placeholders, or inline code carry a local
+  **Review:** hint. **Review only** shows just those entries. Hints are navigation aids and
   never rewrite text.
 - The outline is bounded (a prefix of the source plus a small boundary
   lookahead, at most 200 entries or matches). A notice says when the bound
   hides content. The full text stays editable, and export/restore always use
   the full text.
 - A short on-screen note explains which blocks are recognised; the outline is
-  only a navigation aid. Formatting, numbers, links, and placeholders still
+  only a navigation aid. Formatting, numbers, links, placeholders, and code still
   need manual review.
 
 ## Edit JSON string values: Structured JSON values

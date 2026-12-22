@@ -359,6 +359,7 @@ class _OutlineEntry extends StatelessWidget {
             DocumentReviewFlag.number => strings.documentReviewNumber,
             DocumentReviewFlag.link => strings.documentReviewLink,
             DocumentReviewFlag.placeholder => strings.documentReviewPlaceholder,
+            DocumentReviewFlag.code => strings.documentReviewCode,
           }).join(', ')}';
     final displayLabel = label.isEmpty ? emptyLabel : label;
     return Semantics(

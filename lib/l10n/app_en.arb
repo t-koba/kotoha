@@ -566,6 +566,10 @@
   "@documentReviewPlaceholder": {
     "description": "Review hint for source text containing a placeholder."
   },
+  "documentReviewCode": "code",
+  "@documentReviewCode": {
+    "description": "Review hint for source text containing an inline code span."
+  },
   "documentReviewNumberNamed": "number {token}",
   "@documentReviewNumberNamed": {
     "description": "Review hint naming a source number the translation does not contain.",
