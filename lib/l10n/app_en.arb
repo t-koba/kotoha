@@ -682,9 +682,13 @@
   "@unsavedWorkspaceTitle": {
     "description": "Title of the confirmation dialog shown when exiting with unsaved edits."
   },
-  "unsavedWorkspaceQuestion": "Unsaved edits will be lost if you exit now. Discard them and exit?",
+  "unsavedWorkspaceQuestion": "Unsaved edits will be lost if you exit without saving.",
   "@unsavedWorkspaceQuestion": {
-    "description": "Question in the confirmation dialog before discarding unsaved edits on exit."
+    "description": "Statement in the confirmation dialog shown when unsaved edits would be lost on exit; the buttons choose saving, discarding or staying."
+  },
+  "saveAndExit": "Save and exit",
+  "@saveAndExit": {
+    "description": "Button in the exit confirmation dialog that saves the workspace and then exits; shown only where an encrypted draft store is available."
   },
   "discardWorkspace": "Discard and exit",
   "@discardWorkspace": {

@@ -730,7 +730,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String get unsavedWorkspaceTitle => '未保存の編集があります';
 
   @override
-  String get unsavedWorkspaceQuestion => '保存していない編集は、終了すると失われます。破棄して終了しますか？';
+  String get unsavedWorkspaceQuestion => '保存していない編集は、終了すると失われます。';
+
+  @override
+  String get saveAndExit => '保存して終了';
 
   @override
   String get discardWorkspace => '破棄して終了';

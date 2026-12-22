@@ -1334,11 +1334,17 @@ abstract class AppLocalizations {
   /// **'未保存の編集があります'**
   String get unsavedWorkspaceTitle;
 
-  /// 未保存の編集を破棄して終了してよいかを尋ねる確認ダイアログの質問。
+  /// 未保存の編集を残して終了しようとしたときの確認ダイアログの説明。ボタンで保存・破棄・取り消しを選ぶ。
   ///
   /// In ja, this message translates to:
-  /// **'保存していない編集は、終了すると失われます。破棄して終了しますか？'**
+  /// **'保存していない編集は、終了すると失われます。'**
   String get unsavedWorkspaceQuestion;
+
+  /// 未保存の編集を保存してから終了する確認ダイアログのボタン。暗号化された下書きストアがある場合だけ表示する。
+  ///
+  /// In ja, this message translates to:
+  /// **'保存して終了'**
+  String get saveAndExit;
 
   /// 未保存の編集を破棄して終了する確認ダイアログのボタン。
   ///

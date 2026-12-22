@@ -762,7 +762,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get unsavedWorkspaceQuestion =>
-      'Unsaved edits will be lost if you exit now. Discard them and exit?';
+      'Unsaved edits will be lost if you exit without saving.';
+
+  @override
+  String get saveAndExit => 'Save and exit';
 
   @override
   String get discardWorkspace => 'Discard and exit';

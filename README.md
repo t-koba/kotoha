@@ -15,7 +15,8 @@
   See [Translation-route audit](design/translation_route_audit.md).
 - **Unsaved edits live in memory only** (masked while inactive; see
   [Privacy and platform limits](#privacy-and-platform-limits)). Back, window
-  close and quit ask before discarding them. Explicit
+  close and quit ask before unsaved edits are lost; where an encrypted draft
+  store is available, the prompt can save them and then exit. Explicit
   **Save workspace** in development builds writes an authenticated encrypted
   draft through the platform protected-key store where one is selected and
   available (Windows DPAPI/CNG, Apple Keychain+CommonCrypto, Android

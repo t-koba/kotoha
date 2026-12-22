@@ -159,9 +159,10 @@ mixin _DraftPersistence on State<TextWorkspacePage> {
     return true;
   }
 
-  Future<void> _saveWorkspace() async {
+  /// Saves the workspace; true means the encrypted store holds it.
+  Future<bool> _saveWorkspace() async {
     final store = _draftStore;
-    if (store == null || _draftSaving || _draftLoading) return;
+    if (store == null || _draftSaving || _draftLoading) return false;
     final draft = _workspaceDraft();
     setState(() => _draftSaving = true);
     try {
@@ -169,19 +170,21 @@ mixin _DraftPersistence on State<TextWorkspacePage> {
         draft,
         expectedRevision: _draftRevision,
       );
-      if (!mounted) return;
+      if (!mounted) return true;
       setState(() {
         _draftRevision = revision;
         _draftSaving = false;
         _persistedDraft = draft;
       });
       _showDraftNotice(AppLocalizations.of(context)!.savedWorkspaceNotice);
+      return true;
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted) return false;
       setState(() => _draftSaving = false);
       _showDraftNotice(
         AppLocalizations.of(context)!.saveWorkspaceFailureNotice,
       );
+      return false;
     }
   }
 
@@ -205,7 +208,9 @@ mixin _DraftPersistence on State<TextWorkspacePage> {
 
   Future<bool> _showDiscardPrompt() async {
     final strings = AppLocalizations.of(context)!;
-    final discard = await showDialog<bool>(
+    // Saving is offered only where an encrypted store is available and idle.
+    final canSave = _draftStore != null && !_draftSaving && !_draftLoading;
+    final choice = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(strings.unsavedWorkspaceTitle),
@@ -213,18 +218,28 @@ mixin _DraftPersistence on State<TextWorkspacePage> {
         actions: [
           TextButton(
             key: const ValueKey('unsaved-workspace-cancel'),
-            onPressed: () => Navigator.pop(context, false),
+            onPressed: () => Navigator.pop(context),
             child: Text(strings.cancelImport),
           ),
+          if (canSave)
+            TextButton(
+              key: const ValueKey('unsaved-workspace-save'),
+              onPressed: () => Navigator.pop(context, 'save'),
+              child: Text(strings.saveAndExit),
+            ),
           TextButton(
             key: const ValueKey('unsaved-workspace-discard'),
-            onPressed: () => Navigator.pop(context, true),
+            onPressed: () => Navigator.pop(context, 'discard'),
             child: Text(strings.discardWorkspace),
           ),
         ],
       ),
     );
-    return discard == true;
+    if (choice == 'save') {
+      // A failed save keeps the workspace open; the failure notice explains.
+      return await _saveWorkspace();
+    }
+    return choice == 'discard';
   }
 
   /// Startup restore: load the committed draft and offer recovery for a

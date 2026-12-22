@@ -615,4 +615,36 @@ void main() {
     await tester.pumpAndSettle();
     expect(await discarding, AppExitResponse.exit);
   });
+
+  testWidgets('exit prompt saves first and stays open when the save fails', (
+    tester,
+  ) async {
+    final store = _FakeDraftStore(saveError: const DraftConflict());
+    await _pumpWithStore(tester, store);
+    await tester.enterText(
+      find.byKey(const ValueKey('source-text')),
+      'hello-save-exit',
+    );
+    await tester.pump();
+    // A failed save must not exit: the fixed failure notice explains why.
+    final failing = tester.binding.handleRequestAppExit();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('unsaved-workspace-save')));
+    await tester.pumpAndSettle();
+    expect(await failing, AppExitResponse.cancel);
+    expect(store.saveCalls, 1);
+    expect(
+      find.text(AppLocalizationsEn().saveWorkspaceFailureNotice),
+      findsOneWidget,
+    );
+    // Once the store accepts the save, the same request exits.
+    store.saveError = null;
+    final saving = tester.binding.handleRequestAppExit();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('unsaved-workspace-save')));
+    await tester.pumpAndSettle();
+    expect(await saving, AppExitResponse.exit);
+    expect(store.saveCalls, 2);
+    expect(store.lastSaved!.sourceText, 'hello-save-exit');
+  });
 }

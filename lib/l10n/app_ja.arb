@@ -682,9 +682,13 @@
   "@unsavedWorkspaceTitle": {
     "description": "未保存の編集を残したまま終了しようとしたときの確認ダイアログのタイトル。"
   },
-  "unsavedWorkspaceQuestion": "保存していない編集は、終了すると失われます。破棄して終了しますか？",
+  "unsavedWorkspaceQuestion": "保存していない編集は、終了すると失われます。",
   "@unsavedWorkspaceQuestion": {
-    "description": "未保存の編集を破棄して終了してよいかを尋ねる確認ダイアログの質問。"
+    "description": "未保存の編集を残して終了しようとしたときの確認ダイアログの説明。ボタンで保存・破棄・取り消しを選ぶ。"
+  },
+  "saveAndExit": "保存して終了",
+  "@saveAndExit": {
+    "description": "未保存の編集を保存してから終了する確認ダイアログのボタン。暗号化された下書きストアがある場合だけ表示する。"
   },
   "discardWorkspace": "破棄して終了",
   "@discardWorkspace": {
