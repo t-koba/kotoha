@@ -438,39 +438,91 @@ void main() {
 
   const twoValueSource = '{"a":"Hello","b":"World"}';
 
-  testWidgets('apply shifts a caret after a longer rewritten value', (
-    tester,
-  ) async {
-    final controller = _selectedController(
-      twoValueSource,
-      TextSelection.collapsed(offset: twoValueSource.indexOf(',')),
-    );
-    await _pumpExpandedPanel(tester, controller);
+  // Each case starts from [selection], rewrites the named values, and expects
+  // the caret to survive at [expectedOffset].
+  final caretCases =
+      <
+        ({
+          String name,
+          TextSelection selection,
+          Map<int, String> edits,
+          String expectedText,
+          int expectedOffset,
+        })
+      >[
+        (
+          name: 'apply shifts a caret after a longer rewritten value',
+          selection: TextSelection.collapsed(
+            offset: twoValueSource.indexOf(','),
+          ),
+          edits: {0: 'Good morning'},
+          expectedText: '{"a":"Good morning","b":"World"}',
+          expectedOffset: 19,
+        ),
+        (
+          name: 'apply shifts a caret after a shorter rewritten value',
+          selection: TextSelection.collapsed(
+            offset: twoValueSource.indexOf(','),
+          ),
+          edits: {0: 'Hi'},
+          expectedText: '{"a":"Hi","b":"World"}',
+          expectedOffset: 9,
+        ),
+        (
+          name: 'apply shifts a caret at the end of a lengthened value',
+          selection: TextSelection.collapsed(
+            offset: twoValueSource.indexOf('",'),
+          ),
+          edits: {0: 'Good morning'},
+          expectedText: '{"a":"Good morning","b":"World"}',
+          expectedOffset: 18,
+        ),
+        (
+          name: 'apply shifts a caret at the end of a shortened value',
+          selection: TextSelection.collapsed(
+            offset: twoValueSource.indexOf('",'),
+          ),
+          edits: {0: 'Hi'},
+          expectedText: '{"a":"Hi","b":"World"}',
+          expectedOffset: 8,
+        ),
+        (
+          name: 'apply accumulates shifts across two rewritten values',
+          selection: TextSelection.collapsed(
+            offset: twoValueSource.indexOf('}'),
+          ),
+          edits: {0: 'Good morning', 1: 'Hi'},
+          expectedText: '{"a":"Good morning","b":"Hi"}',
+          expectedOffset: 28,
+        ),
+        (
+          name: 'apply maps a caret inside the second value with a prior shift',
+          selection: TextSelection.collapsed(
+            offset: twoValueSource.indexOf('World') + 1,
+          ),
+          edits: {0: 'Good morning', 1: 'Hi'},
+          expectedText: '{"a":"Good morning","b":"Hi"}',
+          expectedOffset: 26,
+        ),
+      ];
+  for (final caretCase in caretCases) {
+    testWidgets(caretCase.name, (tester) async {
+      final controller = _selectedController(
+        twoValueSource,
+        caretCase.selection,
+      );
+      await _pumpExpandedPanel(tester, controller);
 
-    await _enterField(tester, 0, 'Good morning');
-    await _tapApply(tester);
+      for (final edit in caretCase.edits.entries) {
+        await _enterField(tester, edit.key, edit.value);
+      }
+      await _tapApply(tester);
 
-    expect(controller.text, '{"a":"Good morning","b":"World"}');
-    expect(controller.selection.isCollapsed, isTrue);
-    expect(controller.selection.baseOffset, 19);
-  });
-
-  testWidgets('apply shifts a caret after a shorter rewritten value', (
-    tester,
-  ) async {
-    final controller = _selectedController(
-      twoValueSource,
-      TextSelection.collapsed(offset: twoValueSource.indexOf(',')),
-    );
-    await _pumpExpandedPanel(tester, controller);
-
-    await _enterField(tester, 0, 'Hi');
-    await _tapApply(tester);
-
-    expect(controller.text, '{"a":"Hi","b":"World"}');
-    expect(controller.selection.isCollapsed, isTrue);
-    expect(controller.selection.baseOffset, 9);
-  });
+      expect(controller.text, caretCase.expectedText);
+      expect(controller.selection.isCollapsed, isTrue);
+      expect(controller.selection.baseOffset, caretCase.expectedOffset);
+    });
+  }
 
   testWidgets('apply clamps a caret inside a rewritten value', (tester) async {
     // The caret is inside "Hello"; a plain delta shift would leave it
@@ -512,75 +564,6 @@ void main() {
     expect(controller.selection.affinity, TextAffinity.upstream);
   });
 
-  testWidgets('apply shifts a caret at the end of a lengthened value', (
-    tester,
-  ) async {
-    final controller = _selectedController(
-      twoValueSource,
-      TextSelection.collapsed(offset: twoValueSource.indexOf('",')),
-    );
-    await _pumpExpandedPanel(tester, controller);
-
-    await _enterField(tester, 0, 'Good morning');
-    await _tapApply(tester);
-
-    expect(controller.text, '{"a":"Good morning","b":"World"}');
-    expect(controller.selection.isCollapsed, isTrue);
-    expect(controller.selection.baseOffset, 18);
-  });
-
-  testWidgets('apply shifts a caret at the end of a shortened value', (
-    tester,
-  ) async {
-    final controller = _selectedController(
-      twoValueSource,
-      TextSelection.collapsed(offset: twoValueSource.indexOf('",')),
-    );
-    await _pumpExpandedPanel(tester, controller);
-
-    await _enterField(tester, 0, 'Hi');
-    await _tapApply(tester);
-
-    expect(controller.text, '{"a":"Hi","b":"World"}');
-    expect(controller.selection.isCollapsed, isTrue);
-    expect(controller.selection.baseOffset, 8);
-  });
-
-  testWidgets('apply accumulates shifts across two rewritten values', (
-    tester,
-  ) async {
-    final controller = _selectedController(
-      twoValueSource,
-      TextSelection.collapsed(offset: twoValueSource.indexOf('}')),
-    );
-    await _pumpExpandedPanel(tester, controller);
-
-    await _enterField(tester, 0, 'Good morning');
-    await _enterField(tester, 1, 'Hi');
-    await _tapApply(tester);
-
-    expect(controller.text, '{"a":"Good morning","b":"Hi"}');
-    expect(controller.selection.isCollapsed, isTrue);
-    expect(controller.selection.baseOffset, 28);
-  });
-
-  testWidgets('apply maps a caret inside the second value with a prior shift', (
-    tester,
-  ) async {
-    final controller = _selectedController(
-      twoValueSource,
-      TextSelection.collapsed(offset: twoValueSource.indexOf('World') + 1),
-    );
-    await _pumpExpandedPanel(tester, controller);
-
-    await _enterField(tester, 0, 'Good morning');
-    await _enterField(tester, 1, 'Hi');
-    await _tapApply(tester);
-
-    expect(controller.text, '{"a":"Good morning","b":"Hi"}');
-    expect(controller.selection.isCollapsed, isTrue);
-    expect(controller.selection.baseOffset, 26);
-  });
   testWidgets('lone escaped surrogates render safely without changing source', (
     tester,
   ) async {

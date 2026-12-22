@@ -50,44 +50,22 @@ void main() {
       expect(controller.state, ResourceState.active);
     });
 
-    test('paused reports the background transition', () {
-      final controller = _CountingController();
-      final bridge = LifecycleResourceBridge(controller);
+    const backgroundStates = {
+      'paused': AppLifecycleState.paused,
+      'hidden': AppLifecycleState.hidden,
+      'detached': AppLifecycleState.detached,
+    };
+    for (final entry in backgroundStates.entries) {
+      test('${entry.key} reports the background transition', () {
+        final controller = _CountingController();
+        final bridge = LifecycleResourceBridge(controller);
 
-      expect(
-        bridge.onLifecycleChange(AppLifecycleState.paused),
-        ResourceDecision.hold,
-      );
-      expect(controller.backgroundCalls, 1);
-      expect(controller.foregroundCalls, 0);
-      expect(controller.state, ResourceState.background);
-    });
-
-    test('hidden reports the background transition', () {
-      final controller = _CountingController();
-      final bridge = LifecycleResourceBridge(controller);
-
-      expect(
-        bridge.onLifecycleChange(AppLifecycleState.hidden),
-        ResourceDecision.hold,
-      );
-      expect(controller.backgroundCalls, 1);
-      expect(controller.foregroundCalls, 0);
-      expect(controller.state, ResourceState.background);
-    });
-
-    test('detached reports the background transition', () {
-      final controller = _CountingController();
-      final bridge = LifecycleResourceBridge(controller);
-
-      expect(
-        bridge.onLifecycleChange(AppLifecycleState.detached),
-        ResourceDecision.hold,
-      );
-      expect(controller.backgroundCalls, 1);
-      expect(controller.foregroundCalls, 0);
-      expect(controller.state, ResourceState.background);
-    });
+        expect(bridge.onLifecycleChange(entry.value), ResourceDecision.hold);
+        expect(controller.backgroundCalls, 1);
+        expect(controller.foregroundCalls, 0);
+        expect(controller.state, ResourceState.background);
+      });
+    }
 
     test('inactive is a no-op in either state', () {
       final controller = _CountingController();
