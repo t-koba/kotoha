@@ -9,11 +9,19 @@ class _TranslationSegmentsDialog extends StatefulWidget {
   const _TranslationSegmentsDialog({
     required this.segments,
     required this.initial,
+    required this.inputEnabled,
+    required this.enableIMEPersonalizedLearning,
     this.notice,
   });
 
   final List<SourceSegment> segments;
   final List<String> initial;
+
+  /// Whether the workspace accepts input right now (the app is resumed).
+  final bool Function() inputEnabled;
+
+  /// The workspace's IME privacy setting, applied to every field.
+  final bool enableIMEPersonalizedLearning;
 
   /// Explains how [initial] relates to [segments] when they do not align.
   final String? notice;
@@ -30,8 +38,21 @@ class _TranslationSegmentsDialogState
       TextEditingController(text: widget.initial[index]),
   ];
 
+  late bool _resumed = widget.inputEnabled();
+  late final AppLifecycleListener _lifecycle = AppLifecycleListener(
+    onStateChange: (state) =>
+        setState(() => _resumed = state == AppLifecycleState.resumed),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle;
+  }
+
   @override
   void dispose() {
+    _lifecycle.dispose();
     for (final field in _fields) {
       field.dispose();
     }
@@ -67,6 +88,9 @@ class _TranslationSegmentsDialogState
                   children: [
                     Text(
                       widget.segments[index].text,
+                      textDirection: firstStrongDirection(
+                        widget.segments[index].text,
+                      ),
                       style: theme.textTheme.bodySmall,
                     ),
                     const SizedBox(height: 4),
@@ -79,6 +103,11 @@ class _TranslationSegmentsDialogState
                         labelText: strings.segmentTranslationNumber(index + 1),
                         border: const OutlineInputBorder(),
                       ),
+                      readOnly: !_resumed,
+                      autofillHints: null,
+                      enableIMEPersonalizedLearning:
+                          widget.enableIMEPersonalizedLearning,
+                      textDirection: firstStrongDirection(_fields[index].text),
                       onChanged: (value) => setState(() {}),
                     ),
                   ],

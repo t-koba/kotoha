@@ -1276,6 +1276,53 @@ void main() {
         .controller!;
     expect(translation.text, 'Title\n\nFirst paragraph.\n\nSecond paragraph.');
 
+    // Segment fields follow the editor's IME privacy policy, and an empty
+    // segment keeps its position instead of shifting later text.
+    await tester.ensureVisible(segmentButton);
+    await tester.pumpAndSettle();
+    await tester.tap(segmentButton);
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<TextField>(
+            find.byKey(const ValueKey('segment-translation-field-0')),
+          )
+          .enableIMEPersonalizedLearning,
+      isFalse,
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('segment-translation-field-1')),
+      '',
+    );
+    await tester.tap(find.byKey(const ValueKey('segment-translation-apply')));
+    await tester.pumpAndSettle();
+    expect(translation.text, 'Title\n\n\n\nSecond paragraph.');
+
+    await tester.ensureVisible(segmentButton);
+    await tester.pumpAndSettle();
+    await tester.tap(segmentButton);
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<TextField>(
+            find.byKey(const ValueKey('segment-translation-field-1')),
+          )
+          .controller!
+          .text,
+      '',
+    );
+    expect(
+      tester
+          .widget<TextField>(
+            find.byKey(const ValueKey('segment-translation-field-2')),
+          )
+          .controller!
+          .text,
+      'Second paragraph.',
+    );
+    await tester.tap(find.byKey(const ValueKey('segment-translation-cancel')));
+    await tester.pumpAndSettle();
+
     // A translation that cannot be split into the source segments is kept
     // whole in the first segment instead of being lost or reassigned.
     await tester.enterText(

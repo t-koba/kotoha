@@ -36,19 +36,22 @@ List<SourceSegment>? sourceSegments(String source) {
 
 /// Splits [translation] at blank lines into exactly [count] segments.
 ///
-/// An empty translation yields [count] empty segments. Returns null when the
-/// text has a different number of blank-line-separated parts, so a caller
-/// never silently reassigns text to the wrong source segment.
+/// Blank lines are matched with either LF or CRLF endings. An empty
+/// translation yields [count] empty segments, and empty parts are kept so an
+/// untranslated segment keeps its position. Returns null when the text has a
+/// different number of blank-line-separated parts, so a caller never silently
+/// reassigns text to the wrong source segment.
 List<String>? splitTranslation(String translation, int count) {
-  final trimmed = translation.trim();
-  if (trimmed.isEmpty) return List<String>.filled(count, '');
-  final parts = trimmed
-      .split(RegExp(r'\n[ \t]*\n'))
+  if (translation.trim().isEmpty) return List<String>.filled(count, '');
+  final parts = translation
+      .split(RegExp(r'\r?\n[ \t]*\r?\n'))
       .map((part) => part.trim())
       .toList();
   return parts.length == count ? parts : null;
 }
 
-/// Joins nonempty [segments] in source order, a blank line between them.
-String joinSegments(Iterable<String> segments) =>
-    segments.where((segment) => segment.trim().isNotEmpty).join('\n\n');
+/// Joins every segment in source order, a blank line between them.
+///
+/// Empty segments stay in place, so the result splits back into the same
+/// positions instead of shifting later text under earlier segments.
+String joinSegments(Iterable<String> segments) => segments.join('\n\n');

@@ -62,9 +62,9 @@ return to the approved wording. Moving the cursor or selecting text does not.
 
 **Segments.** The **Segments** action on a card edits its translation as one
 field per source block, each shown with its source segment. Applying joins the
-filled fields with a blank line between them. It opens only when the current
-translation already splits into that many blank-line-separated parts (or is
-empty), so text is never reassigned to the wrong segment.
+fields with a blank line between them, so an empty field keeps its segment's
+place. It opens even when the current translation does not split into that many
+blank-line-separated parts; the whole text is then kept in the first field.
 
 Copying or exporting a flagged translation or
 the whole workspace asks you to cancel or **Continue anyway** without marking

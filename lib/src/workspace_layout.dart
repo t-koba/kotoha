@@ -183,6 +183,8 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
         initial:
             initial ??
             [fields.bodyText, ...List.filled(segments.length - 1, '')],
+        inputEnabled: fields.inputEnabled,
+        enableIMEPersonalizedLearning: _allowImePersonalizedLearning,
         notice: initial == null ? strings.segmentTranslationUnaligned : null,
       ),
     );

@@ -42,14 +42,28 @@ void main() {
       ]);
     });
 
+    test('recognizes CRLF blank lines', () {
+      expect(splitTranslation('one\r\n\r\ntwo\r\n\r\nthree', 3), [
+        'one',
+        'two',
+        'three',
+      ]);
+    });
+
+    test('keeps empty parts in place', () {
+      expect(splitTranslation('one\n\n\n\nthree', 3), ['one', '', 'three']);
+    });
+
     test('refuses a translation that does not match the segment count', () {
       expect(splitTranslation('one\n\ntwo', 3), isNull);
     });
   });
 
   group('joinSegments', () {
-    test('keeps order and drops empty segments', () {
-      expect(joinSegments(['one', ' ', 'three', '']), 'one\n\nthree');
+    test('keeps every segment position through a round trip', () {
+      final joined = joinSegments(['one', '', 'three']);
+      expect(joined, 'one\n\n\n\nthree');
+      expect(splitTranslation(joined, 3), ['one', '', 'three']);
     });
   });
 }
