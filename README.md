@@ -14,7 +14,8 @@
   model or translation engine is adopted in this build.
   See [Translation-route audit](design/translation_route_audit.md).
 - **Unsaved edits live in memory only** (masked while inactive; see
-  [Privacy and platform limits](#privacy-and-platform-limits)). Explicit
+  [Privacy and platform limits](#privacy-and-platform-limits)). Back, window
+  close and quit ask before discarding them. Explicit
   **Save workspace** in development builds writes an authenticated encrypted
   draft through the platform protected-key store where one is selected and
   available (Windows DPAPI/CNG, Apple Keychain+CommonCrypto, Android
