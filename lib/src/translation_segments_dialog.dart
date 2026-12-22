@@ -1,20 +1,21 @@
 part of '../main.dart';
 
-/// Edits one translation as one field per source segment.
+/// Edits one translation as one field per source segment or subtitle cue.
 ///
-/// Returns the joined translation when applied, or null when cancelled. Each
-/// field is prefilled from [initial], which the caller aligned with
-/// [segments] beforehand; empty segments are omitted from the joined result.
+/// Returns the edited field texts when applied, or null when cancelled. Each
+/// field is prefilled from [initial], which the caller aligned with [labels]
+/// beforehand; the caller joins the returned texts back into its document.
 class _TranslationSegmentsDialog extends StatefulWidget {
   const _TranslationSegmentsDialog({
-    required this.segments,
+    required this.labels,
     required this.initial,
     required this.inputEnabled,
     required this.enableIMEPersonalizedLearning,
     this.notice,
   });
 
-  final List<SourceSegment> segments;
+  /// One source label per field: the segment text, or a cue's timing and text.
+  final List<String> labels;
   final List<String> initial;
 
   /// Whether the workspace accepts input right now (the app is resumed).
@@ -23,7 +24,7 @@ class _TranslationSegmentsDialog extends StatefulWidget {
   /// The workspace's IME privacy setting, applied to every field.
   final bool enableIMEPersonalizedLearning;
 
-  /// Explains how [initial] relates to [segments] when they do not align.
+  /// Explains how [initial] relates to [labels] when they do not align.
   final String? notice;
 
   @override
@@ -34,7 +35,7 @@ class _TranslationSegmentsDialog extends StatefulWidget {
 class _TranslationSegmentsDialogState
     extends State<_TranslationSegmentsDialog> {
   late final List<TextEditingController> _fields = [
-    for (var index = 0; index < widget.segments.length; index++)
+    for (var index = 0; index < widget.labels.length; index++)
       TextEditingController(text: widget.initial[index]),
   ];
 
@@ -80,17 +81,15 @@ class _TranslationSegmentsDialogState
             Flexible(
               child: ListView.separated(
                 shrinkWrap: true,
-                itemCount: widget.segments.length,
+                itemCount: widget.labels.length,
                 separatorBuilder: (context, index) =>
                     const SizedBox(height: 16),
                 itemBuilder: (context, index) => Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(
-                      widget.segments[index].text,
-                      textDirection: firstStrongDirection(
-                        widget.segments[index].text,
-                      ),
+                      widget.labels[index],
+                      textDirection: firstStrongDirection(widget.labels[index]),
                       style: theme.textTheme.bodySmall,
                     ),
                     const SizedBox(height: 4),
@@ -126,10 +125,9 @@ class _TranslationSegmentsDialogState
         TextButton(
           key: const ValueKey('segment-translation-apply'),
           onPressed: _hasText
-              ? () => Navigator.pop(
-                  context,
-                  joinSegments(_fields.map((field) => field.text)),
-                )
+              ? () => Navigator.pop(context, [
+                  for (final field in _fields) field.text,
+                ])
               : null,
           child: Text(strings.segmentTranslationApply),
         ),

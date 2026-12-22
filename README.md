@@ -66,6 +66,19 @@ fields with a blank line between them, so an empty field keeps its segment's
 place. It opens even when the current translation does not split into that many
 blank-line-separated parts; the whole text is then kept in the first field.
 
+**Subtitle cues.** When the source is an SRT or WebVTT subtitle, the same
+**Segments** action edits one cue at a time, each field labelled with the
+cue's source timing and text. Applying keeps every source timing and writes
+the translation as a subtitle in the source format (WebVTT identifiers and
+cue settings are preserved), so the card holds a translated subtitle ready to
+copy or export. A previous translation that parses as a subtitle with the same
+cue count is split back by cue; otherwise blank-line-separated text is tried,
+and unassignable text is kept in the first field as above. Only plain
+subtitle text is recognised: a WebVTT header title, NOTE, STYLE or REGION
+block leaves the source as ordinary text, and a malformed cue anywhere
+rejects the whole subtitle. Subtitles are pasted into the source field; the
+import picker still offers only .txt, .md and .markdown.
+
 Copying or exporting a flagged translation or
 the whole workspace asks you to cancel or **Continue anyway** without marking
 anything reviewed. Workspace copy and export (v4) preserve each reminder on

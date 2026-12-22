@@ -1,0 +1,156 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kotoha/segment_alignment.dart';
+import 'package:kotoha/subtitle_document.dart';
+
+const _srt =
+    '1\r\n'
+    '00:00:01,000 --> 00:00:02,500 X1:10 X2:20\r\n'
+    'Hello\r\n'
+    'second line\r\n'
+    '\r\n'
+    '2\r\n'
+    '00:00:03,000 --> 00:00:04,000\r\n'
+    'World\r\n';
+
+const _webVtt =
+    'WEBVTT\n'
+    '\n'
+    'intro\n'
+    '00:01.000 --> 00:02.500 align:start position:10%\n'
+    'Hello\n'
+    'second line\n'
+    '\n'
+    '00:00:03.000 --> 00:00:04.000\n'
+    'World\n';
+
+void main() {
+  group('parseSubtitleDocument', () {
+    test('parses SRT cues with timings, text and settings', () {
+      final document = parseSubtitleDocument(_srt)!;
+      expect(document.format, SubtitleFormat.srt);
+      expect(document.cues, hasLength(2));
+      expect(document.cues.first.start, const Duration(seconds: 1));
+      expect(document.cues.first.end, const Duration(milliseconds: 2500));
+      expect(document.cues.first.text, 'Hello\nsecond line');
+      expect(document.cues.first.settings, 'X1:10 X2:20');
+      expect(document.cues.first.identifier, isNull);
+      expect(document.cues.last.text, 'World');
+    });
+
+    test('parses WebVTT with identifiers, settings and short stamps', () {
+      final document = parseSubtitleDocument(_webVtt)!;
+      expect(document.format, SubtitleFormat.webVtt);
+      expect(document.cues, hasLength(2));
+      expect(document.cues.first.identifier, 'intro');
+      expect(document.cues.first.start, const Duration(seconds: 1));
+      expect(document.cues.first.end, const Duration(milliseconds: 2500));
+      expect(document.cues.first.settings, 'align:start position:10%');
+      expect(document.cues.last.text, 'World');
+    });
+
+    test('rejects anything it cannot rewrite without losing text', () {
+      expect(parseSubtitleDocument(''), isNull);
+      expect(parseSubtitleDocument('# Title\n\nParagraph.'), isNull);
+      // A malformed later block rejects the whole document, not just the block.
+      expect(
+        parseSubtitleDocument('$_srt\n3\nnot a timing line\ntext'),
+        isNull,
+      );
+      expect(
+        parseSubtitleDocument('1\n00:00:02,000 --> 00:00:01,000\ntext'),
+        isNull,
+      );
+      expect(
+        parseSubtitleDocument('1\n00:00:01.000 --> 00:00:02.000\ntext'),
+        isNull,
+      );
+      expect(parseSubtitleDocument('WEBVTT\n\nNOTE a comment\n'), isNull);
+      expect(
+        parseSubtitleDocument('WEBVTT - titled\n\n00:01.000 --> 00:02.000\nx'),
+        isNull,
+      );
+    });
+
+    test('refuses overlong sources and too many cues', () {
+      expect(
+        parseSubtitleDocument('a' * (maxSubtitleSourceLength + 1)),
+        isNull,
+      );
+      final cues = [
+        for (var index = 0; index < maxSubtitleCues + 1; index++)
+          '${index + 1}\n00:00:01,000 --> 00:00:02,000\ntext',
+      ].join('\n\n');
+      expect(parseSubtitleDocument(cues), isNull);
+    });
+  });
+
+  group('formatSubtitleDocument', () {
+    test('round-trips SRT and WebVTT through parse', () {
+      for (final source in [_srt, _webVtt]) {
+        final document = parseSubtitleDocument(source)!;
+        final formatted = formatSubtitleDocument(
+          document.format,
+          document.cues,
+        );
+        final reparsed = parseSubtitleDocument(formatted)!;
+        expect(reparsed.format, document.format);
+        expect(reparsed.cues, hasLength(document.cues.length));
+        for (var index = 0; index < document.cues.length; index++) {
+          expect(reparsed.cues[index].start, document.cues[index].start);
+          expect(reparsed.cues[index].end, document.cues[index].end);
+          expect(reparsed.cues[index].text, document.cues[index].text);
+          expect(
+            reparsed.cues[index].identifier,
+            document.cues[index].identifier,
+          );
+          expect(reparsed.cues[index].settings, document.cues[index].settings);
+        }
+      }
+    });
+  });
+
+  group('splitSubtitleTranslation', () {
+    test('fills empty cue texts for an empty translation', () {
+      expect(splitSubtitleTranslation('  ', 2), ['', '']);
+    });
+
+    test('reads cue texts from a translated subtitle', () {
+      expect(splitSubtitleTranslation(_srt, 2), [
+        'Hello\nsecond line',
+        'World',
+      ]);
+      expect(splitSubtitleTranslation(_webVtt, 2), [
+        'Hello\nsecond line',
+        'World',
+      ]);
+    });
+
+    test('refuses a subtitle with a different cue count', () {
+      expect(splitSubtitleTranslation(_srt, 3), isNull);
+    });
+
+    test('falls back to blank-line parts for plain text', () {
+      expect(splitSubtitleTranslation('one\n\ntwo', 2), ['one', 'two']);
+      expect(splitSubtitleTranslation('one', 2), isNull);
+    });
+  });
+
+  group('applySubtitleTranslation', () {
+    test('keeps source timings, format and settings', () {
+      final source = parseSubtitleDocument(_webVtt)!;
+      final applied = applySubtitleTranslation(source, [
+        'こんにちは',
+        ' World\n\nagain ',
+      ]);
+      final result = parseSubtitleDocument(applied)!;
+      expect(result.format, SubtitleFormat.webVtt);
+      expect(result.cues.first.identifier, 'intro');
+      expect(result.cues.first.settings, 'align:start position:10%');
+      expect(result.cues.first.start, source.cues.first.start);
+      expect(result.cues.first.end, source.cues.first.end);
+      expect(result.cues.first.text, 'こんにちは');
+      expect(result.cues.last.text, 'World\nagain');
+      expect(result.cues.last.start, source.cues.last.start);
+    });
+  });
+}

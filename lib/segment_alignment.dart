@@ -1,4 +1,5 @@
 import 'document_blocks.dart';
+import 'subtitle_document.dart';
 
 /// Longest source accepted by segment editing, in UTF-16 code units.
 const int maxSegmentSourceLength = 128 * 1024;
@@ -55,3 +56,35 @@ List<String>? splitTranslation(String translation, int count) {
 /// Empty segments stay in place, so the result splits back into the same
 /// positions instead of shifting later text under earlier segments.
 String joinSegments(Iterable<String> segments) => segments.join('\n\n');
+
+/// Splits a subtitle [translation] into one text per source cue.
+///
+/// An empty translation yields empty cue texts. A translation that parses as a
+/// subtitle must have exactly [cueCount] cues; a subtitle with a different cue
+/// count is refused rather than reassigned. Other text falls back to
+/// [splitTranslation], and null means it cannot be assigned without guessing.
+List<String>? splitSubtitleTranslation(String translation, int cueCount) {
+  if (translation.trim().isEmpty) return List<String>.filled(cueCount, '');
+  final subtitle = parseSubtitleDocument(translation);
+  if (subtitle != null) {
+    if (subtitle.cues.length != cueCount) return null;
+    return [for (final cue in subtitle.cues) cue.text];
+  }
+  return splitTranslation(translation, cueCount);
+}
+
+/// Rebuilds [source] as a subtitle with [texts] as the cue texts.
+///
+/// Format, timings, and WebVTT identifiers and settings come from [source].
+/// Each text is trimmed and blank lines inside one cue are collapsed to a
+/// single line break, because a blank line ends a cue.
+String applySubtitleTranslation(SubtitleDocument source, List<String> texts) {
+  assert(texts.length == source.cues.length);
+  final cues = <SubtitleCue>[
+    for (var index = 0; index < source.cues.length; index++)
+      source.cues[index].withText(
+        texts[index].trim().replaceAll(RegExp(r'\n[ \t]*\n+'), '\n'),
+      ),
+  ];
+  return formatSubtitleDocument(source.format, cues);
+}

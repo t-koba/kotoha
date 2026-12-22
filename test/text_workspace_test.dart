@@ -1352,4 +1352,71 @@ void main() {
     await tester.pumpAndSettle();
     expect(translation.text, 'unmatched');
   });
+
+  testWidgets('translates subtitle cues and keeps their timing', (
+    tester,
+  ) async {
+    tester.binding.platformDispatcher.localesTestValue = [const Locale('en')];
+    addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
+    tester.view.physicalSize = const Size(1000, 2000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(const KotohaApp());
+
+    await tester.enterText(
+      find.byKey(const ValueKey('source-text')),
+      '1\n00:00:01,000 --> 00:00:02,000\nHello\n\n'
+      '2\n00:00:03,000 --> 00:00:04,000\nWorld',
+    );
+    await tester.pump();
+
+    final segmentButton = find.byKey(const ValueKey('segment-translation-0'));
+    await tester.ensureVisible(segmentButton);
+    await tester.pumpAndSettle();
+    await tester.tap(segmentButton);
+    await tester.pumpAndSettle();
+    // Each field is labelled with its cue's source timing and text.
+    expect(find.textContaining('00:00:01.000 → 00:00:02.000'), findsOneWidget);
+    expect(find.textContaining('00:00:03.000 → 00:00:04.000'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('segment-translation-field-0')),
+      'こんにちは',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('segment-translation-field-1')),
+      '世界',
+    );
+    await tester.tap(find.byKey(const ValueKey('segment-translation-apply')));
+    await tester.pumpAndSettle();
+
+    final translation = tester
+        .widget<TextField>(find.byKey(const ValueKey('translation-text-0')))
+        .controller!;
+    // Applying writes a subtitle in the source format with source timings.
+    expect(
+      translation.text,
+      '1\n00:00:01,000 --> 00:00:02,000\nこんにちは\n\n'
+      '2\n00:00:03,000 --> 00:00:04,000\n世界\n',
+    );
+
+    // The translated subtitle prefills the next edit by cue.
+    await tester.ensureVisible(segmentButton);
+    await tester.pumpAndSettle();
+    await tester.tap(segmentButton);
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<TextField>(
+            find.byKey(const ValueKey('segment-translation-field-1')),
+          )
+          .controller!
+          .text,
+      '世界',
+    );
+    await tester.tap(find.byKey(const ValueKey('segment-translation-cancel')));
+    await tester.pumpAndSettle();
+    expect(translation.text, contains('こんにちは'));
+  });
 }

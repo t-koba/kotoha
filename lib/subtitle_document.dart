@@ -1,0 +1,224 @@
+/// Bounded SRT and WebVTT support for translating subtitles cue by cue.
+///
+/// Parsing is strict: a document is accepted only when every block is a
+/// well-formed cue, so text this library rewrites is never silently dropped.
+/// Unsupported WebVTT constructs (a header title, NOTE, STYLE and REGION
+/// blocks) make the document non-editable instead of being discarded. The
+/// bounds match segment editing.
+library;
+
+/// Longest subtitle source accepted for cue editing, in UTF-16 code units.
+const int maxSubtitleSourceLength = 128 * 1024;
+
+/// Most cues offered by cue editing.
+const int maxSubtitleCues = 200;
+
+/// The subtitle formats understood by cue editing.
+enum SubtitleFormat { srt, webVtt }
+
+/// One subtitle cue: a time range and the text shown during it.
+class SubtitleCue {
+  const SubtitleCue({
+    required this.start,
+    required this.end,
+    required this.text,
+    this.identifier,
+    this.settings,
+  });
+
+  final Duration start;
+  final Duration end;
+  final String text;
+
+  /// WebVTT cue identifier, preserved verbatim.
+  final String? identifier;
+
+  /// Cue settings after the end timestamp (WebVTT settings or SRT position
+  /// coordinates), preserved verbatim.
+  final String? settings;
+
+  SubtitleCue withText(String text) => SubtitleCue(
+    start: start,
+    end: end,
+    text: text,
+    identifier: identifier,
+    settings: settings,
+  );
+}
+
+/// A parsed subtitle document in one format.
+class SubtitleDocument {
+  const SubtitleDocument({required this.format, required this.cues});
+
+  final SubtitleFormat format;
+  final List<SubtitleCue> cues;
+}
+
+final RegExp _timestampPattern = RegExp(
+  r'^(?:(\d{1,3}):)?([0-5]\d):([0-5]\d)([.,])(\d{3})$',
+);
+
+Duration? _parseTimestamp(String value, SubtitleFormat format) {
+  final match = _timestampPattern.firstMatch(value.trim());
+  if (match == null) return null;
+  final separator = match.group(4)!;
+  if (format == SubtitleFormat.srt) {
+    if (separator != ',' || match.group(1) == null) return null;
+  } else if (separator != '.') {
+    return null;
+  }
+  return Duration(
+    hours: int.parse(match.group(1) ?? '0'),
+    minutes: int.parse(match.group(2)!),
+    seconds: int.parse(match.group(3)!),
+    milliseconds: int.parse(match.group(5)!),
+  );
+}
+
+String _formatTimestamp(Duration value, SubtitleFormat format) {
+  final separator = format == SubtitleFormat.srt ? ',' : '.';
+  return '${value.inHours.toString().padLeft(2, '0')}:'
+      '${value.inMinutes.remainder(60).toString().padLeft(2, '0')}:'
+      '${value.inSeconds.remainder(60).toString().padLeft(2, '0')}'
+      '$separator'
+      '${value.inMilliseconds.remainder(1000).toString().padLeft(3, '0')}';
+}
+
+class _Timing {
+  const _Timing(this.start, this.end, this.settings);
+
+  final Duration start;
+  final Duration end;
+  final String? settings;
+}
+
+_Timing? _parseTimingLine(String line, SubtitleFormat format) {
+  final arrow = line.indexOf('-->');
+  if (arrow < 0) return null;
+  final start = _parseTimestamp(line.substring(0, arrow), format);
+  final rest = line.substring(arrow + 3).trim();
+  final space = rest.indexOf(RegExp(r'\s'));
+  final endText = space < 0 ? rest : rest.substring(0, space);
+  final settings = space < 0 ? '' : rest.substring(space).trim();
+  final end = _parseTimestamp(endText, format);
+  if (start == null || end == null || end < start) return null;
+  return _Timing(start, end, settings.isEmpty ? null : settings);
+}
+
+SubtitleCue? _parseBlock(List<String> block, SubtitleFormat format) {
+  if (format == SubtitleFormat.srt) {
+    if (block.length < 2) return null;
+    if (!RegExp(r'^\d+$').hasMatch(block.first.trim())) return null;
+    final timing = _parseTimingLine(block[1], format);
+    if (timing == null) return null;
+    return SubtitleCue(
+      start: timing.start,
+      end: timing.end,
+      text: block.skip(2).join('\n'),
+      settings: timing.settings,
+    );
+  }
+  final head = block.first.trim();
+  if (head == 'STYLE' ||
+      head == 'REGION' ||
+      head == 'NOTE' ||
+      head.startsWith('NOTE ') ||
+      head.startsWith('NOTE\t')) {
+    return null;
+  }
+  var line = 0;
+  String? identifier;
+  if (!block.first.contains('-->')) {
+    if (block.length < 2) return null;
+    identifier = block.first;
+    line = 1;
+  }
+  final timing = _parseTimingLine(block[line], format);
+  if (timing == null) return null;
+  return SubtitleCue(
+    start: timing.start,
+    end: timing.end,
+    text: block.skip(line + 1).join('\n'),
+    identifier: identifier,
+    settings: timing.settings,
+  );
+}
+
+/// Parses [source] as an SRT or WebVTT subtitle document.
+///
+/// Returns null when the text is not a subtitle document this library can
+/// rewrite safely: over [maxSubtitleSourceLength], more than [maxSubtitleCues]
+/// cues, empty, or containing any block it does not understand.
+SubtitleDocument? parseSubtitleDocument(String source) {
+  if (source.length > maxSubtitleSourceLength) return null;
+  var text = source.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+  if (text.startsWith('\ufeff')) text = text.substring(1);
+  final lines = text.split('\n');
+  final first = lines.firstWhere(
+    (line) => line.trim().isNotEmpty,
+    orElse: () => '',
+  );
+  final format = first.trimLeft().startsWith('WEBVTT')
+      ? SubtitleFormat.webVtt
+      : SubtitleFormat.srt;
+  var index = 0;
+  if (format == SubtitleFormat.webVtt) {
+    if (lines.first.trimRight() != 'WEBVTT') return null;
+    index = 1;
+    while (index < lines.length && lines[index].trim().isNotEmpty) {
+      index++;
+    }
+  }
+  final cues = <SubtitleCue>[];
+  while (index < lines.length) {
+    while (index < lines.length && lines[index].trim().isEmpty) {
+      index++;
+    }
+    if (index >= lines.length) break;
+    final block = <String>[];
+    while (index < lines.length && lines[index].trim().isNotEmpty) {
+      block.add(lines[index]);
+      index++;
+    }
+    final cue = _parseBlock(block, format);
+    if (cue == null || cues.length >= maxSubtitleCues) return null;
+    cues.add(cue);
+  }
+  if (cues.isEmpty) return null;
+  return SubtitleDocument(format: format, cues: cues);
+}
+
+/// Writes [cues] as a subtitle document in [format].
+///
+/// Cue text must not contain a blank line: a blank line separates cues. Use
+/// the cue-editing apply path, which removes them, when text comes from a
+/// multi-line field.
+String formatSubtitleDocument(SubtitleFormat format, List<SubtitleCue> cues) {
+  final buffer = StringBuffer();
+  if (format == SubtitleFormat.webVtt) buffer.write('WEBVTT\n\n');
+  for (var index = 0; index < cues.length; index++) {
+    final cue = cues[index];
+    if (format == SubtitleFormat.srt) {
+      buffer.writeln(index + 1);
+    } else if (cue.identifier != null) {
+      buffer.writeln(cue.identifier);
+    }
+    buffer
+      ..write(_formatTimestamp(cue.start, format))
+      ..write(' --> ')
+      ..write(_formatTimestamp(cue.end, format));
+    if (cue.settings != null) buffer.write(' ${cue.settings}');
+    buffer.writeln();
+    if (cue.text.isNotEmpty) buffer.writeln(cue.text);
+    if (index < cues.length - 1) buffer.writeln();
+  }
+  return buffer.toString();
+}
+
+/// The label for one cue: source text under its time range.
+String subtitleCueLabel(SubtitleCue cue) {
+  final timing =
+      '${_formatTimestamp(cue.start, SubtitleFormat.webVtt)} → '
+      '${_formatTimestamp(cue.end, SubtitleFormat.webVtt)}';
+  return cue.text.isEmpty ? timing : '$timing\n${cue.text}';
+}

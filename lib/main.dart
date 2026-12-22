@@ -45,6 +45,7 @@ import 'model_package_android.dart';
 import 'model_registry.dart';
 import 'resource_controller.dart';
 import 'segment_alignment.dart';
+import 'subtitle_document.dart';
 import 'windows_draft_store.dart';
 
 part 'src/text_workspace_find_replace.dart';

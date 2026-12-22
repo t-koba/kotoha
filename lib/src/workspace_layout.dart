@@ -159,37 +159,48 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
   }
 
   /// Opens the per-segment editor for one translation. The card text is the
-  /// only stored state: segments are split from it and joined back into it.
+  /// only stored state: segments or subtitle cues are split from it and
+  /// joined back into it.
   Future<void> _editTranslationSegments(_TranslationFields fields) async {
     final strings = AppLocalizations.of(context)!;
-    final segments = sourceSegments(_sourceText.text);
-    if (segments == null) {
+    // A subtitle source edits cue texts and keeps each cue's timing; any
+    // other source edits document blocks.
+    final subtitle = parseSubtitleDocument(_sourceText.text);
+    final segments = subtitle == null ? sourceSegments(_sourceText.text) : null;
+    final count = subtitle?.cues.length ?? segments?.length;
+    if (count == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(strings.segmentTranslationTooLarge)),
       );
       return;
     }
-    if (segments.length < 2) {
+    if (count < 2) {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text(strings.segmentTranslationSingle)));
       return;
     }
-    final initial = splitTranslation(fields.bodyText, segments.length);
-    final joined = await showDialog<String>(
+    final initial = subtitle == null
+        ? splitTranslation(fields.bodyText, count)
+        : splitSubtitleTranslation(fields.bodyText, count);
+    final edited = await showDialog<List<String>>(
       context: context,
       builder: (context) => _TranslationSegmentsDialog(
-        segments: segments,
-        initial:
-            initial ??
-            [fields.bodyText, ...List.filled(segments.length - 1, '')],
+        labels: subtitle == null
+            ? [for (final segment in segments!) segment.text]
+            : [for (final cue in subtitle.cues) subtitleCueLabel(cue)],
+        initial: initial ?? [fields.bodyText, ...List.filled(count - 1, '')],
         inputEnabled: fields.inputEnabled,
         enableIMEPersonalizedLearning: _allowImePersonalizedLearning,
         notice: initial == null ? strings.segmentTranslationUnaligned : null,
       ),
     );
-    if (!mounted || joined == null) return;
-    setState(() => fields.text.text = joined);
+    if (!mounted || edited == null) return;
+    setState(
+      () => fields.text.text = subtitle == null
+          ? joinSegments(edited)
+          : applySubtitleTranslation(subtitle, edited),
+    );
   }
 
   Widget _translationCard(BuildContext context, int index) {
