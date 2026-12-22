@@ -639,6 +639,11 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String documentReviewCodeNamed(String token) {
+    return 'コード $token';
+  }
+
+  @override
   String structureReviewHint(String details) {
     return '確認: 原文にある $details が訳文にありません。';
   }

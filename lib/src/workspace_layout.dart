@@ -377,6 +377,7 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
           StructureItemKind.link => strings.documentReviewLinkNamed(item.text),
           StructureItemKind.placeholder =>
             strings.documentReviewPlaceholderNamed(item.text),
+          StructureItemKind.code => strings.documentReviewCodeNamed(item.text),
         },
     ];
     if (missing.length > displayLimit) details.add('…');

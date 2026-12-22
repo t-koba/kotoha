@@ -1166,6 +1166,12 @@ abstract class AppLocalizations {
   /// **'プレースホルダー {token}'**
   String documentReviewPlaceholderNamed(String token);
 
+  /// 訳文に残っていないコード表記を、その値とともに示す確認案内。
+  ///
+  /// In ja, this message translates to:
+  /// **'コード {token}'**
+  String documentReviewCodeNamed(String token);
+
   /// 原文の数字・リンク・プレースホルダーが訳文に残っているかを示すローカルの案内。
   ///
   /// In ja, this message translates to:

@@ -594,6 +594,15 @@
       }
     }
   },
+  "documentReviewCodeNamed": "code {token}",
+  "@documentReviewCodeNamed": {
+    "description": "Review hint naming a source code span the translation does not contain.",
+    "placeholders": {
+      "token": {
+        "type": "String"
+      }
+    }
+  },
   "structureReviewHint": "Review: the source has {details} that this translation does not.",
   "@structureReviewHint": {
     "description": "Local hint that a translation no longer carries source numbers, links or placeholders.",

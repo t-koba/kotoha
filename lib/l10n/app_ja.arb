@@ -594,6 +594,15 @@
       }
     }
   },
+  "documentReviewCodeNamed": "コード {token}",
+  "@documentReviewCodeNamed": {
+    "description": "訳文に残っていないコード表記を、その値とともに示す確認案内。",
+    "placeholders": {
+      "token": {
+        "type": "String"
+      }
+    }
+  },
   "structureReviewHint": "確認: 原文にある {details} が訳文にありません。",
   "@structureReviewHint": {
     "description": "原文の数字・リンク・プレースホルダーが訳文に残っているかを示すローカルの案内。",

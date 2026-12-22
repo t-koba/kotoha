@@ -196,6 +196,28 @@ void main() {
         ]);
       });
 
+      test('reports missing inline code spans as code', () {
+        final inventory = StructureInventory.fromSource(
+          'Run `kotoha --version` now.',
+        );
+        expect(inventory.missingFrom('今すぐ実行'), [
+          StructureItem(StructureItemKind.code, '`kotoha --version`'),
+        ]);
+        expect(inventory.missingFrom('`kotoha --version` を実行'), isEmpty);
+      });
+
+      test('tokens inside a code span are not separate items', () {
+        final inventory = StructureInventory.fromSource('`{n} 2`');
+        expect(inventory.missingFrom('{n} 2'), [
+          StructureItem(StructureItemKind.code, '`{n} 2`'),
+        ]);
+        expect(inventory.missingFrom('`{n} 2`'), isEmpty);
+        expect(
+          StructureInventory.fromSource('a ` b').missingFrom('a b'),
+          isEmpty,
+        );
+      });
+
       test('compares occurrences, not just presence', () {
         final inventory = StructureInventory.fromSource('{n} {n} 7 and 7');
         expect(inventory.missingFrom('{n} 7'), [

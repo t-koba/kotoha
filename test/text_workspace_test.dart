@@ -1007,7 +1007,7 @@ void main() {
 
     await tester.enterText(
       find.byKey(const ValueKey('source-text')),
-      '合計 {amount} 円 (2 件)',
+      '合計 {amount} 円 (2 件) `kotoha --version`',
     );
     await tester.dragUntilVisible(
       find.text('訳先を追加'),
@@ -1025,10 +1025,11 @@ void main() {
     expect(find.byKey(const ValueKey('structure-review-1')), findsOneWidget);
     expect(find.textContaining('プレースホルダー {amount}'), findsOneWidget);
     expect(find.textContaining('数字 2'), findsOneWidget);
+    expect(find.textContaining('コード `kotoha --version`'), findsOneWidget);
 
     await tester.enterText(
       find.byKey(const ValueKey('translation-text-1')),
-      '合計 {amount} 円 (2 件)',
+      '合計 {amount} 円 (2 件) `kotoha --version`',
     );
     await tester.pump();
     expect(find.byKey(const ValueKey('structure-review-1')), findsNothing);

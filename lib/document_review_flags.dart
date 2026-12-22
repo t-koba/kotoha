@@ -80,7 +80,7 @@ bool _hasEmailHint(String text) {
 }
 
 /// One source-side item that a translation should carry over.
-enum StructureItemKind { number, link, placeholder }
+enum StructureItemKind { number, link, placeholder, code }
 
 /// A single source token worth preserving, with the category that explains it.
 final class StructureItem {
@@ -112,6 +112,7 @@ const int maxStructureCheckLength = 128 * 1024;
 // being counted as separate numbers.
 final RegExp _structureTokenPattern = RegExp(
   '(?<placeholder>$_placeholderSource)'
+  r'|(?<code>`[^`\n]+`)'
   r'|(?<link>(?:https?://|www\.)\S+)'
   r'|(?<number>\p{Nd}+)',
   unicode: true,
@@ -141,9 +142,12 @@ Map<StructureItem, int> _structureTokens(String text) {
     // token that could never match its complete counterpart.
     if (match.end == end && end < text.length) continue;
     final placeholder = match.namedGroup('placeholder');
+    final code = match.namedGroup('code');
     final StructureItem item;
     if (placeholder != null) {
       item = StructureItem(StructureItemKind.placeholder, placeholder);
+    } else if (code != null) {
+      item = StructureItem(StructureItemKind.code, code);
     } else {
       final link = match.namedGroup('link');
       if (link != null) {

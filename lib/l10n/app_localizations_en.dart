@@ -662,6 +662,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String documentReviewCodeNamed(String token) {
+    return 'code $token';
+  }
+
+  @override
   String structureReviewHint(String details) {
     return 'Review: the source has $details that this translation does not.';
   }
