@@ -1179,4 +1179,56 @@ void main() {
     await tester.pump();
     expect(debugReviewHintComputeCount, computes);
   });
+
+  testWidgets('pastes and copies glossary terms as a table', (tester) async {
+    final clipboardCalls = <MethodCall>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') clipboardCalls.add(call);
+        if (call.method == 'Clipboard.hasStrings') return {'value': false};
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+
+    await tester.pumpWidget(const KotohaApp());
+    await tester.dragUntilVisible(
+      find.byKey(const ValueKey('glossary-paste')).hitTestable(),
+      find.byType(Scrollable).first,
+      const Offset(0, -200),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('glossary-paste')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('glossary-paste-input')),
+      'Kotoha\tことは\tja\ten\n'
+      '端末\tdevice\n'
+      'bad\tline\ttoo\tmany\tcolumns',
+    );
+    await tester.pump();
+    expect(find.text('追加できる用語: 2'), findsOneWidget);
+    expect(find.text('読み取れない行: 1'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('glossary-paste-add')));
+    await tester.pumpAndSettle();
+    expect(find.text('Kotoha → ことは'), findsOneWidget);
+    expect(find.text('端末 → device'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('glossary-copy')));
+    await tester.pumpAndSettle();
+    expect(clipboardCalls, hasLength(1));
+    expect(
+      (clipboardCalls.single.arguments as Map)['text'],
+      'term\trendering\tsource_language\ttarget_language\n'
+      'Kotoha\tことは\tja\ten\n'
+      '端末\tdevice\t\t',
+    );
+    expect(find.text('用語集をコピーしました。'), findsOneWidget);
+  });
 }

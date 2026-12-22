@@ -11,6 +11,8 @@ class _GlossaryPanel extends StatelessWidget {
     required this.onAdd,
     required this.onEdit,
     required this.onDelete,
+    required this.onPasteTerms,
+    required this.onCopyTerms,
   });
 
   final List<GlossaryTerm> terms;
@@ -18,6 +20,8 @@ class _GlossaryPanel extends StatelessWidget {
   final VoidCallback onAdd;
   final ValueChanged<int> onEdit;
   final ValueChanged<int> onDelete;
+  final VoidCallback onPasteTerms;
+  final VoidCallback onCopyTerms;
 
   @override
   Widget build(BuildContext context) {
@@ -27,14 +31,28 @@ class _GlossaryPanel extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(strings.glossaryTitle, style: theme.textTheme.titleLarge),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            key: const ValueKey('glossary-add'),
-            onPressed: enabled ? onAdd : null,
-            icon: const Icon(Icons.playlist_add_outlined),
-            label: Text(strings.glossaryAdd),
-          ),
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            TextButton.icon(
+              key: const ValueKey('glossary-add'),
+              onPressed: enabled ? onAdd : null,
+              icon: const Icon(Icons.playlist_add_outlined),
+              label: Text(strings.glossaryAdd),
+            ),
+            TextButton.icon(
+              key: const ValueKey('glossary-paste'),
+              onPressed: enabled ? onPasteTerms : null,
+              icon: const Icon(Icons.content_paste_go_outlined),
+              label: Text(strings.glossaryPasteTerms),
+            ),
+            TextButton.icon(
+              key: const ValueKey('glossary-copy'),
+              onPressed: enabled && terms.isNotEmpty ? onCopyTerms : null,
+              icon: const Icon(Icons.content_copy_outlined),
+              label: Text(strings.glossaryCopyTerms),
+            ),
+          ],
         ),
         if (terms.isEmpty)
           Text(strings.glossaryEmpty)
@@ -187,6 +205,80 @@ class _GlossaryTermDialogState extends State<_GlossaryTermDialog> {
                   ),
                 ),
           child: Text(strings.glossarySave),
+        ),
+      ],
+    );
+  }
+}
+
+/// Reads a pasted term list. Returns null when the user cancels.
+Future<List<GlossaryTerm>?> _showGlossaryPasteDialog(BuildContext context) =>
+    showDialog<List<GlossaryTerm>>(
+      context: context,
+      builder: (_) => const _GlossaryPasteDialog(),
+    );
+
+class _GlossaryPasteDialog extends StatefulWidget {
+  const _GlossaryPasteDialog();
+
+  @override
+  State<_GlossaryPasteDialog> createState() => _GlossaryPasteDialogState();
+}
+
+class _GlossaryPasteDialogState extends State<_GlossaryPasteDialog> {
+  final _terms = TextEditingController();
+
+  @override
+  void dispose() {
+    _terms.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context)!;
+    final parsed = parseGlossaryTsv(_terms.text);
+    return AlertDialog(
+      title: Text(strings.glossaryPasteTitle),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              key: const ValueKey('glossary-paste-input'),
+              controller: _terms,
+              autofocus: true,
+              minLines: 5,
+              maxLines: 10,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                labelText: strings.glossaryPasteInput,
+                hintText: strings.glossaryPasteHint,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(strings.glossaryPasteSummary(parsed.terms.length)),
+            if (parsed.invalidLines.isNotEmpty)
+              Text(
+                strings.glossaryPasteInvalid(parsed.invalidLines.length),
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          key: const ValueKey('glossary-paste-cancel'),
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(strings.glossaryCancel),
+        ),
+        FilledButton(
+          key: const ValueKey('glossary-paste-add'),
+          onPressed: parsed.terms.isEmpty
+              ? null
+              : () => Navigator.of(context).pop(parsed.terms),
+          child: Text(strings.glossaryPasteAdd),
         ),
       ],
     );

@@ -828,6 +828,41 @@ class AppLocalizationsJa extends AppLocalizations {
   String get glossaryCancel => 'キャンセル';
 
   @override
+  String get glossaryPasteTerms => '用語を貼り付け';
+
+  @override
+  String get glossaryCopyTerms => '用語をコピー';
+
+  @override
+  String get glossaryPasteTitle => '用語集を貼り付け';
+
+  @override
+  String get glossaryPasteInput => '用語リスト';
+
+  @override
+  String get glossaryPasteHint =>
+      '1行に1用語。用語、優先する訳語、原言語、訳先言語をタブで区切ります。末尾の空欄は省略できます。';
+
+  @override
+  String glossaryPasteSummary(int count) {
+    return '追加できる用語: $count';
+  }
+
+  @override
+  String glossaryPasteInvalid(int count) {
+    return '読み取れない行: $count';
+  }
+
+  @override
+  String get glossaryPasteAdd => '用語を追加';
+
+  @override
+  String get glossaryPasteNothingNew => '追加する新しい用語はありません。';
+
+  @override
+  String get glossaryCopied => '用語集をコピーしました。';
+
+  @override
   String glossaryReviewHint(String details) {
     return '用語集: 訳文に $details がありません。';
   }

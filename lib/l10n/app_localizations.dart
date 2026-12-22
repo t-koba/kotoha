@@ -1526,6 +1526,66 @@ abstract class AppLocalizations {
   /// **'キャンセル'**
   String get glossaryCancel;
 
+  /// 用語集へまとめて貼り付けるダイアログを開きます。
+  ///
+  /// In ja, this message translates to:
+  /// **'用語を貼り付け'**
+  String get glossaryPasteTerms;
+
+  /// 現在の用語集をタブ区切りでクリップボードへコピーします。
+  ///
+  /// In ja, this message translates to:
+  /// **'用語をコピー'**
+  String get glossaryCopyTerms;
+
+  /// 用語リストを貼り付けるダイアログの見出し。
+  ///
+  /// In ja, this message translates to:
+  /// **'用語集を貼り付け'**
+  String get glossaryPasteTitle;
+
+  /// 貼り付ける用語リストの入力欄のラベル。
+  ///
+  /// In ja, this message translates to:
+  /// **'用語リスト'**
+  String get glossaryPasteInput;
+
+  /// 貼り付ける形式の説明。
+  ///
+  /// In ja, this message translates to:
+  /// **'1行に1用語。用語、優先する訳語、原言語、訳先言語をタブで区切ります。末尾の空欄は省略できます。'**
+  String get glossaryPasteHint;
+
+  /// 読み取れた用語の件数。
+  ///
+  /// In ja, this message translates to:
+  /// **'追加できる用語: {count}'**
+  String glossaryPasteSummary(int count);
+
+  /// 読み取れなかった行の件数。
+  ///
+  /// In ja, this message translates to:
+  /// **'読み取れない行: {count}'**
+  String glossaryPasteInvalid(int count);
+
+  /// 読み取った用語を用語集へ追加します。
+  ///
+  /// In ja, this message translates to:
+  /// **'用語を追加'**
+  String get glossaryPasteAdd;
+
+  /// 貼り付けた用語がすべて既存と同じときの案内。
+  ///
+  /// In ja, this message translates to:
+  /// **'追加する新しい用語はありません。'**
+  String get glossaryPasteNothingNew;
+
+  /// 用語集をコピーした後の案内。
+  ///
+  /// In ja, this message translates to:
+  /// **'用語集をコピーしました。'**
+  String get glossaryCopied;
+
   /// 原文の用語に対応する訳語が訳文にないことを示すローカルの案内。details は用語と訳語を示します。
   ///
   /// In ja, this message translates to:

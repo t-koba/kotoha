@@ -810,7 +810,57 @@
   "@glossaryCancel": {
     "description": "Discards the glossary term dialog."
   },
+  "glossaryPasteTerms": "Paste terms",
+  "glossaryCopyTerms": "Copy terms",
+  "glossaryPasteTitle": "Paste glossary terms",
+  "glossaryPasteInput": "Term list",
+  "glossaryPasteHint": "One term per line: term, preferred rendering, source language and target language, separated by tabs. Trailing empty columns may be omitted.",
+  "glossaryPasteSummary": "Terms ready to add: {count}",
+  "glossaryPasteInvalid": "Lines that cannot be read: {count}",
+  "glossaryPasteAdd": "Add terms",
+  "glossaryPasteNothingNew": "No new terms to add.",
+  "glossaryCopied": "Glossary copied.",
   "glossaryReviewHint": "Glossary: {details} missing from the translation.",
+  "@glossaryPasteTerms": {
+    "description": "Opens the dialog that pastes a term list into the glossary."
+  },
+  "@glossaryCopyTerms": {
+    "description": "Copies the current glossary to the clipboard as tab-separated text."
+  },
+  "@glossaryPasteTitle": {
+    "description": "Dialog heading for pasting a term list."
+  },
+  "@glossaryPasteInput": {
+    "description": "Label for the pasted term list field."
+  },
+  "@glossaryPasteHint": {
+    "description": "Explains the paste format."
+  },
+  "@glossaryPasteSummary": {
+    "description": "Number of terms read from the paste.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@glossaryPasteInvalid": {
+    "description": "Number of lines that could not be read.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@glossaryPasteAdd": {
+    "description": "Adds the read terms to the glossary."
+  },
+  "@glossaryPasteNothingNew": {
+    "description": "Notice when every pasted term already exists."
+  },
+  "@glossaryCopied": {
+    "description": "Notice after copying the glossary."
+  },
   "@glossaryReviewHint": {
     "description": "Local hint that a translation lacks the preferred rendering of a source glossary term; details names the term and rendering.",
     "placeholders": {

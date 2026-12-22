@@ -810,6 +810,56 @@
   "@glossaryCancel": {
     "description": "用語ダイアログを破棄します。"
   },
+  "glossaryPasteTerms": "用語を貼り付け",
+  "glossaryCopyTerms": "用語をコピー",
+  "glossaryPasteTitle": "用語集を貼り付け",
+  "glossaryPasteInput": "用語リスト",
+  "glossaryPasteHint": "1行に1用語。用語、優先する訳語、原言語、訳先言語をタブで区切ります。末尾の空欄は省略できます。",
+  "glossaryPasteSummary": "追加できる用語: {count}",
+  "glossaryPasteInvalid": "読み取れない行: {count}",
+  "glossaryPasteAdd": "用語を追加",
+  "glossaryPasteNothingNew": "追加する新しい用語はありません。",
+  "glossaryCopied": "用語集をコピーしました。",
+  "@glossaryPasteTerms": {
+    "description": "用語集へまとめて貼り付けるダイアログを開きます。"
+  },
+  "@glossaryCopyTerms": {
+    "description": "現在の用語集をタブ区切りでクリップボードへコピーします。"
+  },
+  "@glossaryPasteTitle": {
+    "description": "用語リストを貼り付けるダイアログの見出し。"
+  },
+  "@glossaryPasteInput": {
+    "description": "貼り付ける用語リストの入力欄のラベル。"
+  },
+  "@glossaryPasteHint": {
+    "description": "貼り付ける形式の説明。"
+  },
+  "@glossaryPasteSummary": {
+    "description": "読み取れた用語の件数。",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@glossaryPasteInvalid": {
+    "description": "読み取れなかった行の件数。",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@glossaryPasteAdd": {
+    "description": "読み取った用語を用語集へ追加します。"
+  },
+  "@glossaryPasteNothingNew": {
+    "description": "貼り付けた用語がすべて既存と同じときの案内。"
+  },
+  "@glossaryCopied": {
+    "description": "用語集をコピーした後の案内。"
+  },
   "glossaryReviewHint": "用語集: 訳文に {details} がありません。",
   "@glossaryReviewHint": {
     "description": "原文の用語に対応する訳語が訳文にないことを示すローカルの案内。details は用語と訳語を示します。",

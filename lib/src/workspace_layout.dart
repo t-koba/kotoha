@@ -52,6 +52,33 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
     setState(() => _glossary = [..._glossary]..removeAt(index));
   }
 
+  Future<void> _pasteGlossaryTerms() async {
+    final strings = AppLocalizations.of(context)!;
+    final terms = await _showGlossaryPasteDialog(context);
+    if (!mounted || terms == null || terms.isEmpty) return;
+    final existing = _glossary.toSet();
+    final added = [
+      for (final term in terms)
+        if (!existing.contains(term)) term,
+    ];
+    if (added.isEmpty) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(strings.glossaryPasteNothingNew)));
+      return;
+    }
+    setState(() => _glossary = [..._glossary, ...added]);
+  }
+
+  Future<void> _copyGlossaryTerms() async {
+    if (_glossary.isEmpty) return;
+    await _copyToClipboard(
+      content: formatGlossaryTsv(_glossary),
+      needsReview: false,
+      successNotice: AppLocalizations.of(context)!.glossaryCopied,
+    );
+  }
+
   Widget _privacyShield(Widget child, AppLocalizations strings) => Stack(
     fit: StackFit.expand,
     children: [

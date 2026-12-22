@@ -868,6 +868,41 @@ class AppLocalizationsEn extends AppLocalizations {
   String get glossaryCancel => 'Cancel';
 
   @override
+  String get glossaryPasteTerms => 'Paste terms';
+
+  @override
+  String get glossaryCopyTerms => 'Copy terms';
+
+  @override
+  String get glossaryPasteTitle => 'Paste glossary terms';
+
+  @override
+  String get glossaryPasteInput => 'Term list';
+
+  @override
+  String get glossaryPasteHint =>
+      'One term per line: term, preferred rendering, source language and target language, separated by tabs. Trailing empty columns may be omitted.';
+
+  @override
+  String glossaryPasteSummary(int count) {
+    return 'Terms ready to add: $count';
+  }
+
+  @override
+  String glossaryPasteInvalid(int count) {
+    return 'Lines that cannot be read: $count';
+  }
+
+  @override
+  String get glossaryPasteAdd => 'Add terms';
+
+  @override
+  String get glossaryPasteNothingNew => 'No new terms to add.';
+
+  @override
+  String get glossaryCopied => 'Glossary copied.';
+
+  @override
   String glossaryReviewHint(String details) {
     return 'Glossary: $details missing from the translation.';
   }

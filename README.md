@@ -77,7 +77,10 @@ saving or exporting.
 rendering and language direction. Terms belong to the workspace: they are
 stored with the encrypted draft when you save one and are never sent anywhere.
 The list is a reference while you translate; nothing in your text is rewritten
-automatically. When a source term occurs in the source text and a translation
+automatically. **Paste terms** adds a tab-separated list at once (term, preferred
+rendering, source language, target language; trailing empty columns may be
+omitted), and **Copy terms** writes the current list in the same form to the OS
+clipboard. When a source term occurs in the source text and a translation
 lacks its preferred rendering, that card shows a **Glossary:** hint naming the
 term - a hint only, matched case-insensitively over a bounded prefix.
 

@@ -215,6 +215,8 @@ mixin _WorkspaceView on State<TextWorkspacePage>
                           onAdd: _addGlossaryTerm,
                           onEdit: _editGlossaryTerm,
                           onDelete: _deleteGlossaryTerm,
+                          onPasteTerms: _pasteGlossaryTerms,
+                          onCopyTerms: _copyGlossaryTerms,
                         ),
                         const SizedBox(height: 24),
                         Text(
