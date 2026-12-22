@@ -605,56 +605,75 @@ void main() {
           );
         }
 
+        ({Finder finder, bool primaryOnly}) expected(
+          Finder finder, {
+          bool primaryOnly = false,
+        }) => (finder: finder, primaryOnly: primaryOnly);
+
+        // Controls before the translation cards, shared by the one-card and
+        // two-card checks so a new control is listed once.
+        final pageControls = [
+          expected(find.byTooltip(interfaceLanguage)),
+          expected(find.byTooltip(licenses)),
+          expected(
+            find.byKey(const ValueKey('android-ime-personalized-learning')),
+          ),
+          expected(find.bySemanticsLabel(sourceLanguage)),
+          expected(find.byKey(const ValueKey('import-source'))),
+          expected(find.byKey(const ValueKey('review-model-terms'))),
+          expected(find.byKey(const ValueKey('stored-model-packages'))),
+          expected(find.bySemanticsLabel(sourceText)),
+          expected(find.byKey(const ValueKey('document-outline-search'))),
+          expected(find.byKey(const ValueKey('document-outline-review-only'))),
+          expected(find.byKey(const ValueKey('document-block-0'))),
+          expected(
+            find.byKey(const ValueKey('structured-json-panel')),
+            primaryOnly: true,
+          ),
+          expected(find.byKey(const ValueKey('find-replace-toggle'))),
+          expected(
+            find.byKey(const ValueKey('glossary-add')),
+            primaryOnly: true,
+          ),
+          expected(find.byKey(const ValueKey('glossary-paste'))),
+          expected(find.byKey(const ValueKey('copy-workspace'))),
+          expected(find.byKey(const ValueKey('restore-workspace'))),
+          expected(find.byKey(const ValueKey('export-backup'))),
+          expected(find.byKey(const ValueKey('restore-backup'))),
+        ];
         final firstCardOrder = [
-          find.byTooltip(interfaceLanguage),
-          find.byTooltip(licenses),
-          find.byKey(const ValueKey('android-ime-personalized-learning')),
-          find.bySemanticsLabel(sourceLanguage),
-          find.byKey(const ValueKey('import-source')),
-          find.byKey(const ValueKey('review-model-terms')),
-          find.byKey(const ValueKey('stored-model-packages')),
-          find.bySemanticsLabel(sourceText),
-          find.byKey(const ValueKey('document-outline-search')),
-          find.byKey(const ValueKey('document-outline-review-only')),
-          find.byKey(const ValueKey('document-block-0')),
-          find.byKey(const ValueKey('structured-json-panel')),
-          find.byKey(const ValueKey('find-replace-toggle')),
-          find.byKey(const ValueKey('glossary-add')),
-          find.byKey(const ValueKey('glossary-paste')),
-          find.byKey(const ValueKey('copy-workspace')),
-          find.byKey(const ValueKey('restore-workspace')),
-          find.byKey(const ValueKey('export-backup')),
-          find.byKey(const ValueKey('restore-backup')),
-          find.bySemanticsLabel(targetLanguage),
-          find.byKey(const ValueKey('segment-translation-0')),
-          find.byTooltip(copyOne),
-          find.bySemanticsLabel(translation),
-          find.bySemanticsLabel(addTranslation),
+          ...pageControls,
+          expected(find.bySemanticsLabel(targetLanguage)),
+          expected(find.byKey(const ValueKey('segment-translation-0'))),
+          expected(find.byTooltip(copyOne)),
+          expected(find.bySemanticsLabel(translation)),
+          expected(find.bySemanticsLabel(addTranslation)),
         ];
         for (var index = 0; index < firstCardOrder.length; index++) {
+          final control = firstCardOrder[index];
           await pressTab();
           expectFocused(
-            firstCardOrder[index],
+            control.finder,
             'initial control $index',
-            primaryOnly: index == 11 || index == 13,
+            primaryOnly: control.primaryOnly,
           );
           if (index == 2) {
             await tester.sendKeyEvent(LogicalKeyboardKey.space);
             await tester.pumpAndSettle();
             expectFocused(
-              firstCardOrder[index],
+              control.finder,
               'IME setting after keyboard activation',
             );
           }
           if (index == 3) {
             await pressTab();
             expectFocused(
-              firstCardOrder[4],
+              firstCardOrder[4].finder,
               'import action after source language',
             );
             await pressShiftTab();
             expectFocused(
-              firstCardOrder[3],
+              firstCardOrder[3].finder,
               'source language after reverse tab',
             );
           }
@@ -674,45 +693,31 @@ void main() {
         // Start again at the first control and verify forward/reverse order for
         // both translation cards, including their individually named actions.
         final twoCardOrder = [
-          find.byTooltip(interfaceLanguage),
-          find.byTooltip(licenses),
-          find.byKey(const ValueKey('android-ime-personalized-learning')),
-          find.bySemanticsLabel(sourceLanguage),
-          find.byKey(const ValueKey('import-source')),
-          find.byKey(const ValueKey('review-model-terms')),
-          find.byKey(const ValueKey('stored-model-packages')),
-          find.bySemanticsLabel(sourceText),
-          find.byKey(const ValueKey('document-outline-search')),
-          find.byKey(const ValueKey('document-outline-review-only')),
-          find.byKey(const ValueKey('document-block-0')),
-          find.byKey(const ValueKey('structured-json-panel')),
-          find.byKey(const ValueKey('find-replace-toggle')),
-          find.byKey(const ValueKey('glossary-add')),
-          find.byKey(const ValueKey('glossary-paste')),
-          find.byKey(const ValueKey('copy-workspace')),
-          find.byKey(const ValueKey('restore-workspace')),
-          find.byKey(const ValueKey('export-backup')),
-          find.byKey(const ValueKey('restore-backup')),
-          find.bySemanticsLabel(targetLanguage).at(0),
-          find.byKey(const ValueKey('segment-translation-0')),
-          find.byTooltip(copyOne),
-          find.byTooltip(removeOne),
-          find.bySemanticsLabel(translation).at(0),
-          find.bySemanticsIdentifier('target-language-1'),
-          find.byKey(const ValueKey('segment-translation-1')),
-          find.byTooltip(copyTwo),
-          find.byTooltip(removeTwo),
-          find.bySemanticsIdentifier('translation-text-1'),
-          find.bySemanticsLabel(addTranslation),
+          ...pageControls,
+          expected(find.bySemanticsLabel(targetLanguage).at(0)),
+          expected(find.byKey(const ValueKey('segment-translation-0'))),
+          expected(find.byTooltip(copyOne)),
+          expected(find.byTooltip(removeOne)),
+          expected(find.bySemanticsLabel(translation).at(0)),
+          expected(find.bySemanticsIdentifier('target-language-1')),
+          expected(find.byKey(const ValueKey('segment-translation-1'))),
+          expected(find.byTooltip(copyTwo)),
+          expected(find.byTooltip(removeTwo)),
+          expected(find.bySemanticsIdentifier('translation-text-1')),
+          expected(find.bySemanticsLabel(addTranslation)),
         ];
         await pressTab();
-        expectFocused(twoCardOrder.first, 'first control after adding a card');
+        expectFocused(
+          twoCardOrder.first.finder,
+          'first control after adding a card',
+        );
         for (var index = 1; index < twoCardOrder.length; index++) {
+          final control = twoCardOrder[index];
           await pressTab();
           expectFocused(
-            twoCardOrder[index],
+            control.finder,
             'two-card control $index',
-            primaryOnly: index == 11,
+            primaryOnly: control.primaryOnly,
           );
         }
         await pressShiftTab();
