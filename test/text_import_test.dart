@@ -20,7 +20,13 @@ class _Picker extends FileSelectorPlatform {
     String? confirmButtonText,
   }) {
     calls++;
-    expect(acceptedTypeGroups!.single.extensions, ['txt', 'md', 'markdown']);
+    expect(acceptedTypeGroups!.single.extensions, [
+      'txt',
+      'md',
+      'markdown',
+      'srt',
+      'vtt',
+    ]);
     expect(acceptedTypeGroups.single.uniformTypeIdentifiers, [
       'public.utf8-plain-text',
       'net.daringfireball.markdown',
@@ -413,7 +419,7 @@ void main() {
     binding.platformDispatcher.localesTestValue = [const Locale('ja')];
     picker.pick = () async => textFile('unsupported.pdf', 'ignored');
     await open(tester);
-    expect(find.text('テキスト・Markdownを読み込む'), findsOneWidget);
+    expect(find.text('テキストを読み込む'), findsOneWidget);
     await import(tester);
     expect(find.textContaining('読み込めませんでした。'), findsOneWidget);
   });

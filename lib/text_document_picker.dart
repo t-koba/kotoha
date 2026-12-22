@@ -61,7 +61,7 @@ Future<TextDocument?> pickTextDocument() async {
   final file = await FileSelectorPlatform.instance.openFile(
     acceptedTypeGroups: const [
       XTypeGroup(
-        extensions: ['txt', 'md', 'markdown'],
+        extensions: ['txt', 'md', 'markdown', 'srt', 'vtt'],
         uniformTypeIdentifiers: [
           'public.utf8-plain-text',
           'net.daringfireball.markdown',

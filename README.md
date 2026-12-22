@@ -104,10 +104,12 @@ clipboard. When a source term occurs in the source text and a translation
 lacks its preferred rendering, that card shows a **Glossary:** hint naming the
 term - a hint only, matched case-insensitively over a bounded prefix.
 
-## Bring text in: Import text or Markdown
+## Bring text in: Import text documents
 
-Choose **Import text or Markdown** to pick a UTF-8 `.txt`, `.md`, or
-`.markdown` file through the system picker (macOS, Windows, Android, iOS).
+Choose **Import text** to pick a UTF-8 `.txt`, `.md`, `.markdown`, `.srt` or
+`.vtt` file through the system picker (macOS, Windows, Android, iOS).
+Subtitle files are ordinary text here: the cue editor below understands SRT
+and WebVTT source.
 
 - Import replaces only **Source text**, after the **Replace source text?**
   confirmation. Translations do not change.

@@ -135,13 +135,14 @@ class RunnerTests: XCTestCase {
     }
     // Real Foundation coordination/Data on a synthetic local URL; no claim that
     // this fixture exercises an external provider's security-scoped grant.
-    let local = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".txt")
-    defer { try? FileManager.default.removeItem(at: local) }
-    try bytes.write(to: local)
-    let result = try TextDocumentReader().read(local)
-    XCTAssertEqual((result["bytes"] as? FlutterStandardTypedData)?.data, bytes)
-    try FileManager.default.removeItem(at: local)
-    XCTAssertThrowsError(try TextDocumentReader().read(local))
+    for suffix in [".txt", ".md", ".markdown", ".srt", ".vtt"] {
+      let local = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + suffix)
+      try bytes.write(to: local)
+      let result = try TextDocumentReader().read(local)
+      XCTAssertEqual((result["bytes"] as? FlutterStandardTypedData)?.data, bytes)
+      try FileManager.default.removeItem(at: local)
+      XCTAssertThrowsError(try TextDocumentReader().read(local))
+    }
   }
 
   func testTextImportReaderEnforcesSizeBeforeAndDuringRead() throws {

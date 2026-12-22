@@ -25,7 +25,7 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
       if (!mounted || file == null) return;
       // The OS filter is advisory. Reject unsupported names before reading.
       final name = file.name.toLowerCase();
-      if (!['.txt', '.md', '.markdown'].any(name.endsWith)) {
+      if (!['.txt', '.md', '.markdown', '.srt', '.vtt'].any(name.endsWith)) {
         throw const UnsupportedTextDocument();
       }
       // Desktop reads in place; mobile returns only in-memory bytes.

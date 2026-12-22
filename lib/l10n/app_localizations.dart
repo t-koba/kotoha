@@ -593,7 +593,7 @@ abstract class AppLocalizations {
   /// No description provided for @importSource.
   ///
   /// In ja, this message translates to:
-  /// **'テキスト・Markdownを読み込む'**
+  /// **'テキストを読み込む'**
   String get importSource;
 
   /// No description provided for @replaceSourceTitle.
@@ -623,7 +623,7 @@ abstract class AppLocalizations {
   /// No description provided for @importFailureNotice.
   ///
   /// In ja, this message translates to:
-  /// **'読み込めませんでした。UTF-8の.txt、.md、.markdownファイルを選択してください。'**
+  /// **'読み込めませんでした。UTF-8の.txt、.md、.markdown、.srt、.vttファイルを選択してください。'**
   String get importFailureNotice;
 
   /// 読み込むテキストがサイズ上限を超えたときの案内。

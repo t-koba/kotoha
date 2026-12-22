@@ -40,6 +40,7 @@ public final class ImportTestProvider extends ContentProvider {
         String kind = uri.getLastPathSegment();
         cursor.addRow(new Object[] {"missing".equals(kind) ? null
                 : "unsupported".equals(kind) ? "sample.pdf"
+                : "subtitle".equals(kind) ? "sample.SubRip.srt"
                 : "backup".equals(kind) ? "workspace.kotoha-backup" : "sample.MaRkDoWn"});
         return cursor;
     }

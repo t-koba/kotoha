@@ -154,6 +154,18 @@ public final class TextImportTest extends ActivityInstrumentationTestCase2<MainA
         assertEquals(3, provider.streamsClosed.get());
     }
 
+    public void testSubtitleDocumentNamesAreAccepted() throws Exception {
+        ImportTestProvider provider = new ImportTestProvider();
+        android.content.pm.ProviderInfo info = new android.content.pm.ProviderInfo();
+        info.authority = "org.kotoha.app.test.documents";
+        info.exported = true;
+        provider.attachInfo(getInstrumentation().getTargetContext(), info);
+        ContentResolver resolver = ContentResolver.wrap(provider);
+        Map<String, Object> value = TextImportPlugin.readDocument(
+                resolver, uri("subtitle"), ImportTestProvider.BYTES.length);
+        assertEquals("sample.SubRip.srt", value.get("name"));
+    }
+
     public void testOpenRejectsMissingOrInvalidLimitBeforePicking() throws Throwable {
         TextImportPlugin plugin = new TextImportPlugin();
         CapturingActivity activity = new CapturingActivity();

@@ -299,7 +299,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get english => 'English';
 
   @override
-  String get importSource => 'Import text or Markdown';
+  String get importSource => 'Import text';
 
   @override
   String get replaceSourceTitle => 'Replace source text?';
@@ -316,7 +316,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get importFailureNotice =>
-      'Could not import this document. Choose a UTF-8 .txt, .md, or .markdown file.';
+      'Could not import this document. Choose a UTF-8 .txt, .md, .markdown, .srt or .vtt file.';
 
   @override
   String get importSourceTooLargeNotice =>

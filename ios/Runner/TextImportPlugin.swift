@@ -79,7 +79,7 @@ struct TextDocumentReader {
   func read(_ url: URL, maxBytes: Int = TextDocumentReader.maxReadBytes) throws -> [String: Any] {
     let bytes = try loadBounded(url, maxBytes: maxBytes) { candidate in
       let name = candidate.lastPathComponent
-      guard [".txt", ".md", ".markdown"].contains(where: name.lowercased().hasSuffix) else {
+      guard [".txt", ".md", ".markdown", ".srt", ".vtt"].contains(where: name.lowercased().hasSuffix) else {
         throw TextImportFailure.unsupportedType
       }
     }

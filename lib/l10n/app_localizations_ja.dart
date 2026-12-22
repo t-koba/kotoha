@@ -288,7 +288,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get english => 'English';
 
   @override
-  String get importSource => 'テキスト・Markdownを読み込む';
+  String get importSource => 'テキストを読み込む';
 
   @override
   String get replaceSourceTitle => '原文を置き換えますか？';
@@ -304,7 +304,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get importFailureNotice =>
-      '読み込めませんでした。UTF-8の.txt、.md、.markdownファイルを選択してください。';
+      '読み込めませんでした。UTF-8の.txt、.md、.markdown、.srt、.vttファイルを選択してください。';
 
   @override
   String get importSourceTooLargeNotice =>
