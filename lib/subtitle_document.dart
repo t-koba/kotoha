@@ -3,8 +3,10 @@
 /// Parsing is strict: a document is accepted only when every block is a
 /// well-formed cue, so text this library rewrites is never silently dropped.
 /// Unsupported WebVTT constructs (a header title, NOTE, STYLE and REGION
-/// blocks) make the document non-editable instead of being discarded. The
-/// bounds match segment editing.
+/// blocks) make the document non-editable instead of being discarded, and
+/// WebVTT header metadata (Kind, Language, X-TIMESTAMP-MAP, ...) is kept
+/// verbatim so a rewrite never drops part of the document. The bounds match
+/// segment editing.
 library;
 
 /// Longest subtitle source accepted for cue editing, in UTF-16 code units.
@@ -48,10 +50,18 @@ class SubtitleCue {
 
 /// A parsed subtitle document in one format.
 class SubtitleDocument {
-  const SubtitleDocument({required this.format, required this.cues});
+  const SubtitleDocument({
+    required this.format,
+    required this.cues,
+    this.header = const [],
+  });
 
   final SubtitleFormat format;
   final List<SubtitleCue> cues;
+
+  /// WebVTT header metadata lines between `WEBVTT` and the first blank line,
+  /// preserved verbatim. Empty for SRT.
+  final List<String> header;
 }
 
 final RegExp _timestampPattern = RegExp(
@@ -161,11 +171,13 @@ SubtitleDocument? parseSubtitleDocument(String source) {
   final format = first.trimLeft().startsWith('WEBVTT')
       ? SubtitleFormat.webVtt
       : SubtitleFormat.srt;
+  final header = <String>[];
   var index = 0;
   if (format == SubtitleFormat.webVtt) {
     if (lines.first.trimRight() != 'WEBVTT') return null;
     index = 1;
     while (index < lines.length && lines[index].trim().isNotEmpty) {
+      header.add(lines[index]);
       index++;
     }
   }
@@ -185,17 +197,28 @@ SubtitleDocument? parseSubtitleDocument(String source) {
     cues.add(cue);
   }
   if (cues.isEmpty) return null;
-  return SubtitleDocument(format: format, cues: cues);
+  return SubtitleDocument(format: format, cues: cues, header: header);
 }
 
 /// Writes [cues] as a subtitle document in [format].
 ///
-/// Cue text must not contain a blank line: a blank line separates cues. Use
-/// the cue-editing apply path, which removes them, when text comes from a
-/// multi-line field.
-String formatSubtitleDocument(SubtitleFormat format, List<SubtitleCue> cues) {
+/// [header] carries WebVTT header metadata lines, written verbatim after the
+/// `WEBVTT` line. Cue text must not contain a blank line: a blank line
+/// separates cues. Use the cue-editing apply path, which removes them, when
+/// text comes from a multi-line field.
+String formatSubtitleDocument(
+  SubtitleFormat format,
+  List<SubtitleCue> cues, {
+  List<String> header = const [],
+}) {
   final buffer = StringBuffer();
-  if (format == SubtitleFormat.webVtt) buffer.write('WEBVTT\n\n');
+  if (format == SubtitleFormat.webVtt) {
+    buffer.write('WEBVTT\n');
+    for (final line in header) {
+      buffer.writeln(line);
+    }
+    buffer.writeln();
+  }
   for (var index = 0; index < cues.length; index++) {
     final cue = cues[index];
     if (format == SubtitleFormat.srt) {

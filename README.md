@@ -69,8 +69,8 @@ blank-line-separated parts; the whole text is then kept in the first field.
 **Subtitle cues.** When the source is an SRT or WebVTT subtitle, the same
 **Segments** action edits one cue at a time, each field labelled with the
 cue's source timing and text. Applying keeps every source timing and writes
-the translation as a subtitle in the source format (WebVTT identifiers and
-cue settings are preserved), so the card holds a translated subtitle ready to
+the translation as a subtitle in the source format (WebVTT header
+metadata, identifiers and cue settings are preserved), so the card holds a translated subtitle ready to
 copy or export. A previous translation that parses as a subtitle with the same
 cue count is split back by cue; otherwise blank-line-separated text is tried,
 and unassignable text is kept in the first field as above. Only plain

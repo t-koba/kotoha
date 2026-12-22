@@ -14,6 +14,9 @@ const _srt =
 
 const _webVtt =
     'WEBVTT\n'
+    'Kind: captions\n'
+    'Language: ja\n'
+    'X-TIMESTAMP-MAP=MPEGTS:900000,LOCAL:00:00:00.000\n'
     '\n'
     'intro\n'
     '00:01.000 --> 00:02.500 align:start position:10%\n'
@@ -35,6 +38,7 @@ void main() {
       expect(document.cues.first.settings, 'X1:10 X2:20');
       expect(document.cues.first.identifier, isNull);
       expect(document.cues.last.text, 'World');
+      expect(document.header, isEmpty);
     });
 
     test('parses WebVTT with identifiers, settings and short stamps', () {
@@ -46,6 +50,11 @@ void main() {
       expect(document.cues.first.end, const Duration(milliseconds: 2500));
       expect(document.cues.first.settings, 'align:start position:10%');
       expect(document.cues.last.text, 'World');
+      expect(document.header, [
+        'Kind: captions',
+        'Language: ja',
+        'X-TIMESTAMP-MAP=MPEGTS:900000,LOCAL:00:00:00.000',
+      ]);
     });
 
     test('rejects anything it cannot rewrite without losing text', () {
@@ -91,9 +100,11 @@ void main() {
         final formatted = formatSubtitleDocument(
           document.format,
           document.cues,
+          header: document.header,
         );
         final reparsed = parseSubtitleDocument(formatted)!;
         expect(reparsed.format, document.format);
+        expect(reparsed.header, document.header);
         expect(reparsed.cues, hasLength(document.cues.length));
         for (var index = 0; index < document.cues.length; index++) {
           expect(reparsed.cues[index].start, document.cues[index].start);
@@ -153,6 +164,7 @@ void main() {
       ]);
       final result = parseSubtitleDocument(applied)!;
       expect(result.format, SubtitleFormat.webVtt);
+      expect(result.header, source.header);
       expect(result.cues.first.identifier, 'intro');
       expect(result.cues.first.settings, 'align:start position:10%');
       expect(result.cues.first.start, source.cues.first.start);
