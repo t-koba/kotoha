@@ -92,9 +92,8 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String segmentTranslationMismatch(int count) {
-    return '現在の訳文は原文の$count段落に分けられません。段落の間に空行を入れてください。';
-  }
+  String get segmentTranslationUnaligned =>
+      '現在の訳文は原文の段落に分けられませんでした。先頭の段落にそのまま残しています。';
 
   @override
   String get segmentTranslationSingle => '原文は1つの段落だけです。';

@@ -45,7 +45,7 @@
   "segmentTranslationTitle": "Translate segment by segment",
   "segmentTranslationApply": "Apply segments",
   "segmentTranslationNumber": "Segment {number}",
-  "segmentTranslationMismatch": "The current translation cannot be split into {count} source segments. Separate the segments with blank lines.",
+  "segmentTranslationUnaligned": "The current translation could not be split into the source segments. It is kept in the first segment.",
   "segmentTranslationSingle": "The source has only one segment.",
   "segmentTranslationTooLarge": "The source is too large for segment editing.",
   "@segmentTranslationButton": {
@@ -65,13 +65,8 @@
       }
     }
   },
-  "@segmentTranslationMismatch": {
-    "description": "Notice when the translation cannot be split into the source segments.",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
+  "@segmentTranslationUnaligned": {
+    "description": "Notice in the segment editor when the translation does not align with the source segments."
   },
   "@segmentTranslationSingle": {
     "description": "Notice when the source has no multiple segments to align."

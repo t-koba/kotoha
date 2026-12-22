@@ -9,10 +9,14 @@ class _TranslationSegmentsDialog extends StatefulWidget {
   const _TranslationSegmentsDialog({
     required this.segments,
     required this.initial,
+    this.notice,
   });
 
   final List<SourceSegment> segments;
   final List<String> initial;
+
+  /// Explains how [initial] relates to [segments] when they do not align.
+  final String? notice;
 
   @override
   State<_TranslationSegmentsDialog> createState() =>
@@ -44,33 +48,44 @@ class _TranslationSegmentsDialogState
       title: Text(strings.segmentTranslationTitle),
       content: SizedBox(
         width: double.maxFinite,
-        child: ListView.separated(
-          shrinkWrap: true,
-          itemCount: widget.segments.length,
-          separatorBuilder: (context, index) => const SizedBox(height: 16),
-          itemBuilder: (context, index) => Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                widget.segments[index].text,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall,
-              ),
-              const SizedBox(height: 4),
-              TextField(
-                key: ValueKey('segment-translation-field-$index'),
-                controller: _fields[index],
-                minLines: 1,
-                maxLines: 4,
-                decoration: InputDecoration(
-                  labelText: strings.segmentTranslationNumber(index + 1),
-                  border: const OutlineInputBorder(),
-                ),
-                onChanged: (value) => setState(() {}),
-              ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (widget.notice != null) ...[
+              Text(widget.notice!),
+              const SizedBox(height: 12),
             ],
-          ),
+            Flexible(
+              child: ListView.separated(
+                shrinkWrap: true,
+                itemCount: widget.segments.length,
+                separatorBuilder: (context, index) =>
+                    const SizedBox(height: 16),
+                itemBuilder: (context, index) => Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      widget.segments[index].text,
+                      style: theme.textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: 4),
+                    TextField(
+                      key: ValueKey('segment-translation-field-$index'),
+                      controller: _fields[index],
+                      minLines: 1,
+                      maxLines: 4,
+                      decoration: InputDecoration(
+                        labelText: strings.segmentTranslationNumber(index + 1),
+                        border: const OutlineInputBorder(),
+                      ),
+                      onChanged: (value) => setState(() {}),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ),
       ),
       actions: [

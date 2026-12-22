@@ -45,7 +45,7 @@
   "segmentTranslationTitle": "段落ごとに翻訳",
   "segmentTranslationApply": "段落を反映",
   "segmentTranslationNumber": "段落{number}",
-  "segmentTranslationMismatch": "現在の訳文は原文の{count}段落に分けられません。段落の間に空行を入れてください。",
+  "segmentTranslationUnaligned": "現在の訳文は原文の段落に分けられませんでした。先頭の段落にそのまま残しています。",
   "segmentTranslationSingle": "原文は1つの段落だけです。",
   "segmentTranslationTooLarge": "原文が大きすぎるため、段落ごとの編集はできません。",
   "@segmentTranslationButton": {
@@ -65,13 +65,8 @@
       }
     }
   },
-  "@segmentTranslationMismatch": {
-    "description": "訳文を原文の段落数に分けられないときの通知。",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
+  "@segmentTranslationUnaligned": {
+    "description": "訳文を原文の段落に合わせられないときの編集画面の案内。"
   },
   "@segmentTranslationSingle": {
     "description": "原文に複数の段落がないときの通知。"

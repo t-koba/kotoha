@@ -1276,8 +1276,8 @@ void main() {
         .controller!;
     expect(translation.text, 'Title\n\nFirst paragraph.\n\nSecond paragraph.');
 
-    // A translation that cannot be split into the source segments is refused
-    // instead of being reassigned to the wrong segment.
+    // A translation that cannot be split into the source segments is kept
+    // whole in the first segment instead of being lost or reassigned.
     await tester.enterText(
       find.byKey(const ValueKey('translation-text-0')),
       'unmatched',
@@ -1289,11 +1289,19 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       find.text(
-        'The current translation cannot be split into 3 source segments. '
-        'Separate the segments with blank lines.',
+        'The current translation could not be split into the source '
+        'segments. It is kept in the first segment.',
       ),
       findsOneWidget,
     );
-    expect(find.text('Translate segment by segment'), findsNothing);
+    final firstSegment = tester
+        .widget<TextField>(
+          find.byKey(const ValueKey('segment-translation-field-0')),
+        )
+        .controller!;
+    expect(firstSegment.text, 'unmatched');
+    await tester.tap(find.byKey(const ValueKey('segment-translation-cancel')));
+    await tester.pumpAndSettle();
+    expect(translation.text, 'unmatched');
   });
 }

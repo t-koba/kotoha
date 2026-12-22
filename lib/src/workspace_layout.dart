@@ -176,18 +176,15 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
       return;
     }
     final initial = splitTranslation(fields.bodyText, segments.length);
-    if (initial == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(strings.segmentTranslationMismatch(segments.length)),
-        ),
-      );
-      return;
-    }
     final joined = await showDialog<String>(
       context: context,
-      builder: (context) =>
-          _TranslationSegmentsDialog(segments: segments, initial: initial),
+      builder: (context) => _TranslationSegmentsDialog(
+        segments: segments,
+        initial:
+            initial ??
+            [fields.bodyText, ...List.filled(segments.length - 1, '')],
+        notice: initial == null ? strings.segmentTranslationUnaligned : null,
+      ),
     );
     if (!mounted || joined == null) return;
     setState(() => fields.text.text = joined);

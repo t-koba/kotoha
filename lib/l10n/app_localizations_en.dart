@@ -97,9 +97,8 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String segmentTranslationMismatch(int count) {
-    return 'The current translation cannot be split into $count source segments. Separate the segments with blank lines.';
-  }
+  String get segmentTranslationUnaligned =>
+      'The current translation could not be split into the source segments. It is kept in the first segment.';
 
   @override
   String get segmentTranslationSingle => 'The source has only one segment.';

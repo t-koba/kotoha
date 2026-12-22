@@ -242,11 +242,11 @@ abstract class AppLocalizations {
   /// **'段落{number}'**
   String segmentTranslationNumber(int number);
 
-  /// 訳文を原文の段落数に分けられないときの通知。
+  /// 訳文を原文の段落に合わせられないときの編集画面の案内。
   ///
   /// In ja, this message translates to:
-  /// **'現在の訳文は原文の{count}段落に分けられません。段落の間に空行を入れてください。'**
-  String segmentTranslationMismatch(int count);
+  /// **'現在の訳文は原文の段落に分けられませんでした。先頭の段落にそのまま残しています。'**
+  String get segmentTranslationUnaligned;
 
   /// 原文に複数の段落がないときの通知。
   ///
