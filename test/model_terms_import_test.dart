@@ -856,73 +856,42 @@ void main() {
     expect(called, isFalse);
     expect(r.requests, manifestRequests);
   });
-  test('duplicate top-level JSON member never invokes reviewer', () async {
+  test('duplicate JSON member names never invoke reviewer', () async {
     const terms = 'terms';
     final encoded = jsonEncode(fullManifest(terms));
-    final raw =
-        '${encoded.substring(0, encoded.length - 1)},'
-        '"display_name":"shadow"}';
-    final r = rawReader(raw, {'license/terms.txt': terms});
-    var called = false;
-    await expectLater(
-      fixtureImporter.run(r, (_) async {
-        called = true;
-        return true;
-      }),
-      throwsA(
-        isA<FormatException>().having(
-          (e) => e.message,
-          'message',
-          'Duplicate JSON member name',
-        ),
+    final cases = <String, String>{
+      'top-level':
+          '${encoded.substring(0, encoded.length - 1)},'
+          '"display_name":"shadow"}',
+      'nested': encoded.replaceFirst(
+        '"engine_id":',
+        '"engine_id":"shadow","engine_id":',
       ),
-    );
-    expect(called, isFalse);
-    expect(r.requests, manifestRequests);
-  });
-  test('duplicate nested JSON member never invokes reviewer', () async {
-    const terms = 'terms';
-    final raw = jsonEncode(fullManifest(terms))
-        .replaceFirst('"engine_id":', '"engine_id":"shadow","engine_id":');
-    final r = rawReader(raw, {'license/terms.txt': terms});
-    var called = false;
-    await expectLater(
-      fixtureImporter.run(r, (_) async {
-        called = true;
-        return true;
-      }),
-      throwsA(
-        isA<FormatException>().having(
-          (e) => e.message,
-          'message',
-          'Duplicate JSON member name',
-        ),
+      'escaped spelling': encoded.replaceFirst(
+        '"role":',
+        r'"role":"shadow","r\u006fle":',
       ),
-    );
-    expect(called, isFalse);
-    expect(r.requests, manifestRequests);
-  });
-  test('escaped spelling of a JSON member name collides', () async {
-    const terms = 'terms';
-    final raw = jsonEncode(fullManifest(terms))
-        .replaceFirst('"role":', r'"role":"shadow","r\u006fle":');
-    final r = rawReader(raw, {'license/terms.txt': terms});
-    var called = false;
-    await expectLater(
-      fixtureImporter.run(r, (_) async {
-        called = true;
-        return true;
-      }),
-      throwsA(
-        isA<FormatException>().having(
-          (e) => e.message,
-          'message',
-          'Duplicate JSON member name',
+    };
+    for (final entry in cases.entries) {
+      final r = rawReader(entry.value, {'license/terms.txt': terms});
+      var called = false;
+      await expectLater(
+        fixtureImporter.run(r, (_) async {
+          called = true;
+          return true;
+        }),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            'Duplicate JSON member name',
+          ),
         ),
-      ),
-    );
-    expect(called, isFalse);
-    expect(r.requests, manifestRequests);
+        reason: entry.key,
+      );
+      expect(called, isFalse, reason: entry.key);
+      expect(r.requests, manifestRequests, reason: entry.key);
+    }
   });
   test('repeated non-key JSON strings stay importable', () async {
     const terms = 'terms';
