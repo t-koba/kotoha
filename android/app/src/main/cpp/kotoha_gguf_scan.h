@@ -75,7 +75,10 @@ public:
             const size_t step = static_cast<size_t>(
                 std::min<uint64_t>(length, sizeof(buffer)));
             if (!read(buffer, step)) return false;
-            if (memchr(buffer, 0, step) != nullptr) has_nul = true;
+            if (memchr(buffer, 0, step) != nullptr) {
+                has_nul = true;
+                return true;  // Callers reject at once; do not read the rest.
+            }
             length -= step;
         }
         return true;
@@ -153,12 +156,12 @@ private:
 
 }  // namespace detail
 
-// Scans at most `max_header_bytes` (and never past `file_size`) of the GGUF
-// header on `descriptor`.
-inline GgufScanOutcome scan_gguf_header(int descriptor, uint64_t file_size,
-                                        uint64_t max_header_bytes) {
+// Scans the complete GGUF header (metadata and tensor info) on `descriptor`,
+// bounded only by `file_size`. An arbitrary smaller bound would let padding
+// hide a later NUL from the scan, so there is none.
+inline GgufScanOutcome scan_gguf_header(int descriptor, uint64_t file_size) {
     if (descriptor < 0 || file_size < 8) return GgufScanOutcome::inconclusive;
-    detail::Reader reader(descriptor, std::min(file_size, max_header_bytes));
+    detail::Reader reader(descriptor, file_size);
     char magic[4];
     if (!reader.read(magic, sizeof(magic)) || memcmp(magic, "GGUF", 4) != 0) {
         return GgufScanOutcome::inconclusive;

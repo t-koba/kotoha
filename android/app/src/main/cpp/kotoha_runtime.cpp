@@ -82,9 +82,6 @@ struct kotoha_job {
 namespace {
 
 constexpr size_t kMaxTextBytes = 64 * 1024;
-// Bound of the pre-load GGUF metadata scan; a larger header is left
-// to llama.cpp's own validation.
-constexpr uint64_t kMaxGgufHeaderBytes = 64 * 1024 * 1024;
 constexpr size_t kMaxIdBytes = 128;
 constexpr int32_t kMaxPromptTokens = 2048;
 constexpr int32_t kMaxOutputTokens = 128;
@@ -522,8 +519,9 @@ bool run_inference(const kotoha_job &job, int descriptor, std::string &output,
     if (fstat(descriptor, &weight_stat) == 0 &&
         S_ISREG(weight_stat.st_mode) &&
         kotoha::scan_gguf_header(
-            descriptor, static_cast<uint64_t>(weight_stat.st_size),
-            kMaxGgufHeaderBytes) == kotoha::GgufScanOutcome::nul_found) {
+            descriptor,
+            static_cast<uint64_t>(weight_stat.st_size)) ==
+            kotoha::GgufScanOutcome::nul_found) {
         reason = "embedded_nul_rejected";
         return false;
     }
