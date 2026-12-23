@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kotoha/android_evidence_translation.dart';
+import 'package:kotoha/src/translation_prompting.dart';
 import 'package:kotoha/consent_store.dart';
 import 'package:kotoha/execution_plan.dart';
 import 'package:kotoha/job_lifecycle.dart';
@@ -141,6 +142,7 @@ void main() {
     });
 
     final job = AndroidEvidenceTranslation(channel: runtimeChannel).start(
+      prompting: const HyMt3Prompting(),
       grant: grant,
       sourceText: 'Good morning.',
       inputSnapshot: inputSnapshot,
@@ -178,6 +180,7 @@ void main() {
     );
     expect(
       () => AndroidEvidenceTranslation(channel: runtimeChannel).start(
+        prompting: const HyMt3Prompting(),
         grant: grant,
         sourceText: 'before\u0000after',
         inputSnapshot: inputSnapshot,
@@ -229,6 +232,7 @@ void main() {
       );
       expect(
         () => AndroidEvidenceTranslation(channel: runtimeChannel).start(
+          prompting: const HyMt3Prompting(),
           grant: grant,
           sourceText: 'Good morning.',
           inputSnapshot: inputSnapshot,
@@ -260,6 +264,7 @@ void main() {
       ]) {
         expect(
           () => AndroidEvidenceTranslation(channel: runtimeChannel).start(
+            prompting: const HyMt3Prompting(),
             grant: grant,
             sourceText: 'Good morning.',
             inputSnapshot: invalid,
@@ -294,6 +299,7 @@ void main() {
       });
 
       final job = AndroidEvidenceTranslation(channel: runtimeChannel).start(
+        prompting: const HyMt3Prompting(),
         grant: grant,
         sourceText: 'Good morning.',
         inputSnapshot: inputSnapshot,
@@ -324,6 +330,7 @@ void main() {
       throw PlatformException(code: 'native_failure');
     });
     final job = AndroidEvidenceTranslation(channel: runtimeChannel).start(
+      prompting: const HyMt3Prompting(),
       grant: grant,
       sourceText: 'Good morning.',
       inputSnapshot: inputSnapshot,

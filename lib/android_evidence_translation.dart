@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'consent_store.dart';
 import 'job_lifecycle.dart';
 import 'model_runtime_grant.dart';
+import 'src/translation_prompting.dart';
 
 /// One debug-only Android translation operation. [result] completes only after
 /// native model teardown and release of the stored-package lease.
@@ -21,6 +22,7 @@ final class AndroidEvidenceTranslationJob {
     String inputSnapshot,
     String sourceLanguage,
     String targetLanguage,
+    TranslationPrompting prompting,
   ) {
     result = _execute(
       manifestDigest,
@@ -31,6 +33,7 @@ final class AndroidEvidenceTranslationJob {
       inputSnapshot,
       sourceLanguage,
       targetLanguage,
+      prompting,
     );
   }
 
@@ -60,6 +63,7 @@ final class AndroidEvidenceTranslationJob {
     String inputSnapshot,
     String sourceLanguage,
     String targetLanguage,
+    TranslationPrompting prompting,
   ) async {
     try {
       final output = await _channel.invokeMethod<Uint8List>('translate', {
@@ -78,7 +82,7 @@ final class AndroidEvidenceTranslationJob {
         throw const AndroidEvidenceTranslationCancelled();
       }
       if (output == null) throw StateError('Missing native translation output');
-      final translated = utf8.decode(output);
+      final translated = prompting.parse(utf8.decode(output));
       lifecycle.succeed();
       return translated;
     } on PlatformException catch (error) {
@@ -124,25 +128,17 @@ final class AndroidEvidenceTranslation {
   static const _translationCapability = 'translation.text';
   static const _localParty = 'kotoha.local';
 
-  static const _targetNames = <String, String>{
-    'ar': 'Arabic',
-    'en': 'English',
-    'gu': 'Gujarati',
-    'ja': 'Japanese',
-    'kn': 'Kannada',
-    'ml': 'Malayalam',
-  };
-
   /// Starts one grant-owned text translation. [inputSnapshot] is the caller's
   /// explicit 64-character lowercase SHA-256-shaped identifier from storage
   /// `segment_snapshots.snapshot_id`; it is carried unchanged to the native
-  /// request and must match the committed event. Unsupported target tags fail
-  /// before claiming the grant; only this route's mapped target names are
-  /// formatted into the English Hy-MT3 instruction template.
+  /// request and must match the committed event. [prompting] owns the model
+  /// family's prompt and output framing; an unsupported language fails before
+  /// claiming the grant.
   AndroidEvidenceTranslationJob start({
     required ModelRuntimeGrant grant,
     required String sourceText,
     required String inputSnapshot,
+    required TranslationPrompting prompting,
   }) {
     grant.requireCurrent();
     if (grant.purpose != ConsentPurpose.translation ||
@@ -168,13 +164,12 @@ final class AndroidEvidenceTranslation {
     if (sourceText.contains('\u0000')) {
       throw ArgumentError('Translation text contains NUL');
     }
-    final target = _targetNames[grant.request.targetLanguage];
-    if (target == null) {
-      throw ArgumentError('Unsupported evidence target language');
-    }
     final prompt = utf8.encode(
-      'Translate the following text into $target. Note that you should only output '
-      'the translated result without any additional explanation:\n\n$sourceText',
+      prompting.prompt(
+        text: sourceText,
+        sourceLanguage: grant.request.sourceLanguage,
+        targetLanguage: grant.request.targetLanguage,
+      ),
     );
     if (prompt.length > 64 * 1024) {
       throw ArgumentError('Translation prompt is too large');
@@ -203,6 +198,7 @@ final class AndroidEvidenceTranslation {
       inputSnapshot,
       grant.request.sourceLanguage,
       grant.request.targetLanguage,
+      prompting,
     );
   }
 }
