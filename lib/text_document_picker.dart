@@ -4,6 +4,7 @@ import 'dart:typed_data' show BytesBuilder;
 import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
 
 import 'docx_document.dart';
+import 'epub_document.dart';
 import 'html_document.dart';
 
 import 'package:flutter/foundation.dart';
@@ -46,6 +47,7 @@ const sourceImportExtensions = [
   'docx',
   'html',
   'htm',
+  'epub',
 ];
 
 /// File-name extensions a workspace export or backup uses.
@@ -64,6 +66,9 @@ bool hasDocumentExtension(String name, List<String> extensions) {
 String decodeSourceDocument(String name, Uint8List bytes) {
   if (hasDocumentExtension(name, const ['docx'])) {
     return docxDocumentText(bytes);
+  }
+  if (hasDocumentExtension(name, const ['epub'])) {
+    return epubDocumentText(bytes);
   }
   final text = utf8.decode(bytes, allowMalformed: false);
   if (hasDocumentExtension(name, const ['html', 'htm'])) {
@@ -111,6 +116,7 @@ Future<TextDocument?> pickTextDocument({
           if (extensions.contains('docx'))
             'org.openxmlformats.wordprocessingml.document',
           if (extensions.contains('html')) 'public.html',
+          if (extensions.contains('epub')) 'org.idpf.epub-container',
         ],
       ),
     ],

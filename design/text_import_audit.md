@@ -570,6 +570,16 @@ published packages.
   the import; invalid UTF-8 does, with the same generic notice and draft
   preservation as other text documents. No charset detection beyond UTF-8 and
   no HTML output are part of this slice.
+- Source import also accepts `.epub` within the same raw-byte bound. The zip
+  container's `META-INF/container.xml` names the package document (or the only
+  `.opf` part is used), and its manifest and spine select the content documents
+  read in reading order, each at most 16 MiB uncompressed. Each content document
+  goes through the HTML reader above, so chapters keep headings, lists, tables,
+  quotes and link targets and are separated by a blank line. Navigation
+  documents, stylesheets, images and media are not read, encrypted content is
+  not decrypted, and a package without a readable package document fails closed
+  with the same generic notice and draft preservation as the other formats. No
+  package content is written to disk.
 - macOS `NSOpenPanel` returns selected URL paths; the plugin does not copy the
   selected file. `XFile.openRead` streams the selected path through Dart IO;
   import stops at the size bound without calling `saveTo` or writing a cache

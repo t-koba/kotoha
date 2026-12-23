@@ -31,12 +31,14 @@ class _Picker extends FileSelectorPlatform {
       'docx',
       'html',
       'htm',
+      'epub',
     ]);
     expect(acceptedTypeGroups.single.uniformTypeIdentifiers, [
       'public.utf8-plain-text',
       'net.daringfireball.markdown',
       'org.openxmlformats.wordprocessingml.document',
       'public.html',
+      'org.idpf.epub-container',
     ]);
     expect(initialDirectory, isNull);
     return pick();
