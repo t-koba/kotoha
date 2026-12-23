@@ -241,7 +241,7 @@ class TextImportPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallH
         @JvmOverloads
         fun readDocument(resolver: ContentResolver, uri: Uri, maxBytes: Int = MAX_READ_BYTES): Map<String, Any> {
             val name = queryDisplayName(resolver, uri)
-            if (!listOf(".txt", ".md", ".markdown", ".srt", ".vtt", ".docx", ".html", ".htm", ".epub", ".pptx", ".xlsx", ".pdf", ".json", ".csv", ".tsv", ".xml").any {
+            if (!listOf(".txt", ".md", ".markdown", ".srt", ".vtt", ".docx", ".odt", ".html", ".htm", ".epub", ".pptx", ".xlsx", ".pdf", ".json", ".csv", ".tsv", ".xml").any {
                 name.lowercase(Locale.ROOT).endsWith(it)
             }) throw UnsupportedDocumentException()
             return mapOf("name" to name, "bytes" to readBoundedBytes(resolver, uri, maxBytes))

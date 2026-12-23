@@ -32,6 +32,7 @@ class _Picker extends FileSelectorPlatform {
       'srt',
       'vtt',
       'docx',
+      'odt',
       'html',
       'htm',
       'epub',
@@ -47,6 +48,7 @@ class _Picker extends FileSelectorPlatform {
       'public.utf8-plain-text',
       'net.daringfireball.markdown',
       'org.openxmlformats.wordprocessingml.document',
+      'org.oasis-open.opendocument.text',
       'public.html',
       'org.idpf.epub-container',
       'org.openxmlformats.presentationml.presentation',
@@ -163,6 +165,20 @@ void main() {
     return _File(name, bytes.length, () async => bytes);
   }
 
+  _File odtFile(String name, String body) {
+    final content =
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<office:document-content xmlns:office="urn:oasis:names:tc:'
+        'opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:'
+        'opendocument:xmlns:text:1.0">'
+        '<office:body><office:text>$body</office:text></office:body>'
+        '</office:document-content>';
+    final archive = Archive()
+      ..addFile(ArchiveFile.string('content.xml', content));
+    final bytes = Uint8List.fromList(ZipEncoder().encode(archive));
+    return _File(name, bytes.length, () async => bytes);
+  }
+
   importTest('a successful retry clears the previous failure notice', (
     tester,
   ) async {
@@ -211,6 +227,19 @@ void main() {
       '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr>'
           '<w:r><w:t>Title</w:t></w:r></w:p>'
           '<w:p><w:r><w:t>Body text</w:t></w:r></w:p>',
+    );
+    await import(tester);
+
+    expect(controller(tester, 'source-text').text, '# Title\n\nBody text\n');
+    expect(find.textContaining(genericNotice), findsNothing);
+  });
+
+  importTest('an ODT source imports its body text', (tester) async {
+    await open(tester);
+    picker.pick = () async => odtFile(
+      'note.odt',
+      '<text:h text:outline-level="1">Title</text:h>'
+          '<text:p>Body text</text:p>',
     );
     await import(tester);
 

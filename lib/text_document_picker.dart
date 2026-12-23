@@ -6,6 +6,7 @@ import 'package:file_selector_platform_interface/file_selector_platform_interfac
 import 'docx_document.dart';
 import 'epub_document.dart';
 import 'html_document.dart';
+import 'odt_document.dart';
 import 'pdf_document.dart';
 import 'pptx_document.dart';
 import 'xlsx_document.dart';
@@ -48,6 +49,7 @@ const sourceImportExtensions = [
   'srt',
   'vtt',
   'docx',
+  'odt',
   'html',
   'htm',
   'epub',
@@ -76,6 +78,9 @@ bool hasDocumentExtension(String name, List<String> extensions) {
 String decodeSourceDocument(String name, Uint8List bytes) {
   if (hasDocumentExtension(name, const ['docx'])) {
     return docxDocumentText(bytes);
+  }
+  if (hasDocumentExtension(name, const ['odt'])) {
+    return odtDocumentText(bytes);
   }
   if (hasDocumentExtension(name, const ['epub'])) {
     return epubDocumentText(bytes);
@@ -134,6 +139,7 @@ Future<TextDocument?> pickTextDocument({
           'net.daringfireball.markdown',
           if (extensions.contains('docx'))
             'org.openxmlformats.wordprocessingml.document',
+          if (extensions.contains('odt')) 'org.oasis-open.opendocument.text',
           if (extensions.contains('html')) 'public.html',
           if (extensions.contains('epub')) 'org.idpf.epub-container',
           if (extensions.contains('pptx'))

@@ -5,9 +5,10 @@ import 'package:xml/xml.dart';
 
 import 'zip_package.dart';
 
-// Helpers shared by the OOXML document readers (DOCX, PPTX, XLSX). Each reader
-// keeps its own exception type and wraps the [FormatException]s raised here at
-// its entry point, so callers see one document-specific failure type.
+// Helpers shared by the package-based document readers (DOCX, PPTX, XLSX,
+// EPUB, ODT). Each reader keeps its own exception type and wraps the
+// [FormatException]s raised here at its entry point, so callers see one
+// document-specific failure type.
 
 /// A relationship declared by an OOXML part.
 typedef Relationship = ({String id, String type, String target});

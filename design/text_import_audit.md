@@ -562,6 +562,17 @@ published packages.
   invalid UTF-8/XML fails closed with the same generic notice and keeps the
   draft. Macros, embedded objects, images and external relationships are never
   followed, and no package content is written to disk.
+- Source import also accepts `.odt` within the same raw-byte bound. Only the
+  `content.xml` part is read from the package, at most 16 MiB uncompressed, and
+  parsed as XML: `office:text` body blocks keep their order, `text:h` outline
+  levels become `#` headings, list items become indented `-` items, table rows
+  become tab-separated lines, and `text:s`, `text:tab` and `text:line-break`
+  keep their spaces, tabs and line breaks. Footnotes, comments and tracked
+  deletions are not read. A malformed package, a missing or oversized content
+  part, a document without an `office:text` body, or invalid UTF-8/XML fails
+  closed with the same generic notice and keeps the draft. Embedded objects,
+  images and external content are never followed, and no package content is
+  written to disk.
 - Source import also accepts `.html` and `.htm`, decoded as strict UTF-8 and
   parsed leniently: headings become `#` lines, list items indented `-` items,
   blockquotes `>` lines, preformatted text keeps its layout, table rows become

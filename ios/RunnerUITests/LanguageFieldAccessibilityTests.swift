@@ -193,7 +193,7 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
       let alertCount = app.alerts.count
       let errorNotice = app.descendants(matching: .any).matching(NSPredicate(
         format: "label == %@",
-        "Could not import this document. Choose a UTF-8 .txt, .md, .markdown, .srt, .vtt, .docx, .html, .htm, .epub, .pptx, .xlsx, .pdf, .json, .csv, .tsv or .xml file.")).firstMatch.exists
+        "Could not import this document. Choose a UTF-8 .txt, .md, .markdown, .srt, .vtt, .docx, .odt, .html, .htm, .epub, .pptx, .xlsx, .pdf, .json, .csv, .tsv or .xml file.")).firstMatch.exists
       request = "exists=\(requestExists), enabled=\(requestEnabled), "
         + "hittable=\(requestHittable), tapped=\(tapped)"
       presentation = "wait=\(didWait), exists=\(cancelExists), hittable=\(cancelHittable)"
