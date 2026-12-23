@@ -588,8 +588,10 @@ published packages.
   and tables are read in tree order: paragraphs become lines, table rows
   tab-separated lines, and a shape's paragraphs stay together while shapes are
   separated by a blank line. Speaker notes are added after their slide's text.
-  Slide numbers and other fields are skipped; images, charts, layouts and
-  geometry are not read. Each part is at most 16 MiB uncompressed and the parts
+  Each slide with text is introduced by a `# Slide N` heading numbered by its
+  position in the presentation, so the source outline can navigate it;
+  slide-number fields and other fields are skipped, and images, charts, layouts
+  and geometry are not read. Each part is at most 16 MiB uncompressed and the parts
   read are at most 32 MiB in total. A package without a readable presentation
   part fails closed with the same generic notice and draft preservation as the
   other formats. No package content is written to disk.

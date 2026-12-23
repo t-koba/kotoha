@@ -30,11 +30,13 @@ class PptxDocumentException extends FormatException {
 /// Extracts editable text from a PPTX presentation.
 ///
 /// Slides follow the presentation's own slide order (not the zip order), and
-/// each slide's shapes are read in tree order: paragraphs become lines, and
-/// table rows become tab-separated lines. A shape's paragraphs stay together
-/// and shapes are separated by a blank line. Speaker notes, when present, are
-/// added after their slide's text. Slide numbers and other fields are not
-/// author text and are skipped; images, charts and layout geometry are not
+/// each slide with text is introduced by a `# Slide N` heading, numbered by its
+/// position in the presentation, so the source outline can navigate it. Each
+/// slide's shapes are read in tree order: paragraphs become lines, and table
+/// rows become tab-separated lines. A shape's paragraphs stay together and
+/// shapes are separated by a blank line. Speaker notes, when present, are
+/// added after their slide's text. Slide-number fields and other fields are
+/// not author text and are skipped; images, charts and layout geometry are not
 /// read.
 ///
 /// Throws [PptxDocumentException] when [bytes] is not a zip package with a
@@ -57,31 +59,37 @@ String pptxDocumentText(
     var totalBytes = 0;
     var group = 0;
 
-    void readPart(String path) {
+    void readPart(String path, DocumentTextLines target) {
       final part = partBytes(package, path);
       if (part == null) return;
       totalBytes += part.length;
       if (totalBytes > maxTotalBytes) {
         throw const PptxDocumentException('The presentation is too large.');
       }
-      group = _readText(parseXmlPart(part, path).rootElement, lines, group);
+      group = _readText(parseXmlPart(part, path).rootElement, target, group);
     }
 
+    var slideNumber = 0;
     for (final slideId in descendantsNamed(presentation.rootElement, 'sldId')) {
       final relationshipId = relationshipIdOf(slideId);
       final slide = relationships
           .where((relationship) => relationship.id == relationshipId)
           .firstOrNull;
       if (slide == null) continue;
+      slideNumber++;
       final slidePath = resolveTarget(presentationPath, slide.target);
-      readPart(slidePath);
+      final slideLines = DocumentTextLines();
+      readPart(slidePath, slideLines);
       for (final relationship in readRelationships(
         package,
         relationshipsPath(slidePath),
       )) {
         if (!relationship.type.endsWith('/notesSlide')) continue;
-        readPart(resolveTarget(slidePath, relationship.target));
+        readPart(resolveTarget(slidePath, relationship.target), slideLines);
       }
+      final text = slideLines.text;
+      if (text.isEmpty) continue;
+      lines.add('# Slide $slideNumber\n${text.trimRight()}');
     }
     return lines.text;
   } on FormatException catch (e) {

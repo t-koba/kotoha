@@ -73,7 +73,8 @@ void main() {
 
       expect(
         pptxDocumentText(bytes),
-        'Second slide\n- bullet\n\na\tb\n\nSpeaker note\n\nFirst slide\n',
+        '# Slide 1\nSecond slide\n- bullet\n\na\tb\n\nSpeaker note\n\n'
+        '# Slide 2\nFirst slide\n',
       );
     });
 
