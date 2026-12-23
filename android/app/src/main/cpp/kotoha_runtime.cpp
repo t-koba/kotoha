@@ -53,6 +53,7 @@ struct kotoha_job {
     std::string source_language;
     std::string target_language;
     std::string prompt;
+    std::vector<std::string> stop_strings;
     uint32_t max_output_tokens = 128;
     uint32_t compute_threads = 1;
     std::string asset_reference;
@@ -621,6 +622,18 @@ bool run_inference(const kotoha_job &job, int descriptor, std::string &output,
             reason = "native_output_failed";
             return false;
         }
+        size_t stop_length = 0;
+        for (const auto &stop : job.stop_strings) {
+            if (stop.size() > stop_length && output.size() >= stop.size() &&
+                output.compare(output.size() - stop.size(), stop.size(), stop) ==
+                    0) {
+                stop_length = stop.size();
+            }
+        }
+        if (stop_length != 0) {
+            output.resize(output.size() - stop_length);
+            break;
+        }
         if (!set_tokens(batch.get(), &token, 1, position)) {
             reason = "native_batch_failed";
             return false;
@@ -975,7 +988,8 @@ KOTOHA_API kotoha_status kotoha_submit(
     if (!only_keys(object,
                    {"job_id", "run_id", "segment_id", "asset_reference",
                     "input_snapshot", "source_text", "source_language",
-                    "target_language", "prompt", "max_output_tokens"})) {
+                    "target_language", "prompt", "max_output_tokens",
+                    "stop_strings"})) {
         return KOTOHA_INVALID_ARGUMENT;
     }
 
@@ -1023,6 +1037,23 @@ KOTOHA_API kotoha_status kotoha_submit(
         max_output_tokens = token_entry->get<int64_t>();
         if (max_output_tokens < 1 || max_output_tokens > kMaxOutputTokens) {
             return KOTOHA_INVALID_ARGUMENT;
+        }
+    }
+
+    std::vector<std::string> stop_strings;
+    const auto stop_entry = object.find("stop_strings");
+    if (stop_entry != object.end()) {
+        if (!stop_entry->is_array()) return KOTOHA_INVALID_ARGUMENT;
+        size_t stop_bytes = 0;
+        for (const auto &entry : *stop_entry) {
+            if (!entry.is_string()) return KOTOHA_INVALID_ARGUMENT;
+            const std::string stop = entry.get<std::string>();
+            if (stop.empty() || !valid_utf8(stop) || has_nul(stop)) {
+                return KOTOHA_INVALID_ARGUMENT;
+            }
+            stop_bytes += stop.size();
+            if (stop_bytes > kMaxTextBytes) return KOTOHA_INVALID_ARGUMENT;
+            stop_strings.push_back(stop);
         }
     }
 
@@ -1094,6 +1125,7 @@ KOTOHA_API kotoha_status kotoha_submit(
         job->source_language = source_language;
         job->target_language = target_language;
         job->prompt = prompt;
+        job->stop_strings = stop_strings;
         job->max_output_tokens = static_cast<uint32_t>(max_output_tokens);
         job->compute_threads = engine->runtime->config.max_compute_threads;
         job->asset_reference = asset_reference;

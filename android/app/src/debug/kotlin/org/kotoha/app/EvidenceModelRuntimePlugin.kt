@@ -178,12 +178,14 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
         val inputSnapshot = args["inputSnapshot"] as? String
         val sourceLanguage = args["sourceLanguage"] as? String
         val targetLanguage = args["targetLanguage"] as? String
+        val stopStrings = parseStopStrings(args["stopStrings"])
         val context = appContext
         if (context == null) {
             result.error("detached", "Evidence runtime is detached.", null)
             return
         }
-        if (args.keys != REQUEST_KEYS || id == null || id <= 0 ||
+        if ((args.keys != REQUEST_KEYS && args.keys != REQUEST_KEYS_WITH_STOP_STRINGS) ||
+            stopStrings == null || id == null || id <= 0 ||
             manifest == null || !ModelPackageStore.HEX_SHA256.matches(manifest) ||
             model == null || !ModelPackageStore.MODEL_ID.matches(model) ||
             terms == null || !ModelPackageStore.HEX_SHA256.matches(terms) ||
@@ -247,7 +249,7 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
                     operation.checkActive()
                     val request = buildRequest(
                         jobId, runId, reference, promptText, sourceCopy,
-                        snapshotCopy, sourceLanguage, targetLanguage,
+                        snapshotCopy, sourceLanguage, targetLanguage, stopStrings,
                     )
                     jobHandle = nativeSubmit(engineHandle, request)
                     assetClaimed = true
@@ -396,6 +398,7 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
         inputSnapshot: String,
         sourceLanguage: String,
         targetLanguage: String,
+        stopStrings: List<String>,
     ): ByteArray {
         val request = JSONObject()
         request.put("job_id", jobId)
@@ -407,6 +410,9 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
         request.put("target_language", targetLanguage)
         request.put("prompt", prompt)
         request.put("max_output_tokens", MAX_OUTPUT_TOKENS)
+        if (stopStrings.isNotEmpty()) {
+            request.put("stop_strings", JSONArray(stopStrings))
+        }
         return request.toString().toByteArray(Charsets.UTF_8)
     }
 
@@ -543,6 +549,22 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
         else -> null
     }
 
+    private fun parseStopStrings(value: Any?): List<String>? {
+        if (value == null) return emptyList()
+        if (value !is List<*>) return null
+        val strings = mutableListOf<String>()
+        var totalBytes = 0
+        for (entry in value) {
+            if (entry !is String || entry.isEmpty() || entry.contains('\u0000')) {
+                return null
+            }
+            totalBytes += entry.toByteArray(Charsets.UTF_8).size
+            if (totalBytes > MAX_STOP_STRINGS_BYTES) return null
+            strings.add(entry)
+        }
+        return strings
+    }
+
     private fun loadNativeRuntime() = EvidenceRuntimeLibrary.load()
 
     private external fun nativeCreateRuntime(
@@ -592,6 +614,7 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
         private const val CHANNEL = "org.kotoha/evidence_runtime"
         private const val MAX_PROMPT_BYTES = 64 * 1024
         private const val MAX_SOURCE_BYTES = 64 * 1024
+        private const val MAX_STOP_STRINGS_BYTES = 64 * 1024
         private const val MAX_OUTPUT_TOKENS = 128
         private const val MAX_COMPUTE_THREADS = 1
         // Zero explicitly requests no cap; the pinned llama.cpp backend cannot
@@ -613,6 +636,7 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
             "jobId", "manifestDigest", "modelId", "termsDigest", "promptUtf8",
             "sourceText", "inputSnapshot", "sourceLanguage", "targetLanguage",
         )
+        private val REQUEST_KEYS_WITH_STOP_STRINGS = REQUEST_KEYS + "stopStrings"
         private val CANCEL_KEYS = setOf("jobId")
         private val HEX_SHA256 = Regex("^[a-f0-9]{64}$")
         private val SAFE_ID = Regex("^[a-z][a-z0-9._-]*$")

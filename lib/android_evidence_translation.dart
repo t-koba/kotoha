@@ -66,6 +66,7 @@ final class AndroidEvidenceTranslationJob {
     TranslationPrompting prompting,
   ) async {
     try {
+      final stopStrings = prompting.stopStrings;
       final output = await _channel.invokeMethod<Uint8List>('translate', {
         'jobId': id,
         'manifestDigest': manifestDigest,
@@ -76,6 +77,7 @@ final class AndroidEvidenceTranslationJob {
         'inputSnapshot': inputSnapshot,
         'sourceLanguage': sourceLanguage,
         'targetLanguage': targetLanguage,
+        if (stopStrings.isNotEmpty) 'stopStrings': stopStrings,
       });
       if (lifecycle.state == JobState.cancelRequested) {
         lifecycle.confirmCancelled();

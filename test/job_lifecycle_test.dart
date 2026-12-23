@@ -187,9 +187,8 @@ void main() {
       inputSnapshot: inputSnapshot,
     );
     final call = await received.future;
-    final prompt = utf8.decode(
-      (call.arguments as Map<Object?, Object?>)['promptUtf8'] as Uint8List,
-    );
+    final arguments = call.arguments as Map<Object?, Object?>;
+    final prompt = utf8.decode(arguments['promptUtf8'] as Uint8List);
     expect(
       prompt,
       startsWith('<|plamo:bos|><|plamo:tag|>dataset<|plamo:msg|>translation'),
@@ -197,6 +196,7 @@ void main() {
     expect(prompt, contains('Good morning.'));
     expect(prompt, contains('<|plamo:key|>lang<|plamo:val|>de'));
     expect(prompt, contains('<|plamo:key|>lang<|plamo:val|>ar'));
+    expect(arguments['stopStrings'], ['<|plamo:tag|>', '<|plamo:bos|>']);
     expect(await job.result, 'おはよう。');
   });
 

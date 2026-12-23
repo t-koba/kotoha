@@ -18,6 +18,11 @@ abstract interface class TranslationPrompting {
     required String targetLanguage,
   });
 
+  /// Tokens a runtime should stop generating on, if the model frames output.
+  ///
+  /// Empty when the model has no stop framing.
+  List<String> get stopStrings => const [];
+
   /// The model's raw output as the text a user sees.
   String parse(String output);
 }
@@ -50,6 +55,9 @@ final class HyMt3Prompting implements TranslationPrompting {
   }
 
   @override
+  List<String> get stopStrings => const [];
+
+  @override
   String parse(String output) => output;
 }
 
@@ -58,7 +66,10 @@ final class PlamoPrompting implements TranslationPrompting {
   const PlamoPrompting();
 
   /// Tokens the model stops on; a runtime should pass them as stop strings.
-  static const stopStrings = ['<|plamo:tag|>', '<|plamo:bos|>'];
+  static const _stopStrings = ['<|plamo:tag|>', '<|plamo:bos|>'];
+
+  @override
+  List<String> get stopStrings => _stopStrings;
 
   @override
   String prompt({
