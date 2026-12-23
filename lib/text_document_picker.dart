@@ -31,7 +31,21 @@ class UnsupportedTextDocument extends FormatException {
   const UnsupportedTextDocument() : super('Unsupported text document.');
 }
 
-Future<TextDocument?> pickTextDocument() async {
+/// File-name extensions a source import accepts.
+const sourceImportExtensions = ['txt', 'md', 'markdown', 'srt', 'vtt'];
+
+/// File-name extensions a workspace export or backup uses.
+const workspaceDocumentExtensions = ['txt', 'md', 'markdown'];
+
+/// Whether [name] ends with one of [extensions], ignoring case.
+bool hasDocumentExtension(String name, List<String> extensions) {
+  final lower = name.toLowerCase();
+  return extensions.any((extension) => lower.endsWith('.$extension'));
+}
+
+Future<TextDocument?> pickTextDocument({
+  required List<String> extensions,
+}) async {
   if (defaultTargetPlatform == TargetPlatform.android ||
       defaultTargetPlatform == TargetPlatform.iOS) {
     Object? reply;
@@ -59,10 +73,10 @@ Future<TextDocument?> pickTextDocument() async {
     return TextDocument(reply['name'] as String, () async => bytes);
   }
   final file = await FileSelectorPlatform.instance.openFile(
-    acceptedTypeGroups: const [
+    acceptedTypeGroups: [
       XTypeGroup(
-        extensions: ['txt', 'md', 'markdown', 'srt', 'vtt'],
-        uniformTypeIdentifiers: [
+        extensions: extensions,
+        uniformTypeIdentifiers: const [
           'public.utf8-plain-text',
           'net.daringfireball.markdown',
         ],

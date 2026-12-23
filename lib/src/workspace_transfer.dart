@@ -21,11 +21,11 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
 
     _sourceText.addListener(watchSource);
     try {
-      final file = await pickTextDocument();
+      final file = await pickTextDocument(extensions: sourceImportExtensions);
       if (!mounted || file == null) return;
       // The OS filter is advisory. Reject unsupported names before reading.
       final name = file.name.toLowerCase();
-      if (!['.txt', '.md', '.markdown', '.srt', '.vtt'].any(name.endsWith)) {
+      if (!hasDocumentExtension(name, sourceImportExtensions)) {
         throw const UnsupportedTextDocument();
       }
       // Desktop reads in place; mobile returns only in-memory bytes.
@@ -170,10 +170,12 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
     setState(() => _importing = true);
     final guard = _beginGuardedRestore();
     try {
-      final file = await pickTextDocument();
+      final file = await pickTextDocument(
+        extensions: workspaceDocumentExtensions,
+      );
       if (!mounted || file == null) return;
       final name = file.name.toLowerCase();
-      if (!['.txt', '.md', '.markdown'].any(name.endsWith)) {
+      if (!hasDocumentExtension(name, workspaceDocumentExtensions)) {
         throw const UnsupportedTextDocument();
       }
       final text = utf8.decode(await file.readAsBytes(), allowMalformed: false);
@@ -419,11 +421,14 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
   }) async {
     late final String content;
     try {
+      // The save type follows the suggested name, so a subtitle translation is
+      // not forced back to .txt by the panel's filter.
+      final extension = suggestedName.split('.').last;
       final location = await FileSelectorPlatform.instance.getSaveLocation(
-        acceptedTypeGroups: const [
+        acceptedTypeGroups: [
           XTypeGroup(
-            extensions: ['txt'],
-            uniformTypeIdentifiers: ['public.utf8-plain-text'],
+            extensions: [extension],
+            uniformTypeIdentifiers: const ['public.utf8-plain-text'],
           ),
         ],
         options: SaveDialogOptions(

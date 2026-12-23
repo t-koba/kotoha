@@ -566,6 +566,34 @@ $aclPath = if ($env:KOTOHA_EXPORT_STAGE_PATH) { $env:KOTOHA_EXPORT_STAGE_PATH } 
     },
   );
 
+  testWidgets('a subtitle translation keeps its extension in the save dialog', (
+    tester,
+  ) async {
+    await withPlatform(TargetPlatform.macOS, () async {
+      final writer = _Writer();
+      selector.result = FileSaveLocation('/user/chosen/translation.srt');
+      await openWorkspace(
+        tester,
+        writer,
+        firstTranslation: '1\n00:00:01,000 --> 00:00:02,000\nこんにちは\n',
+      );
+      final exportButton = field('export-translation-0');
+      await tester.ensureVisible(exportButton);
+      await tester.tap(exportButton);
+      await tester.pumpAndSettle();
+
+      expect(selector.acceptedTypeGroups!.single.extensions, ['srt']);
+      expect(selector.options!.suggestedName, 'translation.srt');
+      expect(writer.writes, [
+        (
+          '/user/chosen/translation.srt',
+          '1\n00:00:01,000 --> 00:00:02,000\nこんにちは\n',
+          false,
+        ),
+      ]);
+    });
+  });
+
   test(
     'an existing selected symlink still writes through to its target',
     () async {
