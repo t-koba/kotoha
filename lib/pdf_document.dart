@@ -17,12 +17,19 @@ class PdfDocumentException extends FormatException {
   const PdfDocumentException(super.message);
 }
 
+/// Marker for a page the engine returned no text for.
+///
+/// Such a page usually has no text layer at all (a scan or an image), which
+/// needs OCR; Kotoha adopts no OCR engine, so the state is only made visible.
+const pdfPageWithoutTextMarker = '(no text layer; OCR needed)';
+
 /// Extracts editable text from a PDF document.
 ///
 /// Pages are read in document order, each page's text in the engine's reading
-/// order. A page with text is introduced by a `# Page N` heading so the source
-/// can be compared with the translation; pages without extractable text are
-/// skipped. Images, annotations and form fields are not read.
+/// order. Every page is introduced by a `# Page N` heading so the source can be
+/// compared with the translation; a page without extractable text keeps its
+/// heading and carries [pdfPageWithoutTextMarker] instead of being dropped.
+/// Images, annotations and form fields are not read.
 ///
 /// Throws [PdfDocumentException] when [bytes] is not a readable PDF (an
 /// encrypted document without its password included), or when the document
@@ -41,12 +48,15 @@ String pdfDocumentText(
     var length = 0;
     for (var index = 0; index < document.pageCount; index++) {
       final text = PdfTextExtractor.extract(document, index).text.trim();
-      if (text.isEmpty) continue;
       length += text.length;
       if (length > maxLength) {
         throw const PdfDocumentException('The PDF document is too large.');
       }
-      pages.add('# Page ${index + 1}\n$text');
+      pages.add(
+        text.isEmpty
+            ? '# Page ${index + 1} $pdfPageWithoutTextMarker'
+            : '# Page ${index + 1}\n$text',
+      );
     }
     return pages.join('\n\n');
   } on PdfDocumentException {

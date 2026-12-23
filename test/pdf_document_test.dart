@@ -47,12 +47,21 @@ void main() {
     expect(pdfDocumentText(_bytes(_pdf(['Hello PDF']))), '# Page 1\nHello PDF');
   });
 
-  test('keeps document page order and numbers skipped empty pages', () {
+  test('keeps document page order and marks a page without text', () {
     final text = pdfDocumentText(_bytes(_pdf(['First', '', 'Third'])));
     expect(text, contains('# Page 1\nFirst'));
+    expect(text, contains('# Page 2 $pdfPageWithoutTextMarker'));
     expect(text, contains('# Page 3\nThird'));
-    expect(text, isNot(contains('# Page 2')));
     expect(text.indexOf('First'), lessThan(text.indexOf('Third')));
+  });
+
+  test('marks every page of a document with no text layer', () {
+    final text = pdfDocumentText(_bytes(_pdf(['', ''])));
+    expect(
+      text,
+      '# Page 1 $pdfPageWithoutTextMarker\n\n'
+      '# Page 2 $pdfPageWithoutTextMarker',
+    );
   });
 
   test('rejects bytes that are not a PDF', () {
