@@ -13,6 +13,12 @@ import 'src/zip_package.dart';
 /// decompressed.
 const maxEpubPartBytes = 16 * 1024 * 1024;
 
+/// Upper bound on the uncompressed bytes read from one EPUB publication.
+///
+/// The per-part bound alone would allow a spine of many large parts, so the
+/// parts read for the text are also bounded in total.
+const maxEpubTotalBytes = 32 * 1024 * 1024;
+
 /// An EPUB package that cannot be read as document text.
 ///
 /// Extends [FormatException] so import callers treat it like any other
@@ -30,10 +36,12 @@ class EpubDocumentException extends FormatException {
 /// content is not decrypted.
 ///
 /// Throws [EpubDocumentException] when [bytes] is not a zip package with a
-/// readable package document, or when a part is larger than [maxPartBytes].
+/// readable package document, or when a part is larger than [maxPartBytes] or
+/// the parts read exceed [maxTotalBytes].
 String epubDocumentText(
   Uint8List bytes, {
   int maxPartBytes = maxEpubPartBytes,
+  int maxTotalBytes = maxEpubTotalBytes,
 }) {
   final ZipPackage package;
   try {
@@ -61,6 +69,7 @@ String epubDocumentText(
   }
 
   final chapters = <String>[];
+  var totalBytes = 0;
   for (final itemref in _elements(root, 'itemref')) {
     // Non-linear spine entries are auxiliary content, not reading order.
     if (itemref.getAttribute('linear') == 'no') continue;
@@ -68,6 +77,10 @@ String epubDocumentText(
     if (href == null) continue;
     final part = _part(package, _resolve(packagePath, href));
     if (part == null) continue;
+    totalBytes += part.length;
+    if (totalBytes > maxTotalBytes) {
+      throw const EpubDocumentException('The publication is too large.');
+    }
     final text = htmlDocumentText(_utf8(part));
     if (text.trim().isEmpty) continue;
     chapters.add(text.trimRight());

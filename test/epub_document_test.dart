@@ -87,6 +87,27 @@ void main() {
       expect(epubDocumentText(bytes), 'Chapter one\n');
     });
 
+    test('bounds the total bytes read', () {
+      final bytes = _package({
+        'META-INF/container.xml': _container,
+        'OEBPS/content.opf': _opf(
+          manifest:
+              '<item id="c1" href="ch1.xhtml" '
+              'media-type="application/xhtml+xml"/>'
+              '<item id="c2" href="ch2.xhtml" '
+              'media-type="application/xhtml+xml"/>',
+          spine: '<itemref idref="c1"/><itemref idref="c2"/>',
+        ),
+        'OEBPS/ch1.xhtml': _chapter('<p>${'x' * 100}</p>'),
+        'OEBPS/ch2.xhtml': _chapter('<p>${'y' * 100}</p>'),
+      });
+
+      expect(
+        () => epubDocumentText(bytes, maxTotalBytes: 150),
+        throwsA(isA<EpubDocumentException>()),
+      );
+    });
+
     test('falls back to the package document in the zip', () {
       final bytes = _package({
         'book.opf': _opf(
