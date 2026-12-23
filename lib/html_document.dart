@@ -212,15 +212,9 @@ String _inlineNodes(Iterable<dom.Node> nodes) {
       return;
     }
     if (node is! dom.Element) return;
-    switch (node.localName) {
-      case 'script':
-      case 'style':
-      case 'template':
-      case 'noscript':
-      case 'svg':
-      case 'ul':
-      case 'ol':
-        return;
+    final name = node.localName ?? '';
+    if (_skippedNames.contains(name) || name == 'ul' || name == 'ol') return;
+    switch (name) {
       case 'br':
         buffer.write('\n');
         return;
