@@ -239,6 +239,11 @@ void main() {
     }
 
     await supplemental(
+      'image 4.14.0 ported-source notices',
+      'image-4.14.0-LICENSE-other.md',
+      '05cf9aa37c4c6c5350ef0d8e96be14cff22cef761aaf889cd5bf2cbae55b3a69',
+    );
+    await supplemental(
       'jni 1.1.2 native sources',
       'jni-1.1.2-native.txt',
       'b4f093bf3d6352e71a04f807bae457ecb67a2682413524819eaa7da3ef977790',

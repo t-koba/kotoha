@@ -72,6 +72,7 @@ void main() {
       'archive 4.7.1 additional upstream notices':
           'archive-4.7.1-LICENSE-other.md',
       'archive 4.7.1 zlib.js MIT license': 'archive-4.7.1-zlib.js-LICENSE.txt',
+      'image 4.14.0 ported-source notices': 'image-4.14.0-LICENSE-other.md',
       'jni 1.1.2 native sources': 'jni-1.1.2-native.txt',
       'libsodium 1.0.21 native sources': 'libsodium-1.0.21-native.txt',
       if (kDebugMode) 'llama.cpp MIT license': 'llama.cpp-MIT.txt',
