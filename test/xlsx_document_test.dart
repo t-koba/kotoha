@@ -68,6 +68,26 @@ void main() {
       );
     });
 
+    test('skips phonetic runs in shared and inline strings', () {
+      final bytes = _package({
+        'xl/workbook.xml': _workbook,
+        'xl/_rels/workbook.xml.rels': _workbookRelationships,
+        'xl/sharedStrings.xml':
+            '<?xml version="1.0"?><sst $_namespaces>'
+            '<si><t>漢字</t><rPh sb="0" eb="2"><t>かんじ</t></rPh></si>'
+            '<si><r><t>読</t></r><rPh sb="0" eb="1"><t>よ</t></rPh>'
+            '<r><t>み</t></r></si></sst>',
+        'xl/worksheets/sheet1.xml': _sheet(
+          '<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c>'
+          '<c r="C1" t="inlineStr"><is><t>東京</t>'
+          '<rPh sb="0" eb="2"><t>とうきょう</t></rPh></is></c></row>',
+        ),
+        'xl/worksheets/sheet2.xml': _sheet(''),
+      });
+
+      expect(xlsxDocumentText(bytes), '# First\n\n漢字\t読み\t東京\n');
+    });
+
     test('a workbook without cell text has no text', () {
       final bytes = _package({
         'xl/workbook.xml': _workbook,

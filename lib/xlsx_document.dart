@@ -132,7 +132,7 @@ String _cellText(XmlElement cell, List<String> sharedStrings) {
       }
       return sharedStrings[index];
     case 'inlineStr':
-      return _richText(cell);
+      return _richText(firstChildElement(cell, 'is') ?? cell);
     case 'b':
       return value == '1' ? 'TRUE' : 'FALSE';
     case 'e':
@@ -147,8 +147,22 @@ String _cellText(XmlElement cell, List<String> sharedStrings) {
 }
 
 /// All text runs of a string item or inline string, in order.
-String _richText(XmlElement element) =>
-    descendantsNamed(element, 't').map((text) => text.innerText).join();
+///
+/// Only the item's own text and its rich-text runs are read: phonetic runs
+/// (`rPh`) are reading hints for the source script, not cell text.
+String _richText(XmlElement element) {
+  final runs = <String>[];
+  for (final child in element.childElements) {
+    if (child.name.local == 't') {
+      runs.add(child.innerText);
+    } else if (child.name.local == 'r') {
+      for (final text in childrenNamed(child, 't')) {
+        runs.add(text.innerText);
+      }
+    }
+  }
+  return runs.join();
+}
 
 /// The zero-based column of a cell reference such as `AB12`, or -1 when the
 /// reference is absent.
