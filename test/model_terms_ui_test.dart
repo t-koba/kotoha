@@ -765,6 +765,39 @@ void main() {
         find.text(strings.modelDeclaredRouteUser('de', 'fr')),
         findsOneWidget,
       );
+      // Declared types, language membership and scripts render under the
+      // task they belong to; the OCR task's empty language and script lists
+      // add no line.
+      expect(
+        find.text(strings.modelDeclaredTaskTypes('text', 'translations')),
+        findsOneWidget,
+      );
+      expect(
+        find.text(strings.modelDeclaredTaskLanguages('de, en', 'ar, fr')),
+        findsOneWidget,
+      );
+      expect(
+        find.text(strings.modelDeclaredTaskScripts('Latn')),
+        findsOneWidget,
+      );
+      expect(
+        find.text(strings.modelDeclaredTaskTypes('images', 'text')),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Declared languages (unverified'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Declared scripts (unverified'),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          strings.modelDeclaredExecutor('local.engine', 'local.adapter'),
+        ),
+        findsOneWidget,
+      );
       // Declared evaluation is not confused with measured support, and the
       // arbitrary evidence reference is never displayed.
       expect(find.text(strings.modelDeclaredCapabilitiesNote), findsOneWidget);

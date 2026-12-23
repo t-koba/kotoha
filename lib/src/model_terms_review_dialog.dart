@@ -33,6 +33,15 @@ class _ModelTermsReviewDialog extends StatelessWidget {
             Text(strings.modelPackageId(review.modelId)),
             const SizedBox(height: 4),
             Text(strings.modelDeclaredPublisher(review.publisher)),
+            if (review.capabilities.adapterId.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Text(
+                strings.modelDeclaredExecutor(
+                  review.capabilities.engineId,
+                  review.capabilities.adapterId,
+                ),
+              ),
+            ],
             const SizedBox(height: 8),
             Text(strings.modelAllTermsVerified(review.verifiedTermsFileCount)),
             if (review.capabilities.tasks.isNotEmpty) ...[
@@ -45,6 +54,25 @@ class _ModelTermsReviewDialog extends StatelessWidget {
               for (final task in review.capabilities.tasks) ...[
                 const SizedBox(height: 4),
                 Text(strings.modelDeclaredCapability(task.id)),
+                if (task.inputTypes.isNotEmpty || task.outputTypes.isNotEmpty)
+                  Text(
+                    strings.modelDeclaredTaskTypes(
+                      task.inputTypes.join(', '),
+                      task.outputTypes.join(', '),
+                    ),
+                  ),
+                if (task.sourceLanguages.isNotEmpty ||
+                    task.targetLanguages.isNotEmpty)
+                  Text(
+                    strings.modelDeclaredTaskLanguages(
+                      task.sourceLanguages.join(', '),
+                      task.targetLanguages.join(', '),
+                    ),
+                  ),
+                if (task.scripts.isNotEmpty)
+                  Text(
+                    strings.modelDeclaredTaskScripts(task.scripts.join(', ')),
+                  ),
                 for (final route in task.routes) ...[
                   const SizedBox(height: 4),
                   Text(switch (route.evidence) {

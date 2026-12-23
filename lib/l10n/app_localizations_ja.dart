@@ -393,6 +393,26 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String modelDeclaredExecutor(String engine, String adapter) {
+    return '宣言された実行エンジンとアダプター（未検証）: $engine / $adapter';
+  }
+
+  @override
+  String modelDeclaredTaskTypes(String input, String output) {
+    return '宣言された入出力の種類（未検証）: $input → $output';
+  }
+
+  @override
+  String modelDeclaredTaskLanguages(String source, String target) {
+    return '宣言された言語（未検証、所属だけでは経路にならない）: 入力 $source、出力 $target';
+  }
+
+  @override
+  String modelDeclaredTaskScripts(String scripts) {
+    return '宣言された文字体系（未検証）: $scripts';
+  }
+
+  @override
   String modelDeclaredRouteProvider(String source, String target) {
     return '宣言された経路（未検証、提供者申告）: $source → $target';
   }

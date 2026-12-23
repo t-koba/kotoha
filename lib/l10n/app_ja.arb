@@ -331,6 +331,51 @@
       }
     }
   },
+  "modelDeclaredExecutor": "宣言された実行エンジンとアダプター（未検証）: {engine} / {adapter}",
+  "@modelDeclaredExecutor": {
+    "description": "同意前に表示するマニフェスト申告の実行エンジンとアダプター識別子。",
+    "placeholders": {
+      "engine": {
+        "type": "String"
+      },
+      "adapter": {
+        "type": "String"
+      }
+    }
+  },
+  "modelDeclaredTaskTypes": "宣言された入出力の種類（未検証）: {input} → {output}",
+  "@modelDeclaredTaskTypes": {
+    "description": "同意前に表示するタスクの入出力の種類。",
+    "placeholders": {
+      "input": {
+        "type": "String"
+      },
+      "output": {
+        "type": "String"
+      }
+    }
+  },
+  "modelDeclaredTaskLanguages": "宣言された言語（未検証、所属だけでは経路にならない）: 入力 {source}、出力 {target}",
+  "@modelDeclaredTaskLanguages": {
+    "description": "同意前に表示するタスクの宣言言語。所属は経路ではない。",
+    "placeholders": {
+      "source": {
+        "type": "String"
+      },
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "modelDeclaredTaskScripts": "宣言された文字体系（未検証）: {scripts}",
+  "@modelDeclaredTaskScripts": {
+    "description": "同意前に表示するタスクの宣言文字体系。",
+    "placeholders": {
+      "scripts": {
+        "type": "String"
+      }
+    }
+  },
   "modelDeclaredRouteProvider": "宣言された経路（未検証、提供者申告）: {source} → {target}",
   "@modelDeclaredRouteProvider": {
     "description": "同意前に表示する提供者申告のマニフェスト言語経路。検証済みの対応ではない。",

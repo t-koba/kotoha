@@ -407,6 +407,26 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String modelDeclaredExecutor(String engine, String adapter) {
+    return 'Declared executor engine and adapter (unverified): $engine / $adapter';
+  }
+
+  @override
+  String modelDeclaredTaskTypes(String input, String output) {
+    return 'Declared input/output types (unverified): $input → $output';
+  }
+
+  @override
+  String modelDeclaredTaskLanguages(String source, String target) {
+    return 'Declared languages (unverified, membership is not a route): source $source; target $target';
+  }
+
+  @override
+  String modelDeclaredTaskScripts(String scripts) {
+    return 'Declared scripts (unverified): $scripts';
+  }
+
+  @override
   String modelDeclaredRouteProvider(String source, String target) {
     return 'Declared route (unverified, provider-declared): $source → $target';
   }

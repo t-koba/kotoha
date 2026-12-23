@@ -758,6 +758,30 @@ abstract class AppLocalizations {
   /// **'宣言された機能（未検証）: {id}'**
   String modelDeclaredCapability(String id);
 
+  /// 同意前に表示するマニフェスト申告の実行エンジンとアダプター識別子。
+  ///
+  /// In ja, this message translates to:
+  /// **'宣言された実行エンジンとアダプター（未検証）: {engine} / {adapter}'**
+  String modelDeclaredExecutor(String engine, String adapter);
+
+  /// 同意前に表示するタスクの入出力の種類。
+  ///
+  /// In ja, this message translates to:
+  /// **'宣言された入出力の種類（未検証）: {input} → {output}'**
+  String modelDeclaredTaskTypes(String input, String output);
+
+  /// 同意前に表示するタスクの宣言言語。所属は経路ではない。
+  ///
+  /// In ja, this message translates to:
+  /// **'宣言された言語（未検証、所属だけでは経路にならない）: 入力 {source}、出力 {target}'**
+  String modelDeclaredTaskLanguages(String source, String target);
+
+  /// 同意前に表示するタスクの宣言文字体系。
+  ///
+  /// In ja, this message translates to:
+  /// **'宣言された文字体系（未検証）: {scripts}'**
+  String modelDeclaredTaskScripts(String scripts);
+
   /// 同意前に表示する提供者申告のマニフェスト言語経路。検証済みの対応ではない。
   ///
   /// In ja, this message translates to:

@@ -339,6 +339,51 @@
       }
     }
   },
+  "modelDeclaredExecutor": "Declared executor engine and adapter (unverified): {engine} / {adapter}",
+  "@modelDeclaredExecutor": {
+    "description": "Manifest-declared executor engine and adapter identifiers shown before consent.",
+    "placeholders": {
+      "engine": {
+        "type": "String"
+      },
+      "adapter": {
+        "type": "String"
+      }
+    }
+  },
+  "modelDeclaredTaskTypes": "Declared input/output types (unverified): {input} → {output}",
+  "@modelDeclaredTaskTypes": {
+    "description": "A task's declared input and output types shown before consent.",
+    "placeholders": {
+      "input": {
+        "type": "String"
+      },
+      "output": {
+        "type": "String"
+      }
+    }
+  },
+  "modelDeclaredTaskLanguages": "Declared languages (unverified, membership is not a route): source {source}; target {target}",
+  "@modelDeclaredTaskLanguages": {
+    "description": "A task's declared languages shown before consent; membership is not a route.",
+    "placeholders": {
+      "source": {
+        "type": "String"
+      },
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "modelDeclaredTaskScripts": "Declared scripts (unverified): {scripts}",
+  "@modelDeclaredTaskScripts": {
+    "description": "A task's declared scripts shown before consent.",
+    "placeholders": {
+      "scripts": {
+        "type": "String"
+      }
+    }
+  },
   "modelDeclaredRouteProvider": "Declared route (unverified, provider-declared): {source} → {target}",
   "@modelDeclaredRouteProvider": {
     "description": "A manifest-declared language route with provider evidence shown before consent; a declaration, not verified support.",
