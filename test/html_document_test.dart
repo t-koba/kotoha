@@ -77,6 +77,10 @@ void main() {
         htmlDocumentText(page),
         'See the docs (https://example.com/x) and top.\n',
       );
+      expect(
+        htmlDocumentText('<p><a href="https://e.com">https://e.com</a></p>'),
+        'https://e.com\n',
+      );
     });
 
     test('keeps blockquotes, preformatted text and rules', () {

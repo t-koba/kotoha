@@ -227,10 +227,12 @@ String _inlineNodes(Iterable<dom.Node> nodes) {
       case 'a':
         final text = _inlineNodes(node.nodes).trim();
         final href = (node.attributes['href'] ?? '').trim();
-        if (href.isEmpty || href.startsWith('#')) {
+        if (text.isEmpty) {
+          buffer.write(href.startsWith('#') ? '' : href);
+        } else if (href.isEmpty || href.startsWith('#') || text == href) {
           buffer.write(text);
         } else {
-          buffer.write(text.isEmpty ? href : '$text ($href)');
+          buffer.write('$text ($href)');
         }
         return;
     }
