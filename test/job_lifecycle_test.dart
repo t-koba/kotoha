@@ -189,10 +189,7 @@ void main() {
     final call = await received.future;
     final arguments = call.arguments as Map<Object?, Object?>;
     final prompt = utf8.decode(arguments['promptUtf8'] as Uint8List);
-    expect(
-      prompt,
-      startsWith('<|plamo:tag|>dataset<|plamo:msg|>translation'),
-    );
+    expect(prompt, startsWith('<|plamo:tag|>dataset<|plamo:msg|>translation'));
     expect(prompt, contains('Good morning.'));
     expect(prompt, contains('<|plamo:key|>lang<|plamo:val|>de'));
     expect(prompt, contains('<|plamo:key|>lang<|plamo:val|>ar'));
