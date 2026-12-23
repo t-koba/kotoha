@@ -462,8 +462,9 @@ class AppLocalizationsJa extends AppLocalizations {
       'リソース値はマニフェスト申告であり、独自に検証されておらず、端末適合性を示しません。容量はマニフェスト記載ファイルの合計です。マニフェスト、署名、アプリメタデータは含まないため、アプリ内コピー全体の容量ではありません。';
 
   @override
-  String get modelSessionActive =>
-      'セッションの同意を記録しました（ダイジェストのみ）。モデルの実行機能は有効ではありません。';
+  String modelSessionActive(Object id) {
+    return 'モデル $id のセッション同意を記録しました（ダイジェストのみ）。モデルの実行機能は有効ではありません。';
+  }
 
   @override
   String get clearModelConsent => 'セッションの同意を解除';

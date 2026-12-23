@@ -848,11 +848,11 @@ abstract class AppLocalizations {
   /// **'リソース値はマニフェスト申告であり、独自に検証されておらず、端末適合性を示しません。容量はマニフェスト記載ファイルの合計です。マニフェスト、署名、アプリメタデータは含まないため、アプリ内コピー全体の容量ではありません。'**
   String get modelDeclaredResourcesNote;
 
-  /// No description provided for @modelSessionActive.
+  /// 同意したモデルを識別して表示する。
   ///
   /// In ja, this message translates to:
-  /// **'セッションの同意を記録しました（ダイジェストのみ）。モデルの実行機能は有効ではありません。'**
-  String get modelSessionActive;
+  /// **'モデル {id} のセッション同意を記録しました（ダイジェストのみ）。モデルの実行機能は有効ではありません。'**
+  String modelSessionActive(Object id);
 
   /// No description provided for @clearModelConsent.
   ///

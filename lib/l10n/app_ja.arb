@@ -450,7 +450,15 @@
     "description": "同意前に表示する実測申告のリソース根拠。ことはは実測も検証もしていない。"
   },
   "modelDeclaredResourcesNote": "リソース値はマニフェスト申告であり、独自に検証されておらず、端末適合性を示しません。容量はマニフェスト記載ファイルの合計です。マニフェスト、署名、アプリメタデータは含まないため、アプリ内コピー全体の容量ではありません。",
-  "modelSessionActive": "セッションの同意を記録しました（ダイジェストのみ）。モデルの実行機能は有効ではありません。",
+  "modelSessionActive": "モデル {id} のセッション同意を記録しました（ダイジェストのみ）。モデルの実行機能は有効ではありません。",
+  "@modelSessionActive": {
+    "description": "同意したモデルを識別して表示する。",
+    "placeholders": {
+      "id": {
+        "example": "plamo-3-translate-0.8b"
+      }
+    }
+  },
   "clearModelConsent": "セッションの同意を解除",
   "modelConsentCleared": "セッションの同意を解除しました。承認は保持されていません。",
   "modelReleaseFailure": "一時フォルダーのアクセスを解除できませんでした。セッションの同意を解除しました。",

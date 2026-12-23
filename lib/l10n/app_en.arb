@@ -458,7 +458,15 @@
     "description": "Manifest-claimed measured resource basis shown before consent; Kotoha has not measured or verified it."
   },
   "modelDeclaredResourcesNote": "Resource values are manifest claims, not independently verified and do not establish device fit. Storage is the sum of manifest-listed files; it excludes the manifest, signature and app metadata, so it is not the full private-copy footprint.",
-  "modelSessionActive": "Session acceptance recorded (digests only). No model runtime is enabled.",
+  "modelSessionActive": "Session acceptance for model {id} recorded (digests only). No model runtime is enabled.",
+  "@modelSessionActive": {
+    "description": "Names the model whose acceptance is recorded.",
+    "placeholders": {
+      "id": {
+        "example": "plamo-3-translate-0.8b"
+      }
+    }
+  },
   "clearModelConsent": "Clear session consent",
   "modelConsentCleared": "Session acceptance cleared. No approval is retained.",
   "modelReleaseFailure": "Temporary folder access could not be released. Session acceptance was cleared.",

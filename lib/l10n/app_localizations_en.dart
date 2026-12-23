@@ -477,8 +477,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Resource values are manifest claims, not independently verified and do not establish device fit. Storage is the sum of manifest-listed files; it excludes the manifest, signature and app metadata, so it is not the full private-copy footprint.';
 
   @override
-  String get modelSessionActive =>
-      'Session acceptance recorded (digests only). No model runtime is enabled.';
+  String modelSessionActive(Object id) {
+    return 'Session acceptance for model $id recorded (digests only). No model runtime is enabled.';
+  }
 
   @override
   String get clearModelConsent => 'Clear session consent';

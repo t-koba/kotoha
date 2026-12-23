@@ -581,7 +581,7 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Text(
-              strings.modelSessionActive,
+              strings.modelSessionActive(_sessionModelAuthorization!.modelId),
               key: const ValueKey('model-session-active'),
             ),
           ),
