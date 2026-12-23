@@ -84,6 +84,12 @@ and closed until evidence is tied to the same release artifact:
   diagnostics, and release instructions. The current v4 export/restore path is
   in-memory; saved-storage, migration, backup/restore, and update recovery are
   not verified.
+- Store submission requirements, which are external and versioned. Google Play
+  requires new apps and app updates to target Android 16 (API 36) since
+  2026-08-31. The pinned Flutter 3.47.9 Gradle plugin already declares
+  `targetSdkVersion = 36` (and the project overrides no SDK level), so no
+  target-SDK change is planned; the manifest of the built AAB/APK stays the
+  authoritative check, and no submission has been made or measured.
 
 For the existing candidate-engine evidence and unresolved source/licence
 questions, see [translation-route audit](translation_route_audit.md),
