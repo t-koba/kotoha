@@ -53,6 +53,21 @@ void main() {
       expect(htmlDocumentText(page), 'Bare text\n\nNext\n\nand more\n');
     });
 
+    test('keeps block structure inside inline containers', () {
+      expect(
+        htmlDocumentText('<center><p>Hello</p><p>world</p></center>'),
+        'Hello\n\nworld\n',
+      );
+      expect(
+        htmlDocumentText('<a href="/x"><h2>Title</h2><p>Desc</p></a>'),
+        '## Title\n\nDesc\n',
+      );
+      expect(
+        htmlDocumentText('<a href="/x"><ul><li>one</li></ul></a>'),
+        '- one\n',
+      );
+    });
+
     test('keeps link targets after their text', () {
       const page =
           '<p>See <a href="https://example.com/x">the docs</a> '

@@ -86,22 +86,43 @@ void _readBlocks(
     run.clear();
   }
 
-  for (final node in parent.nodes) {
+  void read(dom.Node node) {
     if (node is dom.Text) {
       run.add(node);
-      continue;
+      return;
     }
-    if (node is! dom.Element) continue;
+    if (node is! dom.Element) return;
     final name = node.localName ?? '';
-    if (_skippedNames.contains(name)) continue;
-    if (!_blockNames.contains(name)) {
-      run.add(node);
-      continue;
+    if (_skippedNames.contains(name)) return;
+    if (_blockNames.contains(name)) {
+      flush();
+      _readBlock(node, lines, listDepth: listDepth, quote: quote);
+      return;
     }
-    flush();
-    _readBlock(node, lines, listDepth: listDepth, quote: quote);
+    if (_containsBlock(node)) {
+      // Inline containers such as <a> or <center> may wrap block content:
+      // stay transparent so the nested blocks keep their structure.
+      for (final child in node.nodes) {
+        read(child);
+      }
+      return;
+    }
+    run.add(node);
+  }
+
+  for (final node in parent.nodes) {
+    read(node);
   }
   flush();
+}
+
+/// Whether [node] is or contains a block-level element.
+bool _containsBlock(dom.Node node) {
+  if (node is! dom.Element) return false;
+  final name = node.localName ?? '';
+  if (_blockNames.contains(name)) return true;
+  if (_skippedNames.contains(name)) return false;
+  return node.nodes.any(_containsBlock);
 }
 
 void _readBlock(
