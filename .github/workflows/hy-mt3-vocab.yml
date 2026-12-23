@@ -15,6 +15,12 @@ on:
 permissions:
   contents: read
 
+# One requested run proceeds at a time per ref: the running one finishes
+# and only the newest request waits for it.
+concurrency:
+  group: hy-mt3-vocab-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   offline-tests:
     name: Run offline framing tests

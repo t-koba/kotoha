@@ -11,6 +11,12 @@ on:
 permissions:
   contents: read
 
+# One requested run proceeds at a time per ref: the running one finishes
+# and only the newest request waits for it.
+concurrency:
+  group: unicode-replay-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   normalization-replay:
     name: CPython 3.14 Unicode normalization replay
