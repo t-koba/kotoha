@@ -54,6 +54,7 @@ const sourceImportExtensions = [
   'pptx',
   'xlsx',
   'pdf',
+  'json',
 ];
 
 /// File-name extensions a workspace export or backup uses.
@@ -137,6 +138,7 @@ Future<TextDocument?> pickTextDocument({
           if (extensions.contains('xlsx'))
             'org.openxmlformats.spreadsheetml.sheet',
           if (extensions.contains('pdf')) 'com.adobe.pdf',
+          if (extensions.contains('json')) 'public.json',
         ],
       ),
     ],

@@ -109,8 +109,9 @@ term - a hint only, matched case-insensitively over a bounded prefix.
 ## Bring text in: Import text documents
 
 Choose **Import text** to pick a UTF-8 `.txt`, `.md`, `.markdown`, `.srt`,
-`.vtt`, `.docx`, `.html`, `.htm`, `.epub`, `.pptx`, `.xlsx` or `.pdf` file through
-the system picker (macOS, Windows, Android, iOS). Subtitle files are ordinary
+`.vtt`, `.docx`, `.html`, `.htm`, `.epub`, `.pptx`, `.xlsx`, `.pdf` or `.json` file
+through the system picker (macOS, Windows, Android, iOS). A `.json` file is
+ordinary text here, so the **Structured JSON values** tile below works on it. Subtitle files are ordinary
 text here: the cue editor below understands SRT and WebVTT source. A `.docx`
 file contributes its body text, an `.html` file its page text, an `.epub` book
 its chapters, a `.pptx` presentation its slides and notes, an `.xlsx` workbook

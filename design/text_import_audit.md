@@ -619,6 +619,12 @@ published packages.
   page OCR are not read, and an encrypted document without its password fails
   closed with the same generic notice and draft preservation as the other
   formats. Nothing is rendered and no page image is produced.
+- Source import also accepts `.json` within the same raw-byte bound. It is
+  decoded as strict UTF-8 like the other text documents and is not parsed at
+  import: when the text is valid JSON, the source workspace's **Structured JSON
+  values** tile lists each string value for translation, and an unparsable file
+  stays ordinary editable text. No schema is assumed, no member is fetched, and
+  nothing is written outside the draft.
 - macOS `NSOpenPanel` returns selected URL paths; the plugin does not copy the
   selected file. `XFile.openRead` streams the selected path through Dart IO;
   import stops at the size bound without calling `saveTo` or writing a cache

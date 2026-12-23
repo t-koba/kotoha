@@ -35,6 +35,7 @@ class _Picker extends FileSelectorPlatform {
       'pptx',
       'xlsx',
       'pdf',
+      'json',
     ]);
     expect(acceptedTypeGroups.single.uniformTypeIdentifiers, [
       'public.utf8-plain-text',
@@ -45,6 +46,7 @@ class _Picker extends FileSelectorPlatform {
       'org.openxmlformats.presentationml.presentation',
       'org.openxmlformats.spreadsheetml.sheet',
       'com.adobe.pdf',
+      'public.json',
     ]);
     expect(initialDirectory, isNull);
     return pick();
@@ -359,7 +361,7 @@ void main() {
       (tester) async {
         final sizeFailure = failure == 'size' || failure == 'grew';
         final file = _File(
-          failure == 'extension' ? 'private.json' : 'private.txt',
+          failure == 'extension' ? 'private.xyz' : 'private.txt',
           failure == 'size' ? maxTextImportBytes + 1 : 2,
           () async {
             if (failure == 'read') throw Exception('/private/path');
