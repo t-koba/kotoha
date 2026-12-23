@@ -1,9 +1,9 @@
-import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:xml/xml.dart';
 
 import 'src/document_text_lines.dart';
+import 'src/ooxml.dart';
 import 'src/zip_package.dart';
 
 /// Upper bound on the uncompressed size of one part read from a DOCX package.
@@ -35,38 +35,18 @@ String docxDocumentText(
   Uint8List bytes, {
   int maxPartBytes = maxDocxPartBytes,
 }) {
-  final part = _readDocumentPart(bytes, maxPartBytes);
-  final String source;
   try {
-    source = utf8.decode(part, allowMalformed: false);
-  } on FormatException {
-    throw const DocxDocumentException('The document part is not UTF-8.');
-  }
-  final XmlDocument document;
-  try {
-    document = XmlDocument.parse(source);
-  } on XmlException {
-    throw const DocxDocumentException('The document part is not XML.');
-  }
-  final lines = DocumentTextLines();
-  _readBlocks(document.rootElement, lines);
-  return lines.text;
-}
-
-Uint8List _readDocumentPart(Uint8List bytes, int maxPartBytes) {
-  final Uint8List? part;
-  try {
-    part = ZipPackage.open(
-      bytes,
-      maxPartBytes: maxPartBytes,
-    ).readPart('word/document.xml');
+    final package = ZipPackage.open(bytes, maxPartBytes: maxPartBytes);
+    final part = partBytes(package, 'word/document.xml');
+    if (part == null) {
+      throw const FormatException('No word/document.xml part.');
+    }
+    final lines = DocumentTextLines();
+    _readBlocks(parseXmlPart(part, 'word/document.xml').rootElement, lines);
+    return lines.text;
   } on FormatException catch (e) {
     throw DocxDocumentException(e.message);
   }
-  if (part == null) {
-    throw const DocxDocumentException('No word/document.xml part.');
-  }
-  return part;
 }
 
 void _readBlocks(XmlElement parent, DocumentTextLines lines) {
@@ -105,9 +85,9 @@ void _readParagraph(XmlElement paragraph, DocumentTextLines lines) {
 }
 
 void _readTable(XmlElement table, DocumentTextLines lines) {
-  for (final row in _children(table, 'tr')) {
+  for (final row in childrenNamed(table, 'tr')) {
     final cells = <String>[];
-    for (final cell in _children(row, 'tc')) {
+    for (final cell in childrenNamed(row, 'tc')) {
       final texts = <String>[];
       void collect(XmlElement element) {
         if (element.name.local == 'p') {
@@ -128,9 +108,9 @@ void _readTable(XmlElement table, DocumentTextLines lines) {
 }
 
 int _headingLevel(XmlElement paragraph) {
-  final properties = _child(paragraph, 'pPr');
+  final properties = firstChildElement(paragraph, 'pPr');
   if (properties == null) return 0;
-  final style = _attribute(_child(properties, 'pStyle'), 'val');
+  final style = _attribute(firstChildElement(properties, 'pStyle'), 'val');
   if (style.toLowerCase() == 'title') return 1;
   final heading = RegExp(
     r'^heading\s*([1-6])$',
@@ -138,18 +118,20 @@ int _headingLevel(XmlElement paragraph) {
   ).firstMatch(style);
   if (heading != null) return int.parse(heading.group(1)!);
   final outline = int.tryParse(
-    _attribute(_child(properties, 'outlineLvl'), 'val'),
+    _attribute(firstChildElement(properties, 'outlineLvl'), 'val'),
   );
   if (outline != null && outline >= 0 && outline <= 5) return outline + 1;
   return 0;
 }
 
 int? _listLevel(XmlElement paragraph) {
-  final properties = _child(paragraph, 'pPr');
+  final properties = firstChildElement(paragraph, 'pPr');
   if (properties == null) return null;
-  final numbering = _child(properties, 'numPr');
+  final numbering = firstChildElement(properties, 'numPr');
   if (numbering == null) return null;
-  final level = int.tryParse(_attribute(_child(numbering, 'ilvl'), 'val'));
+  final level = int.tryParse(
+    _attribute(firstChildElement(numbering, 'ilvl'), 'val'),
+  );
   return level != null && level >= 0 && level <= 8 ? level : 0;
 }
 
@@ -186,17 +168,4 @@ String _attribute(XmlElement? element, String name) {
     if (attribute.name.local == name) return attribute.value;
   }
   return '';
-}
-
-XmlElement? _child(XmlElement parent, String name) {
-  for (final child in parent.children) {
-    if (child is XmlElement && child.name.local == name) return child;
-  }
-  return null;
-}
-
-Iterable<XmlElement> _children(XmlElement parent, String name) sync* {
-  for (final child in parent.children) {
-    if (child is XmlElement && child.name.local == name) yield child;
-  }
 }

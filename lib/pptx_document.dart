@@ -1,9 +1,9 @@
-import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:xml/xml.dart';
 
 import 'src/document_text_lines.dart';
+import 'src/ooxml.dart';
 import 'src/zip_package.dart';
 
 /// Upper bound on the uncompressed size of one part read from a PPTX package.
@@ -45,69 +45,48 @@ String pptxDocumentText(
   int maxPartBytes = maxPptxPartBytes,
   int maxTotalBytes = maxPptxTotalBytes,
 }) {
-  final ZipPackage package;
   try {
-    package = ZipPackage.open(bytes, maxPartBytes: maxPartBytes);
+    final package = ZipPackage.open(bytes, maxPartBytes: maxPartBytes);
+    const presentationPath = 'ppt/presentation.xml';
+    final presentation = readXmlPart(package, presentationPath);
+    final relationships = readRelationships(
+      package,
+      relationshipsPath(presentationPath),
+    );
+    final lines = DocumentTextLines();
+    var totalBytes = 0;
+    var group = 0;
+
+    void readPart(String path) {
+      final part = partBytes(package, path);
+      if (part == null) return;
+      totalBytes += part.length;
+      if (totalBytes > maxTotalBytes) {
+        throw const PptxDocumentException('The presentation is too large.');
+      }
+      group = _readText(parseXmlPart(part, path).rootElement, lines, group);
+    }
+
+    for (final slideId in descendantsNamed(presentation.rootElement, 'sldId')) {
+      final relationshipId = _relationshipId(slideId);
+      final slide = relationships
+          .where((relationship) => relationship.id == relationshipId)
+          .firstOrNull;
+      if (slide == null) continue;
+      final slidePath = resolveTarget(presentationPath, slide.target);
+      readPart(slidePath);
+      for (final relationship in readRelationships(
+        package,
+        relationshipsPath(slidePath),
+      )) {
+        if (!relationship.type.endsWith('/notesSlide')) continue;
+        readPart(resolveTarget(slidePath, relationship.target));
+      }
+    }
+    return lines.text;
   } on FormatException catch (e) {
     throw PptxDocumentException(e.message);
   }
-  const presentationPath = 'ppt/presentation.xml';
-  final presentation = _xmlPart(package, presentationPath);
-  final relationships = _relationships(
-    package,
-    _relationshipsPath(presentationPath),
-  );
-  final lines = DocumentTextLines();
-  var totalBytes = 0;
-  var group = 0;
-
-  void readPart(String path) {
-    final part = _part(package, path);
-    if (part == null) return;
-    totalBytes += part.length;
-    if (totalBytes > maxTotalBytes) {
-      throw const PptxDocumentException('The presentation is too large.');
-    }
-    group = _readText(_parse(part, path).rootElement, lines, group);
-  }
-
-  for (final slideId in _elements(presentation.rootElement, 'sldId')) {
-    final relationshipId = _relationshipId(slideId);
-    final slide = relationships
-        .where((relationship) => relationship.id == relationshipId)
-        .firstOrNull;
-    if (slide == null) continue;
-    final slidePath = _resolve(presentationPath, slide.target);
-    readPart(slidePath);
-    for (final relationship in _relationships(
-      package,
-      _relationshipsPath(slidePath),
-    )) {
-      if (!relationship.type.endsWith('/notesSlide')) continue;
-      readPart(_resolve(slidePath, relationship.target));
-    }
-  }
-  return lines.text;
-}
-
-typedef _Relationship = ({String id, String type, String target});
-
-List<_Relationship> _relationships(ZipPackage package, String path) {
-  final part = _part(package, path);
-  if (part == null) return const [];
-  final document = _parse(part, path);
-  final relationships = <_Relationship>[];
-  for (final element in _elements(document.rootElement, 'Relationship')) {
-    final id = element.getAttribute('Id');
-    final target = element.getAttribute('Target');
-    if (id == null || target == null) continue;
-    relationships.add((
-      id: id,
-      type: element.getAttribute('Type') ?? '',
-      target: target,
-    ));
-  }
-  return relationships;
 }
 
 /// The `r:id` of a slide reference, not the plain `id` of the slide entry.
@@ -130,18 +109,18 @@ int _readText(XmlElement parent, DocumentTextLines lines, int group) {
     switch (child.name.local) {
       case 'txBody':
         group++;
-        for (final paragraph in _children(child, 'p')) {
+        for (final paragraph in childrenNamed(child, 'p')) {
           final text = _paragraphText(paragraph);
           if (text.trim().isEmpty) continue;
           lines.add(text, group: 'shape$group');
         }
       case 'tbl':
-        for (final row in _children(child, 'tr')) {
+        for (final row in childrenNamed(child, 'tr')) {
           final cells = <String>[];
-          for (final cell in _children(row, 'tc')) {
+          for (final cell in childrenNamed(row, 'tc')) {
             final texts = <String>[];
-            for (final body in _elements(cell, 'txBody')) {
-              for (final paragraph in _children(body, 'p')) {
+            for (final body in descendantsNamed(cell, 'txBody')) {
+              for (final paragraph in childrenNamed(body, 'p')) {
                 final text = _paragraphText(paragraph).trim();
                 if (text.isNotEmpty) texts.add(text);
               }
@@ -183,55 +162,4 @@ String _paragraphText(XmlElement paragraph) {
 
   visit(paragraph);
   return buffer.toString();
-}
-
-XmlDocument _xmlPart(ZipPackage package, String path) {
-  final part = _part(package, path);
-  if (part == null) throw PptxDocumentException('No $path part.');
-  return _parse(part, path);
-}
-
-XmlDocument _parse(Uint8List part, String path) {
-  final String source;
-  try {
-    source = utf8.decode(part, allowMalformed: false);
-  } on FormatException {
-    throw PptxDocumentException('The $path part is not UTF-8.');
-  }
-  try {
-    return XmlDocument.parse(source);
-  } on XmlException {
-    throw PptxDocumentException('The $path part is not XML.');
-  }
-}
-
-Uint8List? _part(ZipPackage package, String name) {
-  try {
-    return package.readPart(name);
-  } on FormatException catch (e) {
-    throw PptxDocumentException(e.message);
-  }
-}
-
-/// The relationships part belonging to [path], beside a `_rels` directory.
-String _relationshipsPath(String path) {
-  final slash = path.lastIndexOf('/');
-  final directory = slash < 0 ? '' : path.substring(0, slash + 1);
-  return '${directory}_rels/${path.substring(slash + 1)}.rels';
-}
-
-/// Resolves a relationship target against the part that declares it.
-///
-/// Segments are joined decoded, because zip part names are not percent-encoded.
-String _resolve(String path, String target) =>
-    Uri.parse(path).resolve(target).pathSegments.join('/');
-
-Iterable<XmlElement> _elements(XmlElement root, String name) => root.descendants
-    .whereType<XmlElement>()
-    .where((element) => element.name.local == name);
-
-Iterable<XmlElement> _children(XmlElement parent, String name) sync* {
-  for (final child in parent.children) {
-    if (child is XmlElement && child.name.local == name) yield child;
-  }
 }
