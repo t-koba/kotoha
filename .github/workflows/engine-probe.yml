@@ -304,6 +304,37 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
+  linux-plamo-smoke:
+    if: github.event_name != 'workflow_dispatch' || inputs.run_model_smoke
+    name: Linux x64 PLaMo 3 Translate smoke at the pinned runtime
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    env:
+      ENGINE_PLAMO_MODEL_DIR: ${{ runner.temp }}/kotoha-plamo-model
+      ENGINE_PROBE_TIMEOUT_SECONDS: '300'
+      ENGINE_PROBE_OUTPUT_BYTES: '8192'
+      ENGINE_PROBE_TOKENS: '16'
+      ENGINE_DOWNLOAD_TIMEOUT_SECONDS: '300'
+      # Explicit acceptance of the reviewed PLaMo Community License for this developer test ONLY.
+      ENGINE_ACCEPT_PLAMO_TERMS_SHA256: '0a91796807d0f1641a0543f2ace9a973190d3acd71a6336251988af410d6c2f7'
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Configure developer-only Linux x64 CPU engine probe
+        run: cmake -S tools/engine_probe -B build/engine-probe -DCMAKE_BUILD_TYPE=Release
+      - name: Build upstream llama-simple (not linked to Flutter)
+        run: cmake --build build/engine-probe --target llama-simple --parallel 2
+      - name: Acquire only the reviewed PLaMo fixtures outside the workspace
+        timeout-minutes: 10
+        run: python tools/engine_probe/plamo_acquire.py --directory "$ENGINE_PLAMO_MODEL_DIR" --accept-terms-sha256 "$ENGINE_ACCEPT_PLAMO_TERMS_SHA256" --timeout-seconds "$ENGINE_DOWNLOAD_TIMEOUT_SECONDS"
+      - name: Exercise PLaMo 3 Translate at the pinned runtime
+        run: python tools/engine_probe/plamo_smoke.py --executable build/engine-probe/bin/llama-simple --fixture-dir "$ENGINE_PLAMO_MODEL_DIR" --accept-terms-sha256 "$ENGINE_ACCEPT_PLAMO_TERMS_SHA256" --tokens "$ENGINE_PROBE_TOKENS" --timeout-seconds "$ENGINE_PROBE_TIMEOUT_SECONDS" --output-bytes "$ENGINE_PROBE_OUTPUT_BYTES"
+      - name: Remove downloaded test weights and complete terms
+        if: always()
+        run: rm -rf "$ENGINE_PLAMO_MODEL_DIR"
+
   android-cpu:
     name: Android API 35 x86_64 CPU feasibility
     runs-on: ubuntu-latest

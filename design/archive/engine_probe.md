@@ -1703,6 +1703,21 @@ grant or warranty. This authorizes the separate unmodified developer experiment,
 not model bundling. The card's multilingual/0.49B description is upstream
 information, not measured quality or language coverage.
 
+`tools/engine_probe/model/plamo_fixtures.json` separately pins the operator-chosen
+PLaMo 3 Translate 0.8B artifact from `pfnet/plamo-3-translate-0.8b-GGUF`, immutable
+revision `437115d67f543bcf630eac1cdc0735f8cdee4b2e`:
+
+| File | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `plamo-3-translate-0.8b-Q4_K_M.gguf` | 573126848 | `70891ec70dc7ab4205745a38307867c2881b99239f20327927633abfe4bc9ec6` |
+| `LICENSE/en` | 14585 | `0a91796807d0f1641a0543f2ace9a973190d3acd71a6336251988af410d6c2f7` |
+| `LICENSE/ja` | 15669 | `835e967f5a744c4a337e474f9f23a4cb879a6ac442fcc3e3a557df07d561c68a` |
+
+`LICENSE/en` and `LICENSE/ja` are the PLaMo Community License; the developer run
+accepts the English text's exact SHA-256 on each run. The operator's licence
+determinations are in `design/translation_route_audit.md`; this is developer
+testing of a separately acquired model, not product bundling.
+
 ## Shared smoke and Windows invocation
 
 On Windows x64 with CMake, MSVC, Python and the digest-named reviewed fixtures:
@@ -1730,6 +1745,22 @@ prompt echo and generated-only `Bonjour` are required. Stdout/stderr are separat
 CRLF is normalized, and truncated stdout/unexpected echoes fail. Prompt or stderr
 matches cannot pass. This is one synthetic smoke expectation, not a quality,
 performance, language-coverage or privacy evaluation.
+
+The PLaMo stage is the Linux x64 job `linux-plamo-smoke`; it is host developer
+evidence only, with no product platform or device claim:
+
+```bash
+python tools/engine_probe/plamo_acquire.py --directory /tmp/plamo --accept-terms-sha256 0a91796807d0f1641a0543f2ace9a973190d3acd71a6336251988af410d6c2f7 --timeout-seconds 300
+python tools/engine_probe/plamo_smoke.py --executable build/engine-probe/bin/llama-simple --fixture-dir /tmp/plamo --accept-terms-sha256 0a91796807d0f1641a0543f2ace9a973190d3acd71a6336251988af410d6c2f7 --tokens 16 --timeout-seconds 300 --output-bytes 8192
+```
+
+`plamo_acquire.py` verifies the terms before it fetches the weights.
+`plamo_smoke.py` sends the PFML3 English-to-Japanese prompt Kotoha builds for
+`Hello, world.` and requires exit 0, a positive decoded-token diagnostic and a
+non-empty Japanese-script answer; an exact prompt echo, with or without the
+tokenizer-added BOS, is stripped, and the exact wording is not a gate. This is a
+load-and-generate check at the pin, not a quality, speed or language-coverage
+evaluation.
 
 ## CI and resource policy
 

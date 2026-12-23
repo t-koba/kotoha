@@ -12,9 +12,12 @@ elseif(ANDROID)
        NOT ANDROID_PLATFORM STREQUAL "android-35" OR NOT ANDROID_STL STREQUAL "c++_static")
         message(FATAL_ERROR "Android probe requires API 35 x86_64/arm64-v8a and c++_static")
     endif()
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND
+       CMAKE_SYSTEM_PROCESSOR MATCHES "^(AMD64|amd64|x86_64)$")
+    # Host developer smoke only: no product platform or device claim.
 elseif(NOT WIN32 OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8 OR
        NOT CMAKE_SYSTEM_PROCESSOR MATCHES "^(AMD64|amd64|x86_64)$")
-    message(FATAL_ERROR "Probe selects Windows x64 or Android API 35 x86_64/arm64-v8a only")
+    message(FATAL_ERROR "Probe selects Windows x64, Linux x64 or Android API 35 x86_64/arm64-v8a only")
 endif()
 
 # The product consumer and this probe share the same pinned CPU-only closure.

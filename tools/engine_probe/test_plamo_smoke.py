@@ -1,0 +1,71 @@
+"""Small synthetic files test boundaries, NOT actual inference evidence."""
+import hashlib
+import json
+from pathlib import Path
+import struct
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import plamo_smoke
+
+
+HEADER = struct.pack("<4sIQQ", b"GGUF", 3, 1, 1)
+DECODED = b"main: decoded 2 tokens in 1.00 s, speed: 2.00 t/s\n"
+
+
+class GeneratedSampleTest(unittest.TestCase):
+    def test_exact_prompt_echo_is_stripped(self):
+        stdout = plamo_smoke.PROMPT.encode() + "こんにちは、世界。\n".encode()
+        self.assertEqual(plamo_smoke.generated_sample(stdout, DECODED, False),
+                         "こんにちは、世界。")
+
+    def test_echo_with_the_tokenizer_added_bos_is_stripped(self):
+        stdout = ("<|plamo:bos|>".encode()
+                  + plamo_smoke.PROMPT.encode() + "こんにちは、世界。\n".encode())
+        self.assertEqual(plamo_smoke.generated_sample(stdout, DECODED, False),
+                         "こんにちは、世界。")
+
+    def test_output_without_echo_is_accepted(self):
+        self.assertEqual(plamo_smoke.generated_sample("こんにちは。".encode(),
+                                                      DECODED, False),
+                         "こんにちは。")
+
+    def test_truncated_empty_undecoded_and_non_japanese_rejected(self):
+        prompt = plamo_smoke.PROMPT.encode()
+        for stdout, stderr, truncated in (
+                (prompt, DECODED, True),
+                (prompt, DECODED, False),
+                (prompt + "こんにちは".encode(), b"", False),
+                (prompt + b"Hello.\n", DECODED, False)):
+            with self.subTest(stdout=stdout, stderr=stderr,
+                              truncated=truncated), \
+                    self.assertRaises(RuntimeError):
+                plamo_smoke.generated_sample(stdout, stderr, truncated)
+
+
+class FixtureTest(unittest.TestCase):
+    def test_acceptance_binds_to_verified_terms(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            contents = {
+                "LICENSE/en": b"terms",
+                "LICENSE/ja": b"terms-ja",
+                plamo_smoke.MODEL: HEADER,
+            }
+            pins = []
+            for key, data in contents.items():
+                digest = hashlib.sha256(data).hexdigest()
+                (root / digest).write_bytes(data)
+                pins.append({"name": key, "size": len(data), "sha256": digest})
+            manifest = root / "manifest.json"
+            manifest.write_text(json.dumps({"files": pins}))
+            with patch.object(plamo_smoke, "MANIFEST", manifest):
+                with self.assertRaisesRegex(RuntimeError, "acceptance"):
+                    plamo_smoke.verify_fixtures(root, "0" * 64)
+                model = plamo_smoke.verify_fixtures(root, pins[0]["sha256"])
+            self.assertEqual(model.name, pins[2]["sha256"])
+
+
+if __name__ == "__main__":
+    unittest.main()

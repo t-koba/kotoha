@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""Developer-only PLaMo 3 Translate smoke at the pinned runtime.
+
+Only the exact separately acquired public fixtures are accepted. The prompt is
+the PFML3 form Kotoha builds for English to Japanese (lib/src/pfml3_prompt.dart);
+this is a narrow load-and-generate check, NOT language or quality coverage.
+"""
+import argparse
+import json
+from pathlib import Path
+import re
+
+import smoke
+
+
+MANIFEST = Path(__file__).parent / 'model' / 'plamo_fixtures.json'
+MODEL = 'plamo-3-translate-0.8b-Q4_K_M.gguf'
+TERMS = 'LICENSE/en'
+# Pfml3Prompt.translation(text: 'Hello, world.', sourceLanguage: 'en', targetLanguage: 'ja')
+PROMPT = ('<|plamo:bos|><|plamo:tag|>dataset<|plamo:msg|>translation'
+          '<|plamo:tag|>input<|plamo:key|>lang<|plamo:val|>en<|plamo:msg|>'
+          'Hello, world.<|plamo:tag|>output<|plamo:key|>lang<|plamo:val|>ja'
+          '<|plamo:msg|>')
+BOS = '<|plamo:bos|>'
+# Japanese script in the answer; the exact wording is model output, not a gate.
+JAPANESE = re.compile('[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff]')
+
+
+def verify_fixtures(directory, acceptance):
+    pins = {item['name']: item
+            for item in json.loads(MANIFEST.read_text(encoding='utf-8'))['files']}
+    for name in (TERMS, 'LICENSE/ja', MODEL):
+        pin = pins[name]
+        smoke.verify_file(directory / pin['sha256'], pin, gguf=name == MODEL)
+        print(f'Verified {name}: {json.dumps(pin, sort_keys=True)}', flush=True)
+        if name == TERMS and acceptance != pin['sha256']:
+            raise RuntimeError('explicit per-invocation acceptance must equal verified PLaMo Community License SHA256')
+    return directory / pins[MODEL]['sha256']
+
+
+def generated_sample(stdout, stderr, truncated):
+    if truncated:
+        raise RuntimeError('stdout truncated; cannot establish prompt/output boundary')
+    text = stdout.decode('utf-8', errors='replace').replace('\r\n', '\n')
+    # llama-simple tokenizes with add_special, so one BOS precedes the prompt's
+    # own BOS in the echo. Some pins echo the prompt before generating; strip an
+    # exact echo when present.
+    generated = text
+    for echo in (PROMPT, BOS + PROMPT):
+        if generated.startswith(echo):
+            generated = generated[len(echo):]
+            break
+    generated = generated.strip()
+    if not re.search(rb'(?m)^main: decoded [1-9][0-9]* tokens', stderr):
+        raise RuntimeError('no positive decoded-token diagnostic')
+    if not generated or not JAPANESE.search(generated):
+        raise RuntimeError('generated output did not contain a Japanese translation')
+    return generated
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--executable', required=True, type=Path)
+    parser.add_argument('--fixture-dir', required=True, type=Path)
+    parser.add_argument('--accept-terms-sha256', required=True)
+    parser.add_argument('--tokens', required=True, type=smoke.positive_int)
+    parser.add_argument('--timeout-seconds', required=True, type=smoke.positive_seconds)
+    parser.add_argument('--output-bytes', required=True, type=smoke.positive_int)
+    args = parser.parse_args()
+    model = verify_fixtures(args.fixture_dir, args.accept_terms_sha256).absolute()
+    if not args.executable.is_file():
+        parser.error('--executable must be the built llama-simple executable')
+    output = smoke.invoke(
+        [str(args.executable.resolve()), '-m', str(model), '-n', str(args.tokens),
+         '-ngl', '0', PROMPT],
+        args.timeout_seconds, args.output_bytes, 0)
+    sample = generated_sample(*output)
+    print('PASS: PLaMo generated-only sample: '
+          + json.dumps(sample, ensure_ascii=True))
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except (OSError, RuntimeError, UnicodeError) as error:
+        raise SystemExit(f'FAIL: {error}') from error

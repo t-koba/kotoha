@@ -1,0 +1,21 @@
+{
+  "repository": "https://huggingface.co/pfnet/plamo-3-translate-0.8b-GGUF",
+  "revision": "437115d67f543bcf630eac1cdc0735f8cdee4b2e",
+  "files": [
+    {
+      "name": "LICENSE/en",
+      "sha256": "0a91796807d0f1641a0543f2ace9a973190d3acd71a6336251988af410d6c2f7",
+      "size": 14585
+    },
+    {
+      "name": "LICENSE/ja",
+      "sha256": "835e967f5a744c4a337e474f9f23a4cb879a6ac442fcc3e3a557df07d561c68a",
+      "size": 15669
+    },
+    {
+      "name": "plamo-3-translate-0.8b-Q4_K_M.gguf",
+      "sha256": "70891ec70dc7ab4205745a38307867c2881b99239f20327927633abfe4bc9ec6",
+      "size": 573126848
+    }
+  ]
+}
