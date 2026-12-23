@@ -14,6 +14,12 @@ mixin _WorkspaceView on State<TextWorkspacePage>
   void _onModelBusyChanged(bool busy);
   FocusScopeNode get _workspaceFocusNode;
 
+  bool _csvTableOpen = false;
+
+  void _toggleCsvTable() {
+    setState(() => _csvTableOpen = !_csvTableOpen);
+  }
+
   /// Back on the workspace route. The workspace is the app's only page, so a
   /// confirmed pop exits the app.
   Future<void> _onPopInvoked(bool didPop, Object? result) async {
@@ -191,6 +197,23 @@ mixin _WorkspaceView on State<TextWorkspacePage>
                           enableIMEPersonalizedLearning:
                               _allowImePersonalizedLearning,
                         ),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: OutlinedButton.icon(
+                            key: const ValueKey('structured-csv-toggle'),
+                            onPressed: _toggleCsvTable,
+                            icon: const Icon(Icons.table_chart_outlined),
+                            label: Text(strings.structuredCsvOpen),
+                          ),
+                        ),
+                        if (_csvTableOpen)
+                          StructuredCsvPanel(
+                            controller: _sourceText,
+                            sourceRevision: _documentRevision,
+                            enableIMEPersonalizedLearning:
+                                _allowImePersonalizedLearning,
+                            initiallyExpanded: true,
+                          ),
                         const SizedBox(height: 12),
                         // Keep the toggle in normal Tab order; Ctrl/⌘+F is an
                         // additional way to reach the same action.

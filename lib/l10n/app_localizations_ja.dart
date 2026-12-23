@@ -725,13 +725,34 @@ class AppLocalizationsJa extends AppLocalizations {
   String get structuredJsonTooMany => '文字列値が多すぎるため、ここでは編集できません。原文を短くしてください。';
 
   @override
-  String get structuredJsonEmptyHint => '訳文（空欄の場合は元の値を保持）';
+  String get structuredCsvTitle => '表のセル（CSV/TSV）';
 
   @override
-  String get structuredJsonApply => '訳文を反映';
+  String structuredCsvAvailable(int count) {
+    return '$count件のセルが見つかりました。';
+  }
 
   @override
-  String get structuredJsonApplied => '訳文を原文に反映しました。';
+  String get structuredCsvInvalid => '原文が正しい表ではありません。セルを編集する前に引用符と列数を直してください。';
+
+  @override
+  String get structuredCsvTooLarge => '表の編集には原文が大きすぎます。短くしてからセルを編集してください。';
+
+  @override
+  String get structuredCsvTooMany =>
+      'セルが多すぎるためここでは編集できません。原文を短くしてからセルを編集してください。';
+
+  @override
+  String get structuredCsvOpen => '表として編集';
+
+  @override
+  String get structuredEmptyHint => '訳文（空欄なら原文のまま）';
+
+  @override
+  String get structuredApply => '訳文を適用';
+
+  @override
+  String get structuredApplied => '訳文を原文に適用しました。';
 
   @override
   String get saveWorkspace => '作業内容を保存';

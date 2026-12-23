@@ -680,19 +680,48 @@
     "description": "Notice shown when the JSON source exceeds the editor size limit and is not parsed."
   },
   "structuredJsonTooMany": "This JSON has too many string values to edit here. Shorten the source before editing values.",
+  "structuredCsvTitle": "Table cells (CSV/TSV)",
+  "@structuredCsvTitle": {
+    "description": "Title of the panel for editing cells of a delimited table in source text."
+  },
+  "structuredCsvAvailable": "{count} cells found.",
+  "@structuredCsvAvailable": {
+    "description": "Status showing how many cells the table source contains.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "structuredCsvInvalid": "The source is not a well-formed table. Fix quotes and column counts before editing cells.",
+  "@structuredCsvInvalid": {
+    "description": "Notice shown when the table source cannot be parsed for editing."
+  },
+  "structuredCsvTooLarge": "This source is too large for the table editor. Shorten it before editing cells.",
+  "@structuredCsvTooLarge": {
+    "description": "Notice shown when the table source exceeds the editor size limit and is not parsed."
+  },
+  "structuredCsvTooMany": "This table has too many cells to edit here. Shorten the source before editing cells.",
+  "@structuredCsvTooMany": {
+    "description": "Notice shown when the table source has more cells than the panel can display."
+  },
+  "structuredCsvOpen": "Edit as table",
+  "@structuredCsvOpen": {
+    "description": "Label of the button that opens the CSV/TSV table editor."
+  },
   "@structuredJsonTooMany": {
     "description": "Notice shown when the JSON source has more string values than the panel can display."
   },
-  "structuredJsonEmptyHint": "Translation (leave empty to keep the original)",
-  "@structuredJsonEmptyHint": {
+  "structuredEmptyHint": "Translation (leave empty to keep the original)",
+  "@structuredEmptyHint": {
     "description": "Hint on a per-value field explaining that an empty translation keeps the original value."
   },
-  "structuredJsonApply": "Apply translations",
-  "@structuredJsonApply": {
+  "structuredApply": "Apply translations",
+  "@structuredApply": {
     "description": "Label of the button that writes non-empty translations back to the source text."
   },
-  "structuredJsonApplied": "Translations applied to the source text.",
-  "@structuredJsonApplied": {
+  "structuredApplied": "Translations applied to the source text.",
+  "@structuredApplied": {
     "description": "Status shown after translations were written back to the source text."
   },
   "saveWorkspace": "Save workspace",

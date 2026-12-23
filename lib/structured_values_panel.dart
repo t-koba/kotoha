@@ -88,6 +88,7 @@ class StructuredValuesPanel extends StatefulWidget {
     this.enableIMEPersonalizedLearning = false,
     this.sourceLimit = 128 * 1024,
     this.rowLimit = 200,
+    this.initiallyExpanded = false,
   });
 
   final TextEditingController controller;
@@ -105,6 +106,9 @@ class StructuredValuesPanel extends StatefulWidget {
   final bool enableIMEPersonalizedLearning;
   final int sourceLimit;
   final int rowLimit;
+
+  /// Whether the panel body is visible on first build.
+  final bool initiallyExpanded;
 
   @override
   State<StructuredValuesPanel> createState() => _StructuredValuesPanelState();
@@ -281,7 +285,7 @@ class _StructuredValuesPanelState extends State<StructuredValuesPanel> {
     // reached and activated without a pointer.
     return ExpansionTile(
       key: ValueKey('${widget.keyPrefix}-panel'),
-      initiallyExpanded: false,
+      initiallyExpanded: widget.initiallyExpanded,
       // A compact header keeps existing short-viewport geometry and focus
       // order intact while the panel stays visible and tappable.
       dense: true,

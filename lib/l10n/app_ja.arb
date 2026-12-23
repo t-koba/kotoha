@@ -680,20 +680,49 @@
     "description": "原文がサイズ上限を超えたため解析せずに表示する案内。"
   },
   "structuredJsonTooMany": "文字列値が多すぎるため、ここでは編集できません。原文を短くしてください。",
+  "structuredCsvTitle": "表のセル（CSV/TSV）",
+  "@structuredCsvTitle": {
+    "description": "CSV/TSV原文の表のセルを編集するパネルのタイトル。"
+  },
+  "structuredCsvAvailable": "{count}件のセルが見つかりました。",
+  "@structuredCsvAvailable": {
+    "description": "CSV/TSV原文に含まれるセルの件数を示すステータス。",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "structuredCsvInvalid": "原文が正しい表ではありません。セルを編集する前に引用符と列数を直してください。",
+  "@structuredCsvInvalid": {
+    "description": "表の原文を編集用に解析できないときに表示する通知。"
+  },
+  "structuredCsvTooLarge": "表の編集には原文が大きすぎます。短くしてからセルを編集してください。",
+  "@structuredCsvTooLarge": {
+    "description": "表の原文がエディタのサイズ上限を超え、解析されないときに表示する通知。"
+  },
+  "structuredCsvTooMany": "セルが多すぎるためここでは編集できません。原文を短くしてからセルを編集してください。",
+  "@structuredCsvTooMany": {
+    "description": "表の原文にパネルが表示できる以上のセルがあるときに表示する通知。"
+  },
+  "structuredCsvOpen": "表として編集",
+  "@structuredCsvOpen": {
+    "description": "CSV/TSVの表エディタを開くボタンのラベル。"
+  },
   "@structuredJsonTooMany": {
     "description": "文字列値が表示上限を超えたときに表示する案内。"
   },
-  "structuredJsonEmptyHint": "訳文（空欄の場合は元の値を保持）",
-  "@structuredJsonEmptyHint": {
-    "description": "各値の入力欄のヒント。空欄なら元の値を保持することを説明する。"
+  "structuredEmptyHint": "訳文（空欄なら原文のまま）",
+  "@structuredEmptyHint": {
+    "description": "空欄の訳文は原文の値を保持することを示す、各値の入力欄のヒント。"
   },
-  "structuredJsonApply": "訳文を反映",
-  "@structuredJsonApply": {
-    "description": "入力済みの訳文を原文へ書き戻すボタンのラベル。"
+  "structuredApply": "訳文を適用",
+  "@structuredApply": {
+    "description": "空でない訳文を原文に書き戻すボタンのラベル。"
   },
-  "structuredJsonApplied": "訳文を原文に反映しました。",
-  "@structuredJsonApplied": {
-    "description": "訳文を原文へ書き戻した後に表示するステータス。"
+  "structuredApplied": "訳文を原文に適用しました。",
+  "@structuredApplied": {
+    "description": "訳文を原文に書き戻した後に表示するステータス。"
   },
   "saveWorkspace": "作業内容を保存",
   "@saveWorkspace": {

@@ -30,6 +30,7 @@ import 'first_strong_direction.dart';
 import 'glossary_check.dart';
 import 'glossary_transfer.dart';
 import 'structured_json_panel.dart';
+import 'structured_csv_panel.dart';
 import 'text_find_replace.dart';
 import 'l10n/app_localizations.dart';
 import 'text_document_exporter.dart';

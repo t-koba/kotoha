@@ -753,15 +753,37 @@ class AppLocalizationsEn extends AppLocalizations {
       'This JSON has too many string values to edit here. Shorten the source before editing values.';
 
   @override
-  String get structuredJsonEmptyHint =>
+  String get structuredCsvTitle => 'Table cells (CSV/TSV)';
+
+  @override
+  String structuredCsvAvailable(int count) {
+    return '$count cells found.';
+  }
+
+  @override
+  String get structuredCsvInvalid =>
+      'The source is not a well-formed table. Fix quotes and column counts before editing cells.';
+
+  @override
+  String get structuredCsvTooLarge =>
+      'This source is too large for the table editor. Shorten it before editing cells.';
+
+  @override
+  String get structuredCsvTooMany =>
+      'This table has too many cells to edit here. Shorten the source before editing cells.';
+
+  @override
+  String get structuredCsvOpen => 'Edit as table';
+
+  @override
+  String get structuredEmptyHint =>
       'Translation (leave empty to keep the original)';
 
   @override
-  String get structuredJsonApply => 'Apply translations';
+  String get structuredApply => 'Apply translations';
 
   @override
-  String get structuredJsonApplied =>
-      'Translations applied to the source text.';
+  String get structuredApplied => 'Translations applied to the source text.';
 
   @override
   String get saveWorkspace => 'Save workspace';

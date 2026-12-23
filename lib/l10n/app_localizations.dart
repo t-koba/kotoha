@@ -1316,23 +1316,59 @@ abstract class AppLocalizations {
   /// **'文字列値が多すぎるため、ここでは編集できません。原文を短くしてください。'**
   String get structuredJsonTooMany;
 
-  /// 各値の入力欄のヒント。空欄なら元の値を保持することを説明する。
+  /// No description provided for @structuredCsvTitle.
   ///
   /// In ja, this message translates to:
-  /// **'訳文（空欄の場合は元の値を保持）'**
-  String get structuredJsonEmptyHint;
+  /// **'表のセル（CSV/TSV）'**
+  String get structuredCsvTitle;
 
-  /// 入力済みの訳文を原文へ書き戻すボタンのラベル。
+  /// CSV/TSV原文に含まれるセルの件数を示すステータス。
   ///
   /// In ja, this message translates to:
-  /// **'訳文を反映'**
-  String get structuredJsonApply;
+  /// **'{count}件のセルが見つかりました。'**
+  String structuredCsvAvailable(int count);
 
-  /// 訳文を原文へ書き戻した後に表示するステータス。
+  /// No description provided for @structuredCsvInvalid.
   ///
   /// In ja, this message translates to:
-  /// **'訳文を原文に反映しました。'**
-  String get structuredJsonApplied;
+  /// **'原文が正しい表ではありません。セルを編集する前に引用符と列数を直してください。'**
+  String get structuredCsvInvalid;
+
+  /// No description provided for @structuredCsvTooLarge.
+  ///
+  /// In ja, this message translates to:
+  /// **'表の編集には原文が大きすぎます。短くしてからセルを編集してください。'**
+  String get structuredCsvTooLarge;
+
+  /// No description provided for @structuredCsvTooMany.
+  ///
+  /// In ja, this message translates to:
+  /// **'セルが多すぎるためここでは編集できません。原文を短くしてからセルを編集してください。'**
+  String get structuredCsvTooMany;
+
+  /// No description provided for @structuredCsvOpen.
+  ///
+  /// In ja, this message translates to:
+  /// **'表として編集'**
+  String get structuredCsvOpen;
+
+  /// No description provided for @structuredEmptyHint.
+  ///
+  /// In ja, this message translates to:
+  /// **'訳文（空欄なら原文のまま）'**
+  String get structuredEmptyHint;
+
+  /// No description provided for @structuredApply.
+  ///
+  /// In ja, this message translates to:
+  /// **'訳文を適用'**
+  String get structuredApply;
+
+  /// No description provided for @structuredApplied.
+  ///
+  /// In ja, this message translates to:
+  /// **'訳文を原文に適用しました。'**
+  String get structuredApplied;
 
   /// 暗号化保存で作業内容を保存するボタンのラベル。
   ///

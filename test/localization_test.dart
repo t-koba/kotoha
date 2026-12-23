@@ -630,6 +630,7 @@ void main() {
             find.byKey(const ValueKey('structured-json-panel')),
             primaryOnly: true,
           ),
+          expected(find.byKey(const ValueKey('structured-csv-toggle'))),
           expected(find.byKey(const ValueKey('find-replace-toggle'))),
           expected(
             find.byKey(const ValueKey('glossary-add')),

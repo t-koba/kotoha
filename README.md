@@ -166,6 +166,27 @@ the source, preserving formatting and caret position.
   or exceeding a limit, even briefly. Importing or restoring a source clears
   them even if the text is identical.
 
+## Edit table cells: CSV and TSV
+
+Choose **Edit as table** to open the table editor for comma- or tab-separated
+text. It lists each cell under its row and column heading with a
+**Translation (leave empty to keep the original)** field; **Apply
+translations** writes non-empty entries back into the source, preserving the
+delimiter, line endings, every other field, and the quoting each replaced cell
+needs.
+
+- The delimiter is detected outside quotes: a comma or a tab (a tab wins a
+  tie).
+- The editor never opens by itself, because ordinary prose with commas also
+  parses as a table.
+- Records must agree on their field count and quotes must be balanced;
+  otherwise the source shows a notice and stays plain text.
+- Works only on small documents (bounded source size and cell count); larger
+  sources show a notice and are edited as plain text instead.
+- Pending cell translations survive edits that keep every cell value in
+  order, and are cleared when a cell changes, the table becomes invalid, or
+  another document is imported or restored.
+
 ## Find and replace
 
 Choose **Find and replace** (or Ctrl+F / ⌘+F) to open one panel covering the

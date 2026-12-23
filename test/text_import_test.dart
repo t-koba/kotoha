@@ -497,6 +497,38 @@ void main() {
     },
   );
 
+  importTest('table editor opens on request and applies cell translations', (
+    tester,
+  ) async {
+    const source = 'name,note\nA,"hello, world"\n';
+    await open(tester, source: source);
+
+    final toggle = find.byKey(const ValueKey('structured-csv-toggle'));
+    await tester.ensureVisible(toggle);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+
+    const cell = ValueKey<String>('structured-csv-field-3');
+    expect(find.byKey(cell), findsOneWidget);
+    await tester.ensureVisible(find.byKey(cell));
+    await tester.enterText(find.byKey(cell), 'bonjour, le monde');
+
+    final apply = find.byKey(const ValueKey('structured-csv-apply'));
+    await tester.ensureVisible(apply);
+    await tester.tap(apply);
+    await tester.pumpAndSettle();
+
+    expect(
+      controller(tester, 'source-text').text,
+      'name,note\nA,"bonjour, le monde"\n',
+    );
+
+    await tester.ensureVisible(toggle);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(find.byKey(cell), findsNothing);
+  });
+
   importTest('Japanese import controls and errors are localized', (
     tester,
   ) async {

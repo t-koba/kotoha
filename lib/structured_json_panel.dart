@@ -37,9 +37,9 @@ class StructuredJsonPanel extends StatelessWidget {
         invalid: strings.structuredJsonInvalid,
         tooLarge: strings.structuredJsonTooLarge,
         tooMany: strings.structuredJsonTooMany,
-        emptyHint: strings.structuredJsonEmptyHint,
-        apply: strings.structuredJsonApply,
-        applied: strings.structuredJsonApplied,
+        emptyHint: strings.structuredEmptyHint,
+        apply: strings.structuredApply,
+        applied: strings.structuredApplied,
       ),
       parse: (source, rowLimit) =>
           _JsonValues(parseJsonStringSegments(source, maxValues: rowLimit)),

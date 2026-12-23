@@ -615,9 +615,20 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pumpAndSettle();
     expect(
+      _hasPrimaryFocus(
+        tester,
+        find.byKey(const ValueKey('structured-csv-toggle')),
+      ),
+      isTrue,
+      reason: 'Tab from the structured JSON panel reaches the table editor',
+    );
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pumpAndSettle();
+    expect(
       _hasPrimaryFocus(tester, toggle),
       isTrue,
-      reason: 'Tab from the structured JSON panel reaches find and replace',
+      reason: 'Tab from the table editor reaches find and replace',
     );
 
     await tester.sendKeyEvent(LogicalKeyboardKey.space);
