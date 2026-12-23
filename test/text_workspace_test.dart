@@ -369,39 +369,23 @@ void main() {
     }
   });
 
-  testWidgets('keeps lazy translation fields keyboard-reachable at 2x scale', (
-    tester,
-  ) async {
-    await _verifyLazyKeyboardTraversal(
+  for (final (name, textScale, viewSize, translationCount, pageDown) in [
+    ('2x scale', 2.0, const Size(320, 640), 5, false),
+    ('4x scale', 4.0, const Size(420, 760), 5, false),
+    ('a short high-scale viewport', 4.0, const Size(420, 200), 1, true),
+  ]) {
+    testWidgets('keeps lazy translation fields keyboard-reachable at $name', (
       tester,
-      textScale: 2.0,
-      viewSize: const Size(320, 640),
-      translationCount: 5,
-    );
-  });
-
-  testWidgets('keeps lazy translation fields keyboard-reachable at 4x scale', (
-    tester,
-  ) async {
-    await _verifyLazyKeyboardTraversal(
-      tester,
-      textScale: 4.0,
-      viewSize: const Size(420, 760),
-      translationCount: 5,
-    );
-  });
-
-  testWidgets('reaches initial fields in a short high-scale viewport', (
-    tester,
-  ) async {
-    await _verifyLazyKeyboardTraversal(
-      tester,
-      textScale: 4.0,
-      viewSize: const Size(420, 200),
-      translationCount: 1,
-      verifyPageDown: true,
-    );
-  });
+    ) async {
+      await _verifyLazyKeyboardTraversal(
+        tester,
+        textScale: textScale,
+        viewSize: viewSize,
+        translationCount: translationCount,
+        verifyPageDown: pageDown,
+      );
+    });
+  }
 
   testWidgets('pages the lazy workspace from the toolbar using only keys', (
     tester,
