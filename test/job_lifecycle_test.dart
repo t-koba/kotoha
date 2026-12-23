@@ -191,7 +191,7 @@ void main() {
     final prompt = utf8.decode(arguments['promptUtf8'] as Uint8List);
     expect(
       prompt,
-      startsWith('<|plamo:bos|><|plamo:tag|>dataset<|plamo:msg|>translation'),
+      startsWith('<|plamo:tag|>dataset<|plamo:msg|>translation'),
     );
     expect(prompt, contains('Good morning.'));
     expect(prompt, contains('<|plamo:key|>lang<|plamo:val|>de'));

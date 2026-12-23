@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kotoha/src/pfml3_prompt.dart';
 
-const _header = '<|plamo:bos|><|plamo:tag|>dataset<|plamo:msg|>translation';
+const _header = '<|plamo:tag|>dataset<|plamo:msg|>translation';
 
 void main() {
   group('translation', () {

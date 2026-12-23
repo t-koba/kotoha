@@ -5,10 +5,10 @@
 /// context and earlier exchanges - is expressed through the structured PFML3
 /// elements built here. The elements and their order follow the embedded chat
 /// template of the 0.8B artifact (PFN documents PFML3 as the production path).
+///
+/// The prompt carries no BOS: the runtime tokenizes with the tokenizer's
+/// special tokens, which already prepends the vocabulary's BOS exactly once.
 abstract final class Pfml3Prompt {
-  /// Beginning-of-sequence marker; the runtime drops a duplicate BOS.
-  static const String bos = '<|plamo:bos|>';
-
   /// Prefix of every PFML3 control token; user text must not contain it.
   static const String _reserved = '<|plamo:';
 
@@ -78,7 +78,7 @@ abstract final class Pfml3Prompt {
 
     final inputLanguage = auto ? autoSourceLanguage : sourceLanguage;
     final outputLanguage = auto ? null : targetLanguage;
-    final buffer = StringBuffer(bos)
+    final buffer = StringBuffer()
       ..write('<|plamo:tag|>dataset<|plamo:msg|>translation');
     if (context != null && context.isNotEmpty) {
       buffer.write('<|plamo:tag|>context<|plamo:msg|>$context');

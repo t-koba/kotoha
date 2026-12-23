@@ -17,7 +17,7 @@ MANIFEST = Path(__file__).parent / 'model' / 'plamo_fixtures.json'
 MODEL = 'plamo-3-translate-0.8b-Q4_K_M.gguf'
 TERMS = 'LICENSE/en'
 # Pfml3Prompt.translation(text: 'Hello, world.', sourceLanguage: 'en', targetLanguage: 'ja')
-PROMPT = ('<|plamo:bos|><|plamo:tag|>dataset<|plamo:msg|>translation'
+PROMPT = ('<|plamo:tag|>dataset<|plamo:msg|>translation'
           '<|plamo:tag|>input<|plamo:key|>lang<|plamo:val|>en<|plamo:msg|>'
           'Hello, world.<|plamo:tag|>output<|plamo:key|>lang<|plamo:val|>ja'
           '<|plamo:msg|>')
