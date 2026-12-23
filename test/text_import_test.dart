@@ -10,6 +10,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kotoha/main.dart';
 import 'package:kotoha/text_document_picker.dart';
+import 'package:kotoha/l10n/app_localizations.dart';
+import 'package:kotoha/l10n/app_localizations_en.dart';
+import 'package:kotoha/l10n/app_localizations_ja.dart';
 
 class _Picker extends FileSelectorPlatform {
   Future<XFile?> Function() pick = () async => null;
@@ -514,5 +517,20 @@ void main() {
       expect(field('import-source'), findsNothing);
     }
     expect(picker.calls, 0);
+  });
+
+  test('the import failure notice names every accepted extension', () {
+    for (final strings in <AppLocalizations>[
+      AppLocalizationsEn(),
+      AppLocalizationsJa(),
+    ]) {
+      for (final extension in sourceImportExtensions) {
+        expect(
+          strings.importFailureNotice,
+          matches(RegExp('\\.${RegExp.escape(extension)}(?![A-Za-z0-9_])')),
+          reason: '${strings.localeName} omits .$extension',
+        );
+      }
+    }
   });
 }

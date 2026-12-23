@@ -274,7 +274,7 @@
   "replaceSourceQuestion": "現在の原文を読み込んだテキストで置き換えます。訳文は変更されません。",
   "cancelImport": "キャンセル",
   "replaceSource": "置き換える",
-  "importFailureNotice": "読み込めませんでした。UTF-8の.txt、.md、.markdown、.srt、.vtt、.docx、.html、.htm、.epub、.pptx、.xlsx、.pdfファイルを選択してください。",
+  "importFailureNotice": "読み込めませんでした。UTF-8の.txt、.md、.markdown、.srt、.vtt、.docx、.html、.htm、.epub、.pptx、.xlsx、.pdf、.jsonファイルを選択してください。",
   "importSourceTooLargeNotice": "このファイルは大きすぎて読み込めません。小さいUTF-8テキストドキュメントを選んでください。",
   "@importSourceTooLargeNotice": {
     "description": "読み込むテキストがサイズ上限を超えたときの案内。"
