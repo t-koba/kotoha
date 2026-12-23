@@ -573,7 +573,9 @@ published packages.
 - Source import also accepts `.epub` within the same raw-byte bound. The zip
   container's `META-INF/container.xml` names the package document (or the only
   `.opf` part is used), and its manifest and spine select the content documents
-  read in reading order, each at most 16 MiB uncompressed. Each content document
+  read in reading order: non-linear spine entries and the navigation document
+  are skipped, each part is at most 16 MiB uncompressed and the parts read are
+  at most 32 MiB in total. Each content document
   goes through the HTML reader above, so chapters keep headings, lists, tables,
   quotes and link targets and are separated by a blank line. Navigation
   documents, stylesheets, images and media are not read, encrypted content is
