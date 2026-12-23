@@ -498,7 +498,7 @@ void main() {
     tester,
   ) async {
     binding.platformDispatcher.localesTestValue = [const Locale('ja')];
-    picker.pick = () async => textFile('unsupported.pdf', 'ignored');
+    picker.pick = () async => textFile('unsupported.xyz', 'ignored');
     await open(tester);
     expect(find.text('テキストを読み込む'), findsOneWidget);
     await import(tester);
