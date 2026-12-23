@@ -92,7 +92,13 @@ class XmlStringSegments {
       position = segment.end;
     }
     buffer.write(source.substring(position));
-    return buffer.toString();
+    final result = buffer.toString();
+    try {
+      XmlDocument.parse(result);
+    } on XmlException catch (error) {
+      throw StateError('Rewriting produced invalid XML: ${error.message}');
+    }
+    return result;
   }
 
   /// Raw length the replacement of [id] by [translation] occupies; used to map
@@ -103,11 +109,18 @@ class XmlStringSegments {
   }
 
   /// Escapes [translation] for the context of [segment].
+  ///
+  /// Whitespace that XML normalization would rewrite is written as a character
+  /// reference (attribute values collapse tabs, line breaks and carriage
+  /// returns; element text normalizes carriage returns), and a character XML
+  /// 1.0 cannot represent is refused instead of silently written.
   String _escape(XmlStringSegment segment, String translation) {
     final attribute = segment.attribute != null;
     final quote = attribute ? source[segment.start - 1] : null;
+    final units = translation.codeUnits;
     final buffer = StringBuffer();
-    for (final unit in translation.codeUnits) {
+    for (var index = 0; index < units.length; index++) {
+      final unit = units[index];
       switch (unit) {
         case 0x26: // &
           buffer.write('&amp;');
@@ -119,11 +132,42 @@ class XmlStringSegments {
           buffer.write('&quot;');
         case 0x27 when quote == "'":
           buffer.write('&apos;');
+        case 0x09 when attribute:
+          buffer.write('&#x9;');
+        case 0x0A when attribute:
+          buffer.write('&#xA;');
+        case 0x0D:
+          buffer.write('&#xD;');
         default:
+          if (_isUnrepresentable(units, index)) {
+            throw StateError(
+              'XML cannot represent U+'
+              '${unit.toRadixString(16).toUpperCase().padLeft(4, '0')}',
+            );
+          }
           buffer.writeCharCode(unit);
       }
     }
     return buffer.toString();
+  }
+
+  /// Whether the code unit at [index] falls outside XML 1.0's Char production,
+  /// counting a surrogate only when its partner is missing.
+  static bool _isUnrepresentable(List<int> units, int index) {
+    final unit = units[index];
+    if (unit < 0x20 && unit != 0x09 && unit != 0x0A && unit != 0x0D) {
+      return true;
+    }
+    if (unit == 0xFFFE || unit == 0xFFFF) return true;
+    if (unit >= 0xD800 && unit <= 0xDBFF) {
+      final next = index + 1 < units.length ? units[index + 1] : 0;
+      return next < 0xDC00 || next > 0xDFFF;
+    }
+    if (unit >= 0xDC00 && unit <= 0xDFFF) {
+      final previous = index > 0 ? units[index - 1] : 0;
+      return previous < 0xD800 || previous > 0xDBFF;
+    }
+    return false;
   }
 }
 

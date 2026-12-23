@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kotoha/xml_translation_segments.dart';
+import 'package:xml/xml.dart';
 
 void main() {
   test('collects element text and attribute values with paths', () {
@@ -165,5 +166,38 @@ void main() {
         reason: source,
       );
     }
+  });
+
+  test('a multiline attribute translation survives normalization', () {
+    const source = '<a b="one">t</a>';
+    final document = parseXmlStringSegments(source);
+    final attribute = document.values.firstWhere(
+      (value) => value.attribute != null,
+    );
+    final rewritten = document.apply({attribute.id: 'x\ny\tz\r'});
+    expect(
+      XmlDocument.parse(rewritten).rootElement.getAttribute('b'),
+      'x\ny\tz\r',
+    );
+  });
+
+  test('a carriage return in element text survives normalization', () {
+    const source = '<a b="one">t</a>';
+    final document = parseXmlStringSegments(source);
+    final text = document.values.firstWhere((value) => value.attribute == null);
+    final rewritten = document.apply({text.id: 'p\rq'});
+    expect(XmlDocument.parse(rewritten).rootElement.innerText, 'p\rq');
+  });
+
+  test('refuses a character XML cannot represent', () {
+    const source = '<a>t</a>';
+    final document = parseXmlStringSegments(source);
+    final text = document.values.single;
+    expect(() => document.apply({text.id: 'bad\u000B'}), throwsStateError);
+    expect(
+      () => document.encodedLength(text.id, 'bad\u000B'),
+      throwsStateError,
+    );
+    expect(() => document.apply({text.id: 'lone\uD800'}), throwsStateError);
   });
 }
