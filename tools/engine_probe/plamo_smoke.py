@@ -73,6 +73,10 @@ def generated_sample(stdout, stderr, truncated, prompt, script=JAPANESE):
             generated = generated[len(echo):]
             break
     generated = generated.strip()
+    # A partial echo keeps control tokens and, for a Latin target, would pass
+    # the script gate on the prompt's own words; it is never a translation.
+    if '<|plamo:' in generated:
+        raise RuntimeError('generated text echoes the prompt')
     if not re.search(rb'(?m)^main: decoded [1-9][0-9]* tokens', stderr):
         raise RuntimeError('no positive decoded-token diagnostic')
     if not generated or not script.search(generated):

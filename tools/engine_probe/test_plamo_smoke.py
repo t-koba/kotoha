@@ -43,6 +43,14 @@ class GeneratedSampleTest(unittest.TestCase):
                 case.prompt.encode() + "こんにちは。".encode(),
                 DECODED, False, case.prompt, case.script)
 
+    def test_partial_prompt_echo_is_not_a_translation(self):
+        case = plamo_smoke.CASES[1]
+        partial = case.prompt[:len(case.prompt) // 2]
+        self.assertTrue(plamo_smoke.LATIN.search(partial))
+        with self.assertRaises(RuntimeError):
+            plamo_smoke.generated_sample(partial.encode(), DECODED, False,
+                                         case.prompt, case.script)
+
     def test_truncated_empty_undecoded_and_wrong_script_rejected(self):
         prompt = PROMPT.encode()
         for stdout, stderr, truncated in (
