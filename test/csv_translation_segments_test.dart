@@ -47,7 +47,10 @@ void main() {
     const source = 'k,v\r\n"a,b",keep\r\nc,"d""e"\r\n';
     final table = parseCsvStringSegments(source);
     final rewritten = table.apply({2: 'translated, with comma', 4: 'plain'});
-    expect(rewritten, 'k,v\r\n"translated, with comma",keep\r\nplain,"d""e"\r\n');
+    expect(
+      rewritten,
+      'k,v\r\n"translated, with comma",keep\r\nplain,"d""e"\r\n',
+    );
   });
 
   test('apply quotes a translation only when it needs quoting', () {
