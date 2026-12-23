@@ -2,8 +2,9 @@
 """Developer-only PLaMo 3 Translate smoke at the pinned runtime.
 
 Only the exact separately acquired public fixtures are accepted. The prompts
-are the PFML3 forms Kotoha builds (lib/src/pfml3_prompt.dart) for English to
-Japanese and Japanese to English; this is a narrow load-and-generate check, NOT
+are the PFML3 forms Kotoha builds (lib/src/pfml3_prompt.dart): both translation
+directions, the native auto switch, and one case carrying context, history,
+glossary and polite form. This is a narrow load-and-generate check, NOT
 language or quality coverage.
 """
 import argparse
@@ -29,22 +30,62 @@ LATIN = re.compile('[A-Za-z]')
 
 
 class Case:
-    """One PFML3 prompt and the script its answer must contain."""
+    """One PFML3 prompt and the checks its answer must satisfy."""
 
-    def __init__(self, name, text, source, target, script):
+    def __init__(self, name, text, source, target, script, *, form=None,
+                 glossary=(), context=None, history=(), required=(),
+                 tokens=None):
         self.name = name
-        # Mirrors Pfml3Prompt.translation in lib/src/pfml3_prompt.dart.
-        self.prompt = ('<|plamo:tag|>dataset<|plamo:msg|>translation'
-                       f'<|plamo:tag|>input<|plamo:key|>lang<|plamo:val|>{source}'
-                       f'<|plamo:msg|>{text}'
-                       f'<|plamo:tag|>output<|plamo:key|>lang<|plamo:val|>{target}'
-                       '<|plamo:msg|>')
         self.script = script
+        # A term the answer must keep, e.g. a glossary target.
+        self.required = required
+        # Per-case generation budget when the default is too small.
+        self.tokens = tokens
+        # Mirrors Pfml3Prompt.translation in lib/src/pfml3_prompt.dart.
+        auto = target == 'auto'
+        input_language = 'ja/en' if auto else source
+        output_language = None if auto else target
+        prompt = ['<|plamo:tag|>dataset<|plamo:msg|>translation']
+        if context:
+            prompt.append(f'<|plamo:tag|>context<|plamo:msg|>{context}')
+        for source_text, translation in history:
+            prompt.append('<|plamo:tag|>input')
+            if input_language:
+                prompt.append(f'<|plamo:key|>lang<|plamo:val|>{input_language}')
+            prompt.append(f'<|plamo:msg|>{source_text}<|plamo:tag|>output')
+            if output_language:
+                prompt.append(f'<|plamo:key|>lang<|plamo:val|>{output_language}')
+            prompt.append(f'<|plamo:msg|>{translation}')
+        if glossary:
+            prompt.append('<|plamo:tag|>glossary')
+            for source_term, target_term in glossary:
+                prompt.append(f'<|plamo:index|>{source_term}'
+                              f'<|plamo:item|>{target_term}')
+        prompt.append('<|plamo:tag|>input')
+        if input_language:
+            prompt.append(f'<|plamo:key|>lang<|plamo:val|>{input_language}')
+        prompt.append(f'<|plamo:msg|>{text}<|plamo:tag|>output')
+        if output_language:
+            prompt.append(f'<|plamo:key|>lang<|plamo:val|>{output_language}')
+        if form:
+            prompt.append(f'<|plamo:key|>form<|plamo:val|>{form}')
+        prompt.append('<|plamo:msg|>')
+        self.prompt = ''.join(prompt)
 
 
 CASES = (
     Case('en-ja', 'Hello, world.', 'en', 'ja', JAPANESE),
     Case('ja-en', 'こんにちは、世界。', 'ja', 'en', LATIN),
+    Case('auto-target', 'こんにちは、世界。', None, 'auto', LATIN),
+    Case('en-ja-context-history-glossary-polite',
+         'Translate the meeting notes.',
+         'en', 'ja', JAPANESE,
+         form='polite',
+         context='Kotoha is a translation workspace.',
+         history=(('Good morning.', 'おはようございます。'),),
+         glossary=(('meeting', '会議'),),
+         required=('会議',),
+         tokens=24),
 )
 
 
@@ -84,6 +125,16 @@ def generated_sample(stdout, stderr, truncated, prompt, script=JAPANESE):
     return generated
 
 
+def checked_sample(case, stdout, stderr, truncated):
+    """The generated-only answer, after the script and required-term gates."""
+    sample = generated_sample(stdout, stderr, truncated, case.prompt, case.script)
+    for required in case.required:
+        if required not in sample:
+            raise RuntimeError(
+                f'{case.name} did not keep the required term {required!r}')
+    return sample
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--executable', required=True, type=Path)
@@ -98,10 +149,10 @@ def main():
         parser.error('--executable must be the built llama-simple executable')
     for case in CASES:
         output = smoke.invoke(
-            [str(args.executable.resolve()), '-m', str(model), '-n', str(args.tokens),
-             '-ngl', '0', case.prompt],
+            [str(args.executable.resolve()), '-m', str(model),
+             '-n', str(case.tokens or args.tokens), '-ngl', '0', case.prompt],
             args.timeout_seconds, args.output_bytes, 0)
-        sample = generated_sample(*output, case.prompt, case.script)
+        sample = checked_sample(case, *output)
         print(f'PASS: PLaMo {case.name} generated-only sample: '
               + json.dumps(sample, ensure_ascii=True), flush=True)
     if resource is not None:

@@ -87,5 +87,48 @@ class FixtureTest(unittest.TestCase):
             self.assertEqual(model.name, pins[2]["sha256"])
 
 
+class CasePromptTest(unittest.TestCase):
+    """The Python mirror must render what Pfml3Prompt renders in Dart."""
+
+    def test_auto_target_mirrors_the_dart_builder(self):
+        case = plamo_smoke.Case('auto', 'Hello.', None, 'auto', plamo_smoke.LATIN)
+        self.assertEqual(
+            case.prompt,
+            '<|plamo:tag|>dataset<|plamo:msg|>translation'
+            '<|plamo:tag|>input<|plamo:key|>lang<|plamo:val|>ja/en'
+            '<|plamo:msg|>Hello.<|plamo:tag|>output<|plamo:msg|>')
+
+    def test_controls_mirror_the_dart_builder(self):
+        # Same values as test/pfml3_prompt_test.dart's ordered render.
+        case = plamo_smoke.Case(
+            'controls', 'Hello.', 'en', 'ja', plamo_smoke.JAPANESE,
+            form='polite', context='A greeting.',
+            glossary=(('meeting', '会議'),),
+            history=(('Good morning.', 'おはようございます。'),))
+        self.assertEqual(
+            case.prompt,
+            '<|plamo:tag|>dataset<|plamo:msg|>translation'
+            '<|plamo:tag|>context<|plamo:msg|>A greeting.'
+            '<|plamo:tag|>input<|plamo:key|>lang<|plamo:val|>en'
+            '<|plamo:msg|>Good morning.<|plamo:tag|>output'
+            '<|plamo:key|>lang<|plamo:val|>ja<|plamo:msg|>おはようございます。'
+            '<|plamo:tag|>glossary<|plamo:index|>meeting<|plamo:item|>会議'
+            '<|plamo:tag|>input<|plamo:key|>lang<|plamo:val|>en'
+            '<|plamo:msg|>Hello.<|plamo:tag|>output'
+            '<|plamo:key|>lang<|plamo:val|>ja'
+            '<|plamo:key|>form<|plamo:val|>polite<|plamo:msg|>')
+
+    def test_a_required_term_gates_the_sample(self):
+        case = plamo_smoke.Case('required', 'x', 'en', 'ja',
+                                plamo_smoke.JAPANESE, required=('会議',))
+        self.assertEqual(
+            plamo_smoke.checked_sample(
+                case, '会議のメモ。'.encode(), DECODED, False),
+            '会議のメモ。')
+        with self.assertRaisesRegex(RuntimeError, '会議'):
+            plamo_smoke.checked_sample(
+                case, 'メモ。'.encode(), DECODED, False)
+
+
 if __name__ == "__main__":
     unittest.main()
