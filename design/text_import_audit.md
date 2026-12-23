@@ -625,6 +625,11 @@ published packages.
   values** tile lists each string value for translation, and an unparsable file
   stays ordinary editable text. No schema is assumed, no member is fetched, and
   nothing is written outside the draft.
+- `.csv` and `.tsv` are accepted the same way and are likewise not parsed at
+  import: the source workspace's optional **Edit as table** editor locates cells
+  of a well-formed delimited table and writes translations back in place, while
+  anything that is not a table stays ordinary editable text. The editor is never
+  opened automatically, because prose with commas also parses as a table.
 - macOS `NSOpenPanel` returns selected URL paths; the plugin does not copy the
   selected file. `XFile.openRead` streams the selected path through Dart IO;
   import stops at the size bound without calling `saveTo` or writing a cache

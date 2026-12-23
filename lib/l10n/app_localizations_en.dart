@@ -316,7 +316,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get importFailureNotice =>
-      'Could not import this document. Choose a UTF-8 .txt, .md, .markdown, .srt, .vtt, .docx, .html, .htm, .epub, .pptx, .xlsx, .pdf or .json file.';
+      'Could not import this document. Choose a UTF-8 .txt, .md, .markdown, .srt, .vtt, .docx, .html, .htm, .epub, .pptx, .xlsx, .pdf, .json, .csv or .tsv file.';
 
   @override
   String get importSourceTooLargeNotice =>

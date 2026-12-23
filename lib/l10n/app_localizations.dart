@@ -623,7 +623,7 @@ abstract class AppLocalizations {
   /// No description provided for @importFailureNotice.
   ///
   /// In ja, this message translates to:
-  /// **'読み込めませんでした。UTF-8の.txt、.md、.markdown、.srt、.vtt、.docx、.html、.htm、.epub、.pptx、.xlsx、.pdf、.jsonファイルを選択してください。'**
+  /// **'読み込めませんでした。UTF-8の.txt、.md、.markdown、.srt、.vtt、.docx、.html、.htm、.epub、.pptx、.xlsx、.pdf、.json、.csv、.tsvファイルを選択してください。'**
   String get importFailureNotice;
 
   /// 読み込むテキストがサイズ上限を超えたときの案内。
@@ -1316,7 +1316,7 @@ abstract class AppLocalizations {
   /// **'文字列値が多すぎるため、ここでは編集できません。原文を短くしてください。'**
   String get structuredJsonTooMany;
 
-  /// No description provided for @structuredCsvTitle.
+  /// CSV/TSV原文の表のセルを編集するパネルのタイトル。
   ///
   /// In ja, this message translates to:
   /// **'表のセル（CSV/TSV）'**
@@ -1328,43 +1328,43 @@ abstract class AppLocalizations {
   /// **'{count}件のセルが見つかりました。'**
   String structuredCsvAvailable(int count);
 
-  /// No description provided for @structuredCsvInvalid.
+  /// 表の原文を編集用に解析できないときに表示する通知。
   ///
   /// In ja, this message translates to:
   /// **'原文が正しい表ではありません。セルを編集する前に引用符と列数を直してください。'**
   String get structuredCsvInvalid;
 
-  /// No description provided for @structuredCsvTooLarge.
+  /// 表の原文がエディタのサイズ上限を超え、解析されないときに表示する通知。
   ///
   /// In ja, this message translates to:
   /// **'表の編集には原文が大きすぎます。短くしてからセルを編集してください。'**
   String get structuredCsvTooLarge;
 
-  /// No description provided for @structuredCsvTooMany.
+  /// 表の原文にパネルが表示できる以上のセルがあるときに表示する通知。
   ///
   /// In ja, this message translates to:
   /// **'セルが多すぎるためここでは編集できません。原文を短くしてからセルを編集してください。'**
   String get structuredCsvTooMany;
 
-  /// No description provided for @structuredCsvOpen.
+  /// CSV/TSVの表エディタを開くボタンのラベル。
   ///
   /// In ja, this message translates to:
   /// **'表として編集'**
   String get structuredCsvOpen;
 
-  /// No description provided for @structuredEmptyHint.
+  /// 空欄の訳文は原文の値を保持することを示す、各値の入力欄のヒント。
   ///
   /// In ja, this message translates to:
   /// **'訳文（空欄なら原文のまま）'**
   String get structuredEmptyHint;
 
-  /// No description provided for @structuredApply.
+  /// 空でない訳文を原文に書き戻すボタンのラベル。
   ///
   /// In ja, this message translates to:
   /// **'訳文を適用'**
   String get structuredApply;
 
-  /// No description provided for @structuredApplied.
+  /// 訳文を原文に書き戻した後に表示するステータス。
   ///
   /// In ja, this message translates to:
   /// **'訳文を原文に適用しました。'**

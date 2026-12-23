@@ -39,6 +39,8 @@ class _Picker extends FileSelectorPlatform {
       'xlsx',
       'pdf',
       'json',
+      'csv',
+      'tsv',
     ]);
     expect(acceptedTypeGroups.single.uniformTypeIdentifiers, [
       'public.utf8-plain-text',
@@ -50,6 +52,8 @@ class _Picker extends FileSelectorPlatform {
       'org.openxmlformats.spreadsheetml.sheet',
       'com.adobe.pdf',
       'public.json',
+      'public.comma-separated-values-text',
+      'public.tab-separated-values-text',
     ]);
     expect(initialDirectory, isNull);
     return pick();

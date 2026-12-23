@@ -55,6 +55,8 @@ const sourceImportExtensions = [
   'xlsx',
   'pdf',
   'json',
+  'csv',
+  'tsv',
 ];
 
 /// File-name extensions a workspace export or backup uses.
@@ -139,6 +141,8 @@ Future<TextDocument?> pickTextDocument({
             'org.openxmlformats.spreadsheetml.sheet',
           if (extensions.contains('pdf')) 'com.adobe.pdf',
           if (extensions.contains('json')) 'public.json',
+          if (extensions.contains('csv')) 'public.comma-separated-values-text',
+          if (extensions.contains('tsv')) 'public.tab-separated-values-text',
         ],
       ),
     ],

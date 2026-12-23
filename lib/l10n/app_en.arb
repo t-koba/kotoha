@@ -274,7 +274,7 @@
   "replaceSourceQuestion": "The imported text will replace your current source text. Translations will not change.",
   "cancelImport": "Cancel",
   "replaceSource": "Replace",
-  "importFailureNotice": "Could not import this document. Choose a UTF-8 .txt, .md, .markdown, .srt, .vtt, .docx, .html, .htm, .epub, .pptx, .xlsx, .pdf or .json file.",
+  "importFailureNotice": "Could not import this document. Choose a UTF-8 .txt, .md, .markdown, .srt, .vtt, .docx, .html, .htm, .epub, .pptx, .xlsx, .pdf, .json, .csv or .tsv file.",
   "importSourceTooLargeNotice": "This file is too large to import. Choose a smaller UTF-8 text document.",
   "@importSourceTooLargeNotice": {
     "description": "Notice shown when an imported text document exceeds the document size limit."
