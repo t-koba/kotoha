@@ -16,7 +16,7 @@ class CsvStringSegment {
     required this.value,
     required this.start,
     required this.end,
-    required this.label,
+    required this.header,
   });
 
   /// Source-order index, also the key used by [CsvStringSegments.apply].
@@ -35,8 +35,8 @@ class CsvStringSegment {
   final int start;
   final int end;
 
-  /// Short human label such as `Row 2 · Name`.
-  final String label;
+  /// Header cell of this column, or null when the column has none.
+  final String? header;
 }
 
 /// A well-formed delimited table parsed from [source].
@@ -223,9 +223,6 @@ CsvStringSegments parseCsvStringSegments(String source, {String? delimiter}) {
   for (var row = 0; row < records.length; row++) {
     for (var column = 0; column < columnCount; column++) {
       final field = records[row][column];
-      final name = column < header.length && header[column].isNotEmpty
-          ? header[column]
-          : 'Column ${column + 1}';
       values.add(
         CsvStringSegment(
           id: values.length,
@@ -234,7 +231,9 @@ CsvStringSegments parseCsvStringSegments(String source, {String? delimiter}) {
           value: field.value,
           start: field.start,
           end: field.end,
-          label: 'Row ${row + 1} · $name',
+          header: column < header.length && header[column].isNotEmpty
+              ? header[column]
+              : null,
         ),
       );
     }

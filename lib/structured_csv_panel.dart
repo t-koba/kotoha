@@ -47,22 +47,27 @@ class StructuredCsvPanel extends StatelessWidget {
         apply: strings.structuredApply,
         applied: strings.structuredApplied,
       ),
-      parse: (source, rowLimit) => _CsvValues(parseCsvStringSegments(source)),
+      parse: (source, rowLimit) =>
+          _CsvValues(parseCsvStringSegments(source), strings),
     );
   }
 }
 
 class _CsvValues implements StructuredValues {
-  _CsvValues(this._table);
+  _CsvValues(this._table, this._strings);
 
   final CsvStringSegments _table;
+  final AppLocalizations _strings;
 
   @override
   late final List<StructuredValue> values = [
     for (final cell in _table.values)
       StructuredValue(
         id: cell.id,
-        label: cell.label,
+        label: _strings.structuredCsvCellLabel(
+          cell.row,
+          cell.header ?? _strings.structuredCsvColumnLabel(cell.column),
+        ),
         value: cell.value,
         start: cell.start,
         end: cell.end,

@@ -1346,6 +1346,18 @@ abstract class AppLocalizations {
   /// **'セルが多すぎるためここでは編集できません。原文を短くしてからセルを編集してください。'**
   String get structuredCsvTooMany;
 
+  /// 編集できる表のセル1つの、行と列を示すラベル。
+  ///
+  /// In ja, this message translates to:
+  /// **'行 {row} · {name}'**
+  String structuredCsvCellLabel(int row, String name);
+
+  /// 表の見出しがない列に使う列名。
+  ///
+  /// In ja, this message translates to:
+  /// **'列 {column}'**
+  String structuredCsvColumnLabel(int column);
+
   /// CSV/TSVの表エディタを開くボタンのラベル。
   ///
   /// In ja, this message translates to:

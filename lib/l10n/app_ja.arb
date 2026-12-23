@@ -705,6 +705,27 @@
   "@structuredCsvTooMany": {
     "description": "表の原文にパネルが表示できる以上のセルがあるときに表示する通知。"
   },
+  "structuredCsvCellLabel": "行 {row} · {name}",
+  "@structuredCsvCellLabel": {
+    "description": "編集できる表のセル1つの、行と列を示すラベル。",
+    "placeholders": {
+      "row": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "structuredCsvColumnLabel": "列 {column}",
+  "@structuredCsvColumnLabel": {
+    "description": "表の見出しがない列に使う列名。",
+    "placeholders": {
+      "column": {
+        "type": "int"
+      }
+    }
+  },
   "structuredCsvOpen": "表として編集",
   "@structuredCsvOpen": {
     "description": "CSV/TSVの表エディタを開くボタンのラベル。"

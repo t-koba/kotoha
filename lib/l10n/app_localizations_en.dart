@@ -773,6 +773,16 @@ class AppLocalizationsEn extends AppLocalizations {
       'This table has too many cells to edit here. Shorten the source before editing cells.';
 
   @override
+  String structuredCsvCellLabel(int row, String name) {
+    return 'Row $row · $name';
+  }
+
+  @override
+  String structuredCsvColumnLabel(int column) {
+    return 'Column $column';
+  }
+
+  @override
   String get structuredCsvOpen => 'Edit as table';
 
   @override

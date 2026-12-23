@@ -8,15 +8,15 @@ void main() {
     expect(table.columnCount, 2);
     expect(
       table.values.map(
-        (cell) => (cell.row, cell.column, cell.value, cell.label),
+        (cell) => (cell.row, cell.column, cell.value, cell.header),
       ),
       [
-        (1, 1, 'name', 'Row 1 · name'),
-        (1, 2, 'value', 'Row 1 · value'),
-        (2, 1, 'A', 'Row 2 · name'),
-        (2, 2, '1', 'Row 2 · value'),
-        (3, 1, 'B', 'Row 3 · name'),
-        (3, 2, '2', 'Row 3 · value'),
+        (1, 1, 'name', 'name'),
+        (1, 2, 'value', 'value'),
+        (2, 1, 'A', 'name'),
+        (2, 2, '1', 'value'),
+        (3, 1, 'B', 'name'),
+        (3, 2, '2', 'value'),
       ],
     );
   });

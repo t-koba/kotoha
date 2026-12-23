@@ -743,6 +743,16 @@ class AppLocalizationsJa extends AppLocalizations {
       'セルが多すぎるためここでは編集できません。原文を短くしてからセルを編集してください。';
 
   @override
+  String structuredCsvCellLabel(int row, String name) {
+    return '行 $row · $name';
+  }
+
+  @override
+  String structuredCsvColumnLabel(int column) {
+    return '列 $column';
+  }
+
+  @override
   String get structuredCsvOpen => '表として編集';
 
   @override

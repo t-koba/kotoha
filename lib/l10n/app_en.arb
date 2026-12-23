@@ -705,6 +705,27 @@
   "@structuredCsvTooMany": {
     "description": "Notice shown when the table source has more cells than the panel can display."
   },
+  "structuredCsvCellLabel": "Row {row} · {name}",
+  "@structuredCsvCellLabel": {
+    "description": "Label of one editable table cell, naming its row and column.",
+    "placeholders": {
+      "row": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "structuredCsvColumnLabel": "Column {column}",
+  "@structuredCsvColumnLabel": {
+    "description": "Column name used when a table has no header for that column.",
+    "placeholders": {
+      "column": {
+        "type": "int"
+      }
+    }
+  },
   "structuredCsvOpen": "Edit as table",
   "@structuredCsvOpen": {
     "description": "Label of the button that opens the CSV/TSV table editor."

@@ -265,7 +265,12 @@ void main() {
 
     for (final cell in segments.values) {
       expect(_field(cell.id), findsOneWidget);
-      expect(find.text(cell.label), findsWidgets);
+      expect(
+        find.text(
+          'Row ${cell.row} · ${cell.header ?? 'Column ${cell.column}'}',
+        ),
+        findsWidgets,
+      );
     }
   });
 }
