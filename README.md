@@ -110,10 +110,11 @@ term - a hint only, matched case-insensitively over a bounded prefix.
 
 Choose **Import text** to pick a UTF-8 `.txt`, `.md`, `.markdown`, `.srt`,
 `.vtt`, `.docx`, `.html`, `.htm`, `.epub`, `.pptx`, `.xlsx`, `.pdf`, `.json`,
-`.csv` or `.tsv` file
+`.csv`, `.tsv` or `.xml` file
 through the system picker (macOS, Windows, Android, iOS). A `.json` file is
 ordinary text here, so the **Structured JSON values** tile below works on it; a
-`.csv` or `.tsv` file is ordinary text too, so **Edit as table** understands it. Subtitle files are ordinary
+`.csv` or `.tsv` file is ordinary text too, so **Edit as table** understands it,
+and an `.xml` file is ordinary text that **Edit XML values** understands. Subtitle files are ordinary
 text here: the cue editor below understands SRT and WebVTT source. A `.docx`
 file contributes its body text, an `.html` file its page text, an `.epub` book
 its chapters, a `.pptx` presentation its slides and notes, an `.xlsx` workbook

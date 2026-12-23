@@ -630,6 +630,14 @@ published packages.
   of a well-formed delimited table and writes translations back in place, while
   anything that is not a table stays ordinary editable text. The editor is never
   opened automatically, because prose with commas also parses as a table.
+- `.xml` is accepted the same way and is not parsed at import either: the
+  optional **Edit XML values** editor locates element text and attribute values
+  in a well-formed document, decodes entity and character references for
+  display, and writes escaped translations back in place, leaving markup,
+  comments, CDATA sections and the prolog untouched. HTML and other tag-shaped
+  text is not necessarily well-formed XML, so the editor is never opened
+  automatically. CDATA content is not edited, because a translation would have
+  to escape the section terminator.
 - macOS `NSOpenPanel` returns selected URL paths; the plugin does not copy the
   selected file. `XFile.openRead` streams the selected path through Dart IO;
   import stops at the size bound without calling `saveTo` or writing a cache

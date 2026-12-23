@@ -41,6 +41,7 @@ class _Picker extends FileSelectorPlatform {
       'json',
       'csv',
       'tsv',
+      'xml',
     ]);
     expect(acceptedTypeGroups.single.uniformTypeIdentifiers, [
       'public.utf8-plain-text',
@@ -54,6 +55,7 @@ class _Picker extends FileSelectorPlatform {
       'public.json',
       'public.comma-separated-values-text',
       'public.tab-separated-values-text',
+      'public.xml',
     ]);
     expect(initialDirectory, isNull);
     return pick();
