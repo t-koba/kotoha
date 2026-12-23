@@ -328,8 +328,10 @@ jobs:
       - name: Acquire only the reviewed PLaMo fixtures outside the workspace
         timeout-minutes: 10
         run: python tools/engine_probe/plamo_acquire.py --directory "$RUNNER_TEMP/kotoha-plamo-model" --accept-terms-sha256 "$ENGINE_ACCEPT_PLAMO_TERMS_SHA256" --timeout-seconds "$ENGINE_DOWNLOAD_TIMEOUT_SECONDS"
-      - name: Exercise PLaMo 3 Translate at the pinned runtime
-        run: python tools/engine_probe/plamo_smoke.py --executable build/engine-probe/bin/llama-simple --fixture-dir "$RUNNER_TEMP/kotoha-plamo-model" --accept-terms-sha256 "$ENGINE_ACCEPT_PLAMO_TERMS_SHA256" --tokens "$ENGINE_PROBE_TOKENS" --timeout-seconds "$ENGINE_PROBE_TIMEOUT_SECONDS" --output-bytes "$ENGINE_PROBE_OUTPUT_BYTES"
+      - name: Exercise PLaMo 3 Translate at the pinned runtime without network access
+        # Inference runs in a network namespace with no interfaces: a passing
+        # sample also shows the engine needs no network after acquisition.
+        run: sudo unshare -n -- python tools/engine_probe/plamo_smoke.py --executable build/engine-probe/bin/llama-simple --fixture-dir "$RUNNER_TEMP/kotoha-plamo-model" --accept-terms-sha256 "$ENGINE_ACCEPT_PLAMO_TERMS_SHA256" --tokens "$ENGINE_PROBE_TOKENS" --timeout-seconds "$ENGINE_PROBE_TIMEOUT_SECONDS" --output-bytes "$ENGINE_PROBE_OUTPUT_BYTES"
       - name: Remove downloaded test weights and complete terms
         if: always()
         run: rm -rf "$RUNNER_TEMP/kotoha-plamo-model"
