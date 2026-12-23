@@ -29,11 +29,7 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
         throw const UnsupportedTextDocument();
       }
       // Desktop reads in place; mobile returns only in-memory bytes.
-      final bytes = await file.readAsBytes();
-      // utf8.decode is strict by default and strips a leading UTF-8 BOM.
-      final text = hasDocumentExtension(name, const ['docx'])
-          ? docxDocumentText(bytes)
-          : utf8.decode(bytes, allowMalformed: false);
+      final text = decodeSourceDocument(name, await file.readAsBytes());
       if (!mounted) return;
       if (sourceChanged || _sourceText.text != snapshot) {
         _showSourceImportNotice(

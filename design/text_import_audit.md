@@ -562,6 +562,14 @@ published packages.
   invalid UTF-8/XML fails closed with the same generic notice and keeps the
   draft. Macros, embedded objects, images and external relationships are never
   followed, and no package content is written to disk.
+- Source import also accepts `.html` and `.htm`, decoded as strict UTF-8 and
+  parsed leniently: headings become `#` lines, list items indented `-` items,
+  blockquotes `>` lines, preformatted text keeps its layout, table rows become
+  tab-separated lines and links keep their target after the text. Scripts,
+  styles, forms and embedded media are not read. Recovered markup never fails
+  the import; invalid UTF-8 does, with the same generic notice and draft
+  preservation as other text documents. No charset detection beyond UTF-8 and
+  no HTML output are part of this slice.
 - macOS `NSOpenPanel` returns selected URL paths; the plugin does not copy the
   selected file. `XFile.openRead` streams the selected path through Dart IO;
   import stops at the size bound without calling `saveTo` or writing a cache

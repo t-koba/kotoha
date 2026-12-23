@@ -4,6 +4,8 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:xml/xml.dart';
 
+import 'src/document_text_lines.dart';
+
 /// Upper bound on the uncompressed size of one part read from a DOCX package.
 ///
 /// The import path bounds the compressed file, but a small zip can expand far
@@ -46,7 +48,7 @@ String docxDocumentText(
   } on XmlException {
     throw const DocxDocumentException('The document part is not XML.');
   }
-  final lines = _TextLines();
+  final lines = DocumentTextLines();
   _readBlocks(document.rootElement, lines);
   return lines.text;
 }
@@ -72,27 +74,7 @@ Uint8List _readDocumentPart(Uint8List bytes, int maxPartBytes) {
   throw const DocxDocumentException('No word/document.xml part.');
 }
 
-/// Appends one block at a time, keeping consecutive lines of one group (list
-/// items, table rows) together without a blank line between them.
-class _TextLines {
-  final List<String> _blocks = [];
-  String? _lastGroup;
-
-  void add(String text, {String? group}) {
-    final value = text.trimRight();
-    if (value.trim().isEmpty) return;
-    if (_blocks.isNotEmpty && group != null && group == _lastGroup) {
-      _blocks[_blocks.length - 1] = '${_blocks.last}\n$value';
-    } else {
-      _blocks.add(value);
-    }
-    _lastGroup = group;
-  }
-
-  String get text => _blocks.isEmpty ? '' : '${_blocks.join('\n\n')}\n';
-}
-
-void _readBlocks(XmlElement parent, _TextLines lines) {
+void _readBlocks(XmlElement parent, DocumentTextLines lines) {
   for (final child in parent.children) {
     if (child is! XmlElement) continue;
     switch (child.name.local) {
@@ -111,7 +93,7 @@ void _readBlocks(XmlElement parent, _TextLines lines) {
   }
 }
 
-void _readParagraph(XmlElement paragraph, _TextLines lines) {
+void _readParagraph(XmlElement paragraph, DocumentTextLines lines) {
   final text = _paragraphText(paragraph);
   if (text.trim().isEmpty) return;
   final heading = _headingLevel(paragraph);
@@ -127,7 +109,7 @@ void _readParagraph(XmlElement paragraph, _TextLines lines) {
   lines.add(text);
 }
 
-void _readTable(XmlElement table, _TextLines lines) {
+void _readTable(XmlElement table, DocumentTextLines lines) {
   for (final row in _children(table, 'tr')) {
     final cells = <String>[];
     for (final cell in _children(row, 'tc')) {

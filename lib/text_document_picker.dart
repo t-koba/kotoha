@@ -1,6 +1,11 @@
+import 'dart:convert';
 import 'dart:typed_data' show BytesBuilder;
 
 import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
+
+import 'docx_document.dart';
+import 'html_document.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
@@ -32,7 +37,16 @@ class UnsupportedTextDocument extends FormatException {
 }
 
 /// File-name extensions a source import accepts.
-const sourceImportExtensions = ['txt', 'md', 'markdown', 'srt', 'vtt', 'docx'];
+const sourceImportExtensions = [
+  'txt',
+  'md',
+  'markdown',
+  'srt',
+  'vtt',
+  'docx',
+  'html',
+  'htm',
+];
 
 /// File-name extensions a workspace export or backup uses.
 const workspaceDocumentExtensions = ['txt', 'md', 'markdown'];
@@ -41,6 +55,21 @@ const workspaceDocumentExtensions = ['txt', 'md', 'markdown'];
 bool hasDocumentExtension(String name, List<String> extensions) {
   final lower = name.toLowerCase();
   return extensions.any((extension) => lower.endsWith('.$extension'));
+}
+
+/// Decodes a picked source document into editable text.
+///
+/// Binary document formats are converted; every other accepted file is
+/// strict UTF-8. A leading UTF-8 BOM is stripped by the UTF-8 decoder.
+String decodeSourceDocument(String name, Uint8List bytes) {
+  if (hasDocumentExtension(name, const ['docx'])) {
+    return docxDocumentText(bytes);
+  }
+  final text = utf8.decode(bytes, allowMalformed: false);
+  if (hasDocumentExtension(name, const ['html', 'htm'])) {
+    return htmlDocumentText(text);
+  }
+  return text;
 }
 
 Future<TextDocument?> pickTextDocument({
@@ -81,6 +110,7 @@ Future<TextDocument?> pickTextDocument({
           'net.daringfireball.markdown',
           if (extensions.contains('docx'))
             'org.openxmlformats.wordprocessingml.document',
+          if (extensions.contains('html')) 'public.html',
         ],
       ),
     ],

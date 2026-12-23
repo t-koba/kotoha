@@ -28,11 +28,14 @@ class _Picker extends FileSelectorPlatform {
       'srt',
       'vtt',
       'docx',
+      'html',
+      'htm',
     ]);
     expect(acceptedTypeGroups.single.uniformTypeIdentifiers, [
       'public.utf8-plain-text',
       'net.daringfireball.markdown',
       'org.openxmlformats.wordprocessingml.document',
+      'public.html',
     ]);
     expect(initialDirectory, isNull);
     return pick();
@@ -172,6 +175,16 @@ void main() {
           '<w:r><w:t>Title</w:t></w:r></w:p>'
           '<w:p><w:r><w:t>Body text</w:t></w:r></w:p>',
     );
+    await import(tester);
+
+    expect(controller(tester, 'source-text').text, '# Title\n\nBody text\n');
+    expect(find.textContaining(genericNotice), findsNothing);
+  });
+
+  importTest('an HTML source imports its body text', (tester) async {
+    await open(tester);
+    picker.pick = () async =>
+        textFile('page.html', '<h1>Title</h1><p>Body <b>text</b></p>');
     await import(tester);
 
     expect(controller(tester, 'source-text').text, '# Title\n\nBody text\n');

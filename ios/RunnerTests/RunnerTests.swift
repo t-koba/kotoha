@@ -135,7 +135,7 @@ class RunnerTests: XCTestCase {
     }
     // Real Foundation coordination/Data on a synthetic local URL; no claim that
     // this fixture exercises an external provider's security-scoped grant.
-    for suffix in [".txt", ".md", ".markdown", ".srt", ".vtt", ".docx"] {
+    for suffix in [".txt", ".md", ".markdown", ".srt", ".vtt", ".docx", ".html", ".htm"] {
       let local = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + suffix)
       try bytes.write(to: local)
       let result = try TextDocumentReader().read(local)
