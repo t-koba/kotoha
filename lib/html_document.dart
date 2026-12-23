@@ -3,6 +3,58 @@ import 'package:html/parser.dart' as parser;
 
 import 'src/document_text_lines.dart';
 
+/// Elements whose content starts a new block in the imported text.
+const _blockNames = {
+  'address',
+  'article',
+  'aside',
+  'blockquote',
+  'dd',
+  'details',
+  'dialog',
+  'div',
+  'dl',
+  'dt',
+  'fieldset',
+  'figcaption',
+  'figure',
+  'footer',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6',
+  'header',
+  'hgroup',
+  'hr',
+  'li',
+  'main',
+  'nav',
+  'ol',
+  'p',
+  'pre',
+  'section',
+  'summary',
+  'table',
+  'ul',
+};
+
+/// Elements whose content is not document text at all.
+const _skippedNames = {
+  'script',
+  'style',
+  'template',
+  'noscript',
+  'svg',
+  'iframe',
+  'form',
+  'input',
+  'button',
+  'select',
+  'textarea',
+};
+
 /// Extracts editable text from an HTML document.
 ///
 /// Body content keeps its order and becomes Markdown-like lines: headings
@@ -18,60 +70,73 @@ String htmlDocumentText(String source) {
   return lines.text;
 }
 
+/// Reads [parent], treating its inline content as one paragraph per run
+/// between block-level children, which recurse on their own.
 void _readBlocks(
   dom.Element parent,
   DocumentTextLines lines, {
   int listDepth = 0,
   String quote = '',
 }) {
+  final run = <dom.Node>[];
+
+  void flush() {
+    if (run.isEmpty) return;
+    _addQuoted(lines, quote, _inlineNodes(run));
+    run.clear();
+  }
+
   for (final node in parent.nodes) {
     if (node is dom.Text) {
-      final text = _collapseSpaces(node.text).trim();
-      if (text.isNotEmpty) lines.add('$quote$text');
+      run.add(node);
       continue;
     }
     if (node is! dom.Element) continue;
     final name = node.localName ?? '';
-    final heading = RegExp(r'^h([1-6])$').firstMatch(name);
-    if (heading != null) {
-      final text = _inlineText(node).trim();
-      if (text.isNotEmpty) {
-        lines.add('${'#' * int.parse(heading.group(1)!)} $text');
-      }
+    if (_skippedNames.contains(name)) continue;
+    if (!_blockNames.contains(name)) {
+      run.add(node);
       continue;
     }
-    switch (name) {
-      case 'p':
-        _addQuoted(lines, quote, _inlineText(node));
-      case 'ul':
-      case 'ol':
-        _readList(node, lines, depth: listDepth, quote: quote);
-      case 'blockquote':
-        _readBlocks(node, lines, listDepth: listDepth, quote: '$quote> ');
-      case 'pre':
-        final code = node.text.trimRight();
-        if (code.trim().isNotEmpty) lines.add(code);
-      case 'table':
-        _readTable(node, lines);
-      case 'hr':
-        lines.add('$quote---');
-      case 'script':
-      case 'style':
-      case 'template':
-      case 'noscript':
-      case 'svg':
-      case 'iframe':
-      case 'form':
-      case 'input':
-      case 'button':
-      case 'select':
-      case 'textarea':
-        break;
-      case 'li':
-        _addQuoted(lines, quote, _inlineText(node));
-      default:
-        _readBlocks(node, lines, listDepth: listDepth, quote: quote);
+    flush();
+    _readBlock(node, lines, listDepth: listDepth, quote: quote);
+  }
+  flush();
+}
+
+void _readBlock(
+  dom.Element node,
+  DocumentTextLines lines, {
+  required int listDepth,
+  required String quote,
+}) {
+  final name = node.localName ?? '';
+  final heading = RegExp(r'^h([1-6])$').firstMatch(name);
+  if (heading != null) {
+    final text = _inlineText(node).trim();
+    if (text.isNotEmpty) {
+      lines.add('${'#' * int.parse(heading.group(1)!)} $text');
     }
+    return;
+  }
+  switch (name) {
+    case 'p':
+    case 'li':
+      _addQuoted(lines, quote, _inlineText(node));
+    case 'ul':
+    case 'ol':
+      _readList(node, lines, depth: listDepth, quote: quote);
+    case 'blockquote':
+      _readBlocks(node, lines, listDepth: listDepth, quote: '$quote> ');
+    case 'pre':
+      final code = node.text.trimRight();
+      if (code.trim().isNotEmpty) lines.add(code);
+    case 'table':
+      _readTable(node, lines);
+    case 'hr':
+      lines.add('$quote---');
+    default:
+      _readBlocks(node, lines, listDepth: listDepth, quote: quote);
   }
 }
 
@@ -112,11 +177,13 @@ void _addQuoted(DocumentTextLines lines, String quote, String text) {
   lines.add(value.split('\n').map((line) => '$quote${line.trim()}').join('\n'));
 }
 
-/// Renders the inline content of [node] as one line-broken string.
+String _inlineText(dom.Node node) => _inlineNodes([node]);
+
+/// Renders inline content as one line-broken string.
 ///
 /// Links keep their target after the text, line breaks become newlines, and
 /// nested lists are left to the block reader.
-String _inlineText(dom.Node node) {
+String _inlineNodes(Iterable<dom.Node> nodes) {
   final buffer = StringBuffer();
   void visit(dom.Node node) {
     if (node is dom.Text) {
@@ -137,7 +204,7 @@ String _inlineText(dom.Node node) {
         buffer.write('\n');
         return;
       case 'a':
-        final text = node.nodes.map(_inlineText).join().trim();
+        final text = _inlineNodes(node.nodes).trim();
         final href = (node.attributes['href'] ?? '').trim();
         if (href.isEmpty || href.startsWith('#')) {
           buffer.write(text);
@@ -151,7 +218,9 @@ String _inlineText(dom.Node node) {
     }
   }
 
-  visit(node);
+  for (final node in nodes) {
+    visit(node);
+  }
   return _collapseSpaces(buffer.toString());
 }
 

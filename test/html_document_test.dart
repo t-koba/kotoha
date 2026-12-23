@@ -37,6 +37,22 @@ void main() {
       expect(htmlDocumentText(page), 'a\tb\nc\n');
     });
 
+    test('keeps inline runs together and their link targets', () {
+      const page =
+          '<div>Hello <b>world</b> <a href="https://example.com">docs</a></div>';
+
+      expect(
+        htmlDocumentText(page),
+        'Hello world docs (https://example.com)\n',
+      );
+    });
+
+    test('reads bare inline content under a section as one paragraph', () {
+      const page = '<section>Bare <i>text</i><p>Next</p>and more</section>';
+
+      expect(htmlDocumentText(page), 'Bare text\n\nNext\n\nand more\n');
+    });
+
     test('keeps link targets after their text', () {
       const page =
           '<p>See <a href="https://example.com/x">the docs</a> '
