@@ -41,6 +41,7 @@ public final class ImportTestProvider extends ContentProvider {
         cursor.addRow(new Object[] {"missing".equals(kind) ? null
                 : "unsupported".equals(kind) ? "sample.pdf"
                 : "subtitle".equals(kind) ? "sample.SubRip.srt"
+                : "docx".equals(kind) ? "sample.docx"
                 : "backup".equals(kind) ? "workspace.kotoha-backup" : "sample.MaRkDoWn"});
         return cursor;
     }

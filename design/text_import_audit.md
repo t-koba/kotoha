@@ -552,6 +552,16 @@ published packages.
   when nonempty text would be replaced. Cancellation, errors, unsupported
   extensions, invalid bytes, or a source edit during selection/read/consent
   preserve current content. No selected path or filename is retained.
+- Source import also accepts `.docx` within the same raw-byte bound. Only the
+  `word/document.xml` part is read from the package, at most 16 MiB
+  uncompressed, and parsed as XML: body paragraphs keep their order, heading
+  styles and outline levels become `#` headings, list paragraphs become
+  indented `-` items, runs keep tabs and line breaks, and table rows become
+  tab-separated lines. Footnotes, headers, comments and tracked deletions are
+  not read. A malformed package, a missing or oversized document part, or
+  invalid UTF-8/XML fails closed with the same generic notice and keeps the
+  draft. Macros, embedded objects, images and external relationships are never
+  followed, and no package content is written to disk.
 - macOS `NSOpenPanel` returns selected URL paths; the plugin does not copy the
   selected file. `XFile.openRead` streams the selected path through Dart IO;
   import stops at the size bound without calling `saveTo` or writing a cache

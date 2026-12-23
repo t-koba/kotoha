@@ -535,7 +535,7 @@ line and a blank line between package labels and nonempty text. As in
 `test/licenses_test.dart`, all non-SDK packages in the generated `pubspec.lock`
 are required, including dev dependencies: Flutter collects from the entire
 package configuration. The configured SDK label is `flutter`; the local bundle
-covers all 73 external packages and this label, not the other SDK package names.
+covers all 75 external packages and this label, not the other SDK package names.
 
 The archive check and registry test both require the hosted keys in
 `tools/notice_reviews.json` to match the entire non-SDK lock set. They verify
@@ -761,12 +761,14 @@ release hold remains: this checkpoint establishes no unique allowlisted
 build-input match and verifies no normal launch.
 
 Since the checkpoints above, `tools/notice_reviews.json` also records the
-52-name hosted main closure (`mainHosted`, reachable from the root over
+54-name hosted main closure (`mainHosted`, reachable from the root over
 non-dev edges) and `test/licenses_test.dart` BFS-compares the resolved main
 closure against it (commit `20eca23`, formatted in `fa5f85c`), so a
 dev-only package promoted into the main closure fails pending re-review.
-All 73 hosted lock entries carry reviewed fingerprints; the
+All 75 hosted lock entries carry reviewed fingerprints; the
 development-only closure is recorded but is not a distribution closure.
+`xml` 6.6.1 and its `petitparser` 7.0.2 dependency (both MIT) were added with
+the DOCX source import and are part of the main closure.
 
 ### Unsigned artifact metadata — run `49213616991`
 

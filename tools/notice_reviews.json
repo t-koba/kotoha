@@ -72,7 +72,9 @@
     "posix": {"fingerprint": "ccde7b11412cd7858e25cdbeed8e82b3f463e5f2c913046683a08ae905eb797b", "note": "6.5.4 MIT"},
     "sodium": {"fingerprint": "fe7fec2baa30ef56e7ba78521748be62de2bdcba44cd5bcbf1cda19220dd3b7d", "note": "BSD-3-Clause"},
     "webdriver": {"fingerprint": "98e88a94a87226c5cb46fe235cba7f88cb676eb7f00f1b0de110dceafa1ce1f5", "note": "3.1.0 Apache-2.0"},
-    "win32": {"fingerprint": "f2d8e74aca0e7e23a629f90730d0c8e13509c014c466ce5707d918d4463246db", "note": "6.4.0 BSD-3-Clause"}
+    "win32": {"fingerprint": "f2d8e74aca0e7e23a629f90730d0c8e13509c014c466ce5707d918d4463246db", "note": "6.4.0 BSD-3-Clause"},
+    "petitparser": {"fingerprint": "9b8158df1c85d5b6e5934d1beb4b356831a54df8d2629956447f0e5cfbe20c98", "note": "7.0.2 MIT"},
+    "xml": {"fingerprint": "b62f17174877e5ef9090c80c05c0d2e875214f862e0730cae8dcc28d695d0e0d", "note": "6.6.1 MIT"}
   },
   "mainHosted": [
     "archive",
@@ -112,6 +114,7 @@
     "path_provider_linux",
     "path_provider_platform_interface",
     "path_provider_windows",
+    "petitparser",
     "platform",
     "plugin_platform_interface",
     "posix",
@@ -126,6 +129,7 @@
     "web",
     "win32",
     "xdg_directories",
+    "xml",
     "yaml"
   ],
   "flutter": [

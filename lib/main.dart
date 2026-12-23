@@ -22,6 +22,7 @@ import 'content_locale.dart';
 import 'document_format_support.dart';
 import 'document_review_flags.dart';
 import 'document_outline.dart';
+import 'docx_document.dart';
 import 'draft_file_store.dart';
 import 'draft_store.dart';
 import 'editor_config.dart';

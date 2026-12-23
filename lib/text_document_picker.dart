@@ -32,7 +32,7 @@ class UnsupportedTextDocument extends FormatException {
 }
 
 /// File-name extensions a source import accepts.
-const sourceImportExtensions = ['txt', 'md', 'markdown', 'srt', 'vtt'];
+const sourceImportExtensions = ['txt', 'md', 'markdown', 'srt', 'vtt', 'docx'];
 
 /// File-name extensions a workspace export or backup uses.
 const workspaceDocumentExtensions = ['txt', 'md', 'markdown'];
@@ -76,9 +76,11 @@ Future<TextDocument?> pickTextDocument({
     acceptedTypeGroups: [
       XTypeGroup(
         extensions: extensions,
-        uniformTypeIdentifiers: const [
+        uniformTypeIdentifiers: [
           'public.utf8-plain-text',
           'net.daringfireball.markdown',
+          if (extensions.contains('docx'))
+            'org.openxmlformats.wordprocessingml.document',
         ],
       ),
     ],

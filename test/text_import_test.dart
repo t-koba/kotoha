@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:archive/archive.dart';
 import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -26,10 +27,12 @@ class _Picker extends FileSelectorPlatform {
       'markdown',
       'srt',
       'vtt',
+      'docx',
     ]);
     expect(acceptedTypeGroups.single.uniformTypeIdentifiers, [
       'public.utf8-plain-text',
       'net.daringfireball.markdown',
+      'org.openxmlformats.wordprocessingml.document',
     ]);
     expect(initialDirectory, isNull);
     return pick();
@@ -109,6 +112,17 @@ void main() {
     return _File(name, bytes.length, () async => bytes);
   }
 
+  _File docxFile(String name, String body) {
+    final document =
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/'
+        'wordprocessingml/2006/main"><w:body>$body</w:body></w:document>';
+    final archive = Archive()
+      ..addFile(ArchiveFile.string('word/document.xml', document));
+    final bytes = Uint8List.fromList(ZipEncoder().encode(archive));
+    return _File(name, bytes.length, () async => bytes);
+  }
+
   importTest('a successful retry clears the previous failure notice', (
     tester,
   ) async {
@@ -148,6 +162,32 @@ void main() {
     await import(tester);
     expect(controller(tester, 'source-text').text, 'after timeout');
     expect(picker.calls, 2);
+  });
+
+  importTest('a DOCX source imports its body text', (tester) async {
+    await open(tester);
+    picker.pick = () async => docxFile(
+      'note.docx',
+      '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr>'
+          '<w:r><w:t>Title</w:t></w:r></w:p>'
+          '<w:p><w:r><w:t>Body text</w:t></w:r></w:p>',
+    );
+    await import(tester);
+
+    expect(controller(tester, 'source-text').text, '# Title\n\nBody text\n');
+    expect(find.textContaining(genericNotice), findsNothing);
+  });
+
+  importTest('a malformed DOCX source keeps the draft and reports failure', (
+    tester,
+  ) async {
+    await open(tester, source: 'keep');
+    picker.pick = () async =>
+        _File('broken.docx', 4, () async => Uint8List.fromList([1, 2, 3, 4]));
+    await import(tester);
+
+    expect(controller(tester, 'source-text').text, 'keep');
+    expect(find.textContaining(genericNotice), findsOneWidget);
   });
 
   importTest('a retry leaves an unrelated notice visible', (tester) async {

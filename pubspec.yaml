@@ -20,6 +20,8 @@ dependencies:
   file_selector_macos: 0.9.5+2
   file_selector_windows: 0.9.3+6
   file_selector_platform_interface: 2.7.0
+  archive: 4.7.1
+  xml: 6.6.1
 
 dev_dependencies:
   analyzer: ^14.7.0
