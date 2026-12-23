@@ -51,6 +51,8 @@ String epubDocumentText(
     final href = item.getAttribute('href');
     if (id == null || href == null) continue;
     final mediaType = item.getAttribute('media-type') ?? '';
+    final properties = (item.getAttribute('properties') ?? '').split(' ');
+    if (properties.contains('nav')) continue;
     if (mediaType.isEmpty ||
         mediaType == 'application/xhtml+xml' ||
         mediaType == 'text/html') {
@@ -60,6 +62,8 @@ String epubDocumentText(
 
   final chapters = <String>[];
   for (final itemref in _elements(root, 'itemref')) {
+    // Non-linear spine entries are auxiliary content, not reading order.
+    if (itemref.getAttribute('linear') == 'no') continue;
     final href = manifest[itemref.getAttribute('idref')];
     if (href == null) continue;
     final part = _part(package, _resolve(packagePath, href));

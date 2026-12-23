@@ -42,11 +42,14 @@ void main() {
               '<item id="c2" href="ch2.xhtml" '
               'media-type="application/xhtml+xml"/>'
               '<item id="nav" href="nav.xhtml" '
+              'media-type="application/xhtml+xml" properties="nav"/>'
+              '<item id="notes" href="notes.xhtml" '
               'media-type="application/xhtml+xml"/>'
               '<item id="img" href="pic.png" media-type="image/png"/>',
           spine:
               '<itemref idref="c2"/><itemref idref="c1"/>'
-              '<itemref idref="img"/>',
+              '<itemref idref="img"/><itemref idref="nav" linear="no"/>'
+              '<itemref idref="notes" linear="no"/>',
         ),
         'OEBPS/ch1.xhtml': _chapter(
           '<h1>First</h1><ul><li>one</li></ul>'
@@ -56,6 +59,7 @@ void main() {
           '<h2>Second</h2><p>Two <a href="/x">link</a>.</p>',
         ),
         'OEBPS/nav.xhtml': _chapter('<nav><p>Contents</p></nav>'),
+        'OEBPS/notes.xhtml': _chapter('<p>Note</p>'),
         'OEBPS/pic.png': 'PNG',
       });
 
