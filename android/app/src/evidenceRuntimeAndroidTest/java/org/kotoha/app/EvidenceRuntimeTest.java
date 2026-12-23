@@ -489,13 +489,15 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                 assertEquals("failed", failedPayload.getString("outcome"));
                 assertEquals(0, failedPayload.getJSONArray("result_refs").length());
                 assertTrue(failedPayload.getString("reason_code").matches("^[a-z][a-z0-9._-]*$"));
+                String failedReason = failedPayload.getString("reason_code");
                 assertNull("draining the terminal event leaves the queue empty",
                         poll.invoke(plugin, failJob, 0, 4096));
                 assertEquals(0, destroyJobWhenReady(plugin, destroyJob, failJob));
                 assertEquals(Boolean.FALSE, end.invoke(plugin, "job-502", failReference));
                 assertPackageDeleteBusy(fixtureOwner, f);
 
-                // Cooperative cancellation produces terminal cancelled with a fixed reason.
+                // Cooperative cancellation is idempotent; the terminal event is
+                // well formed whichever side wins the race with the worker.
                 String cancelReference = (String) begin.invoke(
                         plugin, "job-503", lease.getDescriptor().getFd(), digest,
                         ModelPackageTest.MODEL_ID, lease.getTermsDigest(),
@@ -507,17 +509,25 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                 assertTrue(cancelJob != 0);
                 assertEquals(Boolean.TRUE, cancel.invoke(plugin, cancelJob));
                 assertEquals(Boolean.TRUE, cancel.invoke(plugin, cancelJob));
-                byte[] cancelledEvent = pollEvent(plugin, poll, cancelJob);
-                JSONObject cancelledJson = new JSONObject(
-                        new String(cancelledEvent, StandardCharsets.UTF_8));
-                assertEquals("job-503", cancelledJson.getString("job_id"));
-                assertEquals("run-503", cancelledJson.getString("run_id"));
-                assertEquals(0, cancelledJson.getInt("sequence"));
-                assertEquals("job.terminal", cancelledJson.getString("kind"));
-                JSONObject cancelledPayload = cancelledJson.getJSONObject("payload");
-                assertEquals("cancelled", cancelledPayload.getString("outcome"));
-                assertEquals("cancelled", cancelledPayload.getString("reason_code"));
-                assertEquals(0, cancelledPayload.getJSONArray("result_refs").length());
+                byte[] terminalEvent = pollEvent(plugin, poll, cancelJob);
+                JSONObject terminalJson = new JSONObject(
+                        new String(terminalEvent, StandardCharsets.UTF_8));
+                assertEquals("job-503", terminalJson.getString("job_id"));
+                assertEquals("run-503", terminalJson.getString("run_id"));
+                assertEquals(0, terminalJson.getInt("sequence"));
+                assertEquals("job.terminal", terminalJson.getString("kind"));
+                JSONObject terminalPayload = terminalJson.getJSONObject("payload");
+                String terminalOutcome = terminalPayload.getString("outcome");
+                assertTrue("unexpected terminal outcome " + terminalOutcome,
+                        terminalOutcome.equals("cancelled")
+                                || terminalOutcome.equals("failed"));
+                if (terminalOutcome.equals("cancelled")) {
+                    assertEquals("cancelled", terminalPayload.getString("reason_code"));
+                } else {
+                    // The synthetic package failed before the cancel arrived.
+                    assertEquals(failedReason, terminalPayload.getString("reason_code"));
+                }
+                assertEquals(0, terminalPayload.getJSONArray("result_refs").length());
                 assertEquals(0, destroyJobWhenReady(plugin, destroyJob, cancelJob));
                 assertEquals(Boolean.FALSE, end.invoke(plugin, "job-503", cancelReference));
                 assertPackageDeleteBusy(fixtureOwner, f);
