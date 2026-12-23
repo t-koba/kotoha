@@ -126,7 +126,7 @@ class _Field {
 /// inside an unquoted field, or when records disagree on their field count.
 /// Blank records are ignored. An empty field is still a field: `a,b,` has
 /// three fields. [delimiter] defaults to the separator that occurs more often
-/// outside quotes: tab when it wins, otherwise comma.
+/// outside quotes: a tab wins a tie, otherwise comma.
 CsvStringSegments parseCsvStringSegments(String source, {String? delimiter}) {
   final resolved = delimiter ?? _detectDelimiter(source);
   if (resolved != ',' && resolved != '\t') {
@@ -260,5 +260,5 @@ String _detectDelimiter(String source) {
       if (char == '\t') tabs++;
     }
   }
-  return tabs > commas ? '\t' : ',';
+  return tabs > 0 && tabs >= commas ? '\t' : ',';
 }

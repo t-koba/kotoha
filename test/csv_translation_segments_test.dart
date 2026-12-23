@@ -36,6 +36,16 @@ void main() {
     );
   });
 
+  test('prefers a tab when both delimiters occur equally often', () {
+    // A TSV file whose cells contain commas: two tabs and two commas outside
+    // quotes. Both readings parse as a 2x2 table, so the documented tab-on-tie
+    // rule decides, keeping the comma inside the first column's cells.
+    final table = parseCsvStringSegments('a,b\tc\nd,e\tf\n');
+    expect(table.delimiter, '\t');
+    expect(table.columnCount, 2);
+    expect(table.values.map((cell) => cell.value), ['a,b', 'c', 'd,e', 'f']);
+  });
+
   test('keeps embedded line breaks inside quoted fields', () {
     final table = parseCsvStringSegments('a,b\r\n"x\r\ny",2\r\n');
     expect(table.values[2].value, 'x\r\ny');
