@@ -672,7 +672,8 @@ $aclPath = if ($env:KOTOHA_EXPORT_STAGE_PATH) { $env:KOTOHA_EXPORT_STAGE_PATH } 
     });
   }
 
-  testWidgets('existing export path: Cancel writes nothing', (tester) async {
+  testWidgets('existing export path: Cancel writes nothing and confirm '
+      'writes the translation', (tester) async {
     await withPlatform(TargetPlatform.windows, () async {
       final directory = scratchDirectory();
       final destination = File(
@@ -707,22 +708,7 @@ $aclPath = if ($env:KOTOHA_EXPORT_STAGE_PATH) { $env:KOTOHA_EXPORT_STAGE_PATH } 
       expect(destination.readAsStringSync(), 'previous destination contents');
       expect(find.text('Translation exported.'), findsNothing);
       expect(selector.calls, 1);
-    });
-  });
 
-  testWidgets('existing export path: confirm writes the translation', (
-    tester,
-  ) async {
-    await withPlatform(TargetPlatform.windows, () async {
-      final directory = scratchDirectory();
-      final destination = File(
-        '${directory.path}${Platform.pathSeparator}translation.txt',
-      )..writeAsStringSync('previous destination contents');
-      final writer = _Writer();
-      selector.result = FileSaveLocation(destination.path);
-      await openWorkspace(tester, writer);
-
-      final exportButton = field('export-translation-1');
       await tester.ensureVisible(exportButton);
       await tester.tap(exportButton);
       await tester.pumpAndSettle();
