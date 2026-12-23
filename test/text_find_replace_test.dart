@@ -626,6 +626,17 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pumpAndSettle();
     expect(
+      _hasPrimaryFocus(
+        tester,
+        find.byKey(const ValueKey('structured-xml-toggle')),
+      ),
+      isTrue,
+      reason: 'Tab from the table editor reaches the XML editor',
+    );
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pumpAndSettle();
+    expect(
       _hasPrimaryFocus(tester, toggle),
       isTrue,
       reason: 'Tab from the table editor reaches find and replace',

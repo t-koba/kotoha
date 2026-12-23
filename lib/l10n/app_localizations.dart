@@ -1352,6 +1352,42 @@ abstract class AppLocalizations {
   /// **'表として編集'**
   String get structuredCsvOpen;
 
+  /// XML原文のテキストと属性値を編集するパネルのタイトル。
+  ///
+  /// In ja, this message translates to:
+  /// **'XMLの値'**
+  String get structuredXmlTitle;
+
+  /// XML原文に含まれる値の件数を示すステータス。
+  ///
+  /// In ja, this message translates to:
+  /// **'{count}件の値が見つかりました。'**
+  String structuredXmlAvailable(int count);
+
+  /// XML原文を編集用に解析できないときに表示する通知。
+  ///
+  /// In ja, this message translates to:
+  /// **'原文が正しいXMLではありません。値を編集する前にマークアップを直してください。'**
+  String get structuredXmlInvalid;
+
+  /// XML原文がエディタのサイズ上限を超え、解析されないときに表示する通知。
+  ///
+  /// In ja, this message translates to:
+  /// **'XMLの編集には原文が大きすぎます。短くしてから値を編集してください。'**
+  String get structuredXmlTooLarge;
+
+  /// XML原文にパネルが表示できる以上の値があるときに表示する通知。
+  ///
+  /// In ja, this message translates to:
+  /// **'値が多すぎるためここでは編集できません。原文を短くしてから値を編集してください。'**
+  String get structuredXmlTooMany;
+
+  /// XMLの値エディタを開くボタンのラベル。
+  ///
+  /// In ja, this message translates to:
+  /// **'XMLの値を編集'**
+  String get structuredXmlOpen;
+
   /// 空欄の訳文は原文の値を保持することを示す、各値の入力欄のヒント。
   ///
   /// In ja, this message translates to:

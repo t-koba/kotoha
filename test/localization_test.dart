@@ -631,6 +631,7 @@ void main() {
             primaryOnly: true,
           ),
           expected(find.byKey(const ValueKey('structured-csv-toggle'))),
+          expected(find.byKey(const ValueKey('structured-xml-toggle'))),
           expected(find.byKey(const ValueKey('find-replace-toggle'))),
           expected(
             find.byKey(const ValueKey('glossary-add')),

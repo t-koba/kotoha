@@ -15,9 +15,14 @@ mixin _WorkspaceView on State<TextWorkspacePage>
   FocusScopeNode get _workspaceFocusNode;
 
   bool _csvTableOpen = false;
+  bool _xmlValuesOpen = false;
 
   void _toggleCsvTable() {
     setState(() => _csvTableOpen = !_csvTableOpen);
+  }
+
+  void _toggleXmlValues() {
+    setState(() => _xmlValuesOpen = !_xmlValuesOpen);
   }
 
   /// Back on the workspace route. The workspace is the app's only page, so a
@@ -197,17 +202,33 @@ mixin _WorkspaceView on State<TextWorkspacePage>
                           enableIMEPersonalizedLearning:
                               _allowImePersonalizedLearning,
                         ),
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: OutlinedButton.icon(
-                            key: const ValueKey('structured-csv-toggle'),
-                            onPressed: _toggleCsvTable,
-                            icon: const Icon(Icons.table_chart_outlined),
-                            label: Text(strings.structuredCsvOpen),
-                          ),
+                        Wrap(
+                          spacing: 8,
+                          children: [
+                            OutlinedButton.icon(
+                              key: const ValueKey('structured-csv-toggle'),
+                              onPressed: _toggleCsvTable,
+                              icon: const Icon(Icons.table_chart_outlined),
+                              label: Text(strings.structuredCsvOpen),
+                            ),
+                            OutlinedButton.icon(
+                              key: const ValueKey('structured-xml-toggle'),
+                              onPressed: _toggleXmlValues,
+                              icon: const Icon(Icons.code),
+                              label: Text(strings.structuredXmlOpen),
+                            ),
+                          ],
                         ),
                         if (_csvTableOpen)
                           StructuredCsvPanel(
+                            controller: _sourceText,
+                            sourceRevision: _documentRevision,
+                            enableIMEPersonalizedLearning:
+                                _allowImePersonalizedLearning,
+                            initiallyExpanded: true,
+                          ),
+                        if (_xmlValuesOpen)
+                          StructuredXmlPanel(
                             controller: _sourceText,
                             sourceRevision: _documentRevision,
                             enableIMEPersonalizedLearning:

@@ -189,6 +189,22 @@ needs.
   order, and are cleared when a cell changes, the table becomes invalid, or
   another document is imported or restored.
 
+## Edit XML values: text and attributes
+
+Choose **Edit XML values** to open the editor for well-formed XML. It lists
+every non-empty element text and attribute value under its element path (for
+example `catalog/item[2]/name` or `catalog/item@id`) with a
+**Translation (leave empty to keep the original)** field; **Apply
+translations** writes non-empty entries back into the source, preserving the
+markup, comments, CDATA sections, the prolog, and every other byte.
+
+- Translations are escaped for their context: `&`, `<` and `>` in element
+  text, and `&`, `<` plus the attribute's own quote in attributes, so a
+  translation can never introduce markup.
+- Entity and character references (`&amp;`, `&#x1F34E;`) are shown decoded.
+- The editor never opens by itself, because HTML and other tag-shaped text is
+  not necessarily well-formed XML.
+
 ## Find and replace
 
 Choose **Find and replace** (or Ctrl+F / ⌘+F) to open one panel covering the

@@ -709,6 +709,36 @@
   "@structuredCsvOpen": {
     "description": "Label of the button that opens the CSV/TSV table editor."
   },
+  "structuredXmlTitle": "XML values",
+  "@structuredXmlTitle": {
+    "description": "Title of the panel for editing XML text and attribute values in source text."
+  },
+  "structuredXmlAvailable": "{count} values found.",
+  "@structuredXmlAvailable": {
+    "description": "Status showing how many values the XML source contains."
+    ,
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "structuredXmlInvalid": "The source is not well-formed XML. Fix the markup before editing values.",
+  "@structuredXmlInvalid": {
+    "description": "Notice shown when the XML source cannot be parsed for editing."
+  },
+  "structuredXmlTooLarge": "This source is too large for the XML editor. Shorten it before editing values.",
+  "@structuredXmlTooLarge": {
+    "description": "Notice shown when the XML source exceeds the editor size limit and is not parsed."
+  },
+  "structuredXmlTooMany": "This XML has too many values to edit here. Shorten the source before editing values.",
+  "@structuredXmlTooMany": {
+    "description": "Notice shown when the XML source has more values than the panel can display."
+  },
+  "structuredXmlOpen": "Edit XML values",
+  "@structuredXmlOpen": {
+    "description": "Label of the button that opens the XML value editor."
+  },
   "@structuredJsonTooMany": {
     "description": "Notice shown when the JSON source has more string values than the panel can display."
   },

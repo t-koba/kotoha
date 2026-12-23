@@ -776,6 +776,29 @@ class AppLocalizationsEn extends AppLocalizations {
   String get structuredCsvOpen => 'Edit as table';
 
   @override
+  String get structuredXmlTitle => 'XML values';
+
+  @override
+  String structuredXmlAvailable(int count) {
+    return '$count values found.';
+  }
+
+  @override
+  String get structuredXmlInvalid =>
+      'The source is not well-formed XML. Fix the markup before editing values.';
+
+  @override
+  String get structuredXmlTooLarge =>
+      'This source is too large for the XML editor. Shorten it before editing values.';
+
+  @override
+  String get structuredXmlTooMany =>
+      'This XML has too many values to edit here. Shorten the source before editing values.';
+
+  @override
+  String get structuredXmlOpen => 'Edit XML values';
+
+  @override
   String get structuredEmptyHint =>
       'Translation (leave empty to keep the original)';
 

@@ -533,6 +533,38 @@ void main() {
     expect(find.byKey(cell), findsNothing);
   });
 
+  importTest('XML editor opens on request and applies value translations', (
+    tester,
+  ) async {
+    const source = '<r><v>hello</v><v k="a &amp; b">x &lt; y</v></r>';
+    await open(tester, source: source);
+
+    final toggle = find.byKey(const ValueKey('structured-xml-toggle'));
+    await tester.ensureVisible(toggle);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+
+    const value = ValueKey<String>('structured-xml-field-2');
+    expect(find.byKey(value), findsOneWidget);
+    await tester.ensureVisible(find.byKey(value));
+    await tester.enterText(find.byKey(value), 'A & B <tag>');
+
+    final apply = find.byKey(const ValueKey('structured-xml-apply'));
+    await tester.ensureVisible(apply);
+    await tester.tap(apply);
+    await tester.pumpAndSettle();
+
+    expect(
+      controller(tester, 'source-text').text,
+      '<r><v>hello</v><v k="a &amp; b">A &amp; B &lt;tag&gt;</v></r>',
+    );
+
+    await tester.ensureVisible(toggle);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(find.byKey(value), findsNothing);
+  });
+
   importTest('Japanese import controls and errors are localized', (
     tester,
   ) async {

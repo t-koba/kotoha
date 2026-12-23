@@ -709,6 +709,36 @@
   "@structuredCsvOpen": {
     "description": "CSV/TSVの表エディタを開くボタンのラベル。"
   },
+  "structuredXmlTitle": "XMLの値",
+  "@structuredXmlTitle": {
+    "description": "XML原文のテキストと属性値を編集するパネルのタイトル。"
+  },
+  "structuredXmlAvailable": "{count}件の値が見つかりました。",
+  "@structuredXmlAvailable": {
+    "description": "XML原文に含まれる値の件数を示すステータス。"
+    ,
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "structuredXmlInvalid": "原文が正しいXMLではありません。値を編集する前にマークアップを直してください。",
+  "@structuredXmlInvalid": {
+    "description": "XML原文を編集用に解析できないときに表示する通知。"
+  },
+  "structuredXmlTooLarge": "XMLの編集には原文が大きすぎます。短くしてから値を編集してください。",
+  "@structuredXmlTooLarge": {
+    "description": "XML原文がエディタのサイズ上限を超え、解析されないときに表示する通知。"
+  },
+  "structuredXmlTooMany": "値が多すぎるためここでは編集できません。原文を短くしてから値を編集してください。",
+  "@structuredXmlTooMany": {
+    "description": "XML原文にパネルが表示できる以上の値があるときに表示する通知。"
+  },
+  "structuredXmlOpen": "XMLの値を編集",
+  "@structuredXmlOpen": {
+    "description": "XMLの値エディタを開くボタンのラベル。"
+  },
   "@structuredJsonTooMany": {
     "description": "文字列値が表示上限を超えたときに表示する案内。"
   },

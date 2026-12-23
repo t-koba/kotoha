@@ -746,6 +746,26 @@ class AppLocalizationsJa extends AppLocalizations {
   String get structuredCsvOpen => '表として編集';
 
   @override
+  String get structuredXmlTitle => 'XMLの値';
+
+  @override
+  String structuredXmlAvailable(int count) {
+    return '$count件の値が見つかりました。';
+  }
+
+  @override
+  String get structuredXmlInvalid => '原文が正しいXMLではありません。値を編集する前にマークアップを直してください。';
+
+  @override
+  String get structuredXmlTooLarge => 'XMLの編集には原文が大きすぎます。短くしてから値を編集してください。';
+
+  @override
+  String get structuredXmlTooMany => '値が多すぎるためここでは編集できません。原文を短くしてから値を編集してください。';
+
+  @override
+  String get structuredXmlOpen => 'XMLの値を編集';
+
+  @override
   String get structuredEmptyHint => '訳文（空欄なら原文のまま）';
 
   @override
