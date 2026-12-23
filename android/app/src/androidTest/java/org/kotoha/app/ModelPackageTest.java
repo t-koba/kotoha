@@ -34,9 +34,11 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import kotlin.Unit;
 import kotlin.jvm.functions.Function0;
@@ -160,6 +162,7 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
      */
     private static class FakePackageProvider extends ContentProvider {
         final Map<String, byte[]> contents = new HashMap<>();
+        final Map<String, File> fileContents = new HashMap<>();
         final AtomicInteger opens = new AtomicInteger();
         final AtomicReference<ParcelFileDescriptor> lastDescriptor =
                 new AtomicReference<>();
@@ -246,7 +249,9 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
                 return;
             }
             Map<String, String> children = new HashMap<>();
-            for (String path : contents.keySet()) {
+            Set<String> paths = new HashSet<>(contents.keySet());
+            paths.addAll(fileContents.keySet());
+            for (String path : paths) {
                 if (!path.startsWith(prefix)) continue;
                 String remainder = path.substring(prefix.length());
                 int slash = remainder.indexOf('/');
@@ -301,6 +306,15 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
                     } catch (InterruptedException e) {
                         Thread.currentThread().interrupt();
                     }
+                }
+            }
+            File backed = fileContents.get(name);
+            if (backed != null) {
+                try {
+                    return ParcelFileDescriptor.open(
+                            backed, ParcelFileDescriptor.MODE_READ_ONLY);
+                } catch (Exception e) {
+                    throw new FileNotFoundException("staged fixture: " + e);
                 }
             }
             byte[] data = contents.get(name);
@@ -764,13 +778,28 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
         return data;
     }
 
-    private static String digest(byte[] data) throws Exception {
-        byte[] hash = MessageDigest.getInstance("SHA-256").digest(data);
+    private static String hex(byte[] hash) {
         StringBuilder out = new StringBuilder();
         for (byte value : hash) {
             out.append(String.format("%02x", value & 0xff));
         }
         return out.toString();
+    }
+
+    static String digest(byte[] data) throws Exception {
+        return hex(MessageDigest.getInstance("SHA-256").digest(data));
+    }
+
+    static String digest(File file) throws Exception {
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+        try (InputStream input = new FileInputStream(file)) {
+            byte[] buffer = new byte[1024 * 1024];
+            int read;
+            while ((read = input.read(buffer)) >= 0) {
+                if (read > 0) digest.update(buffer, 0, read);
+            }
+        }
+        return hex(digest.digest());
     }
 
     private static Map<String, Object> declaration(String path, long size, String sha256) {
@@ -1076,27 +1105,48 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
         }
 
         StorageFixture(byte[] weights) throws Throwable {
+            this(weights, null,
+                    "\ufeffSynthetic review terms.\n".getBytes(StandardCharsets.UTF_8));
+        }
+
+        StorageFixture(File weightsFile, byte[] terms) throws Throwable {
+            this(null, weightsFile, terms);
+        }
+
+        private StorageFixture(byte[] weights, File weightsFile, byte[] terms)
+                throws Throwable {
             byte[] signature = knownBytes(64);
-            byte[] terms = "\ufeffSynthetic review terms.\n".getBytes(StandardCharsets.UTF_8);
             String termsSha = digest(terms);
-            String weightsSha = digest(weights);
+            long weightsSize = weights != null ? weights.length : weightsFile.length();
+            String weightsSha = weights != null ? digest(weights) : digest(weightsFile);
             byte[] manifest = ("{\"id\":\"" + MODEL_ID + "\",\"files\":["
                     + manifestFile(TERMS_PATH, "terms", terms.length, termsSha) + ","
-                    + manifestFile(WEIGHTS_PATH, "weights", weights.length, weightsSha) + "],"
-                    + "\"resources\":{\"storage_bytes\":" + (terms.length + weights.length) + "},"
+                    + manifestFile(WEIGHTS_PATH, "weights", weightsSize, weightsSha) + "],"
+                    + "\"resources\":{\"storage_bytes\":" + (terms.length + weightsSize) + "},"
                     + "\"terms\":[{\"text_file\":\"" + TERMS_PATH + "\",\"text_sha256\":\""
                     + termsSha + "\"}]}").getBytes(StandardCharsets.UTF_8);
             provider.contents.put(MANIFEST_PATH, manifest);
             provider.contents.put(SIGNATURE_PATH, signature);
             provider.contents.put(TERMS_PATH, terms);
-            provider.contents.put(WEIGHTS_PATH, weights);
-            files = Arrays.asList(declaration(WEIGHTS_PATH, weights), declaration(TERMS_PATH, terms));
-            args = verifyArgs(files, 2, weights.length, terms.length + weights.length);
+            if (weights != null) {
+                provider.contents.put(WEIGHTS_PATH, weights);
+            } else {
+                provider.fileContents.put(WEIGHTS_PATH, weightsFile);
+            }
+            files = Arrays.asList(
+                    declaration(WEIGHTS_PATH, weightsSize, weightsSha),
+                    declaration(TERMS_PATH, terms));
+            args = verifyArgs(files, 2, weightsSize, terms.length + weightsSize);
             args.put("manifestDigest", digest(manifest));
             args.put("signatureSha256", digest(signature));
             args.put("modelId", MODEL_ID);
+            byte[] termsBody = terms.length >= 3
+                    && terms[0] == (byte) 0xef && terms[1] == (byte) 0xbb
+                    && terms[2] == (byte) 0xbf
+                    ? Arrays.copyOfRange(terms, 3, terms.length)
+                    : terms;
             args.put("termsDigest", digest((TERMS_PATH + ":" + termsSha + ":"
-                    + digest(Arrays.copyOfRange(terms, 3, terms.length)))
+                    + digest(termsBody))
                     .getBytes(StandardCharsets.UTF_8)));
             privateRoot = File.createTempFile("storage-test-", ".tmp",
                     getInstrumentation().getTargetContext().getNoBackupFilesDir());
@@ -1136,7 +1186,7 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
         }
     }
 
-    private static String manifestFile(String path, String role, int size, String hash) {
+    private static String manifestFile(String path, String role, long size, String hash) {
         return "{\"path\":\"" + path + "\",\"role\":\"" + role + "\",\"size_bytes\":" + size
                 + ",\"sha256\":\"" + hash + "\"}";
     }

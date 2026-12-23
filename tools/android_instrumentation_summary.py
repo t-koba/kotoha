@@ -183,6 +183,9 @@ _EVIDENCE_RUNTIME_CASES = {
     "org.kotoha.app.EvidenceRuntimeTest#testNativeFailureAndCancellationTearDownBeforePackageLeaseRelease": (
         "evidence-runtime-native-failure-cancel-teardown-order"
     ),
+    "org.kotoha.app.EvidenceRuntimeTest#testRealPlamoTranslatesOnEmulator": (
+        "evidence-runtime-plamo-real-model-translation"
+    ),
 }
 # Native JCE AES/GCM helper runtime on the emulator (not MethodChannel
 # end-to-end, physical device, or app-restart coverage). Keep in sync with

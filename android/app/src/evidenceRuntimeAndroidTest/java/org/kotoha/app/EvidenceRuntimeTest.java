@@ -2,6 +2,8 @@ package org.kotoha.app;
 
 import android.test.InstrumentationTestCase;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.nio.file.Files;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
@@ -19,6 +21,17 @@ import org.json.JSONObject;
 public final class EvidenceRuntimeTest extends InstrumentationTestCase {
     private static final String INPUT_SNAPSHOT =
             "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+    // Exact separately acquired PLaMo 3 Translate 0.8B Q4_K_M fixture
+    // (pfnet/plamo-3-translate-0.8b-GGUF revision
+    // 437115d67f543bcf630eac1cdc0735f8cdee4b2e), staged by CI.
+    private static final String PLAMO_MODEL_SHA256 =
+            "70891ec70dc7ab4205745a38307867c2881b99239f20327927633abfe4bc9ec6";
+    private static final long PLAMO_MODEL_SIZE = 573126848L;
+    private static final String PLAMO_TERMS_SHA256 =
+            "0a91796807d0f1641a0543f2ace9a973190d3acd71a6336251988af410d6c2f7";
+    private static final String HELLO_WORLD_JA =
+            "\u3053\u3093\u306b\u3061\u306f\u3001\u4e16\u754c\u3002";
 
     private interface NativeCall {
         Object run() throws Throwable;
@@ -541,6 +554,185 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                 assertEquals(0, ((Integer) destroyEngine.invoke(plugin, engine)).intValue());
                 assertEquals(0, ((Integer) destroyRuntime.invoke(plugin, runtime)).intValue());
             } finally {
+                lease.close();
+            }
+            assertEquals(Boolean.TRUE,
+                    fixtureOwner.succeeded(f.plugin, "deleteStored", f.key()));
+        }
+    }
+
+    private static byte[] plamoRequest(
+            String jobId, String runId, String assetReference, String sourceText,
+            String sourceLanguage, String targetLanguage, String prompt)
+            throws Exception {
+        JSONObject request = new JSONObject();
+        request.put("job_id", jobId);
+        request.put("run_id", runId);
+        request.put("asset_reference", assetReference);
+        request.put("input_snapshot", INPUT_SNAPSHOT);
+        request.put("source_text", sourceText);
+        request.put("source_language", sourceLanguage);
+        request.put("target_language", targetLanguage);
+        request.put("prompt", prompt);
+        request.put("max_output_tokens", 16);
+        JSONArray stops = new JSONArray();
+        stops.put("<|plamo:tag|>");
+        stops.put("<|plamo:bos|>");
+        request.put("stop_strings", stops);
+        return request.toString().getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static String pfml3Prompt(
+            String sourceLanguage, String targetLanguage, String text) {
+        // Mirrors Pfml3Prompt.translation for one explicit language pair;
+        // the runtime tokenizer owns the vocabulary BOS framing.
+        return "<|plamo:tag|>dataset<|plamo:msg|>translation"
+                + "<|plamo:tag|>input<|plamo:key|>lang<|plamo:val|>" + sourceLanguage
+                + "<|plamo:msg|>" + text
+                + "<|plamo:tag|>output<|plamo:key|>lang<|plamo:val|>" + targetLanguage
+                + "<|plamo:msg|>";
+    }
+
+    private static void assertPlamoTranslation(
+            Object plugin, Class<?> pluginClass, long engine,
+            ModelPackageStore.RuntimeWeightLease lease, String manifestDigest,
+            String jobId, String runId, String sourceText,
+            String sourceLanguage, String targetLanguage, String expected)
+            throws Throwable {
+        Method begin = method(pluginClass, "nativeBegin",
+                String.class, int.class, String.class, String.class,
+                String.class, long.class, String.class);
+        Method end = method(pluginClass, "nativeEnd", String.class, String.class);
+        Method submit = method(pluginClass, "nativeSubmit", long.class, byte[].class);
+        Method poll = method(pluginClass, "nativePollEvent",
+                long.class, int.class, int.class);
+        Method destroyJob = method(pluginClass, "nativeDestroyJob", long.class);
+        String reference = (String) begin.invoke(
+                plugin, jobId, lease.getDescriptor().getFd(), manifestDigest,
+                ModelPackageTest.MODEL_ID, lease.getTermsDigest(),
+                lease.getWeightSize(), lease.getWeightSha256());
+        assertNotNull(reference);
+        long job = (Long) submit.invoke(plugin, engine, plamoRequest(
+                jobId, runId, reference, sourceText, sourceLanguage, targetLanguage,
+                pfml3Prompt(sourceLanguage, targetLanguage, sourceText)));
+        assertTrue(job != 0);
+        String committedText = null;
+        boolean terminal = false;
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(480);
+        while (!terminal) {
+            Object result = poll.invoke(plugin, job, 1000, 1024 * 1024);
+            if (result == null) {
+                assertTrue("PLaMo job did not finish within its deadline",
+                        System.nanoTime() < deadline);
+                continue;
+            }
+            JSONObject event = new JSONObject(
+                    new String((byte[]) result, StandardCharsets.UTF_8));
+            assertEquals(jobId, event.getString("job_id"));
+            String kind = event.getString("kind");
+            if ("segment.committed".equals(kind)) {
+                JSONObject payload = event.getJSONObject("payload");
+                assertEquals(INPUT_SNAPSHOT, payload.getString("input_snapshot"));
+                committedText = payload.getJSONArray("outputs")
+                        .getJSONObject(0).getString("text");
+            } else if ("job.terminal".equals(kind)) {
+                assertEquals("succeeded",
+                        event.getJSONObject("payload").getString("outcome"));
+                terminal = true;
+            } else {
+                fail("unexpected PLaMo job event kind");
+            }
+        }
+        assertNotNull("PLaMo job produced no committed translation", committedText);
+        assertFalse("PLaMo output kept a control token",
+                committedText.contains("<|plamo:"));
+        assertEquals(expected, committedText.trim());
+        assertEquals(0, destroyJobWhenReady(plugin, destroyJob, job));
+        assertEquals(Boolean.FALSE, end.invoke(plugin, jobId, reference));
+    }
+
+    /**
+     * Real separately acquired PLaMo 3 Translate 0.8B Q4_K_M bytes staged by
+     * CI into the app-external files directory. Exact size and digest are
+     * asserted before stored-package admission copies the file, so this case
+     * cannot pass on synthetic bytes.
+     */
+    public void testRealPlamoTranslatesOnEmulator() throws Throwable {
+        File staged = new File(
+                getInstrumentation().getTargetContext().getExternalFilesDir(null),
+                "plamo");
+        File model = new File(staged, "model.gguf");
+        File termsFile = new File(staged, "terms.txt");
+        assertTrue("staged PLaMo model is missing", model.isFile());
+        assertTrue("staged PLaMo terms are missing", termsFile.isFile());
+        assertEquals(PLAMO_MODEL_SIZE, model.length());
+        assertEquals(PLAMO_MODEL_SHA256, ModelPackageTest.digest(model));
+        byte[] terms = Files.readAllBytes(termsFile.toPath());
+        assertEquals(PLAMO_TERMS_SHA256, ModelPackageTest.digest(terms));
+
+        Class<?> pluginClass =
+                Class.forName("org.kotoha.app.EvidenceModelRuntimePlugin");
+        ModelPackageTest fixtureOwner = new ModelPackageTest();
+        fixtureOwner.injectInstrumentation(getInstrumentation());
+        try (ModelPackageTest.StorageFixture f =
+                fixtureOwner.new StorageFixture(model, terms)) {
+            assertEquals(Boolean.TRUE,
+                    fixtureOwner.succeeded(f.plugin, "storePackage", f.args));
+            String manifestDigest = (String) f.args.get("manifestDigest");
+            ModelPackageStore store = new ModelPackageStore();
+            ModelPackageStore.RuntimeWeightLease lease = store.openRuntimeWeight(
+                    f.privateRoot, manifestDigest, ModelPackageTest.MODEL_ID,
+                    (String) f.args.get("termsDigest"),
+                    new ModelPackageTest.StoreOperation());
+            Object plugin = pluginClass.getDeclaredConstructor().newInstance();
+            long runtime = 0;
+            long engine = 0;
+            try {
+                Method load = method(pluginClass, "loadNativeRuntime");
+                Method createRuntime = method(pluginClass, "nativeCreateRuntime",
+                        int.class, long.class, long.class, long.class);
+                Method destroyRuntime =
+                        method(pluginClass, "nativeDestroyRuntime", long.class);
+                Method createEngine = method(pluginClass, "nativeCreateEngine",
+                        long.class, byte[].class);
+                Method destroyEngine =
+                        method(pluginClass, "nativeDestroyEngine", long.class);
+                load.invoke(plugin);
+                // Four compute threads keep emulator prompt evaluation bounded.
+                runtime = (Long) createRuntime.invoke(
+                        plugin, 4, 0L, 1024L * 1024, 1024L * 1024);
+                assertTrue(runtime != 0);
+                byte[] descriptor = ("{\"adapter_id\":\"llama.cpp\","
+                        + "\"required_capabilities\":[\"translation.text\"]}")
+                        .getBytes(StandardCharsets.UTF_8);
+                engine = (Long) createEngine.invoke(plugin, runtime, descriptor);
+                assertTrue(engine != 0);
+                assertPlamoTranslation(plugin, pluginClass, engine, lease,
+                        manifestDigest, "job-plamo-en-ja", "run-plamo-en-ja",
+                        "Hello, world.", "en", "ja", HELLO_WORLD_JA);
+                assertPlamoTranslation(plugin, pluginClass, engine, lease,
+                        manifestDigest, "job-plamo-ja-en", "run-plamo-ja-en",
+                        HELLO_WORLD_JA, "ja", "en", "Hello, world.");
+                assertEquals(0,
+                        ((Integer) destroyEngine.invoke(plugin, engine)).intValue());
+                engine = 0;
+            } finally {
+                if (engine != 0) {
+                    try {
+                        method(pluginClass, "nativeDestroyEngine", long.class)
+                                .invoke(plugin, engine);
+                    } catch (Throwable ignored) {
+                        // The primary failure is already propagating.
+                    }
+                }
+                if (runtime != 0) {
+                    try {
+                        method(pluginClass, "nativeDestroyRuntime", long.class)
+                                .invoke(plugin, runtime);
+                    } catch (Throwable ignored) {
+                        // The primary failure is already propagating.
+                    }
+                }
                 lease.close();
             }
             assertEquals(Boolean.TRUE,

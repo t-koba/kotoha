@@ -183,7 +183,7 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
         )
         slug = "evidence-runtime-native-failure-cancel-teardown-order"
         self.assertNotIn(key, summary.SUITES["android-existing"])
-        self.assertEqual(summary.SUITES["android-evidence-runtime"], {key: slug})
+        self.assertEqual(summary.SUITES["android-evidence-runtime"][key], slug)
 
         self.write_xml(
             "TEST-existing.xml",
@@ -196,19 +196,24 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
         self.assertEqual(result["counts"]["skipped"], 0)
         self.assertNotIn(slug, {case["id"] for case in result["cases"]})
 
-    def test_evidence_runtime_suite_reports_only_its_single_case(self):
-        key = next(iter(summary.SUITES["android-evidence-runtime"]))
-        slug = summary.SUITES["android-evidence-runtime"][key]
+    def test_evidence_runtime_suite_reports_only_its_cases(self):
+        cases = summary.SUITES["android-evidence-runtime"]
         for outcome, counts in (
-            ("passed", {"total": 1, "passed": 1, "failed": 0, "skipped": 0}),
-            ("failed", {"total": 1, "passed": 0, "failed": 1, "skipped": 0}),
+            ("passed", {"total": 2, "passed": 2, "failed": 0, "skipped": 0}),
+            ("failed", {"total": 2, "passed": 0, "failed": 2, "skipped": 0}),
         ):
             with self.subTest(outcome=outcome):
-                self.write_xml("TEST-evidence.xml", suite_xml([(key, outcome)]))
+                self.write_xml(
+                    "TEST-evidence.xml",
+                    suite_xml([(key, outcome) for key in cases]),
+                )
                 result = self.capture(suite="android-evidence-runtime")
                 self.assertEqual((result["availability"], result["reason"]), ("available", None))
                 self.assertEqual(result["counts"], counts)
-                self.assertEqual(result["cases"], [{"id": slug, "outcome": outcome}])
+                self.assertEqual(result["cases"], [
+                    {"id": slug, "outcome": outcome}
+                    for slug in sorted(cases.values())
+                ])
                 self.assertNotIn(PRIVATE_MARKER, json.dumps(result))
 
     def test_existing_incomplete_subset_preserves_only_observed_cases(self):

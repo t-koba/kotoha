@@ -137,10 +137,11 @@ class AndroidCiSummaryTests(unittest.TestCase):
         self.assertIn("--require build/app/outputs/flutter-apk/app-debug.apk", workflow)
         self.assertIn("--suite android-evidence-runtime", workflow)
         self.assertIn(
-            "org.kotoha.app.EvidenceRuntimeTest#"
-            "testNativeFailureAndCancellationTearDownBeforePackageLeaseRelease",
+            "-Pandroid.testInstrumentationRunnerArguments.class="
+            "org.kotoha.app.EvidenceRuntimeTest",
             workflow,
         )
+        self.assertIn("plamo_acquire.py", workflow)
         app_gradle = (WORKFLOW.parents[2] / "android/app/build.gradle.kts").read_text(
             encoding="utf-8"
         )
@@ -150,7 +151,7 @@ class AndroidCiSummaryTests(unittest.TestCase):
             '    }',
             app_gradle,
         )
-        self.assertIn("Require native teardown test to pass exactly once", workflow)
+        self.assertIn("Require both evidence runtime tests to pass exactly once", workflow)
 
     def test_instrumentation_preserves_commands_with_one_bounded_capture(self):
         workflow = WORKFLOW.read_text(encoding="utf-8")
