@@ -12,27 +12,39 @@ import plamo_smoke
 
 HEADER = struct.pack("<4sIQQ", b"GGUF", 3, 1, 1)
 DECODED = b"main: decoded 2 tokens in 1.00 s, speed: 2.00 t/s\n"
+PROMPT = plamo_smoke.CASES[0].prompt
 
 
 class GeneratedSampleTest(unittest.TestCase):
     def test_exact_prompt_echo_is_stripped(self):
-        stdout = plamo_smoke.PROMPT.encode() + "こんにちは、世界。\n".encode()
-        self.assertEqual(plamo_smoke.generated_sample(stdout, DECODED, False),
+        stdout = PROMPT.encode() + "こんにちは、世界。\n".encode()
+        self.assertEqual(plamo_smoke.generated_sample(stdout, DECODED, False, PROMPT),
                          "こんにちは、世界。")
 
     def test_echo_with_the_tokenizer_added_bos_is_stripped(self):
         stdout = ("<|plamo:bos|>".encode()
-                  + plamo_smoke.PROMPT.encode() + "こんにちは、世界。\n".encode())
-        self.assertEqual(plamo_smoke.generated_sample(stdout, DECODED, False),
+                  + PROMPT.encode() + "こんにちは、世界。\n".encode())
+        self.assertEqual(plamo_smoke.generated_sample(stdout, DECODED, False, PROMPT),
                          "こんにちは、世界。")
 
     def test_output_without_echo_is_accepted(self):
         self.assertEqual(plamo_smoke.generated_sample("こんにちは。".encode(),
-                                                      DECODED, False),
+                                                      DECODED, False, PROMPT),
                          "こんにちは。")
 
-    def test_truncated_empty_undecoded_and_non_japanese_rejected(self):
-        prompt = plamo_smoke.PROMPT.encode()
+    def test_english_target_requires_latin_answer(self):
+        case = plamo_smoke.CASES[1]
+        self.assertEqual(
+            plamo_smoke.generated_sample(case.prompt.encode() + b"Hello, world.\n",
+                                         DECODED, False, case.prompt, case.script),
+            "Hello, world.")
+        with self.assertRaises(RuntimeError):
+            plamo_smoke.generated_sample(
+                case.prompt.encode() + "こんにちは。".encode(),
+                DECODED, False, case.prompt, case.script)
+
+    def test_truncated_empty_undecoded_and_wrong_script_rejected(self):
+        prompt = PROMPT.encode()
         for stdout, stderr, truncated in (
                 (prompt, DECODED, True),
                 (prompt, DECODED, False),
@@ -41,7 +53,7 @@ class GeneratedSampleTest(unittest.TestCase):
             with self.subTest(stdout=stdout, stderr=stderr,
                               truncated=truncated), \
                     self.assertRaises(RuntimeError):
-                plamo_smoke.generated_sample(stdout, stderr, truncated)
+                plamo_smoke.generated_sample(stdout, stderr, truncated, PROMPT)
 
 
 class FixtureTest(unittest.TestCase):

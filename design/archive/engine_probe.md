@@ -1755,10 +1755,11 @@ python tools/engine_probe/plamo_smoke.py --executable build/engine-probe/bin/lla
 ```
 
 `plamo_acquire.py` verifies the terms before it fetches the weights.
-`plamo_smoke.py` sends the PFML3 English-to-Japanese prompt Kotoha builds for
-`Hello, world.` and requires exit 0, a positive decoded-token diagnostic and a
-non-empty Japanese-script answer; an exact prompt echo, with or without the
-tokenizer-added BOS, is stripped, and the exact wording is not a gate. This is a
+`plamo_smoke.py` sends the PFML3 prompts Kotoha builds for `Hello, world.`
+(en→ja) and `こんにちは、世界。` (ja→en) and requires exit 0, a positive
+decoded-token diagnostic per run and a non-empty answer in the target's script
+(Japanese or Latin); an exact prompt echo, with or without the tokenizer-added
+BOS, is stripped, and the exact wording is not a gate. This is a
 load-and-generate check at the pin, not a quality, speed or language-coverage
 evaluation.
 
