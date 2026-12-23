@@ -119,6 +119,16 @@ jobs:
           fi
           adb shell input keyevent KEYCODE_WAKEUP
           adb shell wm dismiss-keyguard
+      # Install both APKs before staging: a first install removes any
+      # pre-created app-external directory, so bytes pushed beforehand are
+      # gone when the instrumentation case runs (run 51461469555 failed at
+      # the staged-model assert). Installed first, the connected test's
+      # reinstall keeps the staged files.
+      - name: Install evidence runtime APKs on the emulator
+        timeout-minutes: 10
+        working-directory: android
+        shell: bash
+        run: ./gradlew --no-daemon :app:installDebug :app:installDebugAndroidTest -PkotohaEvidenceRuntime=true
       # Stage the exact acquired bytes where the instrumentation case reads
       # them; weights exist only in the runner temp dir and the emulator.
       - name: Stage reviewed PLaMo fixtures on the emulator
