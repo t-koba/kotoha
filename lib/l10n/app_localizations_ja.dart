@@ -779,6 +779,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String get structuredEmptyHint => '訳文（空欄なら原文のまま）';
 
   @override
+  String get structuredWriteFailed =>
+      'このテキストは文書に書き戻せません。形式が表せない文字を削除してからやり直してください。';
+
+  @override
   String get structuredApply => '訳文を適用';
 
   @override

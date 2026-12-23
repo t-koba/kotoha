@@ -1406,6 +1406,12 @@ abstract class AppLocalizations {
   /// **'訳文（空欄なら原文のまま）'**
   String get structuredEmptyHint;
 
+  /// 訳文を原文の文書に書き戻せないときに表示する通知。
+  ///
+  /// In ja, this message translates to:
+  /// **'このテキストは文書に書き戻せません。形式が表せない文字を削除してからやり直してください。'**
+  String get structuredWriteFailed;
+
   /// 空でない訳文を原文に書き戻すボタンのラベル。
   ///
   /// In ja, this message translates to:

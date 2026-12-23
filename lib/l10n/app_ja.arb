@@ -767,6 +767,10 @@
   "@structuredEmptyHint": {
     "description": "空欄の訳文は原文の値を保持することを示す、各値の入力欄のヒント。"
   },
+  "structuredWriteFailed": "このテキストは文書に書き戻せません。形式が表せない文字を削除してからやり直してください。",
+  "@structuredWriteFailed": {
+    "description": "訳文を原文の文書に書き戻せないときに表示する通知。"
+  },
   "structuredApply": "訳文を適用",
   "@structuredApply": {
     "description": "空でない訳文を原文に書き戻すボタンのラベル。"

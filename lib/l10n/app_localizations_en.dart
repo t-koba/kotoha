@@ -813,6 +813,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Translation (leave empty to keep the original)';
 
   @override
+  String get structuredWriteFailed =>
+      'This text cannot be written back to the document. Remove characters the format cannot represent and try again.';
+
+  @override
   String get structuredApply => 'Apply translations';
 
   @override

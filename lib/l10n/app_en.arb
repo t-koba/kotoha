@@ -767,6 +767,10 @@
   "@structuredEmptyHint": {
     "description": "Hint on a per-value field explaining that an empty translation keeps the original value."
   },
+  "structuredWriteFailed": "This text cannot be written back to the document. Remove characters the format cannot represent and try again.",
+  "@structuredWriteFailed": {
+    "description": "Notice shown when a translation cannot be encoded back into the source document."
+  },
   "structuredApply": "Apply translations",
   "@structuredApply": {
     "description": "Label of the button that writes non-empty translations back to the source text."

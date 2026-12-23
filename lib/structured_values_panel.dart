@@ -58,6 +58,7 @@ class StructuredValuesStrings {
     required this.emptyHint,
     required this.apply,
     required this.applied,
+    required this.writeFailed,
   });
 
   final String title;
@@ -68,6 +69,7 @@ class StructuredValuesStrings {
   final String emptyHint;
   final String apply;
   final String applied;
+  final String writeFailed;
 }
 
 /// A collapsed-by-default panel for editing values located in source text.
@@ -152,6 +154,7 @@ class _StructuredValuesPanelState extends State<StructuredValuesPanel> {
   _PanelState _panelState = _PanelState.invalid;
   final List<TextEditingController> _fields = <TextEditingController>[];
   bool _applied = false;
+  bool _writeFailed = false;
   bool _writing = false;
 
   @override
@@ -209,7 +212,10 @@ class _StructuredValuesPanelState extends State<StructuredValuesPanel> {
   void _recompute({bool clearStatus = true}) {
     final source = widget.controller.text;
     _source = source;
-    if (clearStatus) _applied = false;
+    if (clearStatus) {
+      _applied = false;
+      _writeFailed = false;
+    }
 
     if (source.length > widget.sourceLimit) {
       _clearFields();
@@ -246,18 +252,29 @@ class _StructuredValuesPanelState extends State<StructuredValuesPanel> {
 
     final translations = <int, String>{};
     final edits = <({int start, int end, int newLength})>[];
-    for (final value in values.values) {
-      final translation = _fields[value.id].text;
-      if (translation.isEmpty || translation == value.value) continue;
-      translations[value.id] = translation;
-      edits.add((
-        start: value.start,
-        end: value.end,
-        newLength: values.encodedLength(value.id, translation),
-      ));
+    final String rewritten;
+    try {
+      for (final value in values.values) {
+        final translation = _fields[value.id].text;
+        if (translation.isEmpty || translation == value.value) continue;
+        translations[value.id] = translation;
+        edits.add((
+          start: value.start,
+          end: value.end,
+          newLength: values.encodedLength(value.id, translation),
+        ));
+      }
+      if (translations.isEmpty) return;
+      rewritten = values.apply(translations);
+    } on StateError {
+      // The format refused the translation (for example a character XML
+      // cannot represent): keep the document untouched and say so.
+      setState(() {
+        _applied = false;
+        _writeFailed = true;
+      });
+      return;
     }
-    if (translations.isEmpty) return;
-    final rewritten = values.apply(translations);
     final selection = widget.controller.selection;
     final base = _mapOffset(selection.baseOffset, edits, rewritten.length);
     final extent = _mapOffset(selection.extentOffset, edits, rewritten.length);
@@ -277,7 +294,10 @@ class _StructuredValuesPanelState extends State<StructuredValuesPanel> {
     } finally {
       _writing = false;
     }
-    setState(() => _applied = true);
+    setState(() {
+      _applied = true;
+      _writeFailed = false;
+    });
   }
 
   @override
@@ -374,6 +394,14 @@ class _StructuredValuesPanelState extends State<StructuredValuesPanel> {
       Padding(
         padding: const EdgeInsets.only(top: 8),
         child: Text(widget.strings.applied),
+      ),
+    if (_writeFailed)
+      Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Text(
+          widget.strings.writeFailed,
+          style: TextStyle(color: Theme.of(context).colorScheme.error),
+        ),
       ),
   ];
 }

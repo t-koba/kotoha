@@ -111,6 +111,25 @@ void main() {
     );
   });
 
+  testWidgets('an unwritable translation reports a notice and keeps source', (
+    tester,
+  ) async {
+    final controller = _controller('<r><v>hello</v></r>');
+    await _pumpExpandedPanel(tester, controller);
+
+    await _enterField(tester, 0, 'bad\u000B');
+    await _tapApply(tester);
+
+    expect(controller.text, '<r><v>hello</v></r>');
+    expect(
+      find.text(
+        'This text cannot be written back to the document. Remove characters '
+        'the format cannot represent and try again.',
+      ),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('malformed XML shows the invalid message and no fields', (
     tester,
   ) async {

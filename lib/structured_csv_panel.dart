@@ -46,6 +46,7 @@ class StructuredCsvPanel extends StatelessWidget {
         emptyHint: strings.structuredEmptyHint,
         apply: strings.structuredApply,
         applied: strings.structuredApplied,
+        writeFailed: strings.structuredWriteFailed,
       ),
       parse: (source, rowLimit) =>
           _CsvValues(parseCsvStringSegments(source), strings),
