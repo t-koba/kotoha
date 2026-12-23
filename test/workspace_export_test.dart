@@ -794,43 +794,10 @@ void main() {
   });
 
   testWidgets('workspace export grown past the cap while the picker is pending '
-      'reports a non-restorable notice', (tester) async {
+      'can be canceled or saved unreviewed', (tester) async {
     await withPlatform(TargetPlatform.macOS, () async {
       final writer = _Writer();
-      final picker = pendingWorkspacePicker();
-      await openWorkspace(tester, writer);
-
-      await beginExport(tester, 'export-workspace');
-
-      tester.widget<TextField>(field('source-text')).controller!.text =
-          '\\' * (maxTextImportBytes ~/ 2 + 1);
-      await tester.pump();
-
-      picker.complete(FileSaveLocation('/user/chosen/workspace.txt'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Save a non-restorable export?'), findsOneWidget);
-      await tapKey(tester, 'workspace-export-too-large-confirm');
-
-      await continueUnreviewed(tester, writer);
-      expect(writer.writes, hasLength(1));
-      expect(
-        utf8.encode(writer.writes.single.$2).length,
-        greaterThan(maxTextImportBytes),
-      );
-      expect(
-        find.text('Saved as text, but too large for Kotoha to restore.'),
-        findsOneWidget,
-      );
-      expect(find.text('Workspace exported.'), findsNothing);
-    });
-  });
-
-  testWidgets('workspace export grown past the cap while the picker is pending '
-      'can be canceled at write time', (tester) async {
-    await withPlatform(TargetPlatform.macOS, () async {
-      final writer = _Writer();
-      final picker = pendingWorkspacePicker();
+      var picker = pendingWorkspacePicker();
       await openWorkspace(tester, writer);
 
       await beginExport(tester, 'export-workspace');
@@ -853,12 +820,31 @@ void main() {
         find.text('Saved as text, but too large for Kotoha to restore.'),
         findsNothing,
       );
+
+      picker = pendingWorkspacePicker();
+      await beginExport(tester, 'export-workspace');
+      picker.complete(FileSaveLocation('/user/chosen/workspace.txt'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Save a non-restorable export?'), findsOneWidget);
+      await tapKey(tester, 'workspace-export-too-large-confirm');
+
+      await continueUnreviewed(tester, writer);
+      expect(writer.writes, hasLength(1));
+      expect(
+        utf8.encode(writer.writes.single.$2).length,
+        greaterThan(maxTextImportBytes),
+      );
+      expect(
+        find.text('Saved as text, but too large for Kotoha to restore.'),
+        findsOneWidget,
+      );
+      expect(find.text('Workspace exported.'), findsNothing);
     });
   });
 
-  testWidgets('existing workspace export path: Cancel keeps the file', (
-    tester,
-  ) async {
+  testWidgets('existing workspace export path: Cancel keeps the file and '
+      'confirm writes the workspace', (tester) async {
     await withPlatform(TargetPlatform.windows, () async {
       final directory = Directory.systemTemp.createTempSync('kotoha-export');
       addTearDown(() => directory.deleteSync(recursive: true));
@@ -886,23 +872,8 @@ void main() {
       expect(destination.readAsBytesSync(), original);
       expect(find.text('Workspace exported.'), findsNothing);
       expect(selector.calls, 1);
-    });
-  });
 
-  testWidgets('existing workspace export path: confirm writes the workspace', (
-    tester,
-  ) async {
-    await withPlatform(TargetPlatform.windows, () async {
-      final directory = Directory.systemTemp.createTempSync('kotoha-export');
-      addTearDown(() => directory.deleteSync(recursive: true));
-      final destination = File(
-        '${directory.path}${Platform.pathSeparator}workspace.txt',
-      )..writeAsStringSync('previous destination contents');
-      final writer = _DiskWriter();
-      selector.result = FileSaveLocation(destination.path);
-      await openWorkspace(tester, writer);
       final expected = utf8.encode(formatWorkspaceExport(_draft()));
-
       await tapKey(tester, 'export-workspace');
 
       expect(find.text('Replace existing file?'), findsOneWidget);
