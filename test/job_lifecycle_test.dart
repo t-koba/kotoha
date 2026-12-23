@@ -171,6 +171,35 @@ void main() {
     expect(registry.leaseCount(primaryDigest), 0);
   });
 
+  test('PLaMo translation sends PFML3 and trims the model stop tag', () async {
+    final registry = registryWithPrimary();
+    final grant = grantFor(registry, primary, request: translationRequest());
+    final received = Completer<MethodCall>();
+    messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
+      received.complete(call);
+      return Uint8List.fromList(utf8.encode('おはよう。<|plamo:tag|>'));
+    });
+
+    final job = AndroidEvidenceTranslation(channel: runtimeChannel).start(
+      prompting: const PlamoPrompting(),
+      grant: grant,
+      sourceText: 'Good morning.',
+      inputSnapshot: inputSnapshot,
+    );
+    final call = await received.future;
+    final prompt = utf8.decode(
+      (call.arguments as Map<Object?, Object?>)['promptUtf8'] as Uint8List,
+    );
+    expect(
+      prompt,
+      startsWith('<|plamo:bos|><|plamo:tag|>dataset<|plamo:msg|>translation'),
+    );
+    expect(prompt, contains('Good morning.'));
+    expect(prompt, contains('<|plamo:key|>lang<|plamo:val|>de'));
+    expect(prompt, contains('<|plamo:key|>lang<|plamo:val|>ar'));
+    expect(await job.result, 'おはよう。');
+  });
+
   test('consumer rejects NUL before claiming its runtime grant', () {
     final registry = registryWithPrimary();
     final grant = grantFor(
