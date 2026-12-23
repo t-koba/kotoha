@@ -68,7 +68,7 @@ String pptxDocumentText(
     }
 
     for (final slideId in descendantsNamed(presentation.rootElement, 'sldId')) {
-      final relationshipId = _relationshipId(slideId);
+      final relationshipId = relationshipIdOf(slideId);
       final slide = relationships
           .where((relationship) => relationship.id == relationshipId)
           .firstOrNull;
@@ -87,16 +87,6 @@ String pptxDocumentText(
   } on FormatException catch (e) {
     throw PptxDocumentException(e.message);
   }
-}
-
-/// The `r:id` of a slide reference, not the plain `id` of the slide entry.
-String? _relationshipId(XmlElement element) {
-  for (final attribute in element.attributes) {
-    if (attribute.name.local == 'id' && attribute.name.prefix == 'r') {
-      return attribute.value;
-    }
-  }
-  return null;
 }
 
 /// Reads the text bodies and tables under [parent] in tree order.

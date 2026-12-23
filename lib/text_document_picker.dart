@@ -7,6 +7,7 @@ import 'docx_document.dart';
 import 'epub_document.dart';
 import 'html_document.dart';
 import 'pptx_document.dart';
+import 'xlsx_document.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -50,6 +51,7 @@ const sourceImportExtensions = [
   'htm',
   'epub',
   'pptx',
+  'xlsx',
 ];
 
 /// File-name extensions a workspace export or backup uses.
@@ -74,6 +76,9 @@ String decodeSourceDocument(String name, Uint8List bytes) {
   }
   if (hasDocumentExtension(name, const ['pptx'])) {
     return pptxDocumentText(bytes);
+  }
+  if (hasDocumentExtension(name, const ['xlsx'])) {
+    return xlsxDocumentText(bytes);
   }
   final text = utf8.decode(bytes, allowMalformed: false);
   if (hasDocumentExtension(name, const ['html', 'htm'])) {
@@ -124,6 +129,8 @@ Future<TextDocument?> pickTextDocument({
           if (extensions.contains('epub')) 'org.idpf.epub-container',
           if (extensions.contains('pptx'))
             'org.openxmlformats.presentationml.presentation',
+          if (extensions.contains('xlsx'))
+            'org.openxmlformats.spreadsheetml.sheet',
         ],
       ),
     ],

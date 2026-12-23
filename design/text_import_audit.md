@@ -593,6 +593,19 @@ published packages.
   read are at most 32 MiB in total. A package without a readable presentation
   part fails closed with the same generic notice and draft preservation as the
   other formats. No package content is written to disk.
+- Source import also accepts `.xlsx` within the same raw-byte bound. The
+  `xl/workbook.xml` part and its relationships select the sheets in the
+  workbook's own order, and `xl/sharedStrings.xml` supplies shared string text
+  (rich-text runs are joined). Each non-empty sheet becomes a `#` heading with
+  its name, then its rows as tab-separated lines; a cell keeps its column
+  position, so an empty cell leaves a gap. Numbers keep their stored literal,
+  formula cells show their cached value (or the formula when none was stored),
+  and booleans and errors show their displayed value. Styles, number formats,
+  merged ranges, hidden rows, comments, charts and images are not read. Each
+  part is at most 16 MiB uncompressed and the parts read are at most 32 MiB in
+  total. A package without a readable workbook part fails closed with the same
+  generic notice and draft preservation as the other formats. No package
+  content is written to disk.
 - macOS `NSOpenPanel` returns selected URL paths; the plugin does not copy the
   selected file. `XFile.openRead` streams the selected path through Dart IO;
   import stops at the size bound without calling `saveTo` or writing a cache

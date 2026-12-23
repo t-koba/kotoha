@@ -80,6 +80,19 @@ String relationshipsPath(String path) {
   return '${directory}_rels/${path.substring(slash + 1)}.rels';
 }
 
+/// The `r:id` of an element that references a relationship, such as a slide
+/// entry or a workbook sheet.
+///
+/// The plain `id` attribute is a different number and is never returned.
+String? relationshipIdOf(XmlElement element) {
+  for (final attribute in element.attributes) {
+    if (attribute.name.local == 'id' && attribute.name.prefix == 'r') {
+      return attribute.value;
+    }
+  }
+  return null;
+}
+
 /// Resolves a relationship target against the part that declares it.
 ///
 /// Segments are joined decoded, because zip part names are not percent-encoded.
