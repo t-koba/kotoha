@@ -1759,7 +1759,8 @@ python tools/engine_probe/plamo_smoke.py --executable build/engine-probe/bin/lla
 (en→ja) and `こんにちは、世界。` (ja→en) and requires exit 0, a positive
 decoded-token diagnostic per run and a non-empty answer in the target's script
 (Japanese or Latin); an exact prompt echo, with or without the tokenizer-added
-BOS, is stripped, and the exact wording is not a gate. This is a
+BOS, is stripped, and the exact wording is not a gate. On Linux it also prints
+the peak child RSS from `getrusage`, the loaded engine's measured memory. This is a
 load-and-generate check at the pin, not a quality, speed or language-coverage
 evaluation.
 

@@ -11,6 +11,11 @@ import json
 from pathlib import Path
 import re
 
+try:
+    import resource
+except ImportError:  # Windows has no resource module; the Linux job measures it.
+    resource = None
+
 import smoke
 
 
@@ -95,6 +100,10 @@ def main():
         sample = generated_sample(*output, case.prompt, case.script)
         print(f'PASS: PLaMo {case.name} generated-only sample: '
               + json.dumps(sample, ensure_ascii=True), flush=True)
+    if resource is not None:
+        # ru_maxrss is KiB on Linux; this is the peak of the loaded engine.
+        peak_mib = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss // 1024
+        print(f'MEASURED: peak child RSS {peak_mib} MiB', flush=True)
 
 
 if __name__ == '__main__':
