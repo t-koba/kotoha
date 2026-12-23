@@ -144,7 +144,7 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
   private func presentCancelAndAssertDraftPreserved(_ expected: String, transaction: Int) {
     let sourceID = "source-text"
     let sourceLabel = "Source text"
-    let importID = "Import text or Markdown"
+    let importID = "Import text"
 
     // A canceled picker can leave the editor scrolled or without a focused
     // native node. Reveal/focus only when needed; the caller typed the draft
@@ -193,7 +193,7 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
       let alertCount = app.alerts.count
       let errorNotice = app.descendants(matching: .any).matching(NSPredicate(
         format: "label == %@",
-        "Could not import this document. Choose a UTF-8 .txt, .md, .markdown, .srt, .vtt, .docx, .html or .htm file.")).firstMatch.exists
+        "Could not import this document. Choose a UTF-8 .txt, .md, .markdown, .srt, .vtt, .docx, .html, .htm, .epub, .pptx, .xlsx, .pdf or .json file.")).firstMatch.exists
       request = "exists=\(requestExists), enabled=\(requestEnabled), "
         + "hittable=\(requestHittable), tapped=\(tapped)"
       presentation = "wait=\(didWait), exists=\(cancelExists), hittable=\(cancelHittable)"
