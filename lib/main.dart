@@ -85,7 +85,7 @@ void main() {
       ], await rootBundle.loadString('assets/licenses/${notice.value}'));
     }
   });
-  runApp(const KotohaApp());
+  runApp(KotohaApp(draftStore: openProductionWorkspaceDraftStore()));
 }
 
 bool _sameWorkspaceDraft(TextWorkspaceDraft a, TextWorkspaceDraft b) {
@@ -147,8 +147,10 @@ class KotohaApp extends StatefulWidget {
   final Future<void> Function(String path, String text, bool replaceExisting)
   exportText;
 
-  /// Injected encrypted-save store. Null resolves to the production platform
-  /// store (or to unavailable on unsupported platforms). Tests inject fakes here.
+  /// Injected encrypted-save store. Null means encrypted save is unavailable:
+  /// the entry point supplies the production platform store and tests inject
+  /// fakes or leave it null, so a widget test never touches DPAPI, the
+  /// Keychain, the Android Keystore or the profile directory.
   final WorkspaceDraftStore? draftStore;
 
   /// Injected encrypted-backup service. Null resolves to the production

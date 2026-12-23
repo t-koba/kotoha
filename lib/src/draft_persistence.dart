@@ -255,7 +255,7 @@ mixin _DraftPersistence on State<TextWorkspacePage> {
     var pendingEmpty = false;
     final WorkspaceDraftStore? store;
     try {
-      store = widget.draftStore ?? openProductionWorkspaceDraftStore();
+      store = widget.draftStore;
       if (store == null) {
         _draftLoading = false;
         return;
