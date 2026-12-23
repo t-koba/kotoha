@@ -582,6 +582,17 @@ published packages.
   not decrypted, and a package without a readable package document fails closed
   with the same generic notice and draft preservation as the other formats. No
   package content is written to disk.
+- Source import also accepts `.pptx` within the same raw-byte bound. The
+  `ppt/presentation.xml` part and its relationships select the slides in the
+  presentation's own order (not the zip order), and each slide's text bodies
+  and tables are read in tree order: paragraphs become lines, table rows
+  tab-separated lines, and a shape's paragraphs stay together while shapes are
+  separated by a blank line. Speaker notes are added after their slide's text.
+  Slide numbers and other fields are skipped; images, charts, layouts and
+  geometry are not read. Each part is at most 16 MiB uncompressed and the parts
+  read are at most 32 MiB in total. A package without a readable presentation
+  part fails closed with the same generic notice and draft preservation as the
+  other formats. No package content is written to disk.
 - macOS `NSOpenPanel` returns selected URL paths; the plugin does not copy the
   selected file. `XFile.openRead` streams the selected path through Dart IO;
   import stops at the size bound without calling `saveTo` or writing a cache

@@ -109,12 +109,13 @@ term - a hint only, matched case-insensitively over a bounded prefix.
 ## Bring text in: Import text documents
 
 Choose **Import text** to pick a UTF-8 `.txt`, `.md`, `.markdown`, `.srt`,
-`.vtt`, `.docx`, `.html`, `.htm` or `.epub` file through the system picker
-(macOS, Windows, Android, iOS). Subtitle files are ordinary text here: the cue
-editor below understands SRT and WebVTT source. A `.docx` file contributes its
-body text, an `.html` file its page text and an `.epub` book its chapters in
-reading order: headings, list items, table rows, links and paragraph breaks
-keep their order and structure.
+`.vtt`, `.docx`, `.html`, `.htm`, `.epub` or `.pptx` file through the system
+picker (macOS, Windows, Android, iOS). Subtitle files are ordinary text here:
+the cue editor below understands SRT and WebVTT source. A `.docx` file
+contributes its body text, an `.html` file its page text, an `.epub` book its
+chapters and a `.pptx` presentation its slides and notes, in reading order:
+headings, list items, table rows, links and paragraph breaks keep their order
+and structure.
 
 - Import replaces only **Source text**, after the **Replace source text?**
   confirmation. Translations do not change.

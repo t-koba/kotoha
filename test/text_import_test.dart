@@ -32,6 +32,7 @@ class _Picker extends FileSelectorPlatform {
       'html',
       'htm',
       'epub',
+      'pptx',
     ]);
     expect(acceptedTypeGroups.single.uniformTypeIdentifiers, [
       'public.utf8-plain-text',
@@ -39,6 +40,7 @@ class _Picker extends FileSelectorPlatform {
       'org.openxmlformats.wordprocessingml.document',
       'public.html',
       'org.idpf.epub-container',
+      'org.openxmlformats.presentationml.presentation',
     ]);
     expect(initialDirectory, isNull);
     return pick();
