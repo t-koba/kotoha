@@ -39,7 +39,8 @@ public final class ImportTestProvider extends ContentProvider {
         };
         String kind = uri.getLastPathSegment();
         cursor.addRow(new Object[] {"missing".equals(kind) ? null
-                : "unsupported".equals(kind) ? "sample.pdf"
+                // A display name no supported document type claims; keep it that way.
+                : "unsupported".equals(kind) ? "sample.xyz"
                 : "subtitle".equals(kind) ? "sample.SubRip.srt"
                 : "docx".equals(kind) ? "sample.docx"
                 : "backup".equals(kind) ? "workspace.kotoha-backup" : "sample.MaRkDoWn"});
