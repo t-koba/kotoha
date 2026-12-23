@@ -102,9 +102,7 @@ void _readTable(dom.Element table, DocumentTextLines lines) {
       if (cell.localName != 'td' && cell.localName != 'th') continue;
       cells.add(_inlineText(cell).replaceAll('\n', ' ').trim());
     }
-    if (cells.any((cell) => cell.isNotEmpty)) {
-      lines.add(cells.join('\t'), group: 'table');
-    }
+    lines.addRow(cells);
   }
 }
 

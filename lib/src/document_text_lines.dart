@@ -15,5 +15,13 @@ class DocumentTextLines {
     _lastGroup = group;
   }
 
+  /// Adds one table row: cells are tab-separated and consecutive rows of the
+  /// same table stay together. A row with only empty cells is skipped.
+  void addRow(List<String> cells) {
+    if (cells.any((cell) => cell.isNotEmpty)) {
+      add(cells.join('\t'), group: 'table');
+    }
+  }
+
   String get text => _blocks.isEmpty ? '' : '${_blocks.join('\n\n')}\n';
 }

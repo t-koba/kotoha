@@ -128,9 +128,7 @@ void _readTable(XmlElement table, DocumentTextLines lines) {
       collect(cell);
       cells.add(texts.join(' '));
     }
-    if (cells.any((cell) => cell.isNotEmpty)) {
-      lines.add(cells.join('\t'), group: 'table');
-    }
+    lines.addRow(cells);
   }
 }
 
