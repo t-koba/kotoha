@@ -23,6 +23,8 @@ dependencies:
   archive: 4.7.1
   xml: 6.6.1
   html: 0.15.7
+  pdf_document: any
+  pdf_graphics: 16.6.0
 
 dev_dependencies:
   analyzer: ^14.7.0
@@ -40,6 +42,7 @@ flutter:
     - assets/licenses/Unicode-3.0.txt
     - assets/licenses/archive-4.7.1-LICENSE-other.md
     - assets/licenses/archive-4.7.1-zlib.js-LICENSE.txt
+    - assets/licenses/image-4.14.0-LICENSE-other.md
     - assets/licenses/jni-1.1.2-native.txt
     - assets/licenses/libsodium-1.0.21-native.txt
     - assets/licenses/llama.cpp-MIT.txt

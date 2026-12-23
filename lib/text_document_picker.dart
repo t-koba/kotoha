@@ -6,6 +6,7 @@ import 'package:file_selector_platform_interface/file_selector_platform_interfac
 import 'docx_document.dart';
 import 'epub_document.dart';
 import 'html_document.dart';
+import 'pdf_document.dart';
 import 'pptx_document.dart';
 import 'xlsx_document.dart';
 
@@ -52,6 +53,7 @@ const sourceImportExtensions = [
   'epub',
   'pptx',
   'xlsx',
+  'pdf',
 ];
 
 /// File-name extensions a workspace export or backup uses.
@@ -79,6 +81,9 @@ String decodeSourceDocument(String name, Uint8List bytes) {
   }
   if (hasDocumentExtension(name, const ['xlsx'])) {
     return xlsxDocumentText(bytes);
+  }
+  if (hasDocumentExtension(name, const ['pdf'])) {
+    return pdfDocumentText(bytes);
   }
   final text = utf8.decode(bytes, allowMalformed: false);
   if (hasDocumentExtension(name, const ['html', 'htm'])) {
@@ -131,6 +136,7 @@ Future<TextDocument?> pickTextDocument({
             'org.openxmlformats.presentationml.presentation',
           if (extensions.contains('xlsx'))
             'org.openxmlformats.spreadsheetml.sheet',
+          if (extensions.contains('pdf')) 'com.adobe.pdf',
         ],
       ),
     ],

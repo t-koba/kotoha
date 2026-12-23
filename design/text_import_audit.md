@@ -606,6 +606,16 @@ published packages.
   total. A package without a readable workbook part fails closed with the same
   generic notice and draft preservation as the other formats. No package
   content is written to disk.
+- Source import also accepts `.pdf` within the same raw-byte bound. The pure
+  Dart `pdf_document` and `pdf_graphics` packages (the dart-pdf suite, Apache-2.0)
+  parse the file and extract each page's text in reading order; each page with
+  text is introduced by a `# Page N` heading so the extracted text can be
+  compared with the source, and pages without extractable text are skipped. At
+  most 500 pages and 4 MiB of extracted text are read: a larger document fails
+  closed rather than truncating. Images, annotations, form fields and scanned
+  page OCR are not read, and an encrypted document without its password fails
+  closed with the same generic notice and draft preservation as the other
+  formats. Nothing is rendered and no page image is produced.
 - macOS `NSOpenPanel` returns selected URL paths; the plugin does not copy the
   selected file. `XFile.openRead` streams the selected path through Dart IO;
   import stops at the size bound without calling `saveTo` or writing a cache

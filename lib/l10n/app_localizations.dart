@@ -623,7 +623,7 @@ abstract class AppLocalizations {
   /// No description provided for @importFailureNotice.
   ///
   /// In ja, this message translates to:
-  /// **'読み込めませんでした。UTF-8の.txt、.md、.markdown、.srt、.vtt、.docx、.html、.htm、.epub、.pptx、.xlsxファイルを選択してください。'**
+  /// **'読み込めませんでした。UTF-8の.txt、.md、.markdown、.srt、.vtt、.docx、.html、.htm、.epub、.pptx、.xlsx、.pdfファイルを選択してください。'**
   String get importFailureNotice;
 
   /// 読み込むテキストがサイズ上限を超えたときの案内。

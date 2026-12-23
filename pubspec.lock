@@ -41,6 +41,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.13.1"
+  bidi:
+    dependency: transitive
+    description:
+      name: bidi
+      sha256: ad8e68bd2de5c5fb77e4c798f4deaa0ba5b089ed0d4eaaedda7d0a2ca9b9098f
+      url: "https://pub.dev"
+    source: hosted
+    version: "3.0.1"
   boolean_selector:
     dependency: transitive
     description:
@@ -250,6 +258,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "4.1.2"
+  image:
+    dependency: transitive
+    description:
+      name: image
+      sha256: c67d4eaad33702d3f0a9fb4becd90bc770ef2b9ffd10410a73335d8ce00b0b05
+      url: "https://pub.dev"
+    source: hosted
+    version: "4.14.0"
   integration_test:
     dependency: "direct dev"
     description: flutter
@@ -431,6 +447,30 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.3.0"
+  pdf_cos:
+    dependency: transitive
+    description:
+      name: pdf_cos
+      sha256: "81aad495b30eafea325e01e3b440c78fae9f2b45eb5eb609018a86f67f33d4c0"
+      url: "https://pub.dev"
+    source: hosted
+    version: "16.6.0"
+  pdf_document:
+    dependency: "direct main"
+    description:
+      name: pdf_document
+      sha256: f17caeca794c2f1664d5b1b3f838a90505dd4bb23495731c61397f16d0709f4a
+      url: "https://pub.dev"
+    source: hosted
+    version: "16.6.0"
+  pdf_graphics:
+    dependency: "direct main"
+    description:
+      name: pdf_graphics
+      sha256: "5f2ea280324b7cbc9aeeac9384ff3c5d83fc4d972658fcded12183ab77a16284"
+      url: "https://pub.dev"
+    source: hosted
+    version: "16.6.0"
   petitparser:
     dependency: transitive
     description:

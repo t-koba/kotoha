@@ -34,6 +34,7 @@ class _Picker extends FileSelectorPlatform {
       'epub',
       'pptx',
       'xlsx',
+      'pdf',
     ]);
     expect(acceptedTypeGroups.single.uniformTypeIdentifiers, [
       'public.utf8-plain-text',
@@ -43,6 +44,7 @@ class _Picker extends FileSelectorPlatform {
       'org.idpf.epub-container',
       'org.openxmlformats.presentationml.presentation',
       'org.openxmlformats.spreadsheetml.sheet',
+      'com.adobe.pdf',
     ]);
     expect(initialDirectory, isNull);
     return pick();
@@ -357,7 +359,7 @@ void main() {
       (tester) async {
         final sizeFailure = failure == 'size' || failure == 'grew';
         final file = _File(
-          failure == 'extension' ? 'private.pdf' : 'private.txt',
+          failure == 'extension' ? 'private.json' : 'private.txt',
           failure == 'size' ? maxTextImportBytes + 1 : 2,
           () async {
             if (failure == 'read') throw Exception('/private/path');

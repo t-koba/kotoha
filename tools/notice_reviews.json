@@ -1,85 +1,331 @@
 {
   "hosted": {
-    "_fe_analyzer_shared": {"fingerprint": "967afff850e72397edbc57ad45e98395711077f79ecd28ee08899d1d43861914", "note": "111.0.0 BSD-3-Clause"},
-    "analyzer": {"fingerprint": "5425fe188efce39dda2d17070c8925c6e6db65058de9eb256d2dbfdc9c17a538", "note": "14.7.0 BSD-3-Clause"},
-    "boolean_selector": {"fingerprint": "7dc2ffd437d5e406901b8c358d430872a6be9a4406647ca95b7284d181699ddd", "note": "2.1.2 BSD-3-Clause"},
-    "convert": {"fingerprint": "659ac9ca9dba12f4c9daed30b98039b19c4bd46a3eca7c9f24d32be9d76d8d69", "note": "3.1.2 BSD-3-Clause"},
-    "fake_async": {"fingerprint": "b1538ff94553b67101a4c4a3daa499091242ceff241894b7411a6c2b21fbe800", "note": "1.3.3 Apache-2.0, full text and appendix"},
-    "file": {"fingerprint": "24e774417cb978f5de57992ec9d707357894d45ba144c363fb3432e97335553c", "note": "7.0.1 BSD-3-Clause"},
-    "flutter_lints": {"fingerprint": "de0920591ba71bd6d6f191487bf46fd865efa446d39fc1d73ad2330a5bbb1408", "note": "6.0.0 BSD-3-Clause"},
-    "glob": {"fingerprint": "83a03d318e1ce8d6d21e919bd462b809e01f2b2fba84287098bd5a0c26694e00", "note": "2.2.0 BSD-3-Clause"},
-    "leak_tracker": {"fingerprint": "4edb9c43b2694e2ca491ec7f582c5357ef2ca52e67089546c907d03cb40871b9", "note": "11.0.2 BSD-3-Clause package body; Chromium source headers (see design/distribution_evidence.md)"},
-    "leak_tracker_flutter_testing": {"fingerprint": "cdc8fbb56fe0386b3520aba09fe5beeb0214435787bd51a9ecd22893cbb68dc6", "note": "3.0.10 BSD-3-Clause"},
-    "leak_tracker_testing": {"fingerprint": "9233f04fddaef2c451c4b6e75c8734630a43303b491c0dbb7c480ccb62fd2dbe", "note": "3.0.2 BSD-3-Clause"},
-    "lints": {"fingerprint": "d9e0dc6cac70e570ec03c0f55cb106af9eb2139486b375aa997e2779ef1360c0", "note": "6.1.0 BSD-3-Clause"},
-    "matcher": {"fingerprint": "2e1e6c17eb23b8911c6dbe459c575f521296196a4d2486ec6d4943a02f0dd221", "note": "0.12.20 BSD-3-Clause"},
-    "stack_trace": {"fingerprint": "abe1c6d1ee5e1f47f63d5ef5c16570ee8c98b527d1f26c80abe6b990568d722f", "note": "1.12.2 BSD-3-Clause"},
-    "stream_channel": {"fingerprint": "4728b6142dbd32f394b715a21365843a4404219d5eaadf7da3a94d14e41f4979", "note": "2.1.4 BSD-3-Clause"},
-    "test_api": {"fingerprint": "7a3a94205dc8d4dea8642ec5168bc4d126ad4bb31f15fdd5bbd96e4136396996", "note": "0.7.12 BSD-3-Clause"},
-    "vm_service": {"fingerprint": "0e6a9c71bb4bd06650d23ac9a167d19c6f02118dfd09f54d55e1ea0dd08b5b28", "note": "15.4.0 BSD-3-Clause"},
-    "watcher": {"fingerprint": "7d848a25c1bccb9bdd0c4445228bb85261f37a2527f10ea1b08f4f6c4bb4343a", "note": "1.2.1 BSD-3-Clause"},
-    "crypto": {"fingerprint": "57f822baef14ded9fb156390278c610fb817f85987afa3e5c55c458fc841d16a", "note": "3.0.8 BSD-3-Clause"},
-    "archive": {"fingerprint": "3a5a00ae78b4edced2e2aae23cbe7fc283ae81825501ac8aca1e2ef5886f3850", "note": "4.7.1 MIT LICENSE"},
-    "csslib": {"fingerprint": "3ce9fd9d12c72a817061bf465254eeaa09d8af092803737c7604db313730155b", "note": "1.0.2 BSD-3-Clause"},
-    "freezed_annotation": {"fingerprint": "34d68baa5e752a722342eab09832eae546f8ee727afab05bdcc6f4c861f77a0c", "note": "3.1.0 MIT"},
-    "ffi": {"fingerprint": "434f7d0a3d5168378a68f88fe1026fc5198b8edf574e90f1506ccc2ffd2809ae", "note": "2.2.0 BSD-3-Clause"},
-    "html": {"fingerprint": "b5850c4c2a1d452af2f4fdaff86092a4e41ace98e59b0def8c4cf932f847cd92", "note": "0.15.7 MIT body; Pub.dev expression is unknown"},
-    "intl": {"fingerprint": "015f7b1f1c74f51c4820574500bd8ad3c02add955337a748a71778e9b7512d98", "note": "0.20.3 BSD-3-Clause; full upstream text is pinned in lib/l10n/README.md"},
-    "file_selector_macos": {"fingerprint": "a20935dc4d465857e0d76cb8a5b42b156abde78f03248bd49898fc81663e13eb", "note": "0.9.5+2 BSD-3-Clause"},
-    "file_selector_platform_interface": {"fingerprint": "f4748f3ebeafba1ad201ab4cdf4bae9eba2d726169433a89840ad9c4acf12a3b", "note": "2.7.0 BSD-3-Clause"},
-    "file_selector_windows": {"fingerprint": "77d7747e1c96d609b7b00e52fea8cad94fb57e6639920e7a0052b795096343f5", "note": "0.9.3+6 BSD-3-Clause"},
-    "json_annotation": {"fingerprint": "f8c64efc94715037b92ca28cd6e3df321d5d6d092ac4bb88d4e0d02a49f60cad", "note": "4.12.0 BSD-3-Clause"},
-    "path_provider": {"fingerprint": "1b4f3d62c317ad86c30728e771bf334dc4662c90fa40135dbfb7b43233dddeb5", "note": "2.1.6 BSD-3-Clause"},
-    "path_provider_android": {"fingerprint": "3795aa279d62b040d80805141784973f8ab6f323d1f9513e6917931ba9939870", "note": "2.3.1 BSD-3-Clause"},
-    "path_provider_foundation": {"fingerprint": "db71d0d6b423a20bca82dbddf567cbba029ddb435b0d4601943eb0c2f909a1cd", "note": "2.6.0 BSD-3-Clause"},
-    "path_provider_linux": {"fingerprint": "2997e2d18cce832aa1496645f180f4dbaa6fcc5e85c10596fa018a924cc9c1e8", "note": "2.2.2 BSD-3-Clause"},
-    "path_provider_platform_interface": {"fingerprint": "13cb3198c5522deb84c3eaa43198d121d1c699bb29bf97a162d35dee26c98089", "note": "2.1.3 BSD-3-Clause"},
-    "path_provider_windows": {"fingerprint": "403db6b840989eed5dcc435611796dfe303f5416685d364b912905cdab660b9b", "note": "2.3.0 BSD-3-Clause, copyright notice variant"},
-    "cross_file": {"fingerprint": "39889c3a313fd19dd55c155c78a1980aaae2939088005ff12da91a3343900639", "note": "0.3.5+2 BSD-3-Clause body; Pub.dev metadata unknown"},
-    "jni": {"fingerprint": "85f0248721782bbfddc452af8e8cfd45f2d1e40e1f727e377b2dd4e01db18525", "note": "1.1.2 BSD-3-Clause"},
-    "plugin_platform_interface": {"fingerprint": "8896b406097be534d9fe3462120bf55927eca779983308566d6e4bc9dab2cda1", "note": "2.1.8 BSD-3-Clause, copyright notice variant"},
-    "code_assets": {"fingerprint": "8eec05b98bd7d1af1d26aa50a85568d7c757ae4a956ee79da593743e29d53a03", "note": "1.2.1 BSD-3-Clause"},
-    "ffi_leak_tracker": {"fingerprint": "a212adbe47fb36523d0bc0e6095efa6727566442a83d1ad7ead5bd44361e384b", "note": "0.1.2 BSD-3-Clause with license-title line"},
-    "hooks": {"fingerprint": "711b7b6c9615c0ac4becbf585eb620a2d5784f7b23c4925f4bdbf2012a1ce0e4", "note": "2.0.2 BSD-3-Clause body; Pub.dev metadata unknown"},
-    "jni_flutter": {"fingerprint": "dcd80f339e60a2bdf2f35cfaf130c57d680976c19b2ac829690bcb7a658b1710", "note": "1.0.4+1 BSD-3-Clause"},
-    "jni_util": {"fingerprint": "fb3c8df2956781e39aa0f582ad10a2cdd265183061082b6d792bd4e364a723e0", "note": "1.0.0 BSD-3-Clause"},
-    "objective_c": {"fingerprint": "5866650a6281c8af75063dbc20f589c7541e5e54d7e5d31fcf888eece145d626", "note": "9.5.0 BSD-3-Clause body; Pub.dev metadata unknown"},
-    "record_use": {"fingerprint": "3bc299b576dd9ffdfd7edda2508b597e10cb69363cf36e2fc2d5294ab7e0fa03", "note": "0.6.0 BSD-3-Clause"},
-    "xdg_directories": {"fingerprint": "7660089bf601e1621632d1065a5cbe4a7e9ef1e34e9a5fb8ff11e5d590374ae4", "note": "1.1.0 BSD-3-Clause, copyright notice variant"},
-    "args": {"fingerprint": "4128373c01b040efa4cdc9637617b2b7edb781582a262c447eec7ef103c4ee20", "note": "2.7.0 BSD-3-Clause"},
-    "async": {"fingerprint": "4788190cbb2c73e965ccc4bc2fd9adc4d58251859c8fcdce2d79fd07874e6e88", "note": "2.13.1 BSD-3-Clause"},
-    "characters": {"fingerprint": "c5b01e2662e027f00960b816a7a5a1b5810017f73abfc7f7c549c259635f99a7", "note": "1.4.1 BSD-3-Clause"},
-    "clock": {"fingerprint": "904bd25bd0e3ae613b582d2c43b6cf50ac423c0b857d3c4c275177b999aa31c1", "note": "1.1.3 Apache-2.0, full text and appendix"},
-    "collection": {"fingerprint": "7a0617b07703f27c5ec3569d114088a11d3874fc8ce049c59110847543b4f07a", "note": "1.19.1 BSD-3-Clause"},
-    "http": {"fingerprint": "66ecbf9af287b5db39a1306479499d3eb3c24f6a00ff2fc506090b27440b29b9", "note": "1.6.0 BSD-3-Clause"},
-    "http_parser": {"fingerprint": "3408414ea826a9185d193692abce4a7268891a9199ccd03ca42e4c6b4f4de3c6", "note": "4.1.2 BSD-3-Clause"},
-    "logging": {"fingerprint": "a23419ea3521d3daddbaa97790625df443fac2edc85d6957023cdfeef25816be", "note": "1.3.0 BSD-3-Clause"},
-    "material_color_utilities": {"fingerprint": "626a88a3faa6d88e4d2bf0eeb4986ff5e69de182b777ff25b7431e0caccd6bd4", "note": "0.13.0 Apache-2.0, full text and package appendix"},
-    "meta": {"fingerprint": "bb73071a97b34aa8500061fc32c883a4cacdc605dead27460b61a379595b1b31", "note": "1.18.3 BSD-3-Clause"},
-    "package_config": {"fingerprint": "28b99d0b09d2aa9bfa839add88193c09c2222211b5f2329bebff990b14ff07d5", "note": "2.2.0 BSD-3-Clause"},
-    "path": {"fingerprint": "4e228d98a57cbfc830a5ffd85d29046adbefbd2404d238f51eed20d3f9426303", "note": "1.9.1 BSD-3-Clause"},
-    "platform": {"fingerprint": "c9015567e9da0e6fe5932ea12802d6bfbc46fd542107929ce9f4e65eb81ac6e9", "note": "3.2.0 BSD-3-Clause, with All rights reserved text"},
-    "process": {"fingerprint": "369d9f393da45b12a5178a2a838f9a0909dfa6520acd27eb4683b26cb92d7d7e", "note": "5.0.6 BSD-3-Clause"},
-    "pub_semver": {"fingerprint": "427a8df2f7be0c9e67e14de3b6be6e057bf4fac89860cba2e80f345a2ea1ca6c", "note": "2.2.1 BSD-3-Clause"},
-    "source_span": {"fingerprint": "29cd5218977313d32df267830409f0c8b8ac04880f302c1f0dd764c5956b7d46", "note": "1.10.2 BSD-3-Clause"},
-    "string_scanner": {"fingerprint": "64879462ba6a33504d643d86cb0c3208082f1964670d0e1cbe5a07e5c6dc5b81", "note": "1.4.1 BSD-3-Clause"},
-    "sync_http": {"fingerprint": "5589b3609ee45cd3494f8e6fabdcf07e5425607eec708f6159f9c92e654c0902", "note": "0.3.1 BSD-3-Clause"},
-    "term_glyph": {"fingerprint": "89c17189be4cb304ff968c4e95b254e591304ea5336a1a70d55880532a9e3a75", "note": "1.2.2 BSD-3-Clause"},
-    "typed_data": {"fingerprint": "a25766a9a74af1ac491d9e6ca170b646d822e8d8bbfc6e4b078a176c3f50a159", "note": "1.4.0 BSD-3-Clause"},
-    "vector_math": {"fingerprint": "199a3e9ffb079b86d4b79cbe0d860a11e385b6126edc6b6f00621a5fb1c11179", "note": "2.4.0 full BSD-3-Clause text; Pub.dev metadata unknown"},
-    "web": {"fingerprint": "d3990b6670a664a35decb4dc591ebda72051f8ca77889452a74d47be755679ac", "note": "1.1.2 BSD-3-Clause"},
-    "yaml": {"fingerprint": "b65db12bd0ec8e51ef0fdb1ae7e3d978d81fe245f2e4e6b8f098077c68a3270f", "note": "3.1.4 MIT, includes both copyright lines"},
-    "posix": {"fingerprint": "ccde7b11412cd7858e25cdbeed8e82b3f463e5f2c913046683a08ae905eb797b", "note": "6.5.4 MIT"},
-    "sodium": {"fingerprint": "fe7fec2baa30ef56e7ba78521748be62de2bdcba44cd5bcbf1cda19220dd3b7d", "note": "BSD-3-Clause"},
-    "webdriver": {"fingerprint": "98e88a94a87226c5cb46fe235cba7f88cb676eb7f00f1b0de110dceafa1ce1f5", "note": "3.1.0 Apache-2.0"},
-    "win32": {"fingerprint": "f2d8e74aca0e7e23a629f90730d0c8e13509c014c466ce5707d918d4463246db", "note": "6.4.0 BSD-3-Clause"},
-    "petitparser": {"fingerprint": "9b8158df1c85d5b6e5934d1beb4b356831a54df8d2629956447f0e5cfbe20c98", "note": "7.0.2 MIT"},
-    "xml": {"fingerprint": "b62f17174877e5ef9090c80c05c0d2e875214f862e0730cae8dcc28d695d0e0d", "note": "6.6.1 MIT"}
+    "_fe_analyzer_shared": {
+      "fingerprint": "967afff850e72397edbc57ad45e98395711077f79ecd28ee08899d1d43861914",
+      "note": "111.0.0 BSD-3-Clause"
+    },
+    "analyzer": {
+      "fingerprint": "5425fe188efce39dda2d17070c8925c6e6db65058de9eb256d2dbfdc9c17a538",
+      "note": "14.7.0 BSD-3-Clause"
+    },
+    "archive": {
+      "fingerprint": "3a5a00ae78b4edced2e2aae23cbe7fc283ae81825501ac8aca1e2ef5886f3850",
+      "note": "4.7.1 MIT LICENSE"
+    },
+    "args": {
+      "fingerprint": "4128373c01b040efa4cdc9637617b2b7edb781582a262c447eec7ef103c4ee20",
+      "note": "2.7.0 BSD-3-Clause"
+    },
+    "async": {
+      "fingerprint": "4788190cbb2c73e965ccc4bc2fd9adc4d58251859c8fcdce2d79fd07874e6e88",
+      "note": "2.13.1 BSD-3-Clause"
+    },
+    "bidi": {
+      "fingerprint": "8f72ef0e20eaa388b829d31e1657c0e3a7811074e9698c35a0403f7830085816",
+      "note": "3.0.1 MIT"
+    },
+    "boolean_selector": {
+      "fingerprint": "7dc2ffd437d5e406901b8c358d430872a6be9a4406647ca95b7284d181699ddd",
+      "note": "2.1.2 BSD-3-Clause"
+    },
+    "characters": {
+      "fingerprint": "c5b01e2662e027f00960b816a7a5a1b5810017f73abfc7f7c549c259635f99a7",
+      "note": "1.4.1 BSD-3-Clause"
+    },
+    "clock": {
+      "fingerprint": "904bd25bd0e3ae613b582d2c43b6cf50ac423c0b857d3c4c275177b999aa31c1",
+      "note": "1.1.3 Apache-2.0, full text and appendix"
+    },
+    "code_assets": {
+      "fingerprint": "8eec05b98bd7d1af1d26aa50a85568d7c757ae4a956ee79da593743e29d53a03",
+      "note": "1.2.1 BSD-3-Clause"
+    },
+    "collection": {
+      "fingerprint": "7a0617b07703f27c5ec3569d114088a11d3874fc8ce049c59110847543b4f07a",
+      "note": "1.19.1 BSD-3-Clause"
+    },
+    "convert": {
+      "fingerprint": "659ac9ca9dba12f4c9daed30b98039b19c4bd46a3eca7c9f24d32be9d76d8d69",
+      "note": "3.1.2 BSD-3-Clause"
+    },
+    "cross_file": {
+      "fingerprint": "39889c3a313fd19dd55c155c78a1980aaae2939088005ff12da91a3343900639",
+      "note": "0.3.5+2 BSD-3-Clause body; Pub.dev metadata unknown"
+    },
+    "crypto": {
+      "fingerprint": "57f822baef14ded9fb156390278c610fb817f85987afa3e5c55c458fc841d16a",
+      "note": "3.0.8 BSD-3-Clause"
+    },
+    "csslib": {
+      "fingerprint": "3ce9fd9d12c72a817061bf465254eeaa09d8af092803737c7604db313730155b",
+      "note": "1.0.2 BSD-3-Clause"
+    },
+    "fake_async": {
+      "fingerprint": "b1538ff94553b67101a4c4a3daa499091242ceff241894b7411a6c2b21fbe800",
+      "note": "1.3.3 Apache-2.0, full text and appendix"
+    },
+    "ffi": {
+      "fingerprint": "434f7d0a3d5168378a68f88fe1026fc5198b8edf574e90f1506ccc2ffd2809ae",
+      "note": "2.2.0 BSD-3-Clause"
+    },
+    "ffi_leak_tracker": {
+      "fingerprint": "a212adbe47fb36523d0bc0e6095efa6727566442a83d1ad7ead5bd44361e384b",
+      "note": "0.1.2 BSD-3-Clause with license-title line"
+    },
+    "file": {
+      "fingerprint": "24e774417cb978f5de57992ec9d707357894d45ba144c363fb3432e97335553c",
+      "note": "7.0.1 BSD-3-Clause"
+    },
+    "file_selector_macos": {
+      "fingerprint": "a20935dc4d465857e0d76cb8a5b42b156abde78f03248bd49898fc81663e13eb",
+      "note": "0.9.5+2 BSD-3-Clause"
+    },
+    "file_selector_platform_interface": {
+      "fingerprint": "f4748f3ebeafba1ad201ab4cdf4bae9eba2d726169433a89840ad9c4acf12a3b",
+      "note": "2.7.0 BSD-3-Clause"
+    },
+    "file_selector_windows": {
+      "fingerprint": "77d7747e1c96d609b7b00e52fea8cad94fb57e6639920e7a0052b795096343f5",
+      "note": "0.9.3+6 BSD-3-Clause"
+    },
+    "flutter_lints": {
+      "fingerprint": "de0920591ba71bd6d6f191487bf46fd865efa446d39fc1d73ad2330a5bbb1408",
+      "note": "6.0.0 BSD-3-Clause"
+    },
+    "freezed_annotation": {
+      "fingerprint": "34d68baa5e752a722342eab09832eae546f8ee727afab05bdcc6f4c861f77a0c",
+      "note": "3.1.0 MIT"
+    },
+    "glob": {
+      "fingerprint": "83a03d318e1ce8d6d21e919bd462b809e01f2b2fba84287098bd5a0c26694e00",
+      "note": "2.2.0 BSD-3-Clause"
+    },
+    "hooks": {
+      "fingerprint": "711b7b6c9615c0ac4becbf585eb620a2d5784f7b23c4925f4bdbf2012a1ce0e4",
+      "note": "2.0.2 BSD-3-Clause body; Pub.dev metadata unknown"
+    },
+    "html": {
+      "fingerprint": "b5850c4c2a1d452af2f4fdaff86092a4e41ace98e59b0def8c4cf932f847cd92",
+      "note": "0.15.7 MIT body; Pub.dev expression is unknown"
+    },
+    "http": {
+      "fingerprint": "66ecbf9af287b5db39a1306479499d3eb3c24f6a00ff2fc506090b27440b29b9",
+      "note": "1.6.0 BSD-3-Clause"
+    },
+    "http_parser": {
+      "fingerprint": "3408414ea826a9185d193692abce4a7268891a9199ccd03ca42e4c6b4f4de3c6",
+      "note": "4.1.2 BSD-3-Clause"
+    },
+    "image": {
+      "fingerprint": "23cc558620a6bf583d5d117f3cedb7d74a84777b5ec418c8f20369552eb841f6",
+      "note": "4.14.0 MIT package body; ported sources under Apache-2.0 and other permissive terms (see assets/licenses/image-4.14.0-LICENSE-other.md)"
+    },
+    "intl": {
+      "fingerprint": "015f7b1f1c74f51c4820574500bd8ad3c02add955337a748a71778e9b7512d98",
+      "note": "0.20.3 BSD-3-Clause; full upstream text is pinned in lib/l10n/README.md"
+    },
+    "jni": {
+      "fingerprint": "85f0248721782bbfddc452af8e8cfd45f2d1e40e1f727e377b2dd4e01db18525",
+      "note": "1.1.2 BSD-3-Clause"
+    },
+    "jni_flutter": {
+      "fingerprint": "dcd80f339e60a2bdf2f35cfaf130c57d680976c19b2ac829690bcb7a658b1710",
+      "note": "1.0.4+1 BSD-3-Clause"
+    },
+    "jni_util": {
+      "fingerprint": "fb3c8df2956781e39aa0f582ad10a2cdd265183061082b6d792bd4e364a723e0",
+      "note": "1.0.0 BSD-3-Clause"
+    },
+    "json_annotation": {
+      "fingerprint": "f8c64efc94715037b92ca28cd6e3df321d5d6d092ac4bb88d4e0d02a49f60cad",
+      "note": "4.12.0 BSD-3-Clause"
+    },
+    "leak_tracker": {
+      "fingerprint": "4edb9c43b2694e2ca491ec7f582c5357ef2ca52e67089546c907d03cb40871b9",
+      "note": "11.0.2 BSD-3-Clause package body; Chromium source headers (see design/distribution_evidence.md)"
+    },
+    "leak_tracker_flutter_testing": {
+      "fingerprint": "cdc8fbb56fe0386b3520aba09fe5beeb0214435787bd51a9ecd22893cbb68dc6",
+      "note": "3.0.10 BSD-3-Clause"
+    },
+    "leak_tracker_testing": {
+      "fingerprint": "9233f04fddaef2c451c4b6e75c8734630a43303b491c0dbb7c480ccb62fd2dbe",
+      "note": "3.0.2 BSD-3-Clause"
+    },
+    "lints": {
+      "fingerprint": "d9e0dc6cac70e570ec03c0f55cb106af9eb2139486b375aa997e2779ef1360c0",
+      "note": "6.1.0 BSD-3-Clause"
+    },
+    "logging": {
+      "fingerprint": "a23419ea3521d3daddbaa97790625df443fac2edc85d6957023cdfeef25816be",
+      "note": "1.3.0 BSD-3-Clause"
+    },
+    "matcher": {
+      "fingerprint": "2e1e6c17eb23b8911c6dbe459c575f521296196a4d2486ec6d4943a02f0dd221",
+      "note": "0.12.20 BSD-3-Clause"
+    },
+    "material_color_utilities": {
+      "fingerprint": "626a88a3faa6d88e4d2bf0eeb4986ff5e69de182b777ff25b7431e0caccd6bd4",
+      "note": "0.13.0 Apache-2.0, full text and package appendix"
+    },
+    "meta": {
+      "fingerprint": "bb73071a97b34aa8500061fc32c883a4cacdc605dead27460b61a379595b1b31",
+      "note": "1.18.3 BSD-3-Clause"
+    },
+    "objective_c": {
+      "fingerprint": "5866650a6281c8af75063dbc20f589c7541e5e54d7e5d31fcf888eece145d626",
+      "note": "9.5.0 BSD-3-Clause body; Pub.dev metadata unknown"
+    },
+    "package_config": {
+      "fingerprint": "28b99d0b09d2aa9bfa839add88193c09c2222211b5f2329bebff990b14ff07d5",
+      "note": "2.2.0 BSD-3-Clause"
+    },
+    "path": {
+      "fingerprint": "4e228d98a57cbfc830a5ffd85d29046adbefbd2404d238f51eed20d3f9426303",
+      "note": "1.9.1 BSD-3-Clause"
+    },
+    "path_provider": {
+      "fingerprint": "1b4f3d62c317ad86c30728e771bf334dc4662c90fa40135dbfb7b43233dddeb5",
+      "note": "2.1.6 BSD-3-Clause"
+    },
+    "path_provider_android": {
+      "fingerprint": "3795aa279d62b040d80805141784973f8ab6f323d1f9513e6917931ba9939870",
+      "note": "2.3.1 BSD-3-Clause"
+    },
+    "path_provider_foundation": {
+      "fingerprint": "db71d0d6b423a20bca82dbddf567cbba029ddb435b0d4601943eb0c2f909a1cd",
+      "note": "2.6.0 BSD-3-Clause"
+    },
+    "path_provider_linux": {
+      "fingerprint": "2997e2d18cce832aa1496645f180f4dbaa6fcc5e85c10596fa018a924cc9c1e8",
+      "note": "2.2.2 BSD-3-Clause"
+    },
+    "path_provider_platform_interface": {
+      "fingerprint": "13cb3198c5522deb84c3eaa43198d121d1c699bb29bf97a162d35dee26c98089",
+      "note": "2.1.3 BSD-3-Clause"
+    },
+    "path_provider_windows": {
+      "fingerprint": "403db6b840989eed5dcc435611796dfe303f5416685d364b912905cdab660b9b",
+      "note": "2.3.0 BSD-3-Clause, copyright notice variant"
+    },
+    "pdf_cos": {
+      "fingerprint": "c38022b2743fd616ce5fc6cb6c358e32ec56f9e49706108264ee3d847bd127a7",
+      "note": "16.6.0 Apache-2.0"
+    },
+    "pdf_document": {
+      "fingerprint": "bca2633d83972e07111379e44d21546c1e5e7448d664d792cf6e41b073327aa5",
+      "note": "16.6.0 Apache-2.0"
+    },
+    "pdf_graphics": {
+      "fingerprint": "849cfbe4381b01422709b6627aebee63a516e31fa9431ffa8866c1ee1cc8bac1",
+      "note": "16.6.0 Apache-2.0"
+    },
+    "petitparser": {
+      "fingerprint": "9b8158df1c85d5b6e5934d1beb4b356831a54df8d2629956447f0e5cfbe20c98",
+      "note": "7.0.2 MIT"
+    },
+    "platform": {
+      "fingerprint": "c9015567e9da0e6fe5932ea12802d6bfbc46fd542107929ce9f4e65eb81ac6e9",
+      "note": "3.2.0 BSD-3-Clause, with All rights reserved text"
+    },
+    "plugin_platform_interface": {
+      "fingerprint": "8896b406097be534d9fe3462120bf55927eca779983308566d6e4bc9dab2cda1",
+      "note": "2.1.8 BSD-3-Clause, copyright notice variant"
+    },
+    "posix": {
+      "fingerprint": "ccde7b11412cd7858e25cdbeed8e82b3f463e5f2c913046683a08ae905eb797b",
+      "note": "6.5.4 MIT"
+    },
+    "process": {
+      "fingerprint": "369d9f393da45b12a5178a2a838f9a0909dfa6520acd27eb4683b26cb92d7d7e",
+      "note": "5.0.6 BSD-3-Clause"
+    },
+    "pub_semver": {
+      "fingerprint": "427a8df2f7be0c9e67e14de3b6be6e057bf4fac89860cba2e80f345a2ea1ca6c",
+      "note": "2.2.1 BSD-3-Clause"
+    },
+    "record_use": {
+      "fingerprint": "3bc299b576dd9ffdfd7edda2508b597e10cb69363cf36e2fc2d5294ab7e0fa03",
+      "note": "0.6.0 BSD-3-Clause"
+    },
+    "sodium": {
+      "fingerprint": "fe7fec2baa30ef56e7ba78521748be62de2bdcba44cd5bcbf1cda19220dd3b7d",
+      "note": "BSD-3-Clause"
+    },
+    "source_span": {
+      "fingerprint": "29cd5218977313d32df267830409f0c8b8ac04880f302c1f0dd764c5956b7d46",
+      "note": "1.10.2 BSD-3-Clause"
+    },
+    "stack_trace": {
+      "fingerprint": "abe1c6d1ee5e1f47f63d5ef5c16570ee8c98b527d1f26c80abe6b990568d722f",
+      "note": "1.12.2 BSD-3-Clause"
+    },
+    "stream_channel": {
+      "fingerprint": "4728b6142dbd32f394b715a21365843a4404219d5eaadf7da3a94d14e41f4979",
+      "note": "2.1.4 BSD-3-Clause"
+    },
+    "string_scanner": {
+      "fingerprint": "64879462ba6a33504d643d86cb0c3208082f1964670d0e1cbe5a07e5c6dc5b81",
+      "note": "1.4.1 BSD-3-Clause"
+    },
+    "sync_http": {
+      "fingerprint": "5589b3609ee45cd3494f8e6fabdcf07e5425607eec708f6159f9c92e654c0902",
+      "note": "0.3.1 BSD-3-Clause"
+    },
+    "term_glyph": {
+      "fingerprint": "89c17189be4cb304ff968c4e95b254e591304ea5336a1a70d55880532a9e3a75",
+      "note": "1.2.2 BSD-3-Clause"
+    },
+    "test_api": {
+      "fingerprint": "7a3a94205dc8d4dea8642ec5168bc4d126ad4bb31f15fdd5bbd96e4136396996",
+      "note": "0.7.12 BSD-3-Clause"
+    },
+    "typed_data": {
+      "fingerprint": "a25766a9a74af1ac491d9e6ca170b646d822e8d8bbfc6e4b078a176c3f50a159",
+      "note": "1.4.0 BSD-3-Clause"
+    },
+    "vector_math": {
+      "fingerprint": "199a3e9ffb079b86d4b79cbe0d860a11e385b6126edc6b6f00621a5fb1c11179",
+      "note": "2.4.0 full BSD-3-Clause text; Pub.dev metadata unknown"
+    },
+    "vm_service": {
+      "fingerprint": "0e6a9c71bb4bd06650d23ac9a167d19c6f02118dfd09f54d55e1ea0dd08b5b28",
+      "note": "15.4.0 BSD-3-Clause"
+    },
+    "watcher": {
+      "fingerprint": "7d848a25c1bccb9bdd0c4445228bb85261f37a2527f10ea1b08f4f6c4bb4343a",
+      "note": "1.2.1 BSD-3-Clause"
+    },
+    "web": {
+      "fingerprint": "d3990b6670a664a35decb4dc591ebda72051f8ca77889452a74d47be755679ac",
+      "note": "1.1.2 BSD-3-Clause"
+    },
+    "webdriver": {
+      "fingerprint": "98e88a94a87226c5cb46fe235cba7f88cb676eb7f00f1b0de110dceafa1ce1f5",
+      "note": "3.1.0 Apache-2.0"
+    },
+    "win32": {
+      "fingerprint": "f2d8e74aca0e7e23a629f90730d0c8e13509c014c466ce5707d918d4463246db",
+      "note": "6.4.0 BSD-3-Clause"
+    },
+    "xdg_directories": {
+      "fingerprint": "7660089bf601e1621632d1065a5cbe4a7e9ef1e34e9a5fb8ff11e5d590374ae4",
+      "note": "1.1.0 BSD-3-Clause, copyright notice variant"
+    },
+    "xml": {
+      "fingerprint": "b62f17174877e5ef9090c80c05c0d2e875214f862e0730cae8dcc28d695d0e0d",
+      "note": "6.6.1 MIT"
+    },
+    "yaml": {
+      "fingerprint": "b65db12bd0ec8e51ef0fdb1ae7e3d978d81fe245f2e4e6b8f098077c68a3270f",
+      "note": "3.1.4 MIT, includes both copyright lines"
+    }
   },
   "mainHosted": [
     "archive",
     "args",
     "async",
+    "bidi",
     "characters",
     "clock",
     "code_assets",
@@ -97,6 +343,7 @@
     "html",
     "http",
     "http_parser",
+    "image",
     "intl",
     "jni",
     "jni_flutter",
@@ -114,6 +361,9 @@
     "path_provider_linux",
     "path_provider_platform_interface",
     "path_provider_windows",
+    "pdf_cos",
+    "pdf_document",
+    "pdf_graphics",
     "petitparser",
     "platform",
     "plugin_platform_interface",

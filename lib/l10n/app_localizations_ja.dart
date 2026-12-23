@@ -304,7 +304,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get importFailureNotice =>
-      '読み込めませんでした。UTF-8の.txt、.md、.markdown、.srt、.vtt、.docx、.html、.htm、.epub、.pptx、.xlsxファイルを選択してください。';
+      '読み込めませんでした。UTF-8の.txt、.md、.markdown、.srt、.vtt、.docx、.html、.htm、.epub、.pptx、.xlsx、.pdfファイルを選択してください。';
 
   @override
   String get importSourceTooLargeNotice =>
