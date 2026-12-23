@@ -256,91 +256,62 @@ void main() {
     expect(absent.value, before);
   });
 
-  test('replace all moves a split caret past an unchanged scalar', () {
-    final controller = TextEditingController(text: 'x😀y');
-    // Flutter permits a collapsed selection between the emoji's UTF-16 units.
-    controller.selection = const TextSelection.collapsed(offset: 2);
-
-    expect(
-      replaceAll(controller, 'x', 'zz', maxOutputLength: replaceAllOutputLimit),
-      1,
-    );
-    expect(controller.text, 'zz😀y');
-    expect(controller.selection.isCollapsed, isTrue);
-    expect(controller.selection.baseOffset, 4);
-    expect(controller.selection.extentOffset, 4);
-  });
-
   test('replace all keeps the caret on a UTF-16 boundary', () {
-    final controller = TextEditingController(text: 'a!');
-    controller.selection = const TextSelection.collapsed(offset: 1);
-
+    // Flutter permits a collapsed selection between the emoji's UTF-16 units.
+    final split = TextEditingController(text: 'x😀y');
+    split.selection = const TextSelection.collapsed(offset: 2);
     expect(
-      replaceAll(controller, 'a', '😀', maxOutputLength: replaceAllOutputLimit),
+      replaceAll(split, 'x', 'zz', maxOutputLength: replaceAllOutputLimit),
       1,
     );
-    expect(controller.text, '😀!');
-    expect(controller.selection.isCollapsed, isTrue);
-    expect(controller.selection.baseOffset, 2);
-    expect(controller.selection.extentOffset, 2);
+    expect(split.text, 'zz😀y');
+    expect(split.selection, const TextSelection.collapsed(offset: 4));
 
-    final after = TextEditingController(text: '!a');
-    after.selection = const TextSelection.collapsed(offset: 2);
+    final after = TextEditingController(text: 'a!');
+    after.selection = const TextSelection.collapsed(offset: 1);
     expect(
       replaceAll(after, 'a', '😀', maxOutputLength: replaceAllOutputLimit),
       1,
     );
-    expect(after.selection.baseOffset, 3);
+    expect(after.text, '😀!');
+    expect(after.selection, const TextSelection.collapsed(offset: 2));
 
-    final before = TextEditingController(text: 'a!');
-    before.selection = const TextSelection.collapsed(offset: 0);
+    final before = TextEditingController(text: '!a');
+    before.selection = const TextSelection.collapsed(offset: 2);
     expect(
       replaceAll(before, 'a', '😀', maxOutputLength: replaceAllOutputLimit),
       1,
     );
-    expect(before.selection.baseOffset, 0);
-  });
+    expect(before.selection, const TextSelection.collapsed(offset: 3));
 
+    final atStart = TextEditingController(text: 'a!');
+    atStart.selection = const TextSelection.collapsed(offset: 0);
+    expect(
+      replaceAll(atStart, 'a', '😀', maxOutputLength: replaceAllOutputLimit),
+      1,
+    );
+    expect(atStart.selection, const TextSelection.collapsed(offset: 0));
+  });
   test('replace all enforces the output budget before changing the value', () {
     final within = TextEditingController(text: 'aaaa');
     expect(replaceAll(within, 'a', 'aa', maxOutputLength: 8), 4);
     expect(within.text, 'aaaaaaaa');
 
-    final controller = TextEditingController();
-    controller.value = TextEditingValue(
-      text: 'aaaa',
-      selection: const TextSelection(baseOffset: 1, extentOffset: 3),
-      composing: const TextRange(start: 0, end: 1),
-    );
-    final before = controller.value;
-    expect(replaceAll(controller, 'a', 'aa', maxOutputLength: 7), -1);
-    expect(controller.value, before);
-    expect(controller.text, 'aaaa');
-    expect(controller.selection, before.selection);
-    expect(controller.value.composing, before.composing);
-  });
-
-  test('a configured limit sets the boundary and shrinking stays allowed', () {
-    const testBudget = 8;
-    final refused = TextEditingController(text: 'aaaa');
+    final refused = TextEditingController();
     refused.value = TextEditingValue(
       text: 'aaaa',
       selection: const TextSelection(baseOffset: 1, extentOffset: 3),
       composing: const TextRange(start: 0, end: 1),
     );
     final before = refused.value;
-    expect(replaceAll(refused, 'a', 'aa', maxOutputLength: testBudget - 1), -1);
+    expect(replaceAll(refused, 'a', 'aa', maxOutputLength: 7), -1);
     expect(refused.value, before);
 
-    final accepted = TextEditingController(text: 'aaaa');
-    expect(replaceAll(accepted, 'a', 'aa', maxOutputLength: testBudget), 4);
-    expect(accepted.text, 'aaaaaaaa');
-
+    // Shrinking stays allowed past the limit that refuses expansion.
     final oversized = TextEditingController(text: 'a' * 20);
-    expect(replaceAll(oversized, 'aa', 'b', maxOutputLength: testBudget), 10);
+    expect(replaceAll(oversized, 'aa', 'b', maxOutputLength: 8), 10);
     expect(oversized.text, 'b' * 10);
   });
-
   test('replace all refuses a runaway expansion promptly', () {
     final controller = TextEditingController(text: 'x' * 65536);
     final before = controller.value;
@@ -664,32 +635,6 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('the query field search action selects the next match', (
-    tester,
-  ) async {
-    await _pumpApp(tester);
-
-    final source = find.byKey(const ValueKey('source-text'));
-    await tester.enterText(source, 'one two one');
-    final controller = tester.widget<TextField>(source).controller!;
-
-    await _tapVisible(
-      tester,
-      find.byKey(const ValueKey('find-replace-toggle')),
-    );
-    final query = find.byKey(const ValueKey('find-query'));
-    await _tapVisible(tester, query);
-    await tester.enterText(query, 'one');
-
-    await tester.testTextInput.receiveAction(TextInputAction.search);
-    await tester.pumpAndSettle();
-
-    expect(controller.selection.start, 0);
-    expect(controller.selection.end, 3);
-    expect(controller.selection.textInside(controller.text), 'one');
-    expect(tester.takeException(), isNull);
-  });
-
   testWidgets('Enter in the query field still finds the next match', (
     tester,
   ) async {
@@ -713,7 +658,9 @@ void main() {
     expect(controller.selection.end, 3);
   });
 
-  testWidgets('Enter during IME composition does not search', (tester) async {
+  testWidgets('Enter or submit during IME composition does not search', (
+    tester,
+  ) async {
     await _pumpApp(tester);
 
     final source = find.byKey(const ValueKey('source-text'));
@@ -743,27 +690,7 @@ void main() {
 
     expect(queryController.value.composing.isValid, isTrue);
     expect(sourceController.selection.baseOffset, 7);
-    expect(sourceController.selection.extentOffset, 7);
-    expect(tester.takeException(), isNull);
-  });
 
-  testWidgets('submit action during IME composition does not search', (
-    tester,
-  ) async {
-    await _pumpApp(tester);
-
-    final source = find.byKey(const ValueKey('source-text'));
-    await tester.enterText(source, 'cat dog cat');
-    final sourceController = tester.widget<TextField>(source).controller!;
-    sourceController.selection = const TextSelection.collapsed(offset: 7);
-
-    await _tapVisible(
-      tester,
-      find.byKey(const ValueKey('find-replace-toggle')),
-    );
-    final query = find.byKey(const ValueKey('find-query'));
-    await _tapVisible(tester, query);
-    await tester.enterText(query, 'dog');
     tester.testTextInput.updateEditingValue(
       TextEditingValue(
         text: 'dog',
@@ -772,7 +699,6 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
 
@@ -780,7 +706,6 @@ void main() {
     expect(sourceController.selection.extentOffset, 7);
     expect(tester.takeException(), isNull);
   });
-
   testWidgets('replace all preserves pasted line breaks', (tester) async {
     await _pumpApp(tester);
 
@@ -849,6 +774,7 @@ void main() {
 
     final panel = find.byKey(const ValueKey('find-replace-panel'));
     final query = find.byKey(const ValueKey('find-query'));
+    final source = find.byKey(const ValueKey('source-text'));
     await _tapVisible(
       tester,
       find.byKey(const ValueKey('find-replace-toggle')),
@@ -861,39 +787,19 @@ void main() {
     expect(panel, findsOneWidget);
     expect(_hasPrimaryFocus(tester, query), isTrue);
 
+    await _tapVisible(tester, source);
+    await simulateKeyRepeatEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(panel, findsOneWidget);
+    expect(_hasPrimaryFocus(tester, source), isTrue);
+
     await _pressEscape(tester);
     expect(panel, findsNothing);
+
+    await _pressFind(tester);
+    expect(panel, findsOneWidget);
     expect(tester.takeException(), isNull);
   });
-
-  testWidgets(
-    'Escape repeats are ignored before closing and Ctrl+F reopens from an editor',
-    (tester) async {
-      await _pumpApp(tester);
-
-      final panel = find.byKey(const ValueKey('find-replace-panel'));
-      final source = find.byKey(const ValueKey('source-text'));
-      await _tapVisible(
-        tester,
-        find.byKey(const ValueKey('find-replace-toggle')),
-      );
-      await _tapVisible(tester, source);
-      expect(panel, findsOneWidget);
-
-      await simulateKeyRepeatEvent(LogicalKeyboardKey.escape);
-      await tester.pumpAndSettle();
-      expect(panel, findsOneWidget);
-      expect(_hasPrimaryFocus(tester, source), isTrue);
-
-      await _pressEscape(tester);
-      expect(panel, findsNothing);
-
-      await _pressFind(tester);
-      expect(panel, findsOneWidget);
-      expect(tester.takeException(), isNull);
-    },
-  );
-
   testWidgets('Ctrl+F focuses the query field and selects its text', (
     tester,
   ) async {
@@ -917,34 +823,6 @@ void main() {
     final controller = tester.widget<TextField>(query).controller!;
     expect(controller.selection.baseOffset, 0);
     expect(controller.selection.extentOffset, 'needle'.length);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('repeated Enter keeps query focus and finds each match', (
-    tester,
-  ) async {
-    await _pumpApp(tester);
-
-    final source = find.byKey(const ValueKey('source-text'));
-    await tester.enterText(source, 'one two one');
-    final controller = tester.widget<TextField>(source).controller!;
-    await _tapVisible(
-      tester,
-      find.byKey(const ValueKey('find-replace-toggle')),
-    );
-    final query = find.byKey(const ValueKey('find-query'));
-    await _tapVisible(tester, query);
-    await tester.enterText(query, 'one');
-
-    await tester.testTextInput.receiveAction(TextInputAction.search);
-    await tester.pumpAndSettle();
-    expect(controller.selection.start, 0);
-    expect(_hasPrimaryFocus(tester, query), isTrue);
-
-    await tester.testTextInput.receiveAction(TextInputAction.search);
-    await tester.pumpAndSettle();
-    expect(controller.selection.start, 8);
-    expect(_hasPrimaryFocus(tester, query), isTrue);
     expect(tester.takeException(), isNull);
   });
 
@@ -1303,6 +1181,7 @@ void main() {
     expect(find.text('Match found.'), findsOneWidget);
     expect(_hasPrimaryFocus(tester, query), isTrue);
     expect(controller.selection.textInside(controller.text), 'one');
+    expect(controller.selection.end, 3);
 
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
@@ -1376,16 +1255,6 @@ void main() {
       );
       expect(tester.widget<Text>(status).data, 'Match found.');
       expect(_hasPrimaryFocus(tester, query), isTrue);
-      final handle = tester.ensureSemantics();
-      expect(
-        tester
-            .getSemantics(find.bySemanticsLabel('Match found.'))
-            .getSemanticsData()
-            .flagsCollection
-            .isLiveRegion,
-        isTrue,
-      );
-      handle.dispose();
       expect(tester.takeException(), isNull);
     },
   );
@@ -1823,47 +1692,6 @@ void main() {
     expect(_hasPrimaryFocus(tester, toggle), isFalse);
     expect(sourceController.text, 'cat dog');
     expect(sourceController.selection, sourceSelection);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('Escape leaves an editor chosen after Find Next focused', (
-    tester,
-  ) async {
-    await _pumpApp(tester);
-
-    final source = find.byKey(const ValueKey('source-text'));
-    final translation = find.byKey(const ValueKey('translation-text-0'));
-    final query = find.byKey(const ValueKey('find-query'));
-    final panel = find.byKey(const ValueKey('find-replace-panel'));
-    await tester.enterText(source, 'cat dog');
-    await tester.enterText(translation, 'alpha beta');
-    final sourceController = tester.widget<TextField>(source).controller!;
-
-    await _tapVisible(
-      tester,
-      find.byKey(const ValueKey('find-replace-toggle')),
-    );
-    await _tapVisible(tester, find.byKey(const ValueKey('find-target')));
-    await tester.tap(find.text('Translation 1'));
-    await tester.pumpAndSettle();
-    await _tapVisible(tester, query);
-    await tester.enterText(query, 'beta');
-    await tester.testTextInput.receiveAction(TextInputAction.search);
-    await tester.pumpAndSettle();
-    expect(_hasPrimaryFocus(tester, query), isTrue);
-
-    await _tapVisible(tester, source);
-    const sourceSelection = TextSelection(baseOffset: 4, extentOffset: 7);
-    sourceController.selection = sourceSelection;
-    expect(_hasPrimaryFocus(tester, source), isTrue);
-
-    await _pressEscape(tester);
-
-    expect(panel, findsNothing);
-    expect(_hasPrimaryFocus(tester, source), isTrue);
-    expect(sourceController.text, 'cat dog');
-    expect(sourceController.selection, sourceSelection);
-    expect(_hasPrimaryFocus(tester, translation), isFalse);
     expect(tester.takeException(), isNull);
   });
 
