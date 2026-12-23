@@ -1,10 +1,10 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:archive/archive.dart';
 import 'package:xml/xml.dart';
 
 import 'src/document_text_lines.dart';
+import 'src/zip_package.dart';
 
 /// Upper bound on the uncompressed size of one part read from a DOCX package.
 ///
@@ -54,24 +54,19 @@ String docxDocumentText(
 }
 
 Uint8List _readDocumentPart(Uint8List bytes, int maxPartBytes) {
-  final Archive archive;
+  final Uint8List? part;
   try {
-    archive = ZipDecoder().decodeBytes(bytes);
-  } on Exception {
-    throw const DocxDocumentException('Not a zip package.');
+    part = ZipPackage.open(
+      bytes,
+      maxPartBytes: maxPartBytes,
+    ).readPart('word/document.xml');
+  } on FormatException catch (e) {
+    throw DocxDocumentException(e.message);
   }
-  for (final file in archive.files) {
-    if (file.name != 'word/document.xml' || !file.isFile) continue;
-    if (file.size > maxPartBytes) {
-      throw const DocxDocumentException('The document part is too large.');
-    }
-    final data = file.readBytes();
-    if (data == null || data.length > maxPartBytes) {
-      throw const DocxDocumentException('The document part is too large.');
-    }
-    return data;
+  if (part == null) {
+    throw const DocxDocumentException('No word/document.xml part.');
   }
-  throw const DocxDocumentException('No word/document.xml part.');
+  return part;
 }
 
 void _readBlocks(XmlElement parent, DocumentTextLines lines) {
