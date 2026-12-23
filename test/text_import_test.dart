@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:archive/archive.dart';
 import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
@@ -94,6 +95,23 @@ void main() {
       }
     });
   }
+
+  test(
+    'native mobile name filters accept exactly the importable extensions',
+    () {
+      final expected = sourceImportExtensions.toSet();
+      for (final path in [
+        'android/app/src/main/kotlin/org/kotoha/app/TextImportPlugin.kt',
+        'ios/Runner/TextImportPlugin.swift',
+      ]) {
+        final suffixes = RegExp(r'"\.([a-z0-9]+)"')
+            .allMatches(File(path).readAsStringSync())
+            .map((match) => match[1])
+            .toSet();
+        expect(suffixes, expected, reason: path);
+      }
+    },
+  );
 
   Finder field(String key) => find.byKey(ValueKey(key));
   TextEditingController controller(WidgetTester tester, String key) =>
