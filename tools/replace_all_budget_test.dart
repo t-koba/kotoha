@@ -21,6 +21,12 @@ Future<TextEditingController> _replaceAll(
   WidgetTester tester,
   String source,
 ) async {
+  // The workspace header (source, target, structured panels, editor toggles)
+  // does not fit an 800x600 test window, and with this test's minimal content
+  // the list cannot scroll the find controls fully into view.
+  tester.view.physicalSize = const Size(800, 1200);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
   final field = find.byKey(const ValueKey('source-text'));
   await tester.enterText(field, source);
   final controller = tester.widget<TextField>(field).controller!;
