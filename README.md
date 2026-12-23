@@ -109,7 +109,7 @@ term - a hint only, matched case-insensitively over a bounded prefix.
 ## Bring text in: Import text documents
 
 Choose **Import text** to pick a UTF-8 `.txt`, `.md`, `.markdown`, `.srt`,
-`.vtt`, `.docx`, `.odt`, `.html`, `.htm`, `.epub`, `.pptx`, `.xlsx`, `.pdf`,
+`.vtt`, `.docx`, `.odt`, `.ods`, `.odp`, `.html`, `.htm`, `.epub`, `.pptx`, `.xlsx`, `.pdf`,
 `.json`, `.csv`, `.tsv` or `.xml` file
 through the system picker (macOS, Windows, Android, iOS). A `.json` file is
 ordinary text here, so the **Structured JSON values** tile below works on it; a
@@ -117,8 +117,9 @@ ordinary text here, so the **Structured JSON values** tile below works on it; a
 and an `.xml` file is ordinary text that **Edit XML values** understands. Subtitle files are ordinary
 text here: the cue editor below understands SRT and WebVTT source. A `.docx`
 or `.odt` file contributes its body text, an `.html` file its page text, an
-`.epub` book its chapters, a `.pptx` presentation its slides and notes, an
-`.xlsx` workbook its sheets and a `.pdf` document its pages, in reading order:
+`.epub` book its chapters, a `.pptx` or `.odp` presentation its slides and
+notes, an `.xlsx` or `.ods` spreadsheet its sheets and a `.pdf` document its
+pages, in reading order:
 headings, list items, table rows, links and paragraph breaks keep their order
 and structure.
 A PDF page without a text layer (for example a scan) keeps its page heading

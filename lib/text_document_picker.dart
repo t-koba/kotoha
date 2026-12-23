@@ -6,6 +6,8 @@ import 'package:file_selector_platform_interface/file_selector_platform_interfac
 import 'docx_document.dart';
 import 'epub_document.dart';
 import 'html_document.dart';
+import 'odp_document.dart';
+import 'ods_document.dart';
 import 'odt_document.dart';
 import 'pdf_document.dart';
 import 'pptx_document.dart';
@@ -50,6 +52,8 @@ const sourceImportExtensions = [
   'vtt',
   'docx',
   'odt',
+  'ods',
+  'odp',
   'html',
   'htm',
   'epub',
@@ -81,6 +85,12 @@ String decodeSourceDocument(String name, Uint8List bytes) {
   }
   if (hasDocumentExtension(name, const ['odt'])) {
     return odtDocumentText(bytes);
+  }
+  if (hasDocumentExtension(name, const ['ods'])) {
+    return odsDocumentText(bytes);
+  }
+  if (hasDocumentExtension(name, const ['odp'])) {
+    return odpDocumentText(bytes);
   }
   if (hasDocumentExtension(name, const ['epub'])) {
     return epubDocumentText(bytes);
@@ -140,6 +150,10 @@ Future<TextDocument?> pickTextDocument({
           if (extensions.contains('docx'))
             'org.openxmlformats.wordprocessingml.document',
           if (extensions.contains('odt')) 'org.oasis-open.opendocument.text',
+          if (extensions.contains('ods'))
+            'org.oasis-open.opendocument.spreadsheet',
+          if (extensions.contains('odp'))
+            'org.oasis-open.opendocument.presentation',
           if (extensions.contains('html')) 'public.html',
           if (extensions.contains('epub')) 'org.idpf.epub-container',
           if (extensions.contains('pptx'))

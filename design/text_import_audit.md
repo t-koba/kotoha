@@ -573,6 +573,26 @@ published packages.
   closed with the same generic notice and keeps the draft. Embedded objects,
   images and external content are never followed, and no package content is
   written to disk.
+- Source import also accepts `.ods` within the same raw-byte bound. Only the
+  `content.xml` part is read from the package, at most 16 MiB uncompressed, and
+  parsed as XML: each non-empty sheet becomes a `#` heading with its name and
+  its rows become tab-separated lines, with a cell's paragraphs joined by a
+  space. Cells and rows repeated by `table:number-*-repeated` are read once, so
+  merged cells keep their text and trailing empty columns add nothing. Text is
+  read as displayed; formulas, styles, number formats, hidden rows, comments,
+  charts and images are not read. A malformed package, a missing or oversized
+  content part, a document without an `office:spreadsheet` body, or invalid
+  UTF-8/XML fails closed with the same generic notice and keeps the draft. No
+  package content is written to disk.
+- Source import also accepts `.odp` within the same raw-byte bound. Only the
+  `content.xml` part is read from the package, at most 16 MiB uncompressed, and
+  parsed as XML: slides keep their order, each slide with text is introduced by
+  a `# Slide N` heading numbered by its position, and shape text, headings,
+  lists and tables are read in tree order, with speaker notes added after their
+  slide's text. A malformed package, a missing or oversized content part, a
+  document without an `office:presentation` body, or invalid UTF-8/XML fails
+  closed with the same generic notice and keeps the draft. No package content
+  is written to disk.
 - Source import also accepts `.html` and `.htm`, decoded as strict UTF-8 and
   parsed leniently: headings become `#` lines, list items indented `-` items,
   blockquotes `>` lines, preformatted text keeps its layout, table rows become
