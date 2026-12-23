@@ -1,4 +1,5 @@
 #include "kotoha_api.h"
+#include "kotoha_gguf_scan.h"
 #include "kotoha_runtime_internal.h"
 
 #include <llama.h>
@@ -81,6 +82,9 @@ struct kotoha_job {
 namespace {
 
 constexpr size_t kMaxTextBytes = 64 * 1024;
+// Bound of the pre-load GGUF metadata scan; a larger header is left
+// to llama.cpp's own validation.
+constexpr uint64_t kMaxGgufHeaderBytes = 64 * 1024 * 1024;
 constexpr size_t kMaxIdBytes = 128;
 constexpr int32_t kMaxPromptTokens = 2048;
 constexpr int32_t kMaxOutputTokens = 128;
@@ -512,6 +516,17 @@ bool run_inference(const kotoha_job &job, int descriptor, std::string &output,
     }
     const std::string model_path =
         "/proc/self/fd/" + std::to_string(descriptor);
+    // Reject embedded NUL bytes in GGUF metadata before the model is loaded,
+    // independent of how the pinned parser reports them.
+    struct stat weight_stat {};
+    if (fstat(descriptor, &weight_stat) == 0 &&
+        S_ISREG(weight_stat.st_mode) &&
+        kotoha::scan_gguf_header(
+            descriptor, static_cast<uint64_t>(weight_stat.st_size),
+            kMaxGgufHeaderBytes) == kotoha::GgufScanOutcome::nul_found) {
+        reason = "embedded_nul_rejected";
+        return false;
+    }
     model_load_nul_diagnostic = false;
     llama_model_params model_params = llama_model_default_params();
     model_params.n_gpu_layers = 0;
