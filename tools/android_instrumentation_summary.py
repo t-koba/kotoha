@@ -69,6 +69,9 @@ _EXISTING_CASES = {
     "org.kotoha.app.TextImportTest#testCrossPluginLateResultCannotCompleteModelSelection": (
         "import-cross-plugin-late-result"
     ),
+    "org.kotoha.app.TextImportTest#testSubtitleDocumentNamesAreAccepted": (
+        "import-subtitle-document-names"
+    ),
     "org.kotoha.app.ModelPackageTest#testSafePathRejectsUnsafePathsAndCharacters": (
         "safe-path-unsafe-inputs"
     ),
