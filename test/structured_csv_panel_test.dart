@@ -257,6 +257,40 @@ void main() {
     expect(_field(0), findsNothing);
   });
 
+  testWidgets('content follows its own text direction', (tester) async {
+    const source = 'name,note\nمرحبا,hello\n';
+    final controller = _controller(source);
+    await _pumpExpandedPanel(tester, controller);
+
+    // The source value reads right to left, its label stays left to right.
+    expect(
+      tester.widget<Text>(find.text('مرحبا')).textDirection,
+      TextDirection.rtl,
+    );
+    expect(
+      tester.widget<Text>(find.text('Row 1 · name')).textDirection,
+      TextDirection.ltr,
+    );
+
+    // An empty field is neutral; it follows what is typed into it.
+    expect(
+      tester.widget<TextField>(_field(2)).textDirection,
+      TextDirection.ltr,
+    );
+    await _enterField(tester, 2, 'شكرا');
+    await tester.pump();
+    expect(
+      tester.widget<TextField>(_field(2)).textDirection,
+      TextDirection.rtl,
+    );
+    await _enterField(tester, 2, 'thanks');
+    await tester.pump();
+    expect(
+      tester.widget<TextField>(_field(2)).textDirection,
+      TextDirection.ltr,
+    );
+  });
+
   testWidgets('values line up with the source segment ids', (tester) async {
     const source = 'a,b\nc,d\n';
     final segments = parseCsvStringSegments(source);

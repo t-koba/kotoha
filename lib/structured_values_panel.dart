@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'first_strong_direction.dart';
 import 'workspace_export.dart';
 
 /// One editable value located in a source document by UTF-16 offsets.
@@ -328,24 +329,33 @@ class _StructuredValuesPanelState extends State<StructuredValuesPanel> {
           children: [
             Text(
               replaceUnpairedSurrogates(value.label),
+              textDirection: firstStrongDirection(value.label),
               style: Theme.of(context).textTheme.labelMedium,
             ),
             Text(
               replaceUnpairedSurrogates(value.value),
+              textDirection: firstStrongDirection(value.value),
               style: Theme.of(context).textTheme.bodySmall,
             ),
             const SizedBox(height: 4),
-            TextField(
-              key: ValueKey<String>('${widget.keyPrefix}-field-${value.id}'),
-              controller: _fields[value.id],
-              autofillHints: null,
-              enableIMEPersonalizedLearning:
-                  widget.enableIMEPersonalizedLearning,
-              minLines: 1,
-              maxLines: 3,
-              decoration: InputDecoration(
-                hintText: widget.strings.emptyHint,
-                border: const OutlineInputBorder(),
+            // The field's base direction follows its content while it is
+            // edited, so right-to-left values keep the caret and selection
+            // behaviour of their script.
+            ValueListenableBuilder<TextEditingValue>(
+              valueListenable: _fields[value.id],
+              builder: (context, field, _) => TextField(
+                key: ValueKey<String>('${widget.keyPrefix}-field-${value.id}'),
+                controller: _fields[value.id],
+                textDirection: firstStrongDirection(field.text),
+                autofillHints: null,
+                enableIMEPersonalizedLearning:
+                    widget.enableIMEPersonalizedLearning,
+                minLines: 1,
+                maxLines: 3,
+                decoration: InputDecoration(
+                  hintText: widget.strings.emptyHint,
+                  border: const OutlineInputBorder(),
+                ),
               ),
             ),
           ],
