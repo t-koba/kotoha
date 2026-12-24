@@ -14,6 +14,7 @@ mixin _WorkspaceView on State<TextWorkspacePage>
   void _onModelBusyChanged(bool busy);
   FocusScopeNode get _workspaceFocusNode;
   bool get _modelActionsDisabled;
+  ValueNotifier<int> get _sourceGeneration;
   _DraftController get _sourceText;
   _DraftController get _sourceLanguage;
   List<_TranslationFields> get _translations;
@@ -26,6 +27,33 @@ mixin _WorkspaceView on State<TextWorkspacePage>
   );
 
   final Set<int> _translatingIndexes = <int>{};
+
+  // Caller-owned input snapshot generations for the in-memory workspace
+  // source. Storage integration will own persistent segment snapshot ids
+  // later; until then the workspace mints one random 64-hex id per source
+  // generation (see [_inputSnapshotForDispatch]).
+  final Random _snapshotRandom = Random.secure();
+  int _snapshotMintedGeneration = -1;
+  String? _currentInputSnapshot;
+
+  /// The snapshot id for the current source generation. Identical text
+  /// reached via an edit back (A-B-A) is a new snapshot with a new id;
+  /// dispatches within one generation share the id across cards and
+  /// target languages.
+  String _inputSnapshotForDispatch() {
+    final generation = _sourceGeneration.value;
+    final existing = _currentInputSnapshot;
+    if (existing != null && _snapshotMintedGeneration == generation) {
+      return existing;
+    }
+    final minted = List<String>.generate(
+      32,
+      (_) => _snapshotRandom.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ).join();
+    _currentInputSnapshot = minted;
+    _snapshotMintedGeneration = generation;
+    return minted;
+  }
 
   bool _csvTableOpen = false;
   bool _xmlValuesOpen = false;
@@ -81,6 +109,7 @@ mixin _WorkspaceView on State<TextWorkspacePage>
         ),
         now: DateTime.now().toUtc(),
         sourceText: _sourceText.text,
+        inputSnapshot: _inputSnapshotForDispatch(),
         glossary: directionalPromptTerms(
           _glossary,
           sourceLanguage: sourceLanguage,

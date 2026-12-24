@@ -60,6 +60,8 @@ void main() {
   ModelRegistry registry() => ModelRegistry()..install(authorization);
 
   const channel = MethodChannel('org.kotoha/evidence_runtime');
+  const inputSnapshot =
+      '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   tearDown(() => messenger.setMockMethodCallHandler(channel, null));
@@ -69,6 +71,7 @@ void main() {
     ConsentStore? consentsOverride,
     ModelRegistry? registryOverride,
     String sourceText = 'Hallo Welt.',
+    String inputSnapshotForTest = inputSnapshot,
     List<PromptTerm> glossary = const [],
     List<PromptExchange> history = const [],
   }) => service.translate(
@@ -78,6 +81,7 @@ void main() {
     request: request(),
     now: now,
     sourceText: sourceText,
+    inputSnapshot: inputSnapshotForTest,
     context: 'A greeting to a neighbour.',
     glossary: glossary,
     history: history,
@@ -111,34 +115,37 @@ void main() {
     expect(prompt, contains('Guten Morgen.'));
     expect(prompt, contains('صباح الخير'));
     expect(captured!.arguments['sourceLanguage'], 'de');
-    // The native request carries the digest of the dispatched snapshot,
-    // recomputed independently here from the same text and pair.
-    expect(
-      captured!.arguments['inputSnapshot'],
-      inputSnapshotDigestFor(
-        sourceText: 'Hallo Welt.',
-        sourceLanguage: 'de',
-        targetLanguage: 'ar',
-      ),
-    );
+    // The caller's snapshot id reaches the native request unchanged.
+    expect(captured!.arguments['inputSnapshot'], inputSnapshot);
     expect(captured!.arguments['targetLanguage'], 'ar');
   });
 
-  test('edited source starts a new input snapshot identity', () async {
-    final snapshots = <Object?>[];
-    messenger.setMockMethodCallHandler(channel, (call) async {
-      snapshots.add(call.arguments['inputSnapshot']);
-      return Uint8List.fromList(utf8.encode('ok'));
-    });
-    final service = LocalTranslation(
-      consumer: AndroidEvidenceTranslation(channel: channel),
-      promptingByModelId: {authorization.modelId: const PlamoPrompting()},
-    );
-    await start(service).result;
-    await start(service, sourceText: 'Hallo Welt!').result;
-    expect(snapshots, hasLength(2));
-    expect(snapshots[0], isNot(snapshots[1]));
-  });
+  test(
+    'caller snapshot ids pass through per dispatch, never derived',
+    () async {
+      final snapshots = <Object?>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        snapshots.add(call.arguments['inputSnapshot']);
+        return Uint8List.fromList(utf8.encode('ok'));
+      });
+      final service = LocalTranslation(
+        consumer: AndroidEvidenceTranslation(channel: channel),
+        promptingByModelId: {authorization.modelId: const PlamoPrompting()},
+      );
+      const otherSnapshot =
+          'fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210';
+      // Identical text under two caller snapshots stays two identities;
+      // edited text under one snapshot keeps that snapshot's id.
+      await start(service).result;
+      await start(service, inputSnapshotForTest: otherSnapshot).result;
+      await start(
+        service,
+        sourceText: 'Hallo Welt!',
+        inputSnapshotForTest: otherSnapshot,
+      ).result;
+      expect(snapshots, [inputSnapshot, otherSnapshot, otherSnapshot]);
+    },
+  );
 
   test('unregistered model prompting fails closed and releases the pin', () {
     final reg = registry();

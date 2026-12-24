@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:math' show Random;
 import 'dart:ui' show AppExitResponse;
 
 import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';

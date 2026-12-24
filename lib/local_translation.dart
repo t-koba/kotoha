@@ -1,8 +1,3 @@
-import 'dart:convert';
-import 'dart:typed_data';
-
-import 'package:crypto/crypto.dart';
-
 import 'consent_store.dart';
 import 'execution_plan.dart';
 import 'language_roles.dart';
@@ -66,10 +61,13 @@ final class LocalTranslation {
 
   /// Starts one translation of [sourceText] under a freshly minted grant.
   /// [request] carries route and budget metadata only, never the text.
-  /// The input snapshot handed to the native request is
-  /// [inputSnapshotDigestFor] over the dispatched text and language pair:
-  /// editing the source starts a new snapshot identity, matching
-  /// `ExecutionIdentity` semantics.
+  /// [inputSnapshot] is the caller's explicit storage segment snapshot
+  /// id (64 hex), carried unchanged to the native request and therefore
+  /// to event identity. Snapshot identity is caller/storage-owned
+  /// (design section 9.3, storage schema `segment_snapshots`): this
+  /// service never derives it from content, so distinct snapshots with
+  /// identical text stay distinct and one snapshot keeps its id across
+  /// target languages.
   AndroidEvidenceTranslationJob translate({
     required ConsentStore consents,
     required ModelRegistry registry,
@@ -77,6 +75,7 @@ final class LocalTranslation {
     required PlanRequest request,
     required DateTime now,
     required String sourceText,
+    required String inputSnapshot,
     String? form,
     String? context,
     List<PromptTerm> glossary = const [],
@@ -111,11 +110,7 @@ final class LocalTranslation {
       return _consumer.start(
         grant: grant,
         sourceText: sourceText,
-        inputSnapshot: inputSnapshotDigestFor(
-          sourceText: sourceText,
-          sourceLanguage: request.sourceLanguage,
-          targetLanguage: request.targetLanguage,
-        ),
+        inputSnapshot: inputSnapshot,
         prompting: prompting,
         form: form,
         context: context,
@@ -136,24 +131,6 @@ final class LocalTranslation {
       rethrow;
     }
   }
-}
-
-/// Digest identifying one dispatched input snapshot: the source text and
-/// language pair, length-prefixed so field boundaries cannot blur. This
-/// is an identity digest only — it proves nothing about origin or content
-/// quality, and the text itself never leaves [LocalTranslation] through it.
-String inputSnapshotDigestFor({
-  required String sourceText,
-  required String sourceLanguage,
-  required String targetLanguage,
-}) {
-  final builder = BytesBuilder(copy: false);
-  for (final field in [sourceLanguage, sourceText, targetLanguage]) {
-    final bytes = utf8.encode(field);
-    builder.add((ByteData(8)..setUint64(0, bytes.length)).buffer.asUint8List());
-    builder.add(bytes);
-  }
-  return sha256.convert(builder.takeBytes()).toString();
 }
 
 /// Selects the workspace glossary terms that speak to one translation
