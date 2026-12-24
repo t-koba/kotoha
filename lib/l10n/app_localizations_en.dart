@@ -504,7 +504,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get translateOnDeviceTooLong =>
-      'This translation is too long for one on-device pass. Split the source into shorter passages and translate each part.';
+      'This passage is too long to translate on device.';
 
   @override
   String get translateOnDeviceUnavailable =>

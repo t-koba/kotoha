@@ -186,13 +186,90 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.textContaining('too long for one on-device pass'),
+      find.textContaining('too long to translate on device'),
       findsOneWidget,
     );
     final field = tester.widget<TextField>(
       find.byKey(const ValueKey('translation-text-0')),
     );
     expect(field.controller!.text, isEmpty);
+  }, variant: const TargetPlatformVariant({TargetPlatform.android}));
+
+  testWidgets('long source translates chunk by chunk in one dispatch', (
+    tester,
+  ) async {
+    var calls = 0;
+    messenger.setMockMethodCallHandler(evidenceChannel, (call) async {
+      if (call.method == 'translate') calls++;
+      return Uint8List.fromList(utf8.encode('translated output'));
+    });
+    final authorization = await acceptSyntheticModel();
+    final session = ModelSession()
+      ..authorization = authorization
+      ..registry.install(authorization)
+      ..registry.activate(authorization.manifestDigest);
+    session.grantRuntimeTranslationUse(DateTime.utc(2026, 1, 1));
+
+    await pumpWorkspace(
+      tester,
+      session: session,
+      promptingByModelId: {authorization.modelId: const PlamoPrompting()},
+    );
+    await fillCard(tester);
+    await tester.enterText(
+      find.byKey(const ValueKey('source-text')),
+      'Hallo Welt. ' * 60,
+    );
+    await tester.pumpAndSettle();
+    final button = tester.widget<IconButton>(translateButton());
+    expect(button.onPressed, isNotNull);
+    // The tall source pushes the button out of the test viewport, where a
+    // tap would miss; invoke the enabled action directly.
+    button.onPressed!();
+    await tester.pumpAndSettle();
+
+    expect(calls, 3);
+    final field = tester.widget<TextField>(
+      find.byKey(const ValueKey('translation-text-0')),
+    );
+    expect(
+      field.controller!.text,
+      List.filled(3, 'translated output').join(' '),
+    );
+  }, variant: const TargetPlatformVariant({TargetPlatform.android}));
+
+  testWidgets('truncated chunk is halved and retried', (tester) async {
+    var calls = 0;
+    messenger.setMockMethodCallHandler(evidenceChannel, (call) async {
+      if (call.method == 'translate') {
+        calls++;
+        if (calls == 1) {
+          throw PlatformException(code: 'output_truncated');
+        }
+      }
+      return Uint8List.fromList(utf8.encode('translated output'));
+    });
+    final authorization = await acceptSyntheticModel();
+    final session = ModelSession()
+      ..authorization = authorization
+      ..registry.install(authorization)
+      ..registry.activate(authorization.manifestDigest);
+    session.grantRuntimeTranslationUse(DateTime.utc(2026, 1, 1));
+
+    await pumpWorkspace(
+      tester,
+      session: session,
+      promptingByModelId: {authorization.modelId: const PlamoPrompting()},
+    );
+    await fillCard(tester);
+    await tester.tap(translateButton());
+    await tester.pumpAndSettle();
+
+    expect(calls, 3);
+    final field = tester.widget<TextField>(
+      find.byKey(const ValueKey('translation-text-0')),
+    );
+    expect(field.controller!.text, 'translated outputtranslated output');
   }, variant: const TargetPlatformVariant({TargetPlatform.android}));
 
   testWidgets('button enables when the source language is filled last', (

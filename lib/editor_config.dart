@@ -10,6 +10,21 @@ const int replaceAllOutputLimit = int.fromEnvironment(
   defaultValue: 8 * 1024 * 1024,
 );
 
+/// Source-length budget for one on-device translation pass, in UTF-16 code
+/// units. Longer card sources are split at paragraph and sentence
+/// boundaries into chunks of at most this size and translated chunk by
+/// chunk, so an ordinary paragraph fits the runtime's fixed output ceiling
+/// instead of failing as too long. Code units are a heuristic budget, not
+/// a token count: a chunk whose output still exceeds the runtime ceiling
+/// is halved and retried by the caller. Deployment policy, not a format
+/// limit;
+/// override with `--dart-define=KOTOHA_TRANSLATION_CHUNK_CODE_UNITS=<code
+/// units>`.
+const int translationChunkCodeUnits = int.fromEnvironment(
+  'KOTOHA_TRANSLATION_CHUNK_CODE_UNITS',
+  defaultValue: 300,
+);
+
 /// Deployment policy inputs for `ResourceConfig` in `resource_controller.dart`.
 ///
 /// These are configuration defaults chosen for a build, not measured memory

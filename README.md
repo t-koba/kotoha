@@ -17,8 +17,10 @@
   runtime-use consent is granted, a prompting is pinned for that package in
   the deployment configuration, and the evidence runtime is packaged
   (`-PkotohaEvidenceRuntime=true`); no shipped build currently enables all of
-  that. One pass also has a fixed output ceiling: a longer translation fails
-  with a distinct too-long message instead of returning a cut result.
+  that. Longer sources are split into bounded chunks translated in sequence;
+  a chunk whose output still exceeds the runtime's fixed output ceiling is
+  halved and retried; only an unsplittable passage fails, with a distinct
+  too-long message instead of a cut result.
   See [Translation-route audit](design/translation_route_audit.md).
 - **Unsaved edits live in memory only** (masked while inactive; see
   [Privacy and platform limits](#privacy-and-platform-limits)). Back, window

@@ -893,7 +893,7 @@ abstract class AppLocalizations {
   /// No description provided for @translateOnDeviceTooLong.
   ///
   /// In ja, this message translates to:
-  /// **'翻訳が長すぎるため一度で処理できません。原文を短い区間に分けてそれぞれ翻訳してください。'**
+  /// **'この区間は長すぎるため、端末上で翻訳できません。'**
   String get translateOnDeviceTooLong;
 
   /// No description provided for @translateOnDeviceUnavailable.

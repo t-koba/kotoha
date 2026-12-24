@@ -147,6 +147,73 @@ void main() {
     },
   );
 
+  group('translationChunkParts', () {
+    String reconstruct(List<TranslationChunk> parts) =>
+        parts.map((p) => '${p.text}${p.separatorAfter}').join();
+
+    test('short source is a single chunk', () {
+      expect(translationChunkParts('Hallo Welt.'), [
+        (text: 'Hallo Welt.', separatorAfter: ''),
+      ]);
+      expect(translationChunkParts(''), [(text: '', separatorAfter: '')]);
+    });
+
+    test('packs paragraphs and preserves blank-line separators', () {
+      final source = List.filled(4, 'a' * 40).join('\n\n');
+      final parts = translationChunkParts(source, maxCodeUnits: 100);
+      expect(reconstruct(parts), source);
+      for (final part in parts) {
+        expect(part.text.length, lessThanOrEqualTo(100));
+      }
+      expect(parts.map((p) => p.separatorAfter), containsAllInOrder(['\n\n']));
+    });
+
+    test('cuts an oversized paragraph at sentence boundaries', () {
+      final source = 'Hallo Welt. ' * 30;
+      final parts = translationChunkParts(source, maxCodeUnits: 100);
+      expect(parts.length, greaterThan(1));
+      expect(reconstruct(parts), source);
+      for (final part in parts) {
+        expect(part.text.length, lessThanOrEqualTo(100));
+        expect(part.text.trim(), endsWith('.'));
+      }
+    });
+
+    test('hard cut never splits a surrogate pair', () {
+      final source = '${'a' * 99}😀${'b' * 50}';
+      final parts = translationChunkParts(source, maxCodeUnits: 100);
+      expect(parts.first.text, 'a' * 99);
+      expect(reconstruct(parts), source);
+    });
+
+    test('hard cut never splits a combining sequence', () {
+      final source = 'e\u0301' * 80;
+      final parts = translationChunkParts(source, maxCodeUnits: 100);
+      expect(parts.first.text.length, 100);
+      expect(parts.first.text, endsWith('\u0301'));
+      expect(parts[1].text, startsWith('e'));
+      expect(reconstruct(parts), source);
+    });
+  });
+
+  group('halvedChunk', () {
+    test('splits a chunk into reconstructing halves', () {
+      const chunk = (text: 'Hallo Welt.', separatorAfter: '\n\n');
+      final halves = halvedChunk(chunk)!;
+      expect(halves.length, 2);
+      expect(
+        halves.map((p) => '${p.text}${p.separatorAfter}').join(),
+        'Hallo Welt.\n\n',
+      );
+      expect(halves.last.separatorAfter, '\n\n');
+    });
+
+    test('single grapheme cannot be split', () {
+      expect(halvedChunk((text: 'a', separatorAfter: '')), isNull);
+      expect(halvedChunk((text: '😀', separatorAfter: '')), isNull);
+    });
+  });
+
   test('unregistered model prompting fails closed and releases the pin', () {
     expect(LocalTranslation().supportsModel('synthetic-model'), isFalse);
     final reg = registry();

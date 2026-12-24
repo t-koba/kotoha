@@ -130,39 +130,59 @@ mixin _WorkspaceView on State<TextWorkspacePage>
       targetLanguage: targetLanguage,
       targetText: fields.text.text,
     );
-    final job = _localTranslation.translate(
-      consents: _modelSession.consents,
-      registry: _modelSession.registry,
-      authorization: authorization,
-      request: PlanRequest(
-        inputType: 'text',
-        outputType: 'translations',
-        sourceLanguage: sourceLanguage,
-        targetLanguage: targetLanguage,
-        storageBudgetBytes: authorization.capabilities.resources.storageBytes,
-        hostBudgetBytes: resourceHostMemoryBudgetBytes,
-        acceleratorBudgetBytes: resourceAcceleratorMemoryBudgetBytes,
-      ),
-      now: DateTime.now().toUtc(),
-      sourceText: _sourceText.text,
-      inputSnapshot: _inputSnapshotForDispatch(),
-      glossary: directionalPromptTerms(
-        _glossary,
-        sourceLanguage: sourceLanguage,
-        targetLanguage: targetLanguage,
-      ),
-    );
-    _translationJobs[fields] = job;
+    final parts = translationChunkParts(_sourceText.text);
+    final snapshotId = _inputSnapshotForDispatch();
     _translationDispatches[fields] = dispatch;
     fields.language.addListener(_cancelStaleTranslations);
     _translationLanguageListeners[fields] = _cancelStaleTranslations;
     setState(() {});
     try {
-      final result = await job.result;
+      final queue = <TranslationChunk>[...parts];
+      final buffer = StringBuffer();
+      var chunkIndex = 0;
+      while (chunkIndex < queue.length) {
+        if (_cancelledTranslations.contains(fields)) return;
+        final part = queue[chunkIndex];
+        final job = _localTranslation.translate(
+          consents: _modelSession.consents,
+          registry: _modelSession.registry,
+          authorization: authorization,
+          request: PlanRequest(
+            inputType: 'text',
+            outputType: 'translations',
+            sourceLanguage: sourceLanguage,
+            targetLanguage: targetLanguage,
+            storageBudgetBytes:
+                authorization.capabilities.resources.storageBytes,
+            hostBudgetBytes: resourceHostMemoryBudgetBytes,
+            acceleratorBudgetBytes: resourceAcceleratorMemoryBudgetBytes,
+          ),
+          now: DateTime.now().toUtc(),
+          sourceText: part.text,
+          inputSnapshot: snapshotId,
+          glossary: directionalPromptTerms(
+            _glossary,
+            sourceLanguage: sourceLanguage,
+            targetLanguage: targetLanguage,
+          ),
+        );
+        _translationJobs[fields] = job;
+        try {
+          buffer.write(await job.result);
+        } on PlatformException catch (error) {
+          if (error.code != 'output_truncated') rethrow;
+          final halves = halvedChunk(part);
+          if (halves == null) rethrow;
+          queue.replaceRange(chunkIndex, chunkIndex + 1, halves);
+          continue;
+        }
+        buffer.write(part.separatorAfter);
+        chunkIndex++;
+      }
       if (mounted &&
           !_cancelledTranslations.contains(fields) &&
           _dispatchIsCurrent(fields, dispatch)) {
-        fields.text.replaceText(result);
+        fields.text.replaceText(buffer.toString());
       }
     } on PlatformException catch (error) {
       if (mounted && !_cancelledTranslations.contains(fields)) {
