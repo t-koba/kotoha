@@ -29,6 +29,12 @@ DATASET_MAX_BYTES = 4 * 1024 * 1024
 REQUEST_LIMIT_BYTES = 900_000
 RUNNER_OUTPUT_MAX_BYTES = 32 * 1024 * 1024
 STOP_STRINGS = ('<|plamo:tag|>', '<|plamo:bos|>')
+SAMPLE_DOMAINS = ('literary', 'news', 'social', 'speech')
+SAMPLES_PER_DOMAIN = 25
+SAMPLES_PER_DIRECTION = len(SAMPLE_DOMAINS) * SAMPLES_PER_DOMAIN
+SELECTED_IDS_DIGEST = (
+    'e8b85d24ec89e691901d44fca8dc764c45e9a4528080a9b4050dd93bdb2f6b44'
+)
 
 
 def _read_json(path):
@@ -207,6 +213,32 @@ def _score(metric, records):
     ).score, 6)
 
 
+def _validate_sample_selection(samples, dataset_pins):
+    if not isinstance(samples, dict) or set(samples) != set(dataset_pins):
+        raise RuntimeError('prepared benchmark sample directions do not match the pins')
+    for lp, rows in samples.items():
+        if not isinstance(rows, list) or len(rows) != SAMPLES_PER_DIRECTION:
+            raise RuntimeError('prepared benchmark sample selection is incomplete')
+        pairs = []
+        for row in rows:
+            if (not isinstance(row, dict) or
+                    row.get('domain') not in SAMPLE_DOMAINS or
+                    type(row.get('segment_id')) is not int or
+                    row['segment_id'] < 0):
+                raise RuntimeError('prepared benchmark sample identity is invalid')
+            pairs.append((row['domain'], row['segment_id']))
+        if (len(set(pairs)) != SAMPLES_PER_DIRECTION or
+                any(sum(domain == expected for domain, _ in pairs) !=
+                    SAMPLES_PER_DOMAIN for expected in SAMPLE_DOMAINS)):
+            raise RuntimeError('prepared benchmark sample selection is incomplete')
+        canonical = '\n'.join(
+            f'{domain}\t{segment_id}'
+            for domain, segment_id in sorted(pairs)
+        )
+        if hashlib.sha256(canonical.encode('utf-8')).hexdigest() != SELECTED_IDS_DIGEST:
+            raise RuntimeError('prepared benchmark sample selection does not match the pinned IDs')
+
+
 def _measure(prepared, executable, model, timeout_seconds):
     start = time.monotonic()
     expected = _read_json(prepared)
@@ -214,7 +246,7 @@ def _measure(prepared, executable, model, timeout_seconds):
             expected.get('dataset', {}).get('revision') !=
             'fd7405c06494bc66a57b25f55d217a72f96e60dc' or
             expected.get('dataset', {}).get('selected_id_digest') !=
-            'e8b85d24ec89e691901d44fca8dc764c45e9a4528080a9b4050dd93bdb2f6b44'):
+            SELECTED_IDS_DIGEST):
         raise RuntimeError('prepared benchmark inputs are not the pinned WMT24++ sample')
     if os.environ.get('KOTOHA_PLAMO_TERMS_ACCEPTED_SHA256') != (
             '0a91796807d0f1641a0543f2ace9a973190d3acd71a6336251988af410d6c2f7'):
@@ -232,6 +264,7 @@ def _measure(prepared, executable, model, timeout_seconds):
         if (row.get('sha256') != pin['sha256'] or row.get('rows') != 998 or
                 row.get('target_language') != pin['target_language']):
             raise RuntimeError('prepared benchmark file metadata does not match its pin')
+    _validate_sample_selection(expected.get('samples'), dataset_pins)
     model_manifest = _read_json(MODEL_MANIFEST)
     pins = {item['name']: item for item in model_manifest['files']}
     model_pin = pins['plamo-3-translate-0.8b-Q4_K_M.gguf']

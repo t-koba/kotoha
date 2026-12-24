@@ -1,4 +1,5 @@
 """Contract tests for the opt-in PLaMo quality harness (no model inference)."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -82,6 +83,40 @@ class PlamoQualityTests(unittest.TestCase):
             workflow.index('Validate the pinned PLaMo license digest'),
             workflow.index('Acquire pinned WMT24++ reference files'),
         )
+
+    def test_measure_rejects_incomplete_pinned_sample_payload_before_inference(self):
+        manifest, pins = plamo_quality._dataset_pins()
+        manifest_bytes = plamo_quality.DATASET_MANIFEST.read_bytes()
+        prepared = {
+            'schema_version': 1,
+            'dataset': {
+                'revision': manifest['revision'],
+                'manifest_sha256': hashlib.sha256(manifest_bytes).hexdigest(),
+                'selected_id_digest': plamo_quality.SELECTED_IDS_DIGEST,
+                'files': {
+                    lp: {
+                        'sha256': pin['sha256'],
+                        'rows': 998,
+                        'target_language': pin['target_language'],
+                    }
+                    for lp, pin in pins.items()
+                },
+            },
+            'samples': {lp: [] for lp in pins},
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / 'prepared.json'
+            path.write_text(json.dumps(prepared), encoding='utf-8')
+            with mock.patch.dict(os.environ, {
+                'KOTOHA_PLAMO_TERMS_ACCEPTED_SHA256':
+                    '0a91796807d0f1641a0543f2ace9a973190d3acd71a6336251988af410d6c2f7',
+            }):
+                with self.assertRaisesRegex(
+                    RuntimeError, 'prepared benchmark sample selection is incomplete'
+                ):
+                    plamo_quality._measure(
+                        path, Path('missing-runner'), Path('missing-model'), 1
+                    )
 
     def test_inference_refuses_without_exact_license_digest(self):
         prepared = {
