@@ -162,6 +162,39 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
   }, variant: const TargetPlatformVariant({TargetPlatform.android}));
 
+  testWidgets('output truncation shows the distinct too-long message', (
+    tester,
+  ) async {
+    messenger.setMockMethodCallHandler(evidenceChannel, (call) async {
+      throw PlatformException(code: 'output_truncated');
+    });
+    final authorization = await acceptSyntheticModel();
+    final session = ModelSession()
+      ..authorization = authorization
+      ..registry.install(authorization)
+      ..registry.activate(authorization.manifestDigest);
+    session.grantRuntimeTranslationUse(DateTime.utc(2026, 1, 1));
+
+    await pumpWorkspace(
+      tester,
+      session: session,
+      promptingByModelId: {authorization.modelId: const PlamoPrompting()},
+    );
+    await fillCard(tester);
+    await tester.ensureVisible(translateButton());
+    await tester.tap(translateButton());
+    await tester.pumpAndSettle();
+
+    expect(
+      find.textContaining('too long for one on-device pass'),
+      findsOneWidget,
+    );
+    final field = tester.widget<TextField>(
+      find.byKey(const ValueKey('translation-text-0')),
+    );
+    expect(field.controller!.text, isEmpty);
+  }, variant: const TargetPlatformVariant({TargetPlatform.android}));
+
   testWidgets('button enables when the source language is filled last', (
     tester,
   ) async {

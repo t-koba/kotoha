@@ -503,6 +503,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cancelTranslation => 'Cancel translation';
 
   @override
+  String get translateOnDeviceTooLong =>
+      'This translation is too long for one on-device pass. Split the source into shorter passages and translate each part.';
+
+  @override
   String get translateOnDeviceUnavailable =>
       'On-device translation is unavailable.';
 

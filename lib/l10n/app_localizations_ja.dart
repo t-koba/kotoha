@@ -488,6 +488,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String get cancelTranslation => '翻訳をキャンセル';
 
   @override
+  String get translateOnDeviceTooLong =>
+      '翻訳が長すぎるため一度で処理できません。原文を短い区間に分けてそれぞれ翻訳してください。';
+
+  @override
   String get translateOnDeviceUnavailable => '端末上での翻訳は利用できません。';
 
   @override

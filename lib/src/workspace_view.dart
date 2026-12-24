@@ -164,6 +164,18 @@ mixin _WorkspaceView on State<TextWorkspacePage>
           _dispatchIsCurrent(fields, dispatch)) {
         fields.text.replaceText(result);
       }
+    } on PlatformException catch (error) {
+      if (mounted && !_cancelledTranslations.contains(fields)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              error.code == 'output_truncated'
+                  ? strings.translateOnDeviceTooLong
+                  : strings.translateOnDeviceFailed,
+            ),
+          ),
+        );
+      }
     } on LocalTranslationException {
       if (mounted && !_cancelledTranslations.contains(fields)) {
         ScaffoldMessenger.of(context).showSnackBar(

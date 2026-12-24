@@ -661,6 +661,7 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
             "native_output_failed",
             "native_resource_exhausted",
             "native_failure",
+            "output_truncated",
             "invalid_prompt",
         )
     }

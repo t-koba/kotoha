@@ -108,7 +108,6 @@ mixin _WorkspaceLifecycle on State<TextWorkspacePage>
     // callback (invoked twice before a rebuild) must be a no-op before any
     // controller is read, not an index into a list that has since shrunk.
     if (_translations.length == 1 || !_translations.contains(fields)) return;
-    _cancelTranslation(fields);
     if (fields.languageText.isNotEmpty || fields.bodyText.isNotEmpty) {
       final strings = AppLocalizations.of(context)!;
       final remove = await showDialog<bool>(
@@ -133,6 +132,7 @@ mixin _WorkspaceLifecycle on State<TextWorkspacePage>
       if (!mounted || remove != true) return;
     }
 
+    _cancelTranslation(fields);
     final currentIndex = _translations.indexOf(fields);
     if (currentIndex < 0 || _translations.length == 1) return;
     // When a following field shifts into this slot, keep keyboard focus on it
