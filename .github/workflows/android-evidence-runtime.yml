@@ -26,10 +26,10 @@ on:
         type: string
       run_plamo_inference:
         description: >-
-          Run the pinned PLaMo consumer smoke on the ephemeral API-35 emulator.
+          Explicitly opt in to the pinned PLaMo consumer smoke on the ephemeral API-35 emulator.
           Only sanitized test summaries are retained; model weights and generated text are not.
         required: false
-        default: true
+        default: false
         type: boolean
 
 permissions:

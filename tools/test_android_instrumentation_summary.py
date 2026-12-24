@@ -204,7 +204,7 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
         self.assertEqual(result["counts"]["skipped"], 0)
         self.assertNotIn(slug, {case["id"] for case in result["cases"]})
 
-    def test_pinned_model_inference_is_manual_and_uses_exact_terms(self):
+    def test_pinned_model_inference_is_off_by_default_and_uses_exact_terms(self):
         root = Path(__file__).resolve().parent.parent
         workflow = (root / ".github/workflows/android-evidence-runtime.yml").read_text(
             encoding="utf-8"
@@ -220,7 +220,7 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
         )[0]
         self.assertRegex(
             dispatch_inputs,
-            r"(?s)run_plamo_inference:.*?default:\s+true",
+            r"(?s)run_plamo_inference:.*?default:\s+false",
         )
         self.assertIn("Validate the pinned PLaMo license digest", workflow)
         self.assertIn(
