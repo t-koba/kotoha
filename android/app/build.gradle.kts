@@ -65,10 +65,25 @@ android {
                 abiFilters.clear()
                 abiFilters += evidenceRuntimeAbis
             }
+            // CMake flags are defaultConfig CmakeFlags, applied to every
+            // variant; AGP 9.1's module-level externalNativeBuild exposes
+            // only path/version, not arguments.
+            externalNativeBuild {
+                cmake {
+                    arguments += listOf(
+                        "-DKOTOHA_EVIDENCE_RUNTIME=ON",
+                        "-DANDROID_PLATFORM=android-35",
+                    )
+                }
+            }
         }
     }
 
     if (kotohaEvidenceRuntime) {
+        // Module-level native-build settings carry only the CMake path and
+        // version for every variant; the pinned arguments live in
+        // defaultConfig below. Ordinary builds (flag off) declare no
+        // external native build at all.
         externalNativeBuild {
             cmake {
                 path = file("src/main/cpp/CMakeLists.txt")
@@ -78,46 +93,10 @@ android {
     }
 
     buildTypes {
-        debug {
-            // The model runtime is opt-in through -PkotohaEvidenceRuntime=true;
-            // ordinary workspace builds neither configure nor package it.
-            if (kotohaEvidenceRuntime) {
-                externalNativeBuild {
-                    cmake {
-                        arguments += listOf(
-                            "-DKOTOHA_EVIDENCE_RUNTIME=ON",
-                            "-DANDROID_PLATFORM=android-35",
-                        )
-                    }
-                }
-            }
-        }
         release {
             // No signing identity exists for Kotoha. Release builds are
             // intentionally unsigned; do not fall back to the public debug key,
             // which would misrepresent an installable build as signed.
-            if (kotohaEvidenceRuntime) {
-                externalNativeBuild {
-                    cmake {
-                        arguments += listOf(
-                            "-DKOTOHA_EVIDENCE_RUNTIME=ON",
-                            "-DANDROID_PLATFORM=android-35",
-                        )
-                    }
-                }
-            }
-        }
-        profile {
-            if (kotohaEvidenceRuntime) {
-                externalNativeBuild {
-                    cmake {
-                        arguments += listOf(
-                            "-DKOTOHA_EVIDENCE_RUNTIME=ON",
-                            "-DANDROID_PLATFORM=android-35",
-                        )
-                    }
-                }
-            }
         }
     }
 }
