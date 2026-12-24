@@ -11,9 +11,10 @@ on:
         type: string
       commercial_use_authorized:
         description: >-
-          I confirm that the applicable PFN commercial-use conditions, including
-          prior registration and the revenue limit, are satisfied for this product
-          evaluation on an ephemeral GitHub-hosted runner.
+          I confirm either separate explicit PFN permission or that the
+          applicable commercial-use conditions, including prior registration
+          and the revenue limit, are satisfied for this product evaluation on
+          an ephemeral GitHub-hosted runner.
         required: true
         default: false
         type: boolean

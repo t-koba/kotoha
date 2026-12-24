@@ -22,6 +22,7 @@ _SUITES = frozenset({
     "android-debug-build",
     "android-evidence-runtime-build",
     "android-evidence-runtime",
+    "android-evidence-runtime-plamo",
     "android-existing",
     "android-draft-restore",
     "android-protected-key",

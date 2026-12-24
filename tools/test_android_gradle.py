@@ -290,7 +290,11 @@ class CaptureTests(unittest.TestCase):
             )
 
     def test_evidence_runtime_commands_use_distinct_suite_labels(self):
-        for suite in ("android-evidence-runtime-build", "android-evidence-runtime"):
+        for suite in (
+            "android-evidence-runtime-build",
+            "android-evidence-runtime",
+            "android-evidence-runtime-plamo",
+        ):
             with self.subTest(suite=suite), tempfile.TemporaryDirectory() as tmpdir:
                 summary_path = Path(tmpdir) / "failure.json"
                 status = run_command(

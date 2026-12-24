@@ -182,8 +182,16 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
             "testNativeFailureAndCancellationTearDownBeforePackageLeaseRelease"
         )
         slug = "evidence-runtime-native-failure-cancel-teardown-order"
+        plamo_key = (
+            "org.kotoha.app.EvidenceRuntimeTest#testRealPlamoTranslatesOnEmulator"
+        )
+        plamo_slug = "evidence-runtime-plamo-real-model-translation"
         self.assertNotIn(key, summary.SUITES["android-existing"])
         self.assertEqual(summary.SUITES["android-evidence-runtime"][key], slug)
+        self.assertNotIn(plamo_key, summary.SUITES["android-evidence-runtime"])
+        self.assertEqual(
+            summary.SUITES["android-evidence-runtime-plamo"][plamo_key], plamo_slug
+        )
 
         self.write_xml(
             "TEST-existing.xml",
@@ -196,25 +204,75 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
         self.assertEqual(result["counts"]["skipped"], 0)
         self.assertNotIn(slug, {case["id"] for case in result["cases"]})
 
-    def test_evidence_runtime_suite_reports_only_its_cases(self):
-        cases = summary.SUITES["android-evidence-runtime"]
-        for outcome, counts in (
-            ("passed", {"total": 2, "passed": 2, "failed": 0, "skipped": 0}),
-            ("failed", {"total": 2, "passed": 0, "failed": 2, "skipped": 0}),
+    def test_pinned_model_inference_is_off_by_default_and_explicitly_gated(self):
+        root = Path(__file__).resolve().parent.parent
+        workflow = (root / ".github/workflows/android-evidence-runtime.yml").read_text(
+            encoding="utf-8"
+        )
+        self.assertRegex(
+            workflow,
+            r"(?s)workflow_call:\s+inputs:.*?commercial_use_authorized:\s+"
+            r"default:\s+false",
+        )
+        self.assertIn("workflow_dispatch:", workflow)
+        dispatch_inputs = workflow.split("\n  workflow_dispatch:\n", 1)[1].split(
+            "\npermissions:\n", 1
+        )[0]
+        self.assertRegex(
+            dispatch_inputs,
+            r"(?s)commercial_use_authorized:.*?default:\s+false",
+        )
+        self.assertIn("Validate explicit PLaMo inference authorization", workflow)
+        self.assertIn(
+            "0a91796807d0f1641a0543f2ace9a973190d3acd71a6336251988af410d6c2f7",
+            workflow,
+        )
+        for name in (
+            "Acquire PLaMo fixtures only after explicit authorization",
+            "Stage PLaMo fixtures on the emulator after authorization",
+            "Check PLaMo translation through the Android evidence consumer",
         ):
-            with self.subTest(outcome=outcome):
-                self.write_xml(
-                    "TEST-evidence.xml",
-                    suite_xml([(key, outcome) for key in cases]),
-                )
-                result = self.capture(suite="android-evidence-runtime")
-                self.assertEqual((result["availability"], result["reason"]), ("available", None))
-                self.assertEqual(result["counts"], counts)
-                self.assertEqual(result["cases"], [
-                    {"id": slug, "outcome": outcome}
-                    for slug in sorted(cases.values())
-                ])
-                self.assertNotIn(PRIVATE_MARKER, json.dumps(result))
+            start = workflow.index(f"name: {name}")
+            end = workflow.find("\n      - name:", start + 1)
+            block = workflow[start:] if end < 0 else workflow[start:end]
+            self.assertIn("if: ${{ inputs.commercial_use_authorized }}", block)
+        self.assertIn(
+            "class=org.kotoha.app.EvidenceRuntimeTest#"
+            "testNativeFailureAndCancellationTearDownBeforePackageLeaseRelease",
+            workflow,
+        )
+        self.assertIn(
+            "class=org.kotoha.app.EvidenceRuntimeTest#testRealPlamoTranslatesOnEmulator",
+            workflow,
+        )
+
+    def test_evidence_runtime_suites_report_only_their_cases(self):
+        for suite in ("android-evidence-runtime", "android-evidence-runtime-plamo"):
+            cases = summary.SUITES[suite]
+            count = len(cases)
+            for outcome in ("passed", "failed"):
+                counts = {
+                    "total": count,
+                    "passed": count if outcome == "passed" else 0,
+                    "failed": count if outcome == "failed" else 0,
+                    "skipped": 0,
+                }
+                with self.subTest(suite=suite, outcome=outcome):
+                    for child in self.results.iterdir():
+                        if child.is_file():
+                            child.unlink()
+                    self.write_xml(
+                        f"TEST-{suite}.xml",
+                        suite_xml([(key, outcome) for key in cases]),
+                    )
+                    result = self.capture(suite=suite)
+                    self.assertEqual((result["availability"], result["reason"]), ("available", None))
+                    self.assertEqual(result["counts"], counts)
+                    self.assertEqual(result["cases"], [
+                        {"id": slug, "outcome": outcome}
+                        for slug in sorted(cases.values())
+                    ])
+                    self.assertNotIn(PRIVATE_MARKER, json.dumps(result))
 
     def test_existing_incomplete_subset_preserves_only_observed_cases(self):
         subset = [(key, "passed") for key in EXISTING_IDS[:-1]]
@@ -620,9 +678,15 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
         self.assertEqual(methods_for("MainActivityDraftRestartTest"), {save, restore})
         expected["android-existing"].add(save)
         expected["android-draft-restore"] = {restore}
-        expected["android-evidence-runtime"] = methods_for(
-            "EvidenceRuntimeTest", evidence_directory
-        )
+        evidence_methods = methods_for("EvidenceRuntimeTest", evidence_directory)
+        expected["android-evidence-runtime"] = {
+            key for key in evidence_methods if key.endswith(
+                "#testNativeFailureAndCancellationTearDownBeforePackageLeaseRelease"
+            )
+        }
+        expected["android-evidence-runtime-plamo"] = {
+            key for key in evidence_methods if key.endswith("#testRealPlamoTranslatesOnEmulator")
+        }
         self.assertEqual({suite: set(cases) for suite, cases in summary.SUITES.items()}, expected)
         slugs = [slug for cases in summary.SUITES.values() for slug in cases.values()]
         self.assertEqual(len(set(slugs)), len(slugs))

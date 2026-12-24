@@ -186,12 +186,15 @@ _PROTECTED_KEY_CASES = {
         "protected-key-file-no-replace-fail-closed"
     ),
 }
-# Native teardown/cancellation ordering in the opt-in evidence runtime build.
-# Keep in sync with EvidenceRuntimeTest.java, included only for that target.
+# Synthetic native lifecycle coverage runs in ordinary opt-in CI.
 _EVIDENCE_RUNTIME_CASES = {
     "org.kotoha.app.EvidenceRuntimeTest#testNativeFailureAndCancellationTearDownBeforePackageLeaseRelease": (
         "evidence-runtime-native-failure-cancel-teardown-order"
     ),
+}
+# Real PLaMo inference is a separate suite and runs only after explicit license
+# authorization in the Android evidence workflow.
+_EVIDENCE_RUNTIME_PLAMO_CASES = {
     "org.kotoha.app.EvidenceRuntimeTest#testRealPlamoTranslatesOnEmulator": (
         "evidence-runtime-plamo-real-model-translation"
     ),
@@ -226,6 +229,7 @@ SUITES = {
     "android-protected-key": _PROTECTED_KEY_CASES,
     "android-draft-cipher": _DRAFT_CIPHER_CASES,
     "android-evidence-runtime": _EVIDENCE_RUNTIME_CASES,
+    "android-evidence-runtime-plamo": _EVIDENCE_RUNTIME_PLAMO_CASES,
 }
 _FAILURE_FRAME = re.compile(
     r"(?m)^[\t ]*at (?P<class>org\.kotoha\.app\.[A-Za-z][A-Za-z0-9_]*)\."
