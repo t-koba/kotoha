@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'consent_store.dart';
 import 'job_lifecycle.dart';
 import 'model_runtime_grant.dart';
+import 'src/pfml3_prompt.dart';
 import 'src/translation_prompting.dart';
 
 /// One debug-only Android translation operation. [result] completes only after
@@ -134,13 +135,19 @@ final class AndroidEvidenceTranslation {
   /// explicit 64-character lowercase SHA-256-shaped identifier from storage
   /// `segment_snapshots.snapshot_id`; it is carried unchanged to the native
   /// request and must match the committed event. [prompting] owns the model
-  /// family's prompt and output framing; an unsupported language fails before
-  /// claiming the grant.
+  /// family's prompt and output framing; [form], [context], [glossary] and
+  /// [history] are the workspace reference material for this request and are
+  /// forwarded to it unaltered. An unsupported language pair is rejected
+  /// here, at admission, before the prompt is built or the grant is claimed.
   AndroidEvidenceTranslationJob start({
     required ModelRuntimeGrant grant,
     required String sourceText,
     required String inputSnapshot,
     required TranslationPrompting prompting,
+    String? form,
+    String? context,
+    List<Pfml3Term> glossary = const [],
+    List<Pfml3Exchange> history = const [],
   }) {
     grant.requireCurrent();
     if (grant.purpose != ConsentPurpose.translation ||
@@ -166,11 +173,23 @@ final class AndroidEvidenceTranslation {
     if (sourceText.contains('\u0000')) {
       throw ArgumentError('Translation text contains NUL');
     }
+    if (!prompting.acceptsLanguagePair(
+      grant.request.sourceLanguage,
+      grant.request.targetLanguage,
+    )) {
+      throw ArgumentError(
+        'Unsupported language pair for this translation route',
+      );
+    }
     final prompt = utf8.encode(
       prompting.prompt(
         text: sourceText,
         sourceLanguage: grant.request.sourceLanguage,
         targetLanguage: grant.request.targetLanguage,
+        form: form,
+        context: context,
+        glossary: glossary,
+        history: history,
       ),
     );
     if (prompt.length > 64 * 1024) {
