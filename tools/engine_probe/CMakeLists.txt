@@ -36,4 +36,18 @@ if(ANDROID)
     # Android-only linker evidence; keep the map within the configured build root.
     target_link_options(llama-simple PRIVATE
         "-Wl,-Map,${CMAKE_BINARY_DIR}/llama-simple.map.pending")
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    # Run the same Kotoha native C API as the app, with the pinned CPU llama
+    # closure. This developer-only target is an offline quality-measurement tool.
+    find_package(Threads REQUIRED)
+    add_executable(plamo-quality-runner
+        plamo_quality_runner.cpp
+        "${CMAKE_CURRENT_SOURCE_DIR}/../../android/app/src/main/cpp/kotoha_runtime.cpp")
+    target_include_directories(plamo-quality-runner PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/../../design/specs"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../../android/app/src/main/cpp"
+        "${KOTOHA_LLAMA_SOURCE_DIR}/vendor")
+    target_link_libraries(plamo-quality-runner PRIVATE llama Threads::Threads)
+    target_compile_features(plamo-quality-runner PRIVATE cxx_std_17)
+    target_compile_options(plamo-quality-runner PRIVATE -Wall -Wextra -Werror)
 endif()

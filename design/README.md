@@ -9,6 +9,7 @@ kotoha／ことはの製品要求、システム構造、データ・処理契�
 | [メモリー限定テキスト取込みの監査](text_import_audit.md) | デスクトップのピッカー採用根拠、依存許諾、データフロー、未対応プラットフォームの前提 |
 | [テキスト出力とワークスペース復元の監査](text_export_audit.md) | アプリ側の上書き確認、可逆v4形式（v3・v2も復元可）、全プラットフォームの復元と残る実機確認 |
 | [Translation-route audit](translation_route_audit.md) | Current manual text workspace, the unadopted PLaMo candidate, and its unmet route gates |
+| [PLaMo per-language quality screen](translation_quality_screen.md) | Pinned offline reference sample, native-runtime settings, per-language chrF++ reporting, and explicit license/run gates |
 | [ASR route audit](asr_route_audit.md) | sherpa-onnx evidence-only candidate and unmet build, model, lifecycle, resource, accessibility, and quality gates |
 | [Document OCR route audit](ocr_route_audit.md) | Stockmark-OCR screening, the current no-OCR boundary, and unmet on-device, terms and quality gates |
 | [Distribution evidence gates](distribution_evidence.md) | F38 / §22 release-evidence requirements and current fail-closed boundary |

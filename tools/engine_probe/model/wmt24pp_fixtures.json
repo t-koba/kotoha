@@ -1,0 +1,37 @@
+{
+  "repository": "google/wmt24pp",
+  "revision": "fd7405c06494bc66a57b25f55d217a72f96e60dc",
+  "selection": {
+    "domains": ["literary", "news", "social", "speech"],
+    "valid_per_domain": 25,
+    "exclude_bad_source": true,
+    "exclude_canary_from_scores": true,
+    "selected_id_digest": "e8b85d24ec89e691901d44fca8dc764c45e9a4528080a9b4050dd93bdb2f6b44"
+  },
+  "files": [
+    {
+      "lp": "en-ja_JP",
+      "target_language": "ja",
+      "name": "en-ja_JP.jsonl",
+      "sha256": "58bbee69aed537d21e25f04c5eaf49c2c7aef1b1dddb918f6eac424ab93c7ec8"
+    },
+    {
+      "lp": "en-gu_IN",
+      "target_language": "gu",
+      "name": "en-gu_IN.jsonl",
+      "sha256": "1e2d109a9e685cd290ca423fcbe50de0b3422dd0feeba9eae1f903ff8e5055a3"
+    },
+    {
+      "lp": "en-kn_IN",
+      "target_language": "kn",
+      "name": "en-kn_IN.jsonl",
+      "sha256": "b5ac7ca05c4f6fc30aa8a0c37490ae0786d954969d4152fbd19f1e41e4f5c757"
+    },
+    {
+      "lp": "en-ml_IN",
+      "target_language": "ml",
+      "name": "en-ml_IN.jsonl",
+      "sha256": "5057e25ecc405fb2effbc6733297075278260897d48e363b25f3efa9cf35ccaf"
+    }
+  ]
+}

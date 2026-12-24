@@ -1,0 +1,122 @@
+name: PLaMo translation quality baseline
+
+on:
+  workflow_dispatch:
+    inputs:
+      accept_terms_sha256:
+        description: >-
+          Enter the verified English PLaMo Community License SHA-256
+          (0a91796807d0f1641a0543f2ace9a973190d3acd71a6336251988af410d6c2f7).
+        required: true
+        type: string
+      commercial_use_authorized:
+        description: >-
+          I confirm that the applicable PFN commercial-use conditions, including
+          prior registration and the revenue limit, are satisfied for this product
+          evaluation on an ephemeral GitHub-hosted runner.
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: plamo-quality-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  baseline:
+    if: >-
+      inputs.commercial_use_authorized &&
+      inputs.accept_terms_sha256 == '0a91796807d0f1641a0543f2ace9a973190d3acd71a6336251988af410d6c2f7'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: 3.47.9
+          cache: true
+          pub-cache: true
+
+      - name: Resolve pinned Dart dependencies and metric implementation
+        run: |
+          flutter pub get --enforce-lockfile
+          python -m pip install -r tools/engine_probe/requirements-quality.txt
+
+      - name: Acquire pinned WMT24++ reference files
+        run: >-
+          python tools/engine_probe/plamo_quality.py acquire
+          --data-dir "${RUNNER_TEMP}/wmt24pp"
+          --timeout-seconds 120
+
+      - name: Acquire exact PLaMo fixture after terms confirmation
+        run: >-
+          python tools/engine_probe/plamo_acquire.py
+          --directory "${RUNNER_TEMP}/plamo-model"
+          --accept-terms-sha256 "${{ inputs.accept_terms_sha256 }}"
+          --timeout-seconds 180
+
+      - name: Configure the pinned CPU-only Kotoha native runtime
+        run: >-
+          cmake -S tools/engine_probe
+          -B "${RUNNER_TEMP}/plamo-quality-build"
+          -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build developer-only quality runner
+        run: >-
+          cmake --build "${RUNNER_TEMP}/plamo-quality-build"
+          --target plamo-quality-runner --parallel 2
+
+      - name: Prepare the pinned per-language WMT24++ sample
+        run: >-
+          dart run tools/engine_probe/plamo_quality_prepare.dart
+          --manifest=tools/engine_probe/model/wmt24pp_fixtures.json
+          --data-dir="${RUNNER_TEMP}/wmt24pp"
+          --output="${RUNNER_TEMP}/plamo-quality-input.json"
+
+      - name: Run opt-in offline native baseline
+        env:
+          KOTOHA_PLAMO_TERMS_ACCEPTED_SHA256: ${{ inputs.accept_terms_sha256 }}
+          KOTOHA_PLAMO_COMMERCIAL_USE_AUTHORIZED: ${{ inputs.commercial_use_authorized }}
+        run: >-
+          python tools/engine_probe/plamo_quality.py run
+          --runner "${RUNNER_TEMP}/plamo-quality-build/bin/plamo-quality-runner"
+          --model "${RUNNER_TEMP}/plamo-model/70891ec70dc7ab4205745a38307867c2881b99239f20327927633abfe4bc9ec6"
+          --prepared "${RUNNER_TEMP}/plamo-quality-input.json"
+          --output "${RUNNER_TEMP}/plamo-quality-report.json"
+          --timeout-seconds 21000
+          --terms-accepted-sha256 "${{ inputs.accept_terms_sha256 }}"
+          --commercial-use-authorized
+
+      - name: Upload aggregate report (no sample text or translations)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: plamo-quality-report
+          path: ${{ runner.temp }}/plamo-quality-report.json
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Remove downloaded model, licenses, dataset, and temporary inputs
+        if: always()
+        run: |
+          rm -rf -- "${RUNNER_TEMP}/plamo-model" \
+            "${RUNNER_TEMP}/wmt24pp" \
+            "${RUNNER_TEMP}/plamo-quality-input.json" \
+            "${RUNNER_TEMP}/plamo-quality-build"

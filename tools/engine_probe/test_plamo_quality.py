@@ -1,0 +1,77 @@
+"""Contract tests for the opt-in PLaMo quality harness (no model inference)."""
+import json
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from types import SimpleNamespace
+from unittest import mock
+
+import plamo_quality
+
+
+class PlamoQualityTests(unittest.TestCase):
+    def test_dataset_manifest_is_exact_and_pinned(self):
+        manifest, files = plamo_quality._dataset_pins()
+        self.assertEqual(manifest['revision'], 'fd7405c06494bc66a57b25f55d217a72f96e60dc')
+        self.assertEqual(set(files), {
+            'en-ja_JP', 'en-gu_IN', 'en-kn_IN', 'en-ml_IN',
+        })
+        self.assertEqual(files['en-ja_JP']['target_language'], 'ja')
+
+    def test_request_batches_stay_within_runtime_budget(self):
+        segments = [
+            {'input_snapshot': str(index), 'prompt': 'x' * 80}
+            for index in range(9)
+        ]
+        with mock.patch.object(plamo_quality, 'REQUEST_LIMIT_BYTES', 260):
+            batches = list(plamo_quality._chunk_request(segments))
+        self.assertGreater(len(batches), 1)
+        self.assertEqual([item for batch in batches for item in batch], segments)
+        for batch in batches:
+            size = len(json.dumps(
+                {'segments': batch}, ensure_ascii=False,
+                separators=(',', ':')).encode('utf-8'))
+            self.assertLessEqual(size, 260)
+
+    @mock.patch('plamo_quality.subprocess.run')
+    def test_runner_output_is_correlated_without_logging_text(self, run):
+        output = '\n'.join((
+            json.dumps({'kind': 'segment', 'input_snapshot': 'a' * 64,
+                        'text': 'translation'}),
+            json.dumps({'kind': 'terminal', 'outcome': 'succeeded'}),
+        )).encode('utf-8')
+        run.return_value = SimpleNamespace(returncode=0, stdout=output)
+        results, terminal, valid, error = plamo_quality._runner_outputs(
+            'runner', 'model', [{'input_snapshot': 'a' * 64}], 30)
+        self.assertEqual(results, {'a' * 64: 'translation'})
+        self.assertEqual(terminal['outcome'], 'succeeded')
+        self.assertTrue(valid)
+        self.assertIsNone(error)
+
+    def test_product_output_cleanup_matches_prompting_stops(self):
+        self.assertEqual(
+            plamo_quality._parse_output('  translated  <|plamo:tag|>'),
+            'translated',
+        )
+
+    def test_inference_refuses_without_explicit_license_attestations(self):
+        prepared = {
+            'schema_version': 1,
+            'dataset': {
+                'revision': 'fd7405c06494bc66a57b25f55d217a72f96e60dc',
+                'selected_id_digest':
+                    'e8b85d24ec89e691901d44fca8dc764c45e9a4528080a9b4050dd93bdb2f6b44',
+            },
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / 'prepared.json'
+            path.write_text(json.dumps(prepared), encoding='utf-8')
+            with mock.patch.dict(os.environ, {}, clear=True):
+                with self.assertRaisesRegex(RuntimeError, 'attestations'):
+                    plamo_quality._measure(path, Path('missing-runner'),
+                                           Path('missing-model'), 1)
+
+
+if __name__ == '__main__':
+    unittest.main()
