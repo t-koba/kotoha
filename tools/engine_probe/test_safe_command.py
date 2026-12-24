@@ -23,6 +23,10 @@ class SafeCommandTest(unittest.TestCase):
         ], capture_output=True, check=False)
         return result, output
 
+    def assert_logged_categories(self, result, categories):
+        expected = f'Probe failure categories: {categories}\n'.encode()
+        self.assertEqual(result.stderr.replace(b'\r\n', b'\n'), expected)
+
     def test_failure_keeps_only_fixed_categories_and_status(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -31,7 +35,7 @@ class SafeCommandTest(unittest.TestCase):
                 root, f"import sys; print('CMake Error: Could not find package at {secret}'); sys.exit(2)")
             self.assertEqual(result.returncode, 2)
             self.assertEqual(result.stdout, b'')
-            self.assertEqual(result.stderr, b'Probe failure categories: cmake_error\n')
+            self.assert_logged_categories(result, 'cmake_error')
             report_bytes = output.read_bytes()
             report = json.loads(report_bytes)
             self.assertEqual(report['categories'], ['cmake_error'])
@@ -54,7 +58,7 @@ class SafeCommandTest(unittest.TestCase):
 
             self.assertEqual(result.returncode, 1)
             self.assertEqual(result.stdout, b"")
-            self.assertEqual(result.stderr, b'Probe failure categories: compiler_error\n')
+            self.assert_logged_categories(result, 'compiler_error')
             report_bytes = output.read_bytes()
             report = json.loads(report_bytes)
             self.assertEqual(report['categories'], ['compiler_error'])
@@ -69,7 +73,7 @@ class SafeCommandTest(unittest.TestCase):
                 Path(directory), "import sys; print('build tool error: invalid option'); sys.exit(1)")
 
             self.assertEqual(result.returncode, 1)
-            self.assertEqual(result.stderr, b'Probe failure categories: unclassified_output\n')
+            self.assert_logged_categories(result, 'unclassified_output')
             report = json.loads(output.read_text(encoding='utf-8'))
             self.assertNotIn('compiler_error', report['categories'])
             self.assertEqual(report['categories'], ['unclassified_output'])
@@ -96,7 +100,7 @@ class SafeCommandTest(unittest.TestCase):
 
             self.assertEqual(result.returncode, 1)
             self.assertEqual(result.stdout, b'')
-            self.assertEqual(result.stderr, b'Probe failure categories: fixture_manifest_missing\n')
+            self.assert_logged_categories(result, 'fixture_manifest_missing')
             report = json.loads(output.read_text(encoding='utf-8'))
             self.assertEqual(report['categories'], ['fixture_manifest_missing'])
             self.assertFalse(report['raw_output_retained'])
