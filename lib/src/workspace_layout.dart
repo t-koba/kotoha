@@ -15,6 +15,10 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
   FocusNode get _addTranslationFocusNode;
   _RemovedTranslation? get _lastRemoval;
 
+  ModelSession get _modelSession;
+  bool _localTranslationAvailable(int index);
+  Future<void> _translateOnDevice(int index);
+
   void _addTranslation();
   Future<void> _removeTranslation(_TranslationFields fields);
   void _finishRemoval(_RemovedTranslation removal, {required bool undo});
@@ -236,6 +240,22 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
                       : null,
                   icon: const Icon(Icons.segment),
                 ),
+                if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+                  ListenableBuilder(
+                    listenable: Listenable.merge([
+                      _modelSession,
+                      _sourceText,
+                      fields.language,
+                    ]),
+                    builder: (context, _) => IconButton(
+                      key: ValueKey('translate-on-device-$index'),
+                      tooltip: strings.translateOnDevice,
+                      onPressed: _localTranslationAvailable(index)
+                          ? () => _translateOnDevice(index)
+                          : null,
+                      icon: const Icon(Icons.translate),
+                    ),
+                  ),
                 IconButton(
                   key: ValueKey('copy-translation-$index'),
                   tooltip: strings.copyTranslationNumber(index + 1),

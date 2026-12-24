@@ -497,6 +497,16 @@ class AppLocalizationsEn extends AppLocalizations {
       'On-device translation is allowed for this session\'s reviewed model. Withdraw it any time below.';
 
   @override
+  String get translateOnDevice => 'Translate on device';
+
+  @override
+  String get translateOnDeviceUnavailable =>
+      'On-device translation is unavailable.';
+
+  @override
+  String get translateOnDeviceFailed => 'On-device translation failed.';
+
+  @override
   String get clearModelConsent => 'Clear session consent';
 
   @override

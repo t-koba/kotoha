@@ -13,8 +13,19 @@ mixin _WorkspaceView on State<TextWorkspacePage>
   set _allowImePersonalizedLearning(bool value);
   void _onModelBusyChanged(bool busy);
   FocusScopeNode get _workspaceFocusNode;
+  bool get _modelActionsDisabled;
+  _DraftController get _sourceText;
+  _DraftController get _sourceLanguage;
+  List<_TranslationFields> get _translations;
+  List<GlossaryTerm> get _glossary;
 
-  final ModelSession _modelSession = ModelSession();
+  late final ModelSession _modelSession = widget.modelSession ?? ModelSession();
+
+  late final LocalTranslation _localTranslation = LocalTranslation(
+    promptingByModelId: widget.promptingByModelId,
+  );
+
+  final Set<int> _translatingIndexes = <int>{};
 
   bool _csvTableOpen = false;
   bool _xmlValuesOpen = false;
@@ -25,6 +36,73 @@ mixin _WorkspaceView on State<TextWorkspacePage>
 
   void _toggleXmlValues() {
     setState(() => _xmlValuesOpen = !_xmlValuesOpen);
+  }
+
+  /// Whether the on-device translate action for card [index] may start:
+  /// an accepted authorization with live runtime-use consent, no card
+  /// already translating, no model action in flight, and source text plus
+  /// both languages present. The Android consumer itself still decides
+  /// admission and prompting support at dispatch.
+  bool _localTranslationAvailable(int index) {
+    final session = _modelSession;
+    return session.authorization != null &&
+        session.runtimeTranslationAllowed &&
+        !_translatingIndexes.contains(index) &&
+        !_modelActionsDisabled &&
+        _sourceText.text.trim().isNotEmpty &&
+        _sourceLanguage.text.trim().isNotEmpty &&
+        _translations[index].languageText.trim().isNotEmpty;
+  }
+
+  /// Translates the workspace source into card [index] on device. The
+  /// result lands in the card's editable field and stays memory-only
+  /// until the user copies, exports or saves it like any manual text.
+  Future<void> _translateOnDevice(int index) async {
+    final fields = _translations[index];
+    final authorization = _modelSession.authorization;
+    if (authorization == null || _translatingIndexes.contains(index)) return;
+    final strings = AppLocalizations.of(context)!;
+    setState(() => _translatingIndexes.add(index));
+    try {
+      final sourceLanguage = _sourceLanguage.text;
+      final targetLanguage = fields.languageText;
+      final job = _localTranslation.translate(
+        consents: _modelSession.consents,
+        registry: _modelSession.registry,
+        authorization: authorization,
+        request: PlanRequest(
+          inputType: 'text',
+          outputType: 'translations',
+          sourceLanguage: sourceLanguage,
+          targetLanguage: targetLanguage,
+          storageBudgetBytes: authorization.capabilities.resources.storageBytes,
+          hostBudgetBytes: resourceHostMemoryBudgetBytes,
+          acceleratorBudgetBytes: resourceAcceleratorMemoryBudgetBytes,
+        ),
+        now: DateTime.now().toUtc(),
+        sourceText: _sourceText.text,
+        glossary: directionalPromptTerms(
+          _glossary,
+          sourceLanguage: sourceLanguage,
+          targetLanguage: targetLanguage,
+        ),
+      );
+      final result = await job.result;
+      if (!mounted) return;
+      fields.text.text = result;
+    } on LocalTranslationException {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(strings.translateOnDeviceUnavailable)),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(strings.translateOnDeviceFailed)));
+    } finally {
+      if (mounted) setState(() => _translatingIndexes.remove(index));
+    }
   }
 
   /// Back on the workspace route. The workspace is the app's only page, so a

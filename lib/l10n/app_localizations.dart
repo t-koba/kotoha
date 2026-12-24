@@ -878,6 +878,24 @@ abstract class AppLocalizations {
   /// **'このセッションで確認済みのモデルによる端末上での翻訳が許可されています。下からいつでも取り消せます。'**
   String get modelRuntimeUseActive;
 
+  /// No description provided for @translateOnDevice.
+  ///
+  /// In ja, this message translates to:
+  /// **'端末上で翻訳'**
+  String get translateOnDevice;
+
+  /// No description provided for @translateOnDeviceUnavailable.
+  ///
+  /// In ja, this message translates to:
+  /// **'端末上での翻訳は利用できません。'**
+  String get translateOnDeviceUnavailable;
+
+  /// No description provided for @translateOnDeviceFailed.
+  ///
+  /// In ja, this message translates to:
+  /// **'端末上での翻訳に失敗しました。'**
+  String get translateOnDeviceFailed;
+
   /// No description provided for @clearModelConsent.
   ///
   /// In ja, this message translates to:

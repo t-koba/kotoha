@@ -482,6 +482,15 @@ class AppLocalizationsJa extends AppLocalizations {
       'このセッションで確認済みのモデルによる端末上での翻訳が許可されています。下からいつでも取り消せます。';
 
   @override
+  String get translateOnDevice => '端末上で翻訳';
+
+  @override
+  String get translateOnDeviceUnavailable => '端末上での翻訳は利用できません。';
+
+  @override
+  String get translateOnDeviceFailed => '端末上での翻訳に失敗しました。';
+
+  @override
   String get clearModelConsent => 'セッションの同意を解除';
 
   @override

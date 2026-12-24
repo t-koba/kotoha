@@ -41,7 +41,7 @@ typedef _StoredModelAction = (ModelPackageIdentity, bool delete);
 /// replacing or clearing the authorization revokes it (see the
 /// authorization setter), so withdrawing acceptance withdraws runtime
 /// permission and re-acceptance never silently restores it.
-final class ModelSession {
+final class ModelSession extends ChangeNotifier {
   ModelRegistry registry = ModelRegistry();
   final ConsentStore consents = ConsentStore();
 
@@ -57,6 +57,7 @@ final class ModelSession {
     if (previousReceiptId != null) {
       consents.revoke(previousReceiptId);
     }
+    notifyListeners();
   }
 
   static const _runtimeTranslationCapability = 'translation.text';
@@ -105,12 +106,15 @@ final class ModelSession {
       ),
       now: now,
     );
+    notifyListeners();
   }
 
   /// Withdraws the runtime-use receipt for the current authorization.
   bool revokeRuntimeTranslationUse() {
     final receiptId = _runtimeUseReceiptId;
-    return receiptId != null && consents.revoke(receiptId);
+    final revoked = receiptId != null && consents.revoke(receiptId);
+    if (revoked) notifyListeners();
+    return revoked;
   }
 }
 
