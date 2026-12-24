@@ -47,6 +47,7 @@ jobs:
           fi
 
       - name: Set up Python
+        id: setup-python
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.12'
@@ -96,10 +97,11 @@ jobs:
           --output="${RUNNER_TEMP}/plamo-quality-input.json"
 
       - name: Run opt-in offline native baseline
-        env:
-          KOTOHA_PLAMO_TERMS_ACCEPTED_SHA256: ${{ inputs.accept_terms_sha256 }}
         run: >-
-          python tools/engine_probe/plamo_quality.py run
+          sudo unshare -n -- env GITHUB_SHA="${GITHUB_SHA}"
+          PYTHONDONTWRITEBYTECODE="${PYTHONDONTWRITEBYTECODE}"
+          "${{ steps.setup-python.outputs.python-path }}"
+          tools/engine_probe/plamo_quality.py run
           --runner "${RUNNER_TEMP}/plamo-quality-build/bin/plamo-quality-runner"
           --model "${RUNNER_TEMP}/plamo-model/70891ec70dc7ab4205745a38307867c2881b99239f20327927633abfe4bc9ec6"
           --prepared "${RUNNER_TEMP}/plamo-quality-input.json"

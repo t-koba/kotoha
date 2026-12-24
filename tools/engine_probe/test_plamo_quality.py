@@ -78,6 +78,14 @@ class PlamoQualityTests(unittest.TestCase):
         self.assertNotIn('commercial_use_authorized', workflow)
         self.assertNotIn('commercial-use-authorized', workflow)
         self.assertIn('--terms-accepted-sha256', workflow)
+        self.assertIn('id: setup-python', workflow)
+        self.assertIn('steps.setup-python.outputs.python-path', workflow)
+        self.assertIn('sudo unshare -n -- env GITHUB_SHA="${GITHUB_SHA}"', workflow)
+        self.assertIn(
+            'PYTHONDONTWRITEBYTECODE="${PYTHONDONTWRITEBYTECODE}"',
+            workflow,
+        )
+        self.assertIn('tools/engine_probe/plamo_quality.py run', workflow)
         self.assertIn('Validate the pinned PLaMo license digest', workflow)
         self.assertLess(
             workflow.index('Validate the pinned PLaMo license digest'),
