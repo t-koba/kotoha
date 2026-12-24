@@ -142,7 +142,7 @@ void main() {
     });
 
     final job = AndroidEvidenceTranslation(channel: runtimeChannel).start(
-      prompting: const HyMt3Prompting(),
+      prompting: const PlamoPrompting(),
       grant: grant,
       sourceText: 'Good morning.',
       inputSnapshot: inputSnapshot,
@@ -159,11 +159,10 @@ void main() {
     expect(segment['sourceText'], 'Good morning.');
     expect(segment['sourceLanguage'], 'de');
     expect(segment['targetLanguage'], 'ar');
-    expect(utf8.decode(segment['promptUtf8'] as Uint8List), contains('Arabic'));
-    expect(
-      utf8.decode(segment['promptUtf8'] as Uint8List),
-      contains('Good morning.'),
-    );
+    final prompt = utf8.decode(segment['promptUtf8'] as Uint8List);
+    expect(prompt, contains('<|plamo:tag|>dataset<|plamo:msg|>translation'));
+    expect(prompt, contains('<|plamo:key|>lang<|plamo:val|>ar'));
+    expect(prompt, contains('Good morning.'));
 
     reply.complete([Uint8List.fromList(utf8.encode('おはようございます。'))]);
     expect(await job.result, 'おはようございます。');
@@ -208,7 +207,7 @@ void main() {
     );
     expect(
       () => AndroidEvidenceTranslation(channel: runtimeChannel).start(
-        prompting: const HyMt3Prompting(),
+        prompting: const PlamoPrompting(),
         grant: grant,
         sourceText: 'before\u0000after',
         inputSnapshot: inputSnapshot,
@@ -260,7 +259,7 @@ void main() {
       );
       expect(
         () => AndroidEvidenceTranslation(channel: runtimeChannel).start(
-          prompting: const HyMt3Prompting(),
+          prompting: const PlamoPrompting(),
           grant: grant,
           sourceText: 'Good morning.',
           inputSnapshot: inputSnapshot,
@@ -292,7 +291,7 @@ void main() {
       ]) {
         expect(
           () => AndroidEvidenceTranslation(channel: runtimeChannel).start(
-            prompting: const HyMt3Prompting(),
+            prompting: const PlamoPrompting(),
             grant: grant,
             sourceText: 'Good morning.',
             inputSnapshot: invalid,
@@ -327,7 +326,7 @@ void main() {
       });
 
       final job = AndroidEvidenceTranslation(channel: runtimeChannel).start(
-        prompting: const HyMt3Prompting(),
+        prompting: const PlamoPrompting(),
         grant: grant,
         sourceText: 'Good morning.',
         inputSnapshot: inputSnapshot,
@@ -358,7 +357,7 @@ void main() {
       throw PlatformException(code: 'native_failure');
     });
     final job = AndroidEvidenceTranslation(channel: runtimeChannel).start(
-      prompting: const HyMt3Prompting(),
+      prompting: const PlamoPrompting(),
       grant: grant,
       sourceText: 'Good morning.',
       inputSnapshot: inputSnapshot,
