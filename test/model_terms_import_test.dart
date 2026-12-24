@@ -291,7 +291,15 @@ void main() {
       expect(authorization, isNotNull);
       expect(authorization!.provenance, ModelPackageProvenance.userLocal);
       expect(authorization.signatureSha256, isNull);
-      expect(authorization.localManifestBytes, isNotNull);
+      final localManifest = authorization.localManifestBytes;
+      expect(localManifest, isNotNull);
+      final manifestOutput =
+          Platform.environment['KOTOHA_PLAMO_LOCAL_MANIFEST_OUTPUT'];
+      if (manifestOutput != null) {
+        await File(manifestOutput).writeAsBytes(localManifest!, flush: true);
+        await File('$manifestOutput.terms-digest')
+            .writeAsString(authorization.termsDigest, flush: true);
+      }
     },
     skip: Platform.environment['KOTOHA_PLAMO_FIXTURE_DIR'] == null,
   );

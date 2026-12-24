@@ -32,8 +32,10 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
     private static final String PLAMO_MODEL_SHA256 =
             "70891ec70dc7ab4205745a38307867c2881b99239f20327927633abfe4bc9ec6";
     private static final long PLAMO_MODEL_SIZE = 573126848L;
-    private static final String PLAMO_TERMS_SHA256 =
+    private static final String PLAMO_ENGLISH_TERMS_SHA256 =
             "0a91796807d0f1641a0543f2ace9a973190d3acd71a6336251988af410d6c2f7";
+    private static final String PLAMO_JAPANESE_TERMS_SHA256 =
+            "835e967f5a744c4a337e474f9f23a4cb879a6ac442fcc3e3a557df07d561c68a";
     private static final String HELLO_WORLD_JA =
             "\u3053\u3093\u306b\u3061\u306f\u3001\u4e16\u754c\u3002";
 
@@ -625,7 +627,7 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
     private static void assertPlamoBatchTranslation(
             Object plugin, Class<?> pluginClass, long engine,
             ModelPackageStore.RuntimeWeightLease lease, String manifestDigest,
-            String jobId, String runId, String[] sourceTexts,
+            String modelId, String jobId, String runId, String[] sourceTexts,
             String[] sourceLanguages, String[] targetLanguages, String[] expected)
             throws Throwable {
         Method begin = method(pluginClass, "nativeBegin",
@@ -638,7 +640,7 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
         Method destroyJob = method(pluginClass, "nativeDestroyJob", long.class);
         String reference = (String) begin.invoke(
                 plugin, jobId, lease.getDescriptor().getFd(), manifestDigest,
-                ModelPackageTest.MODEL_ID, lease.getTermsDigest(),
+                modelId, lease.getTermsDigest(),
                 lease.getWeightSize(), lease.getWeightSha256());
         assertNotNull(reference);
         long job = (Long) submit.invoke(plugin, engine, plamoBatchRequest(
@@ -699,39 +701,63 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
     }
 
     /**
-     * Real separately acquired PLaMo 3 Translate 0.8B Q4_K_M bytes staged by
-     * CI into the app files directory by a run-as copy from /data/local/tmp
-     * (shell-pushed app-external bytes were not visible to this process in
-     * runs 51461469555 and 51465332130). Exact size and digest are
-     * asserted before stored-package admission copies the file, so this case
-     * cannot pass on synthetic bytes.
+     * Real PLaMo bytes are staged by CI only after the Dart local-import test
+     * verifies the pinned weight and both license files. That test also writes
+     * its canonical local manifest and terms digest; this case stores that
+     * exact user-local package before opening its runtime lease.
      */
     public void testRealPlamoTranslatesOnEmulator() throws Throwable {
         File staged = new File(
                 getInstrumentation().getTargetContext().getFilesDir(),
                 "plamo");
         File model = new File(staged, "model.gguf");
-        File termsFile = new File(staged, "terms.txt");
+        File englishTermsFile = new File(staged, "LICENSE/en");
+        File japaneseTermsFile = new File(staged, "LICENSE/ja");
+        File localManifestFile = new File(staged, "model_manifest.json");
+        File localTermsDigestFile = new File(staged, "terms-digest.txt");
         assertTrue("staged PLaMo model is missing", model.isFile());
-        assertTrue("staged PLaMo terms are missing", termsFile.isFile());
+        assertTrue("staged English license is missing", englishTermsFile.isFile());
+        assertTrue("staged Japanese license is missing", japaneseTermsFile.isFile());
+        assertTrue("staged user-local manifest is missing", localManifestFile.isFile());
+        assertTrue("staged user-local terms digest is missing", localTermsDigestFile.isFile());
         assertEquals(PLAMO_MODEL_SIZE, model.length());
         assertEquals(PLAMO_MODEL_SHA256, ModelPackageTest.digest(model));
-        byte[] terms = Files.readAllBytes(termsFile.toPath());
-        assertEquals(PLAMO_TERMS_SHA256, ModelPackageTest.digest(terms));
+        byte[] englishTerms = Files.readAllBytes(englishTermsFile.toPath());
+        byte[] japaneseTerms = Files.readAllBytes(japaneseTermsFile.toPath());
+        assertEquals(PLAMO_ENGLISH_TERMS_SHA256, ModelPackageTest.digest(englishTerms));
+        assertEquals(PLAMO_JAPANESE_TERMS_SHA256, ModelPackageTest.digest(japaneseTerms));
+        byte[] localManifest = Files.readAllBytes(localManifestFile.toPath());
+        String localTermsDigest = new String(
+                Files.readAllBytes(localTermsDigestFile.toPath()), StandardCharsets.UTF_8);
 
         Class<?> pluginClass =
                 Class.forName("org.kotoha.app.EvidenceModelRuntimePlugin");
         ModelPackageTest fixtureOwner = new ModelPackageTest();
         fixtureOwner.injectInstrumentation(getInstrumentation());
-        try (ModelPackageTest.StorageFixture f =
-                fixtureOwner.new StorageFixture(model, terms)) {
+        Map<String, byte[]> localTermsFiles = new HashMap<>();
+        localTermsFiles.put("LICENSE/en", englishTerms);
+        localTermsFiles.put("LICENSE/ja", japaneseTerms);
+        try (ModelPackageTest.StorageFixture f = fixtureOwner.new StorageFixture(
+                model, localManifest, localTermsDigest, localTermsFiles)) {
+            assertFalse("user-local package must not claim a publisher signature",
+                    f.args.containsKey("signatureSha256"));
             assertEquals(Boolean.TRUE,
                     fixtureOwner.succeeded(f.plugin, "storePackage", f.args));
+            Map<?, ?> storedPage = (Map<?, ?>)
+                    fixtureOwner.succeeded(f.plugin, "listStored", null);
+            List<?> storedItems = (List<?>) storedPage.get("items");
+            assertEquals(1, storedItems.size());
+            Map<?, ?> stored = (Map<?, ?>) storedItems.get(0);
+            assertEquals("user_local", stored.get("provenance"));
+            assertNull(stored.get("signatureSha256"));
+            assertEquals(f.args.get("manifestDigest"), stored.get("manifestDigest"));
+            assertEquals("plamo-3-translate-0.8b", stored.get("modelId"));
             String manifestDigest = (String) f.args.get("manifestDigest");
             ModelPackageStore store = new ModelPackageStore();
             ModelPackageStore.RuntimeWeightLease lease = store.openRuntimeWeight(
-                    f.privateRoot, manifestDigest, ModelPackageTest.MODEL_ID,
+                    f.privateRoot, manifestDigest, (String) f.args.get("modelId"),
                     (String) f.args.get("termsDigest"),
+                    ModelPackageStore.Provenance.USER_LOCAL,
                     new ModelPackageTest.StoreOperation());
             Object plugin = pluginClass.getDeclaredConstructor().newInstance();
             long runtime = 0;
@@ -758,6 +784,7 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                 assertTrue(engine != 0);
                 assertPlamoBatchTranslation(
                         plugin, pluginClass, engine, lease, manifestDigest,
+                        (String) f.args.get("modelId"),
                         "job-plamo-batch", "run-plamo-batch",
                         new String[] {"Hello, world.", HELLO_WORLD_JA},
                         new String[] {"en", "ja"}, new String[] {"ja", "en"},
