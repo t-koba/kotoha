@@ -123,6 +123,10 @@ class AndroidCiSummaryTests(unittest.TestCase):
             "      - .github/workflows/android-evidence-runtime.yml",
             workflow,
         )
+        self.assertIn(
+            "run-name: Android evidence runtime build (${{ github.event_name }})",
+            workflow,
+        )
         self.assertIn("  workflow_call:", workflow)
         self.assertIn("  workflow_dispatch:", workflow)
         self.assertIn("run_plamo_inference:", workflow)

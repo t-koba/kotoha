@@ -1,4 +1,5 @@
 name: Android evidence runtime build
+run-name: Android evidence runtime build (${{ github.event_name }})
 
 on:
   # The scoped push registers this standalone workflow; absent inputs keep inference off.
