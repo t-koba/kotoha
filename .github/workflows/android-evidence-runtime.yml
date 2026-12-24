@@ -1,6 +1,11 @@
 name: Android evidence runtime build
 
 on:
+  # The scoped push registers this standalone workflow; absent inputs keep inference off.
+  push:
+    branches: [mizu]
+    paths:
+      - .github/workflows/android-evidence-runtime.yml
   workflow_call:
     inputs:
       accept_terms_sha256:

@@ -60,6 +60,17 @@ class PlamoQualityTests(unittest.TestCase):
                     '.github/workflows/plamo-quality.yml').read_text(encoding='utf-8')
         self.assertIn('workflow_dispatch:', workflow)
         self.assertIn(
+            'push:\n    branches: [mizu]\n    paths:\n'
+            '      - .github/workflows/plamo-quality.yml',
+            workflow,
+        )
+        baseline_header = workflow.split('\n  baseline:\n', 1)[1].split(
+            '\n    steps:\n', 1
+        )[0]
+        self.assertIn(
+            "if: github.event_name == 'workflow_dispatch'", baseline_header
+        )
+        self.assertIn(
             'default: 0a91796807d0f1641a0543f2ace9a973190d3acd71a6336251988af410d6c2f7',
             workflow,
         )

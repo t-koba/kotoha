@@ -1,6 +1,11 @@
 name: PLaMo translation quality baseline
 
 on:
+  # Register manual evaluation without running its expensive baseline on push.
+  push:
+    branches: [mizu]
+    paths:
+      - .github/workflows/plamo-quality.yml
   workflow_dispatch:
     inputs:
       accept_terms_sha256:
@@ -20,6 +25,7 @@ concurrency:
 
 jobs:
   baseline:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:

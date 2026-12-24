@@ -118,8 +118,13 @@ class AndroidCiSummaryTests(unittest.TestCase):
                       "build/app/outputs/flutter-apk/app-debug.apk", ci_workflow)
         self.assertIn("python3 tools/check_android_runtime_library.py --forbid "
                       "build/app/outputs/flutter-apk/app-release.apk", ci_workflow)
-        self.assertIn("on:\n  workflow_call:", workflow)
-        self.assertIn("workflow_dispatch:", workflow)
+        self.assertIn(
+            "push:\n    branches: [mizu]\n    paths:\n"
+            "      - .github/workflows/android-evidence-runtime.yml",
+            workflow,
+        )
+        self.assertIn("  workflow_call:", workflow)
+        self.assertIn("  workflow_dispatch:", workflow)
         self.assertIn("run_plamo_inference:", workflow)
         self.assertIn("default: false", workflow)
         self.assertIn("uses: ./.github/workflows/android-evidence-runtime.yml", ci_workflow)
