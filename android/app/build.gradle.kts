@@ -40,6 +40,11 @@ android {
     }
 
     defaultConfig {
+        buildConfigField(
+            "boolean",
+            "KOTOHA_EVIDENCE_RUNTIME",
+            kotohaEvidenceRuntime.toString(),
+        )
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "org.kotoha.app"
         testInstrumentationRunner = "android.test.InstrumentationTestRunner"
@@ -74,13 +79,8 @@ android {
 
     buildTypes {
         debug {
-            buildConfigField(
-                "boolean",
-                "KOTOHA_EVIDENCE_RUNTIME",
-                kotohaEvidenceRuntime.toString(),
-            )
-            // The evidence runtime is opt-in through -PkotohaEvidenceRuntime=true;
-            // ordinary workspace debug builds neither configure nor package it.
+            // The model runtime is opt-in through -PkotohaEvidenceRuntime=true;
+            // ordinary workspace builds neither configure nor package it.
             if (kotohaEvidenceRuntime) {
                 externalNativeBuild {
                     cmake {
@@ -96,6 +96,28 @@ android {
             // No signing identity exists for Kotoha. Release builds are
             // intentionally unsigned; do not fall back to the public debug key,
             // which would misrepresent an installable build as signed.
+            if (kotohaEvidenceRuntime) {
+                externalNativeBuild {
+                    cmake {
+                        arguments += listOf(
+                            "-DKOTOHA_EVIDENCE_RUNTIME=ON",
+                            "-DANDROID_PLATFORM=android-35",
+                        )
+                    }
+                }
+            }
+        }
+        profile {
+            if (kotohaEvidenceRuntime) {
+                externalNativeBuild {
+                    cmake {
+                        arguments += listOf(
+                            "-DKOTOHA_EVIDENCE_RUNTIME=ON",
+                            "-DANDROID_PLATFORM=android-35",
+                        )
+                    }
+                }
+            }
         }
     }
 }
