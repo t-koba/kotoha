@@ -2,13 +2,13 @@
 
 ## Current product state
 
-Kotoha currently provides a manual text workspace: users enter or import text, edit separate translation fields, and copy or export content. Automatic translation is not enabled in a shipped build. The Android translation adapter remains an opt-in evidence prototype; the app root does not supply a deployment-pinned prompt map, and no model package is admitted to a user-facing route.
+Kotoha provides a manual text workspace: users enter or import text, edit separate translation fields, and copy or export content. The Android translation adapter remains an opt-in evidence prototype; the app root does not supply a deployment-pinned prompt map, and no model package is admitted to a user-facing translation route. A dedicated Android flow now reviews and stores the pinned PLaMo 3 Translate 0.8B distribution as a user-local package; this is not runtime or quality evidence.
 
 ## Selected candidate: PLaMo 3 Translate 0.8B (not adopted)
 
 The operator selected PLaMo 3 Translate 0.8B as the first candidate. The developer fixture manifest pins `pfnet/plamo-3-translate-0.8b-GGUF@437115d67f543bcf630eac1cdc0735f8cdee4b2e`, the Q4_K_M GGUF (SHA-256 `70891ec70dc7ab4205745a38307867c2881b99239f20327927633abfe4bc9ec6`), and English/Japanese Community License files (SHA-256 `0a91796807d0f1641a0543f2ace9a973190d3acd71a6336251988af410d6c2f7` and `835e967f5a744c4a337e474f9f23a4cb879a6ac442fcc3e3a557df07d561c68a`). These are separately acquired inputs, not repository assets or bundled weights. The developer smoke requires explicit per-invocation acceptance of the pinned English license bytes and verifies the other pinned fixture; this does not create publisher authentication or product consent.
 
-The operator's stated intent is personal use without bundling or redistribution. That is an operational position, not an independent legal determination. The user-local import and package route must still bind the selected bytes and license digests to explicit terms acceptance, preserve provenance without implying publisher authentication, and connect package review/storage to translation admission (`wi_75b6ef2629bce57a23afb211c371d343`).
+The operator's stated intent is personal use without bundling or redistribution. That is an operational position, not an independent legal determination. The import binds the selected PLaMo and English/Japanese license bytes to explicit terms acceptance, preserves `user_local` provenance without a signature or publisher authentication, and uses the shared package review/storage flow. Connecting that record to a user-facing translation route remains gated on actual quality and runtime evidence (`wi_75b6ef2629bce57a23afb211c371d343`).
 
 ## Evidence and remaining gates
 

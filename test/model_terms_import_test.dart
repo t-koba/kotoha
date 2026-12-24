@@ -191,6 +191,43 @@ void main() {
   );
 
   test(
+    'PLaMo local import rejects changed license bytes before acceptance',
+    () async {
+      final reader = MemoryReader({
+        'LICENSE/en': bytes('not the pinned license'),
+      });
+      var modelVerified = false;
+      var reviewed = false;
+      await expectLater(
+        const ModelTermsImport().runUserLocalPlamo(
+          reader,
+          (_) async {
+            modelVerified = true;
+            return true;
+          },
+          (_) async {
+            reviewed = true;
+            return true;
+          },
+        ),
+        throwsA(isA<FormatException>()),
+      );
+      expect(reader.requests, ['LICENSE/en']);
+      expect(modelVerified, isFalse);
+      expect(reviewed, isFalse);
+    },
+  );
+
+  test('stored local review rejects a noncanonical local manifest', () async {
+    final reader = MemoryReader({'model_manifest.json': bytes('{}')});
+    await expectLater(
+      const ModelTermsImport().verifyStoredUserLocalPlamo(reader),
+      throwsA(isA<FormatException>()),
+    );
+    expect(reader.requests, ['model_manifest.json']);
+  });
+
+  test(
     'signature sidecar must have exactly 64 raw bytes within read bound',
     () async {
       for (final length in [null, 63, 65, 4096]) {

@@ -205,8 +205,8 @@ class ModelTermsImport {
   final String trustedKeysJson;
   final int maxManifestBytes, maxTermsBytes, maxTotalTermsBytes;
 
-  /// Whether this importer can review any package under its current trust
-  /// configuration. Invalid and empty trust fail closed without reading files.
+  /// Whether this importer can review any publisher-signed package under its
+  /// current trust configuration. Invalid and empty trust fail closed.
   bool get hasValidTrustConfiguration {
     try {
       _parseTrustedKeys(trustedKeysJson);
@@ -225,7 +225,23 @@ class ModelTermsImport {
     return EphemeralModelAuthorization._(review);
   }
 
-  /// Checks the bounded metadata without asking for or recording acceptance.
+  /// Verifies and explicitly accepts the pinned user-local PLaMo package.
+  /// The model bytes are streamed and hashed before terms acceptance; only the
+  /// bounded license texts enter Dart. A local record carries no signature.
+  Future<EphemeralModelAuthorization?> runUserLocalPlamo(
+    PackageReader reader,
+    Future<bool> Function(List<DeclaredModelFile> files) verifyModelFiles,
+    Future<bool> Function(VerifiedTerms review) reviewer,
+  ) async {
+    final review = await verifyUserLocalPlamo(reader);
+    if (!await verifyModelFiles(review.declaredFiles)) {
+      throw const FormatException('PLaMo model integrity failure');
+    }
+    if (!await reviewer(review)) return null;
+    return EphemeralModelAuthorization._(review);
+  }
+
+  /// Checks bounded publisher-signed metadata without recording acceptance.
   Future<VerifiedTerms> verify(PackageReader reader) async {
     final trustedKeys = _parseTrustedKeys(trustedKeysJson);
     final manifestBytes = await reader.readDirectoryFile(
@@ -238,27 +254,83 @@ class ModelTermsImport {
     if (manifestBytes.length > maxManifestBytes) {
       throw const FormatException('Manifest too large');
     }
-    // PackageReader may lend a mutable buffer. Own the reviewed bytes before
-    // the first later await so a reused buffer cannot change the binding.
     final ownedManifestBytes = Uint8List.fromList(manifestBytes);
     final (signer, signatureSha256) = await _verifyManifestSignature(
       reader,
       ownedManifestBytes,
       trustedKeys,
     );
+    return _reviewManifest(
+      reader,
+      ownedManifestBytes,
+      publisherClaim: signer,
+      signatureSha256: signatureSha256,
+      provenance: ModelPackageProvenance.deploymentSigned,
+    );
+  }
+
+  /// Reviews the exact pinned PLaMo declaration against license files in the
+  /// currently selected folder. This does not authenticate the publisher.
+  Future<VerifiedTerms> verifyUserLocalPlamo(PackageReader reader) async {
+    final manifest = _userLocalPlamoManifest();
+    return _reviewManifest(
+      reader,
+      manifest,
+      publisherClaim: _plamoPublisherClaim,
+      signatureSha256: null,
+      provenance: ModelPackageProvenance.userLocal,
+      localManifestBytes: manifest,
+    );
+  }
+
+  /// Reconstructs a previously stored user-local review only from the exact
+  /// local declaration this app creates; no self-signature or trust bypass is
+  /// involved. The stored license bytes are rechecked by [_reviewManifest].
+  Future<VerifiedTerms> verifyStoredUserLocalPlamo(PackageReader reader) async {
+    final bytes = await reader.readDirectoryFile(
+      _manifestPath,
+      maxManifestBytes,
+    );
+    if (bytes == null || bytes.length > maxManifestBytes) {
+      throw const FormatException('Missing local model manifest');
+    }
+    final expected = _userLocalPlamoManifest();
+    if (!_sameBytes(bytes, expected)) {
+      throw const FormatException('Invalid local model manifest');
+    }
+    return _reviewManifest(
+      reader,
+      bytes,
+      publisherClaim: _plamoPublisherClaim,
+      signatureSha256: null,
+      provenance: ModelPackageProvenance.userLocal,
+      localManifestBytes: bytes,
+    );
+  }
+
+  Future<VerifiedTerms> _reviewManifest(
+    PackageReader reader,
+    Uint8List manifestBytes, {
+    required String publisherClaim,
+    required String? signatureSha256,
+    required ModelPackageProvenance provenance,
+    Uint8List? localManifestBytes,
+  }) async {
+    if (manifestBytes.length > maxManifestBytes) {
+      throw const FormatException('Manifest too large');
+    }
+    final ownedManifestBytes = Uint8List.fromList(manifestBytes);
     final manifestText = utf8.decode(ownedManifestBytes, allowMalformed: false);
     final Object? decoded = decodeUniqueJson(manifestText);
     if (decoded is! Map<String, dynamic>) {
       throw const FormatException('Invalid manifest');
     }
     final files = _validateManifest(decoded);
-    if (decoded['publisher'] != signer) {
+    if (decoded['publisher'] != publisherClaim) {
       throw const FormatException(
         'Model manifest publisher does not match signer',
       );
     }
-    // The validated declarations are reported as declared data only, never as
-    // verified support or runtime capability.
     final capabilities = _buildDeclaredCapabilities(decoded);
     final docs = <TermsDocument>[];
     final verifiedText = <String, String>{};
@@ -285,8 +357,7 @@ class ModelTermsImport {
       final entry = item as Map<String, dynamic>;
       final path = entry['text_file'] as String;
       final expected = entry['text_sha256'] as String;
-      final binding = files[path]!;
-      final size = binding['size_bytes'] as int;
+      final size = files[path]!['size_bytes'] as int;
       if (size > maxTermsBytes) throw const FormatException('Terms too large');
       var text = verifiedText[path];
       if (text == null) {
@@ -313,7 +384,6 @@ class ModelTermsImport {
         ),
       );
     }
-    // The reviewer runs only after all unique terms files verify.
     final digestPaths = verifiedText.keys.toList()..sort();
     final digestEntries = digestPaths.map((path) {
       final digest = files[path]!['sha256'] as String;
@@ -332,7 +402,7 @@ class ModelTermsImport {
     return VerifiedTerms._(
       modelId: decoded['id'] as String,
       modelName: decoded['display_name'] as String,
-      publisher: signer,
+      publisher: publisherClaim,
       documents: List.unmodifiable(docs),
       verifiedTermsFileCount: verifiedText.length,
       manifestDigest: sha256.convert(ownedManifestBytes).toString(),
@@ -340,14 +410,122 @@ class ModelTermsImport {
           .convert(utf8.encode(digestEntries.join('\n')))
           .toString(),
       signatureSha256: signatureSha256,
-      provenance: ModelPackageProvenance.deploymentSigned,
+      provenance: provenance,
       declaredFiles: List.unmodifiable(
         allDeclaredFiles.where((file) => file.role != 'terms'),
       ),
       allDeclaredFiles: allDeclaredFiles,
+      localManifestBytes: localManifestBytes,
       capabilities: capabilities,
     );
   }
+}
+
+const _plamoPublisherClaim = 'Preferred Networks';
+const _plamoWeightPath = 'plamo-3-translate-0.8b-Q4_K_M.gguf';
+const _plamoWeightSize = 573126848;
+const _plamoWeightSha256 =
+    '70891ec70dc7ab4205745a38307867c2881b99239f20327927633abfe4bc9ec6';
+const _plamoEnglishLicensePath = 'LICENSE/en';
+const _plamoEnglishLicenseSize = 14585;
+const _plamoEnglishLicenseSha256 =
+    '0a91796807d0f1641a0543f2ace9a973190d3acd71a6336251988af410d6c2f7';
+const _plamoJapaneseLicensePath = 'LICENSE/ja';
+const _plamoJapaneseLicenseSize = 15669;
+const _plamoJapaneseLicenseSha256 =
+    '835e967f5a744c4a337e474f9f23a4cb879a6ac442fcc3e3a557df07d561c68a';
+
+Uint8List _userLocalPlamoManifest() {
+  const coveredFiles = [
+    _plamoWeightPath,
+    _plamoEnglishLicensePath,
+    _plamoJapaneseLicensePath,
+  ];
+  final manifest = {
+    'id': 'plamo-3-translate-0.8b',
+    'display_name': 'PLaMo 3 Translate 0.8B Q4_K_M',
+    'publisher': _plamoPublisherClaim,
+    'files': [
+      {
+        'path': _plamoWeightPath,
+        'role': 'weights',
+        'sha256': _plamoWeightSha256,
+        'size_bytes': _plamoWeightSize,
+      },
+      {
+        'path': _plamoEnglishLicensePath,
+        'role': 'terms',
+        'sha256': _plamoEnglishLicenseSha256,
+        'size_bytes': _plamoEnglishLicenseSize,
+      },
+      {
+        'path': _plamoJapaneseLicensePath,
+        'role': 'terms',
+        'sha256': _plamoJapaneseLicenseSha256,
+        'size_bytes': _plamoJapaneseLicenseSize,
+      },
+    ],
+    'executor': {
+      'engine_id': 'llama.cpp',
+      'adapter_id': 'llama.cpp',
+      'required_capabilities': ['translation.text'],
+    },
+    'tasks': [
+      {
+        'capability': 'translation.text',
+        'input_types': ['text'],
+        'output_types': ['translations'],
+        'languages': {
+          'source': ['en', 'ja'],
+          'target': ['en', 'ja'],
+          'routes': [
+            {'source': 'en', 'target': 'ja', 'evidence': 'user'},
+            {'source': 'ja', 'target': 'en', 'evidence': 'user'},
+          ],
+          'scripts': ['Latn', 'Jpan'],
+        },
+      },
+    ],
+    'resources': {
+      'storage_bytes':
+          _plamoWeightSize +
+          _plamoEnglishLicenseSize +
+          _plamoJapaneseLicenseSize,
+      'peak_host_bytes': 0,
+      'peak_accelerator_bytes': 0,
+      'basis': 'declared',
+      'conditions': 'No peak-memory figures are declared; device capacity and runtime performance are not measured.',
+    },
+    'terms': [
+      {
+        'id': 'plamo-community-license-en',
+        'text_file': _plamoEnglishLicensePath,
+        'text_sha256': _plamoEnglishLicenseSha256,
+        'consent': 'explicit',
+        'usage_requirements': <String>[],
+        'required_attributions': <String>[],
+        'covered_files': coveredFiles,
+      },
+      {
+        'id': 'plamo-community-license-ja',
+        'text_file': _plamoJapaneseLicensePath,
+        'text_sha256': _plamoJapaneseLicenseSha256,
+        'consent': 'explicit',
+        'usage_requirements': <String>[],
+        'required_attributions': <String>[],
+        'covered_files': coveredFiles,
+      },
+    ],
+  };
+  return Uint8List.fromList(utf8.encode(jsonEncode(manifest)));
+}
+
+bool _sameBytes(List<int> first, List<int> second) {
+  if (first.length != second.length) return false;
+  for (var index = 0; index < first.length; index++) {
+    if (first[index] != second[index]) return false;
+  }
+  return true;
 }
 
 typedef _TrustedKey = ({String publisher, Uint8List publicKey});

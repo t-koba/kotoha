@@ -1013,4 +1013,23 @@ class AppLocalizationsJa extends AppLocalizations {
   String glossaryReviewHint(String details) {
     return '用語集: 訳文に $details がありません。';
   }
+
+  @override
+  String get importLocalPlamo => 'ローカルフォルダーから PLaMo を読み込む';
+
+  @override
+  String get modelLocalImportDescription =>
+      'GGUF モデルと LICENSE/en、LICENSE/ja の両方を含む展開済み PLaMo フォルダーを選択してください。規約を表示する前に、各ファイルの内容を検証します。';
+
+  @override
+  String get modelLocalFilesTitle => '固定されたファイルのダイジェスト';
+
+  @override
+  String modelLocalFileBinding(String path, int bytes, String sha256) {
+    return 'ファイル $path: $bytes バイト、SHA-256 $sha256';
+  }
+
+  @override
+  String get modelLocalResourceLimitations =>
+      'このデバイスでのピークメモリ使用量と実行時性能は測定されていません。';
 }

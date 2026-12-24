@@ -35,6 +35,32 @@ identity, license approval, use or redistribution rights, runtime readiness,
 platform support, or quality. Model IDs, resources, capabilities, and language
 routes are still manifest declarations.
 
+## Pinned user-local PLaMo import
+
+The separate **Import PLaMo from a local folder** action does not use the
+publisher-key configuration and does not accept arbitrary unsigned manifests.
+It selects the extracted PLaMo 3 Translate 0.8B Q4_K_M distribution and pins
+these exact files:
+
+| Package-relative path | Size | SHA-256 |
+| --- | ---: | --- |
+| `plamo-3-translate-0.8b-Q4_K_M.gguf` | 573126848 | `70891ec70dc7ab4205745a38307867c2881b99239f20327927633abfe4bc9ec6` |
+| `LICENSE/en` | 14585 | `0a91796807d0f1641a0543f2ace9a973190d3acd71a6336251988af410d6c2f7` |
+| `LICENSE/ja` | 15669 | `835e967f5a744c4a337e474f9f23a4cb879a6ac442fcc3e3a557df07d561c68a` |
+
+Kotoha reads the two bounded license files from the temporary SAF selection,
+streams and hashes the large model file natively, then presents both exact
+license texts and the per-file digests for explicit acceptance. The selected
+model bytes never enter Dart. Acceptance binds the generated package
+manifest, model digest, and terms digest in volatile state. The persisted
+record is explicitly `user_local`, has no signature, and never fabricates a
+per-import attestation. Its publisher field is only the model's declared
+claim, not authenticated identity. Copy and stored review recheck the exact
+local declaration and terms through the shared package store; no catalogue,
+network transfer, model bundling, or general unsigned-package path is added.
+The import is not a legal determination and does not itself grant runtime
+readiness or make translation available.
+
 ## Review and in-place integrity
 
 Android uses the system SAF directory picker with a temporary read-only grant.

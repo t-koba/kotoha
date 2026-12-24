@@ -1060,4 +1060,23 @@ class AppLocalizationsEn extends AppLocalizations {
   String glossaryReviewHint(String details) {
     return 'Glossary: $details missing from the translation.';
   }
+
+  @override
+  String get importLocalPlamo => 'Import PLaMo from a local folder';
+
+  @override
+  String get modelLocalImportDescription =>
+      'Choose the extracted PLaMo folder containing the GGUF model and both LICENSE/en and LICENSE/ja files. Kotoha checks the exact bytes before showing the terms.';
+
+  @override
+  String get modelLocalFilesTitle => 'Pinned file digests';
+
+  @override
+  String modelLocalFileBinding(String path, int bytes, String sha256) {
+    return 'File $path: $bytes bytes, SHA-256 $sha256';
+  }
+
+  @override
+  String get modelLocalResourceLimitations =>
+      'Peak memory use and runtime performance have not been measured on this device.';
 }

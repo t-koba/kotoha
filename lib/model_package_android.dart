@@ -3,6 +3,22 @@ import 'package:flutter/services.dart';
 import 'model_file_integrity.dart';
 import 'model_terms_import.dart';
 
+/// Reads bounded terms files from the current temporary SAF folder selection.
+/// The native side streams only the requested file; large weights are verified
+/// and copied there without entering Dart.
+class AndroidSelectedPackageReader implements PackageReader {
+  const AndroidSelectedPackageReader();
+
+  static const _channel = MethodChannel(ModelFileIntegrity.channelName);
+
+  @override
+  Future<Uint8List?> readDirectoryFile(String relativePath, int maxBytes) =>
+      _channel.invokeMethod<Uint8List>('readSelectedFile', {
+        'path': relativePath,
+        'maxBytes': maxBytes,
+      });
+}
+
 /// Bounded review metadata from a temporary read-only SAF selection or an
 /// app-private copy. Stored reads do not use SAF. Model files never enter Dart.
 final class StoredModelPage {
@@ -50,9 +66,9 @@ class AndroidPackageReader implements PackageReader {
     }
     return await _channel.invokeMethod<bool>('storePackage', {
           'manifestDigest': authorization.manifestDigest,
-          if (signature != null) 'signatureSha256': signature,
+          'signatureSha256': ?signature,
           'provenance': authorization.provenance.wireValue,
-          if (localManifest != null) 'manifestBytes': localManifest,
+          'manifestBytes': ?localManifest,
           'modelId': authorization.modelId,
           'termsDigest': authorization.termsDigest,
           'files': authorization.allDeclaredFiles

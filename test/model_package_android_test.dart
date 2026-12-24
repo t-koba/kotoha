@@ -59,6 +59,23 @@ void main() {
     },
   );
 
+  test('selected package reader requests a bounded relative file', () async {
+    MethodCall? observed;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+          observed = call;
+          return Uint8List.fromList([1, 2, 3]);
+        });
+
+    final bytes = await const AndroidSelectedPackageReader().readDirectoryFile(
+      'LICENSE/en',
+      16384,
+    );
+    expect(bytes, [1, 2, 3]);
+    expect(observed?.method, 'readSelectedFile');
+    expect(observed?.arguments, {'path': 'LICENSE/en', 'maxBytes': 16384});
+  });
+
   test(
     'rejects provenance and signature combinations that misstate origin',
     () async {

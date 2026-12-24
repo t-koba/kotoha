@@ -329,17 +329,31 @@ source field and every translation field.
 The Android model-management flow separates terms review, file verification,
 and package storage. Installing and activating a binding plus separate
 runtime-use consent are required before the workspace translate action can
-enable, and that action additionally requires a deployment-pinned prompting
-and a packaged runtime, neither shipped by default. These actions do not by
-themselves enable a translation route or engine runtime, and do not
-establish model origin, authenticity, licensing, or
-redistribution rights. Review requires deployment-configured trusted manifest
-keys through `KOTOHA_MODEL_MANIFEST_TRUSTED_KEYS_JSON`; its default is `[]`,
-so the default build rejects review before opening the provider folder picker or reading package files.
+enable, and that action additionally requires deployment-pinned prompting and
+a packaged runtime, neither shipped by default. These actions do not by
+themselves enable a translation route or engine runtime, or establish model
+origin, authenticity, licensing, or redistribution rights. Publisher-signed
+package review requires deployment-configured trusted manifest keys through
+`KOTOHA_MODEL_MANIFEST_TRUSTED_KEYS_JSON`; its default is `[]`, so that review
+fails closed before opening the provider folder picker or reading package
+files. A separate pinned PLaMo 3 Translate 0.8B user-local path is available
+without publisher authentication; it only accepts the exact locally selected
+model and license bytes described below.
 
 **Review model package terms** reads a selected package's
 `model_manifest.json` and declared terms files, shows the declared (unverified)
 publisher and usage/attribution terms, and offers **Accept for this session**.
+**Import PLaMo from a local folder** selects an extracted PLaMo distribution
+containing the pinned Q4_K_M GGUF plus `LICENSE/en` and `LICENSE/ja`. Before
+showing both full license texts, Kotoha verifies the exact model and license
+sizes and SHA-256 digests. The screen shows each file digest; only explicit
+acceptance creates an in-memory authorization. Stored local records are marked
+`user_local` and carry no signature. The displayed publisher name is a package
+claim, not authenticated identity. The importer neither downloads nor bundles
+model bytes, and acceptance does not determine legal rights or runtime
+readiness. It is intentionally specific to this PLaMo distribution, not a
+general unsigned-package trust path.
+
 In both this review and **Review terms offline**, choose **View files covered by…**
 under a terms ID to see the paths the manifest lists for that entry, relative
 to the package root. Viewing the list neither opens model weights nor grants consent.

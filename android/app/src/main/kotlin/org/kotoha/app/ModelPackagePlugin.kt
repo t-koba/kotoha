@@ -134,6 +134,7 @@ class ModelPackagePlugin :
             }
             "selectDirectory" -> selectDirectory(result)
             "readFile" -> readFile(call, result)
+            "readSelectedFile" -> readSelectedFile(call, result)
             "verifyFiles" -> verifyFiles(call, result)
             "storePackage", "listStored", "readStoredFile", "deleteStored" -> stored(call, result)
             else -> result.notImplemented()
@@ -168,6 +169,29 @@ class ModelPackagePlugin :
             )
         } catch (_: Exception) {
             finishSelection(request, error = "picker_failed")
+        }
+    }
+
+    /** Bounded reads from an explicitly selected folder for a user-local import. */
+    private fun readSelectedFile(call: MethodCall, result: MethodChannel.Result) {
+        val args = call.arguments as? Map<*, *>
+        val path = args?.get("path") as? String ?: ""
+        val maxBytes = args?.get("maxBytes") as? Int ?: 0
+        val selectedRoot = root
+        val activity = binding?.activity
+        if (args?.keys != setOf("path", "maxBytes") ||
+            selectedRoot == null || activity == null ||
+            maxBytes !in 1..ModelPackageStore.MAX_REQUEST_BYTES ||
+            !ModelPackageStore.isSafePath(path)
+        ) {
+            result.error("invalid", "Invalid selected model-file read.", null)
+            return
+        }
+        val resolver = activity.contentResolver
+        runOperation(result, "read_failed") { request ->
+            store.withSafStream(resolver, selectedRoot, path, request) { input ->
+                store.boundedBytes(input, maxBytes, request)
+            }
         }
     }
 

@@ -50,6 +50,23 @@ class _ModelTermsReviewDialog extends StatelessWidget {
             ],
             const SizedBox(height: 8),
             Text(strings.modelAllTermsVerified(review.verifiedTermsFileCount)),
+            if (review.provenance == ModelPackageProvenance.userLocal) ...[
+              const SizedBox(height: 8),
+              Text(strings.modelLocalResourceLimitations),
+              const SizedBox(height: 8),
+              Text(
+                strings.modelLocalFilesTitle,
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+              for (final file in review.allDeclaredFiles)
+                SelectableText(
+                  strings.modelLocalFileBinding(
+                    file.path,
+                    file.sizeBytes,
+                    file.sha256,
+                  ),
+                ),
+            ],
             if (review.capabilities.tasks.isNotEmpty) ...[
               const SizedBox(height: 12),
               Text(

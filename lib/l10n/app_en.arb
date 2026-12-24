@@ -556,7 +556,9 @@
   },
   "@modelLocalDeclaredPublisher": {
     "placeholders": {
-      "publisher": { "type": "String" }
+      "publisher": {
+        "type": "String"
+      }
     }
   },
   "@modelDeclaredPublisher": {
@@ -813,8 +815,7 @@
   },
   "structuredXmlAvailable": "{count} values found.",
   "@structuredXmlAvailable": {
-    "description": "Status showing how many values the XML source contains."
-    ,
+    "description": "Status showing how many values the XML source contains.",
     "placeholders": {
       "count": {
         "type": "int"
@@ -1078,5 +1079,23 @@
         "type": "String"
       }
     }
-  }
+  },
+  "importLocalPlamo": "Import PLaMo from a local folder",
+  "modelLocalImportDescription": "Choose the extracted PLaMo folder containing the GGUF model and both LICENSE/en and LICENSE/ja files. Kotoha checks the exact bytes before showing the terms.",
+  "modelLocalFilesTitle": "Pinned file digests",
+  "modelLocalFileBinding": "File {path}: {bytes} bytes, SHA-256 {sha256}",
+  "@modelLocalFileBinding": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      },
+      "bytes": {
+        "type": "int"
+      },
+      "sha256": {
+        "type": "String"
+      }
+    }
+  },
+  "modelLocalResourceLimitations": "Peak memory use and runtime performance have not been measured on this device."
 }

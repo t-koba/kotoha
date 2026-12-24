@@ -266,19 +266,16 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
   }
 
   Future<void> _importModelTerms() async {
-    if (_actionsDisabled) {
-      return;
-    }
+    if (_actionsDisabled) return;
     final importer = _modelTermsImporter;
-    if (!_forgetModelBinding()) {
-      // A referenced binding must not be orphaned from its session consent.
-      _showModelStatus(
-        _modelBindingInUseKey,
-        AppLocalizations.of(context)!.modelBindingInUse,
-      );
-      return;
-    }
     if (!importer.hasValidTrustConfiguration) {
+      if (!_forgetModelBinding()) {
+        _showModelStatus(
+          _modelBindingInUseKey,
+          AppLocalizations.of(context)!.modelBindingInUse,
+        );
+        return;
+      }
       setState(() => _sessionModelAuthorization = null);
       _showModelStatus(
         _modelConsentStatusKey,
@@ -286,26 +283,50 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
       );
       return;
     }
-    // The old binding's status no longer applies as soon as a new review starts.
+    await _reviewSelectedModel(
+      select: AndroidPackageReader.select,
+      import: () =>
+          importer.run(const AndroidPackageReader(), _reviewModelTerms),
+    );
+  }
+
+  Future<void> _importLocalPlamo() async {
+    if (_actionsDisabled) return;
+    final importer = _modelTermsImporter;
+    const reader = AndroidSelectedPackageReader();
+    await _reviewSelectedModel(
+      select: AndroidPackageReader.select,
+      import: () => importer.runUserLocalPlamo(
+        reader,
+        (files) => ModelFileIntegrity(policy: _modelFilePolicy).verify(files),
+        _reviewModelTerms,
+      ),
+    );
+  }
+
+  Future<void> _reviewSelectedModel({
+    required Future<bool> Function() select,
+    required Future<EphemeralModelAuthorization?> Function() import,
+  }) async {
+    if (!_forgetModelBinding()) {
+      _showModelStatus(
+        _modelBindingInUseKey,
+        AppLocalizations.of(context)!.modelBindingInUse,
+      );
+      return;
+    }
     _removeCurrentModelStatus();
     _setBusy(true);
-    setState(() {
-      // A new review invalidates any prior session binding.
-      _sessionModelAuthorization = null;
-    });
+    setState(() => _sessionModelAuthorization = null);
     var reviewed = false;
     var accepted = false;
     var failed = false;
     var releaseFailed = false;
     try {
-      if (!await AndroidPackageReader.select() || !mounted) return;
+      if (!await select() || !mounted) return;
       reviewed = true;
-      final authorization = await importer.run(
-        const AndroidPackageReader(),
-        _reviewModelTerms,
-      );
+      final authorization = await import();
       if (!mounted) return;
-      // Hold only the digest binding in volatile state; never persist it.
       accepted = authorization != null;
       if (authorization == null) _forgetModelBinding();
       setState(() => _sessionModelAuthorization = authorization);
@@ -320,9 +341,6 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
         );
       }
     } finally {
-      // A successful release leaves the volatile digest binding unchanged.
-      // If release fails, the binding is revoked and the fixed notice below
-      // reports only that state change; no exception detail is echoed.
       try {
         await AndroidPackageReader.release();
       } on Exception {
@@ -345,6 +363,29 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
         }
       }
     }
+  }
+
+  Future<VerifiedTerms> _verifySelectedAuthorization(
+    EphemeralModelAuthorization authorization,
+  ) {
+    final importer = _modelTermsImporter;
+    if (authorization.provenance == ModelPackageProvenance.userLocal) {
+      return importer.verifyUserLocalPlamo(
+        const AndroidSelectedPackageReader(),
+      );
+    }
+    return importer.verify(const AndroidPackageReader());
+  }
+
+  Future<VerifiedTerms> _verifyStoredPackage(
+    ModelPackageIdentity package,
+    PackageReader reader,
+  ) {
+    final importer = _modelTermsImporter;
+    if (package.provenance == ModelPackageProvenance.userLocal) {
+      return importer.verifyStoredUserLocalPlamo(reader);
+    }
+    return importer.verify(reader);
   }
 
   /// Withdraws the volatile digest binding after explicit user action. Only
@@ -422,9 +463,7 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
       }
       selectionRequested = true;
       if (!await AndroidPackageReader.select() || !mounted) return;
-      final verified = await _modelTermsImporter.verify(
-        const AndroidPackageReader(),
-      );
+      final verified = await _verifySelectedAuthorization(accepted);
       if (!mounted || !identical(accepted, _sessionModelAuthorization)) return;
       if (verified.identity != accepted.identity) {
         message = strings.modelCopyChanged;
@@ -464,7 +503,8 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
       final (package, delete) = choice;
       if (!delete) {
         try {
-          final verified = await _modelTermsImporter.verify(
+          final verified = await _verifyStoredPackage(
+            package,
             AndroidPackageReader(storedManifestDigest: package.manifestDigest),
           );
           if (verified.identity != package) {
@@ -618,9 +658,7 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
           // File hashes alone do not bind the selected folder to the accepted
           // manifest and terms. Reverify its signed metadata and require the
           // exact reviewed identity before treating its files as this model.
-          final verified = await _modelTermsImporter.verify(
-            const AndroidPackageReader(),
-          );
+          final verified = await _verifySelectedAuthorization(authorization);
           if (!identical(authorization, _sessionModelAuthorization) ||
               verified.identity != authorization.identity) {
             checkFailed = true;
@@ -690,6 +728,19 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
             onPressed: _actionsDisabled ? null : _importModelTerms,
             icon: const Icon(Icons.policy_outlined),
             label: Text(strings.reviewModelTerms),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text(strings.modelLocalImportDescription),
+        ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            key: const ValueKey('import-local-plamo'),
+            onPressed: _actionsDisabled ? null : _importLocalPlamo,
+            icon: const Icon(Icons.folder_open_outlined),
+            label: Text(strings.importLocalPlamo),
           ),
         ),
         if (_sessionModelAuthorization != null)

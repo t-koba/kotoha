@@ -556,7 +556,9 @@
   },
   "@modelLocalDeclaredPublisher": {
     "placeholders": {
-      "publisher": { "type": "String" }
+      "publisher": {
+        "type": "String"
+      }
     }
   },
   "@modelDeclaredPublisher": {
@@ -813,8 +815,7 @@
   },
   "structuredXmlAvailable": "{count}件の値が見つかりました。",
   "@structuredXmlAvailable": {
-    "description": "XML原文に含まれる値の件数を示すステータス。"
-    ,
+    "description": "XML原文に含まれる値の件数を示すステータス。",
     "placeholders": {
       "count": {
         "type": "int"
@@ -1078,5 +1079,23 @@
         "type": "String"
       }
     }
-  }
+  },
+  "importLocalPlamo": "ローカルフォルダーから PLaMo を読み込む",
+  "modelLocalImportDescription": "GGUF モデルと LICENSE/en、LICENSE/ja の両方を含む展開済み PLaMo フォルダーを選択してください。規約を表示する前に、各ファイルの内容を検証します。",
+  "modelLocalFilesTitle": "固定されたファイルのダイジェスト",
+  "modelLocalFileBinding": "ファイル {path}: {bytes} バイト、SHA-256 {sha256}",
+  "@modelLocalFileBinding": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      },
+      "bytes": {
+        "type": "int"
+      },
+      "sha256": {
+        "type": "String"
+      }
+    }
+  },
+  "modelLocalResourceLimitations": "このデバイスでのピークメモリ使用量と実行時性能は測定されていません。"
 }

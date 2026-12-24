@@ -144,6 +144,7 @@ void main() {
           return true;
         case 'readStoredFile':
         case 'readFile':
+        case 'readSelectedFile':
           final args = (call.arguments as Map).cast<String, Object?>();
           if (call.method == 'readStoredFile') {
             expect(args['manifestDigest'], storedIdentity!['manifestDigest']);
@@ -258,6 +259,29 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testAndroid(
+    'local PLaMo import does not require signing keys or accept mismatched terms',
+    (tester) async {
+      installFixture('Synthetic license');
+      await openAndroid(tester, trustedModelManifestKeysJson: '[]');
+      methods.clear();
+      requests.clear();
+
+      final localImport = find.byKey(const ValueKey('import-local-plamo'));
+      expect(localImport, findsOneWidget);
+      await tapVisible(tester, localImport);
+
+      expect(methods, ['selectDirectory', 'readSelectedFile', 'release']);
+      expect(requests, ['LICENSE/en']);
+      expect(find.byKey(const ValueKey('accept-model-terms')), findsNothing);
+      expect(find.byKey(const ValueKey('model-session-active')), findsNothing);
+      expect(
+        find.text(AppLocalizationsEn().modelPackageFailure),
+        findsOneWidget,
+      );
+    },
+  );
 
   testAndroid('unconfigured trust message is localized before selection', (
     tester,

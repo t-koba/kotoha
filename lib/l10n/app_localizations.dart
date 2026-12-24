@@ -1825,6 +1825,36 @@ abstract class AppLocalizations {
   /// In ja, this message translates to:
   /// **'用語集: 訳文に {details} がありません。'**
   String glossaryReviewHint(String details);
+
+  /// No description provided for @importLocalPlamo.
+  ///
+  /// In ja, this message translates to:
+  /// **'ローカルフォルダーから PLaMo を読み込む'**
+  String get importLocalPlamo;
+
+  /// No description provided for @modelLocalImportDescription.
+  ///
+  /// In ja, this message translates to:
+  /// **'GGUF モデルと LICENSE/en、LICENSE/ja の両方を含む展開済み PLaMo フォルダーを選択してください。規約を表示する前に、各ファイルの内容を検証します。'**
+  String get modelLocalImportDescription;
+
+  /// No description provided for @modelLocalFilesTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'固定されたファイルのダイジェスト'**
+  String get modelLocalFilesTitle;
+
+  /// No description provided for @modelLocalFileBinding.
+  ///
+  /// In ja, this message translates to:
+  /// **'ファイル {path}: {bytes} バイト、SHA-256 {sha256}'**
+  String modelLocalFileBinding(String path, int bytes, String sha256);
+
+  /// No description provided for @modelLocalResourceLimitations.
+  ///
+  /// In ja, this message translates to:
+  /// **'このデバイスでのピークメモリ使用量と実行時性能は測定されていません。'**
+  String get modelLocalResourceLimitations;
 }
 
 class _AppLocalizationsDelegate
