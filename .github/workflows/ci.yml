@@ -137,7 +137,7 @@ jobs:
         run: flutter pub get --enforce-lockfile
       - name: Check Dart formatting
         id: flutter-format
-        run: dart format --output=none --set-exit-if-changed lib test tools
+        run: dart format --output=none --set-exit-if-changed lib test tools integration_test
       - name: Analyze Flutter code
         id: flutter-analyze
         run: flutter analyze --no-pub

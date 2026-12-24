@@ -15,6 +15,8 @@ import android.os.Bundle;
 import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
 import android.provider.DocumentsContract;
+import org.json.JSONArray;
+import org.json.JSONObject;
 import android.test.ActivityInstrumentationTestCase2;
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding;
 import io.flutter.plugin.common.MethodCall;
@@ -1096,6 +1098,7 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
         final CapturingActivity activity = new CapturingActivity();
         final File privateRoot;
         final File store;
+        final boolean retainInTargetStore;
         final Map<String, Object> args;
         final List<Map<String, Object>> files;
         final byte[] manifest;
@@ -1118,13 +1121,32 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
         StorageFixture(
                 File weightsFile, byte[] localManifest, String localTermsDigest,
                 Map<String, byte[]> localTermsFiles) throws Throwable {
-            this(null, weightsFile, null, localManifest, localTermsDigest, localTermsFiles);
+            this(null, weightsFile, null, localManifest, localTermsDigest,
+                    localTermsFiles, false);
+        }
+
+        StorageFixture(
+                File weightsFile, byte[] localManifest, String localTermsDigest,
+                Map<String, byte[]> localTermsFiles,
+                boolean retainInTargetStore) throws Throwable {
+            this(null, weightsFile, null, localManifest, localTermsDigest, localTermsFiles,
+                    retainInTargetStore);
         }
 
         private StorageFixture(
                 byte[] weights, File weightsFile, byte[] terms,
                 byte[] localManifest, String localTermsDigest,
                 Map<String, byte[]> localTermsFiles) throws Throwable {
+            this(weights, weightsFile, terms, localManifest, localTermsDigest,
+                    localTermsFiles, false);
+        }
+
+        private StorageFixture(
+                byte[] weights, File weightsFile, byte[] terms,
+                byte[] localManifest, String localTermsDigest,
+                Map<String, byte[]> localTermsFiles,
+                boolean retainInTargetStore) throws Throwable {
+            this.retainInTargetStore = retainInTargetStore;
             if (localManifest == null) {
                 byte[] signature = knownBytes(64);
                 String termsSha = digest(terms);
@@ -1205,11 +1227,16 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
                 args.put("modelId", decoded.getString("id"));
                 args.put("termsDigest", localTermsDigest);
             }
-            privateRoot = File.createTempFile("storage-test-", ".tmp",
-                    getInstrumentation().getTargetContext().getNoBackupFilesDir());
-            assertTrue(privateRoot.delete() && privateRoot.mkdir());
+            File rootDir = getInstrumentation().getTargetContext().getNoBackupFilesDir();
+            if (retainInTargetStore) {
+                privateRoot = rootDir;
+                store = new File(privateRoot, "model-packages");
+            } else {
+                privateRoot = File.createTempFile("storage-test-", ".tmp", rootDir);
+                assertTrue(privateRoot.delete() && privateRoot.mkdir());
+                store = new File(privateRoot, "model-packages");
+            }
             activity.testNoBackup = privateRoot;
-            store = new File(privateRoot, "model-packages");
             plugin = selectedPlugin(activity, ContentResolver.wrap(provider));
         }
 
@@ -1239,7 +1266,7 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
                 if (failure instanceof Error) throw (Error) failure;
                 throw new AssertionError(failure);
             }
-            removeFixture(privateRoot);
+            if (!retainInTargetStore) removeFixture(privateRoot);
         }
     }
 

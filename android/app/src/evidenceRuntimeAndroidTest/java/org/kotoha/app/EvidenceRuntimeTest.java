@@ -700,6 +700,31 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
         assertEquals(Boolean.FALSE, end.invoke(plugin, jobId, reference));
     }
 
+    private static Map<?, ?> findStoredPackage(
+            ModelPackageTest fixtureOwner, ModelPackagePlugin plugin, String manifestDigest)
+            throws Throwable {
+        String after = null;
+        while (true) {
+            Map<String, Object> request = null;
+            if (after != null) {
+                request = new HashMap<>();
+                request.put("afterManifestDigest", after);
+            }
+            Map<?, ?> page = (Map<?, ?>)
+                    fixtureOwner.succeeded(plugin, "listStored", request);
+            List<?> items = (List<?>) page.get("items");
+            for (Object item : items) {
+                assertTrue(item instanceof Map);
+                Map<?, ?> row = (Map<?, ?>) item;
+                if (manifestDigest.equals(row.get("manifestDigest"))) return row;
+            }
+            if (!Boolean.TRUE.equals(page.get("hasMore"))) return null;
+            assertFalse(items.isEmpty());
+            Map<?, ?> last = (Map<?, ?>) items.get(items.size() - 1);
+            after = (String) last.get("manifestDigest");
+        }
+    }
+
     /**
      * Real PLaMo bytes are staged by CI only after the Dart local-import test
      * verifies the pinned weight and both license files. That test also writes
@@ -737,22 +762,22 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
         Map<String, byte[]> localTermsFiles = new HashMap<>();
         localTermsFiles.put("LICENSE/en", englishTerms);
         localTermsFiles.put("LICENSE/ja", japaneseTerms);
+        // Keep the native-verified user-local record in the app store for the
+        // following Flutter integration test of the grant/adapter/channel route.
         try (ModelPackageTest.StorageFixture f = fixtureOwner.new StorageFixture(
-                model, localManifest, localTermsDigest, localTermsFiles)) {
+                model, localManifest, localTermsDigest, localTermsFiles, true)) {
             assertFalse("user-local package must not claim a publisher signature",
                     f.args.containsKey("signatureSha256"));
+            String manifestDigest = (String) f.args.get("manifestDigest");
+            assertNull("the test package must not replace a stored user package",
+                    findStoredPackage(fixtureOwner, f.plugin, manifestDigest));
             assertEquals(Boolean.TRUE,
                     fixtureOwner.succeeded(f.plugin, "storePackage", f.args));
-            Map<?, ?> storedPage = (Map<?, ?>)
-                    fixtureOwner.succeeded(f.plugin, "listStored", null);
-            List<?> storedItems = (List<?>) storedPage.get("items");
-            assertEquals(1, storedItems.size());
-            Map<?, ?> stored = (Map<?, ?>) storedItems.get(0);
+            Map<?, ?> stored = findStoredPackage(fixtureOwner, f.plugin, manifestDigest);
+            assertNotNull("native store did not retain the local package", stored);
             assertEquals("user_local", stored.get("provenance"));
             assertNull(stored.get("signatureSha256"));
-            assertEquals(f.args.get("manifestDigest"), stored.get("manifestDigest"));
             assertEquals("plamo-3-translate-0.8b", stored.get("modelId"));
-            String manifestDigest = (String) f.args.get("manifestDigest");
             ModelPackageStore store = new ModelPackageStore();
             ModelPackageStore.RuntimeWeightLease lease = store.openRuntimeWeight(
                     f.privateRoot, manifestDigest, (String) f.args.get("modelId"),
@@ -811,8 +836,6 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                 }
                 lease.close();
             }
-            assertEquals(Boolean.TRUE,
-                    fixtureOwner.succeeded(f.plugin, "deleteStored", f.key()));
         }
     }
 }

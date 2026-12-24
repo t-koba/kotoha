@@ -231,6 +231,7 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
             "Acquire PLaMo fixtures only for the selected inference run",
             "Stage PLaMo fixtures on the emulator for the selected inference run",
             "Check PLaMo translation through the Android evidence consumer",
+            "Check PLaMo through the app translation route",
         ):
             start = workflow.index(f"name: {name}")
             end = workflow.find("\n      - name:", start + 1)
@@ -244,6 +245,13 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
         self.assertIn(
             "class=org.kotoha.app.EvidenceRuntimeTest#testRealPlamoTranslatesOnEmulator",
             workflow,
+        )
+        self.assertIn(
+            "integration_test/plamo_translation_route_test.dart", workflow
+        )
+        self.assertLess(
+            workflow.index("Check PLaMo translation through the Android evidence consumer"),
+            workflow.index("Check PLaMo through the app translation route"),
         )
 
     def test_evidence_runtime_suites_report_only_their_cases(self):

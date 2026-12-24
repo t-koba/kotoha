@@ -330,6 +330,31 @@ jobs:
           path: ${{ runner.temp }}/android-evidence-runtime-plamo-instrumentation-summary.json
           if-no-files-found: error
           retention-days: 7
+      - name: Check PLaMo through the app translation route
+        id: evidence-runtime-plamo-route
+        if: ${{ inputs.run_plamo_inference }}
+        timeout-minutes: 20
+        env:
+          KOTOHA_GITHUB_RUN_ID: ${{ github.run_id }}
+          KOTOHA_GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
+          KOTOHA_GITHUB_SHA: ${{ github.sha }}
+          ORG_GRADLE_PROJECT_kotohaEvidenceRuntime: 'true'
+        shell: bash
+        run: |
+          python3 tools/android_gradle.py run \
+            --suite android-evidence-runtime-plamo \
+            --summary-output "$RUNNER_TEMP/android-evidence-runtime-plamo-route-failure-summary.json" \
+            --max-log-bytes "$KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES" \
+            -- flutter test --no-pub -d "$ANDROID_SERIAL" integration_test/plamo_translation_route_test.dart
+      - name: Retain sanitized PLaMo app-route failure summary
+        if: ${{ always() && inputs.run_plamo_inference && steps.evidence-runtime-plamo-route.outcome == 'failure' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: android-evidence-runtime-plamo-route-failure-summary-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/android-evidence-runtime-plamo-route-failure-summary.json
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Retain sanitized Android evidence runtime instrumentation failure summary
         id: evidence-runtime-instrumentation-failure-summary-upload
         if: ${{ always() && steps.evidence-runtime-instrumentation.outcome == 'failure' }}
