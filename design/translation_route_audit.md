@@ -19,7 +19,7 @@ The following gates remain open before any automatic-translation route can be ad
 - **User-local package and consent:** implement and review the exact-byte import, license display/acceptance, copy and provenance path; do not bundle or automatically acquire weights.
 - **Consumer admission:** verify the selected package, terms and model digests through the actual product consumer, keep the runtime grant job-scoped, and prove cancellation, lifecycle, resource and no-network behavior. The opt-in consumer remains separate from ordinary release builds (`wi_ec12bfd8cfbbb43a3a3fdf07e8d33aa1`).
 - **Native notices and route rights:** establish the selected runtime/member notice inventory and deployment-specific permissions; do not infer rights from a model name or the operator's personal-use statement.
-- **Quality:** run the pinned, per-direction screen in `wi_5e0570ef4afd2eae0d6c17267b1317e9` using actual PLaMo output and aligned reference/comparator data. The smoke test is not a substitute; no per-language score, quality pass, or broad language claim is established.
+- **Quality:** the official WMT24++ reference sample for `en→ja_JP`, `en→gu_IN`, `en→kn_IN`, and `en→ml_IN` is pinned in `wi_5e0570ef4afd2eae0d6c17267b1317e9`; product-path PLaMo outputs and a paired comparison with exact MTME system outputs are not yet established. The smoke test is not a substitute; no per-language score, quality pass, or broad language claim is established.
 - **Device performance:** collect arm64 evidence before making phone-speed, memory, thermal, or battery claims. x86_64 emulator results do not establish these properties.
 
 ## Retired candidate
