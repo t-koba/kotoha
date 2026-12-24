@@ -872,12 +872,6 @@ bool get_string(const nlohmann::json &object, const char *key,
     return true;
 }
 
-bool get_optional_string(const nlohmann::json &object, const char *key,
-                         std::string &out) {
-    if (object.find(key) == object.end()) return true;
-    return get_string(object, key, out);
-}
-
 }  // namespace
 
 namespace kotoha_internal {
