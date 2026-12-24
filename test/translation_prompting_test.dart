@@ -5,28 +5,6 @@ import 'package:kotoha/src/pfml3_prompt.dart';
 import 'package:kotoha/src/translation_prompting.dart';
 
 void main() {
-  test('Hy-MT3 names the target language and rejects unknown ones', () {
-    const prompting = HyMt3Prompting();
-    expect(
-      prompting.prompt(
-        text: 'Good morning.',
-        sourceLanguage: 'en',
-        targetLanguage: 'ar',
-      ),
-      'Translate the following text into Arabic. Note that you should only '
-      'output the translated result without any additional explanation:\n\n'
-      'Good morning.',
-    );
-    expect(
-      () => prompting.prompt(
-        text: 'x',
-        sourceLanguage: 'en',
-        targetLanguage: 'xx',
-      ),
-      throwsArgumentError,
-    );
-  });
-
   test('PLaMo builds PFML3 and treats auto source as detection', () {
     const prompting = PlamoPrompting();
     expect(
@@ -157,39 +135,4 @@ void main() {
       ),
     );
   });
-
-  test(
-    'Hy-MT3 maps by primary subtag and refuses options it cannot express',
-    () {
-      const prompting = HyMt3Prompting();
-      expect(
-        prompting.prompt(
-          text: 'x',
-          sourceLanguage: 'en',
-          targetLanguage: 'ja-JP',
-        ),
-        contains('Japanese'),
-      );
-      expect(prompting.acceptsLanguagePair('en', 'ar-EG'), isTrue);
-      expect(prompting.acceptsLanguagePair('en', 'fr'), isFalse);
-      expect(
-        () => prompting.prompt(
-          text: 'x',
-          sourceLanguage: 'en',
-          targetLanguage: 'ja',
-          glossary: [PromptTerm(source: 'a', target: 'b')],
-        ),
-        throwsArgumentError,
-      );
-      expect(
-        () => prompting.prompt(
-          text: 'x',
-          sourceLanguage: 'en',
-          targetLanguage: 'ja',
-          context: 'ctx',
-        ),
-        throwsArgumentError,
-      );
-    },
-  );
 }

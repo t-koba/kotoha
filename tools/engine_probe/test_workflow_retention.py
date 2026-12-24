@@ -8,28 +8,6 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class WorkflowRetentionTests(unittest.TestCase):
-    def test_hy_mt3_registers_via_offline_push_and_runs_the_probe_only_on_dispatch(self):
-        workflow = (ROOT / '.github/workflows/hy-mt3-vocab.yml').read_text(encoding='utf-8')
-        header, _, jobs = workflow.partition('\njobs:\n')
-        self.assertIn('on:\n  push:\n    branches: [mizu]\n    paths:\n'
-                      '      - .github/workflows/hy-mt3-vocab.yml\n'
-                      '      - tools/engine_probe/**\n  workflow_dispatch:\n', header)
-        self.assertIn('permissions:\n  contents: read', header)
-        offline, separator, hy_mt3_job = jobs.partition('  hy-mt3-template:\n')
-        self.assertTrue(separator)
-        self.assertTrue(offline.startswith('  offline-tests:\n'
-                                           '    name: Run offline framing tests\n'))
-        self.assertIn('python3 -m unittest test_hy_mt3_audit test_workflow_retention', offline)
-        self.assertNotRegex(offline, r'curl|pip |cmake|upload-artifact|actions/cache|HY_MT3')
-        self.assertTrue(hy_mt3_job.startswith("    name: Check literal framing\n"
-                                              "    if: github.event_name == 'workflow_dispatch'\n"))
-        self.assertNotRegex(hy_mt3_job, r'inputs\.|permissions:|(?m:^    if: (?!github\.event_name == .workflow_dispatch.))')
-        self.assertIn('persist-credentials: false', hy_mt3_job)
-        self.assertIn('-DHY_MT3_VOCAB=ON', hy_mt3_job)
-        self.assertIn('--target hy-mt3-vocab', hy_mt3_job)
-        self.assertIn('hy_mt3_audit.py "$RUNNER_TEMP/hy-build/bin/hy-mt3-vocab"', hy_mt3_job)
-        self.assertNotRegex(hy_mt3_job, 'upload-artifact|actions/cache')
-
     def test_probe_artifacts_allowlist_metadata_without_retaining_raw_logs_or_maps(self):
         workflow = (ROOT / '.github/workflows/engine-probe.yml').read_text(encoding='utf-8')
         self.assertIn("ENGINE_BUILD_MEMBER_QUERY_SECONDS: '30'", workflow)
@@ -38,7 +16,6 @@ class WorkflowRetentionTests(unittest.TestCase):
                          r'        default: false\n        type: boolean$')
         windows_job = workflow.partition('  windows-cpu:')[2].partition('  android-cpu:')[0]
         self.assertIn("if: github.event_name != 'workflow_dispatch' || inputs.run_model_smoke", windows_job)
-        self.assertNotRegex(workflow, 'hy-mt3-template|hy_mt3_audit|HY_MT3_VOCAB|hy-mt3-vocab')
         self.assertIn('per map, compiler input, archive, or evidence file', workflow)
         paths = re.findall(r'(?m)^ {10}path: \|\n((?: {12}[^\n]*\n)+)', workflow)
         self.assertEqual(len(paths), 3)

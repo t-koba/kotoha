@@ -87,59 +87,6 @@ final _productTag = RegExp(
   );
 }
 
-/// Hy-MT3's English instruction template and its six named targets.
-final class HyMt3Prompting implements TranslationPrompting {
-  const HyMt3Prompting();
-
-  static const _targetNames = <String, String>{
-    'ar': 'Arabic',
-    'en': 'English',
-    'gu': 'Gujarati',
-    'ja': 'Japanese',
-    'kn': 'Kannada',
-    'ml': 'Malayalam',
-  };
-
-  @override
-  bool acceptsLanguagePair(String sourceLanguage, String targetLanguage) =>
-      _targetNames[_primary(targetLanguage)] != null;
-
-  @override
-  String prompt({
-    required String text,
-    required String sourceLanguage,
-    required String targetLanguage,
-    String? form,
-    String? context,
-    List<PromptTerm> glossary = const [],
-    List<PromptExchange> history = const [],
-  }) {
-    if (form != null ||
-        (context != null && context.isNotEmpty) ||
-        glossary.isNotEmpty ||
-        history.isNotEmpty) {
-      throw ArgumentError(
-        'Hy-MT3 evidence template expresses no form, context, glossary or '
-        'history; refusing to drop them silently',
-      );
-    }
-    final target = _targetNames[_primary(targetLanguage)];
-    if (target == null) {
-      throw ArgumentError('Unsupported evidence target language');
-    }
-    return 'Translate the following text into $target. Note that you should only '
-        'output the translated result without any additional explanation:\n\n$text';
-  }
-
-  static String _primary(String tag) => _productPieces(tag)?.primary ?? '';
-
-  @override
-  List<String> get stopStrings => const [];
-
-  @override
-  String parse(String output) => output;
-}
-
 /// PLaMo 3 Translate's PFML3 prompt and output framing.
 final class PlamoPrompting implements TranslationPrompting {
   const PlamoPrompting();

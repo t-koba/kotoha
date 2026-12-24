@@ -15,6 +15,31 @@ import 'package:kotoha/workspace.dart';
 
 import 'support/synthetic_model_package.dart';
 
+final class _RejectingPrompting implements TranslationPrompting {
+  const _RejectingPrompting();
+
+  @override
+  bool acceptsLanguagePair(String sourceLanguage, String targetLanguage) =>
+      true;
+
+  @override
+  String prompt({
+    required String text,
+    required String sourceLanguage,
+    required String targetLanguage,
+    String? form,
+    String? context,
+    List<PromptTerm> glossary = const [],
+    List<PromptExchange> history = const [],
+  }) => throw ArgumentError('synthetic prompt refusal');
+
+  @override
+  List<String> get stopStrings => const [];
+
+  @override
+  String parse(String output) => output;
+}
+
 // Composition tests at the method-channel boundary, like
 // job_lifecycle_test: the channel fake stands in for the device runtime
 // whose real inference is proven by the retained emulator evidence, so
@@ -336,9 +361,9 @@ void main() {
     });
     final service = LocalTranslation(
       consumer: AndroidEvidenceTranslation(channel: channel),
-      promptingByModelId: {authorization.modelId: const HyMt3Prompting()},
+      promptingByModelId: {authorization.modelId: const _RejectingPrompting()},
     );
-    // Hy-MT3 cannot express a glossary; the refusal must not leak the pin.
+    // A prompt refusal before native claim must not leak the package pin.
     expect(
       () => start(
         service,

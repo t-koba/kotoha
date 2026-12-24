@@ -2,12 +2,7 @@ cmake_minimum_required(VERSION 3.24)
 project(kotoha_engine_probe LANGUAGES C CXX)
 
 # Developer tooling only: no product target links this build.
-option(HY_MT3_VOCAB "Build only the manual Linux vocabulary probe" OFF)
-if(HY_MT3_VOCAB)
-    if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
-        message(FATAL_ERROR "Vocabulary probe requires Linux")
-    endif()
-elseif(ANDROID)
+if(ANDROID)
     if(NOT (ANDROID_ABI STREQUAL "x86_64" OR ANDROID_ABI STREQUAL "arm64-v8a") OR
        NOT ANDROID_PLATFORM STREQUAL "android-35" OR NOT ANDROID_STL STREQUAL "c++_static")
         message(FATAL_ERROR "Android probe requires API 35 x86_64/arm64-v8a and c++_static")
@@ -34,11 +29,6 @@ endif()
 
 include("${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/KotohaLlama.cmake")
 kotoha_add_pinned_llama("${CMAKE_CURRENT_SOURCE_DIR}/fixtures.json")
-if(HY_MT3_VOCAB)
-    add_executable(hy-mt3-vocab hy_mt3_vocab.cpp)
-    target_link_libraries(hy-mt3-vocab PRIVATE llama)
-    return()
-endif()
 # Reuse the pinned API consumer; do not enable the other upstream examples.
 add_subdirectory("${KOTOHA_LLAMA_SOURCE_DIR}/examples/simple"
                  "${KOTOHA_LLAMA_BINARY_DIR}/examples/simple")
