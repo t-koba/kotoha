@@ -7,45 +7,54 @@ import 'job_lifecycle.dart';
 import 'model_runtime_grant.dart';
 import 'src/translation_prompting.dart';
 
-/// One debug-only Android translation operation. [result] completes only after
-/// native model teardown and release of the stored-package lease.
-final class AndroidEvidenceTranslationJob {
-  AndroidEvidenceTranslationJob._(
-    this.id,
-    this.lifecycle,
-    this._channel,
-    String manifestDigest,
-    String modelId,
-    String termsDigest,
-    Uint8List prompt,
-    String sourceText,
-    String inputSnapshot,
-    String sourceLanguage,
-    String targetLanguage,
-    TranslationPrompting prompting,
-  ) {
-    result = _execute(
-      manifestDigest,
-      modelId,
-      termsDigest,
-      prompt,
-      sourceText,
-      inputSnapshot,
-      sourceLanguage,
-      targetLanguage,
-      prompting,
-    );
+/// Source text sent to inference and its verbatim trailing separator.
+typedef TranslationChunk = ({String text, String separatorAfter});
+
+/// One chunk of lookahead lets a full request leave the next chunk untouched.
+final class TranslationBatchInput {
+  TranslationBatchInput(Iterable<TranslationChunk> chunks)
+    : _chunks = chunks.iterator {
+    _advance();
   }
+  final Iterator<TranslationChunk> _chunks;
+  TranslationChunk? _next;
+  bool get hasNext => _next != null;
+  void _advance() => _next = _chunks.moveNext() ? _chunks.current : null;
+}
+
+// Android JSONObject escapes controls (at most six ASCII bytes), quotes,
+// backslashes and slashes. Other UTF-8 bytes pass through unchanged.
+int _jsonContentBytes(Uint8List bytes) {
+  var size = bytes.length;
+  for (final byte in bytes) {
+    if (byte < 32) {
+      size += 5;
+    } else if (byte == 34 || byte == 92 || byte == 47) {
+      size++;
+    }
+  }
+  return size;
+}
+
+typedef _EvidenceSegment = ({
+  Uint8List prompt,
+  TranslationChunk chunk,
+  String inputSnapshot,
+  String sourceLanguage,
+  String targetLanguage,
+});
+
+/// One grant-owned Android evidence-runtime operation. [result] completes only
+/// after native model teardown and release of the stored-package lease.
+abstract base class AndroidEvidenceTranslationOperation {
+  AndroidEvidenceTranslationOperation._(this.id, this.lifecycle, this._channel);
 
   final int id;
   final JobLifecycle lifecycle;
   final MethodChannel _channel;
 
-  /// In-memory output only; callers may place it in an editable controller.
-  late final Future<String> result;
-
-  /// Requests cooperative native cancellation. The job retains its grant until
-  /// [result] settles after native and package-file teardown.
+  /// Requests cooperative native cancellation. The operation retains its grant
+  /// until [result] settles after native and package-file teardown.
   Future<void> cancel() async {
     if (lifecycle.isTerminal || lifecycle.state == JobState.cancelRequested) {
       return;
@@ -53,61 +62,83 @@ final class AndroidEvidenceTranslationJob {
     lifecycle.requestCancel();
     await _channel.invokeMethod<bool>('cancel', {'jobId': id});
   }
+}
 
-  Future<String> _execute(
+/// One debug-only Android translation operation for a single chunk.
+final class AndroidEvidenceTranslationJob
+    extends AndroidEvidenceTranslationOperation {
+  AndroidEvidenceTranslationJob._(
+    int id,
+    JobLifecycle lifecycle,
+    MethodChannel channel,
     String manifestDigest,
     String modelId,
     String termsDigest,
-    Uint8List prompt,
-    String sourceText,
-    String inputSnapshot,
-    String sourceLanguage,
-    String targetLanguage,
+    List<_EvidenceSegment> segments,
     TranslationPrompting prompting,
-  ) async {
-    try {
-      final stopStrings = prompting.stopStrings;
-      final output = await _channel.invokeMethod<Uint8List>('translate', {
-        'jobId': id,
-        'manifestDigest': manifestDigest,
-        'modelId': modelId,
-        'termsDigest': termsDigest,
-        'promptUtf8': prompt,
-        'sourceText': sourceText,
-        'inputSnapshot': inputSnapshot,
-        'sourceLanguage': sourceLanguage,
-        'targetLanguage': targetLanguage,
-        if (stopStrings.isNotEmpty) 'stopStrings': stopStrings,
-      });
-      if (lifecycle.state == JobState.cancelRequested) {
-        lifecycle.confirmCancelled();
-        throw const AndroidEvidenceTranslationCancelled();
-      }
-      if (output == null) throw StateError('Missing native translation output');
-      final translated = prompting.parse(utf8.decode(output));
-      lifecycle.succeed();
-      return translated;
-    } on PlatformException catch (error) {
-      if (!lifecycle.isTerminal) {
-        if (lifecycle.state == JobState.cancelRequested &&
-            error.code == 'cancelled') {
-          lifecycle.confirmCancelled();
-          throw const AndroidEvidenceTranslationCancelled();
+  ) : super._(id, lifecycle, channel) {
+    result = _executeDispatch<String>(
+      lifecycle: lifecycle,
+      channel: _channel,
+      id: id,
+      manifestDigest: manifestDigest,
+      modelId: modelId,
+      termsDigest: termsDigest,
+      segments: segments,
+      prompting: prompting,
+      interpret: (results) {
+        final translated = results.single;
+        if (translated == null) {
+          throw PlatformException(
+            code: 'output_truncated',
+            message: 'The translation output was truncated.',
+          );
         }
-        lifecycle.fail();
-      }
-      rethrow;
-    } catch (_) {
-      if (!lifecycle.isTerminal) {
-        if (lifecycle.state == JobState.cancelRequested) {
-          lifecycle.confirmCancelled();
-        } else {
-          lifecycle.fail();
-        }
-      }
-      rethrow;
-    }
+        return translated;
+      },
+    );
   }
+
+  /// In-memory output only; callers may place it in an editable controller.
+  late final Future<String> result;
+}
+
+/// One debug-only Android translation operation over ordered chunks.
+///
+/// Every chunk runs sequentially in one native job under one package lease,
+/// weight verification, runtime, engine and model load. [result] carries one
+/// entry per input chunk in order; `null` marks the chunks whose output was
+/// truncated so the caller can retry only those chunks.
+final class AndroidEvidenceTranslationBatchJob
+    extends AndroidEvidenceTranslationOperation {
+  AndroidEvidenceTranslationBatchJob._(
+    int id,
+    JobLifecycle lifecycle,
+    MethodChannel channel,
+    String manifestDigest,
+    String modelId,
+    String termsDigest,
+    List<_EvidenceSegment> segments,
+    TranslationPrompting prompting,
+  ) : chunks = [for (final segment in segments) segment.chunk],
+      super._(id, lifecycle, channel) {
+    result = _executeDispatch<List<String?>>(
+      lifecycle: lifecycle,
+      channel: _channel,
+      id: id,
+      manifestDigest: manifestDigest,
+      modelId: modelId,
+      termsDigest: termsDigest,
+      segments: segments,
+      prompting: prompting,
+      interpret: (results) => results,
+    );
+  }
+
+  final List<TranslationChunk> chunks;
+
+  /// In-memory outputs in input order; `null` means `output_truncated`.
+  late final Future<List<String?>> result;
 }
 
 /// Fixed cancellation signal; it carries no user text or model identity.
@@ -116,6 +147,79 @@ final class AndroidEvidenceTranslationCancelled implements Exception {
 
   @override
   String toString() => 'AndroidEvidenceTranslationCancelled';
+}
+
+Future<T> _executeDispatch<T>({
+  required JobLifecycle lifecycle,
+  required MethodChannel channel,
+  required int id,
+  required String manifestDigest,
+  required String modelId,
+  required String termsDigest,
+  required List<_EvidenceSegment> segments,
+  required TranslationPrompting prompting,
+  required T Function(List<String?>) interpret,
+}) async {
+  try {
+    final stopStrings = prompting.stopStrings;
+    final output = await channel.invokeMethod<List<Object?>>('translate', {
+      'jobId': id,
+      'manifestDigest': manifestDigest,
+      'modelId': modelId,
+      'termsDigest': termsDigest,
+      'segments': [
+        for (final segment in segments)
+          <String, Object>{
+            'promptUtf8': segment.prompt,
+            'sourceText': segment.chunk.text,
+            'inputSnapshot': segment.inputSnapshot,
+            'sourceLanguage': segment.sourceLanguage,
+            'targetLanguage': segment.targetLanguage,
+          },
+      ],
+      if (stopStrings.isNotEmpty) 'stopStrings': stopStrings,
+    });
+    if (lifecycle.state == JobState.cancelRequested) {
+      lifecycle.confirmCancelled();
+      throw const AndroidEvidenceTranslationCancelled();
+    }
+    if (output == null || output.length != segments.length) {
+      throw StateError('Missing native translation output');
+    }
+    final translated = <String?>[];
+    for (final entry in output) {
+      if (entry == null) {
+        translated.add(null);
+        continue;
+      }
+      if (entry is! Uint8List) {
+        throw StateError('Invalid native translation output');
+      }
+      translated.add(prompting.parse(utf8.decode(entry)));
+    }
+    final value = interpret(translated);
+    lifecycle.succeed();
+    return value;
+  } on PlatformException catch (error) {
+    if (!lifecycle.isTerminal) {
+      if (lifecycle.state == JobState.cancelRequested &&
+          error.code == 'cancelled') {
+        lifecycle.confirmCancelled();
+        throw const AndroidEvidenceTranslationCancelled();
+      }
+      lifecycle.fail();
+    }
+    rethrow;
+  } catch (_) {
+    if (!lifecycle.isTerminal) {
+      if (lifecycle.state == JobState.cancelRequested) {
+        lifecycle.confirmCancelled();
+      } else {
+        lifecycle.fail();
+      }
+    }
+    rethrow;
+  }
 }
 
 /// Debug/evidence-only text consumer for the pinned Android llama.cpp route.
@@ -130,17 +234,19 @@ final class AndroidEvidenceTranslation {
   static const _translationCapability = 'translation.text';
   static const _localParty = 'kotoha.local';
 
-  /// Starts one grant-owned text translation. [inputSnapshot] is the caller's
-  /// explicit 64-character lowercase SHA-256-shaped identifier from storage
-  /// `segment_snapshots.snapshot_id`; it is carried unchanged to the native
-  /// request and must match the committed event. [prompting] owns the model
-  /// family's prompt and output framing; [form], [context], [glossary] and
-  /// [history] are the workspace reference material for this request and are
-  /// forwarded to it unaltered. An unsupported language pair is rejected
-  /// here, at admission, before the prompt is built or the grant is claimed.
-  AndroidEvidenceTranslationJob start({
+  static const _fieldLimit = 64 * 1024;
+
+  static Uint8List _boundedUtf8(String value, String field) {
+    if (value.length <= _fieldLimit) {
+      final bytes = utf8.encode(value);
+      if (bytes.length <= _fieldLimit) return bytes;
+    }
+    throw ArgumentError('Translation $field is too large');
+  }
+
+  List<_EvidenceSegment> _admitSegments({
     required ModelRuntimeGrant grant,
-    required String sourceText,
+    required TranslationBatchInput input,
     required String inputSnapshot,
     required TranslationPrompting prompting,
     String? form,
@@ -165,13 +271,6 @@ final class AndroidEvidenceTranslation {
         'Evidence consumer accepts text-to-text requests only',
       );
     }
-    final sourceBytes = utf8.encode(sourceText);
-    if (sourceBytes.length > 64 * 1024) {
-      throw ArgumentError('Translation text is too large');
-    }
-    if (sourceText.contains('\u0000')) {
-      throw ArgumentError('Translation text contains NUL');
-    }
     if (!prompting.acceptsLanguagePair(
       grant.request.sourceLanguage,
       grant.request.targetLanguage,
@@ -180,21 +279,72 @@ final class AndroidEvidenceTranslation {
         'Unsupported language pair for this translation route',
       );
     }
-    final prompt = utf8.encode(
-      prompting.prompt(
-        text: sourceText,
+    // Mirror EvidenceModelRuntimePlugin's 1 MiB control limit. Reserve 256
+    // bytes for the envelope (fixed keys, three prefixed decimal IDs, token
+    // limit and array delimiters), then count optional stop strings separately.
+    var remaining = 1024 * 1024 - 256;
+    var stopBytes = 0;
+    for (final stop in prompting.stopStrings) {
+      if (stop.isEmpty || stop.contains('\u0000')) {
+        throw ArgumentError('Invalid translation stop string');
+      }
+      final bytes = _boundedUtf8(stop, 'stops');
+      stopBytes += bytes.length;
+      if (stopBytes > _fieldLimit) {
+        throw ArgumentError('Translation stops are too large');
+      }
+      remaining -= _jsonContentBytes(bytes) + 3;
+    }
+    final metadata =
+        128 +
+        inputSnapshot.length +
+        _jsonContentBytes(utf8.encode(grant.request.sourceLanguage)) +
+        _jsonContentBytes(utf8.encode(grant.request.targetLanguage));
+    final segments = <_EvidenceSegment>[];
+    while (input.hasNext) {
+      final chunk = input._next!;
+      final sourceText = chunk.text;
+      final sourceBytes = _boundedUtf8(sourceText, 'text');
+      if (sourceText.contains('\u0000')) {
+        throw ArgumentError('Translation text contains NUL');
+      }
+      final prompt = _boundedUtf8(
+        prompting.prompt(
+          text: sourceText,
+          sourceLanguage: grant.request.sourceLanguage,
+          targetLanguage: grant.request.targetLanguage,
+          form: form,
+          context: context,
+          glossary: glossary,
+          history: history,
+        ),
+        'prompt',
+      );
+      remaining -=
+          metadata + _jsonContentBytes(sourceBytes) + _jsonContentBytes(prompt);
+      if (remaining < 0) {
+        if (segments.isEmpty) {
+          throw PlatformException(code: 'request_too_large');
+        }
+        break;
+      }
+      segments.add((
+        prompt: prompt,
+        chunk: chunk,
+        inputSnapshot: inputSnapshot,
         sourceLanguage: grant.request.sourceLanguage,
         targetLanguage: grant.request.targetLanguage,
-        form: form,
-        context: context,
-        glossary: glossary,
-        history: history,
-      ),
-    );
-    if (prompt.length > 64 * 1024) {
-      throw ArgumentError('Translation prompt is too large');
+      ));
+      input._advance();
     }
+    if (segments.isEmpty) throw ArgumentError('Translation batch is empty');
+    return segments;
+  }
 
+  T _claim<T>(
+    ModelRuntimeGrant grant,
+    T Function(int id, JobLifecycle lifecycle) create,
+  ) {
     final lifecycle = JobLifecycle(grant);
     try {
       lifecycle.toWaiting();
@@ -205,20 +355,87 @@ final class AndroidEvidenceTranslation {
       }
       rethrow;
     }
-    final id = _nextJobId++;
-    return AndroidEvidenceTranslationJob._(
-      id,
-      lifecycle,
-      _channel,
-      grant.manifestDigest,
-      grant.modelId,
-      grant.termsDigest,
-      Uint8List.fromList(prompt),
-      sourceText,
-      inputSnapshot,
-      grant.request.sourceLanguage,
-      grant.request.targetLanguage,
-      prompting,
+    return create(_nextJobId++, lifecycle);
+  }
+
+  /// Starts one grant-owned text translation chunk. [inputSnapshot] is the
+  /// caller's explicit 64-character lowercase SHA-256-shaped identifier from
+  /// storage `segment_snapshots.snapshot_id`; it is carried unchanged to the
+  /// native request and must match the committed event. [prompting] owns the
+  /// model family's prompt and output framing; [form], [context], [glossary]
+  /// and [history] are the workspace reference material for this request and
+  /// are forwarded to it unaltered. An unsupported language pair is rejected
+  /// here, at admission, before the prompt is built or the grant is claimed.
+  AndroidEvidenceTranslationJob start({
+    required ModelRuntimeGrant grant,
+    required String sourceText,
+    required String inputSnapshot,
+    required TranslationPrompting prompting,
+    String? form,
+    String? context,
+    List<PromptTerm> glossary = const [],
+    List<PromptExchange> history = const [],
+  }) {
+    final segments = _admitSegments(
+      grant: grant,
+      input: TranslationBatchInput([(text: sourceText, separatorAfter: '')]),
+      inputSnapshot: inputSnapshot,
+      prompting: prompting,
+      form: form,
+      context: context,
+      glossary: glossary,
+      history: history,
+    );
+    return _claim(
+      grant,
+      (id, lifecycle) => AndroidEvidenceTranslationJob._(
+        id,
+        lifecycle,
+        _channel,
+        grant.manifestDigest,
+        grant.modelId,
+        grant.termsDigest,
+        segments,
+        prompting,
+      ),
+    );
+  }
+
+  /// Starts one grant-owned batch from the next fitting prefix of [input]. Admission is
+  /// identical to [start] and applies to every chunk before the grant is
+  /// claimed, so one operation owns one lease and native session.
+  AndroidEvidenceTranslationBatchJob startBatch({
+    required ModelRuntimeGrant grant,
+    required TranslationBatchInput input,
+    required String inputSnapshot,
+    required TranslationPrompting prompting,
+    String? form,
+    String? context,
+    List<PromptTerm> glossary = const [],
+    List<PromptExchange> history = const [],
+  }) {
+    final segments = _admitSegments(
+      grant: grant,
+      input: input,
+      inputSnapshot: inputSnapshot,
+      prompting: prompting,
+      form: form,
+      context: context,
+      glossary: glossary,
+      history: history,
+    );
+    return _claim(
+      grant,
+      (id, lifecycle) => AndroidEvidenceTranslationBatchJob._(
+        id,
+        lifecycle,
+        _channel,
+        grant.manifestDigest,
+        grant.modelId,
+        grant.termsDigest,
+        segments,
+        prompting,
+      ),
     );
   }
 }

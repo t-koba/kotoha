@@ -133,7 +133,7 @@ void main() {
       primary,
       request: translationRequest(targetLanguage: 'ar'),
     );
-    final reply = Completer<Uint8List>();
+    final reply = Completer<List<Uint8List?>>();
     final received = Completer<MethodCall>();
     messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
       received.complete(call);
@@ -154,17 +154,18 @@ void main() {
     final arguments = call.arguments as Map<Object?, Object?>;
     expect(arguments['manifestDigest'], primaryDigest);
     expect(arguments['termsDigest'], primary.termsDigest);
-    expect(arguments['inputSnapshot'], inputSnapshot);
+    final segment = (arguments['segments'] as List).single as Map;
+    expect(segment['inputSnapshot'], inputSnapshot);
+    expect(segment['sourceText'], 'Good morning.');
+    expect(segment['sourceLanguage'], 'de');
+    expect(segment['targetLanguage'], 'ar');
+    expect(utf8.decode(segment['promptUtf8'] as Uint8List), contains('Arabic'));
     expect(
-      utf8.decode(arguments['promptUtf8'] as Uint8List),
-      contains('Arabic'),
-    );
-    expect(
-      utf8.decode(arguments['promptUtf8'] as Uint8List),
+      utf8.decode(segment['promptUtf8'] as Uint8List),
       contains('Good morning.'),
     );
 
-    reply.complete(Uint8List.fromList(utf8.encode('おはようございます。')));
+    reply.complete([Uint8List.fromList(utf8.encode('おはようございます。'))]);
     expect(await job.result, 'おはようございます。');
     expect(job.lifecycle.state, JobState.succeeded);
     expect(job.lifecycle.holdsLease, isFalse);
@@ -177,7 +178,7 @@ void main() {
     final received = Completer<MethodCall>();
     messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
       received.complete(call);
-      return Uint8List.fromList(utf8.encode('おはよう。<|plamo:tag|>'));
+      return [Uint8List.fromList(utf8.encode('おはよう。<|plamo:tag|>'))];
     });
 
     final job = AndroidEvidenceTranslation(channel: runtimeChannel).start(
@@ -188,7 +189,8 @@ void main() {
     );
     final call = await received.future;
     final arguments = call.arguments as Map<Object?, Object?>;
-    final prompt = utf8.decode(arguments['promptUtf8'] as Uint8List);
+    final segment = (arguments['segments'] as List).single as Map;
+    final prompt = utf8.decode(segment['promptUtf8'] as Uint8List);
     expect(prompt, startsWith('<|plamo:tag|>dataset<|plamo:msg|>translation'));
     expect(prompt, contains('Good morning.'));
     expect(prompt, contains('<|plamo:key|>lang<|plamo:val|>de'));
@@ -314,7 +316,7 @@ void main() {
         primary,
         request: translationRequest(targetLanguage: 'ar'),
       );
-      final reply = Completer<Uint8List>();
+      final reply = Completer<List<Uint8List?>>();
       var cancelled = false;
       messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
         if (call.method == 'cancel') {

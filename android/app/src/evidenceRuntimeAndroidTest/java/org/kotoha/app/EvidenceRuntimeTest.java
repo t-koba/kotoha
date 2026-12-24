@@ -7,7 +7,11 @@ import java.nio.file.Files;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -57,18 +61,34 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
 
     private static byte[] requestJson(
             String jobId, String runId, String assetReference, String sourceText,
-            String sourceLanguage, String targetLanguage, String inputSnapshot) {
-        String snapshotField = inputSnapshot == null
-                ? ""
-                : String.format(Locale.ROOT, "\"input_snapshot\":\"%s\",", inputSnapshot);
-        return String.format(Locale.ROOT,
-                "{\"job_id\":\"%s\",\"run_id\":\"%s\",\"asset_reference\":\"%s\",%s"
-                        + "\"source_text\":\"%s\",\"source_language\":\"%s\","
-                        + "\"target_language\":\"%s\",\"prompt\":\"%s\","
-                        + "\"max_output_tokens\":8}",
-                jobId, runId, assetReference, snapshotField, sourceText,
-                sourceLanguage, targetLanguage, sourceText)
-                .getBytes(StandardCharsets.UTF_8);
+            String sourceLanguage, String targetLanguage, String inputSnapshot)
+            throws Exception {
+        JSONObject segment = new JSONObject();
+        if (inputSnapshot != null) segment.put("input_snapshot", inputSnapshot);
+        segment.put("source_text", sourceText);
+        segment.put("source_language", sourceLanguage);
+        segment.put("target_language", targetLanguage);
+        segment.put("prompt", sourceText);
+        JSONObject request = new JSONObject();
+        request.put("job_id", jobId);
+        request.put("run_id", runId);
+        request.put("asset_reference", assetReference);
+        request.put("segments", new JSONArray().put(segment));
+        request.put("max_output_tokens", 8);
+        return request.toString().getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static List<Map<String, String>> expectedSegment(
+            String sourceText, String inputSnapshot, String sourceLanguage,
+            String targetLanguage, String resultRef) {
+        Map<String, String> segment = new HashMap<>();
+        segment.put("segment_id", "segment-1");
+        segment.put("source_text", sourceText);
+        segment.put("input_snapshot", inputSnapshot);
+        segment.put("source_language", sourceLanguage);
+        segment.put("target_language", targetLanguage);
+        segment.put("result_ref", resultRef);
+        return Collections.singletonList(segment);
     }
 
     private static byte[] committedEvent(
@@ -96,12 +116,13 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
     private static void assertSnapshotEventValidation(Object plugin) throws Throwable {
         Class<?> pluginClass = plugin.getClass();
         Method parseEvent = method(pluginClass, "parseEvent",
-                byte[].class, String.class, String.class, int.class,
-                String.class, String.class);
+                byte[].class, String.class, String.class, int.class, List.class);
         String text = "hello";
+        List<Map<String, String>> expected = expectedSegment(
+                text, INPUT_SNAPSHOT, "de", "ar", "translation-1");
         parseEvent.invoke(plugin,
                 committedEvent("job-70", "run-70", text, INPUT_SNAPSHOT),
-                "job-70", "run-70", 0, text, INPUT_SNAPSHOT);
+                "job-70", "run-70", 0, expected);
         String[] invalidSnapshots = {
                 INPUT_SNAPSHOT.replace('0', '1'),
                 INPUT_SNAPSHOT.toUpperCase(Locale.ROOT),
@@ -112,11 +133,12 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
             try {
                 parseEvent.invoke(plugin,
                         committedEvent("job-70", "run-70", text, invalid),
-                        "job-70", "run-70", 0, text, INPUT_SNAPSHOT);
+                        "job-70", "run-70", 0, expected);
                 fail("missing, malformed or mismatched snapshot must be rejected");
-            } catch (InvocationTargetException expected) {
-                assertTrue(expected.getCause() instanceof IllegalStateException);
-                assertEquals("invalid_snapshot", expected.getCause().getMessage());
+            } catch (InvocationTargetException expectedError) {
+                assertTrue(expectedError.getCause() instanceof IllegalStateException);
+                assertEquals("invalid_snapshot",
+                        expectedError.getCause().getMessage());
             }
         }
     }
@@ -561,19 +583,26 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
         }
     }
 
-    private static byte[] plamoRequest(
-            String jobId, String runId, String assetReference, String sourceText,
-            String sourceLanguage, String targetLanguage, String prompt)
-            throws Exception {
+    private static byte[] plamoBatchRequest(
+            String jobId, String runId, String assetReference,
+            String[] sourceTexts, String[] sourceLanguages,
+            String[] targetLanguages) throws Exception {
         JSONObject request = new JSONObject();
         request.put("job_id", jobId);
         request.put("run_id", runId);
         request.put("asset_reference", assetReference);
-        request.put("input_snapshot", INPUT_SNAPSHOT);
-        request.put("source_text", sourceText);
-        request.put("source_language", sourceLanguage);
-        request.put("target_language", targetLanguage);
-        request.put("prompt", prompt);
+        JSONArray segments = new JSONArray();
+        for (int i = 0; i < sourceTexts.length; i++) {
+            JSONObject segment = new JSONObject();
+            segment.put("input_snapshot", INPUT_SNAPSHOT);
+            segment.put("source_text", sourceTexts[i]);
+            segment.put("source_language", sourceLanguages[i]);
+            segment.put("target_language", targetLanguages[i]);
+            segment.put("prompt", pfml3Prompt(
+                    sourceLanguages[i], targetLanguages[i], sourceTexts[i]));
+            segments.put(segment);
+        }
+        request.put("segments", segments);
         request.put("max_output_tokens", 16);
         JSONArray stops = new JSONArray();
         stops.put("<|plamo:tag|>");
@@ -593,11 +622,11 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                 + "<|plamo:msg|>";
     }
 
-    private static void assertPlamoTranslation(
+    private static void assertPlamoBatchTranslation(
             Object plugin, Class<?> pluginClass, long engine,
             ModelPackageStore.RuntimeWeightLease lease, String manifestDigest,
-            String jobId, String runId, String sourceText,
-            String sourceLanguage, String targetLanguage, String expected)
+            String jobId, String runId, String[] sourceTexts,
+            String[] sourceLanguages, String[] targetLanguages, String[] expected)
             throws Throwable {
         Method begin = method(pluginClass, "nativeBegin",
                 String.class, int.class, String.class, String.class,
@@ -612,17 +641,18 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                 ModelPackageTest.MODEL_ID, lease.getTermsDigest(),
                 lease.getWeightSize(), lease.getWeightSha256());
         assertNotNull(reference);
-        long job = (Long) submit.invoke(plugin, engine, plamoRequest(
-                jobId, runId, reference, sourceText, sourceLanguage, targetLanguage,
-                pfml3Prompt(sourceLanguage, targetLanguage, sourceText)));
+        long job = (Long) submit.invoke(plugin, engine, plamoBatchRequest(
+                jobId, runId, reference, sourceTexts, sourceLanguages,
+                targetLanguages));
         assertTrue(job != 0);
-        String committedText = null;
+        String[] committedTexts = new String[sourceTexts.length];
+        boolean[] committed = new boolean[sourceTexts.length];
         boolean terminal = false;
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(480);
         while (!terminal) {
             Object result = poll.invoke(plugin, job, 1000, 1024 * 1024);
             if (result == null) {
-                assertTrue("PLaMo job did not finish within its deadline",
+                assertTrue("PLaMo batch job did not finish within its deadline",
                         System.nanoTime() < deadline);
                 continue;
             }
@@ -632,21 +662,38 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
             String kind = event.getString("kind");
             if ("segment.committed".equals(kind)) {
                 JSONObject payload = event.getJSONObject("payload");
+                String segmentId = payload.getString("segment_id");
+                int index = Integer.parseInt(segmentId.substring("segment-".length())) - 1;
+                assertEquals("segment-" + (index + 1), segmentId);
+                assertFalse(committed[index]);
                 assertEquals(INPUT_SNAPSHOT, payload.getString("input_snapshot"));
-                committedText = payload.getJSONArray("outputs")
-                        .getJSONObject(0).getString("text");
+                assertEquals(sourceTexts[index], payload.getString("source_text"));
+                assertEquals(sourceLanguages[index],
+                        payload.getString("source_language"));
+                JSONObject output = payload.getJSONArray("outputs").getJSONObject(0);
+                assertEquals(targetLanguages[index], output.getString("language"));
+                assertEquals("translation-" + (index + 1),
+                        output.getString("result_ref"));
+                committedTexts[index] = output.getString("text");
+                committed[index] = true;
             } else if ("job.terminal".equals(kind)) {
-                assertEquals("succeeded",
-                        event.getJSONObject("payload").getString("outcome"));
+                JSONObject payload = event.getJSONObject("payload");
+                assertEquals("succeeded", payload.getString("outcome"));
+                JSONArray refs = payload.getJSONArray("result_refs");
+                assertEquals(sourceTexts.length, refs.length());
+                assertEquals("translation-1", refs.getString(0));
+                assertEquals("translation-2", refs.getString(1));
                 terminal = true;
             } else {
                 fail("unexpected PLaMo job event kind");
             }
         }
-        assertNotNull("PLaMo job produced no committed translation", committedText);
-        assertFalse("PLaMo output kept a control token",
-                committedText.contains("<|plamo:"));
-        assertEquals(expected, committedText.trim());
+        for (int i = 0; i < expected.length; i++) {
+            assertTrue("missing committed segment " + (i + 1), committed[i]);
+            assertFalse("PLaMo output kept a control token",
+                    committedTexts[i].contains("<|plamo:"));
+            assertEquals(expected[i], committedTexts[i].trim());
+        }
         assertEquals(0, destroyJobWhenReady(plugin, destroyJob, job));
         assertEquals(Boolean.FALSE, end.invoke(plugin, jobId, reference));
     }
@@ -709,12 +756,12 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                         .getBytes(StandardCharsets.UTF_8);
                 engine = (Long) createEngine.invoke(plugin, runtime, descriptor);
                 assertTrue(engine != 0);
-                assertPlamoTranslation(plugin, pluginClass, engine, lease,
-                        manifestDigest, "job-plamo-en-ja", "run-plamo-en-ja",
-                        "Hello, world.", "en", "ja", HELLO_WORLD_JA);
-                assertPlamoTranslation(plugin, pluginClass, engine, lease,
-                        manifestDigest, "job-plamo-ja-en", "run-plamo-ja-en",
-                        HELLO_WORLD_JA, "ja", "en", "Hello, world.");
+                assertPlamoBatchTranslation(
+                        plugin, pluginClass, engine, lease, manifestDigest,
+                        "job-plamo-batch", "run-plamo-batch",
+                        new String[] {"Hello, world.", HELLO_WORLD_JA},
+                        new String[] {"en", "ja"}, new String[] {"ja", "en"},
+                        new String[] {HELLO_WORLD_JA, "Hello, world."});
                 assertEquals(0,
                         ((Integer) destroyEngine.invoke(plugin, engine)).intValue());
                 engine = 0;

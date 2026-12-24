@@ -135,6 +135,14 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
         }
     }
 
+    private data class SegmentRequest(
+        val promptText: String,
+        val sourceText: String,
+        val inputSnapshot: String,
+        val sourceLanguage: String,
+        val targetLanguage: String,
+    )
+
     private class ParsedEvent(
         val kind: String,
         val outcome: String? = null,
@@ -142,6 +150,7 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
         val resultRefs: List<String> = emptyList(),
         val text: String? = null,
         val resultRef: String? = null,
+        val segmentIndex: Int = -1,
     )
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
@@ -173,36 +182,32 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
         val manifest = args["manifestDigest"] as? String
         val model = args["modelId"] as? String
         val terms = args["termsDigest"] as? String
-        val prompt = args["promptUtf8"] as? ByteArray
-        val sourceText = args["sourceText"] as? String
-        val inputSnapshot = args["inputSnapshot"] as? String
-        val sourceLanguage = args["sourceLanguage"] as? String
-        val targetLanguage = args["targetLanguage"] as? String
+        val segments = parseSegments(args["segments"])
         val stopStrings = parseStopStrings(args["stopStrings"])
         val context = appContext
         if (context == null) {
             result.error("detached", "Evidence runtime is detached.", null)
             return
         }
-        if ((args.keys != REQUEST_KEYS && args.keys != REQUEST_KEYS_WITH_STOP_STRINGS) ||
-            stopStrings == null || id == null || id <= 0 ||
+        if ((args.keys != BATCH_REQUEST_KEYS &&
+                args.keys != BATCH_REQUEST_KEYS_WITH_STOP_STRINGS) ||
+            segments == null || stopStrings == null || id == null || id <= 0 ||
             manifest == null || !ModelPackageStore.HEX_SHA256.matches(manifest) ||
             model == null || !ModelPackageStore.MODEL_ID.matches(model) ||
-            terms == null || !ModelPackageStore.HEX_SHA256.matches(terms) ||
-            prompt == null || prompt.isEmpty() || prompt.size > MAX_PROMPT_BYTES ||
-            sourceText == null || sourceText.contains('\u0000') ||
-            sourceText.length > MAX_SOURCE_BYTES ||
-            sourceText.toByteArray(Charsets.UTF_8).size > MAX_SOURCE_BYTES ||
-            inputSnapshot == null || !HEX_SHA256.matches(inputSnapshot) ||
-            sourceLanguage == null || !LANGUAGE_TAG.matches(sourceLanguage) ||
-            targetLanguage == null || !LANGUAGE_TAG.matches(targetLanguage)
+            terms == null || !ModelPackageStore.HEX_SHA256.matches(terms)
         ) return invalid(result)
-        val promptText = decodeUtf8(prompt) ?: return invalid(result)
+        val expectedSegments = segments.mapIndexed { index, segment ->
+            mapOf(
+                "segment_id" to "segment-${index + 1}",
+                "source_text" to segment.sourceText,
+                "input_snapshot" to segment.inputSnapshot,
+                "source_language" to segment.sourceLanguage,
+                "target_language" to segment.targetLanguage,
+                "result_ref" to "translation-${index + 1}",
+            )
+        }
         val operation = RuntimeOperation(id, result)
         if (operations.putIfAbsent(id, operation) != null) return invalid(result)
-        val promptCopy = prompt.copyOf()
-        val sourceCopy = sourceText
-        val snapshotCopy = inputSnapshot
         try {
             executor.execute {
                 var lease: ModelPackageStore.RuntimeWeightLease? = null
@@ -214,7 +219,7 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
                 var nativeReleased = true
                 var terminalConsumed = false
                 var failure: String? = null
-                var output: String? = null
+                var output: List<ByteArray?>? = null
                 val jobId = "job-$id"
                 val runId = "run-$id"
                 try {
@@ -248,23 +253,21 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
                     engineHandle = nativeCreateEngine(runtimeHandle, ENGINE_DESCRIPTOR)
                     operation.checkActive()
                     val request = buildRequest(
-                        jobId, runId, reference, promptText, sourceCopy,
-                        snapshotCopy, sourceLanguage, targetLanguage, stopStrings,
+                        jobId, runId, reference, segments, stopStrings,
                     )
+                    check(request.size <= CONTROL_MESSAGE_BUDGET_BYTES) { "request_too_large" }
                     jobHandle = nativeSubmit(engineHandle, request)
                     assetClaimed = true
                     operation.publishJobHandle(jobHandle)
                     var sequence = 0
-                    var committedText: String? = null
-                    var committedRef: String? = null
+                    val committed = arrayOfNulls<String>(segments.size)
+                    val committedFlags = BooleanArray(segments.size)
+                    val committedRefs = mutableListOf<String>()
                     while (!terminalConsumed) {
                         if (operation.isCancelled()) operation.cancelIfRequested()
                         val bytes = pollEvent(jobHandle) ?: continue
                         val event = try {
-                            parseEvent(
-                                bytes, jobId, runId, sequence, sourceCopy,
-                                snapshotCopy,
-                            )
+                            parseEvent(bytes, jobId, runId, sequence, expectedSegments)
                         } catch (_: Exception) {
                             failure = "native_failure"
                             if (eventKind(bytes) == "job.terminal") {
@@ -275,23 +278,61 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
                         sequence++
                         when (event.kind) {
                             "segment.committed" -> {
-                                committedText = event.text
-                                committedRef = event.resultRef
+                                val index = event.segmentIndex
+                                val resultRef = event.resultRef
+                                val text = event.text
+                                if (index !in committed.indices ||
+                                    committedFlags[index] ||
+                                    resultRef == null ||
+                                    text == null ||
+                                    committedRefs.contains(resultRef)
+                                ) {
+                                    failure = "native_failure"
+                                } else {
+                                    committedFlags[index] = true
+                                    committed[index] = text
+                                    committedRefs.add(resultRef)
+                                }
                             }
                             "job.terminal" -> {
                                 terminalConsumed = true
+                                val refs = event.resultRefs
+                                val refSet = refs.toSet()
+                                val refsExact = refSet.size == refs.size &&
+                                    refSet == committedRefs.toSet()
                                 when (event.outcome) {
                                     "succeeded" -> {
-                                        if (committedText == null || committedRef == null ||
-                                            committedRef !in event.resultRefs
+                                        if (!refsExact ||
+                                            committedFlags.any { !it } ||
+                                            committedRefs.size != segments.size
                                         ) {
                                             failure = "native_failure"
                                         } else {
-                                            output = committedText
+                                            output = committed.map {
+                                                it!!.toByteArray(Charsets.UTF_8)
+                                            }
+                                        }
+                                    }
+                                    "failed" -> {
+                                        if (event.reasonCode == "output_truncated") {
+                                            if (refsExact && committedFlags.any { !it }) {
+                                                output = List(segments.size) { index ->
+                                                    if (committedFlags[index]) {
+                                                        committed[index]!!.toByteArray(
+                                                            Charsets.UTF_8,
+                                                        )
+                                                    } else {
+                                                        null
+                                                    }
+                                                }
+                                            } else {
+                                                failure = "native_failure"
+                                            }
+                                        } else {
+                                            failure = safeReasonCode(event.reasonCode)
                                         }
                                     }
                                     "cancelled" -> failure = "cancelled"
-                                    "failed" -> failure = safeReasonCode(event.reasonCode)
                                     else -> failure = "native_failure"
                                 }
                             }
@@ -360,7 +401,7 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
                     if (operation.replied) return@post
                     operation.replied = true
                     if (error == null && value != null) {
-                        operation.result.success(value.toByteArray(Charsets.UTF_8))
+                        operation.result.success(value)
                     } else {
                         operation.result.error(
                             error ?: "native_failure",
@@ -393,22 +434,24 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
         jobId: String,
         runId: String,
         assetReference: String,
-        prompt: String,
-        sourceText: String,
-        inputSnapshot: String,
-        sourceLanguage: String,
-        targetLanguage: String,
+        segments: List<SegmentRequest>,
         stopStrings: List<String>,
     ): ByteArray {
         val request = JSONObject()
         request.put("job_id", jobId)
         request.put("run_id", runId)
         request.put("asset_reference", assetReference)
-        request.put("input_snapshot", inputSnapshot)
-        request.put("source_text", sourceText)
-        request.put("source_language", sourceLanguage)
-        request.put("target_language", targetLanguage)
-        request.put("prompt", prompt)
+        val segmentArray = JSONArray()
+        for (segment in segments) {
+            val item = JSONObject()
+            item.put("input_snapshot", segment.inputSnapshot)
+            item.put("source_text", segment.sourceText)
+            item.put("source_language", segment.sourceLanguage)
+            item.put("target_language", segment.targetLanguage)
+            item.put("prompt", segment.promptText)
+            segmentArray.put(item)
+        }
+        request.put("segments", segmentArray)
         request.put("max_output_tokens", MAX_OUTPUT_TOKENS)
         if (stopStrings.isNotEmpty()) {
             request.put("stop_strings", JSONArray(stopStrings))
@@ -462,8 +505,7 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
         expectedJobId: String,
         expectedRunId: String,
         expectedSequence: Int,
-        expectedSourceText: String,
-        expectedInputSnapshot: String,
+        expectedSegments: List<Map<String, String>>,
     ): ParsedEvent {
         val text = decodeUtf8(bytes) ?: throw IllegalStateException("invalid_event")
         val event = JSONObject(text)
@@ -474,21 +516,35 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
         val payload = event.getJSONObject("payload")
         return when (kind) {
             "segment.committed" -> {
-                check(payload.optString("input_snapshot") == expectedInputSnapshot) {
+                val segmentId = payload.optString("segment_id")
+                val index = segmentIndex(segmentId)
+                    ?: throw IllegalStateException("invalid_segment")
+                val expected = expectedSegments.getOrNull(index)
+                    ?: throw IllegalStateException("invalid_segment")
+                check(expected["segment_id"] == segmentId) { "invalid_segment" }
+                check(payload.optString("input_snapshot") == expected["input_snapshot"]) {
                     "invalid_snapshot"
                 }
-                check(payload.getString("source_text") == expectedSourceText) {
+                check(payload.getString("source_text") == expected["source_text"]) {
                     "source_mismatch"
+                }
+                check(payload.optString("source_language") == expected["source_language"]) {
+                    "language_mismatch"
                 }
                 val outputs = payload.getJSONArray("outputs")
                 check(outputs.length() >= 1) { "missing_outputs" }
                 val first = outputs.getJSONObject(0)
                 val resultRef = first.getString("result_ref")
                 check(SAFE_ID.matches(resultRef)) { "invalid_result_ref" }
+                check(resultRef == expected["result_ref"]) { "invalid_result_ref" }
+                check(first.optString("language") == expected["target_language"]) {
+                    "language_mismatch"
+                }
                 ParsedEvent(
                     kind = kind,
                     text = first.getString("text"),
                     resultRef = resultRef,
+                    segmentIndex = index,
                 )
             }
             "job.terminal" -> {
@@ -508,6 +564,12 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
             }
             else -> ParsedEvent(kind = kind)
         }
+    }
+
+    private fun segmentIndex(segmentId: String): Int? {
+        val match = SEGMENT_ID.matchEntire(segmentId) ?: return null
+        val number = match.groupValues[1].toIntOrNull() ?: return null
+        return if (number >= 1) number - 1 else null
     }
 
     private fun eventKind(bytes: ByteArray): String? {
@@ -547,6 +609,45 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
         is Int -> value.toLong()
         is Long -> value
         else -> null
+    }
+
+    private fun parseSegments(value: Any?): List<SegmentRequest>? {
+        if (value !is List<*> || value.isEmpty()) return null
+        // Bound decoding even for callers bypassing Dart. Count a lower bound
+        // on JSON bytes here; check the exact serialized size before submit.
+        var remaining = CONTROL_MESSAGE_BUDGET_BYTES
+        val segments = mutableListOf<SegmentRequest>()
+        for (entry in value) {
+            if (entry !is Map<*, *> || entry.keys != SEGMENT_KEYS) return null
+            val prompt = entry["promptUtf8"] as? ByteArray ?: return null
+            val sourceText = entry["sourceText"] as? String ?: return null
+            val inputSnapshot = entry["inputSnapshot"] as? String ?: return null
+            val sourceLanguage = entry["sourceLanguage"] as? String ?: return null
+            val targetLanguage = entry["targetLanguage"] as? String ?: return null
+            if (prompt.isEmpty() || prompt.size > MAX_PROMPT_BYTES) return null
+            if (sourceText.contains('\u0000') ||
+                sourceText.length > MAX_SOURCE_BYTES ||
+                sourceText.toByteArray(Charsets.UTF_8).size > MAX_SOURCE_BYTES
+            ) return null
+            if (!HEX_SHA256.matches(inputSnapshot) ||
+                !LANGUAGE_TAG.matches(sourceLanguage) ||
+                !LANGUAGE_TAG.matches(targetLanguage)
+            ) return null
+            remaining -= prompt.size + sourceText.length + inputSnapshot.length +
+                sourceLanguage.length + targetLanguage.length
+            if (remaining < 0) return null
+            val promptText = decodeUtf8(prompt) ?: return null
+            segments.add(
+                SegmentRequest(
+                    promptText = promptText,
+                    sourceText = sourceText,
+                    inputSnapshot = inputSnapshot,
+                    sourceLanguage = sourceLanguage,
+                    targetLanguage = targetLanguage,
+                ),
+            )
+        }
+        return segments
     }
 
     private fun parseStopStrings(value: Any?): List<String>? {
@@ -632,18 +733,24 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
         private val ENGINE_DESCRIPTOR =
             """{"adapter_id":"llama.cpp","required_capabilities":["translation.text"]}"""
                 .toByteArray(Charsets.UTF_8)
-        private val REQUEST_KEYS = setOf(
-            "jobId", "manifestDigest", "modelId", "termsDigest", "promptUtf8",
-            "sourceText", "inputSnapshot", "sourceLanguage", "targetLanguage",
+        private val BATCH_REQUEST_KEYS = setOf(
+            "jobId", "manifestDigest", "modelId", "termsDigest", "segments",
         )
-        private val REQUEST_KEYS_WITH_STOP_STRINGS = REQUEST_KEYS + "stopStrings"
+        private val BATCH_REQUEST_KEYS_WITH_STOP_STRINGS =
+            BATCH_REQUEST_KEYS + "stopStrings"
+        private val SEGMENT_KEYS = setOf(
+            "promptUtf8", "sourceText", "inputSnapshot", "sourceLanguage",
+            "targetLanguage",
+        )
         private val CANCEL_KEYS = setOf("jobId")
         private val HEX_SHA256 = Regex("^[a-f0-9]{64}$")
+        private val SEGMENT_ID = Regex("^segment-([1-9][0-9]*)$")
         private val SAFE_ID = Regex("^[a-z][a-z0-9._-]*$")
         private val LANGUAGE_TAG = Regex("^[A-Za-z0-9-]{1,128}$")
         private val NATIVE_ERROR_CODES = mapOf(
             "invalid_asset_reference" to "invalid_asset_reference",
             "resource_exhausted" to "resource_exhausted",
+            "request_too_large" to "request_too_large",
             "unsupported_capability" to "unsupported_capability",
             "unsupported_contract" to "unsupported_contract",
             "busy" to "busy",

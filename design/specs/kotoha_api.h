@@ -97,10 +97,18 @@ KOTOHA_API kotoha_status kotoha_capabilities(
  * BUSY or failed destruction preserves the reference and lease; only
  * successful destruction releases them.
  *
- * A submit control request carries the caller's explicit input_snapshot: a
- * 64-character lowercase SHA-256-shaped identifier taken from storage
- * segment_snapshots.snapshot_id. Missing or malformed values are rejected, and
- * the runtime echoes the accepted value unchanged in segment.committed.
+ * A submit control request carries one or more ordered segments and, for each
+ * segment, the caller's explicit input_snapshot: a 64-character lowercase
+ * SHA-256-shaped identifier taken from storage segment_snapshots.snapshot_id,
+ * along with that segment's source metadata and prompt. Missing or malformed
+ * values are rejected, and the runtime echoes each accepted input_snapshot
+ * unchanged in that segment's segment.committed event. One job owns one broker
+ * asset reference, verifies the declared weight bytes once, and loads the model
+ * once before processing its segments sequentially. Each committed segment has
+ * a unique result_ref listed in the terminal result_refs. When a segment
+ * exceeds the output ceiling the runtime continues the remaining segments and
+ * terminates as failed with reason_code output_truncated and the committed
+ * result_refs, so the caller can retry only the uncommitted segment.
  */
 KOTOHA_API kotoha_status kotoha_engine_create(
  kotoha_runtime *runtime, const kotoha_control_request *descriptor,

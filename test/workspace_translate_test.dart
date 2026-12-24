@@ -27,7 +27,11 @@ void main() {
       };
     });
     messenger.setMockMethodCallHandler(evidenceChannel, (call) async {
-      return Uint8List.fromList(utf8.encode('translated output'));
+      final segments = call.arguments['segments'] as List;
+      return List.filled(
+        segments.length,
+        Uint8List.fromList(utf8.encode('translated output')),
+      );
     });
   });
 
@@ -150,7 +154,7 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-    gate.complete(Uint8List.fromList(utf8.encode('late output')));
+    gate.complete([Uint8List.fromList(utf8.encode('late output'))]);
     await tester.pumpAndSettle();
 
     final field = tester.widget<TextField>(
@@ -166,7 +170,8 @@ void main() {
     tester,
   ) async {
     messenger.setMockMethodCallHandler(evidenceChannel, (call) async {
-      throw PlatformException(code: 'output_truncated');
+      final segments = call.arguments['segments'] as List;
+      return List<Uint8List?>.filled(segments.length, null);
     });
     final authorization = await acceptSyntheticModel();
     final session = ModelSession()
@@ -199,9 +204,18 @@ void main() {
     tester,
   ) async {
     var calls = 0;
+    var segmentCount = 0;
     messenger.setMockMethodCallHandler(evidenceChannel, (call) async {
-      if (call.method == 'translate') calls++;
-      return Uint8List.fromList(utf8.encode('translated output'));
+      if (call.method == 'translate') {
+        calls++;
+        final segments = call.arguments['segments'] as List;
+        segmentCount = segments.length;
+        return List.filled(
+          segments.length,
+          Uint8List.fromList(utf8.encode('translated output')),
+        );
+      }
+      return null;
     });
     final authorization = await acceptSyntheticModel();
     final session = ModelSession()
@@ -228,7 +242,8 @@ void main() {
     button.onPressed!();
     await tester.pumpAndSettle();
 
-    expect(calls, 3);
+    expect(calls, 1);
+    expect(segmentCount, 3);
     final field = tester.widget<TextField>(
       find.byKey(const ValueKey('translation-text-0')),
     );
@@ -241,13 +256,17 @@ void main() {
   testWidgets('truncated chunk is halved and retried', (tester) async {
     var calls = 0;
     messenger.setMockMethodCallHandler(evidenceChannel, (call) async {
+      final segments = call.arguments['segments'] as List;
       if (call.method == 'translate') {
         calls++;
         if (calls == 1) {
-          throw PlatformException(code: 'output_truncated');
+          return List<Uint8List?>.filled(segments.length, null);
         }
       }
-      return Uint8List.fromList(utf8.encode('translated output'));
+      return List.filled(
+        segments.length,
+        Uint8List.fromList(utf8.encode('translated output')),
+      );
     });
     final authorization = await acceptSyntheticModel();
     final session = ModelSession()
@@ -271,6 +290,66 @@ void main() {
     );
     expect(field.controller!.text, 'translated outputtranslated output');
   }, variant: const TargetPlatformVariant({TargetPlatform.android}));
+
+  testWidgets(
+    'escaped prompts cross batches and retry only the truncated chunk',
+    (tester) async {
+      final paragraphs = [
+        for (final letter in ['A', 'B', 'C']) letter * 200,
+      ];
+      final sources = <String>[];
+      final batchSizes = <int>[];
+      Uint8List? translate(String source) {
+        sources.add(source);
+        if (source == paragraphs[1]) return null;
+        return utf8.encode('part-${sources.length}');
+      }
+
+      messenger.setMockMethodCallHandler(evidenceChannel, (call) async {
+        final segments = call.arguments['segments'] as List;
+        batchSizes.add(segments.length);
+        return [
+          for (final segment in segments)
+            translate(segment['sourceText'] as String),
+        ];
+      });
+      final authorization = await acceptSyntheticModel();
+      final session = ModelSession()
+        ..authorization = authorization
+        ..registry.install(authorization)
+        ..registry.activate(authorization.manifestDigest);
+      session.grantRuntimeTranslationUse(DateTime.utc(2026, 1, 1));
+
+      await pumpWorkspace(
+        tester,
+        session: session,
+        promptingByModelId: {authorization.modelId: _LargePrompting()},
+      );
+      await fillCard(tester);
+      await tester.enterText(
+        find.byKey(const ValueKey('source-text')),
+        paragraphs.join('\n\n'),
+      );
+      await tester.pumpAndSettle();
+      tester.widget<IconButton>(translateButton()).onPressed!();
+      await tester.pumpAndSettle();
+
+      expect(batchSizes, [2, 1, 1, 1]);
+      expect(sources, [
+        paragraphs.first,
+        paragraphs[1],
+        'B' * 100,
+        'B' * 100,
+        paragraphs.last,
+      ]);
+      final output = tester
+          .widget<TextField>(find.byKey(const ValueKey('translation-text-0')))
+          .controller!
+          .text;
+      expect(output, 'part-1\n\npart-3part-4\n\npart-5');
+    },
+    variant: const TargetPlatformVariant({TargetPlatform.android}),
+  );
 
   testWidgets('button enables when the source language is filled last', (
     tester,
@@ -368,7 +447,7 @@ void main() {
       if (call.method == 'cancel') {
         cancelled = true;
         if (!gate.isCompleted) {
-          gate.complete(Uint8List.fromList(utf8.encode('stale output')));
+          gate.complete([Uint8List.fromList(utf8.encode('stale output'))]);
         }
         return true;
       }
@@ -437,11 +516,32 @@ void main() {
     await tester.pump();
     expect(cancelled, isTrue);
 
-    gate.complete(Uint8List.fromList(utf8.encode('late output')));
+    gate.complete([Uint8List.fromList(utf8.encode('late output'))]);
     await tester.pumpAndSettle();
     final field = tester.widget<TextField>(
       find.byKey(const ValueKey('translation-text-0')),
     );
     expect(field.controller!.text, isEmpty);
   }, variant: const TargetPlatformVariant({TargetPlatform.android}));
+}
+
+// Two prompts fit in 1 MiB, but three do not after JSON escaping.
+final class _LargePrompting implements TranslationPrompting {
+  @override
+  List<String> get stopStrings => const [];
+  @override
+  bool acceptsLanguagePair(String sourceLanguage, String targetLanguage) =>
+      true;
+  @override
+  String parse(String output) => output;
+  @override
+  String prompt({
+    required String text,
+    required String sourceLanguage,
+    required String targetLanguage,
+    String? form,
+    String? context,
+    List<PromptTerm> glossary = const [],
+    List<PromptExchange> history = const [],
+  }) => '\u0001' * 60000 + text;
 }

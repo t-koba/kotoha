@@ -69,27 +69,12 @@ final class LocalTranslation {
   static const _capabilityId = 'translation.text';
   static const _localParty = 'kotoha.local';
 
-  /// Starts one translation of [sourceText] under a freshly minted grant.
-  /// [request] carries route and budget metadata only, never the text.
-  /// [inputSnapshot] is the caller's explicit storage segment snapshot
-  /// id (64 hex), carried unchanged to the native request and therefore
-  /// to event identity. Snapshot identity is caller/storage-owned
-  /// (design section 9.3, storage schema `segment_snapshots`): this
-  /// service never derives it from content, so distinct snapshots with
-  /// identical text stay distinct and one snapshot keeps its id across
-  /// target languages.
-  AndroidEvidenceTranslationJob translate({
+  ({ModelRuntimeGrant grant, TranslationPrompting prompting}) _authorize({
     required ConsentStore consents,
     required ModelRegistry registry,
     required EphemeralModelAuthorization authorization,
     required PlanRequest request,
     required DateTime now,
-    required String sourceText,
-    required String inputSnapshot,
-    String? form,
-    String? context,
-    List<PromptTerm> glossary = const [],
-    List<PromptExchange> history = const [],
   }) {
     final ModelRuntimeGrant grant;
     try {
@@ -116,48 +101,111 @@ final class LocalTranslation {
         LocalTranslationFailure.unsupportedModel,
       );
     }
+    return (grant: grant, prompting: prompting);
+  }
+
+  Never _refuse(ModelRuntimeGrant grant, Object error, StackTrace stack) {
+    // Admission may refuse before the job claims the grant; an unused
+    // grant is released so its registry pin never leaks. A claimed grant
+    // stays owned by the job lifecycle and is left alone.
+    if (grant.isOpen) {
+      try {
+        grant.release();
+      } on ModelRuntimeGrantException {
+        // Job-owned: terminal cleanup releases the pin.
+      }
+    }
+    Error.throwWithStackTrace(error, stack);
+  }
+
+  /// Starts one translation of [sourceText] under a freshly minted grant.
+  /// [request] carries route and budget metadata only, never the text.
+  /// [inputSnapshot] is the caller's explicit storage segment snapshot
+  /// id (64 hex), carried unchanged to the native request and therefore
+  /// to event identity. Snapshot identity is caller/storage-owned
+  /// (design section 9.3, storage schema `segment_snapshots`): this
+  /// service never derives it from content, so distinct snapshots with
+  /// identical text stay distinct and one snapshot keeps its id across
+  /// target languages.
+  AndroidEvidenceTranslationJob translate({
+    required ConsentStore consents,
+    required ModelRegistry registry,
+    required EphemeralModelAuthorization authorization,
+    required PlanRequest request,
+    required DateTime now,
+    required String sourceText,
+    required String inputSnapshot,
+    String? form,
+    String? context,
+    List<PromptTerm> glossary = const [],
+    List<PromptExchange> history = const [],
+  }) {
+    final admitted = _authorize(
+      consents: consents,
+      registry: registry,
+      authorization: authorization,
+      request: request,
+      now: now,
+    );
+    final grant = admitted.grant;
     try {
       return _consumer.start(
         grant: grant,
         sourceText: sourceText,
         inputSnapshot: inputSnapshot,
-        prompting: prompting,
+        prompting: admitted.prompting,
         form: form,
         context: context,
         glossary: glossary,
         history: history,
       );
-    } catch (_) {
-      // Admission may refuse before the job claims the grant; an unused
-      // grant is released so its registry pin never leaks. A claimed
-      // grant stays owned by the job lifecycle and is left alone.
-      if (grant.isOpen) {
-        try {
-          grant.release();
-        } on ModelRuntimeGrantException {
-          // Job-owned: terminal cleanup releases the pin.
-        }
-      }
-      rethrow;
+    } catch (error, stack) {
+      _refuse(grant, error, stack);
+    }
+  }
+
+  /// Starts one ordered batch from the next fitting prefix of [input] under one freshly minted
+  /// grant and one native runtime operation. Admission and prompting
+  /// selection match [translate]; the result keeps one entry per chunk in
+  /// order and uses `null` for an `output_truncated` chunk so only that chunk
+  /// needs a retry.
+  AndroidEvidenceTranslationBatchJob translateBatch({
+    required ConsentStore consents,
+    required ModelRegistry registry,
+    required EphemeralModelAuthorization authorization,
+    required PlanRequest request,
+    required DateTime now,
+    required TranslationBatchInput input,
+    required String inputSnapshot,
+    String? form,
+    String? context,
+    List<PromptTerm> glossary = const [],
+    List<PromptExchange> history = const [],
+  }) {
+    final admitted = _authorize(
+      consents: consents,
+      registry: registry,
+      authorization: authorization,
+      request: request,
+      now: now,
+    );
+    final grant = admitted.grant;
+    try {
+      return _consumer.startBatch(
+        grant: grant,
+        input: input,
+        inputSnapshot: inputSnapshot,
+        prompting: admitted.prompting,
+        form: form,
+        context: context,
+        glossary: glossary,
+        history: history,
+      );
+    } catch (error, stack) {
+      _refuse(grant, error, stack);
     }
   }
 }
-
-/// Selects the workspace glossary terms that speak to one translation
-/// direction, as neutral prompt terms.
-///
-/// A term applies when its declared source and target languages are blank
-/// (unspecified: applies to every direction) or are compatible with the
-/// request under [LanguageTag] parsing: the primary language matches and
-/// the scripts do not conflict, so a `de` term covers a `de-AT` request
-/// and a `zh-Hans` term covers `zh-Hans-CN`, but never `zh-Hant`. Region
-/// is not distinguished. A declared tag that does not parse never applies.
-/// One bounded piece of a long translation source, plus the exact
-/// separator that followed it in the source (empty for the last piece
-/// and for hard cuts). Concatenating every piece's [text] and
-/// [separatorAfter] reproduces the source exactly, so blank-line
-/// paragraph and cue separators survive chunking.
-typedef TranslationChunk = ({String text, String separatorAfter});
 
 /// Splits [source] into bounded chunks for sequential on-device passes.
 ///
@@ -166,22 +214,22 @@ typedef TranslationChunk = ({String text, String separatorAfter});
 /// (never inside a surrogate pair or combining sequence). The limit
 /// defaults to [translationChunkCodeUnits] and applies to piece text;
 /// separators are not sent to the model and are rejoined verbatim.
-List<TranslationChunk> translationChunkParts(
+Iterable<TranslationChunk> translationChunkParts(
   String source, {
   int? maxCodeUnits,
-}) {
+}) sync* {
   final requested = maxCodeUnits ?? translationChunkCodeUnits;
   final limit = requested < 1 ? 300 : requested;
   if (source.length <= limit) {
-    return [(text: source, separatorAfter: '')];
+    yield (text: source, separatorAfter: '');
+    return;
   }
   const sentenceEnds = {'.', '!', '?', '。', '！', '？'};
-  final parts = <TranslationChunk>[];
   var start = 0;
   while (start < source.length) {
     final remaining = source.length - start;
     if (remaining <= limit) {
-      parts.add((text: source.substring(start), separatorAfter: ''));
+      yield (text: source.substring(start), separatorAfter: '');
       break;
     }
     final windowEnd = start + limit;
@@ -222,13 +270,12 @@ List<TranslationChunk> translationChunkParts(
       textEnd = _graphemeSafeEnd(source, start, windowEnd);
       separatorEnd = textEnd;
     }
-    parts.add((
+    yield (
       text: source.substring(start, textEnd),
       separatorAfter: source.substring(textEnd, separatorEnd),
-    ));
+    );
     start = separatorEnd;
   }
-  return parts;
 }
 
 /// Splits [chunk] in two for a retry after output truncation, or null
@@ -240,7 +287,6 @@ List<TranslationChunk>? halvedChunk(TranslationChunk chunk) {
     chunk.text,
     maxCodeUnits: chunk.text.length ~/ 2,
   );
-  if (pieces.length < 2) return null;
   final first = pieces.first;
   final rest = chunk.text.substring(
     first.text.length + first.separatorAfter.length,
@@ -250,18 +296,20 @@ List<TranslationChunk>? halvedChunk(TranslationChunk chunk) {
 }
 
 int _graphemeSafeEnd(String source, int start, int end) {
-  var boundary = start;
-  for (final cluster in source.substring(start).characters) {
-    final next = boundary + cluster.length;
-    if (next > end) break;
-    boundary = next;
-  }
-  if (boundary == start) {
-    boundary = start + source.substring(start).characters.first.length;
-  }
-  return boundary;
+  final range = CharacterRange.at(source, end);
+  final boundary = range.stringBeforeLength;
+  return boundary > start ? boundary : source.length - range.stringAfterLength;
 }
 
+/// Selects the workspace glossary terms that speak to one translation
+/// direction, as neutral prompt terms.
+///
+/// A term applies when its declared source and target languages are blank
+/// (unspecified: applies to every direction) or are compatible with the
+/// request under [LanguageTag] parsing: the primary language matches and
+/// the scripts do not conflict, so a `de` term covers a `de-AT` request
+/// and a `zh-Hans` term covers `zh-Hans-CN`, but never `zh-Hant`. Region
+/// is not distinguished. A declared tag that does not parse never applies.
 /// Terms without a rendering instruct nothing and are skipped.
 List<PromptTerm> directionalPromptTerms(
   Iterable<GlossaryTerm> terms, {

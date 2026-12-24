@@ -91,7 +91,7 @@ void main() {
     MethodCall? captured;
     messenger.setMockMethodCallHandler(channel, (call) async {
       captured = call;
-      return Uint8List.fromList(utf8.encode('مرحباً بالعالم'));
+      return [Uint8List.fromList(utf8.encode('مرحباً بالعالم'))];
     });
     final service = LocalTranslation(
       consumer: AndroidEvidenceTranslation(channel: channel),
@@ -107,17 +107,19 @@ void main() {
     expect(await job.result, 'مرحباً بالعالم');
     expect(job.lifecycle.isTerminal, isTrue);
 
-    final prompt = utf8.decode(captured!.arguments['promptUtf8'] as Uint8List);
+    final segment = ((captured!.arguments['segments'] as List).single as Map);
+    final prompt = utf8.decode(segment['promptUtf8'] as Uint8List);
     expect(prompt, contains('Hallo Welt.'));
     expect(prompt, contains('Hallo'));
     expect(prompt, contains('مرحباً'));
     expect(prompt, contains('A greeting to a neighbour.'));
     expect(prompt, contains('Guten Morgen.'));
     expect(prompt, contains('صباح الخير'));
-    expect(captured!.arguments['sourceLanguage'], 'de');
+    expect(segment['sourceLanguage'], 'de');
     // The caller's snapshot id reaches the native request unchanged.
-    expect(captured!.arguments['inputSnapshot'], inputSnapshot);
-    expect(captured!.arguments['targetLanguage'], 'ar');
+    expect(segment['inputSnapshot'], inputSnapshot);
+    expect(segment['targetLanguage'], 'ar');
+    expect(segment['sourceText'], 'Hallo Welt.');
   });
 
   test(
@@ -125,8 +127,9 @@ void main() {
     () async {
       final snapshots = <Object?>[];
       messenger.setMockMethodCallHandler(channel, (call) async {
-        snapshots.add(call.arguments['inputSnapshot']);
-        return Uint8List.fromList(utf8.encode('ok'));
+        final segment = (call.arguments['segments'] as List).single as Map;
+        snapshots.add(segment['inputSnapshot']);
+        return [Uint8List.fromList(utf8.encode('ok'))];
       });
       final service = LocalTranslation(
         consumer: AndroidEvidenceTranslation(channel: channel),
@@ -147,8 +150,58 @@ void main() {
     },
   );
 
+  test('batch composes multiple chunks in one runtime operation', () async {
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      final segments = call.arguments['segments'] as List;
+      return [
+        for (var i = 0; i < segments.length; i++)
+          Uint8List.fromList(utf8.encode('Teil ${i + 1}')),
+      ];
+    });
+    final reg = registry();
+    final service = LocalTranslation(
+      consumer: AndroidEvidenceTranslation(channel: channel),
+      promptingByModelId: {authorization.modelId: const PlamoPrompting()},
+    );
+    final job = service.translateBatch(
+      consents: consents(),
+      registry: reg,
+      authorization: authorization,
+      request: request(),
+      now: now,
+      input: TranslationBatchInput(const [
+        (text: 'Hallo Welt.', separatorAfter: ''),
+        (text: 'Guten Morgen.', separatorAfter: ''),
+      ]),
+      inputSnapshot: inputSnapshot,
+      context: 'A greeting to a neighbour.',
+    );
+    expect(job.lifecycle.holdsLease, isTrue);
+    expect(reg.leaseCount(authorization.manifestDigest), 1);
+    expect(await job.result, ['Teil 1', 'Teil 2']);
+    expect(job.lifecycle.holdsLease, isFalse);
+    expect(reg.leaseCount(authorization.manifestDigest), 0);
+    expect(calls, hasLength(1));
+    expect(calls.single.method, 'translate');
+    final segments = calls.single.arguments['segments'] as List;
+    expect(segments, hasLength(2));
+    for (var i = 0; i < segments.length; i++) {
+      final segment = segments[i] as Map;
+      expect(segment['sourceText'], ['Hallo Welt.', 'Guten Morgen.'][i]);
+      expect(segment['inputSnapshot'], inputSnapshot);
+      expect(segment['sourceLanguage'], 'de');
+      expect(segment['targetLanguage'], 'ar');
+      expect(
+        utf8.decode(segment['promptUtf8'] as Uint8List),
+        contains(['Hallo Welt.', 'Guten Morgen.'][i]),
+      );
+    }
+  });
+
   group('translationChunkParts', () {
-    String reconstruct(List<TranslationChunk> parts) =>
+    String reconstruct(Iterable<TranslationChunk> parts) =>
         parts.map((p) => '${p.text}${p.separatorAfter}').join();
 
     test('short source is a single chunk', () {
@@ -191,7 +244,7 @@ void main() {
       final parts = translationChunkParts(source, maxCodeUnits: 100);
       expect(parts.first.text.length, 100);
       expect(parts.first.text, endsWith('\u0301'));
-      expect(parts[1].text, startsWith('e'));
+      expect(parts.elementAt(1).text, startsWith('e'));
       expect(reconstruct(parts), source);
     });
   });
@@ -249,7 +302,7 @@ void main() {
     var calls = 0;
     messenger.setMockMethodCallHandler(channel, (call) async {
       calls++;
-      return Uint8List(0);
+      return [Uint8List(0)];
     });
     final service = LocalTranslation(
       consumer: AndroidEvidenceTranslation(channel: channel),
@@ -279,7 +332,7 @@ void main() {
     var calls = 0;
     messenger.setMockMethodCallHandler(channel, (call) async {
       calls++;
-      return Uint8List(0);
+      return [Uint8List(0)];
     });
     final service = LocalTranslation(
       consumer: AndroidEvidenceTranslation(channel: channel),

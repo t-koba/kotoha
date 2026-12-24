@@ -44,16 +44,21 @@ struct JobEvent {
     bool terminal = false;
 };
 
+struct kotoha_segment {
+    std::string segment_id;
+    std::string input_snapshot;
+    std::string source_text;
+    std::string source_language;
+    std::string target_language;
+    std::string prompt;
+    std::string result_ref;
+};
+
 struct kotoha_job {
     kotoha_engine *engine = nullptr;
     std::string job_id;
     std::string run_id;
-    std::string segment_id;
-    std::string source_text;
-    std::string input_snapshot;
-    std::string source_language;
-    std::string target_language;
-    std::string prompt;
+    std::vector<kotoha_segment> segments;
     std::vector<std::string> stop_strings;
     uint32_t max_output_tokens = 128;
     uint32_t compute_threads = 1;
@@ -85,7 +90,6 @@ constexpr size_t kMaxTextBytes = 64 * 1024;
 constexpr size_t kMaxIdBytes = 128;
 constexpr int32_t kMaxPromptTokens = 2048;
 constexpr int32_t kMaxOutputTokens = 128;
-constexpr const char *kResultRef = "translation-1";
 
 std::once_flag backend_once;
 thread_local bool model_load_nul_diagnostic = false;
@@ -394,9 +398,10 @@ bool broker_release_claimed(const std::string &asset_reference) {
     return true;
 }
 
-std::string make_terminal_event(const kotoha_job &job, int64_t sequence,
-                                const std::string &outcome,
-                                const std::string &reason_code) {
+std::string make_terminal_event(
+    const kotoha_job &job, int64_t sequence, const std::string &outcome,
+    const std::string &reason_code,
+    const std::vector<std::string> &result_refs) {
     nlohmann::json event;
     event["job_id"] = job.job_id;
     event["run_id"] = job.run_id;
@@ -404,30 +409,33 @@ std::string make_terminal_event(const kotoha_job &job, int64_t sequence,
     event["kind"] = "job.terminal";
     nlohmann::json payload;
     payload["outcome"] = outcome;
-    nlohmann::json refs = nlohmann::json::array();
-    if (outcome == "succeeded") refs.push_back(kResultRef);
-    payload["result_refs"] = std::move(refs);
+    payload["result_refs"] = nlohmann::json::array();
+    for (const auto &reference : result_refs) {
+        payload["result_refs"].push_back(reference);
+    }
     if (!reason_code.empty()) payload["reason_code"] = reason_code;
     event["payload"] = std::move(payload);
     return event.dump();
 }
 
 std::string make_committed_event(const kotoha_job &job,
+                                 const kotoha_segment &segment,
+                                 int64_t sequence,
                                  const std::string &output_text) {
     nlohmann::json event;
     event["job_id"] = job.job_id;
     event["run_id"] = job.run_id;
-    event["sequence"] = 0;
+    event["sequence"] = sequence;
     event["kind"] = "segment.committed";
     nlohmann::json payload;
-    payload["segment_id"] = job.segment_id;
-    payload["input_snapshot"] = job.input_snapshot;
-    payload["source_text"] = job.source_text;
-    payload["source_language"] = job.source_language;
+    payload["segment_id"] = segment.segment_id;
+    payload["input_snapshot"] = segment.input_snapshot;
+    payload["source_text"] = segment.source_text;
+    payload["source_language"] = segment.source_language;
     nlohmann::json output;
-    output["language"] = job.target_language;
+    output["language"] = segment.target_language;
     output["text"] = output_text;
-    output["result_ref"] = kResultRef;
+    output["result_ref"] = segment.result_ref;
     nlohmann::json outputs = nlohmann::json::array();
     outputs.push_back(std::move(output));
     payload["outputs"] = std::move(outputs);
@@ -497,67 +505,23 @@ bool append_piece(const llama_vocab *vocab, llama_token token,
     return output.size() <= kMaxTextBytes;
 }
 
-bool run_inference(const kotoha_job &job, int descriptor, std::string &output,
-                   std::string &reason) {
+bool run_segment_inference(const kotoha_job &job, const kotoha_segment &segment,
+                           const llama_model *model, const llama_vocab *vocab,
+                           std::string &output, std::string &reason) {
     if (job.cancelled.load(std::memory_order_relaxed)) {
         reason = "cancelled";
         return false;
     }
-    std::call_once(backend_once, [] {
-        llama_backend_init();
-        llama_log_set(capture_model_load_log, nullptr);
-    });
-    if (job.cancelled.load(std::memory_order_relaxed)) {
-        reason = "cancelled";
-        return false;
-    }
-    const std::string model_path =
-        "/proc/self/fd/" + std::to_string(descriptor);
-    // Reject embedded NUL bytes in GGUF metadata before the model is loaded,
-    // independent of how the pinned parser reports them.
-    struct stat weight_stat {};
-    if (fstat(descriptor, &weight_stat) == 0 &&
-        S_ISREG(weight_stat.st_mode) &&
-        kotoha::scan_gguf_header(
-            descriptor,
-            static_cast<uint64_t>(weight_stat.st_size)) ==
-            kotoha::GgufScanOutcome::nul_found) {
-        reason = "embedded_nul_rejected";
-        return false;
-    }
-    model_load_nul_diagnostic = false;
-    llama_model_params model_params = llama_model_default_params();
-    model_params.n_gpu_layers = 0;
-    model_params.progress_callback = continue_loading;
-    model_params.progress_callback_user_data =
-        const_cast<std::atomic_bool *>(&job.cancelled);
-    std::unique_ptr<llama_model, decltype(&llama_model_free)> model(
-        llama_model_load_from_file(model_path.c_str(), model_params),
-        llama_model_free);
-    if (!model) {
-        reason = job.cancelled.load(std::memory_order_relaxed)
-                     ? "cancelled"
-                     : model_load_nul_diagnostic
-                           ? "embedded_nul_rejected"
-                           : "native_load_failed";
-        return false;
-    }
-    if (job.cancelled.load(std::memory_order_relaxed)) {
-        reason = "cancelled";
-        return false;
-    }
-
-    const llama_vocab *vocab = llama_model_get_vocab(model.get());
     const int32_t needed = -llama_tokenize(
-        vocab, job.prompt.data(), static_cast<int32_t>(job.prompt.size()),
-        nullptr, 0, true, true);
+        vocab, segment.prompt.data(),
+        static_cast<int32_t>(segment.prompt.size()), nullptr, 0, true, true);
     if (needed < 1 || needed > kMaxPromptTokens) {
         reason = "invalid_prompt";
         return false;
     }
     std::vector<llama_token> tokens(static_cast<size_t>(needed));
-    if (llama_tokenize(vocab, job.prompt.data(),
-                       static_cast<int32_t>(job.prompt.size()), tokens.data(),
+    if (llama_tokenize(vocab, segment.prompt.data(),
+                       static_cast<int32_t>(segment.prompt.size()), tokens.data(),
                        static_cast<int32_t>(tokens.size()), true,
                        true) < 0) {
         reason = "invalid_prompt";
@@ -572,7 +536,7 @@ bool run_inference(const kotoha_job &job, int descriptor, std::string &output,
     context_params.n_threads_batch = static_cast<int32_t>(job.compute_threads);
     context_params.no_perf = true;
     std::unique_ptr<llama_context, decltype(&llama_free)> context(
-        llama_init_from_model(model.get(), context_params), llama_free);
+        llama_init_from_model(model, context_params), llama_free);
     if (!context) {
         reason = "native_context_failed";
         return false;
@@ -599,13 +563,13 @@ bool run_inference(const kotoha_job &job, int descriptor, std::string &output,
         return false;
     }
     int32_t token_count = needed;
-    if (llama_model_has_encoder(model.get())) {
+    if (llama_model_has_encoder(model)) {
         if (llama_process(context.get(), LLAMA_PROCESS_TYPE_ENCODE,
                           batch.get())) {
             reason = "native_decode_failed";
             return false;
         }
-        llama_token start = llama_model_decoder_start_token(model.get());
+        llama_token start = llama_model_decoder_start_token(model);
         if (start == LLAMA_TOKEN_NULL) start = llama_vocab_bos(vocab);
         if (!set_tokens(batch.get(), &start, 1, 0)) {
             reason = "native_batch_failed";
@@ -670,11 +634,103 @@ bool run_inference(const kotoha_job &job, int descriptor, std::string &output,
     return true;
 }
 
+enum class BatchInferenceOutcome { succeeded, truncated, failed, cancelled };
+
+BatchInferenceOutcome run_job_inference(
+    kotoha_job *job, int descriptor, std::vector<std::string> &committed_refs,
+    std::string &reason) {
+    if (job->cancelled.load(std::memory_order_relaxed)) {
+        reason = "cancelled";
+        return BatchInferenceOutcome::cancelled;
+    }
+    std::call_once(backend_once, [] {
+        llama_backend_init();
+        llama_log_set(capture_model_load_log, nullptr);
+    });
+    if (job->cancelled.load(std::memory_order_relaxed)) {
+        reason = "cancelled";
+        return BatchInferenceOutcome::cancelled;
+    }
+    const std::string model_path =
+        "/proc/self/fd/" + std::to_string(descriptor);
+    // Reject embedded NUL bytes in GGUF metadata before the model is loaded,
+    // independent of how the pinned parser reports them.
+    struct stat weight_stat {};
+    if (fstat(descriptor, &weight_stat) == 0 &&
+        S_ISREG(weight_stat.st_mode) &&
+        kotoha::scan_gguf_header(
+            descriptor,
+            static_cast<uint64_t>(weight_stat.st_size)) ==
+            kotoha::GgufScanOutcome::nul_found) {
+        reason = "embedded_nul_rejected";
+        return BatchInferenceOutcome::failed;
+    }
+    model_load_nul_diagnostic = false;
+    llama_model_params model_params = llama_model_default_params();
+    model_params.n_gpu_layers = 0;
+    model_params.progress_callback = continue_loading;
+    model_params.progress_callback_user_data =
+        const_cast<std::atomic_bool *>(&job->cancelled);
+    std::unique_ptr<llama_model, decltype(&llama_model_free)> model(
+        llama_model_load_from_file(model_path.c_str(), model_params),
+        llama_model_free);
+    if (!model) {
+        if (job->cancelled.load(std::memory_order_relaxed)) {
+            reason = "cancelled";
+            return BatchInferenceOutcome::cancelled;
+        }
+        reason = model_load_nul_diagnostic ? "embedded_nul_rejected"
+                                           : "native_load_failed";
+        return BatchInferenceOutcome::failed;
+    }
+    if (job->cancelled.load(std::memory_order_relaxed)) {
+        reason = "cancelled";
+        return BatchInferenceOutcome::cancelled;
+    }
+
+    const llama_vocab *vocab = llama_model_get_vocab(model.get());
+    bool any_truncated = false;
+    int64_t sequence = static_cast<int64_t>(committed_refs.size());
+    for (const auto &segment : job->segments) {
+        if (job->cancelled.load(std::memory_order_relaxed)) {
+            reason = "cancelled";
+            return BatchInferenceOutcome::cancelled;
+        }
+        std::string output;
+        std::string segment_reason;
+        if (run_segment_inference(*job, segment, model.get(), vocab, output,
+                                  segment_reason)) {
+            if (!enqueue_event(
+                    job,
+                    make_committed_event(*job, segment, sequence, output),
+                    false)) {
+                reason = "native_resource_exhausted";
+                return BatchInferenceOutcome::failed;
+            }
+            committed_refs.push_back(segment.result_ref);
+            ++sequence;
+        } else if (job->cancelled.load(std::memory_order_relaxed)) {
+            reason = "cancelled";
+            return BatchInferenceOutcome::cancelled;
+        } else if (segment_reason == "output_truncated") {
+            any_truncated = true;
+        } else {
+            reason = segment_reason.empty() ? "native_failure" : segment_reason;
+            return BatchInferenceOutcome::failed;
+        }
+    }
+    if (any_truncated) {
+        reason = "output_truncated";
+        return BatchInferenceOutcome::truncated;
+    }
+    return BatchInferenceOutcome::succeeded;
+}
+
 void worker_main(kotoha_job *job) {
     std::this_thread::yield();
-    std::string output;
     std::string outcome;
     std::string reason;
+    std::vector<std::string> committed_refs;
     int descriptor = job->asset_fd;
     job->asset_fd = -1;
     try {
@@ -691,22 +747,24 @@ void worker_main(kotoha_job *job) {
                 outcome = "failed";
                 reason = "invalid_asset_reference";
             }
-        } else if (run_inference(*job, descriptor, output, reason)) {
+        } else {
+            const auto inference =
+                run_job_inference(job, descriptor, committed_refs, reason);
             if (job->cancelled.load(std::memory_order_relaxed)) {
                 outcome = "cancelled";
                 reason = "cancelled";
-                output.clear();
+            } else if (inference == BatchInferenceOutcome::succeeded) {
+                outcome = "succeeded";
+            } else if (inference == BatchInferenceOutcome::truncated) {
+                outcome = "failed";
+                reason = "output_truncated";
+            } else if (inference == BatchInferenceOutcome::cancelled) {
+                outcome = "cancelled";
+                reason = "cancelled";
             } else {
-                outcome = "success";
+                outcome = "failed";
+                reason = reason.empty() ? "native_failure" : reason;
             }
-        } else if (job->cancelled.load(std::memory_order_relaxed)) {
-            outcome = "cancelled";
-            reason = "cancelled";
-            output.clear();
-        } else {
-            outcome = "failed";
-            reason = reason.empty() ? "native_failure" : reason;
-            output.clear();
         }
     } catch (const std::bad_alloc &) {
         outcome = job->cancelled.load(std::memory_order_relaxed)
@@ -714,13 +772,11 @@ void worker_main(kotoha_job *job) {
                       : "failed";
         reason = outcome == "cancelled" ? "cancelled"
                                         : "native_resource_exhausted";
-        output.clear();
     } catch (...) {
         outcome = job->cancelled.load(std::memory_order_relaxed)
                       ? "cancelled"
                       : "failed";
         reason = outcome == "cancelled" ? "cancelled" : "native_failure";
-        output.clear();
     }
     if (descriptor >= 0) close(descriptor);
     {
@@ -731,29 +787,33 @@ void worker_main(kotoha_job *job) {
     if (job->cancelled.load(std::memory_order_relaxed)) {
         outcome = "cancelled";
         reason = "cancelled";
-        output.clear();
     }
 
-    if (outcome == "success") {
-        if (enqueue_event(job, make_committed_event(*job, output), false)) {
-            if (!enqueue_event(
-                    job, make_terminal_event(*job, 1, "succeeded", ""), true)) {
-                // The terminal event is sized below the configured budget at
-                // submit time; if it still fails, preserve a failed terminal.
-                enqueue_event(job,
-                              make_terminal_event(*job, 1, "failed",
-                                                  "native_resource_exhausted"),
-                              true);
-            }
-        } else {
-            outcome = "failed";
-            reason = "native_resource_exhausted";
-            enqueue_event(
-                job, make_terminal_event(*job, 0, outcome, reason), true);
+    const int64_t terminal_sequence =
+        static_cast<int64_t>(committed_refs.size());
+    if (outcome == "succeeded") {
+        std::vector<std::string> result_refs;
+        result_refs.reserve(job->segments.size());
+        for (const auto &segment : job->segments) {
+            result_refs.push_back(segment.result_ref);
+        }
+        if (!enqueue_event(
+                job,
+                make_terminal_event(*job, terminal_sequence, "succeeded", "",
+                                    result_refs),
+                true)) {
+            // The terminal event is sized below the configured budget at
+            // submit time; if it still fails, preserve a failed terminal.
+            enqueue_event(job,
+                          make_terminal_event(*job, terminal_sequence, "failed",
+                                              "native_resource_exhausted",
+                                              committed_refs),
+                          true);
         }
     } else {
-        // The terminal event is sized to fit at submit time.
-        enqueue_event(job, make_terminal_event(*job, 0, outcome, reason),
+        enqueue_event(job,
+                      make_terminal_event(*job, terminal_sequence, outcome,
+                                          reason, committed_refs),
                       true);
     }
     {
@@ -1008,48 +1068,70 @@ KOTOHA_API kotoha_status kotoha_submit(
     nlohmann::json object;
     if (!parse_json_object(text, object)) return KOTOHA_INVALID_ARGUMENT;
     if (!only_keys(object,
-                   {"job_id", "run_id", "segment_id", "asset_reference",
-                    "input_snapshot", "source_text", "source_language",
-                    "target_language", "prompt", "max_output_tokens",
-                    "stop_strings"})) {
+                   {"job_id", "run_id", "asset_reference", "segments",
+                    "max_output_tokens", "stop_strings"})) {
         return KOTOHA_INVALID_ARGUMENT;
     }
 
     std::string job_id;
     std::string run_id;
-    std::string segment_id = "segment-1";
-    std::string input_snapshot;
-    std::string source_text;
-    std::string source_language = "und";
-    std::string target_language = "und";
-    std::string prompt;
     if (!get_string(object, "job_id", job_id) || !is_lower_id(job_id) ||
-        !get_string(object, "run_id", run_id) || !is_lower_id(run_id) ||
-        !get_optional_string(object, "segment_id", segment_id) ||
-        !is_lower_id(segment_id) ||
-        !get_string(object, "input_snapshot", input_snapshot) ||
-        !is_sha256(input_snapshot) ||
-        !get_string(object, "source_text", source_text) ||
-        !get_optional_string(object, "source_language", source_language) ||
-        !is_language_tag(source_language) ||
-        !get_optional_string(object, "target_language", target_language) ||
-        !is_language_tag(target_language)) {
+        !get_string(object, "run_id", run_id) || !is_lower_id(run_id)) {
         return KOTOHA_INVALID_ARGUMENT;
     }
-    if (!valid_utf8(source_text) || has_nul(source_text) ||
-        source_text.size() > kMaxTextBytes) {
+    const auto segments_entry = object.find("segments");
+    if (segments_entry == object.end() || !segments_entry->is_array() ||
+        segments_entry->empty()) {
         return KOTOHA_INVALID_ARGUMENT;
     }
-    const bool has_prompt = object.find("prompt") != object.end();
-    if (has_prompt) {
-        if (!get_string(object, "prompt", prompt) || !valid_utf8(prompt) ||
-            has_nul(prompt) || prompt.empty() ||
-            prompt.size() > kMaxTextBytes) {
-            return KOTOHA_INVALID_ARGUMENT;
+    std::vector<kotoha_segment> segments;
+    try {
+        segments.reserve(segments_entry->size());
+        for (size_t index = 0; index < segments_entry->size(); ++index) {
+            const auto &item = (*segments_entry)[index];
+            if (!item.is_object() ||
+                !only_keys(item,
+                           {"input_snapshot", "source_text", "source_language",
+                            "target_language", "prompt"})) {
+                return KOTOHA_INVALID_ARGUMENT;
+            }
+            std::string input_snapshot;
+            std::string source_text;
+            std::string source_language;
+            std::string target_language;
+            std::string prompt;
+            if (!get_string(item, "input_snapshot", input_snapshot) ||
+                !is_sha256(input_snapshot) ||
+                !get_string(item, "source_text", source_text) ||
+                !get_string(item, "source_language", source_language) ||
+                !is_language_tag(source_language) ||
+                !get_string(item, "target_language", target_language) ||
+                !is_language_tag(target_language) ||
+                !get_string(item, "prompt", prompt)) {
+                return KOTOHA_INVALID_ARGUMENT;
+            }
+            if (!valid_utf8(source_text) || has_nul(source_text) ||
+                source_text.size() > kMaxTextBytes) {
+                return KOTOHA_INVALID_ARGUMENT;
+            }
+            if (!valid_utf8(prompt) || has_nul(prompt) || prompt.empty() ||
+                prompt.size() > kMaxTextBytes) {
+                return KOTOHA_INVALID_ARGUMENT;
+            }
+            kotoha_segment segment;
+            segment.segment_id = "segment-" + std::to_string(index + 1);
+            segment.result_ref = "translation-" + std::to_string(index + 1);
+            segment.input_snapshot = std::move(input_snapshot);
+            segment.source_text = std::move(source_text);
+            segment.source_language = std::move(source_language);
+            segment.target_language = std::move(target_language);
+            segment.prompt = std::move(prompt);
+            segments.push_back(std::move(segment));
         }
-    } else {
-        prompt = source_text;
-        if (prompt.empty()) return KOTOHA_INVALID_ARGUMENT;
+    } catch (const std::bad_alloc &) {
+        return KOTOHA_RESOURCE_EXHAUSTED;
+    } catch (...) {
+        return KOTOHA_INTERNAL_ERROR;
     }
 
     int64_t max_output_tokens = kMaxOutputTokens;
@@ -1104,14 +1186,21 @@ KOTOHA_API kotoha_status kotoha_submit(
         kotoha_job sizing;
         sizing.job_id = job_id;
         sizing.run_id = run_id;
-        sizing.segment_id = segment_id;
+        std::vector<std::string> all_refs;
+        all_refs.reserve(segments.size());
+        for (const auto &segment : segments) {
+            all_refs.push_back(segment.result_ref);
+        }
+        const int64_t max_sequence = static_cast<int64_t>(segments.size());
         const std::string failed_terminal =
-            make_terminal_event(sizing, 0, "failed",
-                                "native_resource_exhausted");
+            make_terminal_event(sizing, max_sequence, "failed",
+                                "native_resource_exhausted", all_refs);
         const std::string cancelled_terminal =
-            make_terminal_event(sizing, 0, "cancelled", "cancelled");
+            make_terminal_event(sizing, max_sequence, "cancelled", "cancelled",
+                                all_refs);
         const std::string succeeded_terminal =
-            make_terminal_event(sizing, 1, "succeeded", "");
+            make_terminal_event(sizing, max_sequence, "succeeded", "",
+                                all_refs);
         if (event_budget < failed_terminal.size() ||
             event_budget < cancelled_terminal.size() ||
             event_budget < succeeded_terminal.size()) {
@@ -1141,12 +1230,7 @@ KOTOHA_API kotoha_status kotoha_submit(
         job->engine = engine;
         job->job_id = job_id;
         job->run_id = run_id;
-        job->segment_id = segment_id;
-        job->input_snapshot = input_snapshot;
-        job->source_text = source_text;
-        job->source_language = source_language;
-        job->target_language = target_language;
-        job->prompt = prompt;
+        job->segments = std::move(segments);
         job->stop_strings = stop_strings;
         job->max_output_tokens = static_cast<uint32_t>(max_output_tokens);
         job->compute_threads = engine->runtime->config.max_compute_threads;
