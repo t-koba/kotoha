@@ -80,6 +80,7 @@ mixin _WorkspaceLifecycle on State<TextWorkspacePage>
     _sourceLanguage.dispose();
     _sourceText.dispose();
     _sourceGeneration.dispose();
+    _cancelAllTranslations();
     _modelSession.dispose();
     disposeFindReplace();
     _addTranslationFocusNode.dispose();
@@ -107,6 +108,7 @@ mixin _WorkspaceLifecycle on State<TextWorkspacePage>
     // callback (invoked twice before a rebuild) must be a no-op before any
     // controller is read, not an index into a list that has since shrunk.
     if (_translations.length == 1 || !_translations.contains(fields)) return;
+    _cancelTranslation(fields);
     if (fields.languageText.isNotEmpty || fields.bodyText.isNotEmpty) {
       final strings = AppLocalizations.of(context)!;
       final remove = await showDialog<bool>(

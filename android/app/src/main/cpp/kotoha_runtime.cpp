@@ -614,6 +614,7 @@ bool run_inference(const kotoha_job &job, int descriptor, std::string &output,
         token_count = 1;
     }
 
+    bool finished = false;
     int32_t position = 0;
     for (int32_t generated = 0;
          generated < static_cast<int32_t>(job.max_output_tokens);
@@ -630,7 +631,10 @@ bool run_inference(const kotoha_job &job, int descriptor, std::string &output,
         position += token_count;
         const llama_token token =
             llama_sampler_sample(sampler.get(), context.get(), -1);
-        if (llama_vocab_is_eog(vocab, token)) break;
+        if (llama_vocab_is_eog(vocab, token)) {
+            finished = true;
+            break;
+        }
         if (!append_piece(vocab, token, output)) {
             reason = "native_output_failed";
             return false;
@@ -645,6 +649,7 @@ bool run_inference(const kotoha_job &job, int descriptor, std::string &output,
         }
         if (stop_length != 0) {
             output.resize(output.size() - stop_length);
+            finished = true;
             break;
         }
         if (!set_tokens(batch.get(), &token, 1, position)) {
@@ -652,6 +657,10 @@ bool run_inference(const kotoha_job &job, int descriptor, std::string &output,
             return false;
         }
         token_count = 1;
+    }
+    if (!finished) {
+        reason = "output_truncated";
+        return false;
     }
     if (!valid_utf8(output)) {
         output.clear();

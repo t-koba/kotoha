@@ -884,6 +884,12 @@ abstract class AppLocalizations {
   /// **'端末上で翻訳'**
   String get translateOnDevice;
 
+  /// No description provided for @cancelTranslation.
+  ///
+  /// In ja, this message translates to:
+  /// **'翻訳をキャンセル'**
+  String get cancelTranslation;
+
   /// No description provided for @translateOnDeviceUnavailable.
   ///
   /// In ja, this message translates to:

@@ -472,6 +472,7 @@
   "revokeModelRuntimeUse": "翻訳の許可を取り消す",
   "modelRuntimeUseActive": "このセッションで確認済みのモデルによる端末上での翻訳が許可されています。下からいつでも取り消せます。",
   "translateOnDevice": "端末上で翻訳",
+  "cancelTranslation": "翻訳をキャンセル",
   "translateOnDeviceUnavailable": "端末上での翻訳は利用できません。",
   "translateOnDeviceFailed": "端末上での翻訳に失敗しました。",
   "clearModelConsent": "セッションの同意を解除",

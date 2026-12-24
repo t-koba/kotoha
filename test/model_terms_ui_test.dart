@@ -1795,6 +1795,7 @@ void main() {
   testAndroid('runtime-use consent grants and revokes distinctly', (
     tester,
   ) async {
+    setTestViewport(tester, const Size(800, 1000));
     installFixture('Synthetic model terms');
     await openAndroid(tester);
     await acceptTerms(tester);
@@ -1803,6 +1804,13 @@ void main() {
       find.byKey(const ValueKey('model-runtime-use-active')),
       findsNothing,
     );
+
+    expect(find.byKey(const ValueKey('allow-model-runtime-use')), findsNothing);
+    await tapVisible(tester, find.byKey(const ValueKey('verify-model-files')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('confirm-model-integrity')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('model-binding-active')), findsOneWidget);
 
     await tapVisible(
       tester,

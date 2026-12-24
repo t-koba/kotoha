@@ -732,6 +732,8 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
             ),
           ),
         if (_sessionModelAuthorization != null &&
+            _modelRegistry.activeId ==
+                _sessionModelAuthorization!.manifestDigest &&
             !widget.session.runtimeTranslationAllowed)
           Padding(
             padding: const EdgeInsets.only(top: 8),

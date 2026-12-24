@@ -485,6 +485,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get translateOnDevice => '端末上で翻訳';
 
   @override
+  String get cancelTranslation => '翻訳をキャンセル';
+
+  @override
   String get translateOnDeviceUnavailable => '端末上での翻訳は利用できません。';
 
   @override

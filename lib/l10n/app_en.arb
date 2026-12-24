@@ -480,6 +480,7 @@
   "revokeModelRuntimeUse": "Withdraw translation permission",
   "modelRuntimeUseActive": "On-device translation is allowed for this session's reviewed model. Withdraw it any time below.",
   "translateOnDevice": "Translate on device",
+  "cancelTranslation": "Cancel translation",
   "translateOnDeviceUnavailable": "On-device translation is unavailable.",
   "translateOnDeviceFailed": "On-device translation failed.",
   "clearModelConsent": "Clear session consent",

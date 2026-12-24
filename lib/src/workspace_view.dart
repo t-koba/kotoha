@@ -1,5 +1,12 @@
 part of '../main.dart';
 
+typedef _TranslationDispatch = ({
+  int generation,
+  String sourceLanguage,
+  String targetLanguage,
+  String targetText,
+});
+
 mixin _WorkspaceView on State<TextWorkspacePage>
     implements
         _FindReplaceInteractions,
@@ -27,7 +34,14 @@ mixin _WorkspaceView on State<TextWorkspacePage>
     promptingByModelId: widget.promptingByModelId,
   );
 
-  final Set<int> _translatingIndexes = <int>{};
+  final Map<_TranslationFields, AndroidEvidenceTranslationJob>
+  _translationJobs = <_TranslationFields, AndroidEvidenceTranslationJob>{};
+  final Map<_TranslationFields, _TranslationDispatch> _translationDispatches =
+      <_TranslationFields, _TranslationDispatch>{};
+  final Map<_TranslationFields, VoidCallback> _translationLanguageListeners =
+      <_TranslationFields, VoidCallback>{};
+  final Set<_TranslationFields> _cancelledTranslations = <_TranslationFields>{};
+  bool _translationWatchersRegistered = false;
 
   // Caller-owned input snapshot generations for the in-memory workspace
   // source. Storage integration will own persistent segment snapshot ids
@@ -76,10 +90,11 @@ mixin _WorkspaceView on State<TextWorkspacePage>
     final session = _modelSession;
     final authorization = session.authorization;
     return authorization != null &&
+        session.registry.activeId == authorization.manifestDigest &&
         _localTranslation.supportsModel(authorization.modelId) &&
         session.runtimeTranslationAllowed &&
         _appResumed &&
-        !_translatingIndexes.contains(index) &&
+        !_translationJobs.containsKey(_translations[index]) &&
         !_modelActionsDisabled &&
         _sourceText.text.trim().isNotEmpty &&
         _sourceLanguage.text.trim().isNotEmpty &&
@@ -92,52 +107,126 @@ mixin _WorkspaceView on State<TextWorkspacePage>
   Future<void> _translateOnDevice(int index) async {
     final fields = _translations[index];
     final authorization = _modelSession.authorization;
-    if (authorization == null || _translatingIndexes.contains(index)) return;
+    if (authorization == null || _translationJobs.containsKey(fields)) {
+      return;
+    }
+    _ensureTranslationWatchers();
     final strings = AppLocalizations.of(context)!;
-    setState(() => _translatingIndexes.add(index));
+    final sourceLanguage = _sourceLanguage.text;
+    final targetLanguage = fields.languageText;
+    final dispatch = (
+      generation: _sourceGeneration.value,
+      sourceLanguage: sourceLanguage,
+      targetLanguage: targetLanguage,
+      targetText: fields.text.text,
+    );
+    final job = _localTranslation.translate(
+      consents: _modelSession.consents,
+      registry: _modelSession.registry,
+      authorization: authorization,
+      request: PlanRequest(
+        inputType: 'text',
+        outputType: 'translations',
+        sourceLanguage: sourceLanguage,
+        targetLanguage: targetLanguage,
+        storageBudgetBytes: authorization.capabilities.resources.storageBytes,
+        hostBudgetBytes: resourceHostMemoryBudgetBytes,
+        acceleratorBudgetBytes: resourceAcceleratorMemoryBudgetBytes,
+      ),
+      now: DateTime.now().toUtc(),
+      sourceText: _sourceText.text,
+      inputSnapshot: _inputSnapshotForDispatch(),
+      glossary: directionalPromptTerms(
+        _glossary,
+        sourceLanguage: sourceLanguage,
+        targetLanguage: targetLanguage,
+      ),
+    );
+    _translationJobs[fields] = job;
+    _translationDispatches[fields] = dispatch;
+    fields.language.addListener(_cancelStaleTranslations);
+    _translationLanguageListeners[fields] = _cancelStaleTranslations;
+    setState(() {});
     try {
-      final sourceLanguage = _sourceLanguage.text;
-      final targetLanguage = fields.languageText;
-      final job = _localTranslation.translate(
-        consents: _modelSession.consents,
-        registry: _modelSession.registry,
-        authorization: authorization,
-        request: PlanRequest(
-          inputType: 'text',
-          outputType: 'translations',
-          sourceLanguage: sourceLanguage,
-          targetLanguage: targetLanguage,
-          storageBudgetBytes: authorization.capabilities.resources.storageBytes,
-          hostBudgetBytes: resourceHostMemoryBudgetBytes,
-          acceleratorBudgetBytes: resourceAcceleratorMemoryBudgetBytes,
-        ),
-        now: DateTime.now().toUtc(),
-        sourceText: _sourceText.text,
-        inputSnapshot: _inputSnapshotForDispatch(),
-        glossary: directionalPromptTerms(
-          _glossary,
-          sourceLanguage: sourceLanguage,
-          targetLanguage: targetLanguage,
-        ),
-      );
       final result = await job.result;
-      if (!mounted) return;
-      // Programmatic landing, not user input: replaceText applies even
-      // when the app paused mid-generation (the value setter would
-      // silently drop it), so a finished translation is never lost.
-      fields.text.replaceText(result);
+      if (mounted &&
+          !_cancelledTranslations.contains(fields) &&
+          _dispatchIsCurrent(fields, dispatch)) {
+        fields.text.replaceText(result);
+      }
     } on LocalTranslationException {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(strings.translateOnDeviceUnavailable)),
-      );
+      if (mounted && !_cancelledTranslations.contains(fields)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(strings.translateOnDeviceUnavailable)),
+        );
+      }
     } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(strings.translateOnDeviceFailed)));
+      if (mounted && !_cancelledTranslations.contains(fields)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(strings.translateOnDeviceFailed)),
+        );
+      }
     } finally {
-      if (mounted) setState(() => _translatingIndexes.remove(index));
+      _translationJobs.remove(fields);
+      _translationDispatches.remove(fields);
+      final listener = _translationLanguageListeners.remove(fields);
+      if (listener != null) {
+        fields.language.removeListener(listener);
+      }
+      _cancelledTranslations.remove(fields);
+      if (mounted) setState(() {});
+    }
+  }
+
+  bool _dispatchIsCurrent(
+    _TranslationFields fields,
+    _TranslationDispatch dispatch,
+  ) {
+    return dispatch.generation == _sourceGeneration.value &&
+        dispatch.sourceLanguage == _sourceLanguage.text &&
+        dispatch.targetLanguage == fields.languageText &&
+        dispatch.targetText == fields.text.text;
+  }
+
+  void _ensureTranslationWatchers() {
+    if (_translationWatchersRegistered) return;
+    _translationWatchersRegistered = true;
+    _sourceGeneration.addListener(_cancelStaleTranslations);
+    _modelSession.addListener(_cancelTranslationsWithoutConsent);
+  }
+
+  void _cancelStaleTranslations() {
+    for (final fields in _translationJobs.keys.toList()) {
+      final dispatch = _translationDispatches[fields];
+      if (dispatch == null ||
+          dispatch.generation != _sourceGeneration.value ||
+          dispatch.targetLanguage != fields.languageText) {
+        _cancelTranslation(fields);
+      }
+    }
+  }
+
+  void _cancelTranslationsWithoutConsent() {
+    if (!_modelSession.runtimeTranslationAllowed) {
+      _cancelAllTranslations();
+    }
+  }
+
+  @override
+  bool _isTranslating(_TranslationFields fields) =>
+      _translationJobs.containsKey(fields);
+
+  @override
+  void _cancelTranslation(_TranslationFields fields) {
+    final job = _translationJobs[fields];
+    if (job == null) return;
+    _cancelledTranslations.add(fields);
+    unawaited(job.cancel());
+  }
+
+  void _cancelAllTranslations() {
+    for (final fields in _translationJobs.keys.toList()) {
+      _cancelTranslation(fields);
     }
   }
 

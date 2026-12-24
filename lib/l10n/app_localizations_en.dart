@@ -500,6 +500,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get translateOnDevice => 'Translate on device';
 
   @override
+  String get cancelTranslation => 'Cancel translation';
+
+  @override
   String get translateOnDeviceUnavailable =>
       'On-device translation is unavailable.';
 

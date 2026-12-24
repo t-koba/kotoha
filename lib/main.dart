@@ -43,6 +43,7 @@ import 'workspace_backup_service.dart';
 import 'workspace_export.dart';
 import 'model_capabilities.dart';
 import 'consent_store.dart';
+import 'android_evidence_translation.dart';
 import 'model_terms_import.dart';
 import 'model_file_integrity.dart';
 import 'model_package_android.dart';

@@ -17,6 +17,8 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
 
   ModelSession get _modelSession;
   bool _localTranslationAvailable(int index);
+  bool _isTranslating(_TranslationFields fields);
+  void _cancelTranslation(_TranslationFields fields);
   Future<void> _translateOnDevice(int index);
 
   void _addTranslation();
@@ -248,14 +250,21 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
                       _sourceLanguage,
                       fields.language,
                     ]),
-                    builder: (context, _) => IconButton(
-                      key: ValueKey('translate-on-device-$index'),
-                      tooltip: strings.translateOnDevice,
-                      onPressed: _localTranslationAvailable(index)
-                          ? () => _translateOnDevice(index)
-                          : null,
-                      icon: const Icon(Icons.translate),
-                    ),
+                    builder: (context, _) {
+                      final translating = _isTranslating(fields);
+                      return IconButton(
+                        key: ValueKey('translate-on-device-$index'),
+                        tooltip: translating
+                            ? strings.cancelTranslation
+                            : strings.translateOnDevice,
+                        onPressed: translating
+                            ? () => _cancelTranslation(fields)
+                            : _localTranslationAvailable(index)
+                            ? () => _translateOnDevice(index)
+                            : null,
+                        icon: Icon(translating ? Icons.stop : Icons.translate),
+                      );
+                    },
                   ),
                 IconButton(
                   key: ValueKey('copy-translation-$index'),

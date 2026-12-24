@@ -11,7 +11,13 @@
 
 - **Manual text workspace.** Enter a source text, add target languages, and type
   each translation yourself. Kotoha **does not translate automatically** and no
-  model or translation engine is adopted in this build.
+  model or translation engine is adopted in this build. An Android per-card
+  on-device translate action exists in the workspace, but it stays disabled
+  until a supported model package is installed and activated, separate
+  runtime-use consent is granted, a prompting is pinned for that package in
+  the deployment configuration, and the evidence runtime is packaged
+  (`-PkotohaEvidenceRuntime=true`); no shipped build currently enables all of
+  that.
   See [Translation-route audit](design/translation_route_audit.md).
 - **Unsaved edits live in memory only** (masked while inactive; see
   [Privacy and platform limits](#privacy-and-platform-limits)). Back, window
@@ -318,8 +324,12 @@ source field and every translation field.
 ## Model-package review and storage controls (Android flow)
 
 The Android model-management flow separates terms review, file verification,
-and package storage. These actions do not enable a translation route or engine
-runtime, and do not establish model origin, authenticity, licensing, or
+and package storage. Installing and activating a binding plus separate
+runtime-use consent are required before the workspace translate action can
+enable, and that action additionally requires a deployment-pinned prompting
+and a packaged runtime, neither shipped by default. These actions do not by
+themselves enable a translation route or engine runtime, and do not
+establish model origin, authenticity, licensing, or
 redistribution rights. Review requires deployment-configured trusted manifest
 keys through `KOTOHA_MODEL_MANIFEST_TRUSTED_KEYS_JSON`; its default is `[]`,
 so the default build rejects review before opening the provider folder picker or reading package files.
@@ -347,8 +357,9 @@ requires separate confirmation and a fresh package selection, then rechecks
 the package identity before storing an app-private, no-backup copy.
 **Stored model packages** provides offline terms review and explicit deletion
 controls. Stored copies outlast session consent; clearing session consent alone
-does not delete their bytes. Stored files are not read by an engine, and these
-review and storage actions do not enable translation. Opening or streaming
+does not delete their bytes. Stored files are not read by an engine outside a configured translation
+route, and these review and storage actions do not by themselves enable
+translation. Opening or streaming
 selected SAF files may cause the OS or provider to download or stage them
 outside Kotoha. Kotoha cannot observe or control those provider-managed
 transfers; use a source/provider whose transfer behavior you trust. Details:
