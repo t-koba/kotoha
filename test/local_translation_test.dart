@@ -93,7 +93,7 @@ void main() {
     });
     final service = LocalTranslation(
       consumer: AndroidEvidenceTranslation(channel: channel),
-      promptingByAdapter: const {'local.adapter': PlamoPrompting()},
+      promptingByModelId: {authorization.modelId: const PlamoPrompting()},
     );
     final job = start(
       service,
@@ -116,11 +116,11 @@ void main() {
     expect(captured!.arguments['targetLanguage'], 'ar');
   });
 
-  test('unregistered adapter fails closed and releases the grant pin', () {
+  test('unregistered model prompting fails closed and releases the pin', () {
     final reg = registry();
     final service = LocalTranslation(
       consumer: AndroidEvidenceTranslation(channel: channel),
-      promptingByAdapter: const {},
+      promptingByModelId: const {},
     );
     expect(
       () => start(service, registryOverride: reg),
@@ -128,7 +128,7 @@ void main() {
         isA<LocalTranslationException>().having(
           (e) => e.failure,
           'failure',
-          LocalTranslationFailure.unsupportedAdapter,
+          LocalTranslationFailure.unsupportedModel,
         ),
       ),
     );
@@ -154,7 +154,7 @@ void main() {
     });
     final service = LocalTranslation(
       consumer: AndroidEvidenceTranslation(channel: channel),
-      promptingByAdapter: const {'local.adapter': PlamoPrompting()},
+      promptingByModelId: {authorization.modelId: const PlamoPrompting()},
     );
     expect(
       () => start(service, consentsOverride: ConsentStore()),
@@ -184,7 +184,7 @@ void main() {
     });
     final service = LocalTranslation(
       consumer: AndroidEvidenceTranslation(channel: channel),
-      promptingByAdapter: const {'local.adapter': HyMt3Prompting()},
+      promptingByModelId: {authorization.modelId: const HyMt3Prompting()},
     );
     // Hy-MT3 cannot express a glossary; the refusal must not leak the pin.
     expect(
@@ -240,5 +240,27 @@ void main() {
       ('Hallo', 'مرحباً'),
       ('Danke', 'شكراً'),
     ]);
+
+    // Script is distinguished: a Hans term does not leak into a Hant
+    // request, while an unscripted zh term covers either script.
+    final scriptTerms = directionalPromptTerms(
+      const [
+        GlossaryTerm(
+          term: '简体',
+          rendering: 'traditional-target',
+          sourceLanguage: 'zh-Hans',
+          targetLanguage: 'en',
+        ),
+        GlossaryTerm(
+          term: '通用',
+          rendering: 'generic-target',
+          sourceLanguage: 'zh',
+          targetLanguage: 'en',
+        ),
+      ],
+      sourceLanguage: 'zh-Hant',
+      targetLanguage: 'en-US',
+    );
+    expect(scriptTerms.map((t) => t.source).toList(), ['通用']);
   });
 }

@@ -1,5 +1,6 @@
 import 'consent_store.dart';
 import 'execution_plan.dart';
+import 'language_roles.dart';
 import 'model_registry.dart';
 import 'model_runtime_grant.dart';
 import 'model_terms_import.dart';
@@ -15,8 +16,8 @@ enum LocalTranslationFailure {
   /// Consent, installed identity or declared eligibility did not pass.
   notAuthorized,
 
-  /// No prompting is registered for the installed model's declared adapter.
-  unsupportedAdapter,
+  /// No prompting is registered for the installed model.
+  unsupportedModel,
 }
 
 /// Safe refusal to start a local translation.
@@ -36,8 +37,11 @@ final class LocalTranslationException implements Exception {
 /// Android consumer under that grant.
 ///
 /// Prompting selection is supplied by the caller as policy
-/// ([promptingByAdapter] keyed by the manifest-declared adapter id); an
-/// unregistered adapter fails closed before any job claims the grant.
+/// ([promptingByModelId] keyed by model id): prompt construction is a
+/// property of the model family, while the manifest's adapter id names
+/// the runtime executor, a separate concern that several prompt families
+/// can share. An unregistered model fails closed before any job claims
+/// the grant.
 /// The returned job's result is memory-only: editable by the caller and
 /// never persisted by this service. Starting a job proves only that the
 /// gate passed and the native consumer accepted the prompt; it claims no
@@ -45,12 +49,12 @@ final class LocalTranslationException implements Exception {
 final class LocalTranslation {
   LocalTranslation({
     AndroidEvidenceTranslation? consumer,
-    Map<String, TranslationPrompting> promptingByAdapter = const {},
+    Map<String, TranslationPrompting> promptingByModelId = const {},
   }) : _consumer = consumer ?? AndroidEvidenceTranslation(),
-       _promptingByAdapter = Map.unmodifiable(promptingByAdapter);
+       _promptingByModelId = Map.unmodifiable(promptingByModelId);
 
   final AndroidEvidenceTranslation _consumer;
-  final Map<String, TranslationPrompting> _promptingByAdapter;
+  final Map<String, TranslationPrompting> _promptingByModelId;
 
   static const _capabilityId = 'translation.text';
   static const _localParty = 'kotoha.local';
@@ -90,11 +94,11 @@ final class LocalTranslation {
         decision: error.decision,
       );
     }
-    final prompting = _promptingByAdapter[grant.declaredCapabilities.adapterId];
+    final prompting = _promptingByModelId[grant.modelId];
     if (prompting == null) {
       grant.release();
       throw const LocalTranslationException(
-        LocalTranslationFailure.unsupportedAdapter,
+        LocalTranslationFailure.unsupportedModel,
       );
     }
     try {
@@ -128,17 +132,30 @@ final class LocalTranslation {
 /// direction, as neutral prompt terms.
 ///
 /// A term applies when its declared source and target languages are blank
-/// (unspecified: applies to every direction) or match the request by
-/// primary language subtag, so a `de` term covers a `de-AT` request.
+/// (unspecified: applies to every direction) or are compatible with the
+/// request under [LanguageTag] parsing: the primary language matches and
+/// the scripts do not conflict, so a `de` term covers a `de-AT` request
+/// and a `zh-Hans` term covers `zh-Hans-CN`, but never `zh-Hant`. Region
+/// is not distinguished. A declared tag that does not parse never applies.
 /// Terms without a rendering instruct nothing and are skipped.
 List<PromptTerm> directionalPromptTerms(
   Iterable<GlossaryTerm> terms, {
   required String sourceLanguage,
   required String targetLanguage,
 }) {
-  String primary(String tag) => tag.trim().toLowerCase().split('-').first;
-  bool applies(String declared, String requested) =>
-      declared.trim().isEmpty || primary(declared) == primary(requested);
+  bool applies(String declared, String requested) {
+    if (declared.trim().isEmpty) return true;
+    final declaredTag = LanguageTag.parse(declared);
+    final requestedTag = LanguageTag.parse(requested);
+    if (declaredTag == null || requestedTag == null) return false;
+    if (declaredTag.language != requestedTag.language) return false;
+    final declaredScript = declaredTag.script;
+    final requestedScript = requestedTag.script;
+    return declaredScript == null ||
+        requestedScript == null ||
+        declaredScript == requestedScript;
+  }
+
   return [
     for (final term in terms)
       if (term.rendering.isNotEmpty &&
