@@ -690,6 +690,10 @@ BatchInferenceOutcome run_job_inference(
         prompt_token_counts.push_back(needed);
         max_prompt_tokens = std::max(max_prompt_tokens, needed);
     }
+    if (job->cancelled.load(std::memory_order_relaxed)) {
+        reason = "cancelled";
+        return BatchInferenceOutcome::cancelled;
+    }
     // Bound one reusable context by the largest segment, not the whole document.
     llama_context_params context_params = llama_context_default_params();
     context_params.n_ctx =
