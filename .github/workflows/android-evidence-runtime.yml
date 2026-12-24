@@ -137,7 +137,9 @@ jobs:
           adb shell mkdir -p /data/local/tmp/kotoha-plamo
           adb push "$RUNNER_TEMP/kotoha-plamo-model/70891ec70dc7ab4205745a38307867c2881b99239f20327927633abfe4bc9ec6" /data/local/tmp/kotoha-plamo/model.gguf
           adb push "$RUNNER_TEMP/kotoha-plamo-model/0a91796807d0f1641a0543f2ace9a973190d3acd71a6336251988af410d6c2f7" /data/local/tmp/kotoha-plamo/terms.txt
-          adb shell run-as org.kotoha.app sh -c 'mkdir -p files/plamo && cp /data/local/tmp/kotoha-plamo/model.gguf files/plamo/model.gguf && cp /data/local/tmp/kotoha-plamo/terms.txt files/plamo/terms.txt'
+          adb shell run-as org.kotoha.app mkdir -p files/plamo
+          adb shell run-as org.kotoha.app cp /data/local/tmp/kotoha-plamo/model.gguf files/plamo/model.gguf
+          adb shell run-as org.kotoha.app cp /data/local/tmp/kotoha-plamo/terms.txt files/plamo/terms.txt
           adb shell run-as org.kotoha.app ls -l files/plamo
       # Synthetic teardown case plus the real staged PLaMo case in one
       # invocation; both are required by the sanitized summary below. The test
