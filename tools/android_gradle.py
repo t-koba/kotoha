@@ -1,4 +1,4 @@
-"""Run Android Gradle commands with bounded, privacy-safe failure metadata."""
+"""Run Android Gradle commands with bounded, privacy-safe failure diagnostics."""
 
 from __future__ import annotations
 
@@ -42,6 +42,54 @@ _FAILED_TASK_PATTERNS = (
     re.compile(rb"Execution failed for task '(" + _TASK_PATH_BYTES + rb")'\."),
     re.compile(rb"(?m)^> Task (" + _TASK_PATH_BYTES + rb") FAILED$"),
 )
+
+
+_MAX_DIAGNOSTIC_CHARS = 240
+_ERROR_MARKER = re.compile(rb"(?i)(?:fatal\s+)?error:\s*(.*)$")
+_CMAKE_ERROR_HEADER = re.compile(rb"(?i)\bCMake Error at\b")
+_ANSI_ESCAPE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
+_ABSOLUTE_PATH = re.compile(r"(?<![A-Za-z0-9])(?:[A-Za-z]:[\\/]|/)[^\s,;)'\"<>]+")
+_SECRET_FIELD = re.compile(
+    r"(?i)\b(token|password|secret|credential|authorization)\b"
+    r"(?:\s*[:=]\s*|\s+)(?!<redacted>).*"
+)
+_URL_CREDENTIALS = re.compile(r"(?i)\b(https?://)[^/\s:@]+:[^/\s@]+@")
+
+
+def _sanitize_failure_diagnostic(message: bytes) -> str | None:
+    text = message.decode("utf-8", "replace")
+    text = _ANSI_ESCAPE.sub("", text)
+    text = _URL_CREDENTIALS.sub(r"\1<redacted>@", text)
+    text = _SECRET_FIELD.sub(r"\1=<redacted>", text)
+    text = _ABSOLUTE_PATH.sub("<path>", text)
+    text = " ".join(text.split())
+    text = "".join(character for character in text if character.isprintable())
+    return text[:_MAX_DIAGNOSTIC_CHARS] or None
+
+
+def _extract_failure_diagnostic(
+    output: bytes, capture_reason: str | None
+) -> str | None:
+    """Retain one short compiler/CMake error message, never its raw line or path."""
+    if capture_reason is not None:
+        return None
+    lines = output.splitlines()
+    for index in range(len(lines) - 1, -1, -1):
+        line = lines[index]
+        match = _ERROR_MARKER.search(line)
+        if match is not None:
+            diagnostic = _sanitize_failure_diagnostic(match.group(1))
+            if diagnostic is not None:
+                return diagnostic
+        if _CMAKE_ERROR_HEADER.search(line) is not None:
+            _, separator, suffix = line.rpartition(b"):")
+            message = suffix.strip() if separator else b""
+            if not message and index + 1 < len(lines):
+                message = lines[index + 1].strip()
+            diagnostic = _sanitize_failure_diagnostic(message)
+            if diagnostic is not None:
+                return diagnostic
+    return None
 
 
 def _normalize_exit_status(status: int) -> int:
@@ -127,8 +175,9 @@ def _write_summary(path: Path, summary: Mapping[str, object]) -> None:
 def build_failure_summary(
     env: Mapping[str, str], *, suite: str, exit_status: int,
     capture_reason: str | None, failed_task: str | None,
+    failure_diagnostic: str | None,
 ) -> dict[str, object]:
-    """Return fixed, non-sensitive metadata for a failed Gradle invocation."""
+    """Return fixed metadata and one sanitized error message for a failed Gradle invocation."""
     if suite not in _SUITES:
         raise ValueError("unknown Gradle suite")
     capture = (
@@ -144,13 +193,22 @@ def build_failure_summary(
         or _TASK_PATH.fullmatch(failed_task) is None
     ):
         raise ValueError("invalid Gradle task path")
+    if failure_diagnostic is not None and (
+        type(failure_diagnostic) is not str
+        or len(failure_diagnostic) > _MAX_DIAGNOSTIC_CHARS
+        or not failure_diagnostic.isprintable()
+        or _ABSOLUTE_PATH.search(failure_diagnostic) is not None
+        or _SECRET_FIELD.search(failure_diagnostic) is not None
+    ):
+        raise ValueError("invalid sanitized Gradle diagnostic")
     return {
-        "schema_version": 2,
+        "schema_version": 3,
         **run_metadata(env),
         "suite": suite,
         "exit_status": normalized_status,
         "output_capture": capture,
         "failed_task": failed_task,
+        "failure_diagnostic": failure_diagnostic,
     }
 
 
@@ -158,7 +216,7 @@ def run_command(
     env: Mapping[str, str], command: list[str], *, suite: str,
     summary_output: Path | None = None, max_log_bytes: int = _MAX_LOG_BYTES,
 ) -> int:
-    """Run one Gradle command and retain only fixed failure metadata."""
+    """Run one Gradle command and retain only fixed metadata plus a sanitized error."""
     status, captured, capture_reason = capture_command(command, max_bytes=max_log_bytes)
     if status != 0:
         print(
@@ -170,6 +228,9 @@ def run_command(
                 summary = build_failure_summary(
                     env, suite=suite, exit_status=status, capture_reason=capture_reason,
                     failed_task=_extract_failed_task(captured, capture_reason),
+                    failure_diagnostic=_extract_failure_diagnostic(
+                        captured, capture_reason
+                    ),
                 )
                 _write_summary(summary_output, summary)
             except (OSError, ValueError):

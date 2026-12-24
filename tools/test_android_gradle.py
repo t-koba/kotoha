@@ -1,4 +1,4 @@
-"""Contract tests for bounded, one-shot Android Gradle capture."""
+"""Contract tests for bounded Android Gradle capture and safe diagnostics."""
 
 import contextlib
 import io
@@ -47,7 +47,7 @@ class CaptureTests(unittest.TestCase):
         status, _, reason = capture_command(["/no-such-kotoha-command"], max_bytes=10)
         self.assertEqual((status, reason), (127, "command_start_failure"))
 
-    def test_failed_command_summary_contains_only_fixed_metadata(self):
+    def test_failed_command_summary_contains_only_sanitized_metadata(self):
         sentinel = "PRIVATE-GRADLE-OUTPUT-9F2A"
         cases = (
             (
@@ -56,6 +56,7 @@ class CaptureTests(unittest.TestCase):
                 4096,
                 "complete",
                 ":app:externalNativeBuildDebug[arm64-v8a]",
+                None,
             ),
             (
                 f"Execution failed for task ':app:compileDebugKotlin'.\n"
@@ -63,16 +64,41 @@ class CaptureTests(unittest.TestCase):
                 4096,
                 "complete",
                 ":app:compileDebugKotlin",
+                None,
             ),
-            (f"{sentinel} /home/runner/private\n", 4096, "complete", None),
+            (f"{sentinel} /home/runner/private\n", 4096, "complete", None, None),
             (
                 "Execution failed for task ':app:compileDebugKotlin'.\n" + "x" * 100,
                 8,
                 "truncated",
                 None,
+                None,
+            ),
+            (
+                f"/home/runner/private/kotoha_runtime.cpp:12:4: error: "
+                f"no matching function for call to 'llama_init_from_model' token={sentinel}\n",
+                4096,
+                "complete",
+                None,
+                "no matching function for call to 'llama_init_from_model' token=<redacted>",
+            ),
+            (
+                "CMake Error: authorization: Bearer PRIVATE-AUTH-9F2A\n",
+                4096,
+                "complete",
+                None,
+                "authorization=<redacted>",
+            ),
+            (
+                "CMake Error at /home/runner/project/CMakeLists.txt:44 (message):\n"
+                f"  CMake cannot find required target token={sentinel}\n",
+                4096,
+                "complete",
+                None,
+                "CMake cannot find required target token=<redacted>",
             ),
         )
-        for output, max_bytes, capture, expected_task in cases:
+        for output, max_bytes, capture, expected_task, expected_diagnostic in cases:
             with (
                 self.subTest(capture=capture, expected_task=expected_task),
                 tempfile.TemporaryDirectory() as tmpdir,
@@ -97,14 +123,17 @@ class CaptureTests(unittest.TestCase):
                     {
                         "schema_version", "run_id", "attempt", "sha", "suite",
                         "exit_status", "output_capture", "failed_task",
+                        "failure_diagnostic",
                     },
                 )
-                self.assertEqual(summary["schema_version"], 2)
+                self.assertEqual(summary["schema_version"], 3)
                 self.assertEqual(summary["suite"], "android-existing")
                 self.assertEqual(summary["exit_status"], 6)
                 self.assertEqual(summary["output_capture"], capture)
                 self.assertEqual(summary["failed_task"], expected_task)
+                self.assertEqual(summary["failure_diagnostic"], expected_diagnostic)
                 self.assertNotIn(sentinel, payload)
+                self.assertNotIn("PRIVATE-AUTH-9F2A", payload)
                 self.assertNotIn("/home/runner", payload)
 
     def test_evidence_runtime_commands_use_distinct_suite_labels(self):
