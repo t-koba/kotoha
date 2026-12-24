@@ -42,6 +42,7 @@ void main() {
       'modelId': 'test-model',
       'manifestDigest': hash(package['model_manifest.json']!),
       'signatureSha256': hash(package['model_manifest.sig']!),
+      'provenance': 'deployment_signed',
       'termsDigest': hash(bytes('$path:$termsHash:$termsHash')),
     };
   }

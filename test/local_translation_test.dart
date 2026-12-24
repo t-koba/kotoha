@@ -210,6 +210,7 @@ void main() {
     expect(reg.leaseCount(authorization.manifestDigest), 0);
     expect(calls, hasLength(1));
     expect(calls.single.method, 'translate');
+    expect(calls.single.arguments['provenance'], 'deployment_signed');
     final segments = calls.single.arguments['segments'] as List;
     expect(segments, hasLength(2));
     for (var i = 0; i < segments.length; i++) {

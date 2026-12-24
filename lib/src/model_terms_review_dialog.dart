@@ -32,7 +32,13 @@ class _ModelTermsReviewDialog extends StatelessWidget {
             const SizedBox(height: 8),
             Text(strings.modelPackageId(review.modelId)),
             const SizedBox(height: 4),
-            Text(strings.modelDeclaredPublisher(review.publisher)),
+            if (review.provenance == ModelPackageProvenance.deploymentSigned)
+              Text(strings.modelDeclaredPublisher(review.publisher))
+            else ...[
+              Text(strings.modelUserLocalProvenance),
+              const SizedBox(height: 4),
+              Text(strings.modelLocalDeclaredPublisher(review.publisher)),
+            ],
             if (review.capabilities.adapterId.isNotEmpty) ...[
               const SizedBox(height: 4),
               Text(

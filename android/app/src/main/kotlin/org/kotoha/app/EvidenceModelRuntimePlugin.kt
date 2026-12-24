@@ -182,6 +182,7 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
         val manifest = args["manifestDigest"] as? String
         val model = args["modelId"] as? String
         val terms = args["termsDigest"] as? String
+        val provenance = ModelPackageStore.Provenance.parse(args["provenance"] as? String)
         val segments = parseSegments(args["segments"])
         val stopStrings = parseStopStrings(args["stopStrings"])
         val context = appContext
@@ -194,7 +195,8 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
             segments == null || stopStrings == null || id == null || id <= 0 ||
             manifest == null || !ModelPackageStore.HEX_SHA256.matches(manifest) ||
             model == null || !ModelPackageStore.MODEL_ID.matches(model) ||
-            terms == null || !ModelPackageStore.HEX_SHA256.matches(terms)
+            terms == null || !ModelPackageStore.HEX_SHA256.matches(terms) ||
+            provenance == null
         ) return invalid(result)
         val expectedSegments = segments.mapIndexed { index, segment ->
             mapOf(
@@ -227,7 +229,7 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
                     loadNativeRuntime()
                     operation.checkActive()
                     val opened = store.openRuntimeWeight(
-                        context.noBackupFilesDir, manifest, model, terms, operation,
+                        context.noBackupFilesDir, manifest, model, terms, provenance, operation,
                     )
                     lease = opened
                     operation.checkActive()
@@ -734,7 +736,7 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
             """{"adapter_id":"llama.cpp","required_capabilities":["translation.text"]}"""
                 .toByteArray(Charsets.UTF_8)
         private val BATCH_REQUEST_KEYS = setOf(
-            "jobId", "manifestDigest", "modelId", "termsDigest", "segments",
+            "jobId", "manifestDigest", "modelId", "termsDigest", "provenance", "segments",
         )
         private val BATCH_REQUEST_KEYS_WITH_STOP_STRINGS =
             BATCH_REQUEST_KEYS + "stopStrings"

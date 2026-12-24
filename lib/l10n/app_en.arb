@@ -291,6 +291,8 @@
   },
   "modelTermsTitle": "Terms for {name}",
   "modelRuntimeDisabled": "Reviewing and accepting terms does not install a model or enable runtime use. Only the manifest and declared terms are read.",
+  "modelUserLocalProvenance": "User-local files. Their exact content digests and your terms review are recorded, but no publisher signature was verified and the stated publisher is not authenticated.",
+  "modelLocalDeclaredPublisher": "Publisher claimed by the local license files (not authenticated): {publisher}",
   "modelCoveredFiles": "View files covered by {id} ({count})",
   "@modelCoveredFiles": {
     "placeholders": {
@@ -550,6 +552,11 @@
       "id": {
         "type": "String"
       }
+    }
+  },
+  "@modelLocalDeclaredPublisher": {
+    "placeholders": {
+      "publisher": { "type": "String" }
     }
   },
   "@modelDeclaredPublisher": {

@@ -291,6 +291,8 @@
   },
   "modelTermsTitle": "{name} の利用条件",
   "modelRuntimeDisabled": "利用条件の確認・同意はモデルのインストールや実行を有効にしません。マニフェストと宣言された利用条件のみを読み込みます。",
+  "modelUserLocalProvenance": "ユーザーがローカルで選択したファイルです。ファイル内容のダイジェストと利用条件の確認は記録しますが、発行者の署名は検証せず、表示された発行者も認証しません。",
+  "modelLocalDeclaredPublisher": "ローカルの利用条件ファイルが示す発行者（未認証）: {publisher}",
   "modelCoveredFiles": "{id} の対象ファイルを表示（{count}件）",
   "@modelCoveredFiles": {
     "placeholders": {
@@ -550,6 +552,11 @@
       "id": {
         "type": "String"
       }
+    }
+  },
+  "@modelLocalDeclaredPublisher": {
+    "placeholders": {
+      "publisher": { "type": "String" }
     }
   },
   "@modelDeclaredPublisher": {

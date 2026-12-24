@@ -347,6 +347,15 @@ class AppLocalizationsEn extends AppLocalizations {
       'Reviewing and accepting terms does not install a model or enable runtime use. Only the manifest and declared terms are read.';
 
   @override
+  String get modelUserLocalProvenance =>
+      'User-local files. Their exact content digests and your terms review are recorded, but no publisher signature was verified and the stated publisher is not authenticated.';
+
+  @override
+  String modelLocalDeclaredPublisher(String publisher) {
+    return 'Publisher claimed by the local license files (not authenticated): $publisher';
+  }
+
+  @override
   String modelCoveredFiles(String id, int count) {
     return 'View files covered by $id ($count)';
   }

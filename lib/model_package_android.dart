@@ -40,9 +40,19 @@ class AndroidPackageReader implements PackageReader {
     ModelFileIntegrityPolicy policy,
   ) async {
     if (!policy.allowsFiles(authorization.allDeclaredFiles)) return false;
+    final signature = authorization.signatureSha256;
+    final localManifest = authorization.localManifestBytes;
+    if ((authorization.provenance == ModelPackageProvenance.deploymentSigned) !=
+            (signature != null) ||
+        (authorization.provenance == ModelPackageProvenance.userLocal) !=
+            (localManifest != null)) {
+      return false;
+    }
     return await _channel.invokeMethod<bool>('storePackage', {
           'manifestDigest': authorization.manifestDigest,
-          'signatureSha256': authorization.signatureSha256,
+          if (signature != null) 'signatureSha256': signature,
+          'provenance': authorization.provenance.wireValue,
+          if (localManifest != null) 'manifestBytes': localManifest,
           'modelId': authorization.modelId,
           'termsDigest': authorization.termsDigest,
           'files': authorization.allDeclaredFiles
@@ -87,11 +97,12 @@ class AndroidPackageReader implements PackageReader {
     var lastDigest = afterManifestDigest ?? '';
     for (final value in rows) {
       if (value is! Map<Object?, Object?> ||
-          value.length != 4 ||
+          value.length != 5 ||
           value.keys.toSet().difference({
             'manifestDigest',
             'signatureSha256',
             'termsDigest',
+            'provenance',
             'modelId',
           }).isNotEmpty) {
         throw invalid;
@@ -100,22 +111,31 @@ class AndroidPackageReader implements PackageReader {
       final manifest = row['manifestDigest'];
       final signature = row['signatureSha256'];
       final terms = row['termsDigest'];
+      final provenanceValue = row['provenance'];
+      final provenance = ModelPackageProvenance.fromWire(
+        provenanceValue is String ? provenanceValue : null,
+      );
       final modelId = row['modelId'];
       if (manifest is! String ||
-          signature is! String ||
+          (signature != null && signature is! String) ||
           terms is! String ||
+          provenance == null ||
           modelId is! String ||
           !_digest.hasMatch(manifest) ||
-          !_digest.hasMatch(signature) ||
           !_digest.hasMatch(terms) ||
           !_modelId.hasMatch(modelId) ||
-          manifest.compareTo(lastDigest) <= 0) {
+          manifest.compareTo(lastDigest) <= 0 ||
+          (provenance == ModelPackageProvenance.deploymentSigned &&
+              (signature is! String || !_digest.hasMatch(signature))) ||
+          (provenance == ModelPackageProvenance.userLocal &&
+              signature != null)) {
         throw invalid;
       }
       page.add((
         manifestDigest: manifest,
         termsDigest: terms,
-        signatureSha256: signature,
+        signatureSha256: signature as String?,
+        provenance: provenance,
         modelId: modelId,
       ));
       lastDigest = manifest;

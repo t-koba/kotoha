@@ -459,6 +459,8 @@ void main() {
           .toString();
       expect(seen!.signatureSha256, signatureDigest);
       expect(authorization.signatureSha256, signatureDigest);
+      expect(seen!.provenance, ModelPackageProvenance.deploymentSigned);
+      expect(authorization.provenance, ModelPackageProvenance.deploymentSigned);
       expect(authorization.allDeclaredFiles.map((file) => file.role), [
         'weights',
         'terms',

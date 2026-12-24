@@ -335,6 +335,15 @@ class AppLocalizationsJa extends AppLocalizations {
       '利用条件の確認・同意はモデルのインストールや実行を有効にしません。マニフェストと宣言された利用条件のみを読み込みます。';
 
   @override
+  String get modelUserLocalProvenance =>
+      'ユーザーがローカルで選択したファイルです。ファイル内容のダイジェストと利用条件の確認は記録しますが、発行者の署名は検証せず、表示された発行者も認証しません。';
+
+  @override
+  String modelLocalDeclaredPublisher(String publisher) {
+    return 'ローカルの利用条件ファイルが示す発行者（未認証）: $publisher';
+  }
+
+  @override
   String modelCoveredFiles(String id, int count) {
     return '$id の対象ファイルを表示（$count件）';
   }

@@ -48,8 +48,18 @@ internal class ModelPackageStore {
         val manifestRole: String? = null,
     )
 
+    internal enum class Provenance(val wire: String) {
+        DEPLOYMENT_SIGNED("deployment_signed"),
+        USER_LOCAL("user_local");
+
+        companion object {
+            fun parse(value: String?): Provenance? =
+                values().firstOrNull { it.wire == value }
+        }
+    }
+
     internal data class StoredPage(
-        val rows: List<Map<String, String>>,
+        val rows: List<Map<String, Any?>>,
         val hasMore: Boolean,
     ) {
         fun record(): Map<String, Any> = mapOf("items" to rows, "hasMore" to hasMore)
@@ -58,17 +68,28 @@ internal class ModelPackageStore {
     internal data class StoredMetadata(
         val manifestDigest: String,
         val modelId: String,
-        val signatureSha256: String,
+        val signatureSha256: String?,
         val termsDigest: String,
+        val provenance: Provenance,
     ) {
-        fun record() = mapOf(
+        init {
+            when (provenance) {
+                Provenance.DEPLOYMENT_SIGNED -> require(
+                    signatureSha256 != null && ModelPackageStore.HEX_SHA256.matches(signatureSha256),
+                )
+                Provenance.USER_LOCAL -> require(signatureSha256 == null)
+            }
+        }
+
+        fun record(): Map<String, Any?> = mapOf(
             "manifestDigest" to manifestDigest,
             "modelId" to modelId,
             "signatureSha256" to signatureSha256,
             "termsDigest" to termsDigest,
+            "provenance" to provenance.wire,
         )
 
-        fun encode() = "$modelId\n$signatureSha256\n$termsDigest"
+        fun encode() = "$modelId\n${signatureSha256.orEmpty()}\n$termsDigest\n${provenance.wire}"
     }
 
     /** Declared length differs from the stream. */
@@ -83,6 +104,7 @@ internal class ModelPackageStore {
         val manifestDigest: String,
         val modelId: String,
         val termsDigest: String,
+        val provenance: Provenance,
         val weightSize: Long,
         val weightSha256: String,
         private val releasePin: () -> Unit,
@@ -310,9 +332,13 @@ internal class ModelPackageStore {
         resolver: ContentResolver,
         selected: Uri,
         request: Operation,
+        localManifestBytes: ByteArray? = null,
     ) {
         withStorage(baseDir, request) { directory, database, operation ->
-            store(directory, database, metadata, files, resolver, selected, operation)
+            store(
+                directory, database, metadata, files, resolver, selected, operation,
+                localManifestBytes,
+            )
         }
     }
 
@@ -348,6 +374,18 @@ internal class ModelPackageStore {
         modelId: String,
         termsDigest: String,
         request: Operation,
+    ): RuntimeWeightLease = openRuntimeWeight(
+        baseDir, digest, modelId, termsDigest, Provenance.DEPLOYMENT_SIGNED, request,
+    )
+
+    @JvmName("openRuntimeWeight")
+    internal fun openRuntimeWeight(
+        baseDir: File,
+        digest: String,
+        modelId: String,
+        termsDigest: String,
+        provenance: Provenance,
+        request: Operation,
     ): RuntimeWeightLease {
         require(HEX_SHA256.matches(digest) && MODEL_ID.matches(modelId) &&
             HEX_SHA256.matches(termsDigest))
@@ -359,12 +397,23 @@ internal class ModelPackageStore {
             check(isDirectory(target))
             val metadata = readMetadata(target, operation)
             require(metadata.modelId == modelId && metadata.termsDigest == termsDigest)
+            require(metadata.provenance == provenance)
             database.rawQuery(
-                "SELECT model_id, terms_digest FROM $INDEX_TABLE WHERE manifest_digest = ?",
+                "SELECT model_id, signature_sha256, terms_digest, provenance " +
+                    "FROM $INDEX_TABLE WHERE manifest_digest = ?",
                 arrayOf(digest),
             ).use { cursor ->
-                require(cursor.moveToFirst() && cursor.getString(0) == modelId &&
-                    cursor.getString(1) == termsDigest && !cursor.moveToNext())
+                require(cursor.moveToFirst())
+                val indexedModelId = cursor.getString(0)
+                val indexedSignature =
+                    if (cursor.isNull(1)) null else cursor.getString(1)
+                val indexedTermsDigest = cursor.getString(2)
+                val indexedProvenance = cursor.getString(3)
+                require(!cursor.moveToNext())
+                require(indexedModelId == modelId &&
+                    indexedSignature == metadata.signatureSha256 &&
+                    indexedTermsDigest == termsDigest &&
+                    indexedProvenance == metadata.provenance.wire)
             }
             val payload = File(target, PAYLOAD)
             check(isDirectory(payload))
@@ -400,6 +449,7 @@ internal class ModelPackageStore {
                     digest,
                     modelId,
                     termsDigest,
+                    metadata.provenance,
                     declaration.size,
                     declaration.sha256,
                 ) { releaseRuntimeLease(digest) }
@@ -466,33 +516,92 @@ internal class ModelPackageStore {
     ) {
         when (database.version) {
             INDEX_SCHEMA_VERSION -> return
-            0 -> Unit
+            0 -> migrateDatabase(directory, database, request, migrateFromV1 = false)
+            1 -> migrateDatabase(directory, database, request, migrateFromV1 = true)
             else -> throw IllegalStateException("Unsupported package index version")
         }
+    }
+
+    private fun migrateDatabase(
+        directory: File,
+        database: SQLiteDatabase,
+        request: Operation,
+        migrateFromV1: Boolean,
+    ) {
         database.beginTransaction()
         try {
+            if (migrateFromV1) {
+                database.execSQL(
+                    "ALTER TABLE $INDEX_TABLE RENAME TO $INDEX_TABLE_V1",
+                )
+            }
             database.execSQL(
                 "CREATE TABLE IF NOT EXISTS $INDEX_TABLE (" +
                     "manifest_digest TEXT PRIMARY KEY NOT NULL, " +
                     "model_id TEXT NOT NULL, " +
-                    "signature_sha256 TEXT NOT NULL, " +
-                    "terms_digest TEXT NOT NULL)",
+                    "signature_sha256 TEXT, " +
+                    "terms_digest TEXT NOT NULL, " +
+                    "provenance TEXT NOT NULL)",
             )
-            // One-time migration for packages written before the index existed.
-            // Normal page reads never enumerate the package directory.
+            if (migrateFromV1) {
+                database.execSQL(
+                    "INSERT INTO $INDEX_TABLE " +
+                        "(manifest_digest, model_id, signature_sha256, terms_digest, provenance) " +
+                        "SELECT manifest_digest, model_id, signature_sha256, terms_digest, ? " +
+                        "FROM $INDEX_TABLE_V1",
+                    arrayOf(Provenance.DEPLOYMENT_SIGNED.wire),
+                )
+                database.execSQL("DROP TABLE $INDEX_TABLE_V1")
+            }
+            // One-time migration for packages written before the index existed,
+            // and for v1 metadata that predates explicit provenance.
             val names = checkNotNull(directory.list())
             for (name in names) {
                 request.checkActive()
                 if (!HEX_SHA256.matches(name)) continue
                 val target = File(directory, name)
                 check(isDirectory(target))
-                insertIndexRow(database, readMetadata(target, request))
+                insertIndexRow(database, migrateMetadata(target, request))
             }
             database.version = INDEX_SCHEMA_VERSION
             database.setTransactionSuccessful()
         } finally {
             database.endTransaction()
         }
+    }
+
+    private fun migrateMetadata(target: File, request: Operation): StoredMetadata {
+        val fields = readBounded(File(target, METADATA), MAX_REQUEST_BYTES, request)
+            .toString(Charsets.UTF_8).split('\n', limit = 5)
+        if (fields.size == 4) return parseMetadata(target.name, fields)
+        require(fields.size == 3 && MODEL_ID.matches(fields[0]) &&
+            HEX_SHA256.matches(fields[1]) && HEX_SHA256.matches(fields[2]))
+        val metadata = StoredMetadata(
+            target.name,
+            fields[0],
+            fields[1],
+            fields[2],
+            Provenance.DEPLOYMENT_SIGNED,
+        )
+        rewriteMetadata(target, metadata, request)
+        return metadata
+    }
+
+    private fun rewriteMetadata(
+        target: File,
+        metadata: StoredMetadata,
+        request: Operation,
+    ) {
+        val temp = File(target, METADATA_TEMP)
+        require(mode(temp)?.let(OsConstants::S_ISREG) != false)
+        request.checkActive()
+        FileOutputStream(temp, false).use { output ->
+            output.write(metadata.encode().toByteArray(Charsets.UTF_8))
+            output.fd.sync()
+        }
+        Os.rename(temp.path, File(target, METADATA).path)
+        syncDirectory(target)
+        request.checkActive()
     }
 
     private fun recoverIndexOperation(
@@ -579,6 +688,7 @@ internal class ModelPackageStore {
             put("model_id", metadata.modelId)
             put("signature_sha256", metadata.signatureSha256)
             put("terms_digest", metadata.termsDigest)
+            put("provenance", metadata.provenance.wire)
         }
         check(
             database.insertWithOnConflict(
@@ -602,7 +712,12 @@ internal class ModelPackageStore {
         resolver: ContentResolver,
         selected: Uri,
         request: Operation,
+        localManifestBytes: ByteArray?,
     ) {
+        require(
+            (metadata.provenance == Provenance.USER_LOCAL) ==
+                (localManifestBytes != null),
+        )
         // The store root is validated and recovered by the common storage path.
         val staging = File(directory, STAGING)
         val target = File(directory, metadata.manifestDigest)
@@ -630,10 +745,27 @@ internal class ModelPackageStore {
                 syncDirectoryChain(parent, payload)
                 request.checkActive()
             }
-            // The manifest has no independent declared length; its hash binds
-            // the whole stream and EOF, subject to the metadata protocol limit.
-            copy(MANIFEST, MAX_REQUEST_BYTES.toLong(), null, metadata.manifestDigest)
-            val parsed = manifestFiles(readBounded(File(payload, MANIFEST), MAX_REQUEST_BYTES, request))
+            // Publisher-signed manifests are copied from the selected package.
+            // A local import passes the exact Kotoha-generated declaration; it
+            // has no publisher signature and is bound by its content digest.
+            val manifestBytes = if (metadata.provenance == Provenance.USER_LOCAL) {
+                val bytes = requireNotNull(localManifestBytes)
+                require(bytes.isNotEmpty() && bytes.size <= MAX_REQUEST_BYTES)
+                checkBytes(bytes, metadata.manifestDigest, null)
+                val file = File(payload, MANIFEST)
+                check(file.createNewFile())
+                file.writeBytes(bytes)
+                syncFile(file)
+                request.checkActive()
+                bytes
+            } else {
+                require(localManifestBytes == null)
+                // The manifest has no independent declared length; its hash
+                // binds the whole stream and EOF within the metadata bound.
+                copy(MANIFEST, MAX_REQUEST_BYTES.toLong(), null, metadata.manifestDigest)
+                readBounded(File(payload, MANIFEST), MAX_REQUEST_BYTES, request)
+            }
+            val parsed = manifestFiles(manifestBytes)
             require(parsed.modelId == metadata.modelId)
             // Caller declarations bind bytes; the manifest supplies each file's role.
             val supplied = files.associateBy { it.path }
@@ -642,7 +774,14 @@ internal class ModelPackageStore {
                 val suppliedFile = supplied.getValue(path)
                 manifestFile.size == suppliedFile.size && manifestFile.sha256 == suppliedFile.sha256
             })
-            copy(SIGNATURE, SIGNATURE_BYTES.toLong(), SIGNATURE_BYTES.toLong(), metadata.signatureSha256)
+            if (metadata.provenance == Provenance.DEPLOYMENT_SIGNED) {
+                copy(
+                    SIGNATURE,
+                    SIGNATURE_BYTES.toLong(),
+                    SIGNATURE_BYTES.toLong(),
+                    requireNotNull(metadata.signatureSha256),
+                )
+            }
             // Terms must fit the review read protocol. Dart's UTF-8 decoder
             // strips an initial BOM before hashing the reviewed text.
             val termsEntries = parsed.terms.toSortedMap().values.map { file ->
@@ -739,10 +878,10 @@ internal class ModelPackageStore {
         after: String,
         request: Operation,
     ): StoredPage {
-        val rows = mutableListOf<Map<String, String>>()
+        val rows = mutableListOf<Map<String, Any?>>()
         var replyBytes = 0L
         var hasMore = false
-        val query = "SELECT manifest_digest, model_id, signature_sha256, terms_digest " +
+        val query = "SELECT manifest_digest, model_id, signature_sha256, terms_digest, provenance " +
             "FROM $INDEX_TABLE WHERE manifest_digest > ? " +
             "ORDER BY manifest_digest LIMIT ${LIST_PAGE_ENTRIES + 1}"
         database.rawQuery(query, arrayOf(after)).use { cursor ->
@@ -755,11 +894,12 @@ internal class ModelPackageStore {
                 val metadata = StoredMetadata(
                     cursor.getString(0),
                     cursor.getString(1),
-                    cursor.getString(2),
+                    if (cursor.isNull(2)) null else cursor.getString(2),
                     cursor.getString(3),
+                    Provenance.parse(cursor.getString(4))
+                        ?: throw IllegalArgumentException(),
                 )
                 require(HEX_SHA256.matches(metadata.manifestDigest) &&
-                    HEX_SHA256.matches(metadata.signatureSha256) &&
                     HEX_SHA256.matches(metadata.termsDigest) &&
                     MODEL_ID.matches(metadata.modelId))
                 val rowBytes = metadata.modelId.length.toLong() + LIST_ROW_OVERHEAD_BYTES
@@ -793,7 +933,8 @@ internal class ModelPackageStore {
         if (path == MANIFEST) return readChecked(manifest, limit, target.name, null, request)
         if (path == SIGNATURE) {
             val metadata = readMetadata(target, request)
-            return readChecked(File(payload, SIGNATURE), limit, metadata.signatureSha256,
+            val signature = requireNotNull(metadata.signatureSha256)
+            return readChecked(File(payload, SIGNATURE), limit, signature,
                 SIGNATURE_BYTES.toLong(), request)
         }
         val parsed = manifestFiles(readChecked(manifest, MAX_REQUEST_BYTES, target.name, null, request))
@@ -813,10 +954,25 @@ internal class ModelPackageStore {
 
     private fun readMetadata(target: File, request: Operation): StoredMetadata {
         val fields = readBounded(File(target, METADATA), MAX_REQUEST_BYTES, request)
-            .toString(Charsets.UTF_8).split('\n', limit = 4)
-        require(fields.size == 3 && MODEL_ID.matches(fields[0]) &&
-            HEX_SHA256.matches(fields[1]) && HEX_SHA256.matches(fields[2]))
-        return StoredMetadata(target.name, fields[0], fields[1], fields[2])
+            .toString(Charsets.UTF_8).split('\n', limit = 5)
+        return parseMetadata(target.name, fields)
+    }
+
+    private fun parseMetadata(digest: String, fields: List<String>): StoredMetadata {
+        require(fields.size == 4)
+        val provenance = Provenance.parse(fields[3]) ?: throw IllegalArgumentException()
+        val signature = when (provenance) {
+            Provenance.DEPLOYMENT_SIGNED -> {
+                require(HEX_SHA256.matches(fields[1]))
+                fields[1]
+            }
+            Provenance.USER_LOCAL -> {
+                require(fields[1].isEmpty())
+                null
+            }
+        }
+        require(MODEL_ID.matches(fields[0]) && HEX_SHA256.matches(fields[2]))
+        return StoredMetadata(digest, fields[0], signature, fields[2], provenance)
     }
 
     private fun delete(
@@ -896,7 +1052,8 @@ internal class ModelPackageStore {
         private const val TOMBSTONE = ".tombstone"
         private const val INDEX_DATABASE = "packages.db"
         private const val INDEX_TABLE = "stored_packages"
-        private const val INDEX_SCHEMA_VERSION = 1
+        private const val INDEX_TABLE_V1 = "stored_packages_v1"
+        private const val INDEX_SCHEMA_VERSION = 2
         private const val JOURNAL = ".index-operation"
         private const val JOURNAL_TEMP = ".index-operation.tmp"
         private const val JOURNAL_STORE = "store"
@@ -904,6 +1061,7 @@ internal class ModelPackageStore {
         private const val JOURNAL_BYTES = 128
         private const val PAYLOAD = "package"
         private const val METADATA = "metadata"
+        private const val METADATA_TEMP = ".metadata.migrating"
         internal const val MANIFEST = "model_manifest.json"
         internal const val SIGNATURE = "model_manifest.sig"
         internal const val SIGNATURE_BYTES = 64 // Raw Ed25519 detached signature.

@@ -66,6 +66,8 @@ void main() {
     expect(installed.manifestDigest, a);
     expect(installed.termsDigest, primary.termsDigest);
     expect(installed.modelId, primary.modelId);
+    expect(installed.provenance, ModelPackageProvenance.deploymentSigned);
+    expect(installed.signatureSha256, primary.signatureSha256);
     expect(installed.declaredFiles.single.toPlatformArguments(), {
       'path': 'weights.bin',
       'sizeBytes': 8,

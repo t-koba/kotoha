@@ -1098,6 +1098,7 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
         final File store;
         final Map<String, Object> args;
         final List<Map<String, Object>> files;
+        final byte[] manifest;
         final ModelPackagePlugin plugin;
 
         StorageFixture() throws Throwable {
@@ -1119,7 +1120,7 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
             String termsSha = digest(terms);
             long weightsSize = weights != null ? weights.length : weightsFile.length();
             String weightsSha = weights != null ? digest(weights) : digest(weightsFile);
-            byte[] manifest = ("{\"id\":\"" + MODEL_ID + "\",\"files\":["
+            manifest = ("{\"id\":\"" + MODEL_ID + "\",\"files\":["
                     + manifestFile(TERMS_PATH, "terms", terms.length, termsSha) + ","
                     + manifestFile(WEIGHTS_PATH, "weights", weightsSize, weightsSha) + "],"
                     + "\"resources\":{\"storage_bytes\":" + (terms.length + weightsSize) + "},"
@@ -1139,6 +1140,7 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
             args = verifyArgs(files, 2, weightsSize, terms.length + weightsSize);
             args.put("manifestDigest", digest(manifest));
             args.put("signatureSha256", digest(signature));
+            args.put("provenance", "deployment_signed");
             args.put("modelId", MODEL_ID);
             byte[] termsBody = terms.length >= 3
                     && terms[0] == (byte) 0xef && terms[1] == (byte) 0xbb
@@ -1235,9 +1237,24 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
         File target = new File(store, digest);
         assertTrue(target.mkdir());
         try (FileOutputStream output = new FileOutputStream(new File(target, "metadata"))) {
+            output.write((modelId + "\n" + signature + "\n" + terms + "\ndeployment_signed")
+                    .getBytes(StandardCharsets.UTF_8));
+        }
+    }
+
+    private void createLegacyPackageMetadata(File store, String digest, String modelId,
+            String signature, String terms) throws Exception {
+        File target = new File(store, digest);
+        assertTrue(target.mkdir());
+        try (FileOutputStream output = new FileOutputStream(new File(target, "metadata"))) {
             output.write((modelId + "\n" + signature + "\n" + terms)
                     .getBytes(StandardCharsets.UTF_8));
         }
+    }
+
+    private String readMetadataText(File store, String digest) throws Exception {
+        return new String(java.nio.file.Files.readAllBytes(
+                new File(store, digest + "/metadata").toPath()), StandardCharsets.UTF_8);
     }
 
     private void writeOperationJournal(File store, String operation, String digest)
@@ -1258,7 +1275,30 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
             values.put("model_id", modelId);
             values.put("signature_sha256", signature);
             values.put("terms_digest", terms);
+            values.put("provenance", "deployment_signed");
             database.insertOrThrow("stored_packages", null, values);
+        } finally {
+            database.close();
+        }
+    }
+
+    private void createV1Index(File store, String digest, String modelId,
+            String signature, String terms) throws Exception {
+        SQLiteDatabase database = SQLiteDatabase.openOrCreateDatabase(
+                new File(store, "packages.db"), null);
+        try {
+            database.execSQL("CREATE TABLE stored_packages ("
+                    + "manifest_digest TEXT PRIMARY KEY NOT NULL, "
+                    + "model_id TEXT NOT NULL, "
+                    + "signature_sha256 TEXT NOT NULL, "
+                    + "terms_digest TEXT NOT NULL)");
+            ContentValues values = new ContentValues();
+            values.put("manifest_digest", digest);
+            values.put("model_id", modelId);
+            values.put("signature_sha256", signature);
+            values.put("terms_digest", terms);
+            database.insertOrThrow("stored_packages", null, values);
+            database.setVersion(1);
         } finally {
             database.close();
         }
@@ -1309,7 +1349,8 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
             runTestOnUiThread(() -> restored.onAttachedToActivity(binding(f.activity)));
             try {
                 Map<String, Object> metadata = new HashMap<>(f.key());
-                for (String key : new String[] {"modelId", "signatureSha256", "termsDigest"}) {
+                for (String key : new String[] {"modelId", "signatureSha256", "termsDigest",
+                        "provenance"}) {
                     metadata.put(key, f.args.get(key));
                 }
                 Object firstPage = succeeded(restored, "listStored", null);
@@ -1351,12 +1392,15 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
             StoreOperation operation = new StoreOperation();
             String digest = (String) f.args.get("manifestDigest");
             ModelPackageStore.RuntimeWeightLease lease = store.openRuntimeWeight(
-                    f.privateRoot, digest, MODEL_ID, (String) f.args.get("termsDigest"), operation);
+                    f.privateRoot, digest, MODEL_ID, (String) f.args.get("termsDigest"),
+                    ModelPackageStore.Provenance.DEPLOYMENT_SIGNED, operation);
             try {
                 assertTrue(lease.getDescriptor().getFd() >= 0);
                 assertEquals(digest, lease.getManifestDigest());
                 assertEquals(MODEL_ID, lease.getModelId());
                 assertEquals(f.args.get("termsDigest"), lease.getTermsDigest());
+                assertEquals(ModelPackageStore.Provenance.DEPLOYMENT_SIGNED,
+                        lease.getProvenance());
                 assertEquals("busy", request(f.plugin, "deleteStored", f.key()).error);
                 assertTrue(new File(f.store, digest + "/package/" + WEIGHTS_PATH).isFile());
             } finally {
@@ -1404,6 +1448,7 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
                     values.put("model_id", modelId);
                     values.put("signature_sha256", signature);
                     values.put("terms_digest", terms);
+                    values.put("provenance", "deployment_signed");
                     database.insertOrThrow("stored_packages", null, values);
                 }
             } finally {
@@ -1445,10 +1490,15 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
             String legacy = testDigest(101);
             // Legacy package data predates the first operation that creates the store.
             assertTrue(f.store.mkdir());
-            createPackageMetadata(f.store, legacy, "legacy-model", signature, terms);
+            createLegacyPackageMetadata(f.store, legacy, "legacy-model", signature, terms);
             Map<?, ?> migrated = (Map<?, ?>) succeeded(f.plugin, "listStored", null);
             assertEquals(1, pageItems(migrated).size());
-            assertEquals("legacy-model", ((Map<?, ?>) pageItems(migrated).get(0)).get("modelId"));
+            Map<?, ?> legacyRow = (Map<?, ?>) pageItems(migrated).get(0);
+            assertEquals("legacy-model", legacyRow.get("modelId"));
+            assertEquals(signature, legacyRow.get("signatureSha256"));
+            assertEquals("deployment_signed", legacyRow.get("provenance"));
+            assertEquals("legacy-model\n" + signature + "\n" + terms
+                    + "\ndeployment_signed", readMetadataText(f.store, legacy));
 
             // Store: journal written before rename. No target or index row exists.
             String pendingStore = testDigest(102);
@@ -1518,11 +1568,121 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
         }
     }
 
+    public void testV1IndexAndMetadataMigrateToDeploymentSigned() throws Throwable {
+        try (StorageFixture f = new StorageFixture()) {
+            String signature = (String) f.args.get("signatureSha256");
+            String terms = (String) f.args.get("termsDigest");
+            String digest = testDigest(201);
+            assertTrue(f.store.mkdir());
+            createLegacyPackageMetadata(f.store, digest, "legacy-v1", signature, terms);
+            createV1Index(f.store, digest, "legacy-v1", signature, terms);
+            Map<?, ?> page = (Map<?, ?>) succeeded(f.plugin, "listStored", null);
+            assertEquals(1, pageItems(page).size());
+            Map<?, ?> row = (Map<?, ?>) pageItems(page).get(0);
+            assertEquals("legacy-v1", row.get("modelId"));
+            assertEquals(signature, row.get("signatureSha256"));
+            assertEquals(terms, row.get("termsDigest"));
+            assertEquals("deployment_signed", row.get("provenance"));
+            assertEquals("legacy-v1\n" + signature + "\n" + terms
+                    + "\ndeployment_signed", readMetadataText(f.store, digest));
+            SQLiteDatabase database = SQLiteDatabase.openOrCreateDatabase(
+                    new File(f.store, "packages.db"), null);
+            try {
+                assertEquals(2, database.getVersion());
+                try (Cursor cursor = database.rawQuery(
+                        "SELECT signature_sha256, provenance FROM stored_packages "
+                                + "WHERE manifest_digest = ?", new String[] {digest})) {
+                    assertTrue(cursor.moveToFirst());
+                    assertEquals(signature, cursor.getString(0));
+                    assertEquals("deployment_signed", cursor.getString(1));
+                    assertFalse(cursor.moveToNext());
+                }
+            } finally {
+                database.close();
+            }
+        }
+    }
+
+    public void testUserLocalPackageNeedsNoSignatureAndIsLeasable() throws Throwable {
+        try (StorageFixture f = new StorageFixture()) {
+            Map<String, Object> localArgs = new HashMap<>(f.args);
+            localArgs.put("provenance", "user_local");
+            localArgs.remove("signatureSha256");
+            localArgs.put("manifestBytes", f.manifest);
+            f.provider.contents.remove(SIGNATURE_PATH);
+            assertEquals(Boolean.TRUE, succeeded(f.plugin, "storePackage", localArgs));
+            Map<?, ?> page = (Map<?, ?>) succeeded(f.plugin, "listStored", null);
+            assertEquals(1, pageItems(page).size());
+            Map<?, ?> row = (Map<?, ?>) pageItems(page).get(0);
+            assertEquals(localArgs.get("manifestDigest"), row.get("manifestDigest"));
+            assertEquals("user_local", row.get("provenance"));
+            assertTrue(row.containsKey("signatureSha256"));
+            assertNull(row.get("signatureSha256"));
+            assertTrue(row.containsKey("provenance"));
+            String digest = (String) localArgs.get("manifestDigest");
+            String terms = (String) localArgs.get("termsDigest");
+            assertEquals(MODEL_ID + "\n\n" + terms + "\nuser_local",
+                    readMetadataText(f.store, digest));
+            byte[] termsBytes = f.provider.contents.get(TERMS_PATH);
+            assertTrue(Arrays.equals(termsBytes, (byte[]) succeeded(f.plugin,
+                    "readStoredFile", f.readArgs(TERMS_PATH, termsBytes.length))));
+            assertEquals("read_failed", request(f.plugin, "readStoredFile",
+                    f.readArgs(SIGNATURE_PATH, 64)).error);
+            ModelPackageStore store = new ModelPackageStore();
+            StoreOperation operation = new StoreOperation();
+            try {
+                store.openRuntimeWeight(f.privateRoot, digest, MODEL_ID, terms,
+                        ModelPackageStore.Provenance.DEPLOYMENT_SIGNED, operation);
+                fail("signed admission must reject a user-local package");
+            } catch (IllegalArgumentException expected) {
+                // Provenance mismatch rejects before opening a lease.
+            }
+            ModelPackageStore.RuntimeWeightLease lease = store.openRuntimeWeight(
+                    f.privateRoot, digest, MODEL_ID, terms,
+                    ModelPackageStore.Provenance.USER_LOCAL, operation);
+            try {
+                assertTrue(lease.getDescriptor().getFd() >= 0);
+                assertEquals(ModelPackageStore.Provenance.USER_LOCAL,
+                        lease.getProvenance());
+            } finally {
+                lease.close();
+            }
+            assertEquals(Boolean.TRUE, succeeded(f.plugin, "deleteStored", f.key()));
+        }
+    }
+
+    public void testCurrentReadsRejectLegacyMetadataAfterMigration() throws Throwable {
+        try (StorageFixture f = new StorageFixture()) {
+            assertEquals(Boolean.TRUE, succeeded(f.plugin, "storePackage", f.args));
+            String digest = (String) f.args.get("manifestDigest");
+            String signature = (String) f.args.get("signatureSha256");
+            String terms = (String) f.args.get("termsDigest");
+            try (FileOutputStream output = new FileOutputStream(
+                    new File(f.store, digest + "/metadata"))) {
+                output.write((MODEL_ID + "\n" + signature + "\n" + terms)
+                        .getBytes(StandardCharsets.UTF_8));
+            }
+            assertEquals("read_failed", request(f.plugin, "readStoredFile",
+                    f.readArgs(SIGNATURE_PATH, 64)).error);
+            ModelPackageStore store = new ModelPackageStore();
+            try {
+                store.openRuntimeWeight(f.privateRoot, digest, MODEL_ID, terms,
+                        ModelPackageStore.Provenance.DEPLOYMENT_SIGNED,
+                        new StoreOperation());
+                fail("legacy metadata must not be read after migration");
+            } catch (IllegalArgumentException expected) {
+                // Current reads require the migrated provenance metadata format.
+            }
+        }
+    }
+
     public void testStorePackageRejectsInvalidRequestsBeforeOpeningProvider() throws Throwable {
         try (StorageFixture f = new StorageFixture()) {
             for (Object[] mutation : new Object[][] {
                     {"manifestDigest", "../package"}, {"signatureSha256", 1},
                     {"termsDigest", "A" + f.args.get("termsDigest").toString().substring(1)},
+                    {"provenance", "unknown"}, {"provenance", null},
+                    {"provenance", "user_local"}, {"signatureSha256", null},
                     {"modelId", "Bad id"}, {"maxFiles", 1}, {"maxFileBytes", 32},
                     {"maxTotalBytes", 16501}, {"files", "not a list"}, {"consent", true},
                     {"files", Arrays.asList(f.files.get(0), f.files.get(0))},
@@ -1535,6 +1695,9 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
                 invalid.put((String) mutation[0], mutation[1]);
                 assertEquals("invalid", request(f.plugin, "storePackage", invalid).error);
             }
+            Map<String, Object> missingProvenance = new HashMap<>(f.args);
+            missingProvenance.remove("provenance");
+            assertEquals("invalid", request(f.plugin, "storePackage", missingProvenance).error);
             assertEquals(0, f.provider.opens.get());
             f.assertUncommitted();
         }

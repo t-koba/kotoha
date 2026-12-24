@@ -54,6 +54,9 @@ class _StoredModelsDialogState extends State<_StoredModelsDialog> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(package.modelId),
+                            if (package.provenance ==
+                                ModelPackageProvenance.userLocal)
+                              Text(strings.modelUserLocalProvenance),
                             Text(
                               strings.modelManifestDigest(
                                 package.manifestDigest,

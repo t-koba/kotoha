@@ -74,6 +74,7 @@ final class AndroidEvidenceTranslationJob
     String manifestDigest,
     String modelId,
     String termsDigest,
+    String provenance,
     List<_EvidenceSegment> segments,
     TranslationPrompting prompting,
   ) : super._(id, lifecycle, channel) {
@@ -84,6 +85,7 @@ final class AndroidEvidenceTranslationJob
       manifestDigest: manifestDigest,
       modelId: modelId,
       termsDigest: termsDigest,
+      provenance: provenance,
       segments: segments,
       prompting: prompting,
       interpret: (results) {
@@ -118,6 +120,7 @@ final class AndroidEvidenceTranslationBatchJob
     String manifestDigest,
     String modelId,
     String termsDigest,
+    String provenance,
     List<_EvidenceSegment> segments,
     TranslationPrompting prompting,
   ) : chunks = [for (final segment in segments) segment.chunk],
@@ -129,6 +132,7 @@ final class AndroidEvidenceTranslationBatchJob
       manifestDigest: manifestDigest,
       modelId: modelId,
       termsDigest: termsDigest,
+      provenance: provenance,
       segments: segments,
       prompting: prompting,
       interpret: (results) => results,
@@ -156,6 +160,7 @@ Future<T> _executeDispatch<T>({
   required String manifestDigest,
   required String modelId,
   required String termsDigest,
+  required String provenance,
   required List<_EvidenceSegment> segments,
   required TranslationPrompting prompting,
   required T Function(List<String?>) interpret,
@@ -167,6 +172,7 @@ Future<T> _executeDispatch<T>({
       'manifestDigest': manifestDigest,
       'modelId': modelId,
       'termsDigest': termsDigest,
+      'provenance': provenance,
       'segments': [
         for (final segment in segments)
           <String, Object>{
@@ -395,6 +401,7 @@ final class AndroidEvidenceTranslation {
         grant.manifestDigest,
         grant.modelId,
         grant.termsDigest,
+        grant.provenance.wireValue,
         segments,
         prompting,
       ),
@@ -433,6 +440,7 @@ final class AndroidEvidenceTranslation {
         grant.manifestDigest,
         grant.modelId,
         grant.termsDigest,
+        grant.provenance.wireValue,
         segments,
         prompting,
       ),

@@ -48,16 +48,35 @@ final class DeclaredModelFile {
   };
 }
 
+/// Origin evidence for one package record. A user-local record is content
+/// identified and explicitly accepted, but has no publisher-signature claim.
+enum ModelPackageProvenance {
+  deploymentSigned('deployment_signed'),
+  userLocal('user_local');
+
+  const ModelPackageProvenance(this.wireValue);
+
+  final String wireValue;
+
+  static ModelPackageProvenance? fromWire(String? value) {
+    for (final provenance in values) {
+      if (provenance.wireValue == value) return provenance;
+    }
+    return null;
+  }
+}
+
 /// Exact content identity shared by a verified review and Android storage.
 typedef ModelPackageIdentity = ({
   String manifestDigest,
   String termsDigest,
-  String signatureSha256,
+  String? signatureSha256,
+  ModelPackageProvenance provenance,
   String modelId,
 });
 
 final class VerifiedTerms {
-  const VerifiedTerms._({
+  VerifiedTerms._({
     required this.modelId,
     required this.modelName,
     required this.publisher,
@@ -66,10 +85,14 @@ final class VerifiedTerms {
     required this.manifestDigest,
     required this.termsDigest,
     required this.signatureSha256,
+    required this.provenance,
     required this.declaredFiles,
     required this.allDeclaredFiles,
+    Uint8List? localManifestBytes,
     this.capabilities = DeclaredModelCapabilities.empty,
-  });
+  }) : _localManifestBytes = localManifestBytes == null
+           ? null
+           : Uint8List.fromList(localManifestBytes);
   final String modelId, modelName, publisher;
   final List<TermsDocument> documents;
   final List<DeclaredModelFile> declaredFiles;
@@ -77,12 +100,22 @@ final class VerifiedTerms {
   /// Includes terms, in manifest order. The manifest and sidecar are implicit.
   final List<DeclaredModelFile> allDeclaredFiles;
   final int verifiedTermsFileCount;
-  final String manifestDigest, termsDigest, signatureSha256;
+  final String manifestDigest, termsDigest;
+  final String? signatureSha256;
+  final ModelPackageProvenance provenance;
+  final Uint8List? _localManifestBytes;
+
+  /// Exact locally generated declaration for a user-local package. A copy is
+  /// returned so review code cannot mutate the bytes later sent to storage.
+  Uint8List? get localManifestBytes => _localManifestBytes == null
+      ? null
+      : Uint8List.fromList(_localManifestBytes);
 
   ModelPackageIdentity get identity => (
     manifestDigest: manifestDigest,
     termsDigest: termsDigest,
     signatureSha256: signatureSha256,
+    provenance: provenance,
     modelId: modelId,
   );
 
@@ -118,12 +151,18 @@ final class EphemeralModelAuthorization {
     : identity = acceptedReview.identity,
       declaredFiles = acceptedReview.declaredFiles,
       allDeclaredFiles = acceptedReview.allDeclaredFiles,
+      _localManifestBytes = acceptedReview.localManifestBytes,
       capabilities = acceptedReview.capabilities;
 
   final ModelPackageIdentity identity;
   String get manifestDigest => identity.manifestDigest;
   String get termsDigest => identity.termsDigest;
-  String get signatureSha256 => identity.signatureSha256;
+  String? get signatureSha256 => identity.signatureSha256;
+  ModelPackageProvenance get provenance => identity.provenance;
+  final Uint8List? _localManifestBytes;
+  Uint8List? get localManifestBytes => _localManifestBytes == null
+      ? null
+      : Uint8List.fromList(_localManifestBytes);
 
   /// Exact id of the reviewed manifest. Consent is bound to this id, so a
   /// receipt scoped to another model can never cover this authorization.
@@ -301,6 +340,7 @@ class ModelTermsImport {
           .convert(utf8.encode(digestEntries.join('\n')))
           .toString(),
       signatureSha256: signatureSha256,
+      provenance: ModelPackageProvenance.deploymentSigned,
       declaredFiles: List.unmodifiable(
         allDeclaredFiles.where((file) => file.role != 'terms'),
       ),

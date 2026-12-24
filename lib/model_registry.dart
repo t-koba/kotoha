@@ -25,8 +25,9 @@ class ModelRegistryException implements Exception {
 /// already-accepted review.
 ///
 /// These digests are not verified support, availability or quality claims.
-/// Hashes prove identity only: they prove nothing about origin, authenticity,
-/// signature/provenance or license approval. Only a registry constructs
+/// Hashes prove identity only. The provenance tag distinguishes a configured
+/// deployment key from a user-local record; neither authenticates a legal
+/// publisher or approves license rights. Only a registry constructs
 /// records; each declared file is copied into a plain record whose fields are
 /// read once at install time, and those files are never opened here.
 class InstalledModel {
@@ -34,6 +35,8 @@ class InstalledModel {
     this.manifestDigest,
     this.termsDigest,
     this.modelId,
+    this.provenance,
+    this.signatureSha256,
     List<DeclaredModelFile> declaredFiles,
     DeclaredModelCapabilities declaredCapabilities,
   ) : declaredCapabilities = CapabilityResolver(declaredCapabilities)
@@ -52,6 +55,8 @@ class InstalledModel {
   final String manifestDigest;
   final String termsDigest;
   final String modelId;
+  final ModelPackageProvenance provenance;
+  final String? signatureSha256;
 
   /// Manifest-declared capabilities frozen from the same authorization. These
   /// remain declarations, not verified support, availability or quality.
@@ -142,6 +147,8 @@ final class ModelRegistry {
       manifestDigest,
       termsDigest,
       authorization.modelId,
+      authorization.provenance,
+      authorization.signatureSha256,
       authorization.declaredFiles,
       authorization.capabilities,
     );

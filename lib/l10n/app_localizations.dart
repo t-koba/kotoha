@@ -668,6 +668,18 @@ abstract class AppLocalizations {
   /// **'利用条件の確認・同意はモデルのインストールや実行を有効にしません。マニフェストと宣言された利用条件のみを読み込みます。'**
   String get modelRuntimeDisabled;
 
+  /// No description provided for @modelUserLocalProvenance.
+  ///
+  /// In ja, this message translates to:
+  /// **'ユーザーがローカルで選択したファイルです。ファイル内容のダイジェストと利用条件の確認は記録しますが、発行者の署名は検証せず、表示された発行者も認証しません。'**
+  String get modelUserLocalProvenance;
+
+  /// No description provided for @modelLocalDeclaredPublisher.
+  ///
+  /// In ja, this message translates to:
+  /// **'ローカルの利用条件ファイルが示す発行者（未認証）: {publisher}'**
+  String modelLocalDeclaredPublisher(String publisher);
+
   /// No description provided for @modelCoveredFiles.
   ///
   /// In ja, this message translates to:

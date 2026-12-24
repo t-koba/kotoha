@@ -361,24 +361,49 @@ class ModelPackagePlugin :
                     result.error("cancelled", "No model package is selected for this session.", null)
                     return
                 }
+                val provenance = ModelPackageStore.Provenance.parse(
+                    args["provenance"] as? String,
+                ) ?: return invalid(result)
                 val modelId = args["modelId"] as? String ?: return invalid(result)
-                val signature = args["signatureSha256"] as? String ?: return invalid(result)
+                val signature = args["signatureSha256"]
+                val signatureSha256 = when (provenance) {
+                    ModelPackageStore.Provenance.DEPLOYMENT_SIGNED ->
+                        signature as? String ?: return invalid(result)
+                    ModelPackageStore.Provenance.USER_LOCAL -> {
+                        if (signature != null) return invalid(result)
+                        null
+                    }
+                }
                 val terms = args["termsDigest"] as? String ?: return invalid(result)
-                if (args.keys != STORE_KEYS ||
+                val localManifestBytes = args["manifestBytes"] as? ByteArray
+                val keysValid = when (provenance) {
+                    ModelPackageStore.Provenance.DEPLOYMENT_SIGNED ->
+                        args.keys == STORE_KEYS
+                    ModelPackageStore.Provenance.USER_LOCAL ->
+                        args.keys == LOCAL_STORE_KEYS &&
+                            localManifestBytes != null &&
+                            localManifestBytes.isNotEmpty() &&
+                            localManifestBytes.size <= ModelPackageStore.MAX_REQUEST_BYTES
+                }
+                if (!keysValid ||
                     modelId.length > ModelPackageStore.MAX_REQUEST_BYTES ||
                     !ModelPackageStore.MODEL_ID.matches(modelId) ||
-                    !ModelPackageStore.HEX_SHA256.matches(signature) ||
-                    !ModelPackageStore.HEX_SHA256.matches(terms)
+                    !ModelPackageStore.HEX_SHA256.matches(terms) ||
+                    (signatureSha256 != null &&
+                        !ModelPackageStore.HEX_SHA256.matches(signatureSha256))
                 ) return invalid(result)
                 val policy = parseVerificationPolicy(args) ?: return invalid(result)
                 val declarations = parseDeclarations(args, policy, exactKeys = true) ?: return invalid(result)
                 if (!store.uniqueStoragePaths(declarations)) return invalid(result)
                 val metadata = ModelPackageStore.StoredMetadata(
-                    requireNotNull(digest), modelId, signature, terms,
+                    requireNotNull(digest), modelId, signatureSha256, terms, provenance,
                 )
                 val resolver = activity.contentResolver
                 runOperation(result, "store_failed") { request ->
-                    store.storePackage(baseDir, metadata, declarations, resolver, selected, request)
+                    store.storePackage(
+                        baseDir, metadata, declarations, resolver, selected, request,
+                        localManifestBytes,
+                    )
                     true
                 }
             }
@@ -458,7 +483,9 @@ class ModelPackagePlugin :
     companion object {
         private val DECLARATION_KEYS = setOf("path", "sizeBytes", "sha256")
         private val STORE_KEYS = setOf("manifestDigest", "modelId", "signatureSha256", "termsDigest",
-            "files", "maxFiles", "maxFileBytes", "maxTotalBytes")
+            "provenance", "files", "maxFiles", "maxFileBytes", "maxTotalBytes")
+        private val LOCAL_STORE_KEYS =
+            STORE_KEYS - "signatureSha256" + "manifestBytes"
         private const val CHANNEL = "org.kotoha/model_package"
     }
 }

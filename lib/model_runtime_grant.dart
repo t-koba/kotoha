@@ -77,6 +77,8 @@ final class ModelRuntimeGrant {
   String get manifestDigest => _installed.manifestDigest;
   String get termsDigest => _installed.termsDigest;
   String get modelId => _installed.modelId;
+  ModelPackageProvenance get provenance => _installed.provenance;
+  String? get signatureSha256 => _installed.signatureSha256;
   DeclaredModelCapabilities get declaredCapabilities =>
       _installed.declaredCapabilities;
   List<DeclaredModelFile> get declaredFiles => _installed.declaredFiles;
