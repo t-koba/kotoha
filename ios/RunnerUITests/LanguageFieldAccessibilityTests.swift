@@ -17,15 +17,9 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
   // Test policy default, overridable in the Runner scheme/build setting.
   private var timeout: TimeInterval = 10
 
-  // The hosted simulator has shown different Cancel shapes: CI 46138618554
-  // reported cancelButtons=0/cancelElements=1, CI 46149853340 reported
-  // cancelButtons=1/cancelElements=2 with the first candidate non-hittable, and
-  // CI 46156414997 found two candidates with neither hittable when asserted,
-  // and CI 46159520760 still selected a non-hittable "Cancel" Other while an
-  // identifier-matched Cancel button existed. Check that direct button first,
-  // then exact-label matches across element types. If none is hittable, return
-  // the first direct button (else label candidate) so the existing hittability
-  // assertion still fails with diagnostics.
+  // Resolve Cancel by identifier first, then exact label across element types.
+  // Prefer a hittable match; otherwise return a candidate so the existing
+  // hittability assertion reports the failure.
   // Candidate resolution never weakens the presentation, Cancel or draft
   // assertions, and makes no device or provider claim.
   private var pickerCancel: XCUIElement {
@@ -61,10 +55,8 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
 
   override func setUpWithError() throws {
     continueAfterFailure = false
-    // A hosted arm64 simulator exceeded XCTest's default two-minute allowance
-    // on this suite (CI run 45123648861, vcs-read/6682f4b4); the assertions
-    // then passed after the allowance-triggered relaunch. Keep every assertion
-    // and the element timeout below unchanged; only give the slow runner room.
+    // Hosted arm64 simulators can exceed XCTest's default two-minute allowance.
+    // Give the suite room without changing assertions or the element timeout.
     executionTimeAllowance = 300
     let configured = ProcessInfo.processInfo.environment["KOTOHA_AX_TIMEOUT_SECONDS"] ?? ""
     if !configured.isEmpty {
@@ -157,11 +149,9 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
     // A scroll/locale rebuild can replace the native button node between
     // discovery and tap. Re-resolve it on each bounded attempt; the system
     // picker's Cancel control remains the presentation assertion.
-    // A disabled importer can be a pending presentation, not a missed tap.
-    // CI 45418969661, job 138535780162 recorded a hittable, enabled importer
-    // tap with no Cancel found within 10 s. This does not distinguish delayed
-    // UIKit presentation from XCUI accessibility discovery. Keep the 30 s
-    // floor; the presentation, Cancel and draft assertions stay unchanged.
+    // A hittable importer tap can precede picker discovery. Keep a bounded
+    // 30 s presentation wait; the presentation, Cancel and draft assertions
+    // remain unchanged.
     let pickerTimeout = max(timeout, 30)
     var presented: XCUIElement?
     var lastAttempt = 0
@@ -181,8 +171,8 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
       if tapped { importButton.tap() }
       // Always allow the full wait: a presentation may already be opening.
       let observed = waitForCancel(timeout: pickerTimeout, requireHittable: false)
-      // CI 46233174639 saw a non-hittable Cancel just after the wait expired.
-      // Check once more before deciding whether to wait for hittability.
+      // A Cancel candidate may become hittable just after discovery. Re-resolve
+      // once before deciding whether the transaction succeeded.
       let didWait = observed != nil
       var cancel = observed ?? pickerCancel
       if didWait || cancel.exists {
@@ -285,10 +275,8 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
   }
 
   private func reveal(_ id: String, after predecessorID: String? = nil) -> XCUIElement {
-    // Hosted XCUI can spend more than 30 seconds resolving a single scroll
-    // gesture (CI 49209065901), exhausting this deadline before the next
-    // visibility observation. Keep discovery bounded but leave room for a few
-    // slow scroll/observation cycles; visibility and hittability remain required.
+    // Hosted XCUI scrolls can be slow; allow at least 60 seconds for discovery
+    // while keeping visibility and hittability as required outcomes.
     let revealTimeout = max(timeout, 60)
     let revealStartedAt = ProcessInfo.processInfo.systemUptime
     var swipes = 0
