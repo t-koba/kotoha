@@ -506,7 +506,7 @@ bool append_piece(const llama_vocab *vocab, llama_token token,
 }
 
 bool run_segment_inference(const kotoha_job &job, const kotoha_segment &segment,
-                           const llama_model *model, const llama_vocab *vocab,
+                           llama_model *model, const llama_vocab *vocab,
                            std::string &output, std::string &reason) {
     if (job.cancelled.load(std::memory_order_relaxed)) {
         reason = "cancelled";
