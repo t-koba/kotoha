@@ -159,6 +159,15 @@ _EXISTING_CASES = {
     "org.kotoha.app.ModelPackageTest#testRuntimeWeightHashMismatchReleasesStoreLease": (
         "runtime-weight-hash-mismatch-releases-lease"
     ),
+    "org.kotoha.app.ModelPackageTest#testCurrentReadsRejectLegacyMetadataAfterMigration": (
+        "model-reads-reject-legacy-metadata"
+    ),
+    "org.kotoha.app.ModelPackageTest#testUserLocalPackageNeedsNoSignatureAndIsLeasable": (
+        "model-user-local-no-signature-leasable"
+    ),
+    "org.kotoha.app.ModelPackageTest#testV1IndexAndMetadataMigrateToDeploymentSigned": (
+        "model-v1-migrate-to-deployment-signed"
+    ),
 }
 _PROTECTED_KEY_CASES = {
     "org.kotoha.app.ProtectedKeyProviderTest#testRoundTripReuseAndTamperRejection": (
