@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -99,6 +100,93 @@ void main() {
       find.byKey(const ValueKey('translation-text-0')),
     );
     expect(field.controller!.text, 'translated output');
+  }, variant: const TargetPlatformVariant({TargetPlatform.android}));
+
+  testWidgets(
+    'translate action stays disabled when prompting is not deployed',
+    (tester) async {
+      final authorization = await acceptSyntheticModel();
+      final session = ModelSession()
+        ..authorization = authorization
+        ..registry.install(authorization);
+      session.grantRuntimeTranslationUse(DateTime.utc(2026, 1, 1));
+
+      await pumpWorkspace(
+        tester,
+        session: session,
+        promptingByModelId: const {},
+      );
+      await fillCard(tester);
+
+      expect(tester.widget<IconButton>(translateButton()).onPressed, isNull);
+    },
+    variant: const TargetPlatformVariant({TargetPlatform.android}),
+  );
+
+  testWidgets('result still lands when the app pauses mid-generation', (
+    tester,
+  ) async {
+    final gate = Completer<Object?>();
+    messenger.setMockMethodCallHandler(evidenceChannel, (_) => gate.future);
+    final authorization = await acceptSyntheticModel();
+    final session = ModelSession()
+      ..authorization = authorization
+      ..registry.install(authorization);
+    session.grantRuntimeTranslationUse(DateTime.utc(2026, 1, 1));
+
+    await pumpWorkspace(
+      tester,
+      session: session,
+      promptingByModelId: {authorization.modelId: const PlamoPrompting()},
+    );
+    await fillCard(tester);
+    await tester.ensureVisible(translateButton());
+    await tester.tap(translateButton());
+    await tester.pump();
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    gate.complete(Uint8List.fromList(utf8.encode('late output')));
+    await tester.pumpAndSettle();
+
+    final field = tester.widget<TextField>(
+      find.byKey(const ValueKey('translation-text-0')),
+    );
+    expect(field.controller!.text, 'late output');
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+  }, variant: const TargetPlatformVariant({TargetPlatform.android}));
+
+  testWidgets('button enables when the source language is filled last', (
+    tester,
+  ) async {
+    final authorization = await acceptSyntheticModel();
+    final session = ModelSession()
+      ..authorization = authorization
+      ..registry.install(authorization);
+    session.grantRuntimeTranslationUse(DateTime.utc(2026, 1, 1));
+
+    await pumpWorkspace(
+      tester,
+      session: session,
+      promptingByModelId: {authorization.modelId: const PlamoPrompting()},
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('source-text')),
+      'Hallo Welt.',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('target-language-0')),
+      'ar',
+    );
+    await tester.pumpAndSettle();
+    expect(tester.widget<IconButton>(translateButton()).onPressed, isNull);
+
+    await tester.enterText(find.byKey(const ValueKey('source-language')), 'de');
+    await tester.pumpAndSettle();
+    expect(tester.widget<IconButton>(translateButton()).onPressed, isNotNull);
   }, variant: const TargetPlatformVariant({TargetPlatform.android}));
 
   testWidgets('translate action stays disabled without session consent', (

@@ -245,6 +245,7 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
                     listenable: Listenable.merge([
                       _modelSession,
                       _sourceText,
+                      _sourceLanguage,
                       fields.language,
                     ]),
                     builder: (context, _) => IconButton(

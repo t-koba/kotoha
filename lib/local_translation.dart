@@ -56,6 +56,12 @@ final class LocalTranslation {
   final AndroidEvidenceTranslation _consumer;
   final Map<String, TranslationPrompting> _promptingByModelId;
 
+  /// Whether prompting is deployed for [modelId]. Availability checks use
+  /// this so an installed model with no prompting support never presents
+  /// an enabled translate action that can only refuse at dispatch.
+  bool supportsModel(String modelId) =>
+      _promptingByModelId.containsKey(modelId);
+
   static const _capabilityId = 'translation.text';
   static const _localParty = 'kotoha.local';
 

@@ -14,6 +14,7 @@ mixin _WorkspaceView on State<TextWorkspacePage>
   void _onModelBusyChanged(bool busy);
   FocusScopeNode get _workspaceFocusNode;
   bool get _modelActionsDisabled;
+  bool get _appResumed;
   ValueNotifier<int> get _sourceGeneration;
   _DraftController get _sourceText;
   _DraftController get _sourceLanguage;
@@ -73,8 +74,11 @@ mixin _WorkspaceView on State<TextWorkspacePage>
   /// admission and prompting support at dispatch.
   bool _localTranslationAvailable(int index) {
     final session = _modelSession;
-    return session.authorization != null &&
+    final authorization = session.authorization;
+    return authorization != null &&
+        _localTranslation.supportsModel(authorization.modelId) &&
         session.runtimeTranslationAllowed &&
+        _appResumed &&
         !_translatingIndexes.contains(index) &&
         !_modelActionsDisabled &&
         _sourceText.text.trim().isNotEmpty &&
@@ -118,7 +122,10 @@ mixin _WorkspaceView on State<TextWorkspacePage>
       );
       final result = await job.result;
       if (!mounted) return;
-      fields.text.text = result;
+      // Programmatic landing, not user input: replaceText applies even
+      // when the app paused mid-generation (the value setter would
+      // silently drop it), so a finished translation is never lost.
+      fields.text.replaceText(result);
     } on LocalTranslationException {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
