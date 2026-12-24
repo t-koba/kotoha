@@ -6,9 +6,9 @@ import 'consent_store.dart';
 import 'job_lifecycle.dart';
 import 'model_runtime_grant.dart';
 import 'src/translation_prompting.dart';
+import 'src/translation_chunking.dart';
 
-/// Source text sent to inference and its verbatim trailing separator.
-typedef TranslationChunk = ({String text, String separatorAfter});
+export 'src/translation_chunking.dart' show TranslationChunk;
 
 /// One chunk of lookahead lets a full request leave the next chunk untouched.
 final class TranslationBatchInput {

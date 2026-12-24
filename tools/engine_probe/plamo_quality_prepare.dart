@@ -4,7 +4,8 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 
 import 'package:kotoha/editor_config.dart' show translationChunkCodeUnits;
-import 'package:kotoha/local_translation.dart' show translationChunkParts;
+import 'package:kotoha/src/translation_chunking.dart'
+    show translationChunkParts;
 import 'package:kotoha/src/translation_prompting.dart' show PlamoPrompting;
 
 const _datasetRevision = 'fd7405c06494bc66a57b25f55d217a72f96e60dc';

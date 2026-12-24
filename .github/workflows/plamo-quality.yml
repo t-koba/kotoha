@@ -71,6 +71,13 @@ jobs:
           --data-dir "${RUNNER_TEMP}/wmt24pp"
           --timeout-seconds 120
 
+      - name: Prepare the pinned per-language WMT24++ sample
+        run: >-
+          dart run tools/engine_probe/plamo_quality_prepare.dart
+          --manifest=tools/engine_probe/model/wmt24pp_fixtures.json
+          --data-dir="${RUNNER_TEMP}/wmt24pp"
+          --output="${RUNNER_TEMP}/plamo-quality-input.json"
+
       - name: Acquire exact PLaMo fixture after terms confirmation
         run: >-
           python tools/engine_probe/plamo_acquire.py
@@ -88,13 +95,6 @@ jobs:
         run: >-
           cmake --build "${RUNNER_TEMP}/plamo-quality-build"
           --target plamo-quality-runner --parallel 2
-
-      - name: Prepare the pinned per-language WMT24++ sample
-        run: >-
-          dart run tools/engine_probe/plamo_quality_prepare.dart
-          --manifest=tools/engine_probe/model/wmt24pp_fixtures.json
-          --data-dir="${RUNNER_TEMP}/wmt24pp"
-          --output="${RUNNER_TEMP}/plamo-quality-input.json"
 
       - name: Run opt-in offline native baseline
         run: >-
