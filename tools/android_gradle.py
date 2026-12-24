@@ -60,6 +60,20 @@ _BUILD_TOOL_ERROR = re.compile(
     rb"(?im)^\s*(?:ninja: (?:error:|build stopped)|make: \*\*\*)"
 )
 _ERROR_MARKER = re.compile(rb"(?i)\berror:")
+_MAX_SOURCE_LOCATIONS = 4
+_MAX_SOURCE_PATH_CHARS = 256
+_MAX_SOURCE_LINE = 10_000_000
+_SOURCE_RELATIVE_PATH = re.compile(r"[A-Za-z0-9_./+-]{1,256}")
+_COMPILER_LOCATION = re.compile(
+    rb"(?m)^\s*(?P<path>[^ \t\r\n:]+):"
+    rb"(?P<line>[0-9]{1,8}):(?P<column>[0-9]{1,8}):"
+    rb"[ \t]*(?:fatal[ \t]+)?error:"
+)
+_CMAKE_LOCATION = re.compile(
+    rb"(?m)^\s*CMake[ \t]+Error[ \t]+at[ \t]+"
+    rb"(?P<path>[^:\r\n]+):(?P<line>[0-9]{1,8})"
+    rb"(?:[ \t]+\([^\)\r\n]{0,128}\))?:"
+)
 
 
 def _extract_failure_category(
@@ -79,6 +93,163 @@ def _extract_failure_category(
     if _ERROR_MARKER.search(output) is not None:
         return "other_error"
     return None
+
+
+def _repository_root() -> Path:
+    return Path(__file__).resolve().parent.parent
+
+
+def _tracked_repository_paths(root: Path) -> frozenset[str]:
+    try:
+        result = subprocess.run(
+            ["git", "ls-files", "-z"],
+            cwd=root,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            check=True,
+        )
+    except (OSError, subprocess.CalledProcessError):
+        return frozenset()
+    return frozenset(
+        os.fsdecode(path) for path in result.stdout.split(b"\0") if path
+    )
+
+
+def _relative_tracked_path(
+    candidate: bytes, *, root: Path, cwd: Path, tracked: frozenset[str]
+) -> str | None:
+    try:
+        raw = candidate.decode("ascii")
+    except UnicodeDecodeError:
+        return None
+    if not raw or "\\" in raw or "\x00" in raw:
+        return None
+
+    root_text = root.as_posix()
+    if raw.startswith(root_text + "/"):
+        relative = raw[len(root_text) + 1 :]
+    elif raw.startswith("/"):
+        return None
+    else:
+        while raw.startswith("./"):
+            raw = raw[2:]
+        parts = raw.split("/")
+        if any(part in ("", ".", "..") for part in parts):
+            return None
+        try:
+            prefix = cwd.relative_to(root).parts
+        except ValueError:
+            return None
+        relative = "/".join((*prefix, *parts))
+
+    parts = relative.split("/")
+    if (
+        not relative
+        or len(relative) > _MAX_SOURCE_PATH_CHARS
+        or any(part in ("", ".", "..") for part in parts)
+        or _SOURCE_RELATIVE_PATH.fullmatch(relative) is None
+        or relative not in tracked
+    ):
+        return None
+    try:
+        resolved = (root / relative).resolve(strict=True)
+        canonical = resolved.relative_to(root).as_posix()
+    except (OSError, ValueError):
+        return None
+    if canonical not in tracked or not resolved.is_file():
+        return None
+    return canonical
+
+
+def _extract_source_locations(
+    output: bytes, capture_reason: str | None
+) -> list[dict[str, object]]:
+    """Retain only tracked source paths and numeric locations from complete logs."""
+    if capture_reason is not None:
+        return []
+    root = _repository_root()
+    try:
+        cwd = Path.cwd().resolve()
+    except OSError:
+        cwd = root
+    tracked = _tracked_repository_paths(root)
+    if not tracked:
+        return []
+
+    found: list[tuple[int, dict[str, object]]] = []
+    for pattern in (_CMAKE_LOCATION, _COMPILER_LOCATION):
+        pattern_seen: set[tuple[str, int, int | None]] = set()
+        for match in pattern.finditer(output):
+            path = _relative_tracked_path(
+                match.group("path"), root=root, cwd=cwd, tracked=tracked
+            )
+            if path is None:
+                continue
+            line = int(match.group("line"))
+            column_bytes = match.groupdict().get("column")
+            column = int(column_bytes) if column_bytes is not None else None
+            if not 1 <= line <= _MAX_SOURCE_LINE:
+                continue
+            if column is not None and not 1 <= column <= _MAX_SOURCE_LINE:
+                column = None
+            key = (path, line, column)
+            if key in pattern_seen:
+                continue
+            pattern_seen.add(key)
+            found.append(
+                (match.start(), {"file": path, "line": line, "column": column})
+            )
+            if len(pattern_seen) == _MAX_SOURCE_LOCATIONS:
+                break
+
+    locations: list[dict[str, object]] = []
+    seen: set[tuple[str, int, int | None]] = set()
+    for _, location in sorted(found, key=lambda item: item[0]):
+        key = (
+            str(location["file"]),
+            int(location["line"]),
+            location["column"] if type(location["column"]) is int else None,
+        )
+        if key in seen:
+            continue
+        seen.add(key)
+        locations.append(location)
+        if len(locations) == _MAX_SOURCE_LOCATIONS:
+            break
+    return locations
+
+
+def _validated_source_locations(
+    locations: tuple[Mapping[str, object], ...] | list[Mapping[str, object]],
+) -> list[dict[str, object]]:
+    if type(locations) not in (tuple, list) or len(locations) > _MAX_SOURCE_LOCATIONS:
+        raise ValueError("invalid Android source locations")
+    result: list[dict[str, object]] = []
+    for location in locations:
+        if (
+            not isinstance(location, Mapping)
+            or set(location) != {"file", "line", "column"}
+        ):
+            raise ValueError("invalid Android source location")
+        file = location["file"]
+        line = location["line"]
+        column = location["column"]
+        if (
+            type(file) is not str
+            or len(file) > _MAX_SOURCE_PATH_CHARS
+            or file.startswith("/")
+            or any(part in ("", ".", "..") for part in file.split("/"))
+            or _SOURCE_RELATIVE_PATH.fullmatch(file) is None
+            or type(line) is not int
+            or not 1 <= line <= _MAX_SOURCE_LINE
+            or (
+                column is not None
+                and (type(column) is not int or not 1 <= column <= _MAX_SOURCE_LINE)
+            )
+        ):
+            raise ValueError("invalid Android source location")
+        result.append({"file": file, "line": line, "column": column})
+    return result
 
 
 def _normalize_exit_status(status: int) -> int:
@@ -165,8 +336,10 @@ def build_failure_summary(
     env: Mapping[str, str], *, suite: str, exit_status: int,
     capture_reason: str | None, failed_task: str | None,
     failure_category: str | None,
+    source_locations: tuple[Mapping[str, object], ...]
+    | list[Mapping[str, object]] = (),
 ) -> dict[str, object]:
-    """Return fixed metadata and an optional closed failure category."""
+    """Return fixed metadata, a closed category, and safe source locations."""
     if suite not in _SUITES:
         raise ValueError("unknown Gradle suite")
     capture = (
@@ -186,14 +359,16 @@ def build_failure_summary(
         type(failure_category) is not str or failure_category not in _FAILURE_CATEGORIES
     ):
         raise ValueError("invalid Gradle failure category")
+    locations = _validated_source_locations(source_locations)
     return {
-        "schema_version": 4,
+        "schema_version": 5,
         **run_metadata(env),
         "suite": suite,
         "exit_status": normalized_status,
         "output_capture": capture,
         "failed_task": failed_task,
         "failure_category": failure_category,
+        "source_locations": locations,
     }
 
 
@@ -201,7 +376,7 @@ def run_command(
     env: Mapping[str, str], command: list[str], *, suite: str,
     summary_output: Path | None = None, max_log_bytes: int = _MAX_LOG_BYTES,
 ) -> int:
-    """Run one Gradle command and retain only fixed metadata plus a safe category."""
+    """Run Gradle once; retain metadata, a fixed category, and source locations."""
     status, captured, capture_reason = capture_command(command, max_bytes=max_log_bytes)
     if status != 0:
         print(
@@ -214,6 +389,9 @@ def run_command(
                     env, suite=suite, exit_status=status, capture_reason=capture_reason,
                     failed_task=_extract_failed_task(captured, capture_reason),
                     failure_category=_extract_failure_category(
+                        captured, capture_reason
+                    ),
+                    source_locations=_extract_source_locations(
                         captured, capture_reason
                     ),
                 )

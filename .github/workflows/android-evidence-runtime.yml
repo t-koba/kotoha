@@ -71,7 +71,7 @@ jobs:
             --max-log-bytes "$KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES" \
             -- flutter build apk --debug --no-pub \
               --android-project-arg=kotohaEvidenceRuntime=true
-      - name: Retain bounded Android evidence build failure summary
+      - name: Retain structured Android evidence build failure summary
         if: ${{ always() && steps.evidence-build.outcome == 'failure' }}
         continue-on-error: true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

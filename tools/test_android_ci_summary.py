@@ -71,12 +71,16 @@ class AndroidCiSummaryTests(unittest.TestCase):
             'python3 tools/android_ci_summary.py --output "$RUNNER_TEMP/android-ci-stage-summary.json"',
         )
 
-    def test_build_failure_diagnostic_is_uploaded_only_as_sanitized_summary(self):
+    def test_build_failure_diagnostic_is_uploaded_as_structured_summary(self):
         workflow = WORKFLOW.read_text(encoding="utf-8")
         job = workflow.split("\n  android:\n", 1)[1].split("\n  ios:\n", 1)[0]
         steps = job.split("\n      - name: ")
         build = next(step for step in steps if step.startswith("Build Android debug APK\n"))
-        upload = next(step for step in steps if step.startswith("Retain sanitized Android build failure summary\n"))
+        upload = next(
+            step
+            for step in steps
+            if step.startswith("Retain structured Android build failure summary\n")
+        )
         job_config = job.split("\n    steps:\n", 1)[0]
 
         self.assertIn('summary_args=(--summary-output "$diagnostic_root/failure.json")', build)

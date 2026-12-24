@@ -281,7 +281,7 @@ jobs:
             "${summary_args[@]}" \
             --max-log-bytes "$KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES" \
             -- flutter build apk --debug --no-pub
-      - name: Retain sanitized Android build failure summary
+      - name: Retain structured Android build failure summary
         if: ${{ always() && steps.android-build.outcome == 'failure' && steps.android-build.outputs.diagnostic-root != '' }}
         continue-on-error: true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

@@ -1,4 +1,4 @@
-"""Contract tests for bounded Android Gradle capture and safe failure categories."""
+"""Contract tests for bounded Android Gradle capture and structured diagnostics."""
 
 import contextlib
 import io
@@ -144,19 +144,139 @@ class CaptureTests(unittest.TestCase):
                     {
                         "schema_version", "run_id", "attempt", "sha", "suite",
                         "exit_status", "output_capture", "failed_task",
-                        "failure_category",
+                        "failure_category", "source_locations",
                     },
                 )
-                self.assertEqual(summary["schema_version"], 4)
+                self.assertEqual(summary["schema_version"], 5)
                 self.assertEqual(summary["suite"], "android-existing")
                 self.assertEqual(summary["exit_status"], 6)
                 self.assertEqual(summary["output_capture"], capture)
                 self.assertEqual(summary["failed_task"], expected_task)
                 self.assertEqual(summary["failure_category"], expected_category)
+                self.assertEqual(summary["source_locations"], [])
                 self.assertNotIn(sentinel, payload)
                 self.assertNotIn("api_key", payload)
                 self.assertNotIn("https://host", payload)
                 self.assertNotIn("/home/runner", payload)
+
+    def test_tracked_compiler_and_cmake_locations_keep_only_path_and_numbers(self):
+        root = Path(__file__).resolve().parents[1]
+        relative = "android/app/src/main/cpp/CMakeLists.txt"
+        absolute = str(root / relative)
+        cases = (
+            (
+                f"{absolute}:52:9: error: api_key=PRIVATE https://host/secret "
+                "/home/runner/private\n",
+                "compiler_error",
+                [{"file": relative, "line": 52, "column": 9}],
+            ),
+            (
+                f"CMake Error at {absolute}:44 (message):\n"
+                "  missing header; api_key=PRIVATE https://host/secret\n",
+                "cmake_error",
+                [{"file": relative, "line": 44, "column": None}],
+            ),
+        )
+        for output, category, expected_locations in cases:
+            with (
+                self.subTest(category=category),
+                tempfile.TemporaryDirectory() as tmpdir,
+            ):
+                summary_path = Path(tmpdir) / "failure.json"
+                code = f"import sys; sys.stdout.write({output!r}); raise SystemExit(6)"
+                status = run_command(
+                    ENV,
+                    [sys.executable, "-c", code],
+                    suite="android-evidence-runtime-build",
+                    summary_output=summary_path,
+                    max_log_bytes=4096,
+                )
+                self.assertEqual(status, 6)
+                payload = summary_path.read_text(encoding="utf-8")
+                summary = json.loads(payload)
+                self.assertEqual(summary["failure_category"], category)
+                self.assertEqual(summary["source_locations"], expected_locations)
+                for private_value in (
+                    "api_key", "PRIVATE", "https://host/secret", "/home/runner/private"
+                ):
+                    self.assertNotIn(private_value, payload)
+
+    def test_android_working_directory_resolves_relative_tracked_paths(self):
+        root = Path(__file__).resolve().parents[1]
+        previous = Path.cwd()
+        with tempfile.TemporaryDirectory() as tmpdir:
+            summary_path = Path(tmpdir) / "failure.json"
+            output = "app/src/main/cpp/CMakeLists.txt:31:6: error: api_key=PRIVATE\n"
+            code = f"import sys; sys.stdout.write({output!r}); raise SystemExit(3)"
+            try:
+                os.chdir(root / "android")
+                status = run_command(
+                    ENV,
+                    [sys.executable, "-c", code],
+                    suite="android-evidence-runtime",
+                    summary_output=summary_path,
+                    max_log_bytes=4096,
+                )
+            finally:
+                os.chdir(previous)
+            summary = json.loads(summary_path.read_text(encoding="utf-8"))
+        self.assertEqual(status, 3)
+        self.assertEqual(
+            summary["source_locations"],
+            [
+                {
+                    "file": "android/app/src/main/cpp/CMakeLists.txt",
+                    "line": 31,
+                    "column": 6,
+                }
+            ],
+        )
+
+    def test_source_location_results_are_bounded_and_incomplete_capture_is_omitted(self):
+        root = Path(__file__).resolve().parents[1]
+        location = str(root / "android/app/src/main/cpp/CMakeLists.txt")
+        output = "\n".join(
+            f"CMake Error at {location}:{line} (message): api_key=PRIVATE"
+            for line in range(10, 15)
+        )
+        with tempfile.TemporaryDirectory() as tmpdir:
+            complete_path = Path(tmpdir) / "complete.json"
+            code = f"import sys; sys.stdout.write({output!r}); raise SystemExit(2)"
+            run_command(
+                ENV,
+                [sys.executable, "-c", code],
+                suite="android-evidence-runtime-build",
+                summary_output=complete_path,
+                max_log_bytes=8192,
+            )
+            complete = json.loads(complete_path.read_text(encoding="utf-8"))
+            self.assertEqual(len(complete["source_locations"]), 4)
+
+            incomplete_path = Path(tmpdir) / "incomplete.json"
+            run_command(
+                ENV,
+                [sys.executable, "-c", code],
+                suite="android-evidence-runtime-build",
+                summary_output=incomplete_path,
+                max_log_bytes=32,
+            )
+            incomplete = json.loads(incomplete_path.read_text(encoding="utf-8"))
+            self.assertEqual(incomplete["output_capture"], "truncated")
+            self.assertIsNone(incomplete["failure_category"])
+            self.assertEqual(incomplete["source_locations"], [])
+
+    def test_source_locations_reject_absolute_or_traversal_paths(self):
+        for path in ("/home/runner/private.h", "../private.h", "android/../private.h"):
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                build_failure_summary(
+                    ENV,
+                    suite="android-existing",
+                    exit_status=1,
+                    capture_reason=None,
+                    failed_task=None,
+                    failure_category="compiler_error",
+                    source_locations=[{"file": path, "line": 12, "column": 4}],
+                )
 
     def test_failure_category_rejects_free_form_text(self):
         with self.assertRaises(ValueError):
