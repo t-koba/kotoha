@@ -41,7 +41,9 @@ void main() {
   }
 
   Future<void> import(WidgetTester tester) async {
-    await tester.tap(field('import-source'));
+    final button = field('import-source');
+    await tester.ensureVisible(button);
+    await tester.tap(button);
     await tester.pumpAndSettle();
   }
 

@@ -83,8 +83,14 @@ Future<void> _restoreWithPassphrase(
   String passphrase, {
   bool confirmReplace = false,
 }) async {
-  await tester.ensureVisible(find.byKey(const ValueKey('restore-backup')));
-  await tester.tap(find.byKey(const ValueKey('restore-backup')));
+  final restoreButton = find.byKey(const ValueKey('restore-backup'));
+  await tester.dragUntilVisible(
+    restoreButton,
+    find.byType(Scrollable).first,
+    const Offset(0, -400),
+  );
+  await tester.pumpAndSettle();
+  await tester.tap(restoreButton);
   await tester.pumpAndSettle();
   expect(find.text(AppLocalizationsEn().backupPassphraseTitle), findsOneWidget);
   await tester.enterText(
