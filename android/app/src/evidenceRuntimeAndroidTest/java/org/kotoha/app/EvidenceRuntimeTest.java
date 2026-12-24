@@ -653,13 +653,15 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
 
     /**
      * Real separately acquired PLaMo 3 Translate 0.8B Q4_K_M bytes staged by
-     * CI into the app-external files directory. Exact size and digest are
+     * CI into the app files directory by a run-as copy from /data/local/tmp
+     * (shell-pushed app-external bytes were not visible to this process in
+     * runs 51461469555 and 51465332130). Exact size and digest are
      * asserted before stored-package admission copies the file, so this case
      * cannot pass on synthetic bytes.
      */
     public void testRealPlamoTranslatesOnEmulator() throws Throwable {
         File staged = new File(
-                getInstrumentation().getTargetContext().getExternalFilesDir(null),
+                getInstrumentation().getTargetContext().getFilesDir(),
                 "plamo");
         File model = new File(staged, "model.gguf");
         File termsFile = new File(staged, "terms.txt");

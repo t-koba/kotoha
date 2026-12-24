@@ -119,11 +119,12 @@ jobs:
           fi
           adb shell input keyevent KEYCODE_WAKEUP
           adb shell wm dismiss-keyguard
-      # Install both APKs before staging: a first install removes any
-      # pre-created app-external directory, so bytes pushed beforehand are
-      # gone when the instrumentation case runs (run 51461469555 failed at
-      # the staged-model assert). Installed first, the connected test's
-      # reinstall keeps the staged files.
+      # Install both APKs before staging so the package exists for the
+      # run-as copy below. Shell-pushed bytes in the app-external directory
+      # were not visible to the instrumentation process in runs 51461469555
+      # and 51465332130 (both failed at the staged-model assert with the
+      # synthetic case passing), so the bytes are staged into the app
+      # files directory as the app user instead.
       - name: Install evidence runtime APKs on the emulator
         timeout-minutes: 10
         working-directory: android
@@ -133,10 +134,11 @@ jobs:
       # them; weights exist only in the runner temp dir and the emulator.
       - name: Stage reviewed PLaMo fixtures on the emulator
         run: |
-          adb shell mkdir -p /sdcard/Android/data/org.kotoha.app/files/plamo
-          adb push "$RUNNER_TEMP/kotoha-plamo-model/70891ec70dc7ab4205745a38307867c2881b99239f20327927633abfe4bc9ec6" /sdcard/Android/data/org.kotoha.app/files/plamo/model.gguf
-          adb push "$RUNNER_TEMP/kotoha-plamo-model/0a91796807d0f1641a0543f2ace9a973190d3acd71a6336251988af410d6c2f7" /sdcard/Android/data/org.kotoha.app/files/plamo/terms.txt
-          adb shell ls -l /sdcard/Android/data/org.kotoha.app/files/plamo
+          adb shell mkdir -p /data/local/tmp/kotoha-plamo
+          adb push "$RUNNER_TEMP/kotoha-plamo-model/70891ec70dc7ab4205745a38307867c2881b99239f20327927633abfe4bc9ec6" /data/local/tmp/kotoha-plamo/model.gguf
+          adb push "$RUNNER_TEMP/kotoha-plamo-model/0a91796807d0f1641a0543f2ace9a973190d3acd71a6336251988af410d6c2f7" /data/local/tmp/kotoha-plamo/terms.txt
+          adb shell run-as org.kotoha.app sh -c 'mkdir -p files/plamo && cp /data/local/tmp/kotoha-plamo/model.gguf files/plamo/model.gguf && cp /data/local/tmp/kotoha-plamo/terms.txt files/plamo/terms.txt'
+          adb shell run-as org.kotoha.app ls -l files/plamo
       # Synthetic teardown case plus the real staged PLaMo case in one
       # invocation; both are required by the sanitized summary below. The test
       # class is compiled only for the opt-in source set.
