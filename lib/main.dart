@@ -83,7 +83,10 @@ void main() {
       'image 4.14.0 ported-source notices': 'image-4.14.0-LICENSE-other.md',
       'jni 1.1.2 native sources': 'jni-1.1.2-native.txt',
       'libsodium 1.0.21 native sources': 'libsodium-1.0.21-native.txt',
-      if (kDebugMode) 'llama.cpp MIT license': 'llama.cpp-MIT.txt',
+      // Registered in every build: the runtime is packaged only under
+      // -PkotohaEvidenceRuntime=true, and attribution must never be
+      // omitted from a build that does package it.
+      'llama.cpp MIT license': 'llama.cpp-MIT.txt',
     };
     for (final notice in notices.entries) {
       yield LicenseEntryWithLineBreaks([

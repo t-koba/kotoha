@@ -20,14 +20,22 @@ mixin _WorkspaceView on State<TextWorkspacePage>
   set _allowImePersonalizedLearning(bool value);
   void _onModelBusyChanged(bool busy);
   FocusScopeNode get _workspaceFocusNode;
+  @override
   bool get _modelActionsDisabled;
+  @override
   bool get _appResumed;
+  @override
   ValueNotifier<int> get _sourceGeneration;
+  @override
   _DraftController get _sourceText;
+  @override
   _DraftController get _sourceLanguage;
+  @override
   List<_TranslationFields> get _translations;
+  @override
   List<GlossaryTerm> get _glossary;
 
+  @override
   late final ModelSession _modelSession = widget.modelSession ?? ModelSession();
 
   late final LocalTranslation _localTranslation = LocalTranslation(
@@ -86,6 +94,7 @@ mixin _WorkspaceView on State<TextWorkspacePage>
   /// already translating, no model action in flight, and source text plus
   /// both languages present. The Android consumer itself still decides
   /// admission and prompting support at dispatch.
+  @override
   bool _localTranslationAvailable(int index) {
     final session = _modelSession;
     final authorization = session.authorization;
@@ -104,6 +113,7 @@ mixin _WorkspaceView on State<TextWorkspacePage>
   /// Translates the workspace source into card [index] on device. The
   /// result lands in the card's editable field and stays memory-only
   /// until the user copies, exports or saves it like any manual text.
+  @override
   Future<void> _translateOnDevice(int index) async {
     final fields = _translations[index];
     final authorization = _modelSession.authorization;

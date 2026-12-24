@@ -1,5 +1,6 @@
 import 'consent_store.dart';
 import 'execution_plan.dart';
+import 'glossary_check.dart';
 import 'language_roles.dart';
 import 'model_registry.dart';
 import 'model_runtime_grant.dart';
@@ -154,24 +155,11 @@ List<PromptTerm> directionalPromptTerms(
   required String sourceLanguage,
   required String targetLanguage,
 }) {
-  bool applies(String declared, String requested) {
-    if (declared.trim().isEmpty) return true;
-    final declaredTag = LanguageTag.parse(declared);
-    final requestedTag = LanguageTag.parse(requested);
-    if (declaredTag == null || requestedTag == null) return false;
-    if (declaredTag.language != requestedTag.language) return false;
-    final declaredScript = declaredTag.script;
-    final requestedScript = requestedTag.script;
-    return declaredScript == null ||
-        requestedScript == null ||
-        declaredScript == requestedScript;
-  }
-
   return [
     for (final term in terms)
       if (term.rendering.isNotEmpty &&
-          applies(term.sourceLanguage, sourceLanguage) &&
-          applies(term.targetLanguage, targetLanguage))
+          glossaryTermApplies(term.sourceLanguage, sourceLanguage) &&
+          glossaryTermApplies(term.targetLanguage, targetLanguage))
         PromptTerm(source: term.term, target: term.rendering),
   ];
 }

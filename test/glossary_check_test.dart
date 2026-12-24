@@ -117,6 +117,32 @@ void main() {
     );
   });
 
+  test('glossary applicability is the shared prompt/hint predicate', () {
+    expect(glossaryTermApplies('de', 'de-AT'), isTrue);
+    expect(glossaryTermApplies('DE', 'de'), isTrue);
+    expect(glossaryTermApplies('zh-Hans', 'zh-Hant'), isFalse);
+    expect(glossaryTermApplies('zh-Hans', 'zh-Hans-CN'), isTrue);
+    expect(glossaryTermApplies('', 'ar'), isTrue);
+    expect(glossaryTermApplies('de', ''), isFalse);
+    expect(glossaryTermApplies('not a tag!', 'de'), isFalse);
+    const deTerm = GlossaryTerm(
+      term: 'Baum',
+      rendering: 'tree',
+      sourceLanguage: 'de',
+      targetLanguage: 'en',
+    );
+    expect(
+      missingGlossaryRenderings(
+        [deTerm],
+        'Ein Baum.',
+        'Something',
+        sourceLanguage: 'de-AT',
+        targetLanguage: 'en',
+      ),
+      [deTerm],
+    );
+  });
+
   test('glossary check reads only the bounded prefix', () {
     const term = GlossaryTerm(term: 'Kotoha', rendering: 'ことは');
     final source = '${'x' * maxStructureCheckLength}Kotoha';
