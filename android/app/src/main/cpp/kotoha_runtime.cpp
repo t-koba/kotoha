@@ -507,38 +507,24 @@ bool append_piece(const llama_vocab *vocab, llama_token token,
 
 bool run_segment_inference(const kotoha_job &job, const kotoha_segment &segment,
                            llama_model *model, const llama_vocab *vocab,
+                           llama_context *context, int32_t needed,
                            std::string &output, std::string &reason) {
     if (job.cancelled.load(std::memory_order_relaxed)) {
         reason = "cancelled";
         return false;
     }
-    const int32_t needed = -llama_tokenize(
-        vocab, segment.prompt.data(),
-        static_cast<int32_t>(segment.prompt.size()), nullptr, 0, true, true);
     if (needed < 1 || needed > kMaxPromptTokens) {
         reason = "invalid_prompt";
         return false;
     }
+    // Segments are independent translations; clear prior segment token state.
+    llama_memory_clear(llama_get_memory(context), true);
     std::vector<llama_token> tokens(static_cast<size_t>(needed));
     if (llama_tokenize(vocab, segment.prompt.data(),
                        static_cast<int32_t>(segment.prompt.size()), tokens.data(),
                        static_cast<int32_t>(tokens.size()), true,
                        true) < 0) {
         reason = "invalid_prompt";
-        return false;
-    }
-
-    llama_context_params context_params = llama_context_default_params();
-    context_params.n_ctx =
-        static_cast<uint32_t>(needed + job.max_output_tokens);
-    context_params.n_batch = static_cast<uint32_t>(needed);
-    context_params.n_threads = static_cast<int32_t>(job.compute_threads);
-    context_params.n_threads_batch = static_cast<int32_t>(job.compute_threads);
-    context_params.no_perf = true;
-    std::unique_ptr<llama_context, decltype(&llama_free)> context(
-        llama_init_from_model(model, context_params), llama_free);
-    if (!context) {
-        reason = "native_context_failed";
         return false;
     }
 
@@ -552,7 +538,7 @@ bool run_segment_inference(const kotoha_job &job, const kotoha_segment &segment,
     }
     llama_sampler_chain_add(sampler.get(), llama_sampler_init_greedy());
     std::unique_ptr<llama_batch_ext, decltype(&llama_batch_ext_free)> batch(
-        llama_batch_ext_init(context.get()), llama_batch_ext_free);
+        llama_batch_ext_init(context), llama_batch_ext_free);
     if (!batch) {
         reason = "native_batch_failed";
         return false;
@@ -564,8 +550,7 @@ bool run_segment_inference(const kotoha_job &job, const kotoha_segment &segment,
     }
     int32_t token_count = needed;
     if (llama_model_has_encoder(model)) {
-        if (llama_process(context.get(), LLAMA_PROCESS_TYPE_ENCODE,
-                          batch.get())) {
+        if (llama_process(context, LLAMA_PROCESS_TYPE_ENCODE, batch.get())) {
             reason = "native_decode_failed";
             return false;
         }
@@ -587,14 +572,12 @@ bool run_segment_inference(const kotoha_job &job, const kotoha_segment &segment,
             reason = "cancelled";
             return false;
         }
-        if (llama_process(context.get(), LLAMA_PROCESS_TYPE_DECODE,
-                          batch.get())) {
+        if (llama_process(context, LLAMA_PROCESS_TYPE_DECODE, batch.get())) {
             reason = "native_decode_failed";
             return false;
         }
         position += token_count;
-        const llama_token token =
-            llama_sampler_sample(sampler.get(), context.get(), -1);
+        const llama_token token = llama_sampler_sample(sampler.get(), context, -1);
         if (llama_vocab_is_eog(vocab, token)) {
             finished = true;
             break;
@@ -689,17 +672,53 @@ BatchInferenceOutcome run_job_inference(
     }
 
     const llama_vocab *vocab = llama_model_get_vocab(model.get());
+    std::vector<int32_t> prompt_token_counts;
+    prompt_token_counts.reserve(job->segments.size());
+    int32_t max_prompt_tokens = 0;
+    for (const auto &segment : job->segments) {
+        if (job->cancelled.load(std::memory_order_relaxed)) {
+            reason = "cancelled";
+            return BatchInferenceOutcome::cancelled;
+        }
+        const int32_t needed = -llama_tokenize(
+            vocab, segment.prompt.data(),
+            static_cast<int32_t>(segment.prompt.size()), nullptr, 0, true, true);
+        if (needed < 1 || needed > kMaxPromptTokens) {
+            reason = "invalid_prompt";
+            return BatchInferenceOutcome::failed;
+        }
+        prompt_token_counts.push_back(needed);
+        max_prompt_tokens = std::max(max_prompt_tokens, needed);
+    }
+    // Bound one reusable context by the largest segment, not the whole document.
+    llama_context_params context_params = llama_context_default_params();
+    context_params.n_ctx =
+        static_cast<uint32_t>(max_prompt_tokens + job->max_output_tokens);
+    context_params.n_batch = static_cast<uint32_t>(max_prompt_tokens);
+    context_params.n_threads = static_cast<int32_t>(job->compute_threads);
+    context_params.n_threads_batch = static_cast<int32_t>(job->compute_threads);
+    context_params.no_perf = true;
+    std::unique_ptr<llama_context, decltype(&llama_free)> context(
+        llama_init_from_model(model.get(), context_params), llama_free);
+    if (!context) {
+        reason = "native_context_failed";
+        return BatchInferenceOutcome::failed;
+    }
+
     bool any_truncated = false;
     int64_t sequence = static_cast<int64_t>(committed_refs.size());
-    for (const auto &segment : job->segments) {
+    for (size_t segment_index = 0; segment_index < job->segments.size();
+         ++segment_index) {
+        const auto &segment = job->segments[segment_index];
         if (job->cancelled.load(std::memory_order_relaxed)) {
             reason = "cancelled";
             return BatchInferenceOutcome::cancelled;
         }
         std::string output;
         std::string segment_reason;
-        if (run_segment_inference(*job, segment, model.get(), vocab, output,
-                                  segment_reason)) {
+        if (run_segment_inference(
+                *job, segment, model.get(), vocab, context.get(),
+                prompt_token_counts[segment_index], output, segment_reason)) {
             if (!enqueue_event(
                     job,
                     make_committed_event(*job, segment, sequence, output),
