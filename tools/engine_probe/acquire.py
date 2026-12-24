@@ -3,13 +3,18 @@ import argparse
 import json
 from pathlib import Path
 import re
+import sys
 import urllib.request
 
 import smoke
 
 
 def acquire(directory, acceptance, timeout):
-    pins = json.loads(smoke.MANIFEST.read_text(encoding='utf-8'))['files']
+    manifest = smoke.MANIFEST
+    if not manifest.is_file():
+        print('Required pinned fixture manifest is missing.', file=sys.stderr)
+        raise SystemExit(1)
+    pins = json.loads(manifest.read_text(encoding='utf-8'))['files']
     names = ('LICENSE', 'README.md', smoke.MODEL)
     prefix = ('https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/'
               '9217f5db79a29953eb74d5343926648285ec7e67/')

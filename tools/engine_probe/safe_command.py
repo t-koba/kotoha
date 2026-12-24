@@ -22,6 +22,7 @@ _MARKERS = {
     'emulator_error': (b'emulator: error', b'failed to start emulator', b'panic:'),
     'fixture_error': (b'sha256 mismatch', b'digest mismatch',
                       b'explicit per-invocation acceptance', b'license file'),
+    'fixture_manifest_missing': (b'required pinned fixture manifest is missing',),
     'linker_error': (b'ld.lld:', b'linker command failed', b'undefined symbol'),
     'permission_error': (b'permission denied', b'access is denied'),
     'probe_validation_error': (b'fail:', b'validation failed'),
@@ -268,6 +269,7 @@ def write_failure_report(output, stage, command_id, status, scanner, *, category
     except OSError:
         # Do not expose a path or tool output if evidence storage fails.
         pass
+    return report
 
 
 def install_interrupt_handler():
@@ -296,8 +298,11 @@ def main():
     if status == 0:
         scanner.discard()
     else:
-        write_failure_report(args.output, args.stage, args.command_id, status, scanner,
-                             category='process_start_failure' if start_failed else None)
+        report = write_failure_report(
+            args.output, args.stage, args.command_id, status, scanner,
+            category='process_start_failure' if start_failed else None)
+        print('Probe failure categories: ' + ', '.join(report['categories']),
+              file=sys.stderr)
     return status
 
 

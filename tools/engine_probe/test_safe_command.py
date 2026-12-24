@@ -31,7 +31,7 @@ class SafeCommandTest(unittest.TestCase):
                 root, f"import sys; print('CMake Error: Could not find package at {secret}'); sys.exit(2)")
             self.assertEqual(result.returncode, 2)
             self.assertEqual(result.stdout, b'')
-            self.assertEqual(result.stderr, b'')
+            self.assertEqual(result.stderr, b'Probe failure categories: cmake_error\n')
             report_bytes = output.read_bytes()
             report = json.loads(report_bytes)
             self.assertEqual(report['categories'], ['cmake_error'])
@@ -54,7 +54,7 @@ class SafeCommandTest(unittest.TestCase):
 
             self.assertEqual(result.returncode, 1)
             self.assertEqual(result.stdout, b"")
-            self.assertEqual(result.stderr, b"")
+            self.assertEqual(result.stderr, b'Probe failure categories: compiler_error\n')
             report_bytes = output.read_bytes()
             report = json.loads(report_bytes)
             self.assertEqual(report['categories'], ['compiler_error'])
@@ -69,6 +69,7 @@ class SafeCommandTest(unittest.TestCase):
                 Path(directory), "import sys; print('build tool error: invalid option'); sys.exit(1)")
 
             self.assertEqual(result.returncode, 1)
+            self.assertEqual(result.stderr, b'Probe failure categories: unclassified_output\n')
             report = json.loads(output.read_text(encoding='utf-8'))
             self.assertNotIn('compiler_error', report['categories'])
             self.assertEqual(report['categories'], ['unclassified_output'])
@@ -86,6 +87,19 @@ class SafeCommandTest(unittest.TestCase):
             self.assertTrue(report['scan_truncated'])
             self.assertIn('timeout', report['categories'])
             self.assertIn('cmake_error', report['categories'])
+
+    def test_missing_fixture_manifest_has_fixed_safe_category(self):
+        with tempfile.TemporaryDirectory() as directory:
+            result, output = self.run_probe(
+                Path(directory),
+                "import sys; print('Required pinned fixture manifest is missing.', file=sys.stderr); sys.exit(1)")
+
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(result.stdout, b'')
+            self.assertEqual(result.stderr, b'Probe failure categories: fixture_manifest_missing\n')
+            report = json.loads(output.read_text(encoding='utf-8'))
+            self.assertEqual(report['categories'], ['fixture_manifest_missing'])
+            self.assertFalse(report['raw_output_retained'])
 
     def test_success_discards_output_and_writes_no_report(self):
         with tempfile.TemporaryDirectory() as directory:
