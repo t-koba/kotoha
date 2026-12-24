@@ -33,16 +33,28 @@ class _ModelStatus {
 
 typedef _StoredModelAction = (ModelPackageIdentity, bool delete);
 
+/// Workspace-owned volatile model session: the accepted authorization and
+/// the installed-binding registry, shared by this panel and (next) the
+/// translation surface over [LocalTranslation]. It holds no consent
+/// receipts and persists nothing; a fresh session starts empty, and the
+/// runtime-use gate stays fail-closed until a receipt exists.
+final class ModelSession {
+  ModelRegistry registry = ModelRegistry();
+  EphemeralModelAuthorization? authorization;
+}
+
 class _ModelManagementPanel extends StatefulWidget {
   const _ModelManagementPanel({
     required this.trustedModelManifestKeysJson,
     required this.disabled,
     required this.onBusyChanged,
+    required this.session,
   });
 
   final String trustedModelManifestKeysJson;
   final bool disabled;
   final ValueChanged<bool> onBusyChanged;
+  final ModelSession session;
 
   @override
   State<_ModelManagementPanel> createState() => _ModelManagementPanelState();
@@ -50,8 +62,11 @@ class _ModelManagementPanel extends StatefulWidget {
 
 class _ModelManagementPanelState extends State<_ModelManagementPanel> {
   bool _busy = false;
-  EphemeralModelAuthorization? _sessionModelAuthorization;
-  final ModelRegistry _modelRegistry = ModelRegistry();
+  EphemeralModelAuthorization? get _sessionModelAuthorization =>
+      widget.session.authorization;
+  set _sessionModelAuthorization(EphemeralModelAuthorization? value) =>
+      widget.session.authorization = value;
+  ModelRegistry get _modelRegistry => widget.session.registry;
   _ModelStatus? _modelStatus;
   Timer? _modelStatusTimer;
   int _modelStatusGeneration = 0;

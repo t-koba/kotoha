@@ -130,9 +130,9 @@ void main() {
       ),
       isTrue,
     );
-    final glossary = [Pfml3Term(source: 'Hello', target: 'こんにちは')];
+    final glossary = [PromptTerm(source: 'Hello', target: 'こんにちは')];
     final history = [
-      Pfml3Exchange(sourceText: 'Good morning.', translation: 'おはようございます。'),
+      PromptExchange(sourceText: 'Good morning.', translation: 'おはようございます。'),
     ];
     expect(
       prompting.prompt(
@@ -150,8 +150,10 @@ void main() {
         sourceLanguage: 'en',
         form: 'polite',
         context: 'A greeting.',
-        glossary: glossary,
-        history: history,
+        glossary: [Pfml3Term(source: 'Hello', target: 'こんにちは')],
+        history: [
+          Pfml3Exchange(sourceText: 'Good morning.', translation: 'おはようございます。'),
+        ],
       ),
     );
   });
@@ -175,7 +177,7 @@ void main() {
           text: 'x',
           sourceLanguage: 'en',
           targetLanguage: 'ja',
-          glossary: [Pfml3Term(source: 'a', target: 'b')],
+          glossary: [PromptTerm(source: 'a', target: 'b')],
         ),
         throwsArgumentError,
       );

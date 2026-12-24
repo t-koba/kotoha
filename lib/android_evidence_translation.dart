@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 import 'consent_store.dart';
 import 'job_lifecycle.dart';
 import 'model_runtime_grant.dart';
-import 'src/pfml3_prompt.dart';
 import 'src/translation_prompting.dart';
 
 /// One debug-only Android translation operation. [result] completes only after
@@ -146,8 +145,8 @@ final class AndroidEvidenceTranslation {
     required TranslationPrompting prompting,
     String? form,
     String? context,
-    List<Pfml3Term> glossary = const [],
-    List<Pfml3Exchange> history = const [],
+    List<PromptTerm> glossary = const [],
+    List<PromptExchange> history = const [],
   }) {
     grant.requireCurrent();
     if (grant.purpose != ConsentPurpose.translation ||

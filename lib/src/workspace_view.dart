@@ -14,6 +14,8 @@ mixin _WorkspaceView on State<TextWorkspacePage>
   void _onModelBusyChanged(bool busy);
   FocusScopeNode get _workspaceFocusNode;
 
+  final ModelSession _modelSession = ModelSession();
+
   bool _csvTableOpen = false;
   bool _xmlValuesOpen = false;
 
@@ -179,6 +181,7 @@ mixin _WorkspaceView on State<TextWorkspacePage>
                                 widget.trustedModelManifestKeysJson,
                             disabled: _modelActionsDisabled,
                             onBusyChanged: _onModelBusyChanged,
+                            session: _modelSession,
                           ),
                         _manualTextField(
                           key: const ValueKey('source-text'),

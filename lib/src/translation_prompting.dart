@@ -1,5 +1,23 @@
 import 'pfml3_prompt.dart';
 
+/// One glossary term in family-neutral form: the source wording and its
+/// required rendering. Callers select directional workspace terms into
+/// these pairs; they never import a model family's prompt types.
+final class PromptTerm {
+  const PromptTerm({required this.source, required this.target});
+
+  final String source;
+  final String target;
+}
+
+/// One earlier exchange in family-neutral form, in the order it happened.
+final class PromptExchange {
+  const PromptExchange({required this.sourceText, required this.translation});
+
+  final String sourceText;
+  final String translation;
+}
+
 /// Model-specific prompt construction and output handling for a translation
 /// route.
 ///
@@ -29,8 +47,8 @@ abstract interface class TranslationPrompting {
     required String targetLanguage,
     String? form,
     String? context,
-    List<Pfml3Term> glossary = const [],
-    List<Pfml3Exchange> history = const [],
+    List<PromptTerm> glossary = const [],
+    List<PromptExchange> history = const [],
   });
 
   /// Whether this prompting can express the product language pair.
@@ -93,8 +111,8 @@ final class HyMt3Prompting implements TranslationPrompting {
     required String targetLanguage,
     String? form,
     String? context,
-    List<Pfml3Term> glossary = const [],
-    List<Pfml3Exchange> history = const [],
+    List<PromptTerm> glossary = const [],
+    List<PromptExchange> history = const [],
   }) {
     if (form != null ||
         (context != null && context.isNotEmpty) ||
@@ -159,8 +177,8 @@ final class PlamoPrompting implements TranslationPrompting {
     required String targetLanguage,
     String? form,
     String? context,
-    List<Pfml3Term> glossary = const [],
-    List<Pfml3Exchange> history = const [],
+    List<PromptTerm> glossary = const [],
+    List<PromptExchange> history = const [],
   }) {
     final targetCode = targetLanguage == 'auto'
         ? 'auto'
@@ -181,8 +199,17 @@ final class PlamoPrompting implements TranslationPrompting {
       sourceLanguage: sourceCode,
       form: form,
       context: context,
-      glossary: glossary,
-      history: history,
+      glossary: [
+        for (final term in glossary)
+          Pfml3Term(source: term.source, target: term.target),
+      ],
+      history: [
+        for (final exchange in history)
+          Pfml3Exchange(
+            sourceText: exchange.sourceText,
+            translation: exchange.translation,
+          ),
+      ],
     );
   }
 
