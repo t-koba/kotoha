@@ -55,6 +55,31 @@ void main() {
     );
   });
 
+  test(
+    'clearing or replacing authorization revokes its runtime receipt',
+    () async {
+      final session = ModelSession()..authorization = authorization;
+      session.grantRuntimeTranslationUse(now);
+      expect(session.runtimeTranslationAllowed, isTrue);
+
+      session.authorization = null;
+      expect(session.runtimeTranslationAllowed, isFalse);
+
+      // Re-acceptance alone must not restore runtime permission.
+      session.authorization = authorization;
+      expect(session.runtimeTranslationAllowed, isFalse);
+
+      session.grantRuntimeTranslationUse(now);
+      expect(session.runtimeTranslationAllowed, isTrue);
+
+      final other = await acceptSyntheticModel(
+        terms: 'Other synthetic license',
+      );
+      session.authorization = other;
+      expect(session.runtimeTranslationAllowed, isFalse);
+    },
+  );
+
   test('grant covers the gate; revoke withdraws it; re-grant supersedes', () {
     final session = ModelSession()..authorization = authorization;
 

@@ -33,15 +33,31 @@ class _ModelStatus {
 
 typedef _StoredModelAction = (ModelPackageIdentity, bool delete);
 
-/// Workspace-owned volatile model session: the accepted authorization and
-/// the installed-binding registry, shared by this panel and (next) the
-/// translation surface over [LocalTranslation]. It holds no consent
-/// receipts and persists nothing; a fresh session starts empty, and the
-/// runtime-use gate stays fail-closed until a receipt exists.
+/// Workspace-owned volatile model session: the accepted authorization,
+/// the installed-binding registry and the runtime-use consent receipts,
+/// shared by this panel and the translation surface over
+/// [LocalTranslation]. It persists nothing; a fresh session starts empty
+/// and fail-closed. The authorization's lifecycle owns its receipt:
+/// replacing or clearing the authorization revokes it (see the
+/// authorization setter), so withdrawing acceptance withdraws runtime
+/// permission and re-acceptance never silently restores it.
 final class ModelSession {
   ModelRegistry registry = ModelRegistry();
   final ConsentStore consents = ConsentStore();
-  EphemeralModelAuthorization? authorization;
+
+  EphemeralModelAuthorization? _authorization;
+
+  /// The session's accepted authorization. Assigning a new one — or
+  /// clearing it, as the panel does on consent clear, re-review and
+  /// disposal — revokes the previous authorization's runtime-use receipt.
+  EphemeralModelAuthorization? get authorization => _authorization;
+  set authorization(EphemeralModelAuthorization? value) {
+    final previousReceiptId = _runtimeUseReceiptId;
+    _authorization = value;
+    if (previousReceiptId != null) {
+      consents.revoke(previousReceiptId);
+    }
+  }
 
   static const _runtimeTranslationCapability = 'translation.text';
   static const _localParty = 'kotoha.local';
