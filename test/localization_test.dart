@@ -621,6 +621,7 @@ void main() {
           expected(find.bySemanticsLabel(sourceLanguage)),
           expected(find.byKey(const ValueKey('import-source'))),
           expected(find.byKey(const ValueKey('review-model-terms'))),
+          expected(find.byKey(const ValueKey('import-local-plamo'))),
           expected(find.byKey(const ValueKey('stored-model-packages'))),
           expected(find.bySemanticsLabel(sourceText)),
           expected(find.byKey(const ValueKey('document-outline-search'))),

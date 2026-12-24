@@ -682,11 +682,17 @@ void main() {
       // Pointer removal of the middle field must not drop focus back to the
       // enclosing scope: the following field shifts into this slot and keeps
       // focus, with its exact text preserved.
-      await tester.tap(find.byKey(const ValueKey('remove-translation-1')));
+      // The model-management panel now pushes the lower card actions below
+      // this viewport. Scroll the real Remove and confirmation controls into
+      // view before activating them; keep the pointer-removal assertions.
+      final remove = find.byKey(const ValueKey('remove-translation-1'));
+      await tester.ensureVisible(remove);
       await tester.pumpAndSettle();
-      await tester.tap(
-        find.byKey(const ValueKey('remove-translation-confirm')),
-      );
+      await tester.tap(remove);
+      await tester.pumpAndSettle();
+      final confirm = find.byKey(const ValueKey('remove-translation-confirm'));
+      await tester.ensureVisible(confirm);
+      await tester.tap(confirm);
       await tester.pumpAndSettle();
       final survivor = find.byKey(const ValueKey('translation-text-1'));
       final editable = find.descendant(
