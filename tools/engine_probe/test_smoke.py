@@ -21,6 +21,37 @@ def pin(data):
     return {"size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
 
 
+class RepositoryManifestTest(unittest.TestCase):
+    def test_qwen_fixture_manifest_is_present_and_exact(self):
+        self.assertTrue(smoke.MANIFEST.is_file(), "native engine fixture manifest is missing")
+        manifest = json.loads(smoke.MANIFEST.read_text(encoding="utf-8"))
+        prefix = (
+            "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/"
+            "9217f5db79a29953eb74d5343926648285ec7e67/"
+        )
+        expected = [
+            (
+                prefix + "LICENSE",
+                "832dd9e00a68dd83b3c3fb9f5588dad7dcf337a0db50f7d9483f310cd292e92e",
+                11343,
+            ),
+            (
+                prefix + "README.md",
+                "fa1fede7f775a20f111cc098c00900092020572ce78976970a5b0ad9ca211999",
+                4856,
+            ),
+            (
+                prefix + smoke.MODEL,
+                "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db",
+                491400032,
+            ),
+        ]
+        self.assertEqual(
+            [(pin["url"], pin["sha256"], pin["size"]) for pin in manifest["files"]],
+            expected,
+        )
+
+
 class ValidationTest(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
