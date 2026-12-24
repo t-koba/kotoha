@@ -92,6 +92,25 @@ class PlamoQualityTests(unittest.TestCase):
             workflow.index('Acquire pinned WMT24++ reference files'),
         )
 
+    def test_sample_selection_accepts_complete_matching_digest(self):
+        pairs = [
+            (domain, segment_id)
+            for domain in reversed(plamo_quality.SAMPLE_DOMAINS)
+            for segment_id in reversed(range(plamo_quality.SAMPLES_PER_DOMAIN))
+        ]
+        canonical = '\n'.join(
+            f'{domain}\t{segment_id}' for domain, segment_id in sorted(pairs)
+        )
+        digest = hashlib.sha256(canonical.encode('utf-8')).hexdigest()
+        samples = {
+            'en-ja_JP': [
+                {'domain': domain, 'segment_id': segment_id}
+                for domain, segment_id in pairs
+            ],
+        }
+        with mock.patch.object(plamo_quality, 'SELECTED_IDS_DIGEST', digest):
+            plamo_quality._validate_sample_selection(samples, {'en-ja_JP': {}})
+
     def test_measure_rejects_incomplete_pinned_sample_payload_before_inference(self):
         manifest, pins = plamo_quality._dataset_pins()
         manifest_bytes = plamo_quality.DATASET_MANIFEST.read_bytes()
