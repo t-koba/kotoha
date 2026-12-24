@@ -60,8 +60,6 @@ void main() {
   ModelRegistry registry() => ModelRegistry()..install(authorization);
 
   const channel = MethodChannel('org.kotoha/evidence_runtime');
-  const inputSnapshot =
-      '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   tearDown(() => messenger.setMockMethodCallHandler(channel, null));
@@ -70,6 +68,7 @@ void main() {
     LocalTranslation service, {
     ConsentStore? consentsOverride,
     ModelRegistry? registryOverride,
+    String sourceText = 'Hallo Welt.',
     List<PromptTerm> glossary = const [],
     List<PromptExchange> history = const [],
   }) => service.translate(
@@ -78,8 +77,7 @@ void main() {
     authorization: authorization,
     request: request(),
     now: now,
-    sourceText: 'Hallo Welt.',
-    inputSnapshot: inputSnapshot,
+    sourceText: sourceText,
     context: 'A greeting to a neighbour.',
     glossary: glossary,
     history: history,
@@ -113,7 +111,33 @@ void main() {
     expect(prompt, contains('Guten Morgen.'));
     expect(prompt, contains('صباح الخير'));
     expect(captured!.arguments['sourceLanguage'], 'de');
+    // The native request carries the digest of the dispatched snapshot,
+    // recomputed independently here from the same text and pair.
+    expect(
+      captured!.arguments['inputSnapshot'],
+      inputSnapshotDigestFor(
+        sourceText: 'Hallo Welt.',
+        sourceLanguage: 'de',
+        targetLanguage: 'ar',
+      ),
+    );
     expect(captured!.arguments['targetLanguage'], 'ar');
+  });
+
+  test('edited source starts a new input snapshot identity', () async {
+    final snapshots = <Object?>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      snapshots.add(call.arguments['inputSnapshot']);
+      return Uint8List.fromList(utf8.encode('ok'));
+    });
+    final service = LocalTranslation(
+      consumer: AndroidEvidenceTranslation(channel: channel),
+      promptingByModelId: {authorization.modelId: const PlamoPrompting()},
+    );
+    await start(service).result;
+    await start(service, sourceText: 'Hallo Welt!').result;
+    expect(snapshots, hasLength(2));
+    expect(snapshots[0], isNot(snapshots[1]));
   });
 
   test('unregistered model prompting fails closed and releases the pin', () {
@@ -209,7 +233,7 @@ void main() {
     expect(grant.isOpen, isFalse);
   });
 
-  test('directional glossary selection matches by primary subtag', () {
+  test('directional glossary selection respects language and script', () {
     final terms = directionalPromptTerms(
       const [
         GlossaryTerm(term: 'Hallo', rendering: 'مرحباً'),
