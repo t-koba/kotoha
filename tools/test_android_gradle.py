@@ -1,4 +1,4 @@
-"""Contract tests for bounded Android Gradle capture and safe diagnostics."""
+"""Contract tests for bounded Android Gradle capture and safe failure categories."""
 
 import contextlib
 import io
@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tools.android_gradle import capture_command, run_command
+from tools.android_gradle import build_failure_summary, capture_command, run_command
 
 
 ENV = {
@@ -47,7 +47,7 @@ class CaptureTests(unittest.TestCase):
         status, _, reason = capture_command(["/no-such-kotoha-command"], max_bytes=10)
         self.assertEqual((status, reason), (127, "command_start_failure"))
 
-    def test_failed_command_summary_contains_only_sanitized_metadata(self):
+    def test_failed_command_summary_retains_only_fixed_failure_categories(self):
         sentinel = "PRIVATE-GRADLE-OUTPUT-9F2A"
         cases = (
             (
@@ -76,31 +76,52 @@ class CaptureTests(unittest.TestCase):
             ),
             (
                 f"/home/runner/private/kotoha_runtime.cpp:12:4: error: "
-                f"no matching function for call to 'llama_init_from_model' token={sentinel}\n",
+                f"authentication failed for api_key={sentinel}\n",
                 4096,
                 "complete",
                 None,
-                "no matching function for call to 'llama_init_from_model' token=<redacted>",
+                "compiler_error",
             ),
             (
-                "CMake Error: authorization: Bearer PRIVATE-AUTH-9F2A\n",
+                f"error: failed to fetch https://host/package?api_key={sentinel}\n",
                 4096,
                 "complete",
                 None,
-                "authorization=<redacted>",
+                "other_error",
+            ),
+            (
+                f"CMake Error: authorization: Bearer {sentinel}\n",
+                4096,
+                "complete",
+                None,
+                "cmake_error",
             ),
             (
                 "CMake Error at /home/runner/project/CMakeLists.txt:44 (message):\n"
-                f"  CMake cannot find required target token={sentinel}\n",
+                f"  CMake cannot find required target api_key={sentinel}\n",
                 4096,
                 "complete",
                 None,
-                "CMake cannot find required target token=<redacted>",
+                "cmake_error",
+            ),
+            (
+                f"ld.lld: error: undefined symbol: {sentinel}\n",
+                4096,
+                "complete",
+                None,
+                "linker_error",
+            ),
+            (
+                f"ninja: error: authentication failed for api_key={sentinel}\n",
+                4096,
+                "complete",
+                None,
+                "build_tool_error",
             ),
         )
-        for output, max_bytes, capture, expected_task, expected_diagnostic in cases:
+        for output, max_bytes, capture, expected_task, expected_category in cases:
             with (
-                self.subTest(capture=capture, expected_task=expected_task),
+                self.subTest(capture=capture, expected_category=expected_category),
                 tempfile.TemporaryDirectory() as tmpdir,
             ):
                 summary_path = Path(tmpdir) / "failure.json"
@@ -123,18 +144,30 @@ class CaptureTests(unittest.TestCase):
                     {
                         "schema_version", "run_id", "attempt", "sha", "suite",
                         "exit_status", "output_capture", "failed_task",
-                        "failure_diagnostic",
+                        "failure_category",
                     },
                 )
-                self.assertEqual(summary["schema_version"], 3)
+                self.assertEqual(summary["schema_version"], 4)
                 self.assertEqual(summary["suite"], "android-existing")
                 self.assertEqual(summary["exit_status"], 6)
                 self.assertEqual(summary["output_capture"], capture)
                 self.assertEqual(summary["failed_task"], expected_task)
-                self.assertEqual(summary["failure_diagnostic"], expected_diagnostic)
+                self.assertEqual(summary["failure_category"], expected_category)
                 self.assertNotIn(sentinel, payload)
-                self.assertNotIn("PRIVATE-AUTH-9F2A", payload)
+                self.assertNotIn("api_key", payload)
+                self.assertNotIn("https://host", payload)
                 self.assertNotIn("/home/runner", payload)
+
+    def test_failure_category_rejects_free_form_text(self):
+        with self.assertRaises(ValueError):
+            build_failure_summary(
+                ENV,
+                suite="android-existing",
+                exit_status=1,
+                capture_reason=None,
+                failed_task=None,
+                failure_category="api_key=PRIVATE",
+            )
 
     def test_evidence_runtime_commands_use_distinct_suite_labels(self):
         for suite in ("android-evidence-runtime-build", "android-evidence-runtime"):
