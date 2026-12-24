@@ -1,6 +1,6 @@
 # PLaMo per-language quality screen
 
-This is an opt-in developer measurement protocol, not model adoption, a product capability, or a user-facing quality claim. The candidate remains unadopted and inference remains unavailable by default. No product dependency is added.
+This is a developer-only measurement protocol, not model adoption, a product capability, or a user-facing quality claim. The candidate remains unadopted; no normal product build enables inference. No product dependency is added.
 
 ## Evaluation inputs
 
@@ -18,8 +18,10 @@ This is a developer-only Linux host harness for the same Kotoha native runtime a
 
 The direct-reference baseline is not a noninferiority pass. The official released MTME system outputs have not been obtained and aligned to these rows. Until exact released outputs and source alignment are available, the `−3 chrF++` paired-bootstrap comparison remains unset; vendor aggregates and unrelated smoke text are not substitutes.
 
-## Explicitly gated run
+## Evaluation scope and execution
 
-`.github/workflows/plamo-quality.yml` is manual-only. It runs only when the caller supplies the exact English license SHA and explicitly attests to either separate PFN permission or satisfaction of the applicable commercial-use conditions (including prior registration and the revenue limit) for product evaluation on an ephemeral GitHub-hosted runner. The pinned English license defines commercial purpose to include product development; the workflow input is an operator attestation, not independent proof or a legal determination. If neither basis is confirmed, do not run the workflow.
+The operator has confirmed that this use is a personal, noncommercial project under the general grant in Article 3(1), that Article 3(3)'s commercial-use conditions do not apply, and has explicitly authorized this pinned evaluation on an ephemeral GitHub-hosted runner. The model and generated translations are not bundled or redistributed; reassess the basis if Kotoha is sold or used in a business.
+
+`.github/workflows/plamo-quality.yml` is manual-only and checks the exact pinned English license digest before acquiring benchmark data or weights. The Android evidence workflow keeps ordinary calls synthetic-only; a deliberate manual dispatch runs its pinned consumer smoke. Both workflows retain only bounded sanitized summaries, not model weights or generated translation text.
 
 Weights and reference files are downloaded only into the ephemeral runner, verified against the pins, and removed after the run. The uploaded seven-day report contains aggregate scores, public segment IDs for incomplete rows, and a canary exact-reference-match sentinel plus output hash, but no source/reference text or generated translations. The canary is never scored or treated as evidence of quality. Inference itself reads local files and does not fetch model data or call a network service. The benchmark never changes the app's default inference state.

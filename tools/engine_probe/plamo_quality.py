@@ -216,10 +216,9 @@ def _measure(prepared, executable, model, timeout_seconds):
             expected.get('dataset', {}).get('selected_id_digest') !=
             'e8b85d24ec89e691901d44fca8dc764c45e9a4528080a9b4050dd93bdb2f6b44'):
         raise RuntimeError('prepared benchmark inputs are not the pinned WMT24++ sample')
-    if (os.environ.get('KOTOHA_PLAMO_TERMS_ACCEPTED_SHA256') !=
-            '0a91796807d0f1641a0543f2ace9a973190d3acd71a6336251988af410d6c2f7' or
-            os.environ.get('KOTOHA_PLAMO_COMMERCIAL_USE_AUTHORIZED') != '1'):
-        raise RuntimeError('required PLaMo license-use attestations are missing')
+    if os.environ.get('KOTOHA_PLAMO_TERMS_ACCEPTED_SHA256') != (
+            '0a91796807d0f1641a0543f2ace9a973190d3acd71a6336251988af410d6c2f7'):
+        raise RuntimeError('the exact pinned PLaMo English license digest was not accepted')
     dataset_manifest_bytes = DATASET_MANIFEST.read_bytes()
     if expected['dataset'].get('manifest_sha256') != hashlib.sha256(
             dataset_manifest_bytes).hexdigest():
@@ -442,12 +441,10 @@ def _measure(prepared, executable, model, timeout_seconds):
             'runner_sha256': _file_digest(executable)[1],
             'source_revision': os.environ.get('GITHUB_SHA'),
         },
-        'license_use_attestation': {
-            'english_terms_sha256': '0a91796807d0f1641a0543f2ace9a973190d3acd71a6336251988af410d6c2f7',
-            'japanese_terms_sha256': '835e967f5a744c4a337e474f9f23a4cb879a6ac442fcc3e3a557df07d561c68a',
-            'terms_acceptance': 'explicit digest confirmation supplied to workflow',
-            'commercial_use_authorized': True,
-            'note': 'Operator attestation only; this report does not determine license compliance.',
+        'license_terms': {
+            'english_sha256': '0a91796807d0f1641a0543f2ace9a973190d3acd71a6336251988af410d6c2f7',
+            'japanese_sha256': '835e967f5a744c4a337e474f9f23a4cb879a6ac442fcc3e3a557df07d561c68a',
+            'accepted_english_sha256': os.environ['KOTOHA_PLAMO_TERMS_ACCEPTED_SHA256'],
         },
         'metric': {
             'name': 'chrF++',
@@ -498,8 +495,6 @@ def main():
     run.add_argument('--output', required=True, type=Path)
     run.add_argument('--timeout-seconds', required=True, type=float)
     run.add_argument('--terms-accepted-sha256', required=True)
-    run.add_argument('--commercial-use-authorized', action='store_true',
-                     help='attest that applicable PFN commercial-use conditions are met')
     args = parser.parse_args()
     try:
         if args.command == 'acquire':
@@ -507,8 +502,6 @@ def main():
             return 0
         if args.command == 'run':
             os.environ['KOTOHA_PLAMO_TERMS_ACCEPTED_SHA256'] = args.terms_accepted_sha256
-            os.environ['KOTOHA_PLAMO_COMMERCIAL_USE_AUTHORIZED'] = (
-                '1' if args.commercial_use_authorized else '0')
         report, complete = _measure(
             args.prepared, args.runner, args.model, args.timeout_seconds)
         _write_report(args.output, report)

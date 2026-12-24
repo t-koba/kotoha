@@ -55,7 +55,24 @@ class PlamoQualityTests(unittest.TestCase):
             'translated',
         )
 
-    def test_inference_refuses_without_explicit_license_attestations(self):
+    def test_quality_workflow_is_manual_and_uses_only_the_pinned_terms_digest(self):
+        workflow = (Path(__file__).resolve().parents[2] /
+                    '.github/workflows/plamo-quality.yml').read_text(encoding='utf-8')
+        self.assertIn('workflow_dispatch:', workflow)
+        self.assertIn(
+            'default: 0a91796807d0f1641a0543f2ace9a973190d3acd71a6336251988af410d6c2f7',
+            workflow,
+        )
+        self.assertNotIn('commercial_use_authorized', workflow)
+        self.assertNotIn('commercial-use-authorized', workflow)
+        self.assertIn('--terms-accepted-sha256', workflow)
+        self.assertIn('Validate the pinned PLaMo license digest', workflow)
+        self.assertLess(
+            workflow.index('Validate the pinned PLaMo license digest'),
+            workflow.index('Acquire pinned WMT24++ reference files'),
+        )
+
+    def test_inference_refuses_without_exact_license_digest(self):
         prepared = {
             'schema_version': 1,
             'dataset': {
@@ -68,7 +85,9 @@ class PlamoQualityTests(unittest.TestCase):
             path = Path(temporary) / 'prepared.json'
             path.write_text(json.dumps(prepared), encoding='utf-8')
             with mock.patch.dict(os.environ, {}, clear=True):
-                with self.assertRaisesRegex(RuntimeError, 'attestations'):
+                with self.assertRaisesRegex(
+                    RuntimeError, 'exact pinned PLaMo English license digest'
+                ):
                     plamo_quality._measure(path, Path('missing-runner'),
                                            Path('missing-model'), 1)
 

@@ -204,14 +204,14 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
         self.assertEqual(result["counts"]["skipped"], 0)
         self.assertNotIn(slug, {case["id"] for case in result["cases"]})
 
-    def test_pinned_model_inference_is_off_by_default_and_explicitly_gated(self):
+    def test_pinned_model_inference_is_manual_and_uses_exact_terms(self):
         root = Path(__file__).resolve().parent.parent
         workflow = (root / ".github/workflows/android-evidence-runtime.yml").read_text(
             encoding="utf-8"
         )
         self.assertRegex(
             workflow,
-            r"(?s)workflow_call:\s+inputs:.*?commercial_use_authorized:\s+"
+            r"(?s)workflow_call:\s+inputs:.*?run_plamo_inference:\s+"
             r"default:\s+false",
         )
         self.assertIn("workflow_dispatch:", workflow)
@@ -220,22 +220,22 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
         )[0]
         self.assertRegex(
             dispatch_inputs,
-            r"(?s)commercial_use_authorized:.*?default:\s+false",
+            r"(?s)run_plamo_inference:.*?default:\s+true",
         )
-        self.assertIn("Validate explicit PLaMo inference authorization", workflow)
+        self.assertIn("Validate the pinned PLaMo license digest", workflow)
         self.assertIn(
             "0a91796807d0f1641a0543f2ace9a973190d3acd71a6336251988af410d6c2f7",
             workflow,
         )
         for name in (
-            "Acquire PLaMo fixtures only after explicit authorization",
-            "Stage PLaMo fixtures on the emulator after authorization",
+            "Acquire PLaMo fixtures only for the selected inference run",
+            "Stage PLaMo fixtures on the emulator for the selected inference run",
             "Check PLaMo translation through the Android evidence consumer",
         ):
             start = workflow.index(f"name: {name}")
             end = workflow.find("\n      - name:", start + 1)
             block = workflow[start:] if end < 0 else workflow[start:end]
-            self.assertIn("if: ${{ inputs.commercial_use_authorized }}", block)
+            self.assertIn("if: ${{ inputs.run_plamo_inference }}", block)
         self.assertIn(
             "class=org.kotoha.app.EvidenceRuntimeTest#"
             "testNativeFailureAndCancellationTearDownBeforePackageLeaseRelease",

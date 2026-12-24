@@ -120,14 +120,14 @@ class AndroidCiSummaryTests(unittest.TestCase):
                       "build/app/outputs/flutter-apk/app-release.apk", ci_workflow)
         self.assertIn("on:\n  workflow_call:", workflow)
         self.assertIn("workflow_dispatch:", workflow)
-        self.assertIn("commercial_use_authorized:", workflow)
+        self.assertIn("run_plamo_inference:", workflow)
         self.assertIn("default: false", workflow)
         self.assertIn("uses: ./.github/workflows/android-evidence-runtime.yml", ci_workflow)
         evidence_job = ci_workflow.split(
             "\n  android-evidence-runtime:\n", 1
         )[1].split("\n  ios:", 1)[0]
         self.assertNotIn("if:", evidence_job)
-        self.assertNotIn("commercial_use_authorized:", evidence_job)
+        self.assertNotIn("run_plamo_inference:", evidence_job)
         triggers = ci_workflow.split("\non:\n", 1)[1].split("\npermissions:\n", 1)[0]
         for event, marker in (
             ("push to dev", "      - dev"),
@@ -160,7 +160,7 @@ class AndroidCiSummaryTests(unittest.TestCase):
             app_gradle,
         )
         self.assertIn("Require the synthetic evidence runtime test to pass exactly once", workflow)
-        self.assertIn("Require the authorized PLaMo consumer test to pass exactly once", workflow)
+        self.assertIn("Require the PLaMo consumer test to pass exactly once", workflow)
 
     def test_instrumentation_preserves_commands_with_one_bounded_capture(self):
         workflow = WORKFLOW.read_text(encoding="utf-8")
