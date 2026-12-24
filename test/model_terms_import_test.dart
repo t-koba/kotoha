@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
@@ -38,6 +39,28 @@ class ReusingManifestReader implements PackageReader {
       }
     }
     return signature;
+  }
+}
+
+class PlamoFixtureReader implements PackageReader {
+  PlamoFixtureReader(this.directory);
+
+  final Directory directory;
+  final requests = <String>[];
+
+  @override
+  Future<Uint8List?> readDirectoryFile(String path, int maxBytes) async {
+    requests.add(path);
+    final digest = switch (path) {
+      'LICENSE/en' =>
+        '0a91796807d0f1641a0543f2ace9a973190d3acd71a6336251988af410d6c2f7',
+      'LICENSE/ja' =>
+        '835e967f5a744c4a337e474f9f23a4cb879a6ac442fcc3e3a557df07d561c68a',
+      _ => null,
+    };
+    if (digest == null) return null;
+    final bytes = await File('${directory.path}/$digest').readAsBytes();
+    return bytes.length <= maxBytes ? bytes : null;
   }
 }
 
@@ -216,6 +239,61 @@ void main() {
       expect(modelVerified, isFalse);
       expect(reviewed, isFalse);
     },
+  );
+
+  test(
+    'PLaMo local import binds pinned fixture bytes before acceptance',
+    () async {
+      const modelDigest =
+          '70891ec70dc7ab4205745a38307867c2881b99239f20327927633abfe4bc9ec6';
+      const modelSize = 573126848;
+      final fixtureDirectory = Directory(
+        Platform.environment['KOTOHA_PLAMO_FIXTURE_DIR']!,
+      );
+      final reader = PlamoFixtureReader(fixtureDirectory);
+      var modelVerified = false;
+      var reviewerCalled = false;
+
+      final authorization = await const ModelTermsImport().runUserLocalPlamo(
+        reader,
+        (files) async {
+          if (files.length != 1) return false;
+          final declared = files.single;
+          if (declared.path != 'plamo-3-translate-0.8b-Q4_K_M.gguf' ||
+              declared.role != 'weights' ||
+              declared.sizeBytes != modelSize ||
+              declared.sha256 != modelDigest) {
+            return false;
+          }
+          // This fixture test streams the bytes for evidence; production
+          // verifies them natively so model bytes never enter Dart.
+          final model = File('${fixtureDirectory.path}/$modelDigest');
+          if (await model.length() != modelSize) return false;
+          modelVerified =
+              (await sha256.bind(model.openRead()).first).toString() ==
+              modelDigest;
+          return modelVerified;
+        },
+        (review) async {
+          expect(modelVerified, isTrue);
+          reviewerCalled = true;
+          expect(review.modelId, 'plamo-3-translate-0.8b');
+          expect(review.verifiedTermsFileCount, 2);
+          expect(review.provenance, ModelPackageProvenance.userLocal);
+          expect(review.signatureSha256, isNull);
+          return true;
+        },
+      );
+
+      expect(reader.requests, ['LICENSE/en', 'LICENSE/ja']);
+      expect(modelVerified, isTrue);
+      expect(reviewerCalled, isTrue);
+      expect(authorization, isNotNull);
+      expect(authorization!.provenance, ModelPackageProvenance.userLocal);
+      expect(authorization.signatureSha256, isNull);
+      expect(authorization.localManifestBytes, isNotNull);
+    },
+    skip: Platform.environment['KOTOHA_PLAMO_FIXTURE_DIR'] == null,
   );
 
   test('stored local review rejects a noncanonical local manifest', () async {

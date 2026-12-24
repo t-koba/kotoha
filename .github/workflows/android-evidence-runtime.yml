@@ -119,6 +119,11 @@ jobs:
         env:
           ENGINE_ACCEPT_PLAMO_TERMS_SHA256: ${{ inputs.accept_terms_sha256 }}
         run: python3 tools/engine_probe/plamo_acquire.py --directory "$RUNNER_TEMP/kotoha-plamo-model" --accept-terms-sha256 "$ENGINE_ACCEPT_PLAMO_TERMS_SHA256" --timeout-seconds '300'
+      - name: Verify user-local PLaMo import against exact fixtures
+        if: ${{ inputs.run_plamo_inference }}
+        env:
+          KOTOHA_PLAMO_FIXTURE_DIR: ${{ runner.temp }}/kotoha-plamo-model
+        run: flutter test --no-pub test/model_terms_import_test.dart --plain-name 'PLaMo local import binds pinned fixture bytes before acceptance'
       - name: Boot API-35 Android Emulator for evidence runtime test
         id: evidence-runtime-emulator
         timeout-minutes: 8
