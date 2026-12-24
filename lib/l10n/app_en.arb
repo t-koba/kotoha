@@ -467,6 +467,18 @@
       }
     }
   },
+  "allowModelRuntimeUse": "Allow on-device translation",
+  "allowModelRuntimeUseBody": "Allow model {id} to translate text on this device, only when you ask it to? This permission does not send text over a network. You can withdraw it at any time. It lasts for this session only and nothing is stored.",
+  "@allowModelRuntimeUseBody": {
+    "description": "Names the model allowed to translate on-device for this session.",
+    "placeholders": {
+      "id": {
+        "example": "plamo-3-translate-0.8b"
+      }
+    }
+  },
+  "revokeModelRuntimeUse": "Withdraw translation permission",
+  "modelRuntimeUseActive": "On-device translation is allowed for this session's reviewed model. Withdraw it any time below.",
   "clearModelConsent": "Clear session consent",
   "modelConsentCleared": "Session acceptance cleared. No approval is retained.",
   "modelReleaseFailure": "Temporary folder access could not be released. Session acceptance was cleared.",

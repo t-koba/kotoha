@@ -40,7 +40,62 @@ typedef _StoredModelAction = (ModelPackageIdentity, bool delete);
 /// runtime-use gate stays fail-closed until a receipt exists.
 final class ModelSession {
   ModelRegistry registry = ModelRegistry();
+  final ConsentStore consents = ConsentStore();
   EphemeralModelAuthorization? authorization;
+
+  static const _runtimeTranslationCapability = 'translation.text';
+  static const _localParty = 'kotoha.local';
+
+  String? get _runtimeUseReceiptId {
+    final accepted = authorization;
+    if (accepted == null) return null;
+    return 'runtime-use-${accepted.manifestDigest.substring(0, 16)}';
+  }
+
+  /// Whether a live runtime-use receipt covers the session authorization.
+  bool get runtimeTranslationAllowed {
+    final accepted = authorization;
+    if (accepted == null) return false;
+    return consents.activeFor(
+          accepted.manifestDigest,
+          accepted.termsDigest,
+          ConsentPurpose.translation,
+          _runtimeTranslationCapability,
+          accepted.modelId,
+          _localParty,
+        ) !=
+        null;
+  }
+
+  /// Mints the runtime-use receipt for the current authorization. Callers
+  /// must already have shown the distinct runtime-use confirmation; with
+  /// no authorization this grants nothing.
+  void grantRuntimeTranslationUse(DateTime now) {
+    final accepted = authorization;
+    final receiptId = _runtimeUseReceiptId;
+    if (accepted == null || receiptId == null) return;
+    consents.grant(
+      ConsentReceipt(
+        id: receiptId,
+        manifestDigest: accepted.manifestDigest,
+        termsDigest: accepted.termsDigest,
+        purpose: ConsentPurpose.translation,
+        scope: ConsentScope(
+          modelId: accepted.modelId,
+          capabilityIds: const {_runtimeTranslationCapability},
+        ),
+        partyId: _localParty,
+        grantedAt: now,
+      ),
+      now: now,
+    );
+  }
+
+  /// Withdraws the runtime-use receipt for the current authorization.
+  bool revokeRuntimeTranslationUse() {
+    final receiptId = _runtimeUseReceiptId;
+    return receiptId != null && consents.revoke(receiptId);
+  }
 }
 
 class _ModelManagementPanel extends StatefulWidget {
@@ -291,6 +346,31 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
       _modelConsentStatusKey,
       AppLocalizations.of(context)!.modelConsentCleared,
     );
+  }
+
+  Future<void> _grantRuntimeUse() async {
+    final accepted = _sessionModelAuthorization;
+    if (accepted == null || _actionsDisabled) return;
+    final strings = AppLocalizations.of(context)!;
+    if (!await _confirmAction(
+          context: context,
+          key: 'model-runtime-use',
+          title: strings.allowModelRuntimeUse,
+          description: strings.allowModelRuntimeUseBody(accepted.modelId),
+          confirm: strings.allowModelRuntimeUse,
+        ) ||
+        !mounted ||
+        !identical(accepted, _sessionModelAuthorization)) {
+      return;
+    }
+    setState(
+      () => widget.session.grantRuntimeTranslationUse(DateTime.now().toUtc()),
+    );
+  }
+
+  void _revokeRuntimeUse() {
+    if (_actionsDisabled) return;
+    setState(() => widget.session.revokeRuntimeTranslationUse());
   }
 
   Future<void> _copyModelPackage() async {
@@ -606,6 +686,43 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
             child: Text(
               strings.modelBindingActive,
               key: const ValueKey('model-binding-active'),
+            ),
+          ),
+        if (_sessionModelAuthorization != null &&
+            widget.session.runtimeTranslationAllowed)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              strings.modelRuntimeUseActive,
+              key: const ValueKey('model-runtime-use-active'),
+            ),
+          ),
+        if (_sessionModelAuthorization != null &&
+            widget.session.runtimeTranslationAllowed)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                key: const ValueKey('revoke-model-runtime-use'),
+                onPressed: _actionsDisabled ? null : _revokeRuntimeUse,
+                icon: const Icon(Icons.block_outlined),
+                label: Text(strings.revokeModelRuntimeUse),
+              ),
+            ),
+          ),
+        if (_sessionModelAuthorization != null &&
+            !widget.session.runtimeTranslationAllowed)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                key: const ValueKey('allow-model-runtime-use'),
+                onPressed: _actionsDisabled ? null : _grantRuntimeUse,
+                icon: const Icon(Icons.translate_outlined),
+                label: Text(strings.allowModelRuntimeUse),
+              ),
             ),
           ),
         if (_sessionModelAuthorization != null)

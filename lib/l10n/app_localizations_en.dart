@@ -482,6 +482,21 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get allowModelRuntimeUse => 'Allow on-device translation';
+
+  @override
+  String allowModelRuntimeUseBody(Object id) {
+    return 'Allow model $id to translate text on this device, only when you ask it to? This permission does not send text over a network. You can withdraw it at any time. It lasts for this session only and nothing is stored.';
+  }
+
+  @override
+  String get revokeModelRuntimeUse => 'Withdraw translation permission';
+
+  @override
+  String get modelRuntimeUseActive =>
+      'On-device translation is allowed for this session\'s reviewed model. Withdraw it any time below.';
+
+  @override
   String get clearModelConsent => 'Clear session consent';
 
   @override

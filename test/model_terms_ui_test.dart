@@ -1791,4 +1791,46 @@ void main() {
     await openStored(tester);
     expect(find.text(strings.modelStoredEmpty), findsOneWidget);
   });
+
+  testAndroid('runtime-use consent grants and revokes distinctly', (
+    tester,
+  ) async {
+    installFixture('Synthetic model terms');
+    await openAndroid(tester);
+    await acceptTerms(tester);
+    expect(find.byKey(const ValueKey('model-session-active')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('model-runtime-use-active')),
+      findsNothing,
+    );
+
+    await tapVisible(
+      tester,
+      find.byKey(const ValueKey('allow-model-runtime-use')),
+    );
+    await tester.tap(find.byKey(const ValueKey('confirm-model-runtime-use')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('model-runtime-use-active')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('revoke-model-runtime-use')),
+      findsOneWidget,
+    );
+
+    await tapVisible(
+      tester,
+      find.byKey(const ValueKey('revoke-model-runtime-use')),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('model-runtime-use-active')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey('allow-model-runtime-use')),
+      findsOneWidget,
+    );
+  });
 }

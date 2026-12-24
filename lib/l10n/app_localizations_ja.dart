@@ -467,6 +467,21 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String get allowModelRuntimeUse => '端末上での翻訳を許可';
+
+  @override
+  String allowModelRuntimeUseBody(Object id) {
+    return 'モデル $id が、あなたが依頼したときに限り、この端末上でテキストを翻訳することを許可しますか？この許可によってテキストがネットワーク経由で送信されることはありません。許可はいつでも取り消せます。このセッション限りで、何も保存されません。';
+  }
+
+  @override
+  String get revokeModelRuntimeUse => '翻訳の許可を取り消す';
+
+  @override
+  String get modelRuntimeUseActive =>
+      'このセッションで確認済みのモデルによる端末上での翻訳が許可されています。下からいつでも取り消せます。';
+
+  @override
   String get clearModelConsent => 'セッションの同意を解除';
 
   @override

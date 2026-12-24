@@ -854,6 +854,30 @@ abstract class AppLocalizations {
   /// **'モデル {id} のセッション同意を記録しました（ダイジェストのみ）。モデルの実行機能は有効ではありません。'**
   String modelSessionActive(Object id);
 
+  /// No description provided for @allowModelRuntimeUse.
+  ///
+  /// In ja, this message translates to:
+  /// **'端末上での翻訳を許可'**
+  String get allowModelRuntimeUse;
+
+  /// Names the model allowed to translate on-device for this session.
+  ///
+  /// In ja, this message translates to:
+  /// **'モデル {id} が、あなたが依頼したときに限り、この端末上でテキストを翻訳することを許可しますか？この許可によってテキストがネットワーク経由で送信されることはありません。許可はいつでも取り消せます。このセッション限りで、何も保存されません。'**
+  String allowModelRuntimeUseBody(Object id);
+
+  /// No description provided for @revokeModelRuntimeUse.
+  ///
+  /// In ja, this message translates to:
+  /// **'翻訳の許可を取り消す'**
+  String get revokeModelRuntimeUse;
+
+  /// No description provided for @modelRuntimeUseActive.
+  ///
+  /// In ja, this message translates to:
+  /// **'このセッションで確認済みのモデルによる端末上での翻訳が許可されています。下からいつでも取り消せます。'**
+  String get modelRuntimeUseActive;
+
   /// No description provided for @clearModelConsent.
   ///
   /// In ja, this message translates to:

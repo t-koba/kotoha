@@ -41,6 +41,7 @@ import 'workspace_draft_store.dart';
 import 'workspace_backup_service.dart';
 import 'workspace_export.dart';
 import 'model_capabilities.dart';
+import 'consent_store.dart';
 import 'model_terms_import.dart';
 import 'model_file_integrity.dart';
 import 'model_package_android.dart';
