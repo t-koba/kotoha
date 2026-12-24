@@ -102,14 +102,16 @@ class PlamoQualityTests(unittest.TestCase):
             f'{domain}\t{segment_id}' for domain, segment_id in sorted(pairs)
         )
         digest = hashlib.sha256(canonical.encode('utf-8')).hexdigest()
+        _, dataset_pins = plamo_quality._dataset_pins()
         samples = {
-            'en-ja_JP': [
+            lp: [
                 {'domain': domain, 'segment_id': segment_id}
                 for domain, segment_id in pairs
-            ],
+            ]
+            for lp in dataset_pins
         }
         with mock.patch.object(plamo_quality, 'SELECTED_IDS_DIGEST', digest):
-            plamo_quality._validate_sample_selection(samples, {'en-ja_JP': {}})
+            plamo_quality._validate_sample_selection(samples, dataset_pins)
 
     def test_measure_rejects_incomplete_pinned_sample_payload_before_inference(self):
         manifest, pins = plamo_quality._dataset_pins()
