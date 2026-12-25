@@ -287,8 +287,28 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
             workflow.index("Check user-local PLaMo activation without inference"),
         )
         self.assertIn("Reject conflicting PLaMo evidence modes", workflow)
+        reinstall = "Install PLaMo target app after synthetic instrumentation"
+        reinstall_start = workflow.index(f"name: {reinstall}")
+        reinstall_end = workflow.find("\n      - name:", reinstall_start + 1)
+        reinstall_block = (
+            workflow[reinstall_start:]
+            if reinstall_end < 0
+            else workflow[reinstall_start:reinstall_end]
+        )
+        self.assertIn(
+            "if: ${{ inputs.run_plamo_inference || inputs.run_plamo_import_only }}",
+            reinstall_block,
+        )
+        self.assertIn(
+            "adb install -r android/app/build/outputs/apk/debug/app-debug.apk",
+            reinstall_block,
+        )
         self.assertLess(
             workflow.index("Require the synthetic evidence runtime test to pass exactly once"),
+            workflow.index(reinstall),
+        )
+        self.assertLess(
+            workflow.index(reinstall),
             workflow.index("Stage PLaMo fixtures on the emulator for the selected evidence run"),
         )
         self.assertLess(
