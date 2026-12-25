@@ -73,9 +73,11 @@ and closed until evidence is tied to the same release artifact:
   complete distribution audit.
 - Actual package/runtime membership and any required platform dependencies.
   The release product has no adopted engine or model. An unpublished debug-only
-  Android target references the pinned llama.cpp source and carries its top-level
-  MIT notice, but its binary membership, selected native-member notices,
-  runtime closure, origin, and rights remain unverified; this is not release evidence.
+  Android target references the pinned llama.cpp source, whose upstream top-level
+  `LICENSE` is MIT. The matching `assets/licenses/llama.cpp-MIT.txt` is declared in
+  `pubspec.yaml` and registered with `LicenseRegistry`, but exact APK inclusion of
+  the native libraries and full runtime closure are unverified. Selected native-member
+  notices, origin, and distribution rights remain unverified; this is not release evidence.
 - Product capabilities and acceptance, including language routes, model/engine
   identity, and verified user outcomes. The current workspace is manual text
   editing, not automatic translation; model assets remain separately
