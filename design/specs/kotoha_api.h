@@ -106,9 +106,15 @@ KOTOHA_API kotoha_status kotoha_capabilities(
  * asset reference, verifies the declared weight bytes once, and loads the model
  * once before processing its segments sequentially. Each committed segment has
  * a unique result_ref listed in the terminal result_refs. When a segment
- * exceeds the output ceiling the runtime continues the remaining segments and
+ * exceeds its output budget the runtime continues the remaining segments and
  * terminates as failed with reason_code output_truncated and the committed
- * result_refs, so the caller can retry only the uncommitted segment.
+ * result_refs, so the caller can retry only the uncommitted segment. The JSON
+ * request may set max_output_tokens to a positive generation ceiling; omitted
+ * or zero uses max(128, eight times the tokenized prompt length), clamped to
+ * that segment's remaining model context. A requested ceiling is also
+ * clamped to that per-segment context remainder. The runtime's UTF-8
+ * output-byte bound is also a truncation boundary; either limit produces
+ * output_truncated so the caller can retry the uncommitted segment.
  */
 KOTOHA_API kotoha_status kotoha_engine_create(
  kotoha_runtime *runtime, const kotoha_control_request *descriptor,

@@ -454,7 +454,6 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
             segmentArray.put(item)
         }
         request.put("segments", segmentArray)
-        request.put("max_output_tokens", MAX_OUTPUT_TOKENS)
         if (stopStrings.isNotEmpty()) {
             request.put("stop_strings", JSONArray(stopStrings))
         }
@@ -718,7 +717,6 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
         private const val MAX_PROMPT_BYTES = 64 * 1024
         private const val MAX_SOURCE_BYTES = 64 * 1024
         private const val MAX_STOP_STRINGS_BYTES = 64 * 1024
-        private const val MAX_OUTPUT_TOKENS = 128
         private const val MAX_COMPUTE_THREADS = 1
         // Zero explicitly requests no cap; the pinned llama.cpp backend cannot
         // enforce a nonzero hard memory bound and rejects it at runtime creation.

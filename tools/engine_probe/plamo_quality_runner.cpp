@@ -167,7 +167,6 @@ int run(const char *model_path, const json &input) {
             {"run_id", "plamo-quality-run"},
             {"asset_reference", reference},
             {"segments", segments},
-            {"max_output_tokens", 128},
             {"stop_strings", {"<|plamo:tag|>", "<|plamo:bos|>"}},
         };
         const std::string serialized = request_json.dump();

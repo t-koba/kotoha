@@ -605,7 +605,6 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
             segments.put(segment);
         }
         request.put("segments", segments);
-        request.put("max_output_tokens", 16);
         JSONArray stops = new JSONArray();
         stops.put("<|plamo:tag|>");
         stops.put("<|plamo:bos|>");

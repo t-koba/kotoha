@@ -14,6 +14,7 @@
 #include <cstring>
 #include <deque>
 #include <fcntl.h>
+#include <limits>
 #include <memory>
 #include <mutex>
 #include <new>
@@ -60,7 +61,7 @@ struct kotoha_job {
     std::string run_id;
     std::vector<kotoha_segment> segments;
     std::vector<std::string> stop_strings;
-    uint32_t max_output_tokens = 128;
+    int32_t max_output_tokens = 0;
     uint32_t compute_threads = 1;
     std::string asset_reference;
     int asset_fd = -1;
@@ -89,7 +90,8 @@ namespace {
 constexpr size_t kMaxTextBytes = 64 * 1024;
 constexpr size_t kMaxIdBytes = 128;
 constexpr int32_t kMaxPromptTokens = 2048;
-constexpr int32_t kMaxOutputTokens = 128;
+constexpr int32_t kMinimumAutomaticOutputTokens = 128;
+constexpr int32_t kOutputTokensPerPromptToken = 8;
 
 std::once_flag backend_once;
 thread_local bool model_load_nul_diagnostic = false;
@@ -508,7 +510,8 @@ bool append_piece(const llama_vocab *vocab, llama_token token,
 bool run_segment_inference(const kotoha_job &job, const kotoha_segment &segment,
                            llama_model *model, const llama_vocab *vocab,
                            llama_context *context, int32_t needed,
-                           std::string &output, std::string &reason) {
+                           int32_t output_token_limit, std::string &output,
+                           std::string &reason) {
     if (job.cancelled.load(std::memory_order_relaxed)) {
         reason = "cancelled";
         return false;
@@ -566,7 +569,7 @@ bool run_segment_inference(const kotoha_job &job, const kotoha_segment &segment,
     bool finished = false;
     int32_t position = 0;
     for (int32_t generated = 0;
-         generated < static_cast<int32_t>(job.max_output_tokens);
+         generated < output_token_limit;
          ++generated) {
         if (job.cancelled.load(std::memory_order_relaxed)) {
             reason = "cancelled";
@@ -583,7 +586,9 @@ bool run_segment_inference(const kotoha_job &job, const kotoha_segment &segment,
             break;
         }
         if (!append_piece(vocab, token, output)) {
-            reason = "native_output_failed";
+            reason = output.size() > kMaxTextBytes
+                ? "output_truncated"
+                : "native_output_failed";
             return false;
         }
         size_t stop_length = 0;
@@ -672,9 +677,17 @@ BatchInferenceOutcome run_job_inference(
     }
 
     const llama_vocab *vocab = llama_model_get_vocab(model.get());
+    const int32_t model_context_tokens = llama_model_n_ctx_train(model.get());
+    if (model_context_tokens < 1) {
+        reason = "native_context_failed";
+        return BatchInferenceOutcome::failed;
+    }
     std::vector<int32_t> prompt_token_counts;
+    std::vector<int32_t> output_token_limits;
     prompt_token_counts.reserve(job->segments.size());
+    output_token_limits.reserve(job->segments.size());
     int32_t max_prompt_tokens = 0;
+    int32_t context_tokens = 0;
     for (const auto &segment : job->segments) {
         if (job->cancelled.load(std::memory_order_relaxed)) {
             reason = "cancelled";
@@ -683,21 +696,35 @@ BatchInferenceOutcome run_job_inference(
         const int32_t needed = -llama_tokenize(
             vocab, segment.prompt.data(),
             static_cast<int32_t>(segment.prompt.size()), nullptr, 0, true, true);
-        if (needed < 1 || needed > kMaxPromptTokens) {
+        if (needed < 1 || needed > kMaxPromptTokens ||
+            needed >= model_context_tokens) {
+            reason = "invalid_prompt";
+            return BatchInferenceOutcome::failed;
+        }
+        const int32_t available_output_tokens = model_context_tokens - needed;
+        const int64_t automatic_output_tokens = std::max<int64_t>(
+            kMinimumAutomaticOutputTokens,
+            static_cast<int64_t>(needed) * kOutputTokensPerPromptToken);
+        const int32_t output_token_limit = job->max_output_tokens == 0
+            ? static_cast<int32_t>(std::min<int64_t>(
+                  automatic_output_tokens, available_output_tokens))
+            : std::min(job->max_output_tokens, available_output_tokens);
+        if (output_token_limit < 1) {
             reason = "invalid_prompt";
             return BatchInferenceOutcome::failed;
         }
         prompt_token_counts.push_back(needed);
+        output_token_limits.push_back(output_token_limit);
         max_prompt_tokens = std::max(max_prompt_tokens, needed);
+        context_tokens = std::max(context_tokens, needed + output_token_limit);
     }
     if (job->cancelled.load(std::memory_order_relaxed)) {
         reason = "cancelled";
         return BatchInferenceOutcome::cancelled;
     }
-    // Bound one reusable context by the largest segment, not the whole document.
+    // Bound one reusable context by the largest prompt plus its automatic budget.
     llama_context_params context_params = llama_context_default_params();
-    context_params.n_ctx =
-        static_cast<uint32_t>(max_prompt_tokens + job->max_output_tokens);
+    context_params.n_ctx = static_cast<uint32_t>(context_tokens);
     context_params.n_batch = static_cast<uint32_t>(max_prompt_tokens);
     context_params.n_threads = static_cast<int32_t>(job->compute_threads);
     context_params.n_threads_batch = static_cast<int32_t>(job->compute_threads);
@@ -722,7 +749,8 @@ BatchInferenceOutcome run_job_inference(
         std::string segment_reason;
         if (run_segment_inference(
                 *job, segment, model.get(), vocab, context.get(),
-                prompt_token_counts[segment_index], output, segment_reason)) {
+                prompt_token_counts[segment_index],
+                output_token_limits[segment_index], output, segment_reason)) {
             if (!enqueue_event(
                     job,
                     make_committed_event(*job, segment, sequence, output),
@@ -1151,12 +1179,13 @@ KOTOHA_API kotoha_status kotoha_submit(
         return KOTOHA_INTERNAL_ERROR;
     }
 
-    int64_t max_output_tokens = kMaxOutputTokens;
+    int64_t max_output_tokens = 0;
     const auto token_entry = object.find("max_output_tokens");
     if (token_entry != object.end()) {
         if (!token_entry->is_number_integer()) return KOTOHA_INVALID_ARGUMENT;
         max_output_tokens = token_entry->get<int64_t>();
-        if (max_output_tokens < 1 || max_output_tokens > kMaxOutputTokens) {
+        if (max_output_tokens < 0 ||
+            max_output_tokens > std::numeric_limits<int32_t>::max()) {
             return KOTOHA_INVALID_ARGUMENT;
         }
     }
@@ -1249,7 +1278,7 @@ KOTOHA_API kotoha_status kotoha_submit(
         job->run_id = run_id;
         job->segments = std::move(segments);
         job->stop_strings = stop_strings;
-        job->max_output_tokens = static_cast<uint32_t>(max_output_tokens);
+        job->max_output_tokens = static_cast<int32_t>(max_output_tokens);
         job->compute_threads = engine->runtime->config.max_compute_threads;
         job->asset_reference = asset_reference;
         job->event_budget = event_budget;

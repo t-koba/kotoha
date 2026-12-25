@@ -21,11 +21,11 @@ on:
         required: false
         type: string
       direction:
-        description: Run every unfinished direction or resume one direction
+        description: Run all four directions or resume one direction
         default: all
         required: true
         type: choice
-        options: [all, en-gu_IN, en-kn_IN, en-ml_IN]
+        options: [all, en-ja_JP, en-gu_IN, en-kn_IN, en-ml_IN]
       domain:
         description: Run every domain or resume one domain
         default: all
@@ -89,7 +89,7 @@ jobs:
           import json
           import os
 
-          allowed = ("en-gu_IN", "en-kn_IN", "en-ml_IN")
+          allowed = ("en-ja_JP", "en-gu_IN", "en-kn_IN", "en-ml_IN")
           selected = os.environ.get("DIRECTION_INPUT") or "all"
           if selected == "all":
               directions = allowed
@@ -111,7 +111,7 @@ jobs:
       matrix:
         direction: >-
           ${{ fromJSON(needs.direction_plan.outputs.directions ||
-          '["en-gu_IN","en-kn_IN","en-ml_IN"]') }}
+          '["en-ja_JP","en-gu_IN","en-kn_IN","en-ml_IN"]') }}
     env:
       PYTHONDONTWRITEBYTECODE: '1'
       PIP_DISABLE_PIP_VERSION_CHECK: '1'
@@ -161,6 +161,10 @@ jobs:
         run: |
           flutter pub get --enforce-lockfile
           python -m pip install -r tools/engine_probe/requirements-quality.txt
+
+      - name: Verify the product retry-split bridge
+        working-directory: tools/engine_probe
+        run: python -m unittest test_plamo_quality.RetrySplitIntegrationTests -v
 
       - name: Acquire pinned WMT24++ reference files
         run: >-

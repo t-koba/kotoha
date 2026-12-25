@@ -3,9 +3,9 @@
 
 A run measures a bounded range of one pinned direction/domain through the
 offline Kotoha native C API. It stores only sample identifiers, status, and
-chrF++ sufficient statistics. Aggregate recursively merges matching ranges
-and the provenance-pinned complete Japanese seed; it never averages shard
-scores or retains source/reference text or generated translations.
+chrF++ sufficient statistics. Aggregate merges matching sample ranges for all
+four directions; it never averages shard scores or retains source/reference
+text or generated translations.
 """
 import argparse
 from datetime import datetime, timezone
@@ -27,7 +27,6 @@ import smoke
 ROOT = Path(__file__).resolve().parent
 DATASET_MANIFEST = ROOT / 'model' / 'wmt24pp_fixtures.json'
 MODEL_MANIFEST = ROOT / 'model' / 'plamo_fixtures.json'
-SEED_REPORT = ROOT / 'model' / 'plamo_quality_seed.json'
 DATASET_MAX_BYTES = 4 * 1024 * 1024
 REQUEST_LIMIT_BYTES = 900_000
 RUNNER_OUTPUT_MAX_BYTES = 32 * 1024 * 1024
@@ -40,7 +39,6 @@ SELECTED_IDS_DIGEST = (
     'e8b85d24ec89e691901d44fca8dc764c45e9a4528080a9b4050dd93bdb2f6b44'
 )
 DIRECTIONS = ('en-ja_JP', 'en-gu_IN', 'en-kn_IN', 'en-ml_IN')
-SEED_DIRECTION = 'en-ja_JP'
 DATASET_REVISION = 'fd7405c06494bc66a57b25f55d217a72f96e60dc'
 SELECTION_RULE = '25 valid segments per non-canary domain; SHA-256 of decimal UTF-8 segment_id ascending'
 MODEL_REVISION = '437115d67f543bcf630eac1cdc0735f8cdee4b2e'
@@ -63,7 +61,8 @@ RUNTIME_CONFIG = {
     'compute_threads': 1,
     'sampler': 'greedy',
     'seed': 'not used by deterministic greedy sampling',
-    'max_output_tokens': 128,
+    'output_token_policy': 'max_128_or_8x_prompt_tokens_clamped_to_model_context',
+    'max_output_text_bytes': 65536,
     'memory_budget_bytes': 0,
     'control_message_budget_bytes': 1048576,
     'event_queue_budget_bytes': 1048576,
@@ -88,29 +87,6 @@ STATISTIC_COUNT = 3 * (METRIC_PARAMETERS['char_order'] +
                        METRIC_PARAMETERS['word_order'])
 SHARD_KIND = 'direction_domain_shard'
 AGGREGATE_KIND = 'aggregate_report'
-SEED_KIND = 'completed_direction_seed'
-SEED_ARTIFACT = {
-    'workflow_run': '51688840787',
-    'source_revision': 'ae8b4e44497d6bb5e357c3b8356a6c28592b6804',
-    'report_artifact': 'plamo-quality-report/plamo-quality-report.json',
-    'report_sha256': '08eb8bb3b3fbaf3d3e3c5b28cceee5c41199f09c08d84cba70bb889481d4e32d',
-    'runner_sha256': '7d152874eb82fccc28b3e17f0da81ff9586206ee5ac158592f3122fe50791535',
-    'platform': 'Linux-7.0.0-1020-azure-x86_64-with-glibc2.39',
-    'machine': 'x86_64',
-    'python': '3.12.16',
-}
-SEED_SCORE = 30.809476
-SEED_DOMAIN_SCORES = {
-    'literary': 26.031912,
-    'news': 35.302141,
-    'social': 33.702089,
-    'speech': 26.412336,
-}
-SEED_CANARY = {
-    'nonempty': True,
-    'exact_reference_match': False,
-    'output_sha256': '63d53371c0bfda549ef45745183d39c6799bbfb421969b2b4f24db61015ed099',
-}
 SAFE_CODE_PATTERN = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.+-]{0,63}')
 SHA256_PATTERN = re.compile(r'[0-9a-f]{64}')
 
@@ -402,6 +378,13 @@ def _runner_outputs(executable, model, segments, timeout_seconds):
     return outputs, terminal, error is None, error
 
 
+class RetrySplitError(RuntimeError):
+    def __init__(self, reason_code, exit_code=None):
+        super().__init__(reason_code)
+        self.reason_code = reason_code
+        self.exit_code = exit_code
+
+
 def _split_truncated_segments(segments):
     parents = {}
     request_segments = []
@@ -416,7 +399,7 @@ def _split_truncated_segments(segments):
                 not isinstance(separator_after, str) or
                 target_language not in ('ja', 'gu', 'kn', 'ml') or
                 snapshot in parents):
-            raise RuntimeError('retry split input is invalid')
+            raise RetrySplitError('retry_split_input_invalid')
         parents[snapshot] = (source_text, separator_after, target_language)
         request_segments.append({
             'input_snapshot': snapshot,
@@ -435,24 +418,25 @@ def _split_truncated_segments(segments):
                              separators=(',', ':')).encode('utf-8'),
             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             timeout=120, check=False, cwd=project_root)
-    except (OSError, subprocess.TimeoutExpired) as error:
-        raise RuntimeError('product chunk retry helper failed') from error
+    except subprocess.TimeoutExpired as error:
+        raise RetrySplitError('retry_helper_timeout') from error
+    except OSError as error:
+        raise RetrySplitError('retry_helper_unavailable') from error
     if result.returncode != 0:
-        raise RuntimeError('product chunk retry helper failed')
+        raise RetrySplitError('retry_helper_exit', result.returncode)
     try:
         response = json.loads(result.stdout.decode('utf-8', errors='strict'))
     except (UnicodeError, ValueError) as error:
-        raise RuntimeError(
-            'product chunk retry helper returned invalid output') from error
+        raise RetrySplitError('retry_helper_output_invalid') from error
     children_by_parent = (response.get('children')
                           if isinstance(response, dict) else None)
     if (not isinstance(children_by_parent, dict) or
             set(children_by_parent) != set(parents)):
-        raise RuntimeError('product chunk retry helper returned invalid output')
+        raise RetrySplitError('retry_helper_output_invalid')
     child_ids = set(parents)
     for parent, children in children_by_parent.items():
         if not isinstance(children, list) or len(children) not in (0, 2):
-            raise RuntimeError('product chunk retry helper returned invalid output')
+            raise RetrySplitError('retry_helper_output_invalid')
         source_text, separator_after, target_language = parents[parent]
         rebuilt = []
         for child in children:
@@ -469,11 +453,11 @@ def _split_truncated_segments(segments):
                     child.get('source_language') != 'en' or
                     child.get('target_language') != target_language or
                     not isinstance(child.get('prompt'), str)):
-                raise RuntimeError('product chunk retry helper returned invalid output')
+                raise RetrySplitError('retry_helper_output_invalid')
             child_ids.add(child['input_snapshot'])
             rebuilt.append(child['source_text'] + child['separator_after'])
         if children and ''.join(rebuilt) != source_text + separator_after:
-            raise RuntimeError('product chunk retry helper changed source text')
+            raise RetrySplitError('retry_helper_output_invalid')
     return children_by_parent
 
 
@@ -580,14 +564,16 @@ def _run_chunks_with_retries(executable, model, segments, separators, deadline):
                         for work in missing
                     ]
                     children_by_parent = _split_truncated_segments(split_input)
-                except RuntimeError:
+                except RetrySplitError as error:
                     for work in missing:
                         failures.setdefault(work['root_snapshot'], set()).add(
                             'retry_split_failed')
                     runner_errors.append({
                         'batch': batch_index,
                         'error': 'retry_split_failed',
-                        'reason_code': 'output_truncated',
+                        'reason_code': error.reason_code,
+                        **({'helper_exit_code': error.exit_code}
+                           if error.exit_code is not None else {}),
                     })
                     batch_index += 1
                     continue
@@ -931,52 +917,6 @@ def _valid_score(value):
             0.0 <= value <= 100.0)
 
 
-def _load_seed():
-    try:
-        seed = _read_json(SEED_REPORT)
-    except (OSError, ValueError) as error:
-        raise RuntimeError('completed direction seed is unavailable') from error
-    if not isinstance(seed, dict):
-        raise RuntimeError('completed direction seed is invalid')
-    if (set(seed) != {
-            'schema_version', 'kind', 'direction', 'status', 'score',
-            'requested_examples', 'complete_examples', 'missing_chunks',
-            'canary_sentinel', 'by_domain', 'provenance'} or
-            seed.get('schema_version') != 1 or seed.get('kind') != SEED_KIND):
-        raise RuntimeError('completed direction seed has an unexpected schema')
-    if seed.get('direction') != SEED_DIRECTION:
-        raise RuntimeError('completed direction seed is not the pinned Japanese direction')
-    provenance = seed.get('provenance')
-    _validate_provenance(provenance)
-    if set(provenance) != set(_canonical_provenance()) | set(SEED_ARTIFACT):
-        raise RuntimeError('completed direction seed provenance shape changed')
-    if any(provenance.get(key) != value
-           for key, value in SEED_ARTIFACT.items()):
-        raise RuntimeError('completed direction seed artifact provenance changed')
-    canary = seed.get('canary_sentinel')
-    if canary != SEED_CANARY:
-        raise RuntimeError('completed direction seed canary changed')
-    if (seed.get('status') != 'complete' or
-            seed.get('requested_examples') != SAMPLES_PER_DIRECTION or
-            seed.get('complete_examples') != SAMPLES_PER_DIRECTION or
-            seed.get('missing_chunks') != 0):
-        raise RuntimeError('completed direction seed is not complete')
-    if seed.get('score') != SEED_SCORE:
-        raise RuntimeError('completed direction seed score changed')
-    by_domain = seed.get('by_domain')
-    if not isinstance(by_domain, dict) or set(by_domain) != set(SAMPLE_DOMAINS):
-        raise RuntimeError('completed direction seed domains do not match the pinned selection')
-    for domain in SAMPLE_DOMAINS:
-        row = by_domain[domain]
-        if (not isinstance(row, dict) or set(row) != {
-                'score', 'requested_examples', 'complete_examples'} or
-                row.get('requested_examples') != SAMPLES_PER_DOMAIN or
-                row.get('complete_examples') != SAMPLES_PER_DOMAIN or
-                row.get('score') != SEED_DOMAIN_SCORES[domain]):
-            raise RuntimeError('completed direction seed domain summary is invalid')
-    return seed
-
-
 def _validate_reason_codes(codes, description):
     if not isinstance(codes, list):
         raise RuntimeError(f'invalid {description}')
@@ -996,7 +936,7 @@ def _validate_shard_report(report):
     if status not in ('complete', 'incomplete', 'failed'):
         raise RuntimeError('shard report status is invalid')
     direction, domain = report.get('direction'), report.get('domain')
-    if direction not in DIRECTIONS or direction == SEED_DIRECTION:
+    if direction not in DIRECTIONS:
         raise RuntimeError('shard direction is not one of the unfinished directions')
     if domain not in SAMPLE_DOMAINS:
         raise RuntimeError('shard domain is not one of the pinned domains')
@@ -1065,6 +1005,10 @@ def _validate_shard_report(report):
         if error.get('batch') is not None and (
                 type(error['batch']) is not int or error['batch'] < 0):
             raise RuntimeError('invalid runner error batch')
+        if 'helper_exit_code' in error and (
+                type(error['helper_exit_code']) is not int or
+                not -255 <= error['helper_exit_code'] <= 255):
+            raise RuntimeError('invalid retry helper exit code')
 
     raw_rows = report.get('samples')
     count, start = sample_range['count'], sample_range['start']
@@ -1173,7 +1117,6 @@ def _merge_shard_reports(reports):
 
 
 def _aggregate_reports(reports_dir, source_revision=None):
-    seed = _load_seed()
     directory = Path(reports_dir)
     if not directory.is_dir():
         raise RuntimeError('shard reports directory is missing')
@@ -1196,7 +1139,7 @@ def _aggregate_reports(reports_dir, source_revision=None):
     ids_by_domain_index = {}
     domain_rows = {
         (direction, domain): []
-        for direction in DIRECTIONS if direction != SEED_DIRECTION
+        for direction in DIRECTIONS
         for domain in SAMPLE_DOMAINS
     }
     for (direction, domain, _), row in merged.items():
@@ -1211,43 +1154,6 @@ def _aggregate_reports(reports_dir, source_revision=None):
     directions = {}
     all_complete = True
     for direction in DIRECTIONS:
-        if direction == SEED_DIRECTION:
-            # The retained v1 report has the full selection digest, not all IDs.
-            by_domain = {}
-            for domain in SAMPLE_DOMAINS:
-                seed_domain = seed['by_domain'][domain]
-                by_domain[domain] = {
-                    'status': 'complete',
-                    'requested_examples': SAMPLES_PER_DOMAIN,
-                    'complete_examples': SAMPLES_PER_DOMAIN,
-                    'incomplete_examples': 0,
-                    'score': seed_domain['score'],
-                    'canary_nonempty': seed['canary_sentinel']['nonempty'],
-                    'samples': [
-                        {
-                            'selection_index': index,
-                            'segment_id': ids_by_domain_index.get((domain, index)),
-                            'status': 'complete',
-                            'reason_codes': [],
-                        }
-                        for index in range(SAMPLES_PER_DOMAIN)
-                    ],
-                }
-            directions[direction] = {
-                'status': 'complete',
-                'requested_examples': SAMPLES_PER_DIRECTION,
-                'complete_examples': SAMPLES_PER_DIRECTION,
-                'incomplete_examples': 0,
-                'score': seed['score'],
-                'environment': {
-                    key: seed['provenance'][key]
-                    for key in ('runner_sha256', 'platform', 'machine', 'python',
-                                'source_revision', 'sacrebleu', 'metric_signature')
-                },
-                'by_domain': by_domain,
-            }
-            continue
-
         by_domain = {}
         full_selection = True
         direction_complete = True

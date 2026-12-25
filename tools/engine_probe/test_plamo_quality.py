@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import tempfile
 import time
 import unittest
@@ -92,31 +93,6 @@ def _shard_report(direction, domain, rows, provenance=None):
         'samples': rows,
         'canary_sentinel': canary,
         'runner_errors': [],
-    }
-
-
-def _seed_fixture():
-    provenance = plamo_quality._canonical_provenance()
-    provenance.update(plamo_quality.SEED_ARTIFACT)
-    return {
-        'provenance': provenance,
-        'score': 30.809476,
-        'canary_sentinel': {
-            'nonempty': True,
-            'exact_reference_match': False,
-            'output_sha256': '3' * 64,
-        },
-        'by_domain': {
-            domain: {
-                'score': score,
-                'requested_examples': 25,
-                'complete_examples': 25,
-            }
-            for domain, score in zip(
-                plamo_quality.SAMPLE_DOMAINS,
-                (26.031912, 35.302141, 33.702089, 26.412336),
-            )
-        },
     }
 
 
@@ -249,6 +225,63 @@ class PlamoQualityTests(unittest.TestCase):
         self.assertEqual(errors[0]['reason_code'], 'runtime_error')
         self.assertEqual(retry_splits, 0)
 
+    def test_retry_helper_exit_diagnostic_is_text_free(self):
+        segment = {
+            'input_snapshot': 'a' * 64,
+            'source_text': 'a' * 300,
+            'separator_after': '\n\n',
+            'target_language': 'kn',
+        }
+        with mock.patch.object(
+                plamo_quality.subprocess, 'run',
+                return_value=SimpleNamespace(returncode=17, stdout=b'')):
+            with self.assertRaises(plamo_quality.RetrySplitError) as raised:
+                plamo_quality._split_truncated_segments([segment])
+        self.assertEqual(raised.exception.reason_code, 'retry_helper_exit')
+        self.assertEqual(raised.exception.exit_code, 17)
+        self.assertNotIn('source_text', str(raised.exception))
+
+    def test_retry_split_failure_preserves_safe_helper_diagnostic(self):
+        segment = {
+            'input_snapshot': '5' * 64,
+            'source_text': 'source',
+            'source_language': 'en',
+            'target_language': 'kn',
+            'prompt': 'prompt',
+        }
+        with mock.patch.object(
+                plamo_quality, '_runner_outputs',
+                return_value=({}, {
+                    'outcome': 'failed',
+                    'reason_code': 'output_truncated',
+                }, True, None)), mock.patch.object(
+                    plamo_quality, '_split_truncated_segments',
+                    side_effect=plamo_quality.RetrySplitError(
+                        'retry_helper_exit', exit_code=17)):
+            answers, failures, errors, retry_splits = (
+                plamo_quality._run_chunks_with_retries(
+                    'runner', 'model', [segment],
+                    {segment['input_snapshot']: ''},
+                    time.monotonic() + 30))
+        self.assertEqual(answers, {})
+        self.assertEqual(
+            failures, {segment['input_snapshot']: {'retry_split_failed'}})
+        self.assertEqual(errors, [{
+            'batch': 0,
+            'error': 'retry_split_failed',
+            'reason_code': 'retry_helper_exit',
+            'helper_exit_code': 17,
+        }])
+        self.assertEqual(retry_splits, 0)
+        self.assertNotIn('source_text', json.dumps(errors))
+
+    def test_context_remaining_is_the_default_output_policy(self):
+        self.assertEqual(
+            plamo_quality.RUNTIME_CONFIG['output_token_policy'],
+            'max_128_or_8x_prompt_tokens_clamped_to_model_context',
+        )
+        self.assertNotIn('max_output_tokens', plamo_quality.RUNTIME_CONFIG)
+
     def test_product_output_cleanup_matches_prompting_stops(self):
         self.assertEqual(
             plamo_quality._parse_output('  translated  <|plamo:tag|>'),
@@ -281,14 +314,15 @@ class PlamoQualityTests(unittest.TestCase):
         plan_job = workflow.split('  direction_plan:\n', 1)[1].split('\n  shard:\n', 1)[0]
         shard_job = workflow.split('  shard:\n', 1)[1].split('\n  discover:\n', 1)[0]
         self.assertIn('needs: [direction_plan, quality_contract]', shard_job)
+        self.assertIn('Verify the product retry-split bridge', shard_job)
         self.assertNotIn('Test quality report and metric contracts', shard_job)
         self.assertNotIn("if: github.event_name == 'workflow_dispatch'", plan_job)
-        self.assertIn('allowed = ("en-gu_IN", "en-kn_IN", "en-ml_IN")', plan_job)
+        self.assertIn('allowed = ("en-ja_JP", "en-gu_IN", "en-kn_IN", "en-ml_IN")', plan_job)
         self.assertIn('selected = os.environ.get("DIRECTION_INPUT") or "all"', plan_job)
         self.assertIn('directions: ${{ steps.select.outputs.directions }}', plan_job)
         self.assertIn("if: github.event_name == 'workflow_dispatch'", shard_job)
         self.assertIn('needs.direction_plan.outputs.directions ||', shard_job)
-        self.assertIn('[\"en-gu_IN\",\"en-kn_IN\",\"en-ml_IN\"]', shard_job)
+        self.assertIn('[\"en-ja_JP\",\"en-gu_IN\",\"en-kn_IN\",\"en-ml_IN\"]', shard_job)
         self.assertNotIn('matrix.direction', shard_job.split('    steps:', 1)[0])
         discover_job = (
             workflow.split('  discover:\n', 1)[1].split('\n  download:\n', 1)[0]
@@ -608,37 +642,22 @@ class PlamoQualityTests(unittest.TestCase):
             round(corpus, 6),
         )
 
-    def test_seed_is_bound_to_the_retained_report_and_environment(self):
-        seed = plamo_quality._load_seed()
-        self.assertEqual(seed['provenance']['workflow_run'], '51688840787')
-        self.assertEqual(seed['provenance']['report_sha256'],
-                         '08eb8bb3b3fbaf3d3e3c5b28cceee5c41199f09c08d84cba70bb889481d4e32d')
-        self.assertEqual(seed['score'], 30.809476)
-        self.assertEqual(seed['canary_sentinel']['output_sha256'],
-                         '63d53371c0bfda549ef45745183d39c6799bbfb421969b2b4f24db61015ed099')
-        self.assertEqual(seed['provenance']['platform'],
-                         plamo_quality.SEED_ARTIFACT['platform'])
-
-    def test_aggregate_seed_only_keeps_complete_direction_and_marks_missing_samples(self):
+    def test_aggregate_without_reports_marks_every_pinned_sample_missing(self):
         with tempfile.TemporaryDirectory() as temporary:
             report, complete = plamo_quality._aggregate_reports(temporary)
         self.assertFalse(complete)
         self.assertEqual(report['status'], 'incomplete')
         self.assertIsNone(report['quality_claim'])
-        seed = report['directions'][plamo_quality.SEED_DIRECTION]
-        self.assertEqual(seed['requested_examples'], 100)
-        self.assertEqual(seed['complete_examples'], 100)
-        self.assertEqual(seed['score'], 30.809476)
-        self.assertTrue(seed['by_domain']['literary']['canary_nonempty'])
-        self.assertEqual(len(seed['by_domain']['literary']['samples']), 25)
-        self.assertEqual(seed['by_domain']['literary']['samples'][0]['status'], 'complete')
-        for direction in plamo_quality.DIRECTIONS:
-            if direction == plamo_quality.SEED_DIRECTION:
-                continue
-            summary = report['directions'][direction]
+        self.assertEqual(set(report['directions']), set(plamo_quality.DIRECTIONS))
+        for summary in report['directions'].values():
             self.assertEqual(summary['status'], 'incomplete')
             self.assertEqual(summary['complete_examples'], 0)
+            self.assertEqual(summary['incomplete_examples'], 100)
             self.assertIsNone(summary['score'])
+            self.assertEqual(
+                summary['by_domain']['literary']['samples'][0]['status'],
+                'missing',
+            )
             self.assertEqual(
                 summary['by_domain']['literary']['samples'][0]['reason_codes'],
                 ['no_reported_sample'],
@@ -790,14 +809,11 @@ class PlamoQualityTests(unittest.TestCase):
             for segment_id in range(plamo_quality.SAMPLES_PER_DOMAIN)
         )
         digest = hashlib.sha256(canonical.encode('utf-8')).hexdigest()
-        with mock.patch.object(plamo_quality, 'SELECTED_IDS_DIGEST', digest), \
-                mock.patch.object(plamo_quality, '_load_seed',
-                                  return_value=_seed_fixture()):
+        with mock.patch.object(plamo_quality, 'SELECTED_IDS_DIGEST', digest):
             reports = [
                 _shard_report(direction, domain,
                               _sample_rows(domain, complete=True))
                 for direction in plamo_quality.DIRECTIONS
-                if direction != plamo_quality.SEED_DIRECTION
                 for domain in plamo_quality.SAMPLE_DOMAINS
             ]
             with tempfile.TemporaryDirectory() as temporary:
@@ -808,12 +824,7 @@ class PlamoQualityTests(unittest.TestCase):
         self.assertTrue(complete)
         self.assertEqual(report['status'], 'complete')
         self.assertIsNone(report['quality_claim'])
-        seed = report['directions'][plamo_quality.SEED_DIRECTION]
-        self.assertEqual(seed['score'], 30.809476)
-        self.assertEqual(seed['by_domain']['literary']['score'], 26.031912)
         for direction in plamo_quality.DIRECTIONS:
-            if direction == plamo_quality.SEED_DIRECTION:
-                continue
             summary = report['directions'][direction]
             self.assertEqual(summary['status'], 'complete')
             self.assertEqual(summary['complete_examples'], 100)
@@ -822,6 +833,37 @@ class PlamoQualityTests(unittest.TestCase):
             for domain in plamo_quality.SAMPLE_DOMAINS:
                 self.assertEqual(
                     summary['by_domain'][domain]['score'], 25.0)
+
+
+class RetrySplitIntegrationTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which('dart'), 'Dart SDK is not installed')
+    def test_product_retry_helper_preserves_product_sized_chunks(self):
+        segments = [
+            {
+                'input_snapshot': f'{index:064x}',
+                'source_text': 'x' * 300,
+                'separator_after': '\n\n' if index % 2 else '',
+                'target_language': ('ja', 'gu', 'kn', 'ml')[index % 4],
+            }
+            for index in range(15)
+        ]
+        children_by_parent = plamo_quality._split_truncated_segments(segments)
+        self.assertEqual(set(children_by_parent), {
+            segment['input_snapshot'] for segment in segments
+        })
+        for segment in segments:
+            with self.subTest(target_language=segment['target_language']):
+                children = children_by_parent[segment['input_snapshot']]
+                self.assertEqual(len(children), 2)
+                self.assertEqual(
+                    ''.join(child['source_text'] + child['separator_after']
+                            for child in children),
+                    segment['source_text'] + segment['separator_after'],
+                )
+                self.assertTrue(all(
+                    child['target_language'] == segment['target_language']
+                    for child in children))
+                self.assertTrue(all(child['prompt'] for child in children))
 
 
 if __name__ == '__main__':
