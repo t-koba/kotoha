@@ -651,6 +651,14 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
             segments.put(segment);
         }
         request.put("segments", segments);
+        // The direct JNI request must satisfy the native contract and mirror
+        // the Android PLaMo route's per-job output policy.
+        request.put(
+                "generation_budget",
+                new JSONObject()
+                        .put("max_prompt_tokens", 4096)
+                        .put("minimum_output_tokens", 96)
+                        .put("output_tokens_per_prompt_token", 6));
         JSONArray stops = new JSONArray();
         stops.put("<|plamo:tag|>");
         stops.put("<|plamo:bos|>");
