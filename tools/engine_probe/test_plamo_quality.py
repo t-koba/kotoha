@@ -179,8 +179,17 @@ class PlamoQualityTests(unittest.TestCase):
             '      - .github/workflows/plamo-quality.yml',
             workflow,
         )
-        self.assertIn("github.event_name == 'workflow_dispatch'", workflow)
-        self.assertIn("inputs.direction == matrix.direction", workflow)
+        plan_job = workflow.split('  direction_plan:\n', 1)[1].split('\n  shard:\n', 1)[0]
+        shard_job = workflow.split('  shard:\n', 1)[1].split('\n  discover:\n', 1)[0]
+        self.assertIn("if: github.event_name == 'workflow_dispatch'", plan_job)
+        self.assertIn('allowed = ("en-gu_IN", "en-kn_IN", "en-ml_IN")', plan_job)
+        self.assertIn('directions: ${{ steps.select.outputs.directions }}', plan_job)
+        self.assertIn("if: github.event_name == 'workflow_dispatch'", shard_job)
+        self.assertIn(
+            'direction: ${{ fromJSON(needs.direction_plan.outputs.directions) }}',
+            shard_job,
+        )
+        self.assertNotIn('matrix.direction', shard_job.split('    steps:', 1)[0])
         self.assertIn(
             'default: 0a91796807d0f1641a0543f2ace9a973190d3acd71a6336251988af410d6c2f7',
             workflow,
@@ -194,6 +203,24 @@ class PlamoQualityTests(unittest.TestCase):
         self.assertIn('Validate the requested sample range', workflow)
         self.assertIn('actions/runs?head_sha=${GITHUB_SHA}', workflow)
         self.assertIn('pattern: plamo-quality-shards-*', workflow)
+        download_job = workflow.split('  download:\n', 1)[1].split('\n  aggregate:\n', 1)[0]
+        aggregate_job = workflow.split('  aggregate:\n', 1)[1]
+        self.assertIn('Upload downloaded text-free shards for aggregation', download_job)
+        self.assertIn(
+            'name: plamo-quality-inbox-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.run_id }}',
+            download_job,
+        )
+        self.assertIn('retention-days: 1', download_job)
+        self.assertIn('Download transferred text-free shards into aggregate workspace', aggregate_job)
+        self.assertIn(
+            'pattern: plamo-quality-inbox-${{ github.run_id }}-${{ github.run_attempt }}-*',
+            aggregate_job,
+        )
+        self.assertIn('merge-multiple: false', aggregate_job)
+        self.assertLess(
+            aggregate_job.index('Download transferred text-free shards into aggregate workspace'),
+            aggregate_job.index('Aggregate exact matching sample statistics'),
+        )
         self.assertIn('retention-days: 30', workflow)
         self.assertIn('Test quality report and metric contracts', workflow)
         self.assertIn('sudo unshare -n -- env', workflow)
@@ -518,7 +545,10 @@ class PlamoQualityTests(unittest.TestCase):
                           _sample_rows(domain, complete=True, start=0, count=13)),
         ]
         with tempfile.TemporaryDirectory() as temporary:
-            _write_reports(temporary, reports)
+            for index, shard in enumerate(reports):
+                artifact_dir = Path(temporary) / f'artifact-{index}'
+                artifact_dir.mkdir()
+                _write_reports(artifact_dir, [shard])
             report, complete = plamo_quality._aggregate_reports(temporary)
         self.assertFalse(complete)
         summary = report['directions'][direction]
