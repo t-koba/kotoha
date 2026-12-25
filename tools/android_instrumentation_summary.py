@@ -199,6 +199,11 @@ _EVIDENCE_RUNTIME_PLAMO_CASES = {
         "evidence-runtime-plamo-real-model-translation"
     ),
 }
+_EVIDENCE_RUNTIME_PLAMO_IMPORT_CASES = {
+    "org.kotoha.app.EvidenceRuntimeTest#testRealPlamoImportOnlyOnEmulator": (
+        "evidence-runtime-plamo-real-model-import-only"
+    ),
+}
 # Native JCE AES/GCM helper runtime on the emulator (not MethodChannel
 # end-to-end, physical device, or app-restart coverage). Keep in sync with
 # android/app/src/androidTest/java/org/kotoha/app/DraftCipherNativeJceTest.java.
@@ -230,6 +235,7 @@ SUITES = {
     "android-draft-cipher": _DRAFT_CIPHER_CASES,
     "android-evidence-runtime": _EVIDENCE_RUNTIME_CASES,
     "android-evidence-runtime-plamo": _EVIDENCE_RUNTIME_PLAMO_CASES,
+    "android-evidence-runtime-plamo-import": _EVIDENCE_RUNTIME_PLAMO_IMPORT_CASES,
 }
 _FAILURE_FRAME = re.compile(
     r"(?m)^[\t ]*at (?P<class>org\.kotoha\.app\.[A-Za-z][A-Za-z0-9_]*)\."

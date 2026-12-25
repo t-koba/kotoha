@@ -726,15 +726,31 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
     }
 
     /**
-     * Real PLaMo bytes are staged by CI only after the Dart local-import test
-     * verifies the pinned weight and both license files. That test also writes
-     * its canonical local manifest and terms digest; this case stores that
-     * exact user-local package before opening its runtime lease.
+     * No-inference positive import: the same exact staged files are selected by
+     * the native package fixture, streamed through the real store verifier, and
+     * retained as one unsigned user-local package for the Flutter handoff test.
      */
-    public void testRealPlamoTranslatesOnEmulator() throws Throwable {
+    public void testRealPlamoImportOnlyOnEmulator() throws Throwable {
+        ModelPackageTest fixtureOwner = new ModelPackageTest();
+        fixtureOwner.injectInstrumentation(getInstrumentation());
+        try (ModelPackageTest.StorageFixture f = storeRealPlamoPackage(fixtureOwner)) {
+            String manifestDigest = (String) f.args.get("manifestDigest");
+            Map<?, ?> stored = findStoredPackage(fixtureOwner, f.plugin, manifestDigest);
+            assertNotNull("native store did not retain the local package", stored);
+            assertEquals("user_local", stored.get("provenance"));
+            assertNull(stored.get("signatureSha256"));
+            assertEquals("plamo-3-translate-0.8b", stored.get("modelId"));
+        }
+    }
+
+    /**
+     * Reads the ephemeral, exact fixture set and stores it through the same
+     * selected-provider/native integrity path used by both evidence cases.
+     */
+    private ModelPackageTest.StorageFixture storeRealPlamoPackage(
+            ModelPackageTest fixtureOwner) throws Throwable {
         File staged = new File(
-                getInstrumentation().getTargetContext().getFilesDir(),
-                "plamo");
+                getInstrumentation().getTargetContext().getFilesDir(), "plamo");
         File model = new File(staged, "model.gguf");
         File englishTermsFile = new File(staged, "LICENSE/en");
         File japaneseTermsFile = new File(staged, "LICENSE/ja");
@@ -754,18 +770,14 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
         byte[] localManifest = Files.readAllBytes(localManifestFile.toPath());
         String localTermsDigest = new String(
                 Files.readAllBytes(localTermsDigestFile.toPath()), StandardCharsets.UTF_8);
-
-        Class<?> pluginClass =
-                Class.forName("org.kotoha.app.EvidenceModelRuntimePlugin");
-        ModelPackageTest fixtureOwner = new ModelPackageTest();
-        fixtureOwner.injectInstrumentation(getInstrumentation());
         Map<String, byte[]> localTermsFiles = new HashMap<>();
         localTermsFiles.put("LICENSE/en", englishTerms);
         localTermsFiles.put("LICENSE/ja", japaneseTerms);
-        // Keep the native-verified user-local record in the app store for the
-        // following Flutter integration test of the grant/adapter/channel route.
-        try (ModelPackageTest.StorageFixture f = fixtureOwner.new StorageFixture(
-                model, localManifest, localTermsDigest, localTermsFiles, true)) {
+
+        ModelPackageTest.StorageFixture f = fixtureOwner.new StorageFixture(
+                model, localManifest, localTermsDigest, localTermsFiles, true);
+        boolean storedSuccessfully = false;
+        try {
             assertFalse("user-local package must not claim a publisher signature",
                     f.args.containsKey("signatureSha256"));
             String manifestDigest = (String) f.args.get("manifestDigest");
@@ -778,6 +790,24 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
             assertEquals("user_local", stored.get("provenance"));
             assertNull(stored.get("signatureSha256"));
             assertEquals("plamo-3-translate-0.8b", stored.get("modelId"));
+            storedSuccessfully = true;
+            return f;
+        } finally {
+            if (!storedSuccessfully) f.close();
+        }
+    }
+
+    /**
+     * Real inference is separate from the import-only evidence case. The
+     * store helper above verifies and copies the exact same user-local package.
+     */
+    public void testRealPlamoTranslatesOnEmulator() throws Throwable {
+        Class<?> pluginClass =
+                Class.forName("org.kotoha.app.EvidenceModelRuntimePlugin");
+        ModelPackageTest fixtureOwner = new ModelPackageTest();
+        fixtureOwner.injectInstrumentation(getInstrumentation());
+        try (ModelPackageTest.StorageFixture f = storeRealPlamoPackage(fixtureOwner)) {
+            String manifestDigest = (String) f.args.get("manifestDigest");
             ModelPackageStore store = new ModelPackageStore();
             ModelPackageStore.RuntimeWeightLease lease = store.openRuntimeWeight(
                     f.privateRoot, manifestDigest, (String) f.args.get("modelId"),

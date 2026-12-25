@@ -214,6 +214,11 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
             r"(?s)workflow_call:\s+inputs:.*?run_plamo_inference:\s+"
             r"default:\s+false",
         )
+        self.assertRegex(
+            workflow,
+            r"(?s)workflow_call:\s+inputs:.*?run_plamo_import_only:\s+"
+            r"default:\s+false",
+        )
         self.assertIn("workflow_dispatch:", workflow)
         dispatch_inputs = workflow.split("\n  workflow_dispatch:\n", 1)[1].split(
             "\npermissions:\n", 1
@@ -222,14 +227,27 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
             dispatch_inputs,
             r"(?s)run_plamo_inference:.*?default:\s+false",
         )
+        self.assertRegex(
+            dispatch_inputs,
+            r"(?s)run_plamo_import_only:.*?default:\s+false",
+        )
         self.assertIn("Validate the pinned PLaMo license digest", workflow)
         self.assertIn(
             "0a91796807d0f1641a0543f2ace9a973190d3acd71a6336251988af410d6c2f7",
             workflow,
         )
         for name in (
-            "Acquire PLaMo fixtures only for the selected inference run",
-            "Stage PLaMo fixtures on the emulator for the selected inference run",
+            "Acquire PLaMo fixtures only for the selected evidence run",
+            "Stage PLaMo fixtures on the emulator for the selected evidence run",
+        ):
+            start = workflow.index(f"name: {name}")
+            end = workflow.find("\n      - name:", start + 1)
+            block = workflow[start:] if end < 0 else workflow[start:end]
+            self.assertIn(
+                "if: ${{ inputs.run_plamo_inference || inputs.run_plamo_import_only }}",
+                block,
+            )
+        for name in (
             "Check PLaMo translation through the Android evidence consumer",
             "Check PLaMo through the app translation route",
         ):
@@ -237,6 +255,15 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
             end = workflow.find("\n      - name:", start + 1)
             block = workflow[start:] if end < 0 else workflow[start:end]
             self.assertIn("if: ${{ inputs.run_plamo_inference }}", block)
+        for name in (
+            "Check PLaMo selected-folder UI handoff without inference",
+            "Check no-inference PLaMo import through Android native storage",
+            "Check user-local PLaMo activation without inference",
+        ):
+            start = workflow.index(f"name: {name}")
+            end = workflow.find("\n      - name:", start + 1)
+            block = workflow[start:] if end < 0 else workflow[start:end]
+            self.assertIn("if: ${{ inputs.run_plamo_import_only }}", block)
         self.assertIn(
             "class=org.kotoha.app.EvidenceRuntimeTest#"
             "testNativeFailureAndCancellationTearDownBeforePackageLeaseRelease",
@@ -249,13 +276,32 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
         self.assertIn(
             "integration_test/plamo_translation_route_test.dart", workflow
         )
+        self.assertIn("integration_test/plamo_import_handoff_test.dart", workflow)
+        self.assertIn("test/model_terms_ui_test.dart", workflow)
         self.assertLess(
             workflow.index("Check PLaMo translation through the Android evidence consumer"),
             workflow.index("Check PLaMo through the app translation route"),
         )
+        self.assertLess(
+            workflow.index("Check no-inference PLaMo import through Android native storage"),
+            workflow.index("Check user-local PLaMo activation without inference"),
+        )
+        self.assertIn("Reject conflicting PLaMo evidence modes", workflow)
+        self.assertLess(
+            workflow.index("Require the synthetic evidence runtime test to pass exactly once"),
+            workflow.index("Stage PLaMo fixtures on the emulator for the selected evidence run"),
+        )
+        self.assertLess(
+            workflow.index("Stage PLaMo fixtures on the emulator for the selected evidence run"),
+            workflow.index("Check no-inference PLaMo import through Android native storage"),
+        )
 
     def test_evidence_runtime_suites_report_only_their_cases(self):
-        for suite in ("android-evidence-runtime", "android-evidence-runtime-plamo"):
+        for suite in (
+            "android-evidence-runtime",
+            "android-evidence-runtime-plamo",
+            "android-evidence-runtime-plamo-import",
+        ):
             cases = summary.SUITES[suite]
             count = len(cases)
             for outcome in ("passed", "failed"):
@@ -694,6 +740,9 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
         }
         expected["android-evidence-runtime-plamo"] = {
             key for key in evidence_methods if key.endswith("#testRealPlamoTranslatesOnEmulator")
+        }
+        expected["android-evidence-runtime-plamo-import"] = {
+            key for key in evidence_methods if key.endswith("#testRealPlamoImportOnlyOnEmulator")
         }
         self.assertEqual({suite: set(cases) for suite, cases in summary.SUITES.items()}, expected)
         slugs = [slug for cases in summary.SUITES.values() for slug in cases.values()]

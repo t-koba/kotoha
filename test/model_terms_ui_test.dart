@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
@@ -259,6 +260,115 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets(
+    'PLaMo selected-folder import reviews, activates, and requests exact copy',
+    (tester) async {
+      setTestViewport(tester, const Size(800, 1000));
+      final fixtureDirectory = Directory(
+        Platform.environment['KOTOHA_PLAMO_FIXTURE_DIR']!,
+      );
+      final manifestBytes = await File(
+        Platform.environment['KOTOHA_PLAMO_LOCAL_MANIFEST_OUTPUT']!,
+      ).readAsBytes();
+      final englishTerms = await File(
+        '${fixtureDirectory.path}/0a91796807d0f1641a0543f2ace9a973190d3acd71a6336251988af410d6c2f7',
+      ).readAsBytes();
+      final japaneseTerms = await File(
+        '${fixtureDirectory.path}/835e967f5a744c4a337e474f9f23a4cb879a6ac442fcc3e3a557df07d561c68a',
+      ).readAsBytes();
+
+      // The adjacent real-byte Android test exercises the native hash/copy
+      // path. This widget test drives the product selection, review, consent,
+      // runtime binding, and copy actions with the same exact declarations.
+      installFixture('temporary synthetic terms');
+      package = {
+        'model_manifest.json': manifestBytes,
+        'LICENSE/en': englishTerms,
+        'LICENSE/ja': japaneseTerms,
+      };
+      await openAndroid(tester, trustedModelManifestKeysJson: '[]');
+      methods.clear();
+      requests.clear();
+      verifyRequests.clear();
+
+      await tapVisible(
+        tester,
+        find.byKey(const ValueKey('import-local-plamo')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('accept-model-terms')), findsOneWidget);
+      expect(verifyRequests, hasLength(1));
+      final modelFile = {
+        'path': 'plamo-3-translate-0.8b-Q4_K_M.gguf',
+        'sizeBytes': 573126848,
+        'sha256':
+            '70891ec70dc7ab4205745a38307867c2881b99239f20327927633abfe4bc9ec6',
+      };
+      expect(verifyRequests.single['files'], [modelFile]);
+      await tester.tap(find.byKey(const ValueKey('accept-model-terms')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('model-session-active')),
+        findsOneWidget,
+      );
+
+      await verifyModelFiles(tester);
+      expect(
+        find.byKey(const ValueKey('model-binding-active')),
+        findsOneWidget,
+      );
+      await tapVisible(
+        tester,
+        find.byKey(const ValueKey('allow-model-runtime-use')),
+      );
+      await tester.tap(find.byKey(const ValueKey('confirm-model-runtime-use')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('model-runtime-use-active')),
+        findsOneWidget,
+      );
+
+      await confirmCopy(tester);
+      expect(storeRequests, hasLength(1));
+      final stored = storeRequests.single;
+      final manifestDigest = sha256.convert(manifestBytes).toString();
+      expect(stored['manifestDigest'], manifestDigest);
+      expect(stored['provenance'], 'user_local');
+      expect(stored['signatureSha256'], isNull);
+      expect(stored['manifestBytes'], orderedEquals(manifestBytes));
+      expect(stored['files'], [
+        modelFile,
+        {
+          'path': 'LICENSE/en',
+          'sizeBytes': 14585,
+          'sha256': '0a91796807d0f1641a0543f2ace9a973190d3acd71a6336251988af410d6c2f7',
+        },
+        {
+          'path': 'LICENSE/ja',
+          'sizeBytes': 15669,
+          'sha256': '835e967f5a744c4a337e474f9f23a4cb879a6ac442fcc3e3a557df07d561c68a',
+        },
+      ]);
+      expect(find.text(AppLocalizationsEn().modelCopySuccess), findsOneWidget);
+      expect(requests, hasLength(6));
+      expect(requests.toSet(), {'LICENSE/en', 'LICENSE/ja'});
+      expect(
+        methods.where((method) => method == 'selectDirectory'),
+        hasLength(3),
+      );
+      expect(
+        methods.where((method) => method == 'readSelectedFile'),
+        hasLength(6),
+      );
+      expect(methods.where((method) => method == 'verifyFiles'), hasLength(2));
+      expect(methods.where((method) => method == 'storePackage'), hasLength(1));
+    },
+    variant: const TargetPlatformVariant({TargetPlatform.android}),
+    skip:
+        Platform.environment['KOTOHA_PLAMO_FIXTURE_DIR'] == null ||
+        Platform.environment['KOTOHA_PLAMO_LOCAL_MANIFEST_OUTPUT'] == null,
+  );
 
   testAndroid(
     'local PLaMo import does not require signing keys or accept mismatched terms',

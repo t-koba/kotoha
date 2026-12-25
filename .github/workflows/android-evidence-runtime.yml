@@ -2,7 +2,7 @@ name: Android evidence runtime build
 run-name: Android evidence runtime build (${{ github.event_name }})
 
 on:
-  # The scoped push registers this standalone workflow; absent inputs keep inference off.
+  # The scoped push registers this standalone workflow; absent inputs keep both PLaMo modes off.
   push:
     branches: [mizu]
     paths:
@@ -16,12 +16,16 @@ on:
         default: false
         required: false
         type: boolean
+      run_plamo_import_only:
+        default: false
+        required: false
+        type: boolean
   workflow_dispatch:
     inputs:
       accept_terms_sha256:
         description: >-
-          Exact English PLaMo Community License SHA-256 required by the manual
-          inference smoke; this workflow does not bundle or redistribute the model.
+          Exact English PLaMo Community License SHA-256 required by manual PLaMo
+          evidence; this workflow does not bundle or redistribute the model.
         default: 0a91796807d0f1641a0543f2ace9a973190d3acd71a6336251988af410d6c2f7
         required: false
         type: string
@@ -29,6 +33,13 @@ on:
         description: >-
           Explicitly opt in to the pinned PLaMo consumer smoke on the ephemeral API-35 emulator.
           Only sanitized test summaries are retained; model weights and generated text are not.
+        required: false
+        default: false
+        type: boolean
+      run_plamo_import_only:
+        description: >-
+          Explicitly opt in to the pinned PLaMo import and user-local activation checks without
+          running inference. Only sanitized test summaries are retained; model weights are not.
         required: false
         default: false
         type: boolean
@@ -110,27 +121,38 @@ jobs:
           retention-days: 7
       - name: Verify evidence runtime APK membership
         run: python3 tools/check_android_runtime_library.py --require build/app/outputs/flutter-apk/app-debug.apk
+      - name: Reject conflicting PLaMo evidence modes
+        if: ${{ inputs.run_plamo_inference && inputs.run_plamo_import_only }}
+        run: |
+          echo 'Select either import-only evidence or inference, not both' >&2
+          exit 1
       - name: Validate the pinned PLaMo license digest
-        if: ${{ inputs.run_plamo_inference }}
+        if: ${{ inputs.run_plamo_inference || inputs.run_plamo_import_only }}
         env:
           ACCEPT_TERMS_SHA256: ${{ inputs.accept_terms_sha256 }}
         run: |
           if [[ "$ACCEPT_TERMS_SHA256" != '0a91796807d0f1641a0543f2ace9a973190d3acd71a6336251988af410d6c2f7' ]]; then
-            echo 'PLaMo inference requires the exact pinned English license digest' >&2
+            echo 'PLaMo evidence requires the exact pinned English license digest' >&2
             exit 1
           fi
-      - name: Acquire PLaMo fixtures only for the selected inference run
-        if: ${{ inputs.run_plamo_inference }}
+      - name: Acquire PLaMo fixtures only for the selected evidence run
+        if: ${{ inputs.run_plamo_inference || inputs.run_plamo_import_only }}
         timeout-minutes: 10
         env:
           ENGINE_ACCEPT_PLAMO_TERMS_SHA256: ${{ inputs.accept_terms_sha256 }}
         run: python3 tools/engine_probe/plamo_acquire.py --directory "$RUNNER_TEMP/kotoha-plamo-model" --accept-terms-sha256 "$ENGINE_ACCEPT_PLAMO_TERMS_SHA256" --timeout-seconds '300'
       - name: Verify user-local PLaMo import against exact fixtures
-        if: ${{ inputs.run_plamo_inference }}
+        if: ${{ inputs.run_plamo_inference || inputs.run_plamo_import_only }}
         env:
           KOTOHA_PLAMO_FIXTURE_DIR: ${{ runner.temp }}/kotoha-plamo-model
           KOTOHA_PLAMO_LOCAL_MANIFEST_OUTPUT: ${{ runner.temp }}/kotoha-plamo-user-local-manifest.json
         run: flutter test --no-pub test/model_terms_import_test.dart --plain-name 'PLaMo local import binds pinned fixture bytes before acceptance'
+      - name: Check PLaMo selected-folder UI handoff without inference
+        if: ${{ inputs.run_plamo_import_only }}
+        env:
+          KOTOHA_PLAMO_FIXTURE_DIR: ${{ runner.temp }}/kotoha-plamo-model
+          KOTOHA_PLAMO_LOCAL_MANIFEST_OUTPUT: ${{ runner.temp }}/kotoha-plamo-user-local-manifest.json
+        run: flutter test --no-pub test/model_terms_ui_test.dart --plain-name 'PLaMo selected-folder import reviews, activates, and requests exact copy'
       - name: Boot API-35 Android Emulator for evidence runtime test
         id: evidence-runtime-emulator
         timeout-minutes: 8
@@ -173,8 +195,8 @@ jobs:
         working-directory: android
         shell: bash
         run: ./gradlew --no-daemon :app:installDebug :app:installDebugAndroidTest -PkotohaEvidenceRuntime=true
-      # Ordinary workflow calls exercise only synthetic bytes. The real
-      # PLaMo case is a separate manual inference invocation below.
+      # Ordinary workflow calls exercise only synthetic bytes; explicit
+      # PLaMo import-only and inference evidence remain separate opt-ins.
       - name: Check evidence runtime synthetic native teardown on API-35 Android Emulator
         id: evidence-runtime-instrumentation
         timeout-minutes: 20
@@ -234,8 +256,8 @@ jobs:
           PYCODE
       # Stage only after the synthetic connected-test lifecycle, then verify
       # every exact fixture is visible in the target app's private files.
-      - name: Stage PLaMo fixtures on the emulator for the selected inference run
-        if: ${{ inputs.run_plamo_inference }}
+      - name: Stage PLaMo fixtures on the emulator for the selected evidence run
+        if: ${{ inputs.run_plamo_inference || inputs.run_plamo_import_only }}
         run: |
           adb shell mkdir -p /data/local/tmp/kotoha-plamo/LICENSE
           adb push "$RUNNER_TEMP/kotoha-plamo-model/70891ec70dc7ab4205745a38307867c2881b99239f20327927633abfe4bc9ec6" /data/local/tmp/kotoha-plamo/model.gguf
@@ -253,8 +275,106 @@ jobs:
             files/plamo/model.gguf files/plamo/LICENSE/en files/plamo/LICENSE/ja \
             files/plamo/model_manifest.json files/plamo/terms-digest.txt >/dev/null
       - name: Clear synthetic test XML before the selected PLaMo case
-        if: ${{ inputs.run_plamo_inference }}
+        if: ${{ inputs.run_plamo_inference || inputs.run_plamo_import_only }}
         run: find "$KOTOHA_ANDROID_INSTRUMENTATION_RESULTS_DIR" -type f -name 'TEST-*.xml' -delete
+      - name: Check no-inference PLaMo import through Android native storage
+        id: evidence-runtime-plamo-import
+        if: ${{ inputs.run_plamo_import_only }}
+        timeout-minutes: 15
+        working-directory: android
+        env:
+          KOTOHA_GITHUB_RUN_ID: ${{ github.run_id }}
+          KOTOHA_GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
+          KOTOHA_GITHUB_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          python3 ../tools/android_gradle.py run \
+            --suite android-evidence-runtime-plamo \
+            --summary-output "$RUNNER_TEMP/android-evidence-runtime-plamo-import-failure-summary.json" \
+            --max-log-bytes "$KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES" \
+            -- timeout --kill-after=10s 10m ./gradlew --no-daemon :app:connectedDebugAndroidTest \
+              -PkotohaEvidenceRuntime=true \
+              -Pandroid.testInstrumentationRunnerArguments.axTimeoutMillis=600000 \
+              -Pandroid.testInstrumentationRunnerArguments.class=org.kotoha.app.EvidenceRuntimeTest#testRealPlamoImportOnlyOnEmulator
+      - name: Write sanitized PLaMo import-only instrumentation outcomes
+        id: evidence-runtime-plamo-import-summary
+        if: ${{ always() && inputs.run_plamo_import_only && (steps.evidence-runtime-plamo-import.outcome == 'success' || steps.evidence-runtime-plamo-import.outcome == 'failure') }}
+        continue-on-error: true
+        env:
+          KOTOHA_GITHUB_RUN_ID: ${{ github.run_id }}
+          KOTOHA_GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
+          KOTOHA_GITHUB_SHA: ${{ github.sha }}
+        run: python3 -m tools.android_instrumentation_summary --suite android-evidence-runtime-plamo-import --results-dir "$KOTOHA_ANDROID_INSTRUMENTATION_RESULTS_DIR" --output "$RUNNER_TEMP/android-evidence-runtime-plamo-import-instrumentation-summary.json" --max-files 32 --max-file-bytes 524288 --max-total-bytes 2097152
+      - name: Require the PLaMo import-only test to pass exactly once
+        if: ${{ always() && inputs.run_plamo_import_only }}
+        env:
+          KOTOHA_EVIDENCE_SUMMARY: ${{ runner.temp }}/android-evidence-runtime-plamo-import-instrumentation-summary.json
+        run: |
+          python3 - <<'PYCODE'
+          import json
+          import os
+          import sys
+          from pathlib import Path
+          from tools.android_instrumentation_summary import SUITES
+
+          try:
+              result = json.loads(
+                  Path(os.environ["KOTOHA_EVIDENCE_SUMMARY"]).read_text(encoding="utf-8")
+              )
+          except (OSError, ValueError):
+              sys.exit("PLaMo import-only instrumentation summary is unavailable")
+          required = SUITES["android-evidence-runtime-plamo-import"]
+          expected = [
+              {"id": slug, "outcome": "passed"} for slug in sorted(required.values())
+          ]
+          counts = {"total": 1, "passed": 1, "failed": 0, "skipped": 0}
+          if (len(required) != 1 or result.get("availability") != "available" or
+                  result.get("cases") != expected or result.get("counts") != counts):
+              sys.exit("PLaMo import-only test did not pass exactly once")
+          PYCODE
+      - name: Retain sanitized PLaMo import-only failure summary
+        if: ${{ always() && inputs.run_plamo_import_only && steps.evidence-runtime-plamo-import.outcome == 'failure' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: android-evidence-runtime-plamo-import-failure-summary-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/android-evidence-runtime-plamo-import-failure-summary.json
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Retain sanitized PLaMo import-only outcomes
+        if: ${{ always() && inputs.run_plamo_import_only && steps.evidence-runtime-plamo-import-summary.outcome == 'success' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: android-evidence-runtime-plamo-import-instrumentation-summary-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/android-evidence-runtime-plamo-import-instrumentation-summary.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Check user-local PLaMo activation without inference
+        id: evidence-runtime-plamo-import-route
+        if: ${{ inputs.run_plamo_import_only }}
+        timeout-minutes: 10
+        env:
+          KOTOHA_GITHUB_RUN_ID: ${{ github.run_id }}
+          KOTOHA_GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
+          KOTOHA_GITHUB_SHA: ${{ github.sha }}
+          ORG_GRADLE_PROJECT_kotohaEvidenceRuntime: 'true'
+        shell: bash
+        run: |
+          python3 tools/android_gradle.py run \
+            --suite android-evidence-runtime-plamo \
+            --summary-output "$RUNNER_TEMP/android-evidence-runtime-plamo-import-route-failure-summary.json" \
+            --max-log-bytes "$KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES" \
+            -- flutter test --no-pub -d "$ANDROID_SERIAL" integration_test/plamo_import_handoff_test.dart
+      - name: Retain sanitized PLaMo import-only app-route failure summary
+        if: ${{ always() && inputs.run_plamo_import_only && steps.evidence-runtime-plamo-import-route.outcome == 'failure' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: android-evidence-runtime-plamo-import-route-failure-summary-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/android-evidence-runtime-plamo-import-route-failure-summary.json
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Check PLaMo translation through the Android evidence consumer
         id: evidence-runtime-plamo
         if: ${{ inputs.run_plamo_inference }}
@@ -381,6 +501,10 @@ jobs:
           rm -rf "$RUNNER_TEMP/kotoha-plamo-model" \
             "$RUNNER_TEMP/kotoha-plamo-user-local-manifest.json" \
             "$RUNNER_TEMP/kotoha-plamo-user-local-manifest.json.terms-digest"
+          if [[ "${KOTOHA_EMULATOR_PID:-}" != '' ]]; then
+            adb shell run-as org.kotoha.app rm -rf files/plamo no_backup/model-packages 2>/dev/null || true
+            adb shell rm -rf /data/local/tmp/kotoha-plamo 2>/dev/null || true
+          fi
       - name: Stop Android Emulator
         id: evidence-runtime-emulator-stop
         if: ${{ always() && env.KOTOHA_EMULATOR_PID != '' }}
