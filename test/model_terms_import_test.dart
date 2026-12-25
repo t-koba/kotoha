@@ -659,95 +659,7 @@ void main() {
     _expectTermsRead(package);
   });
 
-  test(
-    'reviewer runs only after every declared terms file is verified',
-    () async {
-      const first = 'First terms';
-      const second = 'Second terms';
-      final h1 = sha256.convert(bytes(first)).toString();
-      final h2 = sha256.convert(bytes(second)).toString();
-      final manifest = fullManifest(
-        first,
-        extraTermsFiles: [
-          {
-            'path': 'license/more.txt',
-            'role': 'terms',
-            'sha256': h2,
-            'size_bytes': bytes(second).length,
-          },
-        ],
-        termsEntries: [
-          {
-            'id': 'first-terms',
-            'text_file': 'license/terms.txt',
-            'text_sha256': h1,
-            'consent': 'explicit',
-            'usage_requirements': ['Use locally'],
-            'required_attributions': [],
-            'covered_files': ['weights.bin', 'license/terms.txt'],
-          },
-          {
-            'id': 'second-terms',
-            'text_file': 'license/more.txt',
-            'text_sha256': h2,
-            'consent': 'explicit',
-            'usage_requirements': [],
-            'required_attributions': ['Attribution Y'],
-            'covered_files': ['license/more.txt', 'weights.bin'],
-          },
-        ],
-      );
-      // Fix the storage total for the two-terms fixture.
-      (manifest['resources'] as Map)['storage_bytes'] =
-          8 + bytes(first).length + bytes(second).length;
-      // The aggregate bound rejects before reading any terms bytes.
-      final limitedReader = reader(manifest, {
-        'license/terms.txt': first,
-        'license/more.txt': second,
-      });
-      await expectLater(
-        const ModelTermsImport(
-          trustedKeysJson: fixtureTrustJson,
-          maxTotalTermsBytes: 5,
-        ).run(limitedReader, (_) async => true),
-        throwsA(isA<FormatException>()),
-      );
-      expect(limitedReader.requests, manifestRequests);
-      // covered_files must cover every file; union here covers all three.
-      final r = reader(manifest, {
-        'license/terms.txt': first,
-        'license/more.txt': second,
-      });
-      final seenRequestsAtReview = <List<String>>[];
-      VerifiedTerms? seen;
-      final a = await fixtureImporter.run(r, (v) async {
-        seen = v;
-        seenRequestsAtReview.add(List.of(r.requests));
-        return true;
-      });
-      expect(seen!.documents, hasLength(2));
-      // Reviewer saw both verified documents.
-      expect(seen!.documents.map((d) => d.text), [first, second]);
-      expect(seen!.documents.map((d) => d.coveredFiles), [
-        ['weights.bin', 'license/terms.txt'],
-        ['license/more.txt', 'weights.bin'],
-      ]);
-      expect(
-        () => seen!.documents.first.coveredFiles.clear(),
-        throwsUnsupportedError,
-      );
-      // Both terms files were read before the reviewer ran.
-      expect(seenRequestsAtReview.single, [
-        ...manifestRequests,
-        'license/terms.txt',
-        'license/more.txt',
-      ]);
-      expect(seen!.verifiedTermsFileCount, 2);
-      expect(r.requests.contains('weights.bin'), isFalse);
-      expect(a, isNotNull);
-    },
-  );
-  test('termsDigest is independent of terms entry order', () async {
+  test('review verifies every terms file and keeps consent identity order-independent', () async {
     const first = 'First terms';
     const second = 'Second terms';
     final firstHash = sha256.convert(bytes(first)).toString();
@@ -787,35 +699,70 @@ void main() {
       'license/terms.txt': first,
       'license/more.txt': second,
     };
-    final forward = reader(manifest([firstEntry, secondEntry]), termsByPath);
-    final reverse = reader(manifest([secondEntry, firstEntry]), termsByPath);
-    VerifiedTerms? forwardReview;
-    VerifiedTerms? reverseReview;
-    await fixtureImporter.run(forward, (v) async {
-      forwardReview = v;
-      return true;
-    });
-    await fixtureImporter.run(reverse, (v) async {
-      reverseReview = v;
-      return true;
-    });
+    final forwardManifest = manifest([firstEntry, secondEntry]);
 
+    // The aggregate bound rejects before reading any terms bytes.
+    final limitedReader = reader(forwardManifest, termsByPath);
+    await expectLater(
+      const ModelTermsImport(
+        trustedKeysJson: fixtureTrustJson,
+        maxTotalTermsBytes: 5,
+      ).run(limitedReader, (_) async => true),
+      throwsA(isA<FormatException>()),
+    );
+    expect(limitedReader.requests, manifestRequests);
+
+    final forward = reader(forwardManifest, termsByPath);
+    final requestsAtReview = <String>[];
+    VerifiedTerms? forwardReview;
+    final authorization = await fixtureImporter.run(forward, (review) async {
+      forwardReview = review;
+      requestsAtReview.addAll(forward.requests);
+      return true;
+    });
     expect(forwardReview, isNotNull);
+    expect(forwardReview!.documents, hasLength(2));
+    expect(forwardReview!.documents.map((document) => document.text), [
+      first,
+      second,
+    ]);
+    expect(forwardReview!.documents.map((document) => document.coveredFiles), [
+      ['weights.bin', 'license/terms.txt'],
+      ['license/more.txt', 'weights.bin'],
+    ]);
+    expect(
+      () => forwardReview!.documents.first.coveredFiles.clear(),
+      throwsUnsupportedError,
+    );
+    expect(requestsAtReview, [
+      ...manifestRequests,
+      'license/terms.txt',
+      'license/more.txt',
+    ]);
+    expect(forwardReview!.verifiedTermsFileCount, 2);
+    expect(forward.requests.contains('weights.bin'), isFalse);
+    expect(authorization, isNotNull);
+
+    final reverse = reader(manifest([secondEntry, firstEntry]), termsByPath);
+    VerifiedTerms? reverseReview;
+    await fixtureImporter.run(reverse, (review) async {
+      reverseReview = review;
+      return true;
+    });
     expect(reverseReview, isNotNull);
-    final forwardTerms = forwardReview!;
-    final reverseTerms = reverseReview!;
-    expect(forwardTerms.termsDigest, reverseTerms.termsDigest);
-    // Documents still follow manifest order in both imports.
-    expect(forwardTerms.documents.map((d) => d.id), [
+    expect(forwardReview!.termsDigest, reverseReview!.termsDigest);
+    expect(forwardReview!.documents.map((document) => document.id), [
       'first-terms',
       'second-terms',
     ]);
-    expect(reverseTerms.documents.map((d) => d.id), [
+    expect(reverseReview!.documents.map((document) => document.id), [
       'second-terms',
       'first-terms',
     ]);
-    expect(reverseTerms.documents.map((d) => d.text), [second, first]);
-    // Read order is unchanged as well.
+    expect(reverseReview!.documents.map((document) => document.text), [
+      second,
+      first,
+    ]);
     expect(forward.requests, [
       ...manifestRequests,
       'license/terms.txt',
