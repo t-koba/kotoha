@@ -74,15 +74,27 @@ and closed until evidence is tied to the same release artifact:
 - Actual package/runtime membership and any required platform dependencies.
   PLaMo 3 Translate 0.8B Q4_K_M is the selected personal-use product model;
   users supply it locally and Kotoha does not bundle or redistribute its weights.
-  No user-facing translation route is enabled in this build. Separately, an
-  unpublished debug-only Android target references the pinned llama.cpp source,
-  whose upstream top-level `LICENSE` is MIT. The matching
-  `assets/licenses/llama.cpp-MIT.txt` is declared in `pubspec.yaml` and registered
-  with `LicenseRegistry`, but exact APK inclusion of the native libraries and
-  full runtime closure are unverified. The model-use decision does not establish
-  a distribution basis for those code components; selected native-member
-  notices, origins, and runtime distribution rights remain unverified. This is
-  not release evidence.
+  No user-facing translation route is enabled in this build.
+  `android/app/src/main/cpp/CMakeLists.txt` makes `KOTOHA_EVIDENCE_RUNTIME`
+  default off and returns before defining the native runtime when it is disabled.
+  The unsigned CI APK manifest for source SHA
+  `91a719086a26ee10f35b122a0a187ff27be524cb` (run `51827491821`) records
+  `libapp.so`, `libdartjni.so`, `libflutter.so`, and `libsodium.so` for
+  `arm64-v8a`, `armeabi-v7a`, and `x86_64`, with no
+  `libkotoha_android_runtime.so` (`vcs-read/0a0be70641a048bba82a18ddfea99c37`;
+  APK SHA-256 `5e328e456c69dad7a69eaf2e327429cf2136c060a1ecd8cecf3481daafc3843c`).
+  That CI-only APK also lists the llama.cpp MIT notice asset but is not a
+  consumer release. The separate opt-in workflow checks only that the runtime
+  `.so` exists for `arm64-v8a` and `x86_64`; it retains sanitized test summaries,
+  not the APK or a native-member/notice manifest. This presence check does not
+  establish full package closure. The evidence establishes membership only for
+  this ordinary CI APK.
+  The opt-in debug target references the pinned llama.cpp source, whose upstream
+  top-level `LICENSE` is MIT; the matching `assets/licenses/llama.cpp-MIT.txt`
+  is declared in `pubspec.yaml` and registered with `LicenseRegistry`. The
+  model-use decision and this source notice do not establish the selected
+  runtime's complete native-member closure, applicable notices, origins, or
+  distribution rights. This is not release evidence.
 - Product capabilities and acceptance, including language routes, model/engine
   identity, and verified user outcomes. The current workspace is manual text
   editing, not automatic translation; model assets remain separately

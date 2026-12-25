@@ -24,7 +24,31 @@ The following gates remain open before the production automatic-translation rout
 
 - **Product model and prompt policy:** the operator's PLaMo choice is settled. The importer declares model id `plamo-3-translate-0.8b`, but the explicit app route still uses test-injected prompting and the app-root deployment map is empty. Per-job generation budgets now have documented deployment defaults and build-time overrides, while the native runtime owns tokenization and context clamping. Keep the normal route disabled until the app pins this model's prompt policy and an ordinary Android build contains the selected runtime; budget configuration or a prompt-map entry alone is not runtime admission.
 - **User-facing package and consent:** the test route starts from a stored package and uses test acceptance callbacks. The separate import-only test does not prove a real operating-system picker or user-facing acceptance ceremony. Keep package terms, integrity, provenance and runtime authorization checks fail-closed.
-- **Native notices and route rights:** the selected source archive is pinned to `ggml-org/llama.cpp@22d68b8ac3be9f81121b52268de6a8d094dacc07` with SHA-256 `b076a0dadd967e4aae2c33cfe3cbd4d73d1937182b52198ceceb7280d0dd2dc5`. Its exact upstream top-level `LICENSE` is MIT (fetch receipt `9be39e6debd78777cad228b853a0ca47b371ce9257c7937d2132c9b0d7de51f1`). Kotoha’s CMake path pins that archive and disables non-CPU acceleration, OpenMP, BLAS, and other optional backends; the ordinary Android path returns before creating the runtime, while the opt-in evidence target links llama.cpp plus Android system libraries. The Flutter app declares `assets/licenses/llama.cpp-MIT.txt` in `pubspec.yaml` and registers it as `llama.cpp MIT license` through `LicenseRegistry`; its SHA-256 `94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d` matches the pinned upstream `LICENSE`. This establishes the top-level notice in source, not the exact `.so` members or APK packaging on a built artifact. These are source/configuration facts, not a measured binary-member or package-closure inventory. Keep production runtime inclusion gated until exact artifact members, applicable notices, and a distribution basis are established; the personal-use model choice and evaluation authorization do not establish runtime redistribution rights.
+- **Native notices and route rights:** the selected source archive is pinned to
+  `ggml-org/llama.cpp@22d68b8ac3be9f81121b52268de6a8d094dacc07` with SHA-256
+  `b076a0dadd967e4aae2c33cfe3cbd4d73d1937182b52198ceceb7280d0dd2dc5`. Its
+  exact upstream top-level `LICENSE` is MIT (fetch receipt
+  `9be39e6debd78777cad228b853a0ca47b371ce9257c7937d2132c9b0d7de51f1`).
+  Kotoha’s CMake path pins that archive and disables non-CPU acceleration,
+  OpenMP, BLAS, and other optional backends; the ordinary Android path returns
+  before creating the runtime, while the opt-in evidence target links llama.cpp
+  plus Android system libraries. The Flutter app declares
+  `assets/licenses/llama.cpp-MIT.txt` in `pubspec.yaml` and registers it as
+  `llama.cpp MIT license` through `LicenseRegistry`; its SHA-256
+  `94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d` matches
+  the pinned upstream `LICENSE`. The exact unsigned CI APK manifest for SHA
+  `91a719086a26ee10f35b122a0a187ff27be524cb` records `libapp.so`,
+  `libdartjni.so`, `libflutter.so`, and `libsodium.so` for three ABIs, but no
+  `libkotoha_android_runtime.so` (`vcs-read/0a0be70641a048bba82a18ddfea99c37`;
+  APK SHA-256 `5e328e456c69dad7a69eaf2e327429cf2136c060a1ecd8cecf3481daafc3843c`).
+  This CI-only APK also lists the llama.cpp notice asset; it establishes
+  membership only for that ordinary APK, not the separate opt-in runtime-test
+  package or a consumer release. The source notice does not map every selected
+  native member to its terms or establish the test/runtime package closure.
+  Keep production runtime inclusion gated until exact selected-runtime artifact
+  membership, applicable notices, and a distribution basis are established;
+  the personal-use model choice and evaluation authorization do not establish
+  runtime redistribution rights.
 - **Quality:** the official WMT24++ reference sample for `en→ja_JP`, `en→gu_IN`, `en→kn_IN`, and `en→ml_IN` is pinned in `wi_5e0570ef4afd2eae0d6c17267b1317e9`. No complete dataset-aligned Android product-path scores or paired comparison with exact MTME system outputs are established. The two-prompt smoke is not a substitute; no per-language score, quality pass, or broad language claim is established.
 - **Device performance:** collect arm64 evidence before making phone-speed, memory, thermal, or battery claims. x86_64 emulator results do not establish these properties.
 
