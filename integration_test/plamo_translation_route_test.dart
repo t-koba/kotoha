@@ -10,24 +10,7 @@ import 'package:kotoha/model_package_android.dart';
 import 'package:kotoha/model_terms_import.dart';
 import 'package:kotoha/src/translation_prompting.dart';
 
-Future<int> _storedMatchCount(VerifiedTerms review) async {
-  var count = 0;
-  String? after;
-  while (true) {
-    final page = await AndroidPackageReader.listStored(
-      afterManifestDigest: after,
-    );
-    count += page.items.where((package) {
-      return package.manifestDigest == review.manifestDigest &&
-          package.termsDigest == review.termsDigest &&
-          package.modelId == review.modelId &&
-          package.provenance == ModelPackageProvenance.userLocal &&
-          package.signatureSha256 == null;
-    }).length;
-    if (!page.hasMore) return count;
-    after = page.items.last.manifestDigest;
-  }
-}
+import 'support/plamo_stored_package.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -37,30 +20,12 @@ void main() {
   ) async {
     if (!Platform.isAndroid) fail('This evidence test requires Android.');
 
-    final candidates = <String>[];
-    String? after;
-    while (true) {
-      final page = await AndroidPackageReader.listStored(
-        afterManifestDigest: after,
-      );
-      for (final package in page.items) {
-        if (package.modelId == 'plamo-3-translate-0.8b' &&
-            package.provenance == ModelPackageProvenance.userLocal &&
-            package.signatureSha256 == null) {
-          candidates.add(package.manifestDigest);
-        }
-      }
-      if (!page.hasMore) break;
-      after = page.items.last.manifestDigest;
-    }
-    if (candidates.length != 1) {
-      fail('The stored user-local PLaMo package is not unique.');
-    }
-    final manifestDigest = candidates.single;
+    final storedIdentity = await uniqueStoredUserLocalPlamoIdentity();
+    final manifestDigest = storedIdentity.manifestDigest;
     final reader = AndroidPackageReader(storedManifestDigest: manifestDigest);
     const importer = ModelTermsImport();
     final review = await importer.verifyStoredUserLocalPlamo(reader);
-    final storedMatchCount = await _storedMatchCount(review);
+    final storedMatchCount = await storedIdentityMatchCount(review.identity);
     if (storedMatchCount != 1) {
       fail('The verified user-local package is not stored exactly once.');
     }
