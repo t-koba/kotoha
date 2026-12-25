@@ -202,7 +202,8 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
                 String[] selectionArgs,
                 String sortOrder) {
             int n = queries.incrementAndGet();
-            if (blockFirstQuery && n == 1) {
+            boolean blockedFirst = blockFirstQuery && n == 1;
+            if (blockedFirst) {
                 entered.countDown();
                 try {
                     // Bounded block: the test releases this after cancelling.
@@ -210,26 +211,17 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                 }
-                String parent;
-                try {
-                    parent = DocumentsContract.getDocumentId(uri);
-                } catch (Exception e) {
-                    parent = "";
-                }
-                String[] cols = projection != null ? projection : new String[0];
-                MatrixCursor cursor = new MatrixCursor(cols);
-                fillRows(cursor, projection, parent);
-                returnedCursor = cursor;
-                queryReturned.countDown();
-                return cursor;
-            }
-            if (blockFirstQuery) {
+            } else if (blockFirstQuery) {
                 String[] cols = projection != null ? projection : new String[0];
                 return new MatrixCursor(cols);
             }
             String parent = DocumentsContract.getDocumentId(uri);
             MatrixCursor cursor = new MatrixCursor(projection);
             fillRows(cursor, projection, parent);
+            if (blockedFirst) {
+                returnedCursor = cursor;
+                queryReturned.countDown();
+            }
             return cursor;
         }
 
