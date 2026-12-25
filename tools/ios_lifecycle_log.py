@@ -1,6 +1,7 @@
 """Run the XCUI command with best-effort, allowlisted live Simulator diagnostics."""
 import json
 import os
+import re
 import select
 import signal
 import subprocess
@@ -14,7 +15,7 @@ except ImportError:
     from ci_summary import run_metadata
 
 
-# Fixed debug-only messages from ios/Runner/TextImportPlugin.swift.
+# Allowlisted native-import messages and fixed-shape Flutter lifecycle records.
 SIGNALS = tuple(f"[KotohaTextImport] {signal}" for signal in """
     nativeRequest=rejected_invalidLimit
     nativeRequest=rejected_detached
@@ -28,10 +29,45 @@ SIGNALS = tuple(f"[KotohaTextImport] {signal}" for signal in """
     nativeDismissal=adaptive
     nativeDismissal=pickerCancelled
 """.split())
+_ACCESSIBILITY_MESSAGE = re.compile(
+    r"^KotohaAccessibilityState event=(?P<event>init|accessibility-features|"
+    r"lifecycle-(?:detached|inactive|resumed|hidden|paused)) "
+    r"lifecycle=(?P<state>unknown|detached|inactive|resumed|hidden|paused) "
+    r"appResumed=(?P<resumed>true|false) semanticsEnabled=(?P<semantics>true|false)$"
+)
+_ACCESSIBILITY_SIGNAL = re.compile(
+    r"^\[KotohaAccessibilityState\] event=(?P<event>init|accessibility-features|"
+    r"lifecycle-(?:detached|inactive|resumed|hidden|paused)) "
+    r"state=(?P<state>unknown|detached|inactive|resumed|hidden|paused) "
+    r"appResumed=(?P<resumed>true|false) semanticsEnabled=(?P<semantics>true|false)$"
+)
 MAX_RECORD_BYTES = 64 * 1024  # Bound partial NDJSON records kept in memory.
 MAX_SIGNALS = 50
 _CAPTURE_STATES = frozenset({"captured", "no_signals", "unavailable"})
 _MAX_SUMMARY_BYTES = 8192
+
+
+def _normalize_message(message):
+    if message in SIGNALS:
+        return message
+    if not isinstance(message, str):
+        return None
+    match = _ACCESSIBILITY_MESSAGE.fullmatch(message)
+    if match is None:
+        match = _ACCESSIBILITY_SIGNAL.fullmatch(message)
+        if match is None:
+            return None
+        event = match.group("event")
+        state = match.group("state")
+        return message if not event.startswith("lifecycle-") or event == f"lifecycle-{state}" else None
+    event = match.group("event")
+    state = match.group("state")
+    if event.startswith("lifecycle-") and event != f"lifecycle-{state}":
+        return None
+    return (
+        f"[KotohaAccessibilityState] event={event} state={state} "
+        f"appResumed={match.group('resumed')} semanticsEnabled={match.group('semantics')}"
+    )
 
 
 class CaptureFailure(Exception):
@@ -54,8 +90,9 @@ def allowed_messages(chunks):
             except (ValueError, RecursionError):
                 continue
             message = value.get("eventMessage") if isinstance(value, dict) else None
-            if message in SIGNALS:
-                yield message
+            safe_message = _normalize_message(message)
+            if safe_message is not None:
+                yield safe_message
                 emitted += 1
                 if emitted == MAX_SIGNALS:
                     return
@@ -158,10 +195,11 @@ def capture(test, running, os_version, name):
         except subprocess.TimeoutExpired:
             pass
     else:
-        print("Native iOS text import diagnostics unavailable: no matching booted simulator during tests.", flush=True)
+        print("iOS XCUI lifecycle diagnostics unavailable: no matching booted simulator during tests.", flush=True)
         return "unavailable", []
 
     predicate = " OR ".join(f"eventMessage == {json.dumps(message)}" for message in SIGNALS)
+    predicate += ' OR eventMessage BEGINSWITH "KotohaAccessibilityState event="'
     try:
         stream = subprocess.Popen(
             ["xcrun", "simctl", "spawn", udid, "log", "stream", "--style", "ndjson",
@@ -179,14 +217,14 @@ def capture(test, running, os_version, name):
         with stream.stdout:
             stop(stream)
     if not signals:
-        print("No native iOS text import lifecycle signals captured.", flush=True)
+        print("No allowlisted iOS XCUI lifecycle signals captured.", flush=True)
     return ("captured" if signals else "no_signals"), signals
 
 
 def write_lifecycle_summary(path, capture_state, signals):
     if (not isinstance(capture_state, str) or capture_state not in _CAPTURE_STATES
             or not isinstance(signals, list) or len(signals) > MAX_SIGNALS
-            or any(message not in SIGNALS for message in signals)):
+            or any(_normalize_message(message) != message for message in signals)):
         raise ValueError
     record = {
         "schema_version": 1,
@@ -221,11 +259,11 @@ def main(os_version, name, command, summary_output=None):
             capture_state, signals = capture(test, running, os_version, name)
         except LogStreamEndedEarly as error:
             detail = f" (status {error.status:d})" if error.status is not None else ""
-            print(f"Native iOS text import diagnostics unavailable: log stream ended early{detail}.", flush=True)
+            print(f"iOS XCUI lifecycle diagnostics unavailable: log stream ended early{detail}.", flush=True)
         except CaptureFailure as error:
-            print(f"Native iOS text import diagnostics unavailable: {error.category}.", flush=True)
+            print(f"iOS XCUI lifecycle diagnostics unavailable: {error.category}.", flush=True)
         except (OSError, ValueError, RecursionError, subprocess.SubprocessError):
-            print("Native iOS text import diagnostics unavailable: live capture failed.", flush=True)
+            print("iOS XCUI lifecycle diagnostics unavailable: live capture failed.", flush=True)
         while running():
             try:
                 test.wait(timeout=1)
@@ -242,7 +280,7 @@ def main(os_version, name, command, summary_output=None):
             try:
                 write_lifecycle_summary(summary_output, capture_state, signals)
             except (OSError, ValueError):
-                print("Unable to write sanitized iOS text import lifecycle summary.", flush=True)
+                print("Unable to write sanitized iOS XCUI lifecycle summary.", flush=True)
 
 
 if __name__ == "__main__":

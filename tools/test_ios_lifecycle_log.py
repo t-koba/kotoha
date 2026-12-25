@@ -13,6 +13,10 @@ from tools import ios_lifecycle_log as capture
 
 ACCEPTED = "[KotohaTextImport] nativeRequest=accepted"
 SHOWN = "[KotohaTextImport] nativePresentation=shown"
+APP_INACTIVE = (
+    "[KotohaAccessibilityState] event=lifecycle-inactive state=inactive "
+    "appResumed=false semanticsEnabled=true"
+)
 SUMMARY_ENV = {
     "KOTOHA_GITHUB_RUN_ID": "123456",
     "KOTOHA_GITHUB_RUN_ATTEMPT": "2",
@@ -31,10 +35,27 @@ class LifecycleLogTest(unittest.TestCase):
             + record(ACCEPTED + " document.txt")
             + record("[KotohaTextImport] nativeRequest=unknown")
             + record(ACCEPTED, path="document.txt", device="simulator-id")
+            + record("KotohaAccessibilityState event=lifecycle-inactive lifecycle=inactive "
+                     "appResumed=false semanticsEnabled=true")
+            + record("KotohaAccessibilityState event=lifecycle-resumed lifecycle=inactive "
+                     "appResumed=true semanticsEnabled=true")
+            + record("[KotohaAccessibilityState] event=lifecycle-resumed state=inactive "
+                     "appResumed=true semanticsEnabled=true")
+            + record("KotohaAccessibilityState event=lifecycle-inactive lifecycle=inactive "
+                     "appResumed=false semanticsEnabled=true userText=secret")
             + record(SHOWN)
         )
         chunks = (data[i:i + 17] for i in range(0, len(data), 17))
-        self.assertEqual(list(capture.allowed_messages(chunks)), [ACCEPTED, SHOWN])
+        self.assertEqual(list(capture.allowed_messages(chunks)), [ACCEPTED, APP_INACTIVE, SHOWN])
+
+    def test_sidecar_rejects_unallowlisted_lifecycle_details(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "summary.json"
+            with self.assertRaises(ValueError):
+                capture.write_lifecycle_summary(
+                    output, "captured", [APP_INACTIVE + " userText=private"]
+                )
+            self.assertFalse(output.exists())
 
     def test_discards_oversized_record_and_stops_at_fifty_signals(self):
         def chunks():
@@ -99,7 +120,7 @@ class LifecycleLogStreamTest(unittest.TestCase):
         stream.wait.side_effect = finish_stream
         with (
             patch.object(capture, "booted_target", return_value="simulator-id"),
-            patch.object(capture.subprocess, "Popen", side_effect=[test, stream]),
+            patch.object(capture.subprocess, "Popen", side_effect=[test, stream]) as popen,
             patch.object(capture.select, "select", side_effect=select_next),
             patch.object(capture.os, "read") as read,
             patch.object(capture.time, "monotonic", return_value=0),
@@ -107,12 +128,14 @@ class LifecycleLogStreamTest(unittest.TestCase):
             redirect_stdout(StringIO()) as output,
         ):
             self.assertEqual(capture.main("26.2", "iPhone 17", ["xcodebuild", "test"]), 42)
+            predicate = popen.call_args_list[1].args[0][-1]
+            self.assertIn('eventMessage BEGINSWITH "KotohaAccessibilityState event="', predicate)
         stream.wait.assert_called_once_with(timeout=1)
         stream.stdout.__exit__.assert_called_once()
         return output.getvalue().splitlines()
 
     def test_premature_stream_end_reports_only_fixed_category_and_available_status(self):
-        category = "Native iOS text import diagnostics unavailable: log stream ended early"
+        category = "iOS XCUI lifecycle diagnostics unavailable: log stream ended early"
         self.assertEqual(
             self.run_stream([record("private log record", device="simulator-id"), b""], 3),
             [category + " (status 3)."],
@@ -123,7 +146,7 @@ class LifecycleLogStreamTest(unittest.TestCase):
     def test_intentional_teardown_is_a_healthy_empty_capture(self):
         self.assertEqual(
             self.run_stream([None, b""], 3, finish_on_timeout=True),
-            ["No native iOS text import lifecycle signals captured."],
+            ["No allowlisted iOS XCUI lifecycle signals captured."],
         )
 
     def test_signal_cap_is_not_a_stream_failure(self):
@@ -171,7 +194,7 @@ class LifecycleLogFailureCategoryTest(unittest.TestCase):
             with self.subTest(category=category, result=type(result).__name__):
                 output = self.run_main(lambda child: [child], run=result)
                 self.assertEqual(output, [
-                    f"Native iOS text import diagnostics unavailable: {category}."
+                    f"iOS XCUI lifecycle diagnostics unavailable: {category}."
                 ])
                 self.assertNotIn("private", " ".join(output))
 
@@ -181,7 +204,7 @@ class LifecycleLogFailureCategoryTest(unittest.TestCase):
             booted_target=lambda *_: "sim",
         )
         self.assertEqual(output, [
-            "Native iOS text import diagnostics unavailable: log stream start failed."
+            "iOS XCUI lifecycle diagnostics unavailable: log stream start failed."
         ])
         self.assertNotIn("raw detail", " ".join(output))
 
@@ -212,7 +235,7 @@ class LifecycleLogProcessTest(unittest.TestCase):
                     capture.main("26.2", "iPhone 17", ["xcodebuild", "test"], missing_parent),
                     status,
                 )
-        self.assertIn("Unable to write sanitized iOS text import lifecycle summary.", output.getvalue())
+        self.assertIn("Unable to write sanitized iOS XCUI lifecycle summary.", output.getvalue())
         stop.assert_not_called()
 
     def test_sidecar_is_run_bound_and_contains_only_fixed_capture_states_and_signals(
@@ -221,7 +244,7 @@ class LifecycleLogProcessTest(unittest.TestCase):
         child = popen.return_value
         child.poll.return_value = 42
         cases = (
-            ("captured", [ACCEPTED, SHOWN]),
+            ("captured", [ACCEPTED, SHOWN, APP_INACTIVE]),
             ("no_signals", []),
             ("unavailable", []),
         )
