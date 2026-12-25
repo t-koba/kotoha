@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from tools import android_instrumentation_summary as summary
+from tools import android_gradle, android_instrumentation_summary as summary
 from tools.test_ci_summary import VALID_ENV, WORKFLOW
 
 PRIVATE_MARKER = "SYNTHETIC_PATH_SENTINEL"
@@ -300,6 +300,18 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
             workflow[import_start:]
             if import_end < 0
             else workflow[import_start:import_end]
+        )
+        wrapper_suite = re.search(r"--suite ([a-z0-9-]+)", import_block)
+        if wrapper_suite is None:
+            self.fail("PLaMo import wrapper suite is missing")
+        # The wrapper and the instrumentation summary have separate suite
+        # registries; exercise the exact workflow value through the CLI.
+        self.assertEqual(
+            android_gradle.main([
+                "android_gradle.py", "run", "--suite", wrapper_suite.group(1),
+                "--", sys.executable, "-c", "pass",
+            ]),
+            0,
         )
         preserve_store = "-Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true"
         inference_step = "Check PLaMo translation through the Android evidence consumer"

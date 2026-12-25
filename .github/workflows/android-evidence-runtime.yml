@@ -296,7 +296,7 @@ jobs:
         shell: bash
         run: |
           python3 ../tools/android_gradle.py run \
-            --suite android-evidence-runtime-plamo-import \
+            --suite android-evidence-runtime-plamo \
             --summary-output "$RUNNER_TEMP/android-evidence-runtime-plamo-import-failure-summary.json" \
             --max-log-bytes "$KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES" \
             -- timeout --kill-after=10s 20m ./gradlew --no-daemon :app:connectedDebugAndroidTest \
