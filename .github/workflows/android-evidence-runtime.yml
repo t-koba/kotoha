@@ -367,13 +367,17 @@ jobs:
           KOTOHA_GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
           KOTOHA_GITHUB_SHA: ${{ github.sha }}
           ORG_GRADLE_PROJECT_kotohaEvidenceRuntime: 'true'
+          KOTOHA_PLAMO_LOCAL_MANIFEST_OUTPUT: ${{ runner.temp }}/kotoha-plamo-user-local-manifest.json
         shell: bash
         run: |
+          expected_manifest_digest=$(sha256sum "$KOTOHA_PLAMO_LOCAL_MANIFEST_OUTPUT" | cut -d ' ' -f1)
           python3 tools/android_gradle.py run \
             --suite android-evidence-runtime-plamo \
             --summary-output "$RUNNER_TEMP/android-evidence-runtime-plamo-import-route-failure-summary.json" \
             --max-log-bytes "$KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES" \
-            -- flutter test --no-pub -d "$ANDROID_SERIAL" integration_test/plamo_import_handoff_test.dart
+            -- flutter test --no-pub -d "$ANDROID_SERIAL" \
+              --dart-define=KOTOHA_PLAMO_EXPECTED_MANIFEST_SHA256="$expected_manifest_digest" \
+              integration_test/plamo_import_handoff_test.dart
       - name: Retain sanitized PLaMo import-only app-route failure summary
         if: ${{ always() && inputs.run_plamo_import_only && steps.evidence-runtime-plamo-import-route.outcome == 'failure' }}
         continue-on-error: true

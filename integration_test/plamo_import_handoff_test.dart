@@ -8,6 +8,11 @@ import 'package:kotoha/model_terms_import.dart';
 
 import 'support/plamo_stored_package.dart';
 
+// The workflow passes the digest of the exact local manifest staged for import.
+const _expectedCopiedManifestDigest = String.fromEnvironment(
+  'KOTOHA_PLAMO_EXPECTED_MANIFEST_SHA256',
+);
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
@@ -17,6 +22,10 @@ void main() {
     if (!Platform.isAndroid) fail('This evidence test requires Android.');
 
     final storedIdentity = await uniqueStoredUserLocalPlamoIdentity();
+    if (!RegExp(r'^[a-f0-9]{64}$').hasMatch(_expectedCopiedManifestDigest) ||
+        storedIdentity.manifestDigest != _expectedCopiedManifestDigest) {
+      fail('The stored user-local package does not match the copied manifest.');
+    }
     final manifestDigest = storedIdentity.manifestDigest;
     final reader = AndroidPackageReader(storedManifestDigest: manifestDigest);
     const importer = ModelTermsImport();
