@@ -207,7 +207,9 @@ jobs:
               continue
             fi
             output="$report_dir/${{ matrix.direction }}-${domain}-${SAMPLE_START}-${SAMPLE_COUNT}.json"
+            # Preserve the Flutter-installed Dart executable for product retry splits.
             if sudo unshare -n -- env \
+              PATH="$PATH" \
               GITHUB_SHA="$GITHUB_SHA" \
               GITHUB_RUN_ID="$GITHUB_RUN_ID" \
               PYTHONDONTWRITEBYTECODE="$PYTHONDONTWRITEBYTECODE" \
