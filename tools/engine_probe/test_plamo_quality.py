@@ -186,10 +186,8 @@ class PlamoQualityTests(unittest.TestCase):
         self.assertIn('selected = os.environ.get("DIRECTION_INPUT") or "all"', plan_job)
         self.assertIn('directions: ${{ steps.select.outputs.directions }}', plan_job)
         self.assertIn("if: github.event_name == 'workflow_dispatch'", shard_job)
-        self.assertIn(
-            'direction: ${{ fromJSON(needs.direction_plan.outputs.directions) }}',
-            shard_job,
-        )
+        self.assertIn('needs.direction_plan.outputs.directions ||', shard_job)
+        self.assertIn('[\"en-gu_IN\",\"en-kn_IN\",\"en-ml_IN\"]', shard_job)
         self.assertNotIn('matrix.direction', shard_job.split('    steps:', 1)[0])
         discover_job = (
             workflow.split('  discover:\n', 1)[1].split('\n  download:\n', 1)[0]
@@ -212,6 +210,8 @@ class PlamoQualityTests(unittest.TestCase):
         self.assertIn('pattern: plamo-quality-shards-*', workflow)
         download_job = workflow.split('  download:\n', 1)[1].split('\n  aggregate:\n', 1)[0]
         aggregate_job = workflow.split('  aggregate:\n', 1)[1]
+        self.assertIn('needs.discover.outputs.run_ids ||', download_job)
+        self.assertIn('format(\'[\"{0}\"]\', github.run_id)', download_job)
         self.assertIn('Upload downloaded text-free shards for aggregation', download_job)
         self.assertIn(
             'name: plamo-quality-inbox-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.run_id }}',
