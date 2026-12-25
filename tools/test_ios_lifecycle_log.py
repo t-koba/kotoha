@@ -68,6 +68,16 @@ class LifecycleLogTest(unittest.TestCase):
 
         self.assertEqual(list(capture.allowed_messages(chunks())), [ACCEPTED] * 50)
 
+    @patch.object(
+        capture.subprocess,
+        "run",
+        side_effect=capture.subprocess.TimeoutExpired("xcrun", 5),
+    )
+    def test_discovery_timeout_is_typed_for_retry(self, run):
+        with self.assertRaises(capture.CaptureFailure) as failure:
+            capture.booted_target("26.2", "iPhone 17")
+        self.assertEqual(failure.exception.category, "simulator discovery timed out")
+
     @patch.object(capture.subprocess, "run")
     def test_selects_only_the_matching_booted_destination(self, run):
         def device(name, state, udid):
@@ -182,7 +192,6 @@ class LifecycleLogFailureCategoryTest(unittest.TestCase):
     def test_simulator_discovery_failures_have_fixed_categories_and_keep_test_status(self):
         failures = (
             (OSError("private spawn detail"), "simulator discovery spawn failed"),
-            (capture.subprocess.TimeoutExpired("xcrun", 5), "simulator discovery timed out"),
             ([SimpleNamespace(returncode=7, stdout=b"private response")],
              "simulator discovery exited nonzero"),
             ([SimpleNamespace(returncode=0, stdout=b"not JSON")],
@@ -197,6 +206,33 @@ class LifecycleLogFailureCategoryTest(unittest.TestCase):
                     f"iOS XCUI lifecycle diagnostics unavailable: {category}."
                 ])
                 self.assertNotIn("private", " ".join(output))
+
+    def test_transient_simulator_discovery_timeout_retries_until_target_is_booted(self):
+        test = MagicMock()
+        test.wait.side_effect = capture.subprocess.TimeoutExpired("xcodebuild", 5)
+        running = MagicMock(side_effect=[True, True, True, False])
+        with (
+            patch.object(
+                capture,
+                "booted_target",
+                side_effect=[
+                    capture.CaptureFailure("simulator discovery timed out"),
+                    "simulator-id",
+                ],
+            ),
+            patch.object(capture.subprocess, "Popen") as popen,
+            patch.object(capture, "log_chunks", return_value=[]),
+            patch.object(capture, "stop"),
+            redirect_stdout(StringIO()) as output,
+        ):
+            state, signals = capture.capture(test, running, "26.2", "iPhone 17")
+
+        self.assertEqual((state, signals), ("no_signals", []))
+        test.wait.assert_called_once_with(timeout=5)
+        popen.assert_called_once()
+        self.assertEqual(output.getvalue().splitlines(), [
+            "No allowlisted iOS XCUI lifecycle signals captured."
+        ])
 
     def test_log_stream_start_failure_has_fixed_category_and_keeps_test_status(self):
         output = self.run_main(

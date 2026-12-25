@@ -187,7 +187,19 @@ def log_chunks(stream, running):
 
 def capture(test, running, os_version, name):
     while running():
-        udid = booted_target(os_version, name)
+        try:
+            udid = booted_target(os_version, name)
+        except CaptureFailure as error:
+            if error.category != "simulator discovery timed out":
+                raise
+            # Simulator services can be slow while xcodebuild boots the test
+            # destination. Keep polling at a bounded interval instead of
+            # abandoning lifecycle evidence after one transient timeout.
+            try:
+                test.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                pass
+            continue
         if udid and running():
             break
         try:
