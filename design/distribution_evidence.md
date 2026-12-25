@@ -85,17 +85,27 @@ and closed until evidence is tied to the same release artifact:
   APK SHA-256 `5e328e456c69dad7a69eaf2e327429cf2136c060a1ecd8cecf3481daafc3843c`).
   That CI-only APK also lists the llama.cpp MIT notice asset but is not a
   consumer release. The opt-in workflow checks that the runtime `.so` exists
-  for `arm64-v8a` and `x86_64`. It now writes a deterministic, metadata-only
-  inventory bound to the APK digest, source SHA, and CI run/attempt; the report
-  lists each packaged native `.so` and Flutter license asset with its size and
-  SHA-256 and is retained for seven days. The workflow does not retain the APK,
-  model bytes, or test text. This workflow revision has not yet produced a
-  retained inventory; earlier PLaMo evidence runs retained only sanitized test
-  summaries. Even when present, the inventory proves only member identity for
-  that APK and does not establish full dependency/notice closure, license
-  applicability, distribution rights, installability, product support, or
-  release acceptance. The evidence establishes membership only for the
-  ordinary CI APK noted above.
+  for `arm64-v8a` and `x86_64`, then writes a deterministic, metadata-only
+  inventory bound to the APK digest, source SHA, and CI run/attempt. Exact
+  published-head run `51848317220` on SHA
+  `102a3ad390aa307b26162d649993fc949d6444e6` produced the retained report
+  `android-evidence-runtime-apk-inventory-1/android-evidence-runtime-apk-inventory.json`
+  (SHA-256
+  `83ba7713979ba02d9656a5fc63e3ec53bc2f1f456fb550ff9586f15fcf913f85`;
+  `vcs-read/3b3233f68e6a42f2843654deaf1ca5c5`). It records `app-debug.apk`
+  SHA-256 `99da61734fe4359389cd3403c51bad70a8d385c796315c832cf32a5382078873`
+  and size 170,607,790 bytes, plus each listed native `.so` and Flutter
+  license asset with size and SHA-256. For this APK the report records
+  `libkotoha_android_runtime.so` for `arm64-v8a` and `x86_64`, with no runtime
+  member listed for `armeabi-v7a`. The sanitized instrumentation summary for
+  this run contains one passing `evidence-runtime-native-failure-cancel-teardown-order`
+  case (1/1; `vcs-read/8ba9388b21014da38c92c827a3289064`), not a real-model
+  translation result. The workflow retains the inventory and summary, not the
+  APK, model bytes, or test text. The report proves only the listed member
+  identities for that opt-in evidence APK; neither it nor the ordinary APK
+  manifest establishes full dependency/notice closure, license applicability,
+  distribution rights, installability, product support, or release acceptance.
+  These artifacts are not a consumer release.
   The opt-in debug target references the pinned llama.cpp source, whose upstream
   top-level `LICENSE` is MIT; the matching `assets/licenses/llama.cpp-MIT.txt`
   is declared in `pubspec.yaml` and registered with `LicenseRegistry`. The

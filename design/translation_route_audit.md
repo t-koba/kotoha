@@ -42,13 +42,21 @@ The following gates remain open before the production automatic-translation rout
   `libkotoha_android_runtime.so` (`vcs-read/0a0be70641a048bba82a18ddfea99c37`;
   APK SHA-256 `5e328e456c69dad7a69eaf2e327429cf2136c060a1ecd8cecf3481daafc3843c`).
   This CI-only APK also lists the llama.cpp notice asset; it establishes
-  membership only for that ordinary APK, not the separate opt-in runtime-test
-  package or a consumer release. The source notice does not map every selected
-  native member to its terms or establish the test/runtime package closure.
-  Keep production runtime inclusion gated until exact selected-runtime artifact
-  membership, applicable notices, and a distribution basis are established;
-  the personal-use model choice and evaluation authorization do not establish
-  runtime redistribution rights.
+  membership only for that ordinary APK. The separate opt-in evidence APK on
+  SHA `102a3ad390aa307b26162d649993fc949d6444e6` (run `51848317220`) now has
+  a retained metadata-only inventory listing `libkotoha_android_runtime.so`
+  for `arm64-v8a` and `x86_64` plus selected native-library and Flutter
+  license-asset hashes (`vcs-read/3b3233f68e6a42f2843654deaf1ca5c5`). Its only
+  sanitized instrumentation case is the native failure/cancel/teardown-order
+  test, not model inference (`vcs-read/8ba9388b21014da38c92c827a3289064`). This
+  is membership evidence for that opt-in debug APK, not a consumer release,
+  and does not establish complete selected-runtime dependency/notice closure,
+  notice applicability, or distribution rights; see the
+  [distribution evidence note](distribution_evidence.md) for the exact
+  inventory and its limits. Keep the production runtime and
+  user-facing route disabled until complete closure, applicable notices, and a
+  distribution basis are established. The personal-use model choice and
+  evaluation authorization do not establish runtime redistribution rights.
 - **Quality:** the official WMT24++ reference sample for `en→ja_JP`, `en→gu_IN`, `en→kn_IN`, and `en→ml_IN` is pinned in `wi_5e0570ef4afd2eae0d6c17267b1317e9`. No complete dataset-aligned Android product-path scores or paired comparison with exact MTME system outputs are established. The two-prompt smoke is not a substitute; no per-language score, quality pass, or broad language claim is established.
 - **Device performance:** collect arm64 evidence before making phone-speed, memory, thermal, or battery claims. x86_64 emulator results do not establish these properties.
 
