@@ -296,6 +296,41 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
             workflow.index("Check no-inference PLaMo import through Android native storage"),
         )
 
+    def test_input_free_plamo_dispatches_select_only_their_pinned_mode(self):
+        root = Path(__file__).resolve().parent.parent
+        terms_digest = "0a91796807d0f1641a0543f2ace9a973190d3acd71a6336251988af410d6c2f7"
+        entry_points = (
+            (
+                "android-plamo-import-only.yml",
+                "Android PLaMo import-only evidence",
+                "run_plamo_import_only",
+                "run_plamo_inference",
+            ),
+            (
+                "android-plamo-inference.yml",
+                "Android PLaMo inference evidence",
+                "run_plamo_inference",
+                "run_plamo_import_only",
+            ),
+        )
+        for filename, name, selected_mode, other_mode in entry_points:
+            with self.subTest(workflow=filename):
+                workflow = (root / ".github/workflows" / filename).read_text(
+                    encoding="utf-8"
+                )
+                self.assertIn(f"name: {name}\n", workflow)
+                self.assertIn("branches: [mizu]", workflow)
+                self.assertIn(f"      - .github/workflows/{filename}\n", workflow)
+                self.assertIn("  workflow_dispatch:\n", workflow)
+                self.assertNotIn("workflow_dispatch:\n    inputs:", workflow)
+                self.assertIn("if: github.event_name == 'workflow_dispatch'", workflow)
+                self.assertIn(
+                    "uses: ./.github/workflows/android-evidence-runtime.yml", workflow
+                )
+                self.assertIn(f"      accept_terms_sha256: {terms_digest}\n", workflow)
+                self.assertIn(f"      {selected_mode}: true\n", workflow)
+                self.assertIn(f"      {other_mode}: false\n", workflow)
+
     def test_evidence_runtime_suites_report_only_their_cases(self):
         for suite in (
             "android-evidence-runtime",

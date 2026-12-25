@@ -1,0 +1,22 @@
+name: Android PLaMo import-only evidence
+run-name: Android PLaMo import-only evidence (${{ github.event_name }})
+
+on:
+  # Register the input-free dispatch without invoking the reusable evidence job on push.
+  push:
+    branches: [mizu]
+    paths:
+      - .github/workflows/android-plamo-import-only.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  evidence:
+    if: github.event_name == 'workflow_dispatch'
+    uses: ./.github/workflows/android-evidence-runtime.yml
+    with:
+      accept_terms_sha256: 0a91796807d0f1641a0543f2ace9a973190d3acd71a6336251988af410d6c2f7
+      run_plamo_inference: false
+      run_plamo_import_only: true
