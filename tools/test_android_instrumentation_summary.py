@@ -299,10 +299,15 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
             "if: ${{ inputs.run_plamo_inference || inputs.run_plamo_import_only }}",
             reinstall_block,
         )
-        self.assertIn(
-            "adb install -r android/app/build/outputs/apk/debug/app-debug.apk",
-            reinstall_block,
+        install_match = re.search(
+            r"^\s*run: adb install -r (\S+)$", reinstall_block, re.MULTILINE
         )
+        membership_match = re.search(
+            r"check_android_runtime_library\.py --require (\S+)", workflow
+        )
+        self.assertIsNotNone(install_match)
+        self.assertIsNotNone(membership_match)
+        self.assertEqual(membership_match.group(1), install_match.group(1))
         self.assertLess(
             workflow.index("Require the synthetic evidence runtime test to pass exactly once"),
             workflow.index(reinstall),

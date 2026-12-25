@@ -258,7 +258,7 @@ jobs:
       # unavailable; reinstall it before staging into its private sandbox.
       - name: Install PLaMo target app after synthetic instrumentation
         if: ${{ inputs.run_plamo_inference || inputs.run_plamo_import_only }}
-        run: adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+        run: adb install -r build/app/outputs/flutter-apk/app-debug.apk
       # Stage only after the synthetic connected-test lifecycle, then verify
       # every exact fixture is visible in the target app's private files.
       - name: Stage PLaMo fixtures on the emulator for the selected evidence run
