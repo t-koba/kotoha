@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import tempfile
+import time
 import unittest
 from types import SimpleNamespace
 from unittest import mock
@@ -164,6 +165,90 @@ class PlamoQualityTests(unittest.TestCase):
         self.assertTrue(valid)
         self.assertIsNone(error)
 
+    def test_truncated_chunks_retry_and_reassemble_with_product_separators(self):
+        root = {
+            'input_snapshot': '1' * 64,
+            'source_text': 'abcd',
+            'source_language': 'en',
+            'target_language': 'gu',
+            'prompt': 'root prompt',
+        }
+        children = [
+            {
+                'input_snapshot': '2' * 64,
+                'source_text': 'ab',
+                'source_language': 'en',
+                'target_language': 'gu',
+                'prompt': 'left prompt',
+                'separator_after': ' ',
+            },
+            {
+                'input_snapshot': '3' * 64,
+                'source_text': 'cd',
+                'source_language': 'en',
+                'target_language': 'gu',
+                'prompt': 'right prompt',
+                'separator_after': '!',
+            },
+        ]
+
+        def fake_runner(executable, model, batch, timeout):
+            if batch == [root]:
+                return ({}, {
+                    'outcome': 'failed',
+                    'reason_code': 'output_truncated',
+                }, True, None)
+            return ({
+                children[0]['input_snapshot']: 'left',
+                children[1]['input_snapshot']: 'right',
+            }, {'outcome': 'succeeded', 'reason_code': None}, True, None)
+
+        with mock.patch.object(
+                plamo_quality, '_runner_outputs', side_effect=fake_runner), \
+                mock.patch.object(
+                    plamo_quality, '_split_truncated_segments',
+                    return_value={root['input_snapshot']: children}) as split:
+            answers, failures, errors, retry_splits = (
+                plamo_quality._run_chunks_with_retries(
+                    'runner', 'model', [root],
+                    {root['input_snapshot']: '!'},
+                    time.monotonic() + 30))
+
+        self.assertEqual(answers, {root['input_snapshot']: 'left right'})
+        self.assertEqual(failures, {})
+        self.assertEqual(errors, [])
+        self.assertEqual(retry_splits, 1)
+        split.assert_called_once()
+        self.assertEqual(
+            split.call_args.args[0][0]['separator_after'], '!')
+
+    def test_failed_terminal_discards_outputs_from_unfinished_batch(self):
+        segment = {
+            'input_snapshot': '4' * 64,
+            'source_text': 'short',
+            'source_language': 'en',
+            'target_language': 'ja',
+            'prompt': 'prompt',
+        }
+        with mock.patch.object(
+                plamo_quality, '_runner_outputs',
+                return_value=({segment['input_snapshot']: 'not committed'}, {
+                    'outcome': 'failed',
+                    'reason_code': 'runtime_error',
+                }, True, None)):
+            answers, failures, errors, retry_splits = (
+                plamo_quality._run_chunks_with_retries(
+                    'runner', 'model', [segment],
+                    {segment['input_snapshot']: ''},
+                    time.monotonic() + 30))
+
+        self.assertEqual(answers, {})
+        self.assertEqual(
+            failures, {segment['input_snapshot']: {'runtime_error'}})
+        self.assertEqual(errors[0]['error'], 'native_terminal_failure')
+        self.assertEqual(errors[0]['reason_code'], 'runtime_error')
+        self.assertEqual(retry_splits, 0)
+
     def test_product_output_cleanup_matches_prompting_stops(self):
         self.assertEqual(
             plamo_quality._parse_output('  translated  <|plamo:tag|>'),
@@ -181,6 +266,7 @@ class PlamoQualityTests(unittest.TestCase):
         )
         for path in (
                 'tools/engine_probe/plamo_quality.py',
+                'tools/engine_probe/plamo_quality_prepare.dart',
                 'tools/engine_probe/test_plamo_quality.py',
                 'tools/engine_probe/requirements-quality.txt',
                 'tools/engine_probe/smoke.py',
@@ -473,6 +559,9 @@ class PlamoQualityTests(unittest.TestCase):
             self.assertEqual(row['reason_codes'], [])
             self.assertEqual(row['sufficient_statistics'],
                              _complete_stats())
+        self.assertEqual(report['retry_splits'], 0)
+        self.assertIn(
+            'halvedChunk', report['runtime_scope']['consumer_retry_policy'])
         self.assertTrue(report['canary_sentinel']['nonempty'])
         self.assertTrue(report['canary_sentinel']['exact_reference_match'])
         with mock.patch.object(plamo_quality, 'SELECTED_IDS_DIGEST', digest):

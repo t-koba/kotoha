@@ -6,6 +6,7 @@ on:
     paths:
       - .github/workflows/plamo-quality.yml
       - tools/engine_probe/plamo_quality.py
+      - tools/engine_probe/plamo_quality_prepare.dart
       - tools/engine_probe/test_plamo_quality.py
       - tools/engine_probe/requirements-quality.txt
       - tools/engine_probe/smoke.py

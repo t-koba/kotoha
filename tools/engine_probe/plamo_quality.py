@@ -402,6 +402,245 @@ def _runner_outputs(executable, model, segments, timeout_seconds):
     return outputs, terminal, error is None, error
 
 
+def _split_truncated_segments(segments):
+    parents = {}
+    request_segments = []
+    for segment in segments:
+        snapshot = segment.get('input_snapshot')
+        source_text = segment.get('source_text')
+        separator_after = segment.get('separator_after')
+        target_language = segment.get('target_language')
+        if (not isinstance(snapshot, str) or
+                not SHA256_PATTERN.fullmatch(snapshot) or
+                not isinstance(source_text, str) or not source_text or
+                not isinstance(separator_after, str) or
+                target_language not in ('ja', 'gu', 'kn', 'ml') or
+                snapshot in parents):
+            raise RuntimeError('retry split input is invalid')
+        parents[snapshot] = (source_text, separator_after, target_language)
+        request_segments.append({
+            'input_snapshot': snapshot,
+            'source_text': source_text,
+            'separator_after': separator_after,
+            'target_language': target_language,
+        })
+    if not request_segments:
+        return {}
+    project_root = ROOT.parents[1]
+    try:
+        result = subprocess.run(
+            ['dart', 'run', 'tools/engine_probe/plamo_quality_prepare.dart',
+             '--split-retries'],
+            input=json.dumps({'segments': request_segments}, ensure_ascii=False,
+                             separators=(',', ':')).encode('utf-8'),
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            timeout=120, check=False, cwd=project_root)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise RuntimeError('product chunk retry helper failed') from error
+    if result.returncode != 0:
+        raise RuntimeError('product chunk retry helper failed')
+    try:
+        response = json.loads(result.stdout.decode('utf-8', errors='strict'))
+    except (UnicodeError, ValueError) as error:
+        raise RuntimeError(
+            'product chunk retry helper returned invalid output') from error
+    children_by_parent = (response.get('children')
+                          if isinstance(response, dict) else None)
+    if (not isinstance(children_by_parent, dict) or
+            set(children_by_parent) != set(parents)):
+        raise RuntimeError('product chunk retry helper returned invalid output')
+    child_ids = set(parents)
+    for parent, children in children_by_parent.items():
+        if not isinstance(children, list) or len(children) not in (0, 2):
+            raise RuntimeError('product chunk retry helper returned invalid output')
+        source_text, separator_after, target_language = parents[parent]
+        rebuilt = []
+        for child in children:
+            if (not isinstance(child, dict) or
+                    set(child) != {'input_snapshot', 'source_text',
+                                   'separator_after', 'source_language',
+                                   'target_language', 'prompt'} or
+                    not isinstance(child.get('input_snapshot'), str) or
+                    not SHA256_PATTERN.fullmatch(child['input_snapshot']) or
+                    child['input_snapshot'] in child_ids or
+                    not isinstance(child.get('source_text'), str) or
+                    not child['source_text'] or
+                    not isinstance(child.get('separator_after'), str) or
+                    child.get('source_language') != 'en' or
+                    child.get('target_language') != target_language or
+                    not isinstance(child.get('prompt'), str)):
+                raise RuntimeError('product chunk retry helper returned invalid output')
+            child_ids.add(child['input_snapshot'])
+            rebuilt.append(child['source_text'] + child['separator_after'])
+        if children and ''.join(rebuilt) != source_text + separator_after:
+            raise RuntimeError('product chunk retry helper changed source text')
+    return children_by_parent
+
+
+def _run_chunks_with_retries(executable, model, segments, separators, deadline):
+    active = [
+        {
+            'segment': segment,
+            'root_snapshot': segment['input_snapshot'],
+            'path': (),
+            'separator_after': separators[segment['input_snapshot']],
+        }
+        for segment in segments
+    ]
+    leaves = {}
+    failures = {}
+    runner_errors = []
+    retry_splits = 0
+    batch_index = 0
+    while active:
+        work_by_snapshot = {
+            work['segment']['input_snapshot']: work for work in active
+        }
+        if len(work_by_snapshot) != len(active):
+            raise RuntimeError('retry input snapshots are not unique')
+        try:
+            batches = list(_chunk_request(
+                [work['segment'] for work in active]))
+        except RuntimeError:
+            for work in active:
+                failures.setdefault(work['root_snapshot'], set()).add(
+                    'request_too_large')
+            runner_errors.append({
+                'batch': batch_index,
+                'error': 'request_too_large',
+            })
+            break
+        next_active = []
+        timed_out = False
+        for batch_number, batch in enumerate(batches):
+            if time.monotonic() >= deadline:
+                for remaining_batch in batches[batch_number:]:
+                    for segment in remaining_batch:
+                        work = work_by_snapshot[segment['input_snapshot']]
+                        failures.setdefault(work['root_snapshot'], set()).add(
+                            'overall_timeout')
+                runner_errors.append({
+                    'batch': batch_index,
+                    'error': 'overall_timeout',
+                })
+                timed_out = True
+                break
+            works = [work_by_snapshot[segment['input_snapshot']]
+                     for segment in batch]
+            batch_snapshots = {segment['input_snapshot'] for segment in batch}
+            outputs, terminal, valid, error = _runner_outputs(
+                executable, model, batch, deadline - time.monotonic())
+            for snapshot in outputs:
+                if snapshot not in batch_snapshots:
+                    runner_errors.append({
+                        'batch': batch_index,
+                        'error': 'unknown_input_snapshot',
+                    })
+            truncation = (
+                valid and terminal is not None and
+                terminal.get('outcome') == 'failed' and
+                terminal.get('reason_code') == 'output_truncated'
+            )
+            succeeded = (
+                valid and terminal is not None and
+                terminal.get('outcome') == 'succeeded'
+            )
+            if not (truncation or succeeded):
+                if not valid:
+                    failure = error or 'runner_protocol_error'
+                else:
+                    failure = terminal.get('reason_code') or 'native_terminal_failure'
+                for work in works:
+                    failures.setdefault(work['root_snapshot'], set()).add(failure)
+                runner_errors.append({
+                    'batch': batch_index,
+                    'error': failure if not valid else 'native_terminal_failure',
+                    **({'reason_code': failure} if terminal else {}),
+                })
+                batch_index += 1
+                continue
+            for work in works:
+                snapshot = work['segment']['input_snapshot']
+                if snapshot in outputs:
+                    leaves.setdefault(work['root_snapshot'], []).append((
+                        work['path'], _parse_output(outputs[snapshot]),
+                        work['separator_after']))
+            missing = [work for work in works
+                       if work['segment']['input_snapshot'] not in outputs]
+            if not missing:
+                batch_index += 1
+                continue
+            if truncation:
+                try:
+                    split_input = [
+                        {
+                            **work['segment'],
+                            'separator_after': work['separator_after'],
+                        }
+                        for work in missing
+                    ]
+                    children_by_parent = _split_truncated_segments(split_input)
+                except RuntimeError:
+                    for work in missing:
+                        failures.setdefault(work['root_snapshot'], set()).add(
+                            'retry_split_failed')
+                    runner_errors.append({
+                        'batch': batch_index,
+                        'error': 'retry_split_failed',
+                        'reason_code': 'output_truncated',
+                    })
+                    batch_index += 1
+                    continue
+                unsplittable = False
+                for work in missing:
+                    parent = work['segment']['input_snapshot']
+                    children = children_by_parent[parent]
+                    if len(children) != 2:
+                        failures.setdefault(work['root_snapshot'], set()).add(
+                            'output_truncated')
+                        unsplittable = True
+                        continue
+                    retry_splits += 1
+                    for child_index, child in enumerate(children):
+                        next_active.append({
+                            'segment': {
+                                key: child[key]
+                                for key in ('input_snapshot', 'source_text',
+                                            'source_language', 'target_language',
+                                            'prompt')
+                            },
+                            'root_snapshot': work['root_snapshot'],
+                            'path': work['path'] + (child_index,),
+                            'separator_after': child['separator_after'],
+                        })
+                if unsplittable:
+                    runner_errors.append({
+                        'batch': batch_index,
+                        'error': 'native_terminal_failure',
+                        'reason_code': 'output_truncated',
+                    })
+            else:
+                for work in missing:
+                    failures.setdefault(work['root_snapshot'], set()).add(
+                        'missing_chunk_output')
+            batch_index += 1
+        if timed_out:
+            for work in next_active:
+                failures.setdefault(work['root_snapshot'], set()).add(
+                    'overall_timeout')
+            break
+        active = next_active
+    answers = {}
+    for root_snapshot, pieces in leaves.items():
+        if root_snapshot in failures:
+            continue
+        pieces.sort(key=lambda piece: piece[0])
+        answers[root_snapshot] = ''.join(
+            text + (separator if index + 1 < len(pieces) else '')
+            for index, (_, text, separator) in enumerate(pieces))
+    return answers, failures, runner_errors, retry_splits
+
+
 def _parse_output(text):
     result = text
     for stop in STOP_STRINGS:
@@ -546,64 +785,38 @@ def _measure(prepared, executable, model, timeout_seconds, direction, domain,
         'prompt': canary_chunk['prompt'],
     })
 
-    runner_errors = []
-    completed_chunks = 0
     deadline = time.monotonic() + timeout_seconds
-    for batch_index, batch in enumerate(_chunk_request(chunks)):
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
+    separators = {
+        snapshot: owner['separator_after']
+        for snapshot, owner in chunk_owner.items()
+    }
+    outputs, failures, runner_errors, retry_splits = _run_chunks_with_retries(
+        executable, model, chunks, separators, deadline)
+    for snapshot, text in outputs.items():
+        owner = chunk_owner.get(snapshot)
+        if owner is None:
             runner_errors.append({
                 'direction': direction,
                 'domain': domain,
-                'batch': batch_index,
-                'error': 'overall_timeout',
+                'error': 'unknown_input_snapshot',
             })
-            for owner in chunk_owner.values():
-                if not owner['received']:
-                    owner['failure_codes'].append('overall_timeout')
-            break
-        outputs, terminal, valid, error = _runner_outputs(
-            executable, model, batch, remaining)
-        for snapshot, text in outputs.items():
-            owner = chunk_owner.get(snapshot)
-            if owner is None:
-                runner_errors.append({
-                    'direction': direction,
-                    'domain': domain,
-                    'batch': batch_index,
-                    'error': 'unknown_input_snapshot',
-                })
-                continue
-            owner['text'] = _parse_output(text)
-            owner['received'] = True
-            completed_chunks += 1
-        if not valid:
-            failure = error or 'runner_protocol_error'
-            runner_errors.append({
-                'direction': direction,
-                'domain': domain,
-                'batch': batch_index,
-                'error': failure,
-            })
-            for segment in batch:
-                owner = chunk_owner.get(segment['input_snapshot'])
-                if owner is not None:
-                    owner['failure_codes'].append(failure)
-        elif terminal and terminal['outcome'] != 'succeeded':
-            failure = terminal['reason_code'] or 'native_terminal_failure'
-            runner_errors.append({
-                'direction': direction,
-                'domain': domain,
-                'batch': batch_index,
-                'error': 'native_terminal_failure',
-                'reason_code': failure,
-            })
-            for segment in batch:
-                owner = chunk_owner.get(segment['input_snapshot'])
-                if owner is not None:
-                    owner['failure_codes'].append(failure)
-        if not valid or (terminal and terminal['outcome'] != 'succeeded'):
             continue
+        owner['text'] = text
+        owner['received'] = True
+    for snapshot, codes in failures.items():
+        owner = chunk_owner.get(snapshot)
+        if owner is not None:
+            owner['failure_codes'].extend(codes)
+    runner_errors = [
+        {
+            'direction': direction,
+            'domain': domain,
+            **error_record,
+        }
+        for error_record in runner_errors
+    ]
+    completed_chunks = sum(
+        owner['received'] for owner in chunk_owner.values())
 
     rows = []
     complete_count = 0
@@ -686,6 +899,10 @@ def _measure(prepared, executable, model, timeout_seconds, direction, domain,
         'provenance': provenance,
         'runtime_scope': {
             'inference_path': 'Kotoha native C API through a developer-only host harness',
+            'consumer_retry_policy': (
+                'Product halvedChunk retry after output_truncated, '
+                'preserving separators'
+            ),
             'excluded': 'Android UI, package import/consent flow, and target-device performance',
             'input_snapshot': 'Deterministic benchmark correlation only; not document-state provenance.',
             'outputs': 'Raw translations are retained only in process memory and are not written to the report.',
@@ -695,6 +912,7 @@ def _measure(prepared, executable, model, timeout_seconds, direction, domain,
         'runner_errors': runner_errors,
         'chunks_requested': len(chunks),
         'chunks_completed': completed_chunks,
+        'retry_splits': retry_splits,
         'elapsed_seconds': round(time.monotonic() - start, 3),
         'comparator': {
             'status': 'unavailable',

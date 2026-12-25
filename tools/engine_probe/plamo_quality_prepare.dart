@@ -5,7 +5,7 @@ import 'package:crypto/crypto.dart';
 
 import 'package:kotoha/editor_config.dart' show translationChunkCodeUnits;
 import 'package:kotoha/src/translation_chunking.dart'
-    show translationChunkParts;
+    show halvedChunk, translationChunkParts;
 import 'package:kotoha/src/translation_prompting.dart' show PlamoPrompting;
 
 const _datasetRevision = 'fd7405c06494bc66a57b25f55d217a72f96e60dc';
@@ -234,8 +234,68 @@ Map<int, ({String domain, bool badSource, String source})> _sourceMap(
     ),
 };
 
+void _splitRetries() {
+  final input = _object(jsonDecode(stdin.readLineSync() ?? ''), 'retry input');
+  final segments = _array(input['segments'], 'retry segment');
+  final seen = <String>{};
+  final childRows = <String, List<Map<String, Object?>>>{};
+  const targetCodes = {'ja', 'gu', 'kn', 'ml'};
+  const snapshotPattern = r'^[0-9a-f]{64}$';
+  final prompting = const PlamoPrompting();
+  for (final segment in segments) {
+    final snapshot = segment['input_snapshot'];
+    final sourceText = segment['source_text'];
+    final separatorAfter = segment['separator_after'];
+    final targetLanguage = segment['target_language'];
+    if (snapshot is! String ||
+        !RegExp(snapshotPattern).hasMatch(snapshot) ||
+        !seen.add(snapshot) ||
+        sourceText is! String ||
+        sourceText.isEmpty ||
+        separatorAfter is! String ||
+        targetLanguage is! String ||
+        !targetCodes.contains(targetLanguage)) {
+      throw const FormatException('Invalid retry segment');
+    }
+    final halves = halvedChunk((
+      text: sourceText,
+      separatorAfter: separatorAfter,
+    ));
+    if (halves == null) {
+      childRows[snapshot] = const [];
+      continue;
+    }
+    if (halves.map((part) => part.text + part.separatorAfter).join() !=
+        sourceText + separatorAfter) {
+      throw const FormatException('Retry split did not preserve source text');
+    }
+    childRows[snapshot] = [
+      for (var index = 0; index < halves.length; index++)
+        {
+          'input_snapshot': sha256
+              .convert(utf8.encode('$snapshot\t$index'))
+              .toString(),
+          'source_text': halves[index].text,
+          'separator_after': halves[index].separatorAfter,
+          'source_language': 'en',
+          'target_language': targetLanguage,
+          'prompt': prompting.prompt(
+            text: halves[index].text,
+            sourceLanguage: 'en',
+            targetLanguage: targetLanguage,
+          ),
+        },
+    ];
+  }
+  stdout.writeln(jsonEncode({'children': childRows}));
+}
+
 void main(List<String> args) {
   try {
+    if (args.length == 1 && args.single == '--split-retries') {
+      _splitRetries();
+      return;
+    }
     if (args.length != 3) {
       throw ArgumentError(
         'Use --manifest=<file> --data-dir=<directory> --output=<file>',
