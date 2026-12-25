@@ -183,6 +183,19 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<void> grantRuntimeUse(WidgetTester tester) async {
+    await tapVisible(
+      tester,
+      find.byKey(const ValueKey('allow-model-runtime-use')),
+    );
+    await tester.tap(find.byKey(const ValueKey('confirm-model-runtime-use')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('model-runtime-use-active')),
+      findsOneWidget,
+    );
+  }
+
   Future<void> openAndroid(
     WidgetTester tester, {
     String trustedModelManifestKeysJson = fixtureTrustJson,
@@ -319,16 +332,7 @@ void main() {
         find.byKey(const ValueKey('model-binding-active')),
         findsOneWidget,
       );
-      await tapVisible(
-        tester,
-        find.byKey(const ValueKey('allow-model-runtime-use')),
-      );
-      await tester.tap(find.byKey(const ValueKey('confirm-model-runtime-use')));
-      await tester.pumpAndSettle();
-      expect(
-        find.byKey(const ValueKey('model-runtime-use-active')),
-        findsOneWidget,
-      );
+      await grantRuntimeUse(tester);
 
       await confirmCopy(tester);
       expect(storeRequests, hasLength(1));
@@ -1948,16 +1952,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('model-binding-active')), findsOneWidget);
 
-    await tapVisible(
-      tester,
-      find.byKey(const ValueKey('allow-model-runtime-use')),
-    );
-    await tester.tap(find.byKey(const ValueKey('confirm-model-runtime-use')));
-    await tester.pumpAndSettle();
-    expect(
-      find.byKey(const ValueKey('model-runtime-use-active')),
-      findsOneWidget,
-    );
+    await grantRuntimeUse(tester);
     expect(
       find.byKey(const ValueKey('revoke-model-runtime-use')),
       findsOneWidget,
