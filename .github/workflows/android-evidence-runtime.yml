@@ -282,6 +282,8 @@ jobs:
       - name: Clear synthetic test XML before the selected PLaMo case
         if: ${{ inputs.run_plamo_inference || inputs.run_plamo_import_only }}
         run: find "$KOTOHA_ANDROID_INSTRUMENTATION_RESULTS_DIR" -type f -name 'TEST-*.xml' -delete
+      # Keep the native user-local package for the following Flutter handoff;
+      # connectedDebugAndroidTest otherwise uninstalls the target app and data.
       - name: Check no-inference PLaMo import through Android native storage
         id: evidence-runtime-plamo-import
         if: ${{ inputs.run_plamo_import_only }}
@@ -300,7 +302,8 @@ jobs:
             -- timeout --kill-after=10s 10m ./gradlew --no-daemon :app:connectedDebugAndroidTest \
               -PkotohaEvidenceRuntime=true \
               -Pandroid.testInstrumentationRunnerArguments.axTimeoutMillis=600000 \
-              -Pandroid.testInstrumentationRunnerArguments.class=org.kotoha.app.EvidenceRuntimeTest#testRealPlamoImportOnlyOnEmulator
+              -Pandroid.testInstrumentationRunnerArguments.class=org.kotoha.app.EvidenceRuntimeTest#testRealPlamoImportOnlyOnEmulator \
+            -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true
       - name: Write sanitized PLaMo import-only instrumentation outcomes
         id: evidence-runtime-plamo-import-summary
         if: ${{ always() && inputs.run_plamo_import_only && (steps.evidence-runtime-plamo-import.outcome == 'success' || steps.evidence-runtime-plamo-import.outcome == 'failure') }}

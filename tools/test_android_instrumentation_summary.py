@@ -286,6 +286,17 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
             workflow.index("Check no-inference PLaMo import through Android native storage"),
             workflow.index("Check user-local PLaMo activation without inference"),
         )
+        import_step = "Check no-inference PLaMo import through Android native storage"
+        import_start = workflow.index(f"name: {import_step}")
+        import_end = workflow.find("\n      - name:", import_start + 1)
+        import_block = (
+            workflow[import_start:]
+            if import_end < 0
+            else workflow[import_start:import_end]
+        )
+        preserve_store = "-Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true"
+        self.assertEqual(workflow.count(preserve_store), 1)
+        self.assertIn(preserve_store, import_block)
         self.assertIn("Reject conflicting PLaMo evidence modes", workflow)
         reinstall = "Install PLaMo target app after synthetic instrumentation"
         reinstall_start = workflow.index(f"name: {reinstall}")
