@@ -72,12 +72,17 @@ and closed until evidence is tied to the same release artifact:
   to distribute. A selected notice test or a clean dependency restore is not a
   complete distribution audit.
 - Actual package/runtime membership and any required platform dependencies.
-  The release product has no adopted engine or model. An unpublished debug-only
-  Android target references the pinned llama.cpp source, whose upstream top-level
-  `LICENSE` is MIT. The matching `assets/licenses/llama.cpp-MIT.txt` is declared in
-  `pubspec.yaml` and registered with `LicenseRegistry`, but exact APK inclusion of
-  the native libraries and full runtime closure are unverified. Selected native-member
-  notices, origin, and distribution rights remain unverified; this is not release evidence.
+  PLaMo 3 Translate 0.8B Q4_K_M is the selected personal-use product model;
+  users supply it locally and Kotoha does not bundle or redistribute its weights.
+  No user-facing translation route is enabled in this build. Separately, an
+  unpublished debug-only Android target references the pinned llama.cpp source,
+  whose upstream top-level `LICENSE` is MIT. The matching
+  `assets/licenses/llama.cpp-MIT.txt` is declared in `pubspec.yaml` and registered
+  with `LicenseRegistry`, but exact APK inclusion of the native libraries and
+  full runtime closure are unverified. The model-use decision does not establish
+  a distribution basis for those code components; selected native-member
+  notices, origins, and runtime distribution rights remain unverified. This is
+  not release evidence.
 - Product capabilities and acceptance, including language routes, model/engine
   identity, and verified user outcomes. The current workspace is manual text
   editing, not automatic translation; model assets remain separately
