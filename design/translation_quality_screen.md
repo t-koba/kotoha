@@ -1,6 +1,6 @@
 # PLaMo per-language quality screen
 
-This is a developer-only measurement protocol, not model adoption, a product capability, or a user-facing quality claim. The candidate remains unadopted; no normal product build enables inference. No product dependency is added.
+This is a developer-only measurement protocol, not a product capability or a user-facing quality claim. The operator selected PLaMo 3 Translate 0.8B Q4_K_M for personal use; users supply the package locally, and Kotoha does not bundle or redistribute it. The choice does not enable the product route: the app-root prompting map is empty and ordinary Android builds omit the native runtime. No product dependency is added.
 
 ## Evaluation inputs
 
