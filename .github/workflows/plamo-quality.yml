@@ -90,7 +90,6 @@ jobs:
       SELECTED_DOMAIN: ${{ inputs.domain }}
       SAMPLE_START: ${{ inputs.sample_start }}
       SAMPLE_COUNT: ${{ inputs.sample_count }}
-      REPORT_DIR: ${{ runner.temp }}/plamo-quality-shards
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -171,13 +170,14 @@ jobs:
 
       - name: Run selected domain sample ranges
         run: |
-          mkdir -p "$REPORT_DIR"
+          report_dir="$RUNNER_TEMP/plamo-quality-shards"
+          mkdir -p "$report_dir"
           status=0
           for domain in literary news social speech; do
             if [[ "$SELECTED_DOMAIN" != all && "$SELECTED_DOMAIN" != "$domain" ]]; then
               continue
             fi
-            output="$REPORT_DIR/${{ matrix.direction }}-${domain}-${SAMPLE_START}-${SAMPLE_COUNT}.json"
+            output="$report_dir/${{ matrix.direction }}-${domain}-${SAMPLE_START}-${SAMPLE_COUNT}.json"
             if sudo unshare -n -- env \
               GITHUB_SHA="$GITHUB_SHA" \
               GITHUB_RUN_ID="$GITHUB_RUN_ID" \
