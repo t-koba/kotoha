@@ -179,8 +179,23 @@ class PlamoQualityTests(unittest.TestCase):
             '      - .github/workflows/plamo-quality.yml',
             workflow,
         )
+        for path in (
+                'tools/engine_probe/plamo_quality.py',
+                'tools/engine_probe/test_plamo_quality.py',
+                'tools/engine_probe/requirements-quality.txt',
+                'tools/engine_probe/smoke.py',
+                'tools/engine_probe/model/**'):
+            self.assertIn('      - ' + path, workflow)
+        contract_job = (
+            workflow.split('  quality_contract:\n', 1)[1]
+            .split('\n  direction_plan:\n', 1)[0]
+        )
+        self.assertIn('python -m unittest test_plamo_quality -v', contract_job)
+        self.assertNotIn("if: github.event_name == 'workflow_dispatch'", contract_job)
         plan_job = workflow.split('  direction_plan:\n', 1)[1].split('\n  shard:\n', 1)[0]
         shard_job = workflow.split('  shard:\n', 1)[1].split('\n  discover:\n', 1)[0]
+        self.assertIn('needs: [direction_plan, quality_contract]', shard_job)
+        self.assertNotIn('Test quality report and metric contracts', shard_job)
         self.assertNotIn("if: github.event_name == 'workflow_dispatch'", plan_job)
         self.assertIn('allowed = ("en-gu_IN", "en-kn_IN", "en-ml_IN")', plan_job)
         self.assertIn('selected = os.environ.get("DIRECTION_INPUT") or "all"', plan_job)

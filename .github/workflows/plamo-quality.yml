@@ -5,6 +5,11 @@ on:
     branches: [mizu]
     paths:
       - .github/workflows/plamo-quality.yml
+      - tools/engine_probe/plamo_quality.py
+      - tools/engine_probe/test_plamo_quality.py
+      - tools/engine_probe/requirements-quality.txt
+      - tools/engine_probe/smoke.py
+      - tools/engine_probe/model/**
   workflow_dispatch:
     inputs:
       accept_terms_sha256:
@@ -46,6 +51,29 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  quality_contract:
+    runs-on: ubuntu-24.04
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+
+      - name: Install pinned metric implementation
+        run: python -m pip install -r tools/engine_probe/requirements-quality.txt
+
+      - name: Test quality report and metric contracts
+        working-directory: tools/engine_probe
+        run: python -m unittest test_plamo_quality -v
+
   direction_plan:
     runs-on: ubuntu-24.04
     outputs:
@@ -73,7 +101,7 @@ jobs:
 
   shard:
     if: github.event_name == 'workflow_dispatch'
-    needs: direction_plan
+    needs: [direction_plan, quality_contract]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     strategy:
@@ -132,10 +160,6 @@ jobs:
         run: |
           flutter pub get --enforce-lockfile
           python -m pip install -r tools/engine_probe/requirements-quality.txt
-
-      - name: Test quality report and metric contracts
-        working-directory: tools/engine_probe
-        run: python -m unittest test_plamo_quality -v
 
       - name: Acquire pinned WMT24++ reference files
         run: >-
