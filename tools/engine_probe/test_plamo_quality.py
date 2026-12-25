@@ -10,6 +10,120 @@ from unittest import mock
 
 import plamo_quality
 
+try:
+    import sacrebleu
+except ImportError:
+    sacrebleu = None
+
+HAS_PINNED_SACREBLEU = (
+    sacrebleu is not None and
+    getattr(sacrebleu, '__version__', None) == plamo_quality.SACREBLEU_VERSION
+)
+
+
+class _FakeSignature:
+    def format(self):
+        return plamo_quality.METRIC_SIGNATURE
+
+
+class _FakeMetric:
+    def get_signature(self):
+        return _FakeSignature()
+
+    def _extract_reference_info(self, refs):
+        return {'refs': refs}
+
+    def _compute_segment_statistics(self, hypothesis, ref_info):
+        return [1, 1, 1] * 8
+
+    def _compute_score_from_stats(self, stats):
+        return SimpleNamespace(score=float(sum(stats)) / 24.0)
+
+
+def _complete_stats(value=1):
+    return [value, value, value] * 8
+
+
+def _sample_rows(domain, complete=True, start=0, count=25, segment_ids=None):
+    ids = list(range(start, start + count)) if segment_ids is None else list(segment_ids)
+    rows = []
+    for index, segment_id in enumerate(ids, start):
+        row = {
+            'domain': domain,
+            'segment_id': segment_id,
+            'selection_index': index,
+            'status': 'complete' if complete else 'incomplete',
+            'reason_codes': [] if complete else ['missing_chunk_output'],
+        }
+        if complete:
+            row['sufficient_statistics'] = _complete_stats()
+        rows.append(row)
+    return rows
+
+
+def _shard_report(direction, domain, rows, provenance=None):
+    rows = json.loads(json.dumps(rows))
+    indices = [row['selection_index'] for row in rows]
+    provenance = dict(provenance or plamo_quality._canonical_provenance())
+    provenance.update({
+        'platform': 'Linux-test',
+        'machine': 'x86_64',
+        'python': '3.12.0',
+        'sacrebleu': plamo_quality.SACREBLEU_VERSION,
+        'metric_signature': plamo_quality.METRIC_SIGNATURE,
+        'runner_sha256': '2' * 64,
+        'source_revision': '1' * 40,
+    })
+    canary = {
+        'nonempty': True,
+        'exact_reference_match': False,
+        'output_sha256': 'a' * 64,
+    }
+    complete = all(row['status'] == 'complete' for row in rows)
+    return {
+        'schema_version': 2,
+        'kind': plamo_quality.SHARD_KIND,
+        'direction': direction,
+        'domain': domain,
+        'sample_range': {'start': min(indices), 'count': len(indices)},
+        'status': 'complete' if complete else 'incomplete',
+        'provenance': provenance,
+        'samples': rows,
+        'canary_sentinel': canary,
+        'runner_errors': [],
+    }
+
+
+def _seed_fixture():
+    provenance = plamo_quality._canonical_provenance()
+    provenance.update(plamo_quality.SEED_ARTIFACT)
+    return {
+        'provenance': provenance,
+        'score': 30.809476,
+        'canary_sentinel': {
+            'nonempty': True,
+            'exact_reference_match': False,
+            'output_sha256': '3' * 64,
+        },
+        'by_domain': {
+            domain: {
+                'score': score,
+                'requested_examples': 25,
+                'complete_examples': 25,
+            }
+            for domain, score in zip(
+                plamo_quality.SAMPLE_DOMAINS,
+                (26.031912, 35.302141, 33.702089, 26.412336),
+            )
+        },
+    }
+
+
+def _write_reports(directory, reports):
+    for index, report in enumerate(reports):
+        (Path(directory) / f'report-{index}.json').write_text(
+            json.dumps(report), encoding='utf-8')
+
 
 class PlamoQualityTests(unittest.TestCase):
     def test_dataset_manifest_is_exact_and_pinned(self):
@@ -56,7 +170,7 @@ class PlamoQualityTests(unittest.TestCase):
             'translated',
         )
 
-    def test_quality_workflow_is_manual_and_uses_only_the_pinned_terms_digest(self):
+    def test_quality_workflow_is_manual_and_resumes_text_free_ranges(self):
         workflow = (Path(__file__).resolve().parents[2] /
                     '.github/workflows/plamo-quality.yml').read_text(encoding='utf-8')
         self.assertIn('workflow_dispatch:', workflow)
@@ -65,12 +179,8 @@ class PlamoQualityTests(unittest.TestCase):
             '      - .github/workflows/plamo-quality.yml',
             workflow,
         )
-        baseline_header = workflow.split('\n  baseline:\n', 1)[1].split(
-            '\n    steps:\n', 1
-        )[0]
-        self.assertIn(
-            "if: github.event_name == 'workflow_dispatch'", baseline_header
-        )
+        self.assertIn("github.event_name == 'workflow_dispatch'", workflow)
+        self.assertIn("inputs.direction == matrix.direction", workflow)
         self.assertIn(
             'default: 0a91796807d0f1641a0543f2ace9a973190d3acd71a6336251988af410d6c2f7',
             workflow,
@@ -78,15 +188,19 @@ class PlamoQualityTests(unittest.TestCase):
         self.assertNotIn('commercial_use_authorized', workflow)
         self.assertNotIn('commercial-use-authorized', workflow)
         self.assertIn('--terms-accepted-sha256', workflow)
-        self.assertIn('id: setup-python', workflow)
-        self.assertIn('steps.setup-python.outputs.python-path', workflow)
-        self.assertIn('sudo unshare -n -- env GITHUB_SHA="${GITHUB_SHA}"', workflow)
-        self.assertIn(
-            'PYTHONDONTWRITEBYTECODE="${PYTHONDONTWRITEBYTECODE}"',
-            workflow,
-        )
-        self.assertIn('tools/engine_probe/plamo_quality.py run', workflow)
-        self.assertIn('Validate the pinned PLaMo license digest', workflow)
+        self.assertIn('--sample-start "$SAMPLE_START"', workflow)
+        self.assertIn('--sample-count "$SAMPLE_COUNT"', workflow)
+        self.assertIn('description: Number of selected examples to run (1–25); starts conservatively at 5', workflow)
+        self.assertIn('Validate the requested sample range', workflow)
+        self.assertIn('actions/runs?head_sha=${GITHUB_SHA}', workflow)
+        self.assertIn('pattern: plamo-quality-shards-*', workflow)
+        self.assertIn('retention-days: 30', workflow)
+        self.assertIn('Test quality report and metric contracts', workflow)
+        self.assertIn('sudo unshare -n -- env', workflow)
+        self.assertIn('tools/engine_probe/plamo_quality.py aggregate', workflow)
+        self.assertIn('--source-revision "$GITHUB_SHA"', workflow)
+        self.assertIn('Upload text-free shard evidence', workflow)
+        self.assertIn('Remove downloaded model, licenses, dataset, and temporary inputs', workflow)
         self.assertLess(
             workflow.index('Validate the pinned PLaMo license digest'),
             workflow.index('Acquire pinned WMT24++ reference files'),
@@ -119,7 +233,9 @@ class PlamoQualityTests(unittest.TestCase):
         prepared = {
             'schema_version': 1,
             'dataset': {
+                'repository': manifest['repository'],
                 'revision': manifest['revision'],
+                'selection_rule': plamo_quality.SELECTION_RULE,
                 'manifest_sha256': hashlib.sha256(manifest_bytes).hexdigest(),
                 'selected_id_digest': plamo_quality.SELECTED_IDS_DIGEST,
                 'files': {
@@ -144,8 +260,8 @@ class PlamoQualityTests(unittest.TestCase):
                     RuntimeError, 'prepared benchmark sample selection is incomplete'
                 ):
                     plamo_quality._measure(
-                        path, Path('missing-runner'), Path('missing-model'), 1
-                    )
+                        path, Path('missing-runner'), Path('missing-model'), 1,
+                        'en-ja_JP', 'literary')
 
     def test_inference_refuses_without_exact_license_digest(self):
         prepared = {
@@ -163,8 +279,408 @@ class PlamoQualityTests(unittest.TestCase):
                 with self.assertRaisesRegex(
                     RuntimeError, 'exact pinned PLaMo English license digest'
                 ):
-                    plamo_quality._measure(path, Path('missing-runner'),
-                                           Path('missing-model'), 1)
+                    plamo_quality._measure(
+                        path, Path('missing-runner'), Path('missing-model'), 1,
+                        'en-ja_JP', 'literary')
+
+    def test_measure_emits_schema_v2_shard_without_sample_text(self):
+        manifest, pins = plamo_quality._dataset_pins()
+        model_manifest, model_pins, model_pin = plamo_quality._model_pins()
+        pairs = [
+            (domain, segment_id)
+            for domain in plamo_quality.SAMPLE_DOMAINS
+            for segment_id in range(plamo_quality.SAMPLES_PER_DOMAIN)
+        ]
+        canonical = '\n'.join(
+            f'{domain}\t{segment_id}' for domain, segment_id in sorted(pairs)
+        )
+        digest = hashlib.sha256(canonical.encode('utf-8')).hexdigest()
+        direction = 'en-gu_IN'
+        domain = 'news'
+        missing_snapshot = hashlib.sha256(
+            f'{direction}\t{domain}\t0\t0'.encode('utf-8')).hexdigest()
+        canary_snapshots = {}
+        samples = {}
+        for lp in pins:
+            rows = []
+            for sample_domain, segment_id in pairs:
+                row = {'domain': sample_domain, 'segment_id': segment_id}
+                if lp == direction and sample_domain == domain:
+                    snapshot = hashlib.sha256(
+                        f'{lp}\t{sample_domain}\t{segment_id}\t0'
+                        .encode('utf-8')).hexdigest()
+                    row.update({
+                        'source': 'secret-source',
+                        'reference': f'secret-reference-{segment_id}',
+                        'chunks': [{
+                            'index': 0,
+                            'source_text': 'secret-source',
+                            'separator_after': '',
+                            'prompt': 'secret-prompt',
+                            'input_snapshot': snapshot,
+                        }],
+                    })
+                rows.append(row)
+            samples[lp] = rows
+        canaries = {}
+        for lp in pins:
+            snapshot = hashlib.sha256(
+                f'canary\t{lp}'.encode('utf-8')).hexdigest()
+            canary_snapshots[lp] = snapshot
+            canaries[lp] = {
+                'domain': 'canary',
+                'segment_id': 0,
+                'reference': 'secret-canary-reference',
+                'chunks': [{
+                    'index': 0,
+                    'source_text': 'secret-source',
+                    'separator_after': '',
+                    'prompt': 'secret-prompt',
+                    'input_snapshot': snapshot,
+                }],
+            }
+        prepared = {
+            'schema_version': 1,
+            'dataset': {
+                'repository': manifest['repository'],
+                'revision': manifest['revision'],
+                'selection_rule': plamo_quality.SELECTION_RULE,
+                'manifest_sha256': hashlib.sha256(
+                    plamo_quality.DATASET_MANIFEST.read_bytes()).hexdigest(),
+                'selected_id_digest': digest,
+                'files': {
+                    lp: {
+                        'sha256': pin['sha256'],
+                        'rows': 998,
+                        'target_language': pin['target_language'],
+                    }
+                    for lp, pin in pins.items()
+                },
+            },
+            'model': {
+                'repository': plamo_quality.MODEL_REPOSITORY,
+                'revision': model_manifest['revision'],
+                'sha256': model_pin['sha256'],
+            },
+            'runtime': plamo_quality.RUNTIME_CONFIG,
+            'canaries': canaries,
+            'samples': samples,
+        }
+
+        def fake_runner(executable, model, batch, remaining):
+            outputs = {}
+            for segment in batch:
+                snapshot = segment['input_snapshot']
+                if snapshot == missing_snapshot:
+                    continue
+                if snapshot == canary_snapshots[direction]:
+                    outputs[snapshot] = 'secret-canary-reference'
+                else:
+                    outputs[snapshot] = 'secret-translation<|plamo:tag|>'
+            return (outputs,
+                    {'outcome': 'succeeded', 'reason_code': None}, True, None)
+
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            prepared_path = directory / 'prepared.json'
+            prepared_path.write_text(json.dumps(prepared), encoding='utf-8')
+            runner = directory / 'runner'
+            runner.write_bytes(b'runner')
+            model = directory / 'model' / model_pin['sha256']
+            with mock.patch.object(
+                    plamo_quality, 'SELECTED_IDS_DIGEST', digest), \
+                    mock.patch.object(
+                        plamo_quality, '_metric', return_value=_FakeMetric()), \
+                    mock.patch.object(plamo_quality.smoke, 'verify_file'), \
+                    mock.patch.object(
+                        plamo_quality, '_runner_outputs',
+                        side_effect=fake_runner), \
+                    mock.patch.dict(os.environ, {
+                        'KOTOHA_PLAMO_TERMS_ACCEPTED_SHA256':
+                            plamo_quality.ACCEPTED_TERMS_SHA256,
+                        'GITHUB_SHA': '1' * 40,
+                        'GITHUB_RUN_ID': '12345',
+                    }):
+                report, complete = plamo_quality._measure(
+                    prepared_path, runner, model, 60, direction, domain)
+                plamo_quality._validate_provenance(report['provenance'])
+                range_report, range_complete = plamo_quality._measure(
+                    prepared_path, runner, model, 60, direction, domain,
+                    sample_start=2, sample_count=3)
+        self.assertFalse(complete)
+        self.assertEqual(report['schema_version'], 2)
+        self.assertEqual(report['kind'], plamo_quality.SHARD_KIND)
+        self.assertEqual(report['direction'], direction)
+        self.assertEqual(report['domain'], domain)
+        self.assertEqual(report['status'], 'incomplete')
+        self.assertEqual(len(report['samples']), 25)
+        by_id = {row['segment_id']: row for row in report['samples']}
+        self.assertEqual(by_id[0]['status'], 'incomplete')
+        self.assertEqual(by_id[0]['reason_codes'], ['missing_chunk_output'])
+        self.assertNotIn('sufficient_statistics', by_id[0])
+        for segment_id in range(1, 25):
+            row = by_id[segment_id]
+            self.assertEqual(row['status'], 'complete')
+            self.assertEqual(row['reason_codes'], [])
+            self.assertEqual(row['sufficient_statistics'],
+                             _complete_stats())
+        self.assertTrue(report['canary_sentinel']['nonempty'])
+        self.assertTrue(report['canary_sentinel']['exact_reference_match'])
+        with mock.patch.object(plamo_quality, 'SELECTED_IDS_DIGEST', digest):
+            plamo_quality._validate_shard_report(report)
+            plamo_quality._validate_shard_report(range_report)
+        self.assertTrue(range_complete)
+        self.assertEqual(range_report['sample_range'], {'start': 2, 'count': 3})
+        self.assertEqual([row['selection_index'] for row in range_report['samples']],
+                         [2, 3, 4])
+        self.assertEqual(report['runner_errors'], [])
+        serialized = json.dumps(report)
+        for forbidden in ('secret-source', 'secret-reference',
+                          'secret-translation', 'secret-prompt',
+                          'secret-canary-reference'):
+            self.assertNotIn(forbidden, serialized)
+
+    def test_chrf_segment_statistics_match_public_corpus_score(self):
+        if not HAS_PINNED_SACREBLEU:
+            self.skipTest('sacrebleu 2.5.1 is not installed')
+        metric = plamo_quality._metric()
+        hypotheses = [
+            'The quick brown fox jumps over the lazy dog.',
+            'これはテストです。',
+            'kitten sitting on mat',
+        ]
+        references = [
+            'A quick brown fox jumped over a lazy dog.',
+            'これはテストです。',
+            'the kitten is sitting on the mat',
+        ]
+        statistics = [
+            plamo_quality._segment_statistics(metric, hypothesis, reference)
+            for hypothesis, reference in zip(hypotheses, references)
+        ]
+        for row in statistics:
+            self.assertEqual(len(row), plamo_quality.STATISTIC_COUNT)
+            self.assertEqual(len(row) % 3, 0)
+        pooled = plamo_quality._pool_statistics(statistics)
+        from_stats = metric._compute_score_from_stats(pooled).score
+        corpus = metric.corpus_score(hypotheses, [references]).score
+        self.assertAlmostEqual(from_stats, corpus, places=9)
+        self.assertEqual(
+            plamo_quality._score_from_statistics(metric, statistics),
+            round(corpus, 6),
+        )
+
+    def test_seed_is_bound_to_the_retained_report_and_environment(self):
+        seed = plamo_quality._load_seed()
+        self.assertEqual(seed['provenance']['workflow_run'], '51688840787')
+        self.assertEqual(seed['provenance']['report_sha256'],
+                         '08eb8bb3b3fbaf3d3e3c5b28cceee5c41199f09c08d84cba70bb889481d4e32d')
+        self.assertEqual(seed['score'], 30.809476)
+        self.assertEqual(seed['canary_sentinel']['output_sha256'],
+                         '63d53371c0bfda549ef45745183d39c6799bbfb421969b2b4f24db61015ed099')
+        self.assertEqual(seed['provenance']['platform'],
+                         plamo_quality.SEED_ARTIFACT['platform'])
+
+    def test_aggregate_seed_only_keeps_complete_direction_and_marks_missing_samples(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            report, complete = plamo_quality._aggregate_reports(temporary)
+        self.assertFalse(complete)
+        self.assertEqual(report['status'], 'incomplete')
+        self.assertIsNone(report['quality_claim'])
+        seed = report['directions'][plamo_quality.SEED_DIRECTION]
+        self.assertEqual(seed['requested_examples'], 100)
+        self.assertEqual(seed['complete_examples'], 100)
+        self.assertEqual(seed['score'], 30.809476)
+        self.assertTrue(seed['by_domain']['literary']['canary_nonempty'])
+        self.assertEqual(len(seed['by_domain']['literary']['samples']), 25)
+        self.assertEqual(seed['by_domain']['literary']['samples'][0]['status'], 'complete')
+        for direction in plamo_quality.DIRECTIONS:
+            if direction == plamo_quality.SEED_DIRECTION:
+                continue
+            summary = report['directions'][direction]
+            self.assertEqual(summary['status'], 'incomplete')
+            self.assertEqual(summary['complete_examples'], 0)
+            self.assertIsNone(summary['score'])
+            self.assertEqual(
+                summary['by_domain']['literary']['samples'][0]['reason_codes'],
+                ['no_reported_sample'],
+            )
+
+    def test_aggregate_resumes_disjoint_and_retried_sample_ranges(self):
+        direction = 'en-gu_IN'
+        domain = 'literary'
+        reports = [
+            _shard_report(direction, domain,
+                          _sample_rows(domain, complete=False, start=0, count=13)),
+            _shard_report(direction, domain,
+                          _sample_rows(domain, complete=True, start=13, count=12)),
+            _shard_report(direction, domain,
+                          _sample_rows(domain, complete=True, start=0, count=13)),
+        ]
+        with tempfile.TemporaryDirectory() as temporary:
+            _write_reports(temporary, reports)
+            report, complete = plamo_quality._aggregate_reports(temporary)
+        self.assertFalse(complete)
+        summary = report['directions'][direction]
+        self.assertEqual(summary['status'], 'incomplete')
+        self.assertEqual(summary['complete_examples'], 25)
+        self.assertEqual(summary['incomplete_examples'], 75)
+        domain_summary = summary['by_domain'][domain]
+        self.assertEqual(domain_summary['complete_examples'], 25)
+        self.assertEqual(domain_summary['incomplete_examples'], 0)
+        self.assertEqual(domain_summary['status'], 'complete')
+        self.assertIsNone(domain_summary['score'])
+        self.assertEqual(
+            [row['selection_index'] for row in domain_summary['samples']],
+            list(range(25)),
+        )
+
+    def test_aggregate_records_failed_shard_ranges_as_missing(self):
+        failed = {
+            'schema_version': 2,
+            'kind': plamo_quality.SHARD_KIND,
+            'status': 'failed',
+            'direction': 'en-gu_IN',
+            'domain': 'literary',
+            'sample_range': {'start': 4, 'count': 3},
+            'failure_kind': 'RuntimeError',
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            _write_reports(temporary, [failed])
+            source_revision = 'a' * 40
+            report, complete = plamo_quality._aggregate_reports(
+                temporary, source_revision)
+        self.assertEqual(report['source_revision'], source_revision)
+        self.assertFalse(complete)
+        samples = report['directions']['en-gu_IN']['by_domain']['literary']['samples']
+        self.assertEqual(samples[4]['reason_codes'], ['shard_failed'])
+        self.assertEqual(samples[6]['reason_codes'], ['shard_failed'])
+        self.assertEqual(samples[3]['reason_codes'], ['no_reported_sample'])
+        self.assertEqual(report['runner_errors'][0]['error'], 'shard_failed')
+
+    def test_aggregate_rejects_conflicting_complete_statistics(self):
+        direction = 'en-gu_IN'
+        domain = 'literary'
+        first = _shard_report(
+            direction, domain, _sample_rows(domain, complete=True))
+        rows = _sample_rows(domain, complete=True)
+        rows[0]['sufficient_statistics'] = _complete_stats(2)
+        second = _shard_report(direction, domain, rows)
+        with tempfile.TemporaryDirectory() as temporary:
+            _write_reports(temporary, [first, second])
+            with self.assertRaisesRegex(
+                    RuntimeError, 'conflicting complete sample statistics'):
+                plamo_quality._aggregate_reports(temporary)
+
+    def test_aggregate_rejects_incompatible_provenance(self):
+        direction = 'en-gu_IN'
+        domain = 'literary'
+        base = _shard_report(
+            direction, domain, _sample_rows(domain, complete=False))
+        mutations = [
+            ('model_sha256', '0' * 64),
+            ('model_revision', '0' * 40),
+            ('dataset_revision', '0' * 40),
+            ('dataset_manifest_sha256', '0' * 64),
+            ('selected_id_digest', '0' * 64),
+            ('runtime_revision', '0' * 40),
+            ('runtime', {}),
+            ('sacrebleu', '2.4.0'),
+            ('metric_signature', 'nrefs:1|case:lower'),
+            ('accepted_english_terms_sha256', '0' * 64),
+            ('japanese_license_sha256', '0' * 64),
+        ]
+        for field, value in mutations:
+            with self.subTest(field=field):
+                report = json.loads(json.dumps(base))
+                report['provenance'][field] = value
+                with tempfile.TemporaryDirectory() as temporary:
+                    _write_reports(temporary, [report])
+                    with self.assertRaises(RuntimeError):
+                        plamo_quality._aggregate_reports(temporary)
+        report = json.loads(json.dumps(base))
+        report['provenance']['metric']['beta'] = 3
+        with tempfile.TemporaryDirectory() as temporary:
+            _write_reports(temporary, [report])
+            with self.assertRaises(RuntimeError):
+                plamo_quality._aggregate_reports(temporary)
+
+        first = _shard_report(
+            direction, domain, _sample_rows(domain, complete=True))
+        with tempfile.TemporaryDirectory() as temporary:
+            _write_reports(temporary, [first])
+            with self.assertRaisesRegex(RuntimeError, 'source revision'):
+                plamo_quality._aggregate_reports(temporary, '3' * 40)
+
+        second = _shard_report(
+            direction, domain, _sample_rows(domain, complete=True))
+        second['provenance']['runner_sha256'] = '3' * 64
+        with tempfile.TemporaryDirectory() as temporary:
+            _write_reports(temporary, [first, second])
+            with self.assertRaisesRegex(RuntimeError, 'incompatible environments'):
+                plamo_quality._aggregate_reports(temporary)
+
+    def test_aggregate_rejects_old_schema_and_missing_or_duplicate_rows(self):
+        direction = 'en-gu_IN'
+        domain = 'literary'
+        base = _shard_report(
+            direction, domain, _sample_rows(domain, complete=False))
+        old = json.loads(json.dumps(base))
+        old['schema_version'] = 1
+        missing = json.loads(json.dumps(base))
+        missing['samples'] = missing['samples'][:-1]
+        duplicate = json.loads(json.dumps(base))
+        duplicate['samples'][1]['segment_id'] = 0
+        for name, report, pattern in (
+            ('old-schema', old, 'schema version'),
+            ('missing-row', missing, 'sample rows'),
+            ('duplicate-row', duplicate, 'identity'),
+        ):
+            with self.subTest(name=name):
+                with tempfile.TemporaryDirectory() as temporary:
+                    _write_reports(temporary, [report])
+                    with self.assertRaisesRegex(RuntimeError, pattern):
+                        plamo_quality._aggregate_reports(temporary)
+
+    def test_aggregate_complete_uses_pooled_statistics(self):
+        canonical = '\n'.join(
+            f'{domain}\t{segment_id}'
+            for domain in plamo_quality.SAMPLE_DOMAINS
+            for segment_id in range(plamo_quality.SAMPLES_PER_DOMAIN)
+        )
+        digest = hashlib.sha256(canonical.encode('utf-8')).hexdigest()
+        with mock.patch.object(plamo_quality, 'SELECTED_IDS_DIGEST', digest), \
+                mock.patch.object(plamo_quality, '_load_seed',
+                                  return_value=_seed_fixture()):
+            reports = [
+                _shard_report(direction, domain,
+                              _sample_rows(domain, complete=True))
+                for direction in plamo_quality.DIRECTIONS
+                if direction != plamo_quality.SEED_DIRECTION
+                for domain in plamo_quality.SAMPLE_DOMAINS
+            ]
+            with tempfile.TemporaryDirectory() as temporary:
+                _write_reports(temporary, reports)
+                with mock.patch.object(
+                        plamo_quality, '_metric', return_value=_FakeMetric()):
+                    report, complete = plamo_quality._aggregate_reports(temporary)
+        self.assertTrue(complete)
+        self.assertEqual(report['status'], 'complete')
+        self.assertIsNone(report['quality_claim'])
+        seed = report['directions'][plamo_quality.SEED_DIRECTION]
+        self.assertEqual(seed['score'], 30.809476)
+        self.assertEqual(seed['by_domain']['literary']['score'], 26.031912)
+        for direction in plamo_quality.DIRECTIONS:
+            if direction == plamo_quality.SEED_DIRECTION:
+                continue
+            summary = report['directions'][direction]
+            self.assertEqual(summary['status'], 'complete')
+            self.assertEqual(summary['complete_examples'], 100)
+            self.assertEqual(summary['incomplete_examples'], 0)
+            self.assertEqual(summary['score'], 100.0)
+            for domain in plamo_quality.SAMPLE_DOMAINS:
+                self.assertEqual(
+                    summary['by_domain'][domain]['score'], 25.0)
 
 
 if __name__ == '__main__':
