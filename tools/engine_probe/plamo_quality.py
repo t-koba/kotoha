@@ -374,12 +374,12 @@ def _runner_outputs(executable, model, segments, timeout_seconds):
     except (UnicodeError, ValueError, json.JSONDecodeError):
         parse_error = True
     error = None
-    if timed_out:
+    if parse_error:
+        error = 'invalid_runner_output'
+    elif timed_out:
         error = 'timeout'
     elif returncode != 0:
         error = f'runner_exit_{returncode}'
-    elif parse_error:
-        error = 'invalid_runner_output'
     elif terminal is None:
         error = 'missing_terminal_event'
     return outputs, terminal, error is None, error
@@ -521,12 +521,13 @@ def _run_chunks_with_retries(executable, model, segments, separators, deadline):
             batch_snapshots = {segment['input_snapshot'] for segment in batch}
             outputs, terminal, valid, error = _runner_outputs(
                 executable, model, batch, deadline - time.monotonic())
-            for snapshot in outputs:
-                if snapshot not in batch_snapshots:
-                    runner_errors.append({
-                        'batch': batch_index,
-                        'error': 'unknown_input_snapshot',
-                    })
+            unknown_outputs = any(
+                snapshot not in batch_snapshots for snapshot in outputs)
+            if unknown_outputs:
+                runner_errors.append({
+                    'batch': batch_index,
+                    'error': 'unknown_input_snapshot',
+                })
             truncation = (
                 valid and terminal is not None and
                 terminal.get('outcome') == 'failed' and
@@ -537,6 +538,24 @@ def _run_chunks_with_retries(executable, model, segments, separators, deadline):
                 terminal.get('outcome') == 'succeeded'
             )
             if not (truncation or succeeded):
+                if (not valid and error == 'timeout' and terminal is None and
+                        not unknown_outputs):
+                    # Each segment record follows a committed native event.
+                    for work in works:
+                        snapshot = work['segment']['input_snapshot']
+                        if snapshot in outputs:
+                            leaves.setdefault(work['root_snapshot'], []).append((
+                                work['path'], _parse_output(outputs[snapshot]),
+                                work['separator_after']))
+                        else:
+                            failures.setdefault(work['root_snapshot'], set()).add(
+                                'timeout')
+                    runner_errors.append({
+                        'batch': batch_index,
+                        'error': 'timeout',
+                    })
+                    batch_index += 1
+                    continue
                 if not valid:
                     failure = error or 'runner_protocol_error'
                 else:

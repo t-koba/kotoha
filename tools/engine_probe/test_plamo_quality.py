@@ -474,7 +474,8 @@ class PlamoQualityTests(unittest.TestCase):
                         path, Path('missing-runner'), Path('missing-model'), 1,
                         'en-ja_JP', 'literary')
 
-    def test_measure_emits_schema_v2_shard_without_sample_text(self):
+    def test_measure_preserves_timeout_prefix_without_completing_missing_sample(
+            self):
         manifest, pins = plamo_quality._dataset_pins()
         model_manifest, model_pins, model_pin = plamo_quality._model_pins()
         pairs = [
@@ -558,18 +559,40 @@ class PlamoQualityTests(unittest.TestCase):
             'samples': samples,
         }
 
-        def fake_runner(executable, model, batch, remaining):
-            outputs = {}
-            for segment in batch:
+        def fake_run(command, **kwargs):
+            request = json.loads(kwargs['input'])
+            records = []
+            includes_missing = False
+            for segment in request['segments']:
                 snapshot = segment['input_snapshot']
                 if snapshot == missing_snapshot:
+                    includes_missing = True
                     continue
-                if snapshot == canary_snapshots[direction]:
-                    outputs[snapshot] = 'secret-canary-reference'
-                else:
-                    outputs[snapshot] = 'secret-translation<|plamo:tag|>'
-            return (outputs,
-                    {'outcome': 'succeeded', 'reason_code': None}, True, None)
+                text = ('secret-canary-reference'
+                        if snapshot == canary_snapshots[direction]
+                        else 'secret-translation<|plamo:tag|>')
+                records.append({
+                    'kind': 'segment',
+                    'input_snapshot': snapshot,
+                    'text': text,
+                })
+            if includes_missing:
+                partial = ''.join(
+                    json.dumps(record) + '\n' for record in records
+                ).encode('utf-8')
+                raise plamo_quality.subprocess.TimeoutExpired(
+                    command, kwargs['timeout'], output=partial)
+            records.append({
+                'kind': 'terminal',
+                'outcome': 'succeeded',
+                'reason_code': None,
+            })
+            return SimpleNamespace(
+                returncode=0,
+                stdout=''.join(
+                    json.dumps(record) + '\n' for record in records
+                ).encode('utf-8'),
+            )
 
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
@@ -584,8 +607,11 @@ class PlamoQualityTests(unittest.TestCase):
                         plamo_quality, '_metric', return_value=_FakeMetric()), \
                     mock.patch.object(plamo_quality.smoke, 'verify_file'), \
                     mock.patch.object(
-                        plamo_quality, '_runner_outputs',
-                        side_effect=fake_runner), \
+                        plamo_quality.subprocess, 'run',
+                        side_effect=fake_run), \
+                    mock.patch.object(
+                        plamo_quality.platform, 'platform',
+                        return_value='Linux-test'), \
                     mock.patch.dict(os.environ, {
                         'KOTOHA_PLAMO_TERMS_ACCEPTED_SHA256':
                             plamo_quality.ACCEPTED_TERMS_SHA256,
@@ -607,7 +633,8 @@ class PlamoQualityTests(unittest.TestCase):
         self.assertEqual(len(report['samples']), 25)
         by_id = {row['segment_id']: row for row in report['samples']}
         self.assertEqual(by_id[0]['status'], 'incomplete')
-        self.assertEqual(by_id[0]['reason_codes'], ['missing_chunk_output'])
+        self.assertEqual(by_id[0]['reason_codes'],
+                         ['missing_chunk_output', 'timeout'])
         self.assertNotIn('sufficient_statistics', by_id[0])
         for segment_id in range(1, 25):
             row = by_id[segment_id]
@@ -616,6 +643,8 @@ class PlamoQualityTests(unittest.TestCase):
             self.assertEqual(row['sufficient_statistics'],
                              _complete_stats())
         self.assertEqual(report['retry_splits'], 0)
+        self.assertEqual(report['chunks_requested'], 26)
+        self.assertEqual(report['chunks_completed'], 25)
         self.assertIn(
             'halvedChunk', report['runtime_scope']['consumer_retry_policy'])
         self.assertTrue(report['canary_sentinel']['nonempty'])
@@ -627,7 +656,12 @@ class PlamoQualityTests(unittest.TestCase):
         self.assertEqual(range_report['sample_range'], {'start': 2, 'count': 3})
         self.assertEqual([row['selection_index'] for row in range_report['samples']],
                          [2, 3, 4])
-        self.assertEqual(report['runner_errors'], [])
+        self.assertEqual(report['runner_errors'], [{
+            'direction': direction,
+            'domain': domain,
+            'batch': 0,
+            'error': 'timeout',
+        }])
         serialized = json.dumps(report)
         for forbidden in ('secret-source', 'secret-reference',
                           'secret-translation', 'secret-prompt',
