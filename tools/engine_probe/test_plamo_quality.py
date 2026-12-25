@@ -275,12 +275,34 @@ class PlamoQualityTests(unittest.TestCase):
         self.assertEqual(retry_splits, 0)
         self.assertNotIn('source_text', json.dumps(errors))
 
-    def test_context_remaining_is_the_default_output_policy(self):
+    def test_generation_budget_is_explicit_per_job_policy(self):
         self.assertEqual(
-            plamo_quality.RUNTIME_CONFIG['output_token_policy'],
-            'max_128_or_8x_prompt_tokens_clamped_to_model_context',
+            plamo_quality.RUNTIME_CONFIG['generation_budget'],
+            {
+                'max_prompt_tokens': 2048,
+                'minimum_output_tokens': 128,
+                'output_tokens_per_prompt_token': 8,
+            },
         )
         self.assertNotIn('max_output_tokens', plamo_quality.RUNTIME_CONFIG)
+
+    def test_runner_receives_the_reported_generation_budget(self):
+        terminal = b'{"kind":"terminal","outcome":"succeeded",' \
+            b'"reason_code":""}\n'
+        with mock.patch.object(
+                plamo_quality.subprocess, 'run',
+                return_value=SimpleNamespace(stdout=terminal, returncode=0)) as run:
+            outputs, event, valid, error = plamo_quality._runner_outputs(
+                'runner', 'model', [], 1)
+        request = json.loads(run.call_args.kwargs['input'])
+        self.assertEqual(
+            request['generation_budget'],
+            plamo_quality.RUNTIME_CONFIG['generation_budget'],
+        )
+        self.assertEqual(outputs, {})
+        self.assertEqual(event['outcome'], 'succeeded')
+        self.assertTrue(valid)
+        self.assertIsNone(error)
 
     def test_product_output_cleanup_matches_prompting_stops(self):
         self.assertEqual(

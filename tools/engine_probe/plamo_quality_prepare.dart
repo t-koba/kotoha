@@ -392,8 +392,11 @@ void main(List<String> args) {
         'compute_threads': 1,
         'sampler': 'greedy',
         'seed': 'not used by deterministic greedy sampling',
-        'output_token_policy':
-            'max_128_or_8x_prompt_tokens_clamped_to_model_context',
+        'generation_budget': {
+          'max_prompt_tokens': 2048,
+          'minimum_output_tokens': 128,
+          'output_tokens_per_prompt_token': 8,
+        },
         'max_output_text_bytes': 65536,
         'memory_budget_bytes': 0,
         'control_message_budget_bytes': 1048576,

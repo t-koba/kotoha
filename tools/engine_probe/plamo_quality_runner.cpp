@@ -100,6 +100,7 @@ bool destroy_job(kotoha_job *job) {
 
 int run(const char *model_path, const json &input) {
     if (!input.is_object() || !input.contains("segments") ||
+        !input.contains("generation_budget") ||
         !input["segments"].is_array() || input["segments"].empty() ||
         input["segments"].size() > static_cast<size_t>(kMaxSegments)) {
         return 2;
@@ -167,6 +168,7 @@ int run(const char *model_path, const json &input) {
             {"run_id", "plamo-quality-run"},
             {"asset_reference", reference},
             {"segments", segments},
+            {"generation_budget", input["generation_budget"]},
             {"stop_strings", {"<|plamo:tag|>", "<|plamo:bos|>"}},
         };
         const std::string serialized = request_json.dump();

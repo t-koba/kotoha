@@ -65,6 +65,16 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
             String jobId, String runId, String assetReference, String sourceText,
             String sourceLanguage, String targetLanguage, String inputSnapshot)
             throws Exception {
+        return requestJson(jobId, runId, assetReference, sourceText,
+                sourceLanguage, targetLanguage, inputSnapshot, 8, 2048, 128, 8);
+    }
+
+    private static byte[] requestJson(
+            String jobId, String runId, String assetReference, String sourceText,
+            String sourceLanguage, String targetLanguage, String inputSnapshot,
+            Integer maxOutputTokens, Integer maxPromptTokens,
+            Integer minimumOutputTokens, Integer outputTokensPerPromptToken)
+            throws Exception {
         JSONObject segment = new JSONObject();
         if (inputSnapshot != null) segment.put("input_snapshot", inputSnapshot);
         segment.put("source_text", sourceText);
@@ -76,7 +86,23 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
         request.put("run_id", runId);
         request.put("asset_reference", assetReference);
         request.put("segments", new JSONArray().put(segment));
-        request.put("max_output_tokens", 8);
+        if (maxOutputTokens != null) {
+            request.put("max_output_tokens", maxOutputTokens);
+        }
+        if (maxPromptTokens != null || minimumOutputTokens != null ||
+                outputTokensPerPromptToken != null) {
+            JSONObject budget = new JSONObject();
+            if (maxPromptTokens != null) {
+                budget.put("max_prompt_tokens", maxPromptTokens);
+            }
+            if (minimumOutputTokens != null) {
+                budget.put("minimum_output_tokens", minimumOutputTokens);
+            }
+            if (outputTokensPerPromptToken != null) {
+                budget.put("output_tokens_per_prompt_token", outputTokensPerPromptToken);
+            }
+            request.put("generation_budget", budget);
+        }
         return request.toString().getBytes(StandardCharsets.UTF_8);
     }
 
@@ -481,6 +507,26 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                 assertTrue(unclaimed.startsWith("asset-"));
                 final long engineHandle = engine;
                 final Object pluginRef = plugin;
+                expectNativeError("invalid_argument", () -> submit.invoke(
+                        pluginRef, engineHandle, requestJson(
+                                "job-501", "run-501", unclaimed, "hello",
+                                "de", "ar", INPUT_SNAPSHOT, null, null, null, null)));
+                expectNativeError("invalid_argument", () -> submit.invoke(
+                        pluginRef, engineHandle, requestJson(
+                                "job-501", "run-501", unclaimed, "hello",
+                                "de", "ar", INPUT_SNAPSHOT, 8, null, null, null)));
+                expectNativeError("invalid_argument", () -> submit.invoke(
+                        pluginRef, engineHandle, requestJson(
+                                "job-501", "run-501", unclaimed, "hello",
+                                "de", "ar", INPUT_SNAPSHOT, null, 0, 128, 8)));
+                expectNativeError("invalid_argument", () -> submit.invoke(
+                        pluginRef, engineHandle, requestJson(
+                                "job-501", "run-501", unclaimed, "hello",
+                                "de", "ar", INPUT_SNAPSHOT, null, 2048, 0, 8)));
+                expectNativeError("invalid_argument", () -> submit.invoke(
+                        pluginRef, engineHandle, requestJson(
+                                "job-501", "run-501", unclaimed, "hello",
+                                "de", "ar", INPUT_SNAPSHOT, null, 2048, 128, 0)));
                 expectNativeError("invalid_asset_reference", () -> submit.invoke(
                         pluginRef, engineHandle, requestJson(
                                 "job-501", "run-501", "asset-unknown", "hello",

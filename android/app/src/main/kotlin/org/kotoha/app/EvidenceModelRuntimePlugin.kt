@@ -454,6 +454,13 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
             segmentArray.put(item)
         }
         request.put("segments", segmentArray)
+        request.put(
+            "generation_budget",
+            JSONObject()
+                .put("max_prompt_tokens", MAX_PROMPT_TOKENS)
+                .put("minimum_output_tokens", AUTOMATIC_OUTPUT_MINIMUM_TOKENS)
+                .put("output_tokens_per_prompt_token", AUTOMATIC_OUTPUT_TOKENS_PER_PROMPT_TOKEN),
+        )
         if (stopStrings.isNotEmpty()) {
             request.put("stop_strings", JSONArray(stopStrings))
         }
@@ -715,9 +722,12 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
     companion object {
         private const val CHANNEL = "org.kotoha/evidence_runtime"
         private const val MAX_PROMPT_BYTES = 64 * 1024
+        private const val MAX_PROMPT_TOKENS = 2048
         private const val MAX_SOURCE_BYTES = 64 * 1024
         private const val MAX_STOP_STRINGS_BYTES = 64 * 1024
         private const val MAX_COMPUTE_THREADS = 1
+        private const val AUTOMATIC_OUTPUT_MINIMUM_TOKENS = 128
+        private const val AUTOMATIC_OUTPUT_TOKENS_PER_PROMPT_TOKEN = 8
         // Zero explicitly requests no cap; the pinned llama.cpp backend cannot
         // enforce a nonzero hard memory bound and rejects it at runtime creation.
         private const val MEMORY_BUDGET_BYTES = 0L

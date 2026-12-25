@@ -109,12 +109,20 @@ KOTOHA_API kotoha_status kotoha_capabilities(
  * exceeds its output budget the runtime continues the remaining segments and
  * terminates as failed with reason_code output_truncated and the committed
  * result_refs, so the caller can retry only the uncommitted segment. The JSON
- * request may set max_output_tokens to a positive generation ceiling; omitted
- * or zero uses max(128, eight times the tokenized prompt length), clamped to
- * that segment's remaining model context. A requested ceiling is also
- * clamped to that per-segment context remainder. The runtime's UTF-8
- * output-byte bound is also a truncation boundary; either limit produces
- * output_truncated so the caller can retry the uncommitted segment.
+ * request must include a generation_budget object with positive 32-bit integer
+ * max_prompt_tokens, minimum_output_tokens and
+ * output_tokens_per_prompt_token values. Prompts above max_prompt_tokens are
+ * rejected. When max_output_tokens is omitted or zero, the runtime computes
+ * the larger of minimum_output_tokens and the tokenized prompt length times
+ * output_tokens_per_prompt_token, then clamps it to the segment's remaining
+ * model context. A positive 32-bit max_output_tokens overrides that automatic
+ * output budget and is also clamped to the remaining context. The generation
+ * policy remains required to make the prompt bound explicit. The caller owns
+ * these per-job policy values; the runtime owns tokenization and context-safe
+ * enforcement. The developer evidence callers currently pass 2048, 128 and 8.
+ * The runtime's UTF-8 output-byte bound is also a truncation boundary; either
+ * limit produces output_truncated so the caller can retry the uncommitted
+ * segment.
  */
 KOTOHA_API kotoha_status kotoha_engine_create(
  kotoha_runtime *runtime, const kotoha_control_request *descriptor,
