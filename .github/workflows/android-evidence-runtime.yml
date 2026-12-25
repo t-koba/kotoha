@@ -165,35 +165,14 @@ jobs:
           fi
           adb shell input keyevent KEYCODE_WAKEUP
           adb shell wm dismiss-keyguard
-      # Install both APKs before staging so the package exists for the
-      # run-as copy below. Shell-pushed bytes in the app-external directory
-      # were not visible to the instrumentation process in runs 51461469555
-      # and 51465332130 (both failed at the staged-model assert with the
-      # synthetic case passing), so the bytes are staged into the app
-      # files directory as the app user instead.
+      # Install both APKs before the synthetic instrumentation pass. Stage
+      # PLaMo only after that final synthetic lifecycle boundary, immediately
+      # before the explicitly selected real-byte test.
       - name: Install evidence runtime APKs on the emulator
         timeout-minutes: 10
         working-directory: android
         shell: bash
         run: ./gradlew --no-daemon :app:installDebug :app:installDebugAndroidTest -PkotohaEvidenceRuntime=true
-      # Stage the exact acquired bytes where the instrumentation case reads
-      # them; weights exist only in the runner temp dir and the emulator.
-      - name: Stage PLaMo fixtures on the emulator for the selected inference run
-        if: ${{ inputs.run_plamo_inference }}
-        run: |
-          adb shell mkdir -p /data/local/tmp/kotoha-plamo/LICENSE
-          adb push "$RUNNER_TEMP/kotoha-plamo-model/70891ec70dc7ab4205745a38307867c2881b99239f20327927633abfe4bc9ec6" /data/local/tmp/kotoha-plamo/model.gguf
-          adb push "$RUNNER_TEMP/kotoha-plamo-model/0a91796807d0f1641a0543f2ace9a973190d3acd71a6336251988af410d6c2f7" /data/local/tmp/kotoha-plamo/LICENSE/en
-          adb push "$RUNNER_TEMP/kotoha-plamo-model/835e967f5a744c4a337e474f9f23a4cb879a6ac442fcc3e3a557df07d561c68a" /data/local/tmp/kotoha-plamo/LICENSE/ja
-          adb push "$RUNNER_TEMP/kotoha-plamo-user-local-manifest.json" /data/local/tmp/kotoha-plamo/model_manifest.json
-          adb push "$RUNNER_TEMP/kotoha-plamo-user-local-manifest.json.terms-digest" /data/local/tmp/kotoha-plamo/terms-digest.txt
-          adb shell run-as org.kotoha.app mkdir -p files/plamo/LICENSE
-          adb shell run-as org.kotoha.app cp /data/local/tmp/kotoha-plamo/model.gguf files/plamo/model.gguf
-          adb shell run-as org.kotoha.app cp /data/local/tmp/kotoha-plamo/LICENSE/en files/plamo/LICENSE/en
-          adb shell run-as org.kotoha.app cp /data/local/tmp/kotoha-plamo/LICENSE/ja files/plamo/LICENSE/ja
-          adb shell run-as org.kotoha.app cp /data/local/tmp/kotoha-plamo/model_manifest.json files/plamo/model_manifest.json
-          adb shell run-as org.kotoha.app cp /data/local/tmp/kotoha-plamo/terms-digest.txt files/plamo/terms-digest.txt
-          adb shell run-as org.kotoha.app ls -l files/plamo files/plamo/LICENSE
       # Ordinary workflow calls exercise only synthetic bytes. The real
       # PLaMo case is a separate manual inference invocation below.
       - name: Check evidence runtime synthetic native teardown on API-35 Android Emulator
@@ -253,6 +232,26 @@ jobs:
                   result.get("cases") != expected or result.get("counts") != counts):
               sys.exit("Synthetic evidence runtime test did not pass exactly once")
           PYCODE
+      # Stage only after the synthetic connected-test lifecycle, then verify
+      # every exact fixture is visible in the target app's private files.
+      - name: Stage PLaMo fixtures on the emulator for the selected inference run
+        if: ${{ inputs.run_plamo_inference }}
+        run: |
+          adb shell mkdir -p /data/local/tmp/kotoha-plamo/LICENSE
+          adb push "$RUNNER_TEMP/kotoha-plamo-model/70891ec70dc7ab4205745a38307867c2881b99239f20327927633abfe4bc9ec6" /data/local/tmp/kotoha-plamo/model.gguf
+          adb push "$RUNNER_TEMP/kotoha-plamo-model/0a91796807d0f1641a0543f2ace9a973190d3acd71a6336251988af410d6c2f7" /data/local/tmp/kotoha-plamo/LICENSE/en
+          adb push "$RUNNER_TEMP/kotoha-plamo-model/835e967f5a744c4a337e474f9f23a4cb879a6ac442fcc3e3a557df07d561c68a" /data/local/tmp/kotoha-plamo/LICENSE/ja
+          adb push "$RUNNER_TEMP/kotoha-plamo-user-local-manifest.json" /data/local/tmp/kotoha-plamo/model_manifest.json
+          adb push "$RUNNER_TEMP/kotoha-plamo-user-local-manifest.json.terms-digest" /data/local/tmp/kotoha-plamo/terms-digest.txt
+          adb shell run-as org.kotoha.app mkdir -p files/plamo/LICENSE
+          adb shell run-as org.kotoha.app cp /data/local/tmp/kotoha-plamo/model.gguf files/plamo/model.gguf
+          adb shell run-as org.kotoha.app cp /data/local/tmp/kotoha-plamo/LICENSE/en files/plamo/LICENSE/en
+          adb shell run-as org.kotoha.app cp /data/local/tmp/kotoha-plamo/LICENSE/ja files/plamo/LICENSE/ja
+          adb shell run-as org.kotoha.app cp /data/local/tmp/kotoha-plamo/model_manifest.json files/plamo/model_manifest.json
+          adb shell run-as org.kotoha.app cp /data/local/tmp/kotoha-plamo/terms-digest.txt files/plamo/terms-digest.txt
+          adb shell run-as org.kotoha.app ls \
+            files/plamo/model.gguf files/plamo/LICENSE/en files/plamo/LICENSE/ja \
+            files/plamo/model_manifest.json files/plamo/terms-digest.txt >/dev/null
       - name: Clear synthetic test XML before the selected PLaMo case
         if: ${{ inputs.run_plamo_inference }}
         run: find "$KOTOHA_ANDROID_INSTRUMENTATION_RESULTS_DIR" -type f -name 'TEST-*.xml' -delete
