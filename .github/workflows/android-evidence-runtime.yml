@@ -121,6 +121,25 @@ jobs:
           retention-days: 7
       - name: Verify evidence runtime APK membership
         run: python3 tools/check_android_runtime_library.py --require build/app/outputs/flutter-apk/app-debug.apk
+      - name: Write source-pinned Android evidence APK inventory
+        id: evidence-apk-inventory
+        run: >-
+          python3 -m tools.android_apk_inventory
+          --apk build/app/outputs/flutter-apk/app-debug.apk
+          --output "$RUNNER_TEMP/android-evidence-runtime-apk-inventory.json"
+          --source-sha "$GITHUB_SHA"
+          --run-id "$GITHUB_RUN_ID"
+          --run-attempt "$GITHUB_RUN_ATTEMPT"
+          --require-license-asset assets/licenses/llama.cpp-MIT.txt
+      - name: Retain metadata-only Android evidence APK inventory
+        if: ${{ always() && steps.evidence-apk-inventory.outcome == 'success' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: android-evidence-runtime-apk-inventory-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/android-evidence-runtime-apk-inventory.json
+          if-no-files-found: error
+          retention-days: 7
       - name: Reject conflicting PLaMo evidence modes
         if: ${{ inputs.run_plamo_inference && inputs.run_plamo_import_only }}
         run: |

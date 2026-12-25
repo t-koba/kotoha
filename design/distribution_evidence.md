@@ -84,11 +84,18 @@ and closed until evidence is tied to the same release artifact:
   `libkotoha_android_runtime.so` (`vcs-read/0a0be70641a048bba82a18ddfea99c37`;
   APK SHA-256 `5e328e456c69dad7a69eaf2e327429cf2136c060a1ecd8cecf3481daafc3843c`).
   That CI-only APK also lists the llama.cpp MIT notice asset but is not a
-  consumer release. The separate opt-in workflow checks only that the runtime
-  `.so` exists for `arm64-v8a` and `x86_64`; it retains sanitized test summaries,
-  not the APK or a native-member/notice manifest. This presence check does not
-  establish full package closure. The evidence establishes membership only for
-  this ordinary CI APK.
+  consumer release. The opt-in workflow checks that the runtime `.so` exists
+  for `arm64-v8a` and `x86_64`. It now writes a deterministic, metadata-only
+  inventory bound to the APK digest, source SHA, and CI run/attempt; the report
+  lists each packaged native `.so` and Flutter license asset with its size and
+  SHA-256 and is retained for seven days. The workflow does not retain the APK,
+  model bytes, or test text. This workflow revision has not yet produced a
+  retained inventory; earlier PLaMo evidence runs retained only sanitized test
+  summaries. Even when present, the inventory proves only member identity for
+  that APK and does not establish full dependency/notice closure, license
+  applicability, distribution rights, installability, product support, or
+  release acceptance. The evidence establishes membership only for the
+  ordinary CI APK noted above.
   The opt-in debug target references the pinned llama.cpp source, whose upstream
   top-level `LICENSE` is MIT; the matching `assets/licenses/llama.cpp-MIT.txt`
   is declared in `pubspec.yaml` and registered with `LicenseRegistry`. The
