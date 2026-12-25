@@ -143,6 +143,12 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
         val targetLanguage: String,
     )
 
+    private data class GenerationBudget(
+        val maxPromptTokens: Int,
+        val minimumOutputTokens: Int,
+        val outputTokensPerPromptToken: Int,
+    )
+
     private class ParsedEvent(
         val kind: String,
         val outcome: String? = null,
@@ -184,6 +190,7 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
         val terms = args["termsDigest"] as? String
         val provenance = ModelPackageStore.Provenance.parse(args["provenance"] as? String)
         val segments = parseSegments(args["segments"])
+        val generationBudget = parseGenerationBudget(args["generationBudget"])
         val stopStrings = parseStopStrings(args["stopStrings"])
         val context = appContext
         if (context == null) {
@@ -192,7 +199,8 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
         }
         if ((args.keys != BATCH_REQUEST_KEYS &&
                 args.keys != BATCH_REQUEST_KEYS_WITH_STOP_STRINGS) ||
-            segments == null || stopStrings == null || id == null || id <= 0 ||
+            segments == null || generationBudget == null || stopStrings == null ||
+            id == null || id <= 0 ||
             manifest == null || !ModelPackageStore.HEX_SHA256.matches(manifest) ||
             model == null || !ModelPackageStore.MODEL_ID.matches(model) ||
             terms == null || !ModelPackageStore.HEX_SHA256.matches(terms) ||
@@ -255,7 +263,7 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
                     engineHandle = nativeCreateEngine(runtimeHandle, ENGINE_DESCRIPTOR)
                     operation.checkActive()
                     val request = buildRequest(
-                        jobId, runId, reference, segments, stopStrings,
+                        jobId, runId, reference, segments, stopStrings, generationBudget,
                     )
                     check(request.size <= CONTROL_MESSAGE_BUDGET_BYTES) { "request_too_large" }
                     jobHandle = nativeSubmit(engineHandle, request)
@@ -438,6 +446,7 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
         assetReference: String,
         segments: List<SegmentRequest>,
         stopStrings: List<String>,
+        generationBudget: GenerationBudget,
     ): ByteArray {
         val request = JSONObject()
         request.put("job_id", jobId)
@@ -457,9 +466,12 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
         request.put(
             "generation_budget",
             JSONObject()
-                .put("max_prompt_tokens", MAX_PROMPT_TOKENS)
-                .put("minimum_output_tokens", AUTOMATIC_OUTPUT_MINIMUM_TOKENS)
-                .put("output_tokens_per_prompt_token", AUTOMATIC_OUTPUT_TOKENS_PER_PROMPT_TOKEN),
+                .put("max_prompt_tokens", generationBudget.maxPromptTokens)
+                .put("minimum_output_tokens", generationBudget.minimumOutputTokens)
+                .put(
+                    "output_tokens_per_prompt_token",
+                    generationBudget.outputTokensPerPromptToken,
+                ),
         )
         if (stopStrings.isNotEmpty()) {
             request.put("stop_strings", JSONArray(stopStrings))
@@ -619,6 +631,25 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
         else -> null
     }
 
+    private fun parseGenerationBudget(value: Any?): GenerationBudget? {
+        val fields = value as? Map<*, *> ?: return null
+        if (fields.keys != GENERATION_BUDGET_KEYS) return null
+        fun positiveInt(key: String): Int? {
+            val candidate = integralLong(fields[key]) ?: return null
+            if (candidate !in 1..Int.MAX_VALUE.toLong()) return null
+            return candidate.toInt()
+        }
+        val maxPromptTokens = positiveInt("max_prompt_tokens") ?: return null
+        val minimumOutputTokens = positiveInt("minimum_output_tokens") ?: return null
+        val outputTokensPerPromptToken =
+            positiveInt("output_tokens_per_prompt_token") ?: return null
+        return GenerationBudget(
+            maxPromptTokens,
+            minimumOutputTokens,
+            outputTokensPerPromptToken,
+        )
+    }
+
     private fun parseSegments(value: Any?): List<SegmentRequest>? {
         if (value !is List<*> || value.isEmpty()) return null
         // Bound decoding even for callers bypassing Dart. Count a lower bound
@@ -722,12 +753,9 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
     companion object {
         private const val CHANNEL = "org.kotoha/evidence_runtime"
         private const val MAX_PROMPT_BYTES = 64 * 1024
-        private const val MAX_PROMPT_TOKENS = 2048
         private const val MAX_SOURCE_BYTES = 64 * 1024
         private const val MAX_STOP_STRINGS_BYTES = 64 * 1024
         private const val MAX_COMPUTE_THREADS = 1
-        private const val AUTOMATIC_OUTPUT_MINIMUM_TOKENS = 128
-        private const val AUTOMATIC_OUTPUT_TOKENS_PER_PROMPT_TOKEN = 8
         // Zero explicitly requests no cap; the pinned llama.cpp backend cannot
         // enforce a nonzero hard memory bound and rejects it at runtime creation.
         private const val MEMORY_BUDGET_BYTES = 0L
@@ -744,7 +772,12 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
             """{"adapter_id":"llama.cpp","required_capabilities":["translation.text"]}"""
                 .toByteArray(Charsets.UTF_8)
         private val BATCH_REQUEST_KEYS = setOf(
-            "jobId", "manifestDigest", "modelId", "termsDigest", "provenance", "segments",
+            "jobId", "manifestDigest", "modelId", "termsDigest", "provenance",
+            "generationBudget", "segments",
+        )
+        private val GENERATION_BUDGET_KEYS = setOf(
+            "max_prompt_tokens", "minimum_output_tokens",
+            "output_tokens_per_prompt_token",
         )
         private val BATCH_REQUEST_KEYS_WITH_STOP_STRINGS =
             BATCH_REQUEST_KEYS + "stopStrings"

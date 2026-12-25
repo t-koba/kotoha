@@ -479,7 +479,11 @@ jobs:
             --suite android-evidence-runtime-plamo \
             --summary-output "$RUNNER_TEMP/android-evidence-runtime-plamo-route-failure-summary.json" \
             --max-log-bytes "$KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES" \
-            -- flutter test --no-pub -d "$ANDROID_SERIAL" integration_test/plamo_translation_route_test.dart
+            -- flutter test --no-pub -d "$ANDROID_SERIAL" \
+              --dart-define=KOTOHA_TRANSLATION_MAX_PROMPT_TOKENS=4096 \
+              --dart-define=KOTOHA_TRANSLATION_MINIMUM_OUTPUT_TOKENS=96 \
+              --dart-define=KOTOHA_TRANSLATION_OUTPUT_TOKENS_PER_PROMPT_TOKEN=6 \
+              integration_test/plamo_translation_route_test.dart
       - name: Retain sanitized PLaMo app-route failure summary
         if: ${{ always() && inputs.run_plamo_inference && steps.evidence-runtime-plamo-route.outcome == 'failure' }}
         continue-on-error: true

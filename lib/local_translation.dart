@@ -1,3 +1,4 @@
+import 'android_evidence_translation.dart';
 import 'consent_store.dart';
 import 'execution_plan.dart';
 import 'glossary_check.dart';
@@ -8,8 +9,8 @@ import 'model_terms_import.dart';
 import 'model_use_gate.dart';
 import 'src/translation_prompting.dart';
 import 'workspace.dart';
-import 'android_evidence_translation.dart';
 
+export 'android_evidence_translation.dart' show GenerationBudget;
 export 'src/translation_chunking.dart' show halvedChunk, translationChunkParts;
 
 /// Why a local translation could not start. Failures carry only the
@@ -44,11 +45,11 @@ final class LocalTranslationException implements Exception {
 /// property of the model family, while the manifest's adapter id names
 /// the runtime executor, a separate concern that several prompt families
 /// can share. An unregistered model fails closed before any job claims
-/// the grant.
-/// The returned job's result is memory-only: editable by the caller and
-/// never persisted by this service. Starting a job proves only that the
-/// gate passed and the native consumer accepted the prompt; it claims no
-/// output quality.
+/// the grant. Each job carries a deployment-configured [GenerationBudget],
+/// which a caller may override for one request. The returned result remains
+/// memory-only and editable by the caller; this service never persists it.
+/// Starting a job proves only that the gate passed and the native consumer
+/// accepted the prompt; it claims no output quality.
 final class LocalTranslation {
   LocalTranslation({
     AndroidEvidenceTranslation? consumer,
@@ -118,7 +119,8 @@ final class LocalTranslation {
   }
 
   /// Starts one translation of [sourceText] under a freshly minted grant.
-  /// [request] carries route and budget metadata only, never the text.
+  /// [request] carries route metadata only, never the text. [generationBudget]
+  /// overrides the deployment default for this job.
   /// [inputSnapshot] is the caller's explicit storage segment snapshot
   /// id (64 hex), carried unchanged to the native request and therefore
   /// to event identity. Snapshot identity is caller/storage-owned
@@ -138,7 +140,9 @@ final class LocalTranslation {
     String? context,
     List<PromptTerm> glossary = const [],
     List<PromptExchange> history = const [],
+    GenerationBudget? generationBudget,
   }) {
+    final budget = generationBudget ?? GenerationBudget.fromEnvironment();
     final admitted = _authorize(
       consents: consents,
       registry: registry,
@@ -157,6 +161,7 @@ final class LocalTranslation {
         context: context,
         glossary: glossary,
         history: history,
+        generationBudget: budget,
       );
     } catch (error, stack) {
       _refuse(grant, error, stack);
@@ -167,7 +172,8 @@ final class LocalTranslation {
   /// grant and one native runtime operation. Admission and prompting
   /// selection match [translate]; the result keeps one entry per chunk in
   /// order and uses `null` for an `output_truncated` chunk so only that chunk
-  /// needs a retry.
+  /// needs a retry. [generationBudget] overrides the deployment default for
+  /// this job; the native runtime still enforces prompt and context bounds.
   AndroidEvidenceTranslationBatchJob translateBatch({
     required ConsentStore consents,
     required ModelRegistry registry,
@@ -180,7 +186,9 @@ final class LocalTranslation {
     String? context,
     List<PromptTerm> glossary = const [],
     List<PromptExchange> history = const [],
+    GenerationBudget? generationBudget,
   }) {
+    final budget = generationBudget ?? GenerationBudget.fromEnvironment();
     final admitted = _authorize(
       consents: consents,
       registry: registry,
@@ -199,6 +207,7 @@ final class LocalTranslation {
         context: context,
         glossary: glossary,
         history: history,
+        generationBudget: budget,
       );
     } catch (error, stack) {
       _refuse(grant, error, stack);

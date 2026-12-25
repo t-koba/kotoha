@@ -408,6 +408,19 @@ transfers; use a source/provider whose transfer behavior you trust. Details:
 Product behaviour above is what a user can rely on. Everything below is a
 contributor/evidence pointer, not a product feature:
 
+### Android evidence generation budget
+
+When the Android evidence runtime is enabled, each translation job carries an
+explicit generation budget. Defaults are 2048 prompt tokens, 128 minimum output
+tokens, and 8 output tokens per prompt token; override them at build time with
+`--dart-define=KOTOHA_TRANSLATION_MAX_PROMPT_TOKENS=<count>`,
+`--dart-define=KOTOHA_TRANSLATION_MINIMUM_OUTPUT_TOKENS=<count>`, and
+`--dart-define=KOTOHA_TRANSLATION_OUTPUT_TOKENS_PER_PROMPT_TOKEN=<count>`.
+Values must be positive 32-bit integers; a caller can also override one job
+with a `GenerationBudget`. The native runtime still tokenizes prompts and
+clamps output to available model context. These settings do not bundle a
+runtime, enable the production route, or establish translation quality.
+
 - Design index and contracts: [design/README.md](design/README.md),
   [Acceptance matrix](design/appendices/acceptance_matrix.md).
 - Translation-route and engine status:

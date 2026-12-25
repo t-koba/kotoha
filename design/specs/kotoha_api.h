@@ -119,7 +119,9 @@ KOTOHA_API kotoha_status kotoha_capabilities(
  * output budget and is also clamped to the remaining context. The generation
  * policy remains required to make the prompt bound explicit. The caller owns
  * these per-job policy values; the runtime owns tokenization and context-safe
- * enforcement. The developer evidence callers currently pass 2048, 128 and 8.
+ * enforcement. The Android Flutter adapter defaults to 2048, 128 and 8 from
+ * its `KOTOHA_TRANSLATION_*` dart-defines and carries any per-job override in
+ * each request; the host quality runner currently measures those defaults.
  * The runtime's UTF-8 output-byte bound is also a truncation boundary; either
  * limit produces output_truncated so the caller can retry the uncommitted
  * segment.

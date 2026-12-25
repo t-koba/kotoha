@@ -25,6 +25,43 @@ const int translationChunkCodeUnits = int.fromEnvironment(
   defaultValue: 300,
 );
 
+/// Automatic generation policy for an on-device translation job. These are
+/// deployment settings, not model-context limits or quality claims; the native
+/// runtime still checks prompt tokens and clamps output to available context.
+/// Build-time overrides use `--dart-define` for these keys:
+/// `KOTOHA_TRANSLATION_MAX_PROMPT_TOKENS`,
+/// `KOTOHA_TRANSLATION_MINIMUM_OUTPUT_TOKENS`, and
+/// `KOTOHA_TRANSLATION_OUTPUT_TOKENS_PER_PROMPT_TOKEN`.
+/// Defaults preserve the 2048/128/8 evidence policy. Invalid values become
+/// zero and are rejected before a job is dispatched.
+int _positiveTranslationTokenSetting(String value) {
+  final parsed = int.tryParse(value);
+  if (parsed == null || parsed < 1 || parsed > 0x7fffffff) return 0;
+  return parsed;
+}
+
+final int translationMaxPromptTokens = _positiveTranslationTokenSetting(
+  const String.fromEnvironment(
+    'KOTOHA_TRANSLATION_MAX_PROMPT_TOKENS',
+    defaultValue: '2048',
+  ),
+);
+
+final int translationMinimumOutputTokens = _positiveTranslationTokenSetting(
+  const String.fromEnvironment(
+    'KOTOHA_TRANSLATION_MINIMUM_OUTPUT_TOKENS',
+    defaultValue: '128',
+  ),
+);
+
+final int translationOutputTokensPerPromptToken =
+    _positiveTranslationTokenSetting(
+      const String.fromEnvironment(
+        'KOTOHA_TRANSLATION_OUTPUT_TOKENS_PER_PROMPT_TOKEN',
+        defaultValue: '8',
+      ),
+    );
+
 /// Deployment policy inputs for `ResourceConfig` in `resource_controller.dart`.
 ///
 /// These are configuration defaults chosen for a build, not measured memory

@@ -97,6 +97,7 @@ void main() {
     ModelRegistry? registryOverride,
     String sourceText = 'Hallo Welt.',
     String inputSnapshotForTest = inputSnapshot,
+    GenerationBudget? generationBudget,
     List<PromptTerm> glossary = const [],
     List<PromptExchange> history = const [],
   }) => service.translate(
@@ -107,6 +108,7 @@ void main() {
     now: now,
     sourceText: sourceText,
     inputSnapshot: inputSnapshotForTest,
+    generationBudget: generationBudget,
     context: 'A greeting to a neighbour.',
     glossary: glossary,
     history: history,
@@ -145,6 +147,46 @@ void main() {
     expect(segment['inputSnapshot'], inputSnapshot);
     expect(segment['targetLanguage'], 'ar');
     expect(segment['sourceText'], 'Hallo Welt.');
+  });
+
+  test('generation budgets require positive 32-bit policy values', () {
+    void reject({
+      int maxPromptTokens = 2048,
+      int minimumOutputTokens = 128,
+      int outputTokensPerPromptToken = 8,
+    }) {
+      expect(
+        () => GenerationBudget(
+          maxPromptTokens: maxPromptTokens,
+          minimumOutputTokens: minimumOutputTokens,
+          outputTokensPerPromptToken: outputTokensPerPromptToken,
+        ),
+        throwsArgumentError,
+      );
+    }
+
+    reject(maxPromptTokens: 0);
+    reject(minimumOutputTokens: 0);
+    reject(outputTokensPerPromptToken: 0);
+    reject(maxPromptTokens: 0x80000000);
+  });
+
+  test('uses the build-configured generation budget for a job', () async {
+    MethodCall? captured;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      captured = call;
+      return [Uint8List.fromList(utf8.encode('ok'))];
+    });
+    final service = LocalTranslation(
+      consumer: AndroidEvidenceTranslation(channel: channel),
+      promptingByModelId: {authorization.modelId: const PlamoPrompting()},
+    );
+    await start(service).result;
+
+    expect(
+      captured!.arguments['generationBudget'],
+      GenerationBudget.fromEnvironment().toNativeRequest(),
+    );
   });
 
   test(
@@ -186,6 +228,11 @@ void main() {
       ];
     });
     final reg = registry();
+    final budget = GenerationBudget(
+      maxPromptTokens: 4096,
+      minimumOutputTokens: 96,
+      outputTokensPerPromptToken: 6,
+    );
     final service = LocalTranslation(
       consumer: AndroidEvidenceTranslation(channel: channel),
       promptingByModelId: {authorization.modelId: const PlamoPrompting()},
@@ -202,6 +249,7 @@ void main() {
       ]),
       inputSnapshot: inputSnapshot,
       context: 'A greeting to a neighbour.',
+      generationBudget: budget,
     );
     expect(job.lifecycle.holdsLease, isTrue);
     expect(reg.leaseCount(authorization.manifestDigest), 1);
@@ -211,6 +259,10 @@ void main() {
     expect(calls, hasLength(1));
     expect(calls.single.method, 'translate');
     expect(calls.single.arguments['provenance'], 'deployment_signed');
+    expect(
+      calls.single.arguments['generationBudget'],
+      budget.toNativeRequest(),
+    );
     final segments = calls.single.arguments['segments'] as List;
     expect(segments, hasLength(2));
     for (var i = 0; i < segments.length; i++) {

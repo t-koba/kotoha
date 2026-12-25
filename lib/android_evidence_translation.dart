@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 
 import 'consent_store.dart';
+import 'editor_config.dart';
 import 'job_lifecycle.dart';
 import 'model_runtime_grant.dart';
 import 'src/translation_prompting.dart';
@@ -44,6 +45,54 @@ typedef _EvidenceSegment = ({
   String targetLanguage,
 });
 
+/// Token limits carried explicitly on every native generation request.
+///
+/// The app's deployment defaults are read from the three
+/// `KOTOHA_TRANSLATION_*` dart-defines (2048/128/8 by default). A caller may
+/// supply a different value for one job. Native code remains responsible for
+/// prompt tokenization, context clamping, and rejecting malformed requests.
+final class GenerationBudget {
+  GenerationBudget({
+    required int maxPromptTokens,
+    required int minimumOutputTokens,
+    required int outputTokensPerPromptToken,
+  }) : maxPromptTokens = _positiveBudgetValue(
+         'maxPromptTokens',
+         maxPromptTokens,
+       ),
+       minimumOutputTokens = _positiveBudgetValue(
+         'minimumOutputTokens',
+         minimumOutputTokens,
+       ),
+       outputTokensPerPromptToken = _positiveBudgetValue(
+         'outputTokensPerPromptToken',
+         outputTokensPerPromptToken,
+       );
+
+  final int maxPromptTokens;
+  final int minimumOutputTokens;
+  final int outputTokensPerPromptToken;
+
+  factory GenerationBudget.fromEnvironment() => GenerationBudget(
+    maxPromptTokens: translationMaxPromptTokens,
+    minimumOutputTokens: translationMinimumOutputTokens,
+    outputTokensPerPromptToken: translationOutputTokensPerPromptToken,
+  );
+
+  Map<String, int> toNativeRequest() => {
+    'max_prompt_tokens': maxPromptTokens,
+    'minimum_output_tokens': minimumOutputTokens,
+    'output_tokens_per_prompt_token': outputTokensPerPromptToken,
+  };
+}
+
+int _positiveBudgetValue(String name, int value) {
+  if (value < 1 || value > 0x7fffffff) {
+    throw ArgumentError.value(value, name, 'must be a positive 32-bit integer');
+  }
+  return value;
+}
+
 /// One grant-owned Android evidence-runtime operation. [result] completes only
 /// after native model teardown and release of the stored-package lease.
 abstract base class AndroidEvidenceTranslationOperation {
@@ -77,6 +126,7 @@ final class AndroidEvidenceTranslationJob
     String provenance,
     List<_EvidenceSegment> segments,
     TranslationPrompting prompting,
+    GenerationBudget generationBudget,
   ) : super._(id, lifecycle, channel) {
     result = _executeDispatch<String>(
       lifecycle: lifecycle,
@@ -88,6 +138,7 @@ final class AndroidEvidenceTranslationJob
       provenance: provenance,
       segments: segments,
       prompting: prompting,
+      generationBudget: generationBudget,
       interpret: (results) {
         final translated = results.single;
         if (translated == null) {
@@ -123,6 +174,7 @@ final class AndroidEvidenceTranslationBatchJob
     String provenance,
     List<_EvidenceSegment> segments,
     TranslationPrompting prompting,
+    GenerationBudget generationBudget,
   ) : chunks = [for (final segment in segments) segment.chunk],
       super._(id, lifecycle, channel) {
     result = _executeDispatch<List<String?>>(
@@ -135,6 +187,7 @@ final class AndroidEvidenceTranslationBatchJob
       provenance: provenance,
       segments: segments,
       prompting: prompting,
+      generationBudget: generationBudget,
       interpret: (results) => results,
     );
   }
@@ -163,6 +216,7 @@ Future<T> _executeDispatch<T>({
   required String provenance,
   required List<_EvidenceSegment> segments,
   required TranslationPrompting prompting,
+  required GenerationBudget generationBudget,
   required T Function(List<String?>) interpret,
 }) async {
   try {
@@ -173,6 +227,7 @@ Future<T> _executeDispatch<T>({
       'modelId': modelId,
       'termsDigest': termsDigest,
       'provenance': provenance,
+      'generationBudget': generationBudget.toNativeRequest(),
       'segments': [
         for (final segment in segments)
           <String, Object>{
@@ -370,8 +425,10 @@ final class AndroidEvidenceTranslation {
   /// native request and must match the committed event. [prompting] owns the
   /// model family's prompt and output framing; [form], [context], [glossary]
   /// and [history] are the workspace reference material for this request and
-  /// are forwarded to it unaltered. An unsupported language pair is rejected
-  /// here, at admission, before the prompt is built or the grant is claimed.
+  /// are forwarded to it unaltered. [generationBudget] overrides the
+  /// deployment defaults for this job; native code still enforces prompt and
+  /// context limits. An unsupported language pair is rejected here, at
+  /// admission, before the prompt is built or the grant is claimed.
   AndroidEvidenceTranslationJob start({
     required ModelRuntimeGrant grant,
     required String sourceText,
@@ -381,7 +438,9 @@ final class AndroidEvidenceTranslation {
     String? context,
     List<PromptTerm> glossary = const [],
     List<PromptExchange> history = const [],
+    GenerationBudget? generationBudget,
   }) {
+    final budget = generationBudget ?? GenerationBudget.fromEnvironment();
     final segments = _admitSegments(
       grant: grant,
       input: TranslationBatchInput([(text: sourceText, separatorAfter: '')]),
@@ -404,13 +463,16 @@ final class AndroidEvidenceTranslation {
         grant.provenance.wireValue,
         segments,
         prompting,
+        budget,
       ),
     );
   }
 
-  /// Starts one grant-owned batch from the next fitting prefix of [input]. Admission is
-  /// identical to [start] and applies to every chunk before the grant is
-  /// claimed, so one operation owns one lease and native session.
+  /// Starts one grant-owned batch from the next fitting prefix of [input].
+  /// Admission is identical to [start] and applies to every chunk before the
+  /// grant is claimed, so one operation owns one lease and native session.
+  /// [generationBudget] overrides the deployment defaults for this job; native
+  /// code still enforces prompt and context limits.
   AndroidEvidenceTranslationBatchJob startBatch({
     required ModelRuntimeGrant grant,
     required TranslationBatchInput input,
@@ -420,7 +482,9 @@ final class AndroidEvidenceTranslation {
     String? context,
     List<PromptTerm> glossary = const [],
     List<PromptExchange> history = const [],
+    GenerationBudget? generationBudget,
   }) {
+    final budget = generationBudget ?? GenerationBudget.fromEnvironment();
     final segments = _admitSegments(
       grant: grant,
       input: input,
@@ -443,6 +507,7 @@ final class AndroidEvidenceTranslation {
         grant.provenance.wireValue,
         segments,
         prompting,
+        budget,
       ),
     );
   }
