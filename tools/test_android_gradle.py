@@ -232,6 +232,38 @@ class CaptureTests(unittest.TestCase):
             ],
         )
 
+    def test_dart_stack_locations_keep_only_tracked_path_and_numbers(self):
+        root = Path(__file__).resolve().parents[1]
+        relative = "integration_test/plamo_import_handoff_test.dart"
+        absolute = root / relative
+        output = (
+            f"#0      main.<anonymous closure> (file://{absolute}:52:9)\n"
+            "#1      privateFailure (file:///home/runner/private.dart:90:4)\n"
+            "error: PRIVATE_MODEL_TEXT api_key=SECRET\n"
+        )
+        with tempfile.TemporaryDirectory() as tmpdir:
+            summary_path = Path(tmpdir) / "failure.json"
+            code = f"import sys; sys.stdout.write({output!r}); raise SystemExit(1)"
+            status = run_command(
+                ENV,
+                [sys.executable, "-c", code],
+                suite="android-evidence-runtime-plamo",
+                summary_output=summary_path,
+                max_log_bytes=4096,
+            )
+            summary = json.loads(summary_path.read_text(encoding="utf-8"))
+        self.assertEqual(status, 1)
+        self.assertEqual(
+            summary["source_locations"],
+            [{"file": relative, "line": 52, "column": 9}],
+        )
+        self.assertEqual(summary["failure_category"], "other_error")
+        payload = json.dumps(summary)
+        for private_value in (
+            "PRIVATE_MODEL_TEXT", "api_key", "SECRET", "file://", "/home/runner"
+        ):
+            self.assertNotIn(private_value, payload)
+
     def test_source_location_results_are_bounded_and_incomplete_capture_is_omitted(self):
         root = Path(__file__).resolve().parents[1]
         location = str(root / "android/app/src/main/cpp/CMakeLists.txt")

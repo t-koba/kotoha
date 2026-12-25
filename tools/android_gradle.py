@@ -75,6 +75,11 @@ _CMAKE_LOCATION = re.compile(
     rb"(?P<path>[^:\r\n]+):(?P<line>[0-9]{1,8})"
     rb"(?:[ \t]+\([^\)\r\n]{0,128}\))?:"
 )
+_DART_STACK_LOCATION = re.compile(
+    rb"(?m)^[ \t]*#[0-9]+[ \t]+[^\r\n]*?\("
+    rb"(?:file://)?(?P<path>[^():\r\n]+\.dart):"
+    rb"(?P<line>[0-9]{1,8}):(?P<column>[0-9]{1,8})\)"
+)
 
 
 def _extract_failure_category(
@@ -178,7 +183,9 @@ def _extract_source_locations(
         return []
 
     found: list[tuple[int, dict[str, object]]] = []
-    for pattern in (_CMAKE_LOCATION, _COMPILER_LOCATION):
+    for pattern in (
+        _CMAKE_LOCATION, _COMPILER_LOCATION, _DART_STACK_LOCATION
+    ):
         pattern_seen: set[tuple[str, int, int | None]] = set()
         for match in pattern.finditer(output):
             path = _relative_tracked_path(
