@@ -265,18 +265,19 @@ void main() {
     'PLaMo selected-folder import reviews, activates, and requests exact copy',
     (tester) async {
       setTestViewport(tester, const Size(800, 1000));
+      // Widget tests use fake async; these small fixture reads must be sync.
       final fixtureDirectory = Directory(
         Platform.environment['KOTOHA_PLAMO_FIXTURE_DIR']!,
       );
-      final manifestBytes = await File(
+      final manifestBytes = File(
         Platform.environment['KOTOHA_PLAMO_LOCAL_MANIFEST_OUTPUT']!,
-      ).readAsBytes();
-      final englishTerms = await File(
+      ).readAsBytesSync();
+      final englishTerms = File(
         '${fixtureDirectory.path}/0a91796807d0f1641a0543f2ace9a973190d3acd71a6336251988af410d6c2f7',
-      ).readAsBytes();
-      final japaneseTerms = await File(
+      ).readAsBytesSync();
+      final japaneseTerms = File(
         '${fixtureDirectory.path}/835e967f5a744c4a337e474f9f23a4cb879a6ac442fcc3e3a557df07d561c68a',
-      ).readAsBytes();
+      ).readAsBytesSync();
 
       // The adjacent real-byte Android test exercises the native hash/copy
       // path. This widget test drives the product selection, review, consent,
