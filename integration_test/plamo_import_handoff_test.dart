@@ -1,12 +1,10 @@
 import 'dart:io';
 
-import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:kotoha/main.dart';
 import 'package:kotoha/model_package_android.dart';
 import 'package:kotoha/model_terms_import.dart';
-import 'package:path_provider/path_provider.dart';
 
 Future<int> _matchingStoredPackages(VerifiedTerms review) async {
   var count = 0;
@@ -29,11 +27,26 @@ void main() {
   ) async {
     if (!Platform.isAndroid) fail('This evidence test requires Android.');
 
-    final support = await getApplicationSupportDirectory();
-    final manifest = File('${support.path}/plamo/model_manifest.json');
-    final manifestDigest = sha256
-        .convert(await manifest.readAsBytes())
-        .toString();
+    final candidates = <String>[];
+    String? after;
+    while (true) {
+      final page = await AndroidPackageReader.listStored(
+        afterManifestDigest: after,
+      );
+      for (final package in page.items) {
+        if (package.modelId == 'plamo-3-translate-0.8b' &&
+            package.provenance == ModelPackageProvenance.userLocal &&
+            package.signatureSha256 == null) {
+          candidates.add(package.manifestDigest);
+        }
+      }
+      if (!page.hasMore) break;
+      after = page.items.last.manifestDigest;
+    }
+    if (candidates.length != 1) {
+      fail('The stored user-local PLaMo package is not unique.');
+    }
+    final manifestDigest = candidates.single;
     final reader = AndroidPackageReader(storedManifestDigest: manifestDigest);
     const importer = ModelTermsImport();
     ModelSession? session;
