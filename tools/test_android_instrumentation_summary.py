@@ -257,8 +257,8 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
             self.assertIn("if: ${{ inputs.run_plamo_inference }}", block)
         for name in (
             "Check PLaMo selected-folder UI handoff without inference",
-            "Check no-inference PLaMo import through Android native storage",
             "Check user-local PLaMo activation without inference",
+            "Check PLaMo selected-folder import flow on Android Emulator",
         ):
             start = workflow.index(f"name: {name}")
             end = workflow.find("\n      - name:", start + 1)
@@ -278,15 +278,22 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
         )
         self.assertIn("integration_test/plamo_import_handoff_test.dart", workflow)
         self.assertIn("test/model_terms_ui_test.dart", workflow)
+        self.assertIn(
+            "class=org.kotoha.app.PlamoImportFlowTest"
+            "#testSelectedFolderImportCopyAndFreshSelection",
+            workflow,
+        )
+        self.assertIn("--suite android-evidence-runtime-plamo-import", workflow)
+        self.assertIn("Require the PLaMo selected-folder import flow to pass exactly once", workflow)
         self.assertLess(
             workflow.index("Check PLaMo translation through the Android evidence consumer"),
             workflow.index("Check PLaMo through the app translation route"),
         )
         self.assertLess(
-            workflow.index("Check no-inference PLaMo import through Android native storage"),
+            workflow.index("Check PLaMo selected-folder import flow on Android Emulator"),
             workflow.index("Check user-local PLaMo activation without inference"),
         )
-        import_step = "Check no-inference PLaMo import through Android native storage"
+        import_step = "Check PLaMo selected-folder import flow on Android Emulator"
         import_start = workflow.index(f"name: {import_step}")
         import_end = workflow.find("\n      - name:", import_start + 1)
         import_block = (
@@ -338,7 +345,7 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
         )
         self.assertLess(
             workflow.index("Stage PLaMo fixtures on the emulator for the selected evidence run"),
-            workflow.index("Check no-inference PLaMo import through Android native storage"),
+            workflow.index("Check PLaMo selected-folder import flow on Android Emulator"),
         )
 
     def test_input_free_plamo_dispatches_select_only_their_pinned_mode(self):
@@ -821,8 +828,10 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
         expected["android-evidence-runtime-plamo"] = {
             key for key in evidence_methods if key.endswith("#testRealPlamoTranslatesOnEmulator")
         }
+        flow_methods = methods_for("PlamoImportFlowTest", evidence_directory)
         expected["android-evidence-runtime-plamo-import"] = {
-            key for key in evidence_methods if key.endswith("#testRealPlamoImportOnlyOnEmulator")
+            key for key in flow_methods
+            if key.endswith("#testSelectedFolderImportCopyAndFreshSelection")
         }
         self.assertEqual({suite: set(cases) for suite, cases in summary.SUITES.items()}, expected)
         slugs = [slug for cases in summary.SUITES.values() for slug in cases.values()]

@@ -726,26 +726,8 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
     }
 
     /**
-     * No-inference positive import: the same exact staged files are selected by
-     * the native package fixture, streamed through the real store verifier, and
-     * retained as one unsigned user-local package for the Flutter handoff test.
-     */
-    public void testRealPlamoImportOnlyOnEmulator() throws Throwable {
-        ModelPackageTest fixtureOwner = new ModelPackageTest();
-        fixtureOwner.injectInstrumentation(getInstrumentation());
-        try (ModelPackageTest.StorageFixture f = storeRealPlamoPackage(fixtureOwner)) {
-            String manifestDigest = (String) f.args.get("manifestDigest");
-            Map<?, ?> stored = findStoredPackage(fixtureOwner, f.plugin, manifestDigest);
-            assertNotNull("native store did not retain the local package", stored);
-            assertEquals("user_local", stored.get("provenance"));
-            assertNull(stored.get("signatureSha256"));
-            assertEquals("plamo-3-translate-0.8b", stored.get("modelId"));
-        }
-    }
-
-    /**
      * Reads the ephemeral, exact fixture set and stores it through the same
-     * selected-provider/native integrity path used by both evidence cases.
+     * selected-provider/native integrity path used by inference evidence.
      */
     private ModelPackageTest.StorageFixture storeRealPlamoPackage(
             ModelPackageTest fixtureOwner) throws Throwable {

@@ -6,5 +6,8 @@
         <provider android:name="org.kotoha.app.ImportTestProvider"
             android:authorities="org.kotoha.app.test.documents"
             android:exported="true" android:grantUriPermissions="true" />
+        <provider android:name="org.kotoha.app.PlamoTestDocumentsProvider"
+            android:authorities="org.kotoha.app.test.plamodocuments"
+            android:exported="true" android:grantUriPermissions="true" />
     </application>
 </manifest>

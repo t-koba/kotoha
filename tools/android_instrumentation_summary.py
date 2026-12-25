@@ -26,6 +26,7 @@ from tools.ci_summary import run_metadata
 #   android/app/src/androidTest/java/org/kotoha/app/TextImportTest.java
 #   android/app/src/androidTest/java/org/kotoha/app/ModelPackageTest.java
 #   android/app/src/evidenceRuntimeAndroidTest/java/org/kotoha/app/EvidenceRuntimeTest.java
+#   android/app/src/evidenceRuntimeAndroidTest/java/org/kotoha/app/PlamoImportFlowTest.java
 #   android/app/src/androidTest/java/org/kotoha/app/ProtectedKeyProviderTest.java
 #   android/app/src/androidTest/java/org/kotoha/app/DraftCipherNativeJceTest.java
 # Keys are "ClassName#methodName"; values are fixed public slugs.
@@ -200,8 +201,8 @@ _EVIDENCE_RUNTIME_PLAMO_CASES = {
     ),
 }
 _EVIDENCE_RUNTIME_PLAMO_IMPORT_CASES = {
-    "org.kotoha.app.EvidenceRuntimeTest#testRealPlamoImportOnlyOnEmulator": (
-        "evidence-runtime-plamo-real-model-import-only"
+    "org.kotoha.app.PlamoImportFlowTest#testSelectedFolderImportCopyAndFreshSelection": (
+        "evidence-runtime-plamo-selected-folder-import-flow"
     ),
 }
 # Native JCE AES/GCM helper runtime on the emulator (not MethodChannel
