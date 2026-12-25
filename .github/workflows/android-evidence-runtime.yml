@@ -383,6 +383,7 @@ jobs:
           path: ${{ runner.temp }}/android-evidence-runtime-plamo-import-route-failure-summary.json
           if-no-files-found: ignore
           retention-days: 7
+      # Preserve package data for the Flutter route below; connectedDebugAndroidTest otherwise clears it.
       - name: Check PLaMo translation through the Android evidence consumer
         id: evidence-runtime-plamo
         if: ${{ inputs.run_plamo_inference }}
@@ -401,7 +402,8 @@ jobs:
             -- timeout --kill-after=10s 14m ./gradlew --no-daemon :app:connectedDebugAndroidTest \
               -PkotohaEvidenceRuntime=true \
               -Pandroid.testInstrumentationRunnerArguments.axTimeoutMillis=600000 \
-              -Pandroid.testInstrumentationRunnerArguments.class=org.kotoha.app.EvidenceRuntimeTest#testRealPlamoTranslatesOnEmulator
+              -Pandroid.testInstrumentationRunnerArguments.class=org.kotoha.app.EvidenceRuntimeTest#testRealPlamoTranslatesOnEmulator \
+            -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true
       - name: Write sanitized PLaMo consumer instrumentation outcomes
         id: evidence-runtime-plamo-summary
         if: ${{ always() && inputs.run_plamo_inference && (steps.evidence-runtime-plamo.outcome == 'success' || steps.evidence-runtime-plamo.outcome == 'failure') }}

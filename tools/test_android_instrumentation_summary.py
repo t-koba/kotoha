@@ -295,8 +295,17 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
             else workflow[import_start:import_end]
         )
         preserve_store = "-Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true"
-        self.assertEqual(workflow.count(preserve_store), 1)
+        inference_step = "Check PLaMo translation through the Android evidence consumer"
+        inference_start = workflow.index(f"name: {inference_step}")
+        inference_end = workflow.find("\n      - name:", inference_start + 1)
+        inference_block = (
+            workflow[inference_start:]
+            if inference_end < 0
+            else workflow[inference_start:inference_end]
+        )
+        self.assertEqual(workflow.count(preserve_store), 2)
         self.assertIn(preserve_store, import_block)
+        self.assertIn(preserve_store, inference_block)
         self.assertIn("Reject conflicting PLaMo evidence modes", workflow)
         reinstall = "Install PLaMo target app after synthetic instrumentation"
         reinstall_start = workflow.index(f"name: {reinstall}")
