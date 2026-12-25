@@ -230,6 +230,10 @@ def _metric():
     if getattr(sacrebleu, '__version__', None) != SACREBLEU_VERSION:
         raise RuntimeError('sacrebleu version does not match the pinned evaluation')
     metric = CHRF(**METRIC_PARAMETERS)
+    # CHRF includes the reference count in its signature, which SacreBLEU
+    # establishes only after evaluating a corpus. Prime that public state with
+    # one fixed reference before validating the pinned signature.
+    metric.corpus_score(['signature probe'], [['signature probe']])
     if metric.get_signature().format() != METRIC_SIGNATURE:
         raise RuntimeError('chrF++ metric signature does not match the pinned evaluation')
     return metric
