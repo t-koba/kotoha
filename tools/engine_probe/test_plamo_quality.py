@@ -181,8 +181,9 @@ class PlamoQualityTests(unittest.TestCase):
         )
         plan_job = workflow.split('  direction_plan:\n', 1)[1].split('\n  shard:\n', 1)[0]
         shard_job = workflow.split('  shard:\n', 1)[1].split('\n  discover:\n', 1)[0]
-        self.assertIn("if: github.event_name == 'workflow_dispatch'", plan_job)
+        self.assertNotIn("if: github.event_name == 'workflow_dispatch'", plan_job)
         self.assertIn('allowed = ("en-gu_IN", "en-kn_IN", "en-ml_IN")', plan_job)
+        self.assertIn('selected = os.environ.get("DIRECTION_INPUT") or "all"', plan_job)
         self.assertIn('directions: ${{ steps.select.outputs.directions }}', plan_job)
         self.assertIn("if: github.event_name == 'workflow_dispatch'", shard_job)
         self.assertIn(
@@ -190,6 +191,12 @@ class PlamoQualityTests(unittest.TestCase):
             shard_job,
         )
         self.assertNotIn('matrix.direction', shard_job.split('    steps:', 1)[0])
+        discover_job = (
+            workflow.split('  discover:\n', 1)[1].split('\n  download:\n', 1)[0]
+        )
+        self.assertNotIn("if: github.event_name == 'workflow_dispatch'", discover_job)
+        self.assertIn('GITHUB_EVENT_NAME', discover_job)
+        self.assertIn('run_ids=["%s"]', discover_job)
         self.assertIn(
             'default: 0a91796807d0f1641a0543f2ace9a973190d3acd71a6336251988af410d6c2f7',
             workflow,
