@@ -216,12 +216,6 @@ void main() {
       reason: 'Flutter SDK LicenseRegistry notice-body identities',
     );
 
-    expect(
-      notice('Unicode Bidi Data'),
-      normalizeWhitespace(
-        await rootBundle.loadString('assets/licenses/Unicode-3.0.txt'),
-      ),
-    );
     Future<String> supplemental(
       String label,
       String file,
@@ -238,6 +232,11 @@ void main() {
       return body;
     }
 
+    await supplemental(
+      'Unicode data (bidi and llama.cpp)',
+      'Unicode-3.0.txt',
+      'e7a93b009565cfce55919a381437ac4db883e9da2126fa28b91d12732bc53d96',
+    );
     await supplemental(
       'image 4.14.0 ported-source notices',
       'image-4.14.0-LICENSE-other.md',
@@ -392,7 +391,7 @@ void main() {
     }
     final unicodeHeading = find.descendant(
       of: licensePage,
-      matching: find.text('Unicode Bidi Data'),
+      matching: find.text('Unicode data (bidi and llama.cpp)'),
     );
     await scrollUntilPresent(unicodeHeading, const Offset(0, 400));
     await tester.tap(unicodeHeading.first);

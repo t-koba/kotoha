@@ -76,7 +76,7 @@ part 'src/translation_segments_dialog.dart';
 void main() {
   LicenseRegistry.addLicense(() async* {
     const notices = {
-      'Unicode Bidi Data': 'Unicode-3.0.txt',
+      'Unicode data (bidi and llama.cpp)': 'Unicode-3.0.txt',
       'archive 4.7.1 additional upstream notices':
           'archive-4.7.1-LICENSE-other.md',
       'archive 4.7.1 zlib.js MIT license': 'archive-4.7.1-zlib.js-LICENSE.txt',

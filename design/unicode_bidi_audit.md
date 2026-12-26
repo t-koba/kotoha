@@ -32,7 +32,7 @@ for this data and its generated Dart representation only.
 | `term_classifications` | `permissive`: the full notice grants use, copying, modification, merging, publication, distribution and sale without restriction, subject to notice delivery; includes warranty/liability disclaimers and restriction on promotional use of copyright-holder names |
 | `source` | Unicode 17.0.0, <https://unicode.org/Public/17.0.0/ucd/extracted/DerivedBidiClass.txt> |
 | `content_digest` | Source SHA-256 `4867b4b7f0731ed1bfcd34cc6251211ff1542541fce0734b6fbda139ee80b3a4`; normalized projected data SHA-256 `77c6391f0a107c5ec774c4b62e9a4bfb80f3bbf284244f62d01a2b08c8044a8c` |
-| `notices` | Source copyright © 2025 Unicode, Inc.; full current Unicode License V3 notice in [`assets/licenses/Unicode-3.0.txt`](../assets/licenses/Unicode-3.0.txt), bundled and exposed as **Unicode Bidi Data** via the existing app license action |
+| `notices` | Source copyright © 2025 Unicode, Inc.; full current Unicode License V3 notice in [`assets/licenses/Unicode-3.0.txt`](../assets/licenses/Unicode-3.0.txt), bundled and exposed as **Unicode data (bidi and llama.cpp)** via the existing app license action |
 | `distribution_scope` | All Kotoha platforms shipping the generated Dart data; required notice accompanies both the source tree and app assets; no native linkage, platform service or external runtime acquisition |
 
 License source: <https://unicode.org/license.txt>. The byte-exact bundled UTF-8

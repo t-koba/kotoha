@@ -132,6 +132,7 @@ jobs:
           --source-sha "$GITHUB_SHA"
           --run-id "$GITHUB_RUN_ID"
           --run-attempt "$GITHUB_RUN_ATTEMPT"
+          --require-license-asset assets/licenses/Unicode-3.0.txt
           --require-license-asset assets/licenses/llama.cpp-MIT.txt
           --require-license-asset assets/licenses/nlohmann-json-native.txt
           --require-license-asset assets/licenses/Apache-2.0.txt

@@ -58,6 +58,17 @@ The following gates remain open before the production automatic-translation rout
   not a separate Gist. No superseding agreement was identified. This basis
   concerns the contribution; it does not establish the exact historical
   Arm revision or license unrelated llamafile code.
+- **Unicode data:** both runtime links include `unicode-data.cpp.o`.
+  The pinned `src/unicode-data.cpp` and `scripts/gen-unicode-data.py` match
+  the [audited files](archive/engine_probe.md) by SHA-256. Only the canonical
+  normalization tables identify Unicode 16.0.0; the generator also uses
+  Python’s `unicodedata` and an unversioned UCD `latest` URL. Do not infer
+  a single historical version for the entire file. Supply Unicode License V3
+  for all the derived tables together with the [bidi data](unicode_bidi_audit.md)
+  under **Unicode data (bidi and llama.cpp)**. The complete shared notice
+  matches the [CPython UCD notice](https://github.com/python/cpython/blob/751707414cc7d2a7a7f0fa7552fa02c963d6a902/Doc/license.rst)
+  after removing document indentation. This identifies the current terms,
+  not the original producer’s inputs or exact historical notice.
 - **JSON and Abseil notices:** `kotoha_runtime.cpp` directly includes the
   pinned archive's `vendor/nlohmann/json.hpp` (SHA-256
   `08f19bbcc66ff3082f5caf58867b1232987dba98d82e2b29d870722fce42776b`).

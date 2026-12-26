@@ -266,7 +266,7 @@ Flutter collects root package license sections into `NOTICES.Z` and makes
 them user-accessible through `LicenseRegistry` and the license page.
 `test/licenses_test.dart` hashes the complete normalized generated notices for
 `sodium`, `libsodium`, `archive`, `csslib`, `freezed_annotation`, `html`,
-`json_annotation`, and `posix`, in addition to the custom Unicode Bidi Data
+`json_annotation`, and `posix`, in addition to the custom Unicode data (bidi and llama.cpp)
 notice. These package-level texts do not close source-to-member selection,
 complete redistribution, or legal-clearance questions; platform readiness
 remains unestablished.
