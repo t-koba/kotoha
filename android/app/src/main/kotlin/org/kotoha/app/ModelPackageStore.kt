@@ -377,17 +377,6 @@ internal class ModelPackageStore {
         digest: String,
         modelId: String,
         termsDigest: String,
-        request: Operation,
-    ): RuntimeWeightLease = openRuntimeWeight(
-        baseDir, digest, modelId, termsDigest, Provenance.DEPLOYMENT_SIGNED, request,
-    )
-
-    @JvmName("openRuntimeWeight")
-    internal fun openRuntimeWeight(
-        baseDir: File,
-        digest: String,
-        modelId: String,
-        termsDigest: String,
         provenance: Provenance,
         request: Operation,
     ): RuntimeWeightLease {

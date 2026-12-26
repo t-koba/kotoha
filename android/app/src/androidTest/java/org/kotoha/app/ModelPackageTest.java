@@ -1385,7 +1385,8 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
             ModelPackageStore store = new ModelPackageStore();
             try {
                 store.openRuntimeWeight(f.privateRoot, digest, MODEL_ID,
-                        (String) f.args.get("termsDigest"), new StoreOperation());
+                        (String) f.args.get("termsDigest"),
+                        ModelPackageStore.Provenance.DEPLOYMENT_SIGNED, new StoreOperation());
                 fail("short model must fail before leasing");
             } catch (IllegalArgumentException expected) {
                 assertEquals(Boolean.TRUE, succeeded(f.plugin, "deleteStored", f.key()));
