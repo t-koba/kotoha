@@ -4,8 +4,6 @@
 
 Kotoha ships a manual text workspace: users enter or import text, edit separate translation fields, and copy or export content. The Android translation adapter remains an opt-in evidence prototype. The operator has selected PLaMo 3 Translate 0.8B Q4_K_M for personal use, but the app root supplies no deployment-pinned prompt map and ordinary Android builds omit the native runtime; user-facing automatic translation is not enabled. The evidence adapter carries an explicit, deployment-configurable generation budget on each job (defaults 2048/128/8); this does not establish model support or enable the production route. See the Android evidence generation budget in the README for overrides.
 
-The evidence workflow has now exercised a real PLaMo model through the app route on an API 35 emulator: a separately stored test package is admitted by the test's `ModelTermsImport` path, a job-scoped runtime grant is used by `AndroidEvidenceTranslation` and the native method channel, and the resulting Japanese text appears editable in the workspace. The test injects a prompt map and accepts terms through test callbacks; this is runtime-route feasibility evidence, not proof of a configured user-facing product route.
-
 ## Selected personal-use model: PLaMo 3 Translate 0.8B
 
 The operator selected PLaMo 3 Translate 0.8B Q4_K_M as Kotoha's personal-use product model. Users supply the package locally; Kotoha does not bundle or redistribute the model, and no alternate model is approved or needed. The developer fixture manifest pins `pfnet/plamo-3-translate-0.8b-GGUF@437115d67f543bcf630eac1cdc0735f8cdee4b2e`, the Q4_K_M GGUF (SHA-256 `70891ec70dc7ab4205745a38307867c2881b99239f20327927633abfe4bc9ec6`), and English/Japanese Community License files (SHA-256 `0a91796807d0f1641a0543f2ace9a973190d3acd71a6336251988af410d6c2f7` and `835e967f5a744c4a337e474f9f23a4cb879a6ac442fcc3e3a557df07d561c68a`). These are separately acquired inputs, not repository assets or bundled weights. The developer smoke requires explicit per-invocation acceptance of the pinned English license bytes and verifies the other pinned fixture; this does not create publisher authentication or product consent.
@@ -39,30 +37,27 @@ The following gates remain open before the production automatic-translation rout
   OpenMP, BLAS, and other optional backends; the ordinary Android path returns
   before creating the runtime, while the opt-in evidence target links llama.cpp
   plus Android system libraries. The Flutter app declares
-  `assets/licenses/llama.cpp-MIT.txt` in `pubspec.yaml` and registers it as
-  `llama.cpp MIT license` through `LicenseRegistry`; its SHA-256
-  `94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d` matches
-  the pinned upstream `LICENSE`. The exact unsigned CI APK manifest for SHA
-  `91a719086a26ee10f35b122a0a187ff27be524cb` records `libapp.so`,
-  `libdartjni.so`, `libflutter.so`, and `libsodium.so` for three ABIs, but no
-  `libkotoha_android_runtime.so` (`vcs-read/0a0be70641a048bba82a18ddfea99c37`;
-  APK SHA-256 `5e328e456c69dad7a69eaf2e327429cf2136c060a1ecd8cecf3481daafc3843c`).
-  This CI-only APK also lists the llama.cpp notice asset; it establishes
-  membership only for that ordinary APK. The separate opt-in evidence APK on
-  SHA `102a3ad390aa307b26162d649993fc949d6444e6` (run `51848317220`) now has
-  a retained metadata-only inventory listing `libkotoha_android_runtime.so`
-  for `arm64-v8a` and `x86_64` plus selected native-library and Flutter
-  license-asset hashes (`vcs-read/3b3233f68e6a42f2843654deaf1ca5c5`). Its only
-  sanitized instrumentation case is the native failure/cancel/teardown-order
-  test, not model inference (`vcs-read/8ba9388b21014da38c92c827a3289064`). This
-  is membership evidence for that opt-in debug APK, not a consumer release,
-  and does not establish complete selected-runtime dependency/notice closure,
-  notice applicability, or distribution rights; see the
-  [distribution evidence note](distribution_evidence.md) for the exact
-  inventory and its limits. Keep the production runtime and
-  user-facing route disabled until complete closure, applicable notices, and a
-  distribution basis are established. The personal-use model choice and
-  evaluation authorization do not establish runtime redistribution rights.
+  `assets/licenses/llama.cpp-MIT.txt` and registers the common MIT grant
+  with the ggml copyright and adaptation notices. The [link inventory](distribution_evidence.md)
+  includes `ops.cpp.o`, `llama-vocab.cpp.o` and `vec.cpp.o` on both ABIs.
+  Extraction does not establish which functions survive section collection.
+  Supply the notices regardless of pruning. Neither this evidence nor
+  personal-use model authorization clears the whole runtime for distribution.
+- **Adaptations under MIT:** `ggml/src/ggml-cpu/ops.cpp:6316` credits
+  [YaRN](https://github.com/jquesnelle/yarn/blob/995db5b575e75230b3384d658f8b944c9662f775/LICENSE);
+  `src/llama-vocab.cpp:249` credits [ggllm.cpp](https://github.com/cmp-nct/ggllm.cpp/blob/0dc65eb735f90f82143ead9dedb66e73fa25d114/LICENSE).
+  Preserve both ggllm copyright lines. For the Arm-derived vector exponential
+  in `ggml/src/ggml-cpu/vec.h`, use the [MIT option](https://github.com/ARM-software/optimized-routines/blob/10d373fddfb993c618f5b62efd3e0cfd620f9f76/LICENSE)
+  and retain both the project and `math/v_expf.c` copyright lines. The
+  `float32x4_t x` and `__m128 x` definitions of `ggml_v_expf` match the
+  additions in [Justine Tunney's contribution](https://github.com/ggml-org/llama.cpp/commit/934266c0e0b2aa9781fdba2deb112c161ff038a9)
+  byte for byte (declaration through closing brace and LF, 1,399 and 1,698
+  bytes). Rely on the [direct upstream submission](https://github.com/ggml-org/llama.cpp/pull/7154)
+  to the [MIT repository](https://github.com/ggml-org/llama.cpp/blob/8c570c9496212073079476651c7517c02581101f/LICENSE)
+  under [GitHub terms D.6 at submission](https://github.com/github/site-policy/blob/759baeb791cc1640639b2fdf974a29bf9b93bc48/Policies/github-terms/github-terms-of-service.md#6-contributions-under-repository-license),
+  not a separate Gist. No superseding agreement was identified. This basis
+  concerns the contribution; it does not establish the exact historical
+  Arm revision or license unrelated llamafile code.
 - **JSON and Abseil notices:** `kotoha_runtime.cpp` directly includes the
   pinned archive's `vendor/nlohmann/json.hpp` (SHA-256
   `08f19bbcc66ff3082f5caf58867b1232987dba98d82e2b29d870722fce42776b`).

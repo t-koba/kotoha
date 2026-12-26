@@ -2,6 +2,18 @@ MIT License
 
 Copyright (c) 2023-2026 The ggml authors
 
+YaRN rotary embedding (jquesnelle/yarn)
+Copyright (c) 2023 Jeffrey Quesnelle and Bowen Peng
+
+Byte-pair encoding adapted from cmp-nct/ggllm.cpp
+Copyright (c) 2023 https://github.com/cmp-nct
+This project includes work that is Copyright (c) 2023 by Georgi Gerganov
+
+Vector exponential functions contributed by Justine Tunney from llamafile,
+adapted from Arm Optimized Routines (MIT option)
+Copyright (c) 1999-2022, Arm Limited.
+Copyright (c) 2019-2023, Arm Limited.
+
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
 in the Software without restriction, including without limitation the rights

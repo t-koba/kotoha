@@ -256,7 +256,7 @@ void main() {
     await supplemental(
       'llama.cpp MIT license',
       'llama.cpp-MIT.txt',
-      '94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d',
+      'ca6bc13af42c6334303ef125f786e2cb8d4a9431e8df801e5438c31895112dde',
     );
     await supplemental(
       'nlohmann/json native sources',

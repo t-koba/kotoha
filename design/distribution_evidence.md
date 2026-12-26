@@ -98,19 +98,26 @@ and closed until evidence is tied to the same release artifact:
   proof of retained sections, header origins, transitive runtime resolution,
   or licensing. The standalone engine probe is a different link.
 
-  Earlier membership-only report `vcs-read/3b3233f68e6a42f2843654deaf1ca5c5`
-  for run `51848317220`, SHA `102a3ad390aa307b26162d649993fc949d6444e6`,
-  records debug APK SHA-256
-  `99da61734fe4359389cd3403c51bad70a8d385c796315c832cf32a5382078873`
-  with `libkotoha_android_runtime.so` for both required ABIs, not
-  `armeabi-v7a`. The synthetic teardown case passed (`vcs-read/8ba9388b21014da38c92c827a3289064`).
+  For source `508001322774ad145ff1696de751c1985408071a`, run `51876326610`
+  recorded both runtime links (`vcs-read/376cdf6abdcb4755a468ed2def3c2e6a`,
+  `vcs-read/00987cf454964c47a29237039ed22c85`, `vcs-read/b18ae58d2c3c46ca92cac9ab480f1a80`).
+  Both ABIs need `libandroid.so`, `liblog.so`, `libm.so`, `libdl.so` and
+  `libc.so`. LLD extracted 43 llama, two ggml, 13 ggml-cpu and eight
+  ggml-base objects per ABI. The NDK 28.2.13676358 inputs included 26
+  libc++, 15 libc++abi and five unwind objects each, plus 13 compiler-rt
+  builtins on arm64 and four on x86_64. The four x86_64 archive SHA-256s
+  match the [standalone probe](archive/engine_probe.md), but even there
+  the probe recorded only one builtins member. Do not substitute its
+  member list for the app's. `quants.c.o` and `repack.cpp.o` each occur
+  twice per CPU archive; name alone cannot distinguish them.
+
   Separate API-35 emulator runs passed the PLaMo workspace translation route
   (`51873518422`, SHA `5df076d1ca79e979275b4007089eb2f81be13835`) and
   stored activation without inference (`51874198348`, SHA
   `1690384dd8283d21b7c5ee4210fa6cdabc1d27f8`). Neither establishes quality,
   device capacity, or support in an ordinary build.
   The opt-in debug target references the pinned llama.cpp source, whose upstream
-  top-level `LICENSE` is MIT; the matching `assets/licenses/llama.cpp-MIT.txt`
+  top-level `LICENSE` is MIT; `assets/licenses/llama.cpp-MIT.txt`
   is declared in `pubspec.yaml` and registered with `LicenseRegistry`. The
   [JSON, Abseil and LLVM notices](translation_route_audit.md), model-use decision
   and llama.cpp notice do not establish the selected
