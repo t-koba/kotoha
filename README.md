@@ -15,14 +15,13 @@
   redistribute its weights. Automatic translation is not enabled in this
   development build. An Android per-card on-device translate action exists in
   the workspace, but it stays disabled until a supported model package is
-  installed and activated, separate runtime-use consent is granted, prompting
-  is pinned to the package provenance and manifest digest, and the evidence
-  runtime is packaged (`-PkotohaEvidenceRuntime=true`); no shipped build
-  currently enables all of that. Longer sources are split into bounded chunks
-  translated in sequence;
-  a chunk that exceeds its per-job output budget is halved and retried; only
-  an unsplittable passage fails, with a distinct
-  too-long message instead of a cut result.
+  installed and activated, separate runtime-use consent is granted, and the
+  exact package and language direction are enabled. The native runtime is
+  available in opt-in Android debug builds (API 35 or later, arm64-v8a
+  or x86_64, `-PkotohaEvidenceRuntime=true`). This flag alone does not
+  enable translation in the workspace. The evidence route retries truncated
+  passages in smaller pieces and leaves the card unchanged if translation
+  cannot finish.
   See [Translation-route audit](design/translation_route_audit.md).
 - **Unsaved edits live in memory only** (masked while inactive; see
   [Privacy and platform limits](#privacy-and-platform-limits)). Back, window

@@ -77,6 +77,9 @@ and closed until evidence is tied to the same release artifact:
   No user-facing translation route is enabled in this build.
   `android/app/src/main/cpp/CMakeLists.txt` makes `KOTOHA_EVIDENCE_RUNTIME`
   default off and returns before defining the native runtime when it is disabled.
+  With `-PkotohaEvidenceRuntime=true`, Gradle disables every non-debug app
+  variant before task creation and sets the APK minimum SDK to the native
+  API 35 link target. Omit the property to build ordinary variants.
   The unsigned CI APK manifest for source SHA
   `91a719086a26ee10f35b122a0a187ff27be524cb` (run `51827491821`) records
   `libapp.so`, `libdartjni.so`, `libflutter.so`, and `libsodium.so` for

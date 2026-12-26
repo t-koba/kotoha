@@ -15,7 +15,15 @@ val kotohaEvidenceRuntime = providers.gradleProperty("kotohaEvidenceRuntime")
         value == "true"
     }
     .getOrElse(false)
-val evidenceRuntimeAbis = setOf("arm64-v8a", "x86_64")
+val evidenceRuntimeApi = 35
+
+// The evidence property selects a debug-only build, not an option that
+// can follow a developer's Gradle settings into profile or release APKs.
+if (kotohaEvidenceRuntime) {
+    androidComponents.beforeVariants { variant ->
+        if (variant.buildType != "debug") variant.enable = false
+    }
+}
 
 android {
     namespace = "org.kotoha.app"
@@ -45,12 +53,10 @@ android {
             "KOTOHA_EVIDENCE_RUNTIME",
             kotohaEvidenceRuntime.toString(),
         )
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "org.kotoha.app"
         testInstrumentationRunner = "android.test.InstrumentationTestRunner"
-        // You can update the following values to match your application needs.
-        // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion
+        // Never advertise compatibility below the native link target.
+        minSdk = if (kotohaEvidenceRuntime) evidenceRuntimeApi else flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
         // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
@@ -63,16 +69,13 @@ android {
             // build-type filters alone still configure every Flutter ABI.
             ndk {
                 abiFilters.clear()
-                abiFilters += evidenceRuntimeAbis
+                abiFilters += setOf("arm64-v8a", "x86_64")
             }
-            // CMake flags are defaultConfig CmakeFlags, applied to every
-            // variant; AGP 9.1's module-level externalNativeBuild exposes
-            // only path/version, not arguments.
             externalNativeBuild {
                 cmake {
                     arguments += listOf(
                         "-DKOTOHA_EVIDENCE_RUNTIME=ON",
-                        "-DANDROID_PLATFORM=android-35",
+                        "-DANDROID_PLATFORM=android-$evidenceRuntimeApi",
                     )
                 }
             }
@@ -80,10 +83,6 @@ android {
     }
 
     if (kotohaEvidenceRuntime) {
-        // Module-level native-build settings carry only the CMake path and
-        // version for every variant; the pinned arguments live in
-        // defaultConfig below. Ordinary builds (flag off) declare no
-        // external native build at all.
         externalNativeBuild {
             cmake {
                 path = file("src/main/cpp/CMakeLists.txt")
