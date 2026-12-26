@@ -158,7 +158,10 @@ Dart caller checks its volatile per-job runtime grant, requires it to be bound
 to the translation purpose, `translation.text` capability and local consumer
 party `kotoha.local`, and supplies the explicit 64-character lowercase
 SHA-256-shaped `input_snapshot` from storage `segment_snapshots.snapshot_id`; the prototype does not integrate storage, so
-the caller supplies that identifier. The bridge opens the accepted app-private
+the caller supplies that identifier. The bridge registers cancellation on the
+platform thread. Its worker validates segment and stop data before model
+access and matches committed events against the same parsed segments.
+The bridge opens the accepted app-private
 package under a lease, rechecks its manifest/terms/model identity, and registers
 a process-private broker reference to the read-only weights descriptor. A
 lease pins the file and checks its length; it does not certify its contents.

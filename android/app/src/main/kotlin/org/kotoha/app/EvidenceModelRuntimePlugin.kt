@@ -201,9 +201,7 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
         val model = args["modelId"] as? String
         val terms = args["termsDigest"] as? String
         val provenance = ModelPackageStore.Provenance.parse(args["provenance"] as? String)
-        val segments = parseSegments(args["segments"])
         val generationBudget = parseGenerationBudget(args["generationBudget"])
-        val stopStrings = parseStopStrings(args["stopStrings"])
         val context = appContext
         if (context == null) {
             result.error("detached", "Evidence runtime is detached.", null)
@@ -211,23 +209,13 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
         }
         if ((args.keys != BATCH_REQUEST_KEYS &&
                 args.keys != BATCH_REQUEST_KEYS_WITH_STOP_STRINGS) ||
-            segments == null || generationBudget == null || stopStrings == null ||
+            generationBudget == null ||
             id == null || id <= 0 ||
             manifest == null || !ModelPackageStore.HEX_SHA256.matches(manifest) ||
             model == null || !ModelPackageStore.MODEL_ID.matches(model) ||
             terms == null || !ModelPackageStore.HEX_SHA256.matches(terms) ||
             provenance == null
         ) return invalid(result)
-        val expectedSegments = segments.mapIndexed { index, segment ->
-            mapOf(
-                "segment_id" to "segment-${index + 1}",
-                "source_text" to segment.sourceText,
-                "input_snapshot" to segment.inputSnapshot,
-                "source_language" to segment.sourceLanguage,
-                "target_language" to segment.targetLanguage,
-                "result_ref" to "translation-${index + 1}",
-            )
-        }
         val operation = RuntimeOperation(id, result)
         if (operations.putIfAbsent(id, operation) != null) return invalid(result)
         try {
@@ -244,6 +232,10 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
                     operation.checkActive()
                     // Refused queued jobs own no native state and can drop their Dart pins.
                     check(acquired) { "runtime_busy" }
+                    // Decode the batch off the platform thread, before opening any model.
+                    val segments = checkNotNull(parseSegments(args["segments"])) { "invalid" }
+                    val stopStrings = checkNotNull(parseStopStrings(args["stopStrings"])) { "invalid" }
+                    operation.checkActive()
                     loadNativeRuntime()
                     operation.checkActive()
                     val opened = try {
@@ -292,14 +284,13 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
                     resources.asset = null // Ownership transferred to the submitted job.
                     operation.publishJobHandle(jobHandle)
                     var sequence = 0
-                    val committed = arrayOfNulls<String>(segments.size)
-                    val committedFlags = BooleanArray(segments.size)
-                    val committedRefs = mutableListOf<String>()
+                    val committed = MutableList<ByteArray?>(segments.size) { null }
+                    val committedRefs = mutableSetOf<String>()
                     while (!terminalConsumed) {
                         if (operation.isCancelled()) operation.cancelIfRequested()
                         val bytes = pollEvent(jobHandle) ?: continue
                         val event = try {
-                            parseEvent(bytes, jobId, runId, sequence, expectedSegments)
+                            parseEvent(bytes, jobId, runId, sequence, segments)
                         } catch (_: Exception) {
                             failure = "native_failure"
                             if (eventKind(bytes) == "job.terminal") {
@@ -314,54 +305,34 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
                                 val resultRef = event.resultRef
                                 val text = event.text
                                 if (index !in committed.indices ||
-                                    committedFlags[index] ||
+                                    committed[index] != null ||
                                     resultRef == null ||
-                                    text == null ||
-                                    committedRefs.contains(resultRef)
+                                    text == null
                                 ) {
                                     failure = "native_failure"
                                 } else {
-                                    committedFlags[index] = true
-                                    committed[index] = text
+                                    // parseEvent binds each index to one distinct result ref.
+                                    committed[index] = text.toByteArray(Charsets.UTF_8)
                                     committedRefs.add(resultRef)
                                 }
                             }
                             "job.terminal" -> {
                                 terminalConsumed = true
                                 val refs = event.resultRefs
-                                val refSet = refs.toSet()
-                                val refsExact = refSet.size == refs.size &&
-                                    refSet == committedRefs.toSet()
+                                val refsExact = refs.size == committedRefs.size &&
+                                    refs.toSet() == committedRefs
+                                val complete = committedRefs.size == segments.size
                                 when (event.outcome) {
                                     "succeeded" -> {
-                                        if (!refsExact ||
-                                            committedFlags.any { !it } ||
-                                            committedRefs.size != segments.size
-                                        ) {
-                                            failure = "native_failure"
-                                        } else {
-                                            output = committed.map {
-                                                it!!.toByteArray(Charsets.UTF_8)
-                                            }
-                                        }
+                                        if (refsExact && complete) output = committed
+                                        else failure = "native_failure"
                                     }
                                     "failed" -> {
                                         if (event.reasonCode == "output_truncated" ||
                                             event.reasonCode == "native_output_failed"
                                         ) {
-                                            if (refsExact && committedFlags.any { !it }) {
-                                                output = List(segments.size) { index ->
-                                                    if (committedFlags[index]) {
-                                                        committed[index]!!.toByteArray(
-                                                            Charsets.UTF_8,
-                                                        )
-                                                    } else {
-                                                        null
-                                                    }
-                                                }
-                                            } else {
-                                                failure = "native_failure"
-                                            }
+                                            if (refsExact && !complete) output = committed
+                                            else failure = "native_failure"
                                         } else {
                                             failure = safeReasonCode(event.reasonCode)
                                         }
@@ -542,7 +513,7 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
         expectedJobId: String,
         expectedRunId: String,
         expectedSequence: Int,
-        expectedSegments: List<Map<String, String>>,
+        expectedSegments: List<SegmentRequest>,
     ): ParsedEvent {
         val text = decodeUtf8(bytes) ?: throw IllegalStateException("invalid_event")
         val event = JSONObject(text)
@@ -558,23 +529,22 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
                     ?: throw IllegalStateException("invalid_segment")
                 val expected = expectedSegments.getOrNull(index)
                     ?: throw IllegalStateException("invalid_segment")
-                check(expected["segment_id"] == segmentId) { "invalid_segment" }
-                check(payload.optString("input_snapshot") == expected["input_snapshot"]) {
+                check("segment-${index + 1}" == segmentId) { "invalid_segment" }
+                check(payload.optString("input_snapshot") == expected.inputSnapshot) {
                     "invalid_snapshot"
                 }
-                check(payload.getString("source_text") == expected["source_text"]) {
+                check(payload.getString("source_text") == expected.sourceText) {
                     "source_mismatch"
                 }
-                check(payload.optString("source_language") == expected["source_language"]) {
+                check(payload.optString("source_language") == expected.sourceLanguage) {
                     "language_mismatch"
                 }
                 val outputs = payload.getJSONArray("outputs")
                 check(outputs.length() >= 1) { "missing_outputs" }
                 val first = outputs.getJSONObject(0)
                 val resultRef = first.getString("result_ref")
-                check(SAFE_ID.matches(resultRef)) { "invalid_result_ref" }
-                check(resultRef == expected["result_ref"]) { "invalid_result_ref" }
-                check(first.optString("language") == expected["target_language"]) {
+                check(resultRef == "translation-${index + 1}") { "invalid_result_ref" }
+                check(first.optString("language") == expected.targetLanguage) {
                     "language_mismatch"
                 }
                 ParsedEvent(
@@ -807,9 +777,9 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
         private val CANCEL_KEYS = setOf("jobId")
         private val HEX_SHA256 = Regex("^[a-f0-9]{64}$")
         private val SEGMENT_ID = Regex("^segment-([1-9][0-9]*)$")
-        private val SAFE_ID = Regex("^[a-z][a-z0-9._-]*$")
         private val LANGUAGE_TAG = Regex("^[A-Za-z0-9-]{1,128}$")
         private val NATIVE_ERROR_CODES = setOf(
+            "invalid",
             "invalid_asset_reference",
             "resource_exhausted",
             "request_too_large",

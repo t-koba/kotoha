@@ -102,19 +102,6 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
         return request.toString().getBytes(StandardCharsets.UTF_8);
     }
 
-    private static List<Map<String, String>> expectedSegment(
-            String sourceText, String inputSnapshot, String sourceLanguage,
-            String targetLanguage, String resultRef) {
-        Map<String, String> segment = new HashMap<>();
-        segment.put("segment_id", "segment-1");
-        segment.put("source_text", sourceText);
-        segment.put("input_snapshot", inputSnapshot);
-        segment.put("source_language", sourceLanguage);
-        segment.put("target_language", targetLanguage);
-        segment.put("result_ref", resultRef);
-        return Collections.singletonList(segment);
-    }
-
     private static byte[] committedEvent(
             String jobId, String runId, String sourceText, String inputSnapshot)
             throws Exception {
@@ -142,8 +129,15 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
         Method parseEvent = method(pluginClass, "parseEvent",
                 byte[].class, String.class, String.class, int.class, List.class);
         String text = "hello";
-        List<Map<String, String>> expected = expectedSegment(
-                text, INPUT_SNAPSHOT, "de", "ar", "translation-1");
+        Map<String, Object> segment = new HashMap<>();
+        segment.put("promptUtf8", text.getBytes(StandardCharsets.UTF_8));
+        segment.put("sourceText", text);
+        segment.put("inputSnapshot", INPUT_SNAPSHOT);
+        segment.put("sourceLanguage", "de");
+        segment.put("targetLanguage", "ar");
+        Object expected = method(pluginClass, "parseSegments", Object.class)
+                .invoke(plugin, Collections.singletonList(segment));
+        assertNotNull(expected);
         parseEvent.invoke(plugin,
                 committedEvent("job-70", "run-70", text, INPUT_SNAPSHOT),
                 "job-70", "run-70", 0, expected);
