@@ -288,7 +288,7 @@ void main() {
     final field = tester.widget<TextField>(
       find.byKey(const ValueKey('translation-text-0')),
     );
-    expect(field.controller!.text, 'translated outputtranslated output');
+    expect(field.controller!.text, 'translated output translated output');
   }, variant: const TargetPlatformVariant({TargetPlatform.android}));
 
   testWidgets(

@@ -8,10 +8,10 @@ typedef TranslationChunk = ({String text, String separatorAfter});
 /// Splits [source] into bounded chunks for sequential on-device passes.
 ///
 /// Each cut prefers the last paragraph separator inside the window, then
-/// the last sentence boundary, then a hard cut at a grapheme boundary
+/// a sentence end, then whitespace, then a hard cut at a grapheme boundary
 /// (never inside a surrogate pair or combining sequence). The limit
 /// defaults to [translationChunkCodeUnits] and applies to piece text;
-/// separators are not sent to the model and are rejoined verbatim.
+/// a single oversized grapheme stays intact. Separators bypass inference.
 Iterable<TranslationChunk> translationChunkParts(
   String source, {
   int? maxCodeUnits,
@@ -31,42 +31,33 @@ Iterable<TranslationChunk> translationChunkParts(
       break;
     }
     final windowEnd = start + limit;
-    var textEnd = -1;
-    var separatorEnd = -1;
-    // Paragraph separator: the last newline run starting inside the
-    // window with text before it. The run itself may extend past the
-    // window; separators are not bounded by the text limit.
-    for (var i = windowEnd - 1; i > start; i--) {
-      if (source[i] != '\n') continue;
-      var runStart = i;
-      while (runStart > start && source[runStart - 1] == '\n') {
-        runStart--;
-      }
-      if (runStart == start) break;
-      textEnd = runStart;
-      separatorEnd = i + 1;
-      while (separatorEnd < source.length && source[separatorEnd] == '\n') {
-        separatorEnd++;
-      }
-      break;
-    }
-    // Sentence boundary, with following spaces/tabs as the separator.
-    if (textEnd < 0) {
-      for (var i = windowEnd; i > start; i--) {
-        if (!sentenceEnds.contains(source[i - 1])) continue;
-        textEnd = i;
-        separatorEnd = i;
-        while (separatorEnd < source.length &&
-            (source[separatorEnd] == ' ' || source[separatorEnd] == '\t')) {
-          separatorEnd++;
+    final cursor = CharacterRange.at(source, start);
+    int? paragraph, sentence, word;
+    var hardEnd = start;
+    var separatorStart = start;
+    while (cursor.moveNext()) {
+      final before = cursor.stringBeforeLength;
+      final after = source.length - cursor.stringAfterLength;
+      final char = cursor.current;
+      if (_isSeparator(char)) {
+        if (separatorStart > start) {
+          word = separatorStart;
+          if (char != ' ' && char != '\t') paragraph = separatorStart;
         }
-        break;
+      } else {
+        separatorStart = after;
+        if (after <= windowEnd && sentenceEnds.contains(char)) sentence = after;
       }
+      if (after <= windowEnd || before == start) hardEnd = after;
+      if (after > windowEnd) break;
     }
-    // Hard cut at a grapheme boundary inside the window.
-    if (textEnd < 0) {
-      textEnd = _graphemeSafeEnd(source, start, windowEnd);
-      separatorEnd = textEnd;
+    final textEnd = paragraph ?? sentence ?? word ?? hardEnd;
+    // A separator run can extend beyond the text budget. Keep CRLF and
+    // whitespace with combining marks intact, just like other graphemes.
+    final trailing = CharacterRange.at(source, textEnd);
+    var separatorEnd = textEnd;
+    while (trailing.moveNext() && _isSeparator(trailing.current)) {
+      separatorEnd = source.length - trailing.stringAfterLength;
     }
     yield (
       text: source.substring(start, textEnd),
@@ -93,8 +84,5 @@ List<TranslationChunk>? halvedChunk(TranslationChunk chunk) {
   return [first, (text: rest, separatorAfter: chunk.separatorAfter)];
 }
 
-int _graphemeSafeEnd(String source, int start, int end) {
-  final range = CharacterRange.at(source, end);
-  final boundary = range.stringBeforeLength;
-  return boundary > start ? boundary : source.length - range.stringAfterLength;
-}
+bool _isSeparator(String char) =>
+    const {' ', '\t', '\r', '\n', '\r\n'}.contains(char);

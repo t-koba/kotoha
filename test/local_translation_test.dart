@@ -310,6 +310,18 @@ void main() {
       }
     });
 
+    test('keeps words, CRLF and marked punctuation intact at cuts', () {
+      const source = 'one  two three\r\na!\u0301bbbbbb';
+      final parts = translationChunkParts(source, maxCodeUnits: 6);
+      expect(reconstruct(parts), source);
+      expect(parts.take(3), [
+        (text: 'one', separatorAfter: '  '),
+        (text: 'two', separatorAfter: ' '),
+        (text: 'three', separatorAfter: '\r\n'),
+      ]);
+      expect(parts.elementAt(3).text, startsWith('a!\u0301'));
+    });
+
     test('hard cut never splits a surrogate pair', () {
       final source = '${'a' * 99}😀${'b' * 50}';
       final parts = translationChunkParts(source, maxCodeUnits: 100);
