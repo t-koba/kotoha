@@ -557,7 +557,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'The current model-file policy does not allow this copy. No folder was selected and no copy was started.';
 
   @override
-  String get modelCopyFailure => 'Could not copy the model package.';
+  String get modelCopyFailure => 'Model copy failed or was cancelled.';
 
   @override
   String get modelCopySuccess =>
@@ -627,6 +627,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get modelIntegrityConfirm => 'Stream and hash';
+
+  @override
+  String get cancelModelCheck => 'Cancel model verification';
+
+  @override
+  String get cancelModelCopy => 'Cancel model copy';
 
   @override
   String get modelIntegrityCancel => 'Cancel';

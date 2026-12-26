@@ -389,6 +389,8 @@ files or make them available for translation.
 After session acceptance, **Copy model package** is a separate action that
 requires separate confirmation and a fresh package selection, then rechecks
 the package identity before storing an app-private, no-backup copy.
+While Kotoha checks or copies the model files, the same button lets you
+cancel. Cancellation does not undo a copy already committed to storage.
 After a successful copy and folder release, the reviewed package is active
 for this session. To use it in another session without the original folder,
 choose **Stored model packages** → **Review terms offline** and accept the

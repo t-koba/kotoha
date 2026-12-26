@@ -538,7 +538,7 @@ class AppLocalizationsJa extends AppLocalizations {
       '現在のモデルファイルポリシーではコピーできません。フォルダーは選択されず、コピーも開始されていません。';
 
   @override
-  String get modelCopyFailure => 'モデルパッケージをコピーできませんでした。';
+  String get modelCopyFailure => 'モデルのコピーに失敗したか、キャンセルされました。';
 
   @override
   String get modelCopySuccess =>
@@ -607,6 +607,12 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get modelIntegrityConfirm => '読み取ってハッシュ化';
+
+  @override
+  String get cancelModelCheck => 'モデルの検証をキャンセル';
+
+  @override
+  String get cancelModelCopy => 'モデルのコピーをキャンセル';
 
   @override
   String get modelIntegrityCancel => 'キャンセル';

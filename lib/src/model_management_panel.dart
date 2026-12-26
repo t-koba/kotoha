@@ -137,8 +137,72 @@ class _ModelManagementPanel extends StatefulWidget {
   State<_ModelManagementPanel> createState() => _ModelManagementPanelState();
 }
 
+enum _Transfer { localImport, verify, copy }
+
 class _ModelManagementPanelState extends State<_ModelManagementPanel> {
   bool _busy = false;
+  _Transfer? _transfer;
+  Future<void>? _earlyRelease;
+
+  Future<bool> _stream(_Transfer action, Future<bool> Function() run) async {
+    if (!mounted) return false;
+    setState(() => _transfer = action);
+    try {
+      final success = await run();
+      // A committed copy wins the native rename/cancel race. A check that
+      // finished while cancellation was in flight must not grant approval.
+      return success && (action == _Transfer.copy || _earlyRelease == null);
+    } finally {
+      if (mounted) setState(() => _transfer = null);
+    }
+  }
+
+  Future<void> _releaseSelection() async {
+    try {
+      await (_earlyRelease ?? AndroidPackageReader.release());
+    } finally {
+      _earlyRelease = null;
+    }
+  }
+
+  Widget _transferButton(
+    _Transfer action,
+    String key,
+    IconData icon,
+    String label,
+    VoidCallback start,
+  ) {
+    final streaming = _transfer == action;
+    final strings = AppLocalizations.of(context)!;
+    void cancel() {
+      if (_transfer != action || _earlyRelease != null) return;
+      // Releasing the temporary tree cancels its pending native operation.
+      // Observe any failure in the owning action's finally, even if the
+      // release reply arrives before the stream reply.
+      setState(() {
+        _earlyRelease = AndroidPackageReader.release()..ignore();
+      });
+    }
+
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: OutlinedButton.icon(
+        key: ValueKey(streaming ? 'cancel-model-transfer' : key),
+        onPressed: streaming
+            ? (_earlyRelease == null ? cancel : null)
+            : (_actionsDisabled ? null : start),
+        icon: Icon(streaming ? Icons.cancel_outlined : icon),
+        label: Text(
+          streaming
+              ? (action == _Transfer.copy
+                    ? strings.cancelModelCopy
+                    : strings.cancelModelCheck)
+              : label,
+        ),
+      ),
+    );
+  }
+
   EphemeralModelAuthorization? get _sessionModelAuthorization =>
       widget.session.authorization;
   set _sessionModelAuthorization(EphemeralModelAuthorization? value) =>
@@ -297,7 +361,10 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
       select: AndroidPackageReader.select,
       import: () => importer.runUserLocalPlamo(
         reader,
-        (files) => ModelFileIntegrity(policy: _modelFilePolicy).verify(files),
+        (files) => _stream(
+          _Transfer.localImport,
+          () => ModelFileIntegrity(policy: _modelFilePolicy).verify(files),
+        ),
         _reviewModelTerms,
       ),
     );
@@ -336,12 +403,14 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
         setState(() => _sessionModelAuthorization = null);
         _showModelStatus(
           _modelConsentStatusKey,
-          AppLocalizations.of(context)!.modelPackageFailure,
+          _earlyRelease == null
+              ? AppLocalizations.of(context)!.modelPackageFailure
+              : AppLocalizations.of(context)!.modelIntegrityFailure,
         );
       }
     } finally {
       try {
-        await AndroidPackageReader.release();
+        await _releaseSelection();
       } on Exception {
         releaseFailed = true;
         if (mounted) {
@@ -475,14 +544,17 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
         message = strings.modelCopyChanged;
         return;
       }
-      copied = await AndroidPackageReader.store(accepted, _modelFilePolicy);
+      copied = await _stream(
+        _Transfer.copy,
+        () => AndroidPackageReader.store(accepted, _modelFilePolicy),
+      );
       message = copied ? strings.modelCopySuccess : strings.modelCopyFailure;
     } catch (_) {
       message = strings.modelCopyFailure;
     } finally {
       if (selectionRequested) {
         try {
-          await AndroidPackageReader.release();
+          await _releaseSelection();
           released = true;
         } catch (_) {
           message = copied
@@ -673,8 +745,12 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
               verified.identity != authorization.identity) {
             checkFailed = true;
           } else {
-            matched = await ModelFileIntegrity(policy: _modelFilePolicy)
-                .verify(authorization.declaredFiles);
+            matched = await _stream(
+              _Transfer.verify,
+              () =>
+                  ModelFileIntegrity(policy: _modelFilePolicy)
+                      .verify(authorization.declaredFiles),
+            );
           }
         }
       } on Exception {
@@ -682,7 +758,7 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
       } finally {
         // A match is reported only after the temporary selection is released.
         try {
-          await AndroidPackageReader.release();
+          await _releaseSelection();
         } on Exception {
           releaseFailed = true;
         }
@@ -733,14 +809,12 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
             strings.modelLocalImportDescription(userLocalPlamoFiles.join('\n')),
           ),
         ),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: OutlinedButton.icon(
-            key: const ValueKey('import-local-plamo'),
-            onPressed: _actionsDisabled ? null : _importLocalPlamo,
-            icon: const Icon(Icons.folder_open_outlined),
-            label: Text(strings.importLocalPlamo),
-          ),
+        _transferButton(
+          _Transfer.localImport,
+          'import-local-plamo',
+          Icons.folder_open_outlined,
+          strings.importLocalPlamo,
+          _importLocalPlamo,
         ),
         if (accepted != null)
           Padding(
@@ -813,24 +887,20 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
           ),
           Padding(
             padding: const EdgeInsets.only(top: 8),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: OutlinedButton.icon(
-                key: const ValueKey('verify-model-files'),
-                onPressed: _actionsDisabled ? null : _verifyModelFiles,
-                icon: const Icon(Icons.fingerprint_outlined),
-                label: Text(strings.verifyModelFiles),
-              ),
+            child: _transferButton(
+              _Transfer.verify,
+              'verify-model-files',
+              Icons.fingerprint_outlined,
+              strings.verifyModelFiles,
+              _verifyModelFiles,
             ),
           ),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: OutlinedButton.icon(
-              key: const ValueKey('copy-model-package'),
-              onPressed: _actionsDisabled ? null : _copyModelPackage,
-              icon: const Icon(Icons.copy_outlined),
-              label: Text(strings.copyModelPackage),
-            ),
+          _transferButton(
+            _Transfer.copy,
+            'copy-model-package',
+            Icons.copy_outlined,
+            strings.copyModelPackage,
+            _copyModelPackage,
           ),
         ],
         Align(

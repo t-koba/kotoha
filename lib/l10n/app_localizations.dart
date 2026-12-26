@@ -977,7 +977,7 @@ abstract class AppLocalizations {
   /// No description provided for @modelCopyFailure.
   ///
   /// In ja, this message translates to:
-  /// **'モデルパッケージをコピーできませんでした。'**
+  /// **'モデルのコピーに失敗したか、キャンセルされました。'**
   String get modelCopyFailure;
 
   /// No description provided for @modelCopySuccess.
@@ -1099,6 +1099,18 @@ abstract class AppLocalizations {
   /// In ja, this message translates to:
   /// **'読み取ってハッシュ化'**
   String get modelIntegrityConfirm;
+
+  /// No description provided for @cancelModelCheck.
+  ///
+  /// In ja, this message translates to:
+  /// **'モデルの検証をキャンセル'**
+  String get cancelModelCheck;
+
+  /// No description provided for @cancelModelCopy.
+  ///
+  /// In ja, this message translates to:
+  /// **'モデルのコピーをキャンセル'**
+  String get cancelModelCopy;
 
   /// No description provided for @modelIntegrityCancel.
   ///

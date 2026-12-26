@@ -1418,42 +1418,55 @@ void main() {
     expect(find.byKey(const ValueKey('model-session-active')), findsOneWidget);
   });
 
-  testAndroid('workspace restore is disabled while file verification runs', (
-    tester,
-  ) async {
-    setTestViewport(tester, const Size(800, 1000));
-    installFixture('Synthetic license body');
-    verifyGate = Completer<Object?>();
-    await openAndroid(tester);
-    await acceptTerms(tester);
+  testAndroid(
+    'cancelling verification keeps the workspace locked until reply',
+    (tester) async {
+      setTestViewport(tester, const Size(800, 1000));
+      installFixture('Synthetic license body');
+      verifyGate = Completer<Object?>();
+      await openAndroid(tester);
+      await acceptTerms(tester);
 
-    final restore = find.byKey(const ValueKey('restore-workspace'));
-    await tester.ensureVisible(restore);
-    expect(tester.widget<OutlinedButton>(restore).onPressed, isNotNull);
+      final restore = find.byKey(const ValueKey('restore-workspace'));
+      await tester.ensureVisible(restore);
+      expect(tester.widget<OutlinedButton>(restore).onPressed, isNotNull);
 
-    final verifyButton = find.byKey(const ValueKey('verify-model-files'));
-    await tester.ensureVisible(verifyButton);
-    await tester.tap(verifyButton);
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('confirm-model-integrity')));
-    await tester.pump();
+      final verifyButton = find.byKey(const ValueKey('verify-model-files'));
+      await tester.ensureVisible(verifyButton);
+      await tester.tap(verifyButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('confirm-model-integrity')));
+      await tester.pump();
 
-    expect(verifyRequests.length, 1);
-    expect(tester.widget<OutlinedButton>(restore).onPressed, isNull);
-    expect(
-      tester
-          .widget<OutlinedButton>(
-            find.byKey(const ValueKey('review-model-terms')),
-          )
-          .onPressed,
-      isNull,
-    );
+      expect(verifyRequests.length, 1);
+      expect(tester.widget<OutlinedButton>(restore).onPressed, isNull);
+      expect(
+        tester
+            .widget<OutlinedButton>(
+              find.byKey(const ValueKey('review-model-terms')),
+            )
+            .onPressed,
+        isNull,
+      );
 
-    verifyGate!.complete(true);
-    verifyGate = null;
-    await tester.pumpAndSettle();
-    expect(tester.widget<OutlinedButton>(restore).onPressed, isNotNull);
-  });
+      await tester.pumpAndSettle();
+      final cancel = find.byKey(const ValueKey('cancel-model-transfer'));
+      await tapVisible(tester, cancel);
+      expect(methods.last, 'release');
+      expect(tester.widget<OutlinedButton>(restore).onPressed, isNull);
+      // Even if the native check completed just before release, do not
+      // report success after the user requested cancellation.
+      verifyGate!.complete(true);
+      verifyGate = null;
+      await tester.pumpAndSettle();
+      expect(cancel, findsNothing);
+      expect(
+        find.text(AppLocalizationsEn().modelIntegrityFailure),
+        findsOneWidget,
+      );
+      expect(tester.widget<OutlinedButton>(restore).onPressed, isNotNull);
+    },
+  );
 
   testAndroid('integrity check without a folder selection reports failure', (
     tester,
