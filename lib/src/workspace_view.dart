@@ -17,6 +17,7 @@ mixin _WorkspaceView on State<TextWorkspacePage>
   bool get _modelActionsDisabled;
   @override
   bool get _appResumed;
+  ResourceController get _resourceController;
   @override
   ValueNotifier<int> get _sourceGeneration;
   @override
@@ -170,6 +171,12 @@ mixin _WorkspaceView on State<TextWorkspacePage>
       // Complete one bounded batch in source order. Only truncated slots
       // contribute children to the next round, sharing the same batch limits.
       Future<List<String>> translateBatch(TranslationBatchInput pending) async {
+        // A submitted batch may finish, but a hidden workspace must not
+        // load another model for a retry or the rest of the source.
+        if (_resourceController.state == ResourceState.background) {
+          cancelled = true;
+          return const [];
+        }
         final batchJob = _localTranslation.translateBatch(
           consents: _modelSession.consents,
           registry: _modelSession.registry,

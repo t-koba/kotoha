@@ -279,7 +279,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
   @override
   bool _appResumed = true;
   // One controller per workspace screen, built from deployment policy only.
-  // This records lifecycle decisions; the manual workspace loads no engine.
+  @override
   final ResourceController _resourceController = ResourceController(
     ResourceConfig(
       hostMemoryBudgetBytes: resourceHostMemoryBudgetBytes,

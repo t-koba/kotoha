@@ -8,7 +8,7 @@ import 'resource_controller.dart';
 /// Maps caller-reported Flutter lifecycle states to the resource controller.
 ///
 /// This is a contract integration, not F34 closure: no engine or model is
-/// loaded by this app and no platform capability is implied. `resumed` reports
+/// loaded by this bridge and no platform capability is implied. `resumed` reports
 /// a return to the foreground; the true background states `paused`, `hidden`
 /// and `detached` report a background transition. `inactive` and any state not
 /// known to this bridge are no-ops because a view can still be visible.

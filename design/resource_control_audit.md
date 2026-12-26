@@ -26,8 +26,10 @@ needs explicit acknowledgement.
 
 `lib/lifecycle_resource_bridge.dart` maps `resumed` to a foreground report and
 `paused`, `hidden` and `detached` to a background report. `inactive` and unknown
-states are no-ops. `lib/editor_config.dart` exposes the caller-supplied policy
-values.
+states are no-ops. The workspace checks this state before each native translation
+batch. An admitted batch can finish and release its resources, but if a retry
+or another batch is needed while in the background, the translation stops
+without applying partial text. `lib/editor_config.dart` exposes policy values.
 
 This is contract integration, not F34 closure. No engine or model is loaded or
 unloaded here; nothing measures memory, reads sensors, starts timers, uses

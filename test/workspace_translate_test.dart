@@ -129,42 +129,59 @@ void main() {
     variant: const TargetPlatformVariant({TargetPlatform.android}),
   );
 
-  testWidgets('result still lands when the app pauses mid-generation', (
-    tester,
-  ) async {
-    final gate = Completer<Object?>();
-    messenger.setMockMethodCallHandler(evidenceChannel, (_) => gate.future);
-    final authorization = await acceptSyntheticModel();
-    final session = ModelSession()
-      ..authorization = authorization
-      ..registry.install(authorization)
-      ..registry.activate(authorization.manifestDigest);
-    session.grantRuntimeTranslationUse(DateTime.utc(2026, 1, 1));
+  for (final truncated in [false, true]) {
+    testWidgets(
+      truncated
+          ? 'background stops retries without applying partial text'
+          : 'admitted batch can finish in the background',
+      (tester) async {
+        final gate = Completer<Object?>();
+        var calls = 0;
+        messenger.setMockMethodCallHandler(evidenceChannel, (_) {
+          calls++;
+          return gate.future;
+        });
+        final authorization = await acceptSyntheticModel();
+        final session = ModelSession()
+          ..authorization = authorization
+          ..registry.install(authorization)
+          ..registry.activate(authorization.manifestDigest);
+        session.grantRuntimeTranslationUse(DateTime.utc(2026, 1, 1));
 
-    await pumpWorkspace(
-      tester,
-      session: session,
-      promptingByModelId: {authorization.modelId: const PlamoPrompting()},
+        await pumpWorkspace(
+          tester,
+          session: session,
+          promptingByModelId: {authorization.modelId: const PlamoPrompting()},
+        );
+        await fillCard(tester);
+        await tester.ensureVisible(translateButton());
+        await tester.tap(translateButton());
+        await tester.pump();
+
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        gate.complete([truncated ? null : utf8.encode('late output')]);
+        await tester.pumpAndSettle();
+
+        final field = tester.widget<TextField>(
+          find.byKey(const ValueKey('translation-text-0')),
+        );
+        expect(calls, 1);
+        expect(field.controller!.text, truncated ? '' : 'late output');
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+      },
+      variant: const TargetPlatformVariant({TargetPlatform.android}),
     );
-    await fillCard(tester);
-    await tester.ensureVisible(translateButton());
-    await tester.tap(translateButton());
-    await tester.pump();
-
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-    gate.complete([Uint8List.fromList(utf8.encode('late output'))]);
-    await tester.pumpAndSettle();
-
-    final field = tester.widget<TextField>(
-      find.byKey(const ValueKey('translation-text-0')),
-    );
-    expect(field.controller!.text, 'late output');
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-  }, variant: const TargetPlatformVariant({TargetPlatform.android}));
+  }
 
   testWidgets('output truncation shows the distinct too-long message', (
     tester,
