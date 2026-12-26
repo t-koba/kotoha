@@ -167,7 +167,11 @@ The following gates remain open before the production automatic-translation rout
   [77,817 ms](https://github.com/t-koba/kotoha/actions/runs/51901387176) and
   [77,856 ms](https://github.com/t-koba/kotoha/actions/runs/51903588289).
   In the latter run peak RSS went from 572,203,008 to 1,268,871,168 bytes.
-  Both include Flutter, the test harness and shared pages. The difference
+  With the CPU optimization and the same budget, the [next run](https://github.com/t-koba/kotoha/actions/runs/51920882278)
+  took **18,074 ms**, with peak RSS going from 556,359,680 to 1,250,111,488
+  bytes. This is one optimized run on a hosted emulator, not a controlled
+  estimate of the speedup. RSS includes Flutter, the test harness and shared
+  pages. The difference
   is not the model’s memory requirement: the previous high can mask
   allocations, and other activity can raise it. These totals do not isolate
   verification, loading or computation costs.
