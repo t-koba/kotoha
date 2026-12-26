@@ -158,11 +158,16 @@ The following gates remain open before the production automatic-translation rout
   the Translate tap to the first nonblank controller update, including model
   verification and loading but excluding import, activation and final painting.
   It also records process lifetime peak RSS in bytes before the tap and after
-  the result. In the [offline API 35 run](https://github.com/t-koba/kotoha/actions/runs/51887005253)
-  translating “Hello, world.” into Japanese with a 4096/96/6 budget, the peaks were 556,908,544 bytes
-  (531.1 MiB) and 1,251,078,144 bytes (1,193.1 MiB), respectively. Both
-  include Flutter, the test harness and shared pages. The difference is not the model’s memory requirement: the
-  previous high can mask allocations, and other activity can raise it.
+  the result. The API 35 x86_64 emulator smoke translates “Hello, world.”
+  into Japanese. Before the Android evidence build explicitly selected `-O2`
+  for `ggml-cpu`, two runs at the default 2048/128/8 budget took
+  [77,817 ms](https://github.com/t-koba/kotoha/actions/runs/51901387176) and
+  [77,856 ms](https://github.com/t-koba/kotoha/actions/runs/51903588289).
+  In the latter run peak RSS went from 572,203,008 to 1,268,871,168 bytes.
+  Both include Flutter, the test harness and shared pages. The difference
+  is not the model’s memory requirement: the previous high can mask
+  allocations, and other activity can raise it. These totals do not isolate
+  verification, loading or computation costs.
   Use these observations for the short x86_64 emulator smoke only. Collect
   arm64 evidence before making phone-speed, memory, thermal or battery claims.
 

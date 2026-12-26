@@ -15,6 +15,10 @@ get_filename_component(REPOSITORY_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../../../..
 include("${REPOSITORY_ROOT}/cmake/KotohaLlama.cmake")
 kotoha_add_pinned_llama("${REPOSITORY_ROOT}/tools/engine_probe/fixtures.json")
 
+# Keep the debug app and runtime checks, but exercise optimized CPU kernels
+# without changing the ABI baseline or enabling fast math.
+target_compile_options(ggml-cpu PRIVATE -O2)
+
 add_library(kotoha_android_runtime SHARED native_runtime_jni.cpp)
 kotoha_add_runtime(kotoha_android_runtime)
 find_library(android-lib android)
