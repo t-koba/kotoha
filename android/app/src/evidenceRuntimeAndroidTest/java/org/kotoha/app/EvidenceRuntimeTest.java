@@ -406,6 +406,7 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
             ModelPackageStore.RuntimeWeightLease lease = store.openRuntimeWeight(
                     f.privateRoot, digest, ModelPackageTest.MODEL_ID,
                     (String) f.args.get("termsDigest"),
+                    ModelPackageStore.Provenance.DEPLOYMENT_SIGNED,
                     new ModelPackageTest.StoreOperation());
             try {
                 Method begin = method(pluginClass, "nativeBegin",
@@ -458,7 +459,9 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
             ModelPackageStore store = new ModelPackageStore();
             ModelPackageStore.RuntimeWeightLease lease = store.openRuntimeWeight(
                     f.privateRoot, digest, ModelPackageTest.MODEL_ID,
-                    (String) f.args.get("termsDigest"), new ModelPackageTest.StoreOperation());
+                    (String) f.args.get("termsDigest"),
+                    ModelPackageStore.Provenance.DEPLOYMENT_SIGNED,
+                    new ModelPackageTest.StoreOperation());
             try {
                 Object plugin = pluginClass.getDeclaredConstructor().newInstance();
                 Method load = method(pluginClass, "loadNativeRuntime");
