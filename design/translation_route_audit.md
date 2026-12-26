@@ -143,10 +143,13 @@ The following gates remain open before the production automatic-translation rout
   See the [compiler-rt review](#android-compiler-rt) below.
 - **Quality:** the official WMT24++ reference sample for `en→ja_JP`, `en→gu_IN`, `en→kn_IN`, and `en→ml_IN` is defined by the [quality screen](translation_quality_screen.md). No complete dataset-aligned Android product-path scores or paired comparison with exact MTME system outputs are established. The two-prompt smoke is not a substitute; no per-language score, quality pass, or broad language claim is established.
 - **Device performance:** the opt-in inference workflow collects
-  `plamo-peak-rss.csv` from the debug workspace process. It records the
-  lifetime RSS high-water mark in bytes just before invoking translation and
-  when the first result arrives. In the [offline API 35 run](https://github.com/t-koba/kotoha/actions/runs/51887005253)
-  translating “Hello, world.” into Japanese, the peaks were 556,908,544 bytes
+  `plamo-workspace-metrics.csv` from the debug workspace process using the
+  default generation budget. It records elapsed milliseconds from starting
+  the Translate tap to the first nonblank controller update, including model
+  verification and loading but excluding import, activation and final painting.
+  It also records process lifetime peak RSS in bytes before the tap and after
+  the result. In the [offline API 35 run](https://github.com/t-koba/kotoha/actions/runs/51887005253)
+  translating “Hello, world.” into Japanese with a 4096/96/6 budget, the peaks were 556,908,544 bytes
   (531.1 MiB) and 1,251,078,144 bytes (1,193.1 MiB), respectively. Both
   include Flutter, the test harness and shared pages. The difference is not the model’s memory requirement: the
   previous high can mask allocations, and other activity can raise it.

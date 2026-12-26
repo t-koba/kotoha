@@ -519,28 +519,25 @@ jobs:
             --summary-output "$RUNNER_TEMP/android-evidence-runtime-plamo-route-failure-summary.json" \
             --max-log-bytes "$KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES" \
             -- flutter test --no-pub --no-uninstall -d "$ANDROID_SERIAL" \
-              --dart-define=KOTOHA_TRANSLATION_MAX_PROMPT_TOKENS=4096 \
-              --dart-define=KOTOHA_TRANSLATION_MINIMUM_OUTPUT_TOKENS=96 \
-              --dart-define=KOTOHA_TRANSLATION_OUTPUT_TOKENS_PER_PROMPT_TOKEN=6 \
               integration_test/plamo_translation_route_test.dart
       - name: Require no default network after workspace translation
         if: ${{ inputs.run_plamo_inference }}
         timeout-minutes: 1
         run: bash .github/scripts/check-emulator-offline.sh
-      - name: Read workspace process peak RSS before and after translation
+      - name: Read workspace peak RSS and tap-to-result latency
         if: ${{ inputs.run_plamo_inference }}
         timeout-minutes: 1
         shell: bash
         run: |
-          peaks=$(adb exec-out run-as org.kotoha.app cat files/plamo-peak-rss)
-          [[ $peaks =~ ^[1-9][0-9]*,[1-9][0-9]*$ ]]
-          printf 'peak_before_bytes,peak_after_bytes\n%s\n' "$peaks" > "$RUNNER_TEMP/plamo-peak-rss.csv"
-      - name: Retain workspace process peak RSS
+          metrics=$(adb exec-out run-as org.kotoha.app cat files/plamo-workspace-metrics)
+          [[ $metrics =~ ^[1-9][0-9]*,[1-9][0-9]*,[1-9][0-9]*$ ]]
+          printf 'peak_before_bytes,peak_after_bytes,tap_to_result_ms\n%s\n' "$metrics" > "$RUNNER_TEMP/plamo-workspace-metrics.csv"
+      - name: Retain workspace translation measurements
         if: ${{ inputs.run_plamo_inference }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: android-plamo-memory-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/plamo-peak-rss.csv
+          name: android-plamo-workspace-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/plamo-workspace-metrics.csv
           if-no-files-found: error
           retention-days: 7
       - name: Retain sanitized PLaMo app-route failure summary
@@ -579,7 +576,7 @@ jobs:
             "$RUNNER_TEMP/kotoha-plamo-user-local-manifest.json" \
             "$RUNNER_TEMP/kotoha-plamo-user-local-manifest.json.terms-digest"
           if [[ "${KOTOHA_EMULATOR_PID:-}" != '' ]]; then
-            adb shell run-as org.kotoha.app rm -rf files/plamo files/plamo-peak-rss no_backup/model-packages 2>/dev/null || true
+            adb shell run-as org.kotoha.app rm -rf files/plamo files/plamo-workspace-metrics no_backup/model-packages 2>/dev/null || true
             adb shell rm -rf /data/local/tmp/kotoha-plamo /sdcard/Documents/KotohaFixture 2>/dev/null || true
           fi
       - name: Stop Android Emulator

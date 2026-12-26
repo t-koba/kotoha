@@ -43,10 +43,12 @@ void main() {
       final outputController = tester
           .widget<TextField>(outputFinder)
           .controller!;
+      final latency = Stopwatch();
       final outputReady = Completer<String>();
       void observeOutput() {
         final value = outputController.text;
         if (!outputReady.isCompleted && value.trim().isNotEmpty) {
+          latency.stop();
           outputReady.complete(value);
         }
       }
@@ -62,6 +64,7 @@ void main() {
           fail('The authorized workspace translate action is unavailable.');
         }
         final peakBefore = ProcessInfo.maxRss;
+        latency.start();
         await tester.tap(translateButton);
         await tester.pump();
         final output = await tester.runAsync(
@@ -87,8 +90,9 @@ void main() {
           fail('Android process peak RSS unavailable or inconsistent.');
         }
         final support = await getApplicationSupportDirectory();
-        await File('${support.path}/plamo-peak-rss')
-            .writeAsString('$peakBefore,$peakAfter');
+        await File('${support.path}/plamo-workspace-metrics').writeAsString(
+          '$peakBefore,$peakAfter,${latency.elapsedMilliseconds}',
+        );
       } finally {
         outputController.removeListener(observeOutput);
       }
