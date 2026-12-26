@@ -112,14 +112,6 @@ String _encodeField(String value, String delimiter) {
   return '"${value.replaceAll('"', '""')}"';
 }
 
-class _Field {
-  const _Field({required this.start, required this.end, required this.value});
-
-  final int start;
-  final int end;
-  final String value;
-}
-
 /// Parses [source] as a delimited table.
 ///
 /// Throws [FormatException] when quotes are unbalanced, when a quote appears
@@ -127,16 +119,26 @@ class _Field {
 /// Blank records are ignored. An empty field is still a field: `a,b,` has
 /// three fields. [delimiter] defaults to the separator that occurs more often
 /// outside quotes: a tab wins a tie, otherwise comma.
-CsvStringSegments parseCsvStringSegments(String source, {String? delimiter}) {
+///
+/// With [maxValues], retain at most one extra cell to signal overflow, but
+/// still validate quoting and record widths across the entire source.
+CsvStringSegments parseCsvStringSegments(
+  String source, {
+  String? delimiter,
+  int? maxValues,
+}) {
   final resolved = delimiter ?? _detectDelimiter(source);
   if (resolved != ',' && resolved != '\t') {
     throw ArgumentError.value(delimiter, 'delimiter', 'must be "," or "\\t"');
   }
-  final records = <List<_Field>>[];
-  var fields = <_Field>[];
+  final fields = <({int start, int end, String value})>[];
+  var rows = 0;
+  var columnCount = 0;
+  var width = 0;
   var index = 0;
   while (true) {
     final fieldStart = index;
+    final String decoded;
     if (index < source.length && source[index] == '"') {
       index++;
       final value = StringBuffer();
@@ -163,9 +165,7 @@ CsvStringSegments parseCsvStringSegments(String source, {String? delimiter}) {
           source[index] != '\r') {
         throw const FormatException('Text after a closing quote.');
       }
-      fields.add(
-        _Field(start: fieldStart, end: index, value: value.toString()),
-      );
+      decoded = value.toString();
     } else {
       while (index < source.length &&
           source[index] != resolved &&
@@ -176,15 +176,17 @@ CsvStringSegments parseCsvStringSegments(String source, {String? delimiter}) {
         }
         index++;
       }
-      fields.add(
-        _Field(
-          start: fieldStart,
-          end: index,
-          value: source.substring(fieldStart, index),
-        ),
-      );
+      decoded = source.substring(fieldStart, index);
     }
-    if (index < source.length && source[index] == resolved) {
+    final more = index < source.length && source[index] == resolved;
+    // Only a single unquoted empty field is a blank record.
+    if (more || width > 0 || index != fieldStart) {
+      width++;
+      if (maxValues == null || fields.length <= maxValues) {
+        fields.add((start: fieldStart, end: index, value: decoded));
+      }
+    }
+    if (more) {
       index++;
       continue;
     }
@@ -196,48 +198,31 @@ CsvStringSegments parseCsvStringSegments(String source, {String? delimiter}) {
         index++;
       }
     }
-    records.add(fields);
-    fields = <_Field>[];
+    if (width > 0) {
+      if (rows == 0) columnCount = width;
+      if (width != columnCount) {
+        throw const FormatException('Records disagree on their field count.');
+      }
+      rows++;
+      width = 0;
+    }
     if (index >= source.length) break;
   }
-  // A blank record is a single unquoted empty field.
-  records.removeWhere(
-    (record) =>
-        record.length == 1 &&
-        record.single.start == record.single.end &&
-        record.single.value.isEmpty,
-  );
-  if (records.isEmpty) {
-    throw const FormatException('No records.');
-  }
-  final columnCount = records.first.length;
-  for (final record in records) {
-    if (record.length != columnCount) {
-      throw const FormatException('Records disagree on their field count.');
-    }
-  }
-  final header = records.length > 1
-      ? records.first.map((field) => field.value).toList()
-      : const <String>[];
-  final values = <CsvStringSegment>[];
-  for (var row = 0; row < records.length; row++) {
-    for (var column = 0; column < columnCount; column++) {
-      final field = records[row][column];
-      values.add(
-        CsvStringSegment(
-          id: values.length,
-          row: row + 1,
-          column: column + 1,
-          value: field.value,
-          start: field.start,
-          end: field.end,
-          header: column < header.length && header[column].isNotEmpty
-              ? header[column]
-              : null,
-        ),
-      );
-    }
-  }
+  if (rows == 0) throw const FormatException('No records.');
+  final values = List.generate(fields.length, (id) {
+    final field = fields[id];
+    final column = id % columnCount;
+    final header = fields[column].value;
+    return CsvStringSegment(
+      id: id,
+      row: id ~/ columnCount + 1,
+      column: column + 1,
+      value: field.value,
+      start: field.start,
+      end: field.end,
+      header: rows > 1 && header.isNotEmpty ? header : null,
+    );
+  });
   return CsvStringSegments._(
     source: source,
     delimiter: resolved,

@@ -48,8 +48,10 @@ class StructuredCsvPanel extends StatelessWidget {
         applied: strings.structuredApplied,
         writeFailed: strings.structuredWriteFailed,
       ),
-      parse: (source, rowLimit) =>
-          _CsvValues(parseCsvStringSegments(source), strings),
+      parse: (source, rowLimit) => _CsvValues(
+        parseCsvStringSegments(source, maxValues: rowLimit),
+        strings,
+      ),
     );
   }
 }

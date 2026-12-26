@@ -3,7 +3,14 @@ import 'package:kotoha/csv_translation_segments.dart';
 
 void main() {
   test('splits records into labelled cells', () {
-    final table = parseCsvStringSegments('name,value\nA,1\nB,2\n');
+    const source = 'name,value\nA,1\nB,2\n';
+    final table = parseCsvStringSegments(source);
+    final limited = parseCsvStringSegments(source, maxValues: 2);
+    expect(limited.values.map((cell) => cell.value), ['name', 'value', 'A']);
+    expect(
+      () => parseCsvStringSegments('${source}ragged', maxValues: 2),
+      throwsFormatException,
+    );
     expect(table.delimiter, ',');
     expect(table.columnCount, 2);
     expect(
