@@ -13,6 +13,7 @@ void main() {
     tester,
   ) async {
     final marker = File(Platform.environment['KOTOHA_CANCEL_RESULT']!);
+    await marker.writeAsString('started');
     var wrote = false;
     await tester.pumpWidget(
       KotohaApp(
@@ -30,6 +31,8 @@ void main() {
     final button = find.byKey(const ValueKey('export-translation-0'));
     final export =
         tester.widget<IconButton>(button).onPressed as Future<void> Function();
+    expect(tester.widget<TextField>(field).controller!.text, draft);
+    await marker.writeAsString('exporting');
     await export();
     await tester.pumpAndSettle();
     expect(wrote, isFalse);

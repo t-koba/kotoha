@@ -1083,6 +1083,10 @@ jobs:
         timeout-minutes: 5
         run: |
           set -euo pipefail
+          # The preceding Xcode tests built lib/main.dart. Change Flutter's
+          # generated target and invalidate the incremental assemble phase.
+          flutter build macos --debug --no-pub --config-only --target integration_test/macos_export_panel_test.dart
+          touch macos/Flutter/ephemeral/tripwire
           result="$HOME/Library/Containers/org.kotoha.app/Data/export-cancel-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           test ! -e "$result"
           trap 'rm -f "$result"' EXIT
@@ -1092,7 +1096,7 @@ jobs:
             -only-testing:RunnerUITests/NativeExportPanelUITests/testNativeCancelTransaction \
             -parallel-testing-enabled NO -test-timeouts-enabled YES \
             -default-test-execution-time-allowance 60 -maximum-test-execution-time-allowance 60 \
-            FLUTTER_TARGET=integration_test/macos_export_panel_test.dart CODE_SIGN_IDENTITY="-"
+            CODE_SIGN_IDENTITY="-"
           test "$(cat "$result")" = cancelled
       - name: Write sanitized macOS CI stage summary
         if: ${{ always() && steps.macos-checkout.outcome == 'success' }}

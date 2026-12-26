@@ -149,11 +149,18 @@ final class NativeExportPanelUITests: XCTestCase {
     let result = try XCTUnwrap(ProcessInfo.processInfo.environment["KOTOHA_CANCEL_RESULT"])
     app.launchEnvironment["KOTOHA_CANCEL_RESULT"] = result
     app.launch()
+    // Distinguish a stale app bundle or a failed Flutter setup from a
+    // missing native panel. Never log file contents or accessibility values.
+    func awaitStage(_ stage: String) {
+      let reached = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+        (try? String(contentsOfFile: result, encoding: .utf8)) == stage
+      }, object: nil)
+      XCTAssertEqual(XCTWaiter.wait(for: [reached], timeout: panelTimeout), .completed,
+                     "Flutter export probe did not reach \(stage); marker exists: \(FileManager.default.fileExists(atPath: result))")
+    }
+    awaitStage("exporting")
     cancelNativeExport()
-    let finished = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-      (try? String(contentsOfFile: result, encoding: .utf8)) == "cancelled"
-    }, object: nil)
-    wait(for: [finished], timeout: panelTimeout)
+    awaitStage("cancelled")
   }
 
   private func cancelNativeExport() {
