@@ -277,8 +277,9 @@ void main() {
     messenger.setMockMethodCallHandler(evidenceChannel, (call) async {
       final segments = call.arguments['segments'] as List;
       sizes.add(segments.length);
-      if (sizes.length == 1)
+      if (sizes.length == 1) {
         return List<Uint8List?>.filled(segments.length, null);
+      }
       return [for (var i = 0; i < segments.length; i++) utf8.encode('part$i')];
     });
     final authorization = await acceptSyntheticModel();
