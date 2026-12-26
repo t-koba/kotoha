@@ -49,3 +49,4 @@ flutter:
     - assets/licenses/llama.cpp-MIT.txt
     - assets/licenses/nlohmann-json-native.txt
     - assets/licenses/Apache-2.0.txt
+    - assets/licenses/LLVM-runtimes.txt

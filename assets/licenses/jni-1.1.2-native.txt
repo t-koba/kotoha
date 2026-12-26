@@ -8,7 +8,7 @@ from the JNI header in the Android NDK.
 
 Copyright (C) 2006 The Android Open Source Project
 
-See the separate entry “Apache License 2.0 (JNI and Abseil)”.
+See the separate entry “Apache License 2.0 (native sources)”.
 
 Dart native bridge and API (BSD 3-Clause)
 

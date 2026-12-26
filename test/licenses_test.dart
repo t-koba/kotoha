@@ -246,7 +246,7 @@ void main() {
     await supplemental(
       'jni 1.1.2 native sources',
       'jni-1.1.2-native.txt',
-      'b4cde5dce3645a7ffce81f52758db4aa50e1fb9f2081f4f4d004fd3d08d7d30c',
+      'de1aac3c81a7e33ef7800eb3f1497f826410a84e5358bdb800eb581805eb460d',
     );
     await supplemental(
       'libsodium 1.0.21 native sources',
@@ -261,10 +261,15 @@ void main() {
     await supplemental(
       'nlohmann/json native sources',
       'nlohmann-json-native.txt',
-      'bf080c514cce284c3ceacfe4e26aed1047281eb8e20d807c89ac540dd67aa4a3',
+      'ef98982772eac13c99bea7ec694773e6b92c5e5a9d830ed700508c1af85fe16a',
     );
     await supplemental(
-      'Apache License 2.0 (JNI and Abseil)',
+      'LLVM runtime libraries for Android',
+      'LLVM-runtimes.txt',
+      'f1fcabbe86e272e9d820180c3906c80c5ff3caa3c17913a50f6f783dadccd41d',
+    );
+    await supplemental(
+      'Apache License 2.0 (native sources)',
       'Apache-2.0.txt',
       'cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30',
     );

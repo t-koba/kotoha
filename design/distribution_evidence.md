@@ -112,7 +112,7 @@ and closed until evidence is tied to the same release artifact:
   The opt-in debug target references the pinned llama.cpp source, whose upstream
   top-level `LICENSE` is MIT; the matching `assets/licenses/llama.cpp-MIT.txt`
   is declared in `pubspec.yaml` and registered with `LicenseRegistry`. The
-  [JSON and Abseil notices](translation_route_audit.md), model-use decision
+  [JSON, Abseil and LLVM notices](translation_route_audit.md), model-use decision
   and llama.cpp notice do not establish the selected
   runtime's complete native-member closure, applicable notices, origins, or
   distribution rights. This is not release evidence.
@@ -658,8 +658,8 @@ SHA-256 (raw bytes; Pub API archive digest matches `pubspec.lock`):
 | `src/third_party/global_jni_env.h` | `816c2d2c2a9b9390455ee5a1c845c021d3408e23cada36afa99c5ee46fd8efa9` |
 | `src/dartjni.c` | `b49645f2997e7626f6ecf5c30df40790667aaafe4df8cd94021fc455c10ab0da` |
 | `src/include/dart_api_dl.c` | `23ff1b8b9d84bce314a3bd1010d36f1542bf6b618ab220ee8bea48cc7f8c71e4` |
-| Shared `assets/licenses/Apache-2.0.txt` including appendix (JNI and Abseil) | `cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30` |
-| `assets/licenses/jni-1.1.2-native.txt` | `b4cde5dce3645a7ffce81f52758db4aa50e1fb9f2081f4f4d004fd3d08d7d30c` |
+| Shared `assets/licenses/Apache-2.0.txt` including appendix (JNI, Abseil and LLVM) | `cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30` |
+| `assets/licenses/jni-1.1.2-native.txt` | `de1aac3c81a7e33ef7800eb3f1497f826410a84e5358bdb800eb581805eb460d` |
 
 **Current CI mechanism.** For branch dispatches and `v*` tag pushes, the
 Windows job checks Authenticode status and packages the same Release tree it

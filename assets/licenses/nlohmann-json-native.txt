@@ -12,7 +12,7 @@ The integer sequence utilities include code adapted from Google Abseil,
 absl/utility/utility.h at 10cb35e459f5ecca5b2ff107635da0bfa41011b4.
 Copyright 2017 The Abseil Authors (original header).
 Copyright 2018 The Abseil Authors (as credited in json.hpp).
-For that code see the separate entry “Apache License 2.0 (JNI and Abseil)”.
+For that code see the separate entry “Apache License 2.0 (native sources)”.
 
 MIT License
 

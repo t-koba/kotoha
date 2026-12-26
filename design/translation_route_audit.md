@@ -16,14 +16,20 @@ The operator confirms that this is personal, noncommercial use of their project 
 
 Ordinary published pushes keep `run_plamo_inference=false` and exercise only synthetic lifecycle coverage. The input-free workflow wrapper is dispatched explicitly with the pinned English-license digest, `run_plamo_inference=true`, and import-only disabled.
 
-PLaMo workflow run `51833790494` on SHA `eba1e3238e2fdb6650f14c4d83ec74770ddbe51d` succeeded (`vcs-read/62b767c172294912954f01e197618f39`; retained job log `vcs-read/ca9d76f087d5415a8d4e020749727d63`). It used test callbacks for acceptance and runtime permission. That result does not cover the current UI handoff. Both Android integrations now open the stored package in the workspace, accept the rechecked terms and grant translation permission separately. The inference test additionally invokes the per-card action, requires Japanese output and edits it. Both remove the temporary package. Prompting remains test-injected; this is not production admission or a quality or device-performance measurement.
-
-A separate selected-folder import-only run `51784639824` passed its import-flow test 1/1; it is import evidence only, not inference or automated DocumentsUI evidence. Earlier exact run `51590807123` on SHA `655ffe054c642ed7d47fa32deaa48585bfcef239` passed a native case and a two-prompt emulator smoke (`vcs-read/44e833bb570c4d16820b05f5020de580`). That smoke used a test storage fixture, not the user-local app route. The Linux host probe in `tools/engine_probe/plamo_smoke.py` is likewise a load-and-output smoke test, not a per-language quality evaluation.
+The [Android emulator runs](distribution_evidence.md) exercised a real
+stored PLaMo package. Both workflows rechecked and accepted terms through the
+workspace, granted translation permission separately and removed the temporary
+package. The inference run also invoked the per-card action, required Japanese
+output and edited it. The workflows arrange storage and inject prompting; they
+do not automate the system folder picker or verify an ordinary deployment.
+Neither these runs nor the Linux load-and-output smoke measure language quality.
 
 The following gates remain open before the production automatic-translation route can be enabled:
 
 - **Product model and prompt policy:** the operator's PLaMo choice is settled. The importer declares model id `plamo-3-translate-0.8b`, but the explicit app route still uses test-injected prompting and the app-root deployment map is empty. Per-job generation budgets now have documented deployment defaults and build-time overrides, while the native runtime owns tokenization and context clamping. Keep the normal route disabled until the app pins this model's prompt policy and an ordinary Android build contains the selected runtime; budget configuration or a prompt-map entry alone is not runtime admission.
-- **User-facing package and consent:** the stored-package workspace handoff needs real-package validation. The separate import-only test does not prove a real operating-system picker or user-facing acceptance ceremony. Keep package terms, integrity, provenance and runtime authorization checks fail-closed.
+- **User-facing package and consent:** verify selection through the OS picker,
+  private copy and reactivation in the proposed deployment. Keep package
+  terms, integrity, provenance and runtime authorization checks fail-closed.
 - **Native notices and route rights:** the selected source archive is pinned to
   `ggml-org/llama.cpp@22d68b8ac3be9f81121b52268de6a8d094dacc07` with SHA-256
   `b076a0dadd967e4aae2c33cfe3cbd4d73d1937182b52198ceceb7280d0dd2dc5`. Its
@@ -68,6 +74,16 @@ The following gates remain open before the production automatic-translation rout
   under Apache 2.0. Retain both copyright years and supply the full Apache
   text shared with JNI. The app registers both assets; the evidence APK
   inventory requires both. This covers those sources, not all linked code.
+- **Android C++ runtime notices:** the evidence target requires `c++_static`.
+  For libc++, libc++abi, libunwind and compiler-rt, `LLVM-runtimes.txt` supplies
+  the LLVM exceptions to the shared Apache 2.0 text and the MIT option of
+  the legacy dual license. The four `LICENSE.TXT` files in
+  [LLVM 19.1.0](https://github.com/llvm/llvm-project/tree/llvmorg-19.1.0)
+  match the [archived component digests](archive/engine_probe.md) for NDK
+  28.2.13676358's upstream base `3b5e7c83a6e226d5bd7ed2e9b67449b64812074c`.
+  The app registers these notices regardless of which members the linker
+  extracts. This does not resolve Android patches or third-party terms:
+  compare the APK link inventory with the NDK inputs, not just the version.
 - **Quality:** the official WMT24++ reference sample for `en→ja_JP`, `en→gu_IN`, `en→kn_IN`, and `en→ml_IN` is pinned in `wi_5e0570ef4afd2eae0d6c17267b1317e9`. No complete dataset-aligned Android product-path scores or paired comparison with exact MTME system outputs are established. The two-prompt smoke is not a substitute; no per-language score, quality pass, or broad language claim is established.
 - **Device performance:** collect arm64 evidence before making phone-speed, memory, thermal, or battery claims. x86_64 emulator results do not establish these properties.
 

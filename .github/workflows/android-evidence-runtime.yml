@@ -135,6 +135,7 @@ jobs:
           --require-license-asset assets/licenses/llama.cpp-MIT.txt
           --require-license-asset assets/licenses/nlohmann-json-native.txt
           --require-license-asset assets/licenses/Apache-2.0.txt
+          --require-license-asset assets/licenses/LLVM-runtimes.txt
       - name: Retain metadata-only Android evidence APK inventory
         if: ${{ always() && steps.evidence-apk-inventory.outcome == 'success' }}
         continue-on-error: true
