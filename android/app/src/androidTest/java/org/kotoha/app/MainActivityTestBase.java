@@ -317,7 +317,7 @@ abstract class MainActivityTestBase extends ActivityInstrumentationTestCase2<Mai
         }
     }
 
-    private static AccessibilityNodeInfo find(AccessibilityNodeInfo node,
+    static AccessibilityNodeInfo find(AccessibilityNodeInfo node,
             Predicate<AccessibilityNodeInfo> predicate) {
         if (node == null) return null;
         try {

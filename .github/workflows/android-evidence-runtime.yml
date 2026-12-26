@@ -284,26 +284,34 @@ jobs:
       - name: Install PLaMo target app after synthetic instrumentation
         if: ${{ inputs.run_plamo_inference || inputs.run_plamo_import_only }}
         run: adb install -r build/app/outputs/flutter-apk/app-debug.apk
-      # Stage only after the synthetic connected-test lifecycle, then verify
-      # every exact fixture is visible in the target app's private files.
+      # Only the import-only emulator gets a real picker-visible folder.
+      # Keep independent copies of both terms for the review UI assertions.
       - name: Stage PLaMo fixtures on the emulator for the selected evidence run
         if: ${{ inputs.run_plamo_inference || inputs.run_plamo_import_only }}
         run: |
           adb shell mkdir -p /data/local/tmp/kotoha-plamo/LICENSE
-          adb push "$RUNNER_TEMP/kotoha-plamo-model/70891ec70dc7ab4205745a38307867c2881b99239f20327927633abfe4bc9ec6" /data/local/tmp/kotoha-plamo/model.gguf
+          model_digest=70891ec70dc7ab4205745a38307867c2881b99239f20327927633abfe4bc9ec6
           adb push "$RUNNER_TEMP/kotoha-plamo-model/0a91796807d0f1641a0543f2ace9a973190d3acd71a6336251988af410d6c2f7" /data/local/tmp/kotoha-plamo/LICENSE/en
           adb push "$RUNNER_TEMP/kotoha-plamo-model/835e967f5a744c4a337e474f9f23a4cb879a6ac442fcc3e3a557df07d561c68a" /data/local/tmp/kotoha-plamo/LICENSE/ja
-          adb push "$RUNNER_TEMP/kotoha-plamo-user-local-manifest.json" /data/local/tmp/kotoha-plamo/model_manifest.json
-          adb push "$RUNNER_TEMP/kotoha-plamo-user-local-manifest.json.terms-digest" /data/local/tmp/kotoha-plamo/terms-digest.txt
           adb shell run-as org.kotoha.app mkdir -p files/plamo/LICENSE
-          adb shell run-as org.kotoha.app cp /data/local/tmp/kotoha-plamo/model.gguf files/plamo/model.gguf
           adb shell run-as org.kotoha.app cp /data/local/tmp/kotoha-plamo/LICENSE/en files/plamo/LICENSE/en
           adb shell run-as org.kotoha.app cp /data/local/tmp/kotoha-plamo/LICENSE/ja files/plamo/LICENSE/ja
-          adb shell run-as org.kotoha.app cp /data/local/tmp/kotoha-plamo/model_manifest.json files/plamo/model_manifest.json
-          adb shell run-as org.kotoha.app cp /data/local/tmp/kotoha-plamo/terms-digest.txt files/plamo/terms-digest.txt
-          adb shell run-as org.kotoha.app ls \
-            files/plamo/model.gguf files/plamo/LICENSE/en files/plamo/LICENSE/ja \
-            files/plamo/model_manifest.json files/plamo/terms-digest.txt >/dev/null
+          if [[ '${{ inputs.run_plamo_import_only }}' == true ]]; then
+            folder=/sdcard/Documents/KotohaFixture
+            adb shell mkdir -p /sdcard/Documents
+            adb shell mkdir "$folder"
+            adb shell cp -r /data/local/tmp/kotoha-plamo/LICENSE "$folder/"
+            model="$folder/plamo-3-translate-0.8b-Q4_K_M.gguf"
+            adb push "$RUNNER_TEMP/kotoha-plamo-model/$model_digest" "$model"
+            test "$(adb shell sha256sum "$model" | cut -d ' ' -f1)" = "$model_digest"
+          else
+            adb push "$RUNNER_TEMP/kotoha-plamo-model/$model_digest" /data/local/tmp/kotoha-plamo/model.gguf
+            adb push "$RUNNER_TEMP/kotoha-plamo-user-local-manifest.json" /data/local/tmp/kotoha-plamo/model_manifest.json
+            adb push "$RUNNER_TEMP/kotoha-plamo-user-local-manifest.json.terms-digest" /data/local/tmp/kotoha-plamo/terms-digest.txt
+            adb shell run-as org.kotoha.app cp /data/local/tmp/kotoha-plamo/model.gguf files/plamo/model.gguf
+            adb shell run-as org.kotoha.app cp /data/local/tmp/kotoha-plamo/model_manifest.json files/plamo/model_manifest.json
+            adb shell run-as org.kotoha.app cp /data/local/tmp/kotoha-plamo/terms-digest.txt files/plamo/terms-digest.txt
+          fi
       - name: Clear synthetic test XML before the selected PLaMo case
         if: ${{ inputs.run_plamo_inference || inputs.run_plamo_import_only }}
         run: find "$KOTOHA_ANDROID_INSTRUMENTATION_RESULTS_DIR" -type f -name 'TEST-*.xml' -delete
@@ -395,6 +403,9 @@ jobs:
           KOTOHA_PLAMO_LOCAL_MANIFEST_OUTPUT: ${{ runner.temp }}/kotoha-plamo-user-local-manifest.json
         shell: bash
         run: |
+          # Reactivation must not be able to read the original package.
+          adb shell rm -rf /sdcard/Documents/KotohaFixture /data/local/tmp/kotoha-plamo
+          adb shell run-as org.kotoha.app rm -rf files/plamo
           expected_manifest_digest=$(sha256sum "$KOTOHA_PLAMO_LOCAL_MANIFEST_OUTPUT" | cut -d ' ' -f1)
           python3 tools/android_gradle.py run \
             --suite android-evidence-runtime-plamo \
@@ -574,7 +585,7 @@ jobs:
             "$RUNNER_TEMP/kotoha-plamo-user-local-manifest.json.terms-digest"
           if [[ "${KOTOHA_EMULATOR_PID:-}" != '' ]]; then
             adb shell run-as org.kotoha.app rm -rf files/plamo files/plamo-peak-rss no_backup/model-packages 2>/dev/null || true
-            adb shell rm -rf /data/local/tmp/kotoha-plamo 2>/dev/null || true
+            adb shell rm -rf /data/local/tmp/kotoha-plamo /sdcard/Documents/KotohaFixture 2>/dev/null || true
           fi
       - name: Stop Android Emulator
         id: evidence-runtime-emulator-stop

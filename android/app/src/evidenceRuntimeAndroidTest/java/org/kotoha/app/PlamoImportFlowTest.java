@@ -1,10 +1,10 @@
 package org.kotoha.app;
 
-import android.app.Activity;
 import android.app.Instrumentation;
 import android.content.Context;
 import android.content.Intent;
 import android.os.SystemClock;
+import android.provider.DocumentsContract;
 import android.view.accessibility.AccessibilityNodeInfo;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
@@ -12,14 +12,12 @@ import java.nio.file.Files;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Selected-folder PLaMo import flow through the real Android Activity/SAF
- * tree boundary, native hashing, explicit terms acceptance, app-private copy,
- * and a fresh selection that activates the in-memory binding. The test APK
- * provider serves the staged real fixture read-only; no inference is invoked.
+ * Exercise the API 35 emulator's DocumentsUI and external storage provider.
+ * The monitor hints the starting folder but never supplies a result.
  */
 @SuppressWarnings("deprecation")
 public final class PlamoImportFlowTest extends MainActivityTestBase {
-    private static final long MODEL_SIZE = 573126848L;
+    private static final String FOLDER = "KotohaFixture";
     private static final String MODEL_SHA256 =
             "70891ec70dc7ab4205745a38307867c2881b99239f20327927633abfe4bc9ec6";
     private static final long ENGLISH_TERMS_SIZE = 14585L;
@@ -69,17 +67,10 @@ public final class PlamoImportFlowTest extends MainActivityTestBase {
     public void testSelectedFolderImportCopyAndFreshSelection() throws Exception {
         Context context = getInstrumentation().getTargetContext();
         File staged = new File(context.getFilesDir(), "plamo");
-        File model = new File(staged, "model.gguf");
-        File manifest = new File(staged, PlamoTestDocumentsProvider.MANIFEST_PATH);
         File englishTermsFile = new File(staged, "LICENSE/en");
         File japaneseTermsFile = new File(staged, "LICENSE/ja");
-        assertTrue("stage=plamo-model-missing", model.isFile());
-        assertTrue("stage=plamo-manifest-missing", manifest.isFile() && manifest.length() > 0);
         assertTrue("stage=plamo-english-terms-missing", englishTermsFile.isFile());
         assertTrue("stage=plamo-japanese-terms-missing", japaneseTermsFile.isFile());
-        assertEquals("stage=plamo-model-size", MODEL_SIZE, model.length());
-        assertEquals("stage=plamo-model-sha256", MODEL_SHA256,
-                ModelPackageTest.digest(model));
         byte[] englishTerms = Files.readAllBytes(englishTermsFile.toPath());
         byte[] japaneseTerms = Files.readAllBytes(japaneseTermsFile.toPath());
         assertEquals("stage=plamo-english-terms-size", ENGLISH_TERMS_SIZE,
@@ -105,28 +96,17 @@ public final class PlamoImportFlowTest extends MainActivityTestBase {
                 assertEquals("stage=tree-no-write-grant", 0,
                         intent.getFlags() & Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
                 selections.incrementAndGet();
-                Intent data = new Intent()
-                        .setData(PlamoTestDocumentsProvider.treeUri())
-                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
-                                | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-                                | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-                                | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
-                return new Instrumentation.ActivityResult(Activity.RESULT_OK, data);
+                intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI,
+                        DocumentsContract.buildDocumentUri("com.android.externalstorage.documents",
+                                "primary:Documents/" + FOLDER));
+                return null;
             }
         };
         getInstrumentation().addMonitor(monitor);
         try {
-            PlamoTestDocumentsProvider.register(context,
-                    PlamoTestDocumentsProvider.MANIFEST_PATH, manifest);
-            PlamoTestDocumentsProvider.register(context,
-                    PlamoTestDocumentsProvider.MODEL_PATH, model);
-            PlamoTestDocumentsProvider.register(context,
-                    PlamoTestDocumentsProvider.ENGLISH_TERMS_PATH, englishTermsFile);
-            PlamoTestDocumentsProvider.register(context,
-                    PlamoTestDocumentsProvider.JAPANESE_TERMS_PATH, japaneseTermsFile);
-
             click("stage=import-local-plamo",
                     n -> named(n, IMPORT_LABEL) && n.isEnabled());
+            chooseFixture();
             reveal("stage=terms-title", n -> named(n, TERMS_TITLE)).recycle();
             reveal("stage=terms-package-id", n -> named(n, PACKAGE_ID)).recycle();
             reveal("stage=terms-user-local-provenance",
@@ -152,6 +132,7 @@ public final class PlamoImportFlowTest extends MainActivityTestBase {
             reveal("stage=copy-consent-title",
                     n -> named(n, COPY_CONSENT_TITLE)).recycle();
             click("stage=copy-confirm", n -> named(n, COPY) && n.isEnabled());
+            chooseFixture();
             awaitLabel("stage=copy-success-not-seen", COPY_SUCCESS);
 
             // Recheck the external folder separately from private-copy activation.
@@ -160,6 +141,7 @@ public final class PlamoImportFlowTest extends MainActivityTestBase {
                     n -> named(n, INTEGRITY_TITLE)).recycle();
             click("stage=integrity-confirm",
                     n -> named(n, INTEGRITY_CONFIRM) && n.isEnabled());
+            chooseFixture();
             awaitLabel("stage=integrity-success-not-seen", INTEGRITY_SUCCESS);
             reveal("stage=binding-active", n -> named(n, BINDING_ACTIVE)).recycle();
             // The ordinary entry point has no deployed prompt policy. The
@@ -175,7 +157,47 @@ public final class PlamoImportFlowTest extends MainActivityTestBase {
             assertEquals("stage=selection-count", 3, selections.get());
         } finally {
             getInstrumentation().removeMonitor(monitor);
-            PlamoTestDocumentsProvider.clear(context);
+        }
+    }
+
+    private void chooseFixture() {
+        assertTrue("stage=picker-folder", clickPickerButton("Use this folder", FOLDER));
+        assertTrue("stage=picker-confirm", clickPickerButton("Allow",
+                "Allow Kotoha to access files in " + FOLDER + "?"));
+    }
+
+    // Only act in the English AOSP picker, with the fixture identity and
+    // button visible in the same active window. Never accept a fallback root.
+    private boolean clickPickerButton(String label, String expectedTitle) {
+        long deadline = SystemClock.uptimeMillis() + timeoutMillis;
+        do {
+            AccessibilityNodeInfo button = pickerButton(label, expectedTitle);
+            if (button != null) {
+                try {
+                    return button.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+                } finally {
+                    button.recycle();
+                }
+            }
+            SystemClock.sleep(pollMillis);
+        } while (SystemClock.uptimeMillis() < deadline);
+        return false;
+    }
+
+    private AccessibilityNodeInfo pickerButton(String label, String expectedTitle) {
+        AccessibilityNodeInfo root = automation.getRootInActiveWindow();
+        if (root == null) return null;
+        try {
+            if (!"com.android.documentsui".contentEquals(string(root.getPackageName()))) return null;
+            AccessibilityNodeInfo title = find(AccessibilityNodeInfo.obtain(root),
+                    n -> n.isVisibleToUser() && named(n, expectedTitle));
+            if (title == null) return null;
+            title.recycle();
+            return find(AccessibilityNodeInfo.obtain(root),
+                    n -> n.isVisibleToUser() && n.isEnabled() && n.isClickable()
+                            && label.equalsIgnoreCase(string(n.getText())));
+        } finally {
+            root.recycle();
         }
     }
 
