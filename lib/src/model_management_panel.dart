@@ -853,7 +853,7 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
             ),
           ),
         ] else if (accepted != null &&
-            widget.translation.promptingFor(accepted) == null)
+            !widget.translation.hasDeployedRoute(accepted))
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Text(strings.translateOnDeviceUnavailable),

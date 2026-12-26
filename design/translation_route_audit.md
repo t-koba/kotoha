@@ -14,21 +14,16 @@ The operator confirms that this is personal, noncommercial use of their project 
 
 Ordinary published pushes keep `run_plamo_inference=false` and exercise only synthetic lifecycle coverage. The input-free workflow wrapper is dispatched explicitly with the pinned English-license digest, `run_plamo_inference=true`, and import-only disabled.
 
-The [Android emulator runs](distribution_evidence.md) exercised a real
-stored PLaMo package. Both workflows rechecked and accepted terms through the
-workspace, granted translation permission separately and removed the temporary
-package. The inference run also invoked the per-card action, required Japanese
-output and edited it. The offline inference run used the pinned declaration policy.
-The inference result used a test-installed copy. Neither run verifies an
-ordinary deployment. Both checks now stage the three
-user files in a disposable API 35 emulator’s Documents folder. Instrumentation
-sets a starting location, then uses the system picker and confirms the named
-folder for review, copy and verification. The workflow removes the source
-before reactivation. In inference mode the native batch opens the private
-copy using the expected manifest and terms digests and checks the weight
-identity. The workspace reopens that same copy. This tests the grant and
-handoff, not manual navigation or third-party providers.
-Neither these runs nor the Linux load-and-output smoke measure language quality.
+The [API 35 evidence run](distribution_evidence.md) exercised English →
+Japanese before direction-specific policy was introduced. Instrumentation
+opened Android DocumentsUI at the staged folder, confirmed the selection and
+used the app’s review, private copy and verification flow. After removal of
+the source folder, the native batch opened that copy with the expected
+manifest and terms digests and checked the weight identity. The workspace
+reopened the same copy, accepted terms and granted translation permission
+separately, invoked the card action, required Japanese output, edited it and
+removed the package. This tests neither manual navigation nor third-party
+providers. Neither this run nor the Linux smoke measures language quality.
 
 The native batch continues past truncated or malformed UTF-8 output without
 committing that segment. The workspace and host benchmark retry only missing
@@ -48,7 +43,9 @@ loopback; verify permissions separately on any proposed release APK.
 The following gates remain open before the production automatic-translation route can be enabled:
 
 - **Deployment:** the evidence integration selects `userLocalPlamoPrompts`.
-  Preflight and dispatch require user-local provenance and the digest of the
+  It deploys only `en` → `ja`; declaring `ja` → `en` in the same package
+  does not enable the reverse. Preflight and dispatch require the exact
+  direction, user-local provenance and the digest of the
   importer’s pinned declaration, not just `plamo-3-translate-0.8b`. A signed
   namesake cannot inherit that policy. The ordinary workspace defaults to no
   prompt policy. Do not opt in without the selected runtime and route evidence;
@@ -123,9 +120,9 @@ The following gates remain open before the production automatic-translation rout
 - **Device performance:** the opt-in inference workflow collects
   `plamo-peak-rss.csv` from the debug workspace process. It records the
   lifetime RSS high-water mark in bytes just before invoking translation and
-  when the first result arrives. In the [offline API 35 run](https://github.com/t-koba/kotoha/actions/runs/51880726353)
-  translating “Hello, world.” into Japanese, the peaks were 551,002,112 bytes
-  (525.5 MiB) and 1,243,828,224 bytes (1,186.2 MiB), respectively. Both
+  when the first result arrives. In the [offline API 35 run](https://github.com/t-koba/kotoha/actions/runs/51887005253)
+  translating “Hello, world.” into Japanese, the peaks were 556,908,544 bytes
+  (531.1 MiB) and 1,251,078,144 bytes (1,193.1 MiB), respectively. Both
   include Flutter, the test harness and shared pages. The difference is not the model’s memory requirement: the
   previous high can mask allocations, and other activity can raise it.
   Use these observations for the short x86_64 emulator smoke only. Collect
@@ -184,4 +181,4 @@ all extracted code survives linking. Two origins matter for binary delivery:
 
 ## Decision
 
-Keep the manual workspace as the shipped behavior. PLaMo is the operator-selected personal-use model, supplied locally by its user and never bundled or redistributed by Kotoha; no alternate is needed. The real-weight Android app route is proven only in the explicit evidence workflow with fixture storage and test configuration. Automatic translation remains disabled until deployment, user-facing package/consent path, selected-runtime notices/distribution basis, and offline behavior are resolved. Do not make per-language availability claims until the complete quality screen is accounted for, or device-performance claims without suitable device measurements.
+Keep the manual workspace as the shipped behavior. PLaMo is the operator-selected personal-use model, supplied locally by its user and never bundled or redistributed by Kotoha; no alternate is needed. The real-weight Android app route is proven only in the explicit evidence workflow with system-picker import and test configuration. Automatic translation remains disabled until deployment, user-facing package/consent path, selected-runtime notices/distribution basis, and offline behavior are resolved. Do not make per-language availability claims until the complete quality screen is accounted for, or device-performance claims without suitable device measurements.

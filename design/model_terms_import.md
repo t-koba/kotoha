@@ -182,15 +182,8 @@ The native API receives no consent receipt, consumer-party binding, or
 runtime-grant token, so it does not independently enforce the Dart grant. The
 library is included only in the dedicated evidence/debug build (native CMake
 option off by default) and excluded from ordinary, profile, and release builds.
-Published SHA `54b0f4efa73a948a3196778bb34ecb2bf8c18e16` (run `50192229505`)
-built the opt-in evidence APK, verified the runtime library is present, and ran
-the synthetic-package native lifecycle/teardown and failure-path test on an
-API-35 x86_64 emulator (one passed case;
-`vcs-read/bd846f59ca224d4f93abeca72e46df82`); the ordinary Android debug suite
-passed 42 cases without counting that opt-in test
-(`vcs-read/16674890f7e74c6b919e57b20abba93c`). No real-model translation,
-arm64 instrumentation, or user-facing route is recorded. This is not a user-facing or release route and establishes no
-model adoption, rights, offline behavior, or distribution approval.
+The [Android route audit](translation_route_audit.md) covers real-weight
+emulator inference and its limits. No production direction is enabled.
 
 **Stored model packages** lists copies from Android storage by model ID,
 with digest-keyset pages from an app-private SQLite index that contains only
@@ -205,7 +198,8 @@ Declining leaves the current session unchanged. Explicit acceptance can
 replace an unleased binding and activates the stored copy, without restoring
 any prior runtime permission. The workspace asks for translation consent only
 for an active package with a prompt policy matching its provenance and manifest
-digest. Without that policy it reports translation unavailable. The runtime
+digest for at least one declared direction. Each translation requires its own
+exact direction in that policy. Without that policy it reports translation unavailable. The runtime
 still checks the private weight under lease before loading it.
 A confirmed
 **Delete copy** removes only the app-private copy, not the original folder.

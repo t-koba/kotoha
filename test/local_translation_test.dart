@@ -98,7 +98,8 @@ void main() {
   ]) => LocalTranslation(
     consumer: AndroidEvidenceTranslation(channel: channel),
     promptPolicy: {
-      (authorization.provenance, authorization.manifestDigest): prompting,
+      (authorization.provenance, authorization.manifestDigest, 'de', 'ar'):
+          prompting,
     },
   );
 
@@ -356,12 +357,27 @@ void main() {
     });
   });
 
-  test('signed namesake cannot use local PLaMo prompting or leak a pin', () {
+  test('only the exact deployed package and direction can dispatch', () {
     final reg = registry();
     final service = LocalTranslation(
       consumer: AndroidEvidenceTranslation(channel: channel),
-      promptPolicy: userLocalPlamoPrompts,
+      promptPolicy: {
+        ...userLocalPlamoPrompts,
+        // The requested de → ar route is declared, but only its reverse
+        // is deployed for this identity. Other bindings cannot enable it.
+        (authorization.provenance, authorization.manifestDigest, 'ar', 'de'):
+            const PlamoPrompting(),
+        (
+          ModelPackageProvenance.userLocal,
+          authorization.manifestDigest,
+          'de',
+          'ar',
+        ): const PlamoPrompting(),
+        (authorization.provenance, userLocalPlamoManifestDigest, 'de', 'ar'):
+            const PlamoPrompting(),
+      },
     );
+    expect(service.hasDeployedRoute(authorization), isFalse);
     expect(
       service.canTranslate(
         consents: consents(),

@@ -58,7 +58,8 @@ void main() {
           modelSession: session,
           promptPolicy: {
             if (prompting != null && package != null)
-              (package.provenance, package.manifestDigest): prompting,
+              (package.provenance, package.manifestDigest, 'de', 'ar'):
+                  prompting,
           },
         ),
       ),

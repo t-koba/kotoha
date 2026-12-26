@@ -36,18 +36,22 @@ final class LocalTranslationException implements Exception {
 }
 
 /// A manifest binds file hashes and routes. Its name alone is not a pin:
-/// another package can declare the same model id.
+/// another package can declare the same model id. Deploy each direction
+/// independently, with the lowercase canonical tags used by [PlanRequest].
 typedef PromptPolicy =
-    Map<(ModelPackageProvenance, String), TranslationPrompting>;
+    Map<
+      (ModelPackageProvenance, String, String source, String target),
+      TranslationPrompting
+    >;
 
 /// Opt-in only. Signed packages do not inherit the local model's admission.
 final PromptPolicy userLocalPlamoPrompts = Map.unmodifiable({
-  (ModelPackageProvenance.userLocal, userLocalPlamoManifestDigest):
+  (ModelPackageProvenance.userLocal, userLocalPlamoManifestDigest, 'en', 'ja'):
       const PlamoPrompting(),
 });
 
 /// The product composition for one on-device translation: mint the grant,
-/// select prompting by provenance and manifest digest, and start the
+/// select prompting by package and direction, and start the
 /// Android consumer under that grant. Prompt construction is a
 /// property of the model family, while the manifest's adapter id names
 /// the runtime executor, a separate concern that several prompt families
@@ -67,11 +71,20 @@ final class LocalTranslation {
   final AndroidEvidenceTranslation _consumer;
   final PromptPolicy _promptPolicy;
 
-  /// A deployed package may request permission. This alone does not authorize
-  /// any job or establish language support.
-  TranslationPrompting? promptingFor(
-    EphemeralModelAuthorization authorization,
-  ) => _promptPolicy[(authorization.provenance, authorization.manifestDigest)];
+  /// Only ask for consent when a declared direction is deployed.
+  bool hasDeployedRoute(EphemeralModelAuthorization authorization) =>
+      authorization.capabilities
+          .capability(_capabilityId)
+          ?.routes
+          .any(
+            (route) => _promptPolicy.containsKey((
+              authorization.provenance,
+              authorization.manifestDigest,
+              route.source,
+              route.target,
+            )),
+          ) ??
+      false;
 
   /// Read-only preflight for the editor. Dispatch still requires a fresh grant.
   bool canTranslate({
@@ -81,7 +94,13 @@ final class LocalTranslation {
     required PlanRequest request,
     required DateTime now,
   }) {
-    final prompting = promptingFor(authorization);
+    final prompting =
+        _promptPolicy[(
+          authorization.provenance,
+          authorization.manifestDigest,
+          request.sourceLanguage,
+          request.targetLanguage,
+        )];
     return !registry.releaseFailed &&
         prompting != null &&
         prompting.acceptsLanguagePair(
@@ -128,7 +147,13 @@ final class LocalTranslation {
         decision: error.decision,
       );
     }
-    final prompting = _promptPolicy[(grant.provenance, grant.manifestDigest)];
+    final prompting =
+        _promptPolicy[(
+          grant.provenance,
+          grant.manifestDigest,
+          grant.request.sourceLanguage,
+          grant.request.targetLanguage,
+        )];
     if (prompting == null) {
       grant.release();
       throw const LocalTranslationException(

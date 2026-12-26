@@ -1977,6 +1977,8 @@ void main() {
         (
           ModelPackageProvenance.deploymentSigned,
           hash(package['model_manifest.json']!),
+          'de',
+          'ar',
         ): const PlamoPrompting(),
       },
     );

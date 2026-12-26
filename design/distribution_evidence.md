@@ -111,11 +111,10 @@ and closed until evidence is tied to the same release artifact:
   member list for the app's. `quants.c.o` and `repack.cpp.o` each occur
   twice per CPU archive; name alone cannot distinguish them.
 
-  Separate API-35 emulator runs passed the offline PLaMo workspace translation route
-  (`51880726353`, SHA `bdcf516730232ea73dd0a6efe6d650921266316a`) and
-  DocumentsUI selection, copy and stored activation without inference
-  (`51883957968`, SHA `eb71b9e841a5d070a50758fbc91695f84a76dece`). Neither establishes quality,
-  device capacity, or support in an ordinary build.
+  API 35 emulator run `51887005253` (SHA `b04a694f0d95d52acd86bfed4d45c76c224c1e3c`)
+  passed DocumentsUI selection, private copy, reactivation and offline PLaMo
+  workspace translation from that copy. This does not establish quality,
+  phone capacity or support in an ordinary build.
   The opt-in debug target references the pinned llama.cpp source, whose upstream
   top-level `LICENSE` is MIT; `assets/licenses/llama.cpp-MIT.txt`
   is declared in `pubspec.yaml` and registered with `LicenseRegistry`. The
