@@ -5,6 +5,14 @@ import '../editor_config.dart';
 /// Text sent to inference and its verbatim trailing separator.
 typedef TranslationChunk = ({String text, String separatorAfter});
 
+/// Keep outer whitespace out of prompts, including on short inputs. The
+/// caller restores stringBefore and stringAfter around the complete result.
+/// Trim whole graphemes only: a space can carry a combining mark.
+CharacterRange translationContent(String source) =>
+    CharacterRange.at(source, 0, source.length)
+      ..dropWhile(_isSeparator)
+      ..dropBackWhile(_isSeparator);
+
 /// Splits [source] into bounded chunks for sequential on-device passes.
 ///
 /// Each cut prefers the last paragraph separator inside the window, then
@@ -42,7 +50,7 @@ Iterable<TranslationChunk> translationChunkParts(
       if (_isSeparator(char)) {
         if (separatorStart > start) {
           word = separatorStart;
-          if (char != ' ' && char != '\t') paragraph = separatorStart;
+          if (char.contains('\n') || char == '\r') paragraph = separatorStart;
         }
       } else {
         separatorStart = after;
@@ -84,5 +92,4 @@ List<TranslationChunk>? halvedChunk(TranslationChunk chunk) {
   return [first, (text: rest, separatorAfter: chunk.separatorAfter)];
 }
 
-bool _isSeparator(String char) =>
-    const {' ', '\t', '\r', '\n', '\r\n'}.contains(char);
+bool _isSeparator(String char) => char.trim().isEmpty;

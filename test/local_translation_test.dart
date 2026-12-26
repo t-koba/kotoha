@@ -283,6 +283,8 @@ void main() {
         parts.map((p) => '${p.text}${p.separatorAfter}').join();
 
     test('short source is a single chunk', () {
+      final content = translationContent('\t \u0301Hallo Welt.\r\n');
+      expect(content.current, ' \u0301Hallo Welt.');
       expect(translationChunkParts('Hallo Welt.'), [
         (text: 'Hallo Welt.', separatorAfter: ''),
       ]);

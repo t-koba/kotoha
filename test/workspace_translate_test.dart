@@ -295,7 +295,7 @@ void main() {
     await fillCard(tester);
     await tester.enterText(
       find.byKey(const ValueKey('source-text')),
-      'Hallo Welt. ' * 60,
+      '${'\u3000' * 310}\t${'Hallo Welt. ' * 60}\r\n',
     );
     await tester.pumpAndSettle();
     final button = tester.widget<IconButton>(translateButton());
@@ -312,7 +312,7 @@ void main() {
     );
     expect(
       field.controller!.text,
-      List.filled(3, 'translated output').join(' '),
+      '${'\u3000' * 310}\t${List.filled(3, 'translated output').join(' ')} \r\n',
     );
   }, variant: const TargetPlatformVariant({TargetPlatform.android}));
 

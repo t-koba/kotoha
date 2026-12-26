@@ -166,9 +166,8 @@ mixin _WorkspaceView on State<TextWorkspacePage>
       }
     }
 
-    final input = TranslationBatchInput(
-      translationChunkParts(_sourceText.text),
-    );
+    final content = translationContent(_sourceText.text);
+    final input = TranslationBatchInput(translationChunkParts(content.current));
     final snapshotId = _inputSnapshotForDispatch();
 
     void cancelIfStale() {
@@ -248,12 +247,12 @@ mixin _WorkspaceView on State<TextWorkspacePage>
         ];
       }
 
-      final buffer = StringBuffer();
+      final buffer = StringBuffer(content.stringBefore);
       while (input.hasNext) {
         buffer.writeAll(await translateBatch(input));
         if (cancelled) return;
       }
-      if (current()) result = buffer.toString();
+      if (current()) result = (buffer..write(content.stringAfter)).toString();
     } on PlatformException catch (error) {
       if (mounted && _modelSession.registry.releaseFailed) {
         _modelSession.revokeRuntimeTranslationUse();

@@ -12,7 +12,8 @@ import 'src/translation_prompting.dart';
 import 'workspace.dart';
 
 export 'android_evidence_translation.dart' show GenerationBudget;
-export 'src/translation_chunking.dart' show halvedChunk, translationChunkParts;
+export 'src/translation_chunking.dart'
+    show halvedChunk, translationChunkParts, translationContent;
 
 /// Why a local translation could not start. Failures carry only the
 /// declaration-level gate decision when one exists: never text, paths,

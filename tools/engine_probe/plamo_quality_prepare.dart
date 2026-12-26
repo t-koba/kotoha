@@ -5,7 +5,7 @@ import 'package:crypto/crypto.dart';
 
 import 'package:kotoha/editor_config.dart' show translationChunkCodeUnits;
 import 'package:kotoha/src/translation_chunking.dart'
-    show halvedChunk, translationChunkParts;
+    show halvedChunk, translationChunkParts, translationContent;
 import 'package:kotoha/src/translation_prompting.dart' show PlamoPrompting;
 
 const _datasetRevision = 'fd7405c06494bc66a57b25f55d217a72f96e60dc';
@@ -34,13 +34,11 @@ final class _Row {
 
   Map<String, Object?> toJson(String targetCode) {
     final prompting = const PlamoPrompting();
-    final chunks = translationChunkParts(
-      source,
-      maxCodeUnits: translationChunkCodeUnits,
-    ).toList(growable: false);
-    if (chunks.isEmpty) {
+    final content = translationContent(source).current;
+    if (content.isEmpty) {
       throw const FormatException('Empty source segment');
     }
+    final chunks = translationChunkParts(content).toList(growable: false);
     return {
       'domain': domain,
       'segment_id': segmentId,
