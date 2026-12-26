@@ -176,8 +176,14 @@ mixin _DraftPersistence on State<TextWorkspacePage> {
         _draftSaving = false;
         _persistedDraft = draft;
       });
-      _showDraftNotice(AppLocalizations.of(context)!.savedWorkspaceNotice);
-      return true;
+      final strings = AppLocalizations.of(context)!;
+      final current = !_workspaceHasUnsavedChanges;
+      _showDraftNotice(
+        current
+            ? strings.savedWorkspaceNotice
+            : strings.savedEarlierWorkspaceNotice,
+      );
+      return current;
     } catch (_) {
       if (!mounted) return false;
       setState(() => _draftSaving = false);
@@ -192,7 +198,6 @@ mixin _DraftPersistence on State<TextWorkspacePage> {
   /// differs from what the encrypted store holds, or holds content that was
   /// never saved at all.
   bool get _workspaceHasUnsavedChanges {
-    if (_draftLoading) return false;
     final persisted = _persistedDraft;
     if (persisted == null) return _workspaceHasWorkspaceContent();
     return !_sameWorkspaceDraft(_workspaceDraft(), persisted);
@@ -236,7 +241,7 @@ mixin _DraftPersistence on State<TextWorkspacePage> {
       ),
     );
     if (choice == 'save') {
-      // A failed save keeps the workspace open; the failure notice explains.
+      // Leave only if the saved snapshot still matches the live workspace.
       return await _saveWorkspace();
     }
     return choice == 'discard';
@@ -476,10 +481,6 @@ mixin _DraftPersistence on State<TextWorkspacePage> {
       );
     }
   }
-
-  // NOTE: source-import show previously assigned a live dismissal timer
-  // even when unmounted (after skipping setState); the holder returns early
-  // when unmounted and assigns nothing. Strictly safer and unobservable in
 
   TextWorkspaceDraft _workspaceDraft() => TextWorkspaceDraft(
     sourceLanguage: _sourceLanguage.text,

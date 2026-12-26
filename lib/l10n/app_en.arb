@@ -884,6 +884,10 @@
   "@saveWorkspaceNotice": {
     "description": "Notice explaining that save encrypts the workspace on this device."
   },
+  "savedEarlierWorkspaceNotice": "Saved the earlier version. Save again to include your latest edits.",
+  "@savedEarlierWorkspaceNotice": {
+    "description": "A successful save did not include edits made while saving."
+  },
   "savedWorkspaceNotice": "Workspace saved.",
   "@savedWorkspaceNotice": {
     "description": "Notice confirming the workspace was saved."

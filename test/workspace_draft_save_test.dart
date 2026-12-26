@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io' show Platform;
 import 'dart:ui' show AppExitResponse;
 
@@ -34,6 +35,7 @@ class _FakeDraftStore implements WorkspaceDraftStore {
   TextWorkspaceDraft? _pending;
   String? _pendingRevision;
 
+  Future<void>? saving;
   Object? saveError;
   Object? loadError;
   // When set, inspectPending throws (malformed/truncated staging) while
@@ -95,6 +97,7 @@ class _FakeDraftStore implements WorkspaceDraftStore {
     saveCalls++;
     lastSaved = draft;
     lastExpectedRevision = expectedRevision;
+    await saving;
     if (saveError != null) throw saveError!;
     if (expectedRevision != _committedRevision) throw const DraftConflict();
     _committed = draft;
@@ -637,14 +640,34 @@ void main() {
       find.text(AppLocalizationsEn().saveWorkspaceFailureNotice),
       findsOneWidget,
     );
-    // Once the store accepts the save, the same request exits.
+    // A successful write of an older snapshot must not close newer work.
     store.saveError = null;
+    final write = Completer<void>();
+    store.saving = write.future;
+    final raced = tester.binding.handleRequestAppExit();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('unsaved-workspace-save')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('source-text')),
+      'new edit',
+    );
+    write.complete();
+    await tester.pumpAndSettle();
+    expect(await raced, AppExitResponse.cancel);
+    expect(store.lastSaved!.sourceText, 'hello-save-exit');
+    expect(
+      find.text(AppLocalizationsEn().savedEarlierWorkspaceNotice),
+      findsOneWidget,
+    );
+
+    // The next save uses the committed revision and includes the edit.
     final saving = tester.binding.handleRequestAppExit();
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('unsaved-workspace-save')));
     await tester.pumpAndSettle();
     expect(await saving, AppExitResponse.exit);
-    expect(store.saveCalls, 2);
-    expect(store.lastSaved!.sourceText, 'hello-save-exit');
+    expect(store.saveCalls, 3);
+    expect(store.lastSaved!.sourceText, 'new edit');
   });
 }

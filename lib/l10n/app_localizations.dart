@@ -1592,6 +1592,12 @@ abstract class AppLocalizations {
   /// **'保存すると原文とすべての訳文をこのデバイスの保護ストアに暗号化して保存します。開けるのはこのデバイスのみです。'**
   String get saveWorkspaceNotice;
 
+  /// A successful save did not include edits made while saving.
+  ///
+  /// In ja, this message translates to:
+  /// **'変更前の作業内容を保存しました。最新の編集内容を含めるには、もう一度保存してください。'**
+  String get savedEarlierWorkspaceNotice;
+
   /// 作業内容を保存したことを伝える案内。
   ///
   /// In ja, this message translates to:

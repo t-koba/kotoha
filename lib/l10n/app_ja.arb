@@ -884,6 +884,10 @@
   "@saveWorkspaceNotice": {
     "description": "保存がデバイス上で暗号化されることを説明する案内。"
   },
+  "savedEarlierWorkspaceNotice": "変更前の作業内容を保存しました。最新の編集内容を含めるには、もう一度保存してください。",
+  "@savedEarlierWorkspaceNotice": {
+    "description": "A successful save did not include edits made while saving."
+  },
   "savedWorkspaceNotice": "作業内容を保存しました。",
   "@savedWorkspaceNotice": {
     "description": "作業内容を保存したことを伝える案内。"

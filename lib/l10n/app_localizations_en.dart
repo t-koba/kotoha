@@ -934,6 +934,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Save encrypts the source and all translations in this device\'s protected store; only this device can reopen them.';
 
   @override
+  String get savedEarlierWorkspaceNotice =>
+      'Saved the earlier version. Save again to include your latest edits.';
+
+  @override
   String get savedWorkspaceNotice => 'Workspace saved.';
 
   @override

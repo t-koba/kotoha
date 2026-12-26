@@ -896,6 +896,10 @@ class AppLocalizationsJa extends AppLocalizations {
       '保存すると原文とすべての訳文をこのデバイスの保護ストアに暗号化して保存します。開けるのはこのデバイスのみです。';
 
   @override
+  String get savedEarlierWorkspaceNotice =>
+      '変更前の作業内容を保存しました。最新の編集内容を含めるには、もう一度保存してください。';
+
+  @override
   String get savedWorkspaceNotice => '作業内容を保存しました。';
 
   @override
