@@ -1,7 +1,7 @@
 import 'model_runtime_grant.dart';
 
-/// Job states of design §10.3. Terminal states fix the outcome and end the
-/// job's hold on its pinned content; no transition leaves a terminal state.
+/// Job states of design §10.3. Terminal states fix the outcome. A failed
+/// native release retains its pin even though no more results can arrive.
 enum JobState {
   preparing,
   waiting,
@@ -107,8 +107,21 @@ final class JobLifecycle {
     JobState.running,
   });
 
-  /// A job can fail at any non-terminal point, including during teardown of a
-  /// cancellation request.
+  /// The job failed and its native owner could not confirm release. This
+  /// takes precedence over cancellation and all ordinary job errors.
+  void releaseFailed() {
+    if (_state != JobState.running && _state != JobState.cancelRequested) {
+      throw JobLifecycleException(
+        JobLifecycleFailure.invalidTransition,
+        _state,
+        'releaseFailed',
+      );
+    }
+    _runtimeLease.retainFailedRelease();
+    _state = JobState.failed;
+  }
+
+  /// Ordinary failure with no outstanding native ownership.
   void fail() => _transition(JobState.failed, 'fail', const <JobState>{
     JobState.preparing,
     JobState.waiting,

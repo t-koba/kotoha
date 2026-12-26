@@ -503,6 +503,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String get translateOnDeviceUnavailable => '端末上での翻訳は利用できません。';
 
   @override
+  String get modelReleaseFailed =>
+      '翻訳モデルを解放できませんでした。未保存の作業をコピーし、ことはを強制停止してから開き直すと、モデルを再び使用できます。';
+
+  @override
   String get translateOnDeviceFailed => '端末上での翻訳に失敗しました。';
 
   @override

@@ -87,12 +87,18 @@ final class ModelRuntimeGrant {
   bool get isOpen => !_released;
 
   /// Whether the grant still owns its model lease and its exact consent is live.
-  bool get isCurrent => isOpen && _consent.isCurrent;
+  bool get isCurrent =>
+      isOpen && !_registry.releaseFailed && _consent.isCurrent;
 
   /// Refuses access after release or consent withdrawal/replacement.
   void requireCurrent() {
     if (_released) {
       throw const ModelRuntimeGrantException(ModelRuntimeGrantFailure.released);
+    }
+    if (_registry.releaseFailed) {
+      throw const ModelRuntimeGrantException(
+        ModelRuntimeGrantFailure.registryChanged,
+      );
     }
     if (!_consent.isCurrent) {
       throw const ModelRuntimeGrantException(
@@ -147,6 +153,9 @@ final class ModelRuntimeJobLease {
   bool get isOpen => _grant.isOpen;
 
   void requireCurrent() => _grant.requireCurrent();
+
+  void retainFailedRelease() =>
+      _grant._registry.retainFailedRelease(_grant._lease);
 
   void release() => _grant._releaseFromJob();
 }

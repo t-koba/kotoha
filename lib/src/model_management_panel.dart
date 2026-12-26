@@ -72,7 +72,7 @@ final class ModelSession extends ChangeNotifier {
   /// Whether a live runtime-use receipt covers the session authorization.
   bool get runtimeTranslationAllowed {
     final accepted = authorization;
-    if (accepted == null) return false;
+    if (accepted == null || registry.releaseFailed) return false;
     return consents.activeFor(
           accepted.manifestDigest,
           accepted.termsDigest,
@@ -90,7 +90,7 @@ final class ModelSession extends ChangeNotifier {
   void grantRuntimeTranslationUse(DateTime now) {
     final accepted = authorization;
     final receiptId = _runtimeUseReceiptId;
-    if (accepted == null || receiptId == null) return;
+    if (accepted == null || receiptId == null || registry.releaseFailed) return;
     consents.grant(
       ConsentReceipt(
         id: receiptId,
@@ -700,6 +700,9 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
   @override
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context)!;
+    if (_modelRegistry.releaseFailed) {
+      return Text(strings.modelReleaseFailed);
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,

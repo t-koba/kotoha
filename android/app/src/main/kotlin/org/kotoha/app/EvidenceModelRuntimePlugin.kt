@@ -13,6 +13,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -108,6 +109,16 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
     private val store = ModelPackageStore()
     private var appContext: Context? = null
     private var channel: MethodChannel? = null
+
+    // The JNI broker is process-wide, including across Flutter engine detach.
+    // Keep only outstanding ownership, never a Flutter callback or source text.
+    private class NativeOwnership(val jobId: String) {
+        var lease: ModelPackageStore.RuntimeWeightLease? = null
+        var runtime = 0L
+        var engine = 0L
+        var job = 0L
+        var asset: String? = null
+    }
 
     private inner class RuntimeOperation(val id: Long, val result: MethodChannel.Result) :
         ModelPackageStore.Operation {
@@ -220,26 +231,24 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
         if (operations.putIfAbsent(id, operation) != null) return invalid(result)
         try {
             executor.execute {
-                var lease: ModelPackageStore.RuntimeWeightLease? = null
-                var runtimeHandle = 0L
-                var engineHandle = 0L
-                var jobHandle = 0L
-                var assetReference: String? = null
-                var assetClaimed = false
-                var nativeReleased = true
+                val resources = NativeOwnership("job-$id")
+                val acquired = owner.compareAndSet(null, resources)
+                var releaseFailed = false
                 var terminalConsumed = false
                 var failure: String? = null
                 var output: List<ByteArray?>? = null
-                val jobId = "job-$id"
+                val jobId = resources.jobId
                 val runId = "run-$id"
                 try {
                     operation.checkActive()
+                    // Refused queued jobs own no native state and can drop their Dart pins.
+                    check(acquired) { "runtime_busy" }
                     loadNativeRuntime()
                     operation.checkActive()
                     val opened = store.openRuntimeWeight(
                         context.noBackupFilesDir, manifest, model, terms, provenance, operation,
                     )
-                    lease = opened
+                    resources.lease = opened
                     operation.checkActive()
                     val reference = nativeBegin(
                         jobId,
@@ -251,23 +260,23 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
                         opened.weightSha256,
                     )
                     checkNotNull(reference) { "invalid_asset_reference" }
-                    assetReference = reference
-                    nativeReleased = false
+                    resources.asset = reference
                     operation.checkActive()
-                    runtimeHandle = nativeCreateRuntime(
+                    resources.runtime = nativeCreateRuntime(
                         MAX_COMPUTE_THREADS,
                         MEMORY_BUDGET_BYTES,
                         CONTROL_MESSAGE_BUDGET_BYTES,
                         EVENT_QUEUE_BUDGET_BYTES,
                     )
-                    engineHandle = nativeCreateEngine(runtimeHandle, ENGINE_DESCRIPTOR)
+                    resources.engine = nativeCreateEngine(resources.runtime, ENGINE_DESCRIPTOR)
                     operation.checkActive()
                     val request = buildRequest(
                         jobId, runId, reference, segments, stopStrings, generationBudget,
                     )
                     check(request.size <= CONTROL_MESSAGE_BUDGET_BYTES) { "request_too_large" }
-                    jobHandle = nativeSubmit(engineHandle, request)
-                    assetClaimed = true
+                    val jobHandle = nativeSubmit(resources.engine, request)
+                    resources.job = jobHandle
+                    resources.asset = null // Ownership transferred to the submitted job.
                     operation.publishJobHandle(jobHandle)
                     var sequence = 0
                     val committed = arrayOfNulls<String>(segments.size)
@@ -359,52 +368,23 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
                 } catch (_: Exception) {
                     failure = if (operation.isCancelled()) "cancelled" else "native_failure"
                 } finally {
-                    try {
-                        if (jobHandle != 0L) {
-                            if (!terminalConsumed && drainTerminal(operation, jobHandle)) {
-                                terminalConsumed = true
-                            }
-                            if (terminalConsumed && destroyJobWhenReady(operation)) {
-                                jobHandle = 0L
-                                nativeReleased = true
-                            } else if (failure == null) {
-                                failure = "native_teardown_failed"
-                            }
-                        }
-                        if (!assetClaimed && assetReference != null) {
-                            if (nativeEnd(jobId, assetReference)) {
-                                assetReference = null
-                                nativeReleased = true
-                            } else if (failure == null) {
-                                failure = "native_teardown_failed"
-                            }
-                        }
-                        if (engineHandle != 0L) {
-                            if (nativeDestroyEngine(engineHandle) == KOTOHA_OK) {
-                                engineHandle = 0L
-                            } else if (failure == null) {
-                                failure = "native_teardown_failed"
-                            }
-                        }
-                        if (runtimeHandle != 0L) {
-                            if (nativeDestroyRuntime(runtimeHandle) == KOTOHA_OK) {
-                                runtimeHandle = 0L
-                            } else if (failure == null) {
-                                failure = "native_teardown_failed"
-                            }
-                        }
-                    } catch (_: Exception) {
-                        if (failure == null) failure = "native_teardown_failed"
-                    } finally {
+                    if (acquired) {
                         try {
-                            if (nativeReleased) lease?.close()
-                        } catch (_: Exception) {
-                            if (failure == null) failure = "native_teardown_failed"
+                            releaseNative(resources, operation, terminalConsumed)
+                            owner.set(null)
+                        } catch (_: Throwable) {
+                            // Never retry a possibly destroyed handle. Only process exit
+                            // can confirm release after the bounded native drain failed.
+                            releaseFailed = true
                         }
-                        operations.remove(id, operation)
                     }
+                    operations.remove(id, operation)
                 }
-                if (operation.isCancelled()) failure = "cancelled"
+                if (releaseFailed) {
+                    failure = "native_teardown_failed"
+                } else if (operation.isCancelled()) {
+                    failure = "cancelled"
+                }
                 val value = output
                 val error = failure
                 main.post {
@@ -490,6 +470,28 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
             check(required in 1..EVENT_QUEUE_BUDGET_BYTES.toInt()) { "invalid_event_size" }
             nativePollEvent(jobHandle, POLL_TIMEOUT_MS, required)
         }
+    }
+
+    // Stop at the first uncertain release: its parents and package must stay live.
+    private fun releaseNative(resources: NativeOwnership, operation: RuntimeOperation, terminal: Boolean) {
+        if (resources.job != 0L) {
+            check(terminal || drainTerminal(operation, resources.job))
+            check(destroyJobWhenReady(operation))
+            resources.job = 0L
+        }
+        resources.asset?.let {
+            check(nativeEnd(resources.jobId, it))
+            resources.asset = null
+        }
+        if (resources.engine != 0L) {
+            check(nativeDestroyEngine(resources.engine) == KOTOHA_OK)
+            resources.engine = 0L
+        }
+        if (resources.runtime != 0L) {
+            check(nativeDestroyRuntime(resources.runtime) == KOTOHA_OK)
+            resources.runtime = 0L
+        }
+        resources.lease?.close()
     }
 
     private fun drainTerminal(operation: RuntimeOperation, jobHandle: Long): Boolean {
@@ -751,6 +753,7 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
     private external fun nativeDestroyJob(jobHandle: Long): Int
 
     companion object {
+        private val owner = AtomicReference<NativeOwnership>()
         private const val CHANNEL = "org.kotoha/evidence_runtime"
         private const val MAX_PROMPT_BYTES = 64 * 1024
         private const val MAX_SOURCE_BYTES = 64 * 1024

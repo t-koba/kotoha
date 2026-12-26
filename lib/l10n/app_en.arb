@@ -485,6 +485,7 @@
   "cancelTranslation": "Cancel translation",
   "translateOnDeviceTooLong": "This passage is too long to translate on device.",
   "translateOnDeviceUnavailable": "On-device translation is unavailable.",
+  "modelReleaseFailed": "Kotoha could not release the translation model. Copy any unsaved work, then force stop Kotoha and reopen it before using models again.",
   "translateOnDeviceFailed": "On-device translation failed.",
   "clearModelConsent": "Clear session consent",
   "modelConsentCleared": "Session acceptance cleared. No approval is retained.",

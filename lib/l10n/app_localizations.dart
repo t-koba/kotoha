@@ -914,6 +914,12 @@ abstract class AppLocalizations {
   /// **'端末上での翻訳は利用できません。'**
   String get translateOnDeviceUnavailable;
 
+  /// No description provided for @modelReleaseFailed.
+  ///
+  /// In ja, this message translates to:
+  /// **'翻訳モデルを解放できませんでした。未保存の作業をコピーし、ことはを強制停止してから開き直すと、モデルを再び使用できます。'**
+  String get modelReleaseFailed;
+
   /// No description provided for @translateOnDeviceFailed.
   ///
   /// In ja, this message translates to:

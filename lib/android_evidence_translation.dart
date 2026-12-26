@@ -93,8 +93,8 @@ int _positiveBudgetValue(String name, int value) {
   return value;
 }
 
-/// One grant-owned Android evidence-runtime operation. [result] completes only
-/// after native model teardown and release of the stored-package lease.
+/// A grant-owned operation. Normal results and cancellation require confirmed
+/// teardown. A native teardown error instead leaves the package pinned.
 abstract base class AndroidEvidenceTranslationOperation {
   AndroidEvidenceTranslationOperation._(this.id, this.lifecycle, this._channel);
 
@@ -103,7 +103,7 @@ abstract base class AndroidEvidenceTranslationOperation {
   final MethodChannel _channel;
 
   /// Requests cooperative native cancellation. The operation retains its grant
-  /// until [result] settles after native and package-file teardown.
+  /// until native and package-file teardown is confirmed.
   Future<void> cancel() async {
     if (lifecycle.isTerminal || lifecycle.state == JobState.cancelRequested) {
       return;
@@ -263,6 +263,10 @@ Future<T> _executeDispatch<T>({
     return value;
   } on PlatformException catch (error) {
     if (!lifecycle.isTerminal) {
+      if (error.code == 'native_teardown_failed') {
+        lifecycle.releaseFailed();
+        rethrow;
+      }
       if (lifecycle.state == JobState.cancelRequested &&
           error.code == 'cancelled') {
         lifecycle.confirmCancelled();

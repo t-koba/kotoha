@@ -477,6 +477,7 @@
   "cancelTranslation": "翻訳をキャンセル",
   "translateOnDeviceTooLong": "この区間は長すぎるため、端末上で翻訳できません。",
   "translateOnDeviceUnavailable": "端末上での翻訳は利用できません。",
+  "modelReleaseFailed": "翻訳モデルを解放できませんでした。未保存の作業をコピーし、ことはを強制停止してから開き直すと、モデルを再び使用できます。",
   "translateOnDeviceFailed": "端末上での翻訳に失敗しました。",
   "clearModelConsent": "セッションの同意を解除",
   "modelConsentCleared": "セッションの同意を解除しました。承認は保持されていません。",

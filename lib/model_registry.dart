@@ -118,6 +118,18 @@ final class ModelRegistry {
   final Map<String, Set<Object>> _leases = <String, Set<Object>>{};
   final Map<String, Object> _removalReservations = <String, Object>{};
   String? _activeId;
+  ModelLease? _unreleased;
+
+  /// Native ownership was not released. The process must end before reuse.
+  bool get releaseFailed => _unreleased != null;
+
+  void retainFailedRelease(ModelLease lease) {
+    if (!identical(lease._owner, this) ||
+        _leases[lease.manifestDigest]?.contains(lease._token) != true) {
+      throw const ModelRegistryException(ModelRegistryFailure.inUse);
+    }
+    _unreleased ??= lease;
+  }
 
   /// Installed manifest digests in deterministic (sorted) order.
   Iterable<String> get installedIds =>
@@ -171,7 +183,7 @@ final class ModelRegistry {
 
   /// Pins the exact installed content for a job, independently of [activeId].
   ModelLease pin(String id) {
-    if (_removalReservations.containsKey(id)) {
+    if (releaseFailed || _removalReservations.containsKey(id)) {
       throw const ModelRegistryException(ModelRegistryFailure.inUse);
     }
     if (!_installed.containsKey(id)) {
@@ -185,7 +197,7 @@ final class ModelRegistry {
   /// Releases a pin issued by this registry. Double releases and foreign
   /// leases fail closed instead of changing any count.
   void release(ModelLease lease) {
-    if (!identical(lease._owner, this)) {
+    if (identical(lease, _unreleased) || !identical(lease._owner, this)) {
       throw const ModelRegistryException(ModelRegistryFailure.invalidLease);
     }
     final tokens = _leases[lease.manifestDigest];

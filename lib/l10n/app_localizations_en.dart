@@ -520,6 +520,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'On-device translation is unavailable.';
 
   @override
+  String get modelReleaseFailed =>
+      'Kotoha could not release the translation model. Copy any unsaved work, then force stop Kotoha and reopen it before using models again.';
+
+  @override
   String get translateOnDeviceFailed => 'On-device translation failed.';
 
   @override

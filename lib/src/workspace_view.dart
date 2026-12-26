@@ -224,7 +224,11 @@ mixin _WorkspaceView on State<TextWorkspacePage>
       }
       if (current()) result = buffer.toString();
     } on PlatformException catch (error) {
-      if (mounted && !cancelled) {
+      if (mounted && _modelSession.registry.releaseFailed) {
+        _modelSession.revokeRuntimeTranslationUse();
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(strings.modelReleaseFailed)));
+      } else if (mounted && !cancelled) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(

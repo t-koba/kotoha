@@ -422,47 +422,79 @@ void main() {
     expect(button.onPressed, isNull);
   }, variant: const TargetPlatformVariant({TargetPlatform.android}));
 
-  testWidgets('stop button cancels the running translation', (tester) async {
-    final gate = Completer<Object?>();
-    var cancelled = false;
-    messenger.setMockMethodCallHandler(evidenceChannel, (call) async {
-      if (call.method == 'cancel') {
-        cancelled = true;
-        if (!gate.isCompleted) {
-          gate.completeError(PlatformException(code: 'cancelled'));
+  for (final failedRelease in [false, true]) {
+    testWidgets(
+      failedRelease
+          ? 'failed native release overrides Stop and prevents reuse'
+          : 'stop button cancels the running translation',
+      (tester) async {
+        final gate = Completer<Object?>();
+        var cancelled = false;
+        messenger.setMockMethodCallHandler(evidenceChannel, (call) async {
+          if (call.method == 'cancel') {
+            cancelled = true;
+            if (!gate.isCompleted) {
+              gate.completeError(
+                PlatformException(
+                  code: failedRelease ? 'native_teardown_failed' : 'cancelled',
+                ),
+              );
+            }
+            return true;
+          }
+          return gate.future;
+        });
+        final authorization = await acceptSyntheticModel();
+        final session = ModelSession()
+          ..authorization = authorization
+          ..registry.install(authorization)
+          ..registry.activate(authorization.manifestDigest);
+        session.grantRuntimeTranslationUse(DateTime.utc(2026, 1, 1));
+
+        await pumpWorkspace(
+          tester,
+          session: session,
+          promptingByModelId: {authorization.modelId: const PlamoPrompting()},
+        );
+        await fillCard(tester);
+        await tester.ensureVisible(translateButton());
+        await tester.tap(translateButton());
+        await tester.pump();
+        expect(find.widgetWithIcon(IconButton, Icons.stop), findsOneWidget);
+
+        await tester.tap(translateButton());
+        await tester.pumpAndSettle();
+
+        expect(cancelled, isTrue);
+        expect(
+          session.registry.leaseCount(authorization.manifestDigest),
+          failedRelease ? 1 : 0,
+        );
+        if (failedRelease) {
+          session.grantRuntimeTranslationUse(DateTime.now().toUtc());
+          expect(session.runtimeTranslationAllowed, isFalse);
+          expect(
+            find.byKey(const ValueKey('allow-model-runtime-use')),
+            findsNothing,
+          );
+          final strings = AppLocalizations.of(
+            tester.element(find.byType(TextWorkspacePage)),
+          )!;
+          expect(find.text(strings.modelReleaseFailed), findsWidgets);
         }
-        return true;
-      }
-      return gate.future;
-    });
-    final authorization = await acceptSyntheticModel();
-    final session = ModelSession()
-      ..authorization = authorization
-      ..registry.install(authorization)
-      ..registry.activate(authorization.manifestDigest);
-    session.grantRuntimeTranslationUse(DateTime.utc(2026, 1, 1));
-
-    await pumpWorkspace(
-      tester,
-      session: session,
-      promptingByModelId: {authorization.modelId: const PlamoPrompting()},
+        expect(
+          tester.widget<IconButton>(translateButton()).onPressed,
+          failedRelease ? isNull : isNotNull,
+        );
+        final field = tester.widget<TextField>(
+          find.byKey(const ValueKey('translation-text-0')),
+        );
+        expect(field.controller!.text, isEmpty);
+        expect(find.widgetWithIcon(IconButton, Icons.stop), findsNothing);
+      },
+      variant: const TargetPlatformVariant({TargetPlatform.android}),
     );
-    await fillCard(tester);
-    await tester.ensureVisible(translateButton());
-    await tester.tap(translateButton());
-    await tester.pump();
-    expect(find.widgetWithIcon(IconButton, Icons.stop), findsOneWidget);
-
-    await tester.tap(translateButton());
-    await tester.pumpAndSettle();
-
-    expect(cancelled, isTrue);
-    final field = tester.widget<TextField>(
-      find.byKey(const ValueKey('translation-text-0')),
-    );
-    expect(field.controller!.text, isEmpty);
-    expect(find.widgetWithIcon(IconButton, Icons.stop), findsNothing);
-  }, variant: const TargetPlatformVariant({TargetPlatform.android}));
+  }
 
   for (final edit in ['source-text', 'translation-text-0']) {
     testWidgets('editing $edit cancels and never applies the stale result', (

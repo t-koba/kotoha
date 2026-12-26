@@ -156,7 +156,16 @@ text job, carries the snapshot identifier unchanged into the committed event,
 and exposes committed/terminal events through polling; missing, malformed or
 mismatched snapshot identifiers are rejected. The bridge drains the terminal
 event and releases native handles, the broker reference, and the package lease
-only after successful destruction. The current pinned llama.cpp backend cannot
+in dependency order. If drain, destruction or lease close fails, the bridge
+retains the unresolved handles and lease across Flutter engine detach and
+refuses further inference. This failure overrides cancellation. The session
+keeps its registry pin and blocks model controls, including fresh permission;
+the store refuses offline review and deletion of leased packages. Because
+retrying destruction of an uncertain handle is unsafe, recovery requires
+ending the app process, not just recreating the activity. Save or copy any
+unsaved work first. Ordinary failures with confirmed cleanup release the pin.
+
+The current pinned llama.cpp backend cannot
 enforce a hard memory bound, so the debug adapter passes the explicit unbounded
 `memory_budget_bytes = 0`; `kotoha_runtime_create` rejects any nonzero budget
 with `KOTOHA_UNSUPPORTED_CONTRACT` before allocating a runtime or accepting

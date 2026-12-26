@@ -581,21 +581,33 @@ void main() {
   });
 
   test(
-    'cancellation can be requested before running and can fail in teardown',
+    'uncertain release blocks grants and deletion even after cancellation',
     () {
       final registry = registryWithPrimary();
-      final job = JobLifecycle(grantFor(registry, primary))..requestCancel();
-      expect(job.state, JobState.cancelRequested);
-      job.fail();
+      final grant = grantFor(registry, primary);
+      final job = JobLifecycle(grant)
+        ..toWaiting()
+        ..toRunning()
+        ..requestCancel()
+        ..releaseFailed();
       expect(job.state, JobState.failed);
-      expect(job.holdsLease, isFalse);
-      expect(registry.leaseCount(primaryDigest), 0);
+      expect(job.holdsLease, isTrue);
+      expect(grant.isCurrent, isFalse);
+      expect(
+        () => grantFor(registry, primary),
+        throwsA(isA<ModelRuntimeGrantException>()),
+      );
+      expect(
+        () => registry.reserveRemoval(primaryDigest),
+        throwsA(isA<ModelRegistryException>()),
+      );
     },
   );
 
   test('fail from every non-terminal state releases the lease', () {
     for (final prepare in <void Function(JobLifecycle)>[
       (job) {},
+      (job) => job.requestCancel(),
       (job) => job.toWaiting(),
       (job) {
         job.toWaiting();

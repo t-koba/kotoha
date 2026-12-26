@@ -1475,6 +1475,8 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
                 assertEquals(f.args.get("termsDigest"), lease.getTermsDigest());
                 assertEquals(ModelPackageStore.Provenance.DEPLOYMENT_SIGNED,
                         lease.getProvenance());
+                assertEquals("busy", request(f.plugin, "readStoredFile",
+                        f.readArgs(MANIFEST_PATH, 1024)).error);
                 assertEquals("busy", request(f.plugin, "deleteStored", f.key()).error);
                 assertTrue(new File(f.store, digest + "/package/" + WEIGHTS_PATH).isFile());
             } finally {

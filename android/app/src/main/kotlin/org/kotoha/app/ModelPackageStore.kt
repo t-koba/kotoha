@@ -356,6 +356,9 @@ internal class ModelPackageStore {
         request: Operation,
     ): ByteArray {
         return withStorage(baseDir, request) { directory, _, operation ->
+            // Stored terms can now authorize reuse. Do not establish a new
+            // binding while an earlier runtime still owns this package.
+            if (runtimeLeaseCounts.containsKey(digest)) throw AssetInUse()
             readStored(File(directory, digest), path, limit, operation)
         }
     }

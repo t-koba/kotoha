@@ -69,7 +69,8 @@ final class LocalTranslation {
     required DateTime now,
   }) {
     final prompting = _promptingByModelId[authorization.modelId];
-    return prompting != null &&
+    return !registry.releaseFailed &&
+        prompting != null &&
         prompting.acceptsLanguagePair(
           request.sourceLanguage,
           request.targetLanguage,
