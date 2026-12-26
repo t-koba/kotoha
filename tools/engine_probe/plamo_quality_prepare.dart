@@ -74,7 +74,7 @@ final class _Row {
                   ),
                 )
                 .toString(),
-            if (context != null) 'context': context,
+            'context': ?context,
           },
       ],
     };
@@ -345,7 +345,7 @@ void _splitRetries() {
           'source_language': sourceLanguage,
           'target_language': targetLanguage,
           'prompt': frame(halves[index].text),
-          if (context != null) 'context': context,
+          'context': ?context,
         },
     ];
   }
