@@ -66,8 +66,11 @@ Future<void> _exportWithPassphrase(
   WidgetTester tester,
   String passphrase,
 ) async {
-  await tester.ensureVisible(find.byKey(const ValueKey('export-backup')));
-  await tester.tap(find.byKey(const ValueKey('export-backup')));
+  final export = find.byKey(const ValueKey('export-backup'));
+  await tester.pumpAndSettle();
+  await Scrollable.ensureVisible(tester.element(export), alignment: 0.5);
+  await tester.pumpAndSettle();
+  await tester.tap(export);
   await tester.pumpAndSettle();
   expect(find.text(AppLocalizationsEn().backupPassphraseTitle), findsOneWidget);
   await tester.enterText(

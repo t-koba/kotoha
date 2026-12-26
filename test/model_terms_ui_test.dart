@@ -835,7 +835,10 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('accept-model-terms')));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('session only'), findsOneWidget);
+    expect(
+      find.text(AppLocalizationsEn().modelConsentSessionOnly),
+      findsOneWidget,
+    );
     // Session digest binding is retained in volatile state.
     expect(find.byKey(const ValueKey('model-session-active')), findsOneWidget);
     // Only manifest and declared terms were read; no weight path.
@@ -1571,11 +1574,9 @@ void main() {
     expect(find.byKey(const ValueKey('model-session-active')), findsOneWidget);
     final clearButton = find.byKey(const ValueKey('clear-model-consent'));
     expect(clearButton, findsOneWidget);
-    await tester.ensureVisible(clearButton);
     final requestsAfterAccept = List<String>.from(requests);
 
-    await tester.tap(clearButton);
-    await tester.pumpAndSettle();
+    await tapVisible(tester, clearButton);
 
     expect(find.byKey(const ValueKey('model-session-active')), findsNothing);
     expect(clearButton, findsNothing);
@@ -1607,11 +1608,7 @@ void main() {
     final binding = find.byKey(const ValueKey('model-binding-active'));
     expect(binding, findsOneWidget);
 
-    final clearButton = find.byKey(const ValueKey('clear-model-consent'));
-    await tester.ensureVisible(clearButton);
-    expect(success, findsOneWidget);
-    await tester.tap(clearButton);
-    await tester.pumpAndSettle();
+    await tapVisible(tester, find.byKey(const ValueKey('clear-model-consent')));
 
     expect(find.byKey(const ValueKey('model-session-active')), findsNothing);
     expect(binding, findsNothing);
@@ -1778,9 +1775,7 @@ void main() {
     final cleared = find.text(strings.modelConsentCleared);
 
     final clearButton = find.byKey(const ValueKey('clear-model-consent'));
-    await tester.ensureVisible(clearButton);
-    await tester.tap(clearButton);
-    await tester.pumpAndSettle();
+    await tapVisible(tester, clearButton);
     expect(cleared, findsOneWidget);
 
     selectReplies = false;

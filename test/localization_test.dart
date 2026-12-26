@@ -135,6 +135,9 @@ void main() {
           final imeData = tester.getSemantics(imeSwitch).getSemanticsData();
           expect(imeData.label, contains(imeSetting));
           expect(imeData.flagsCollection.isToggled, Tristate.isFalse);
+          final add = find.text(addLabel);
+          await Scrollable.ensureVisible(tester.element(add), alignment: 0.5);
+          await tester.pumpAndSettle();
           expect(find.bySemanticsLabel(addLabel), findsOneWidget);
           for (final tooltip in tooltips) {
             final control = find.byTooltip(tooltip);
@@ -151,7 +154,12 @@ void main() {
             copyLabels.first,
           );
 
-          await tester.tap(find.text(addLabel));
+          await tester.tap(add);
+          await tester.pumpAndSettle();
+          await Scrollable.ensureVisible(
+            tester.element(find.byTooltip(copyLabels.last)),
+            alignment: 0.5,
+          );
           await tester.pumpAndSettle();
           for (final label in [...copyLabels, ...removeLabels]) {
             final control = find.byTooltip(label);
