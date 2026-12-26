@@ -1,7 +1,5 @@
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show visibleForTesting;
-
 /// Validation errors carry a fixed placeholder instead of the rejected caller
 /// value: translated drafts and JSON documents may contain private text.
 const String _rejectedValue = '<rejected>';
@@ -11,90 +9,29 @@ const String _rejectedValue = '<rejected>';
 /// [start] and [end] are UTF-16 offsets into the original source and cover
 /// only the raw content between the value's double quotes ([end] exclusive).
 /// Object keys are never segments; ids follow source order from zero.
-class JsonStringSegment {
-  const JsonStringSegment({
-    required this.id,
-    required String path,
-    required this.value,
-    required this.start,
-    required this.end,
-  }) : _path = null,
-       // Retain the public parameter name while storing a separate lazy label.
-       // ignore: prefer_initializing_formals
-       _providedPath = path;
-
-  JsonStringSegment._parsed(
+final class JsonStringSegment {
+  const JsonStringSegment._(
     this._path, {
     required this.id,
     required this.value,
     required this.start,
     required this.end,
-  }) : _providedPath = null;
+  });
 
   final int id;
-  final _Path? _path;
-  final String? _providedPath;
+  final _Path _path;
   final String value;
   final int start;
   final int end;
 
-  String get path => _providedPath ?? _path!.label;
-
-  /// Opaque identity of the shared prefix retained by parsed sibling paths.
-  @visibleForTesting
-  Object? get sharedPathPrefixIdentity => _path?.parent;
+  String get path => _path.label;
 }
 
 /// Source-ordered string values of a JSON document and a raw-range rewriter.
 ///
 /// [values] is a frozen snapshot of the scanner's segments.
-class JsonStringSegments {
-  JsonStringSegments(String source, List<JsonStringSegment> values)
-    : this._trusted(source, _validated(source, values));
-
-  /// Enforces the scanner's identity and raw-range contract on every accepted
-  /// segment set, including sets supplied directly to the public constructor.
-  static List<JsonStringSegment> _validated(
-    String source,
-    List<JsonStringSegment> supplied,
-  ) {
-    // Only the parser may assign value ranges. Recomputing them here rejects a
-    // forged range that happens to point at a key or another string.
-    late final List<JsonStringSegment> expected;
-    try {
-      jsonDecode(source);
-      expected = _JsonScanner(source).scan();
-    } on FormatException {
-      throw ArgumentError.value(_rejectedValue, 'source', 'must be valid JSON');
-    }
-    if (supplied.length != expected.length) {
-      throw ArgumentError.value(
-        _rejectedValue,
-        'segments',
-        'segment set does not match source',
-      );
-    }
-    for (var index = 0; index < expected.length; index++) {
-      final segment = supplied[index];
-      final actual = expected[index];
-      if (segment.id != actual.id ||
-          segment.path != actual.path ||
-          segment.value != actual.value ||
-          segment.start != actual.start ||
-          segment.end != actual.end) {
-        throw ArgumentError.value(
-          _rejectedValue,
-          'segments',
-          'segment does not match its source value',
-        );
-      }
-    }
-    // Retain the scanner's immutable values, not the caller's mutable objects
-    // or their rendered labels.
-    return expected;
-  }
-
-  JsonStringSegments._trusted(this.source, List<JsonStringSegment> values)
+final class JsonStringSegments {
+  JsonStringSegments._(this.source, List<JsonStringSegment> values)
     : values = List<JsonStringSegment>.unmodifiable(values);
 
   final String source;
@@ -114,8 +51,8 @@ class JsonStringSegments {
 
       // Both lists contain only scanner-owned segments. Stop at a prefix
       // already compared for a sibling instead of walking it again.
-      _Path? a = left._path!;
-      _Path? b = right._path!;
+      _Path? a = left._path;
+      _Path? b = right._path;
       while (!identical(a, b)) {
         if (a == null || b == null) return false;
         if (!compared.add((a, b))) break;
@@ -135,25 +72,15 @@ class JsonStringSegments {
   String apply(Map<int, String> translations) {
     if (translations.isEmpty) return source;
 
-    final edits = <int, String>{};
-    for (final entry in translations.entries) {
-      final Object id = entry.key;
-      final Object replacement = entry.value;
-      if (id is! int || id < 0 || id >= values.length) {
+    final edits = Map<int, String>.of(translations);
+    for (final id in edits.keys) {
+      if (id < 0 || id >= values.length) {
         throw ArgumentError.value(
           _rejectedValue,
           'translation id',
           'unknown segment id',
         );
       }
-      if (replacement is! String) {
-        throw ArgumentError.value(
-          _rejectedValue,
-          'translation',
-          'must be a String',
-        );
-      }
-      edits[id] = replacement;
     }
 
     final buffer = StringBuffer();
@@ -199,7 +126,7 @@ JsonStringSegments parseJsonStringSegments(String source, {int? maxValues}) {
     // dart:convert's exception carries the rejected document; never expose it.
     throw const FormatException('Invalid JSON source.');
   }
-  return JsonStringSegments._trusted(
+  return JsonStringSegments._(
     source,
     _JsonScanner(source, maxValues: maxValues).scan(),
   );
@@ -412,7 +339,7 @@ class _JsonScanner {
   void _emitString() {
     final (start, end) = _quoted();
     _segments.add(
-      JsonStringSegment._parsed(
+      JsonStringSegment._(
         _path,
         id: _segments.length,
         value: _decoded(start, end),

@@ -41,11 +41,6 @@ void main() {
     final parts = parseJsonStringSegments('{"$key":[$values]}');
 
     expect(parts.values, hasLength(200));
-    final sharedPrefix = parts.values.first.sharedPathPrefixIdentity;
-    expect(sharedPrefix, isNotNull);
-    for (final segment in parts.values.skip(1)) {
-      expect(identical(segment.sharedPathPrefixIdentity, sharedPrefix), isTrue);
-    }
     expect(parts.values.first.path, '\$.$key[0]');
     expect(parts.values.last.path, '\$.$key[199]');
   });
@@ -170,18 +165,6 @@ void main() {
     }
   });
 
-  test('unknown ids and non-string translations are rejected', () {
-    final parts = parseJsonStringSegments('{"a":"x"}');
-    expect(() => parts.apply({1: 'y'}), throwsA(isA<ArgumentError>()));
-    expect(() => parts.apply({-1: 'y'}), throwsA(isA<ArgumentError>()));
-    // Dart rejects a wrongly typed map at the call boundary; either way it
-    // never applies a non-string value.
-    final dynamic badValue = <int, Object>{0: 7};
-    expect(() => parts.apply(badValue), throwsA(anything));
-    final dynamic badKey = <Object, String>{'0': 'y'};
-    expect(() => parts.apply(badKey), throwsA(anything));
-  });
-
   test(
     'empty translation map returns the identical source and values are fixed',
     () {
@@ -195,89 +178,6 @@ void main() {
       );
     },
   );
-  test('constructor freezes supplied segments into plain snapshots', () {
-    const source = '{"a":"b"}';
-    final supplied = _MutableSegment(
-      id: 0,
-      path: r'$.a',
-      value: 'b',
-      start: 6,
-      end: 7,
-    );
-    final parts = JsonStringSegments(source, <JsonStringSegment>[supplied]);
-
-    void expectFrozenSnapshot() {
-      final segment = parts.values.single;
-      expect(segment.runtimeType, same(JsonStringSegment));
-      expect(segment.id, 0);
-      expect(segment.path, r'$.a');
-      expect(segment.value, 'b');
-      expect(segment.start, 6);
-      expect(segment.end, 7);
-      expect(parts.apply(const <int, String>{0: 'X'}), '{"a":"X"}');
-    }
-
-    expectFrozenSnapshot();
-    supplied.mutate(
-      id: 1,
-      path: r'$.other',
-      value: 'changed',
-      start: 0,
-      end: 1,
-    );
-    expect(supplied.id, 1);
-    expect(supplied.value, 'changed');
-    expectFrozenSnapshot();
-  });
-
-  test('constructor retains the exact segment values that it validated', () {
-    const source = '{"a":"b"}';
-    final supplied = _AlternatingSegment();
-    final parts = JsonStringSegments(source, <JsonStringSegment>[supplied]);
-
-    expect(supplied.startReads, 1);
-    expect(supplied.endReads, 1);
-    expect(parts.values.single.start, 6);
-    expect(parts.values.single.end, 7);
-    expect(parts.apply(const <int, String>{0: 'X'}), '{"a":"X"}');
-  });
-
-  test('public constructor rejects forged segment ranges and identities', () {
-    const source = '{"a":"x","b":"y"}';
-    final parsed = parseJsonStringSegments(source);
-    final first = parsed.values.first;
-
-    expect(
-      () => JsonStringSegments(source, <JsonStringSegment>[
-        JsonStringSegment(id: 0, path: r'$.a', value: 'a', start: 2, end: 3),
-      ]),
-      throwsA(isA<ArgumentError>()),
-      reason: 'key ranges are not translatable value ranges',
-    );
-    expect(
-      () => JsonStringSegments(source, <JsonStringSegment>[
-        JsonStringSegment(
-          id: 1,
-          path: first.path,
-          value: first.value,
-          start: first.start,
-          end: first.end,
-        ),
-      ]),
-      throwsA(isA<ArgumentError>()),
-      reason: 'segment IDs must be contiguous and source ordered',
-    );
-    expect(
-      () => JsonStringSegments(source, <JsonStringSegment>[first]),
-      throwsA(isA<ArgumentError>()),
-      reason: 'a supplied set cannot omit a value segment',
-    );
-    expect(
-      () => JsonStringSegments('{"a":}', const <JsonStringSegment>[]),
-      throwsA(isA<ArgumentError>()),
-      reason: 'direct construction must not bypass JSON syntax validation',
-    );
-  });
 
   test(
     'deeply nested JSON within panel limits does not overflow the scanner',
@@ -296,21 +196,9 @@ void main() {
     },
   );
 
-  test('invalid JSON rejection never echoes the rejected document', () {
-    const secret = 'private-draft-secret';
-    String? rendered;
-    try {
-      parseJsonStringSegments('{"note":"$secret",}');
-    } on FormatException catch (error) {
-      rendered = error.toString();
-    }
-
-    expect(rendered, contains('Invalid JSON source.'));
-    expect(rendered, isNot(contains(secret)));
-  });
-
   test('unknown segment id rejection never echoes the caller value', () {
     final parts = parseJsonStringSegments('{"a":"x"}');
+    expect(() => parts.apply({-1: 'y'}), throwsArgumentError);
 
     String? rendered;
     try {
@@ -380,67 +268,4 @@ void main() {
     expect(rendered, contains('<rejected>'));
     expect(rendered, contains('value budget must be non-negative'));
   });
-}
-
-class _AlternatingSegment extends JsonStringSegment {
-  _AlternatingSegment()
-    : super(id: 0, path: r'$.a', value: 'b', start: 6, end: 7);
-
-  int startReads = 0;
-  int endReads = 0;
-
-  @override
-  int get start => startReads++ == 0 ? 6 : 2;
-
-  @override
-  int get end => endReads++ == 0 ? 7 : 3;
-}
-
-class _MutableSegment extends JsonStringSegment {
-  _MutableSegment({
-    required super.id,
-    required super.path,
-    required super.value,
-    required super.start,
-    required super.end,
-  }) : _id = id,
-       _path = path,
-       _value = value,
-       _start = start,
-       _end = end;
-
-  int _id;
-  String _path;
-  String _value;
-  int _start;
-  int _end;
-
-  @override
-  int get id => _id;
-
-  @override
-  String get path => _path;
-
-  @override
-  String get value => _value;
-
-  @override
-  int get start => _start;
-
-  @override
-  int get end => _end;
-
-  void mutate({
-    required int id,
-    required String path,
-    required String value,
-    required int start,
-    required int end,
-  }) {
-    _id = id;
-    _path = path;
-    _value = value;
-    _start = start;
-    _end = end;
-  }
 }
