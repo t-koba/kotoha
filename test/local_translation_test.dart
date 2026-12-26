@@ -358,7 +358,6 @@ void main() {
   });
 
   test('unregistered model prompting fails closed and releases the pin', () {
-    expect(LocalTranslation().supportsModel('synthetic-model'), isFalse);
     final reg = registry();
     final service = LocalTranslation(
       consumer: AndroidEvidenceTranslation(channel: channel),

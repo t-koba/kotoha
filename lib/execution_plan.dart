@@ -98,11 +98,11 @@ class PlanEligibility {
   bool get resource => _reasons.contains(PlanIneligibility.resource);
 }
 
-/// Checks a request against one task's declarations via [CapabilityResolver].
+/// Checks a request against one task's declarations without copying the manifest.
 ///
 /// An unknown task id yields only [PlanIneligibility.unknownTask]; otherwise
 /// every failing reason is collected. Type support is an exact match after case normalization against
-/// the declared types, routes are the resolver's exact declared source/target
+/// the declared types, routes are exact declared source/target
 /// pairs, and all three declared resource numbers must be non-negative and
 /// within the corresponding budget. No other claim is made.
 PlanEligibility evaluateDeclaredEligibility(
@@ -110,8 +110,7 @@ PlanEligibility evaluateDeclaredEligibility(
   DeclaredModelCapabilities capabilities,
   String capabilityId,
 ) {
-  final resolver = CapabilityResolver(capabilities);
-  final task = resolver.capability(capabilityId);
+  final task = capabilities.capability(capabilityId);
   if (task == null) {
     return PlanEligibility(const {PlanIneligibility.unknownTask});
   }
@@ -125,15 +124,11 @@ PlanEligibility evaluateDeclaredEligibility(
   )) {
     reasons.add(PlanIneligibility.outputType);
   }
-  if (!resolver.declaresRoute(
-    capabilityId,
-    request.sourceLanguage,
-    request.targetLanguage,
-  )) {
+  if (task.route(request.sourceLanguage, request.targetLanguage) == null) {
     reasons.add(PlanIneligibility.route);
   }
 
-  final resources = resolver.capabilities.resources;
+  final resources = capabilities.resources;
   if (resources.storageBytes < 0 ||
       resources.storageBytes > request.storageBudgetBytes ||
       resources.peakHostBytes < 0 ||

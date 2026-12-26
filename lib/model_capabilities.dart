@@ -63,6 +63,19 @@ class DeclaredTaskCapability {
 
   /// Declared routes only.
   final List<DeclaredRoute> routes;
+
+  /// Exact declared pair, ignoring tag case. Language lists do not imply routes.
+  DeclaredRoute? route(String source, String target) {
+    final from = source.toLowerCase();
+    final to = target.toLowerCase();
+    for (final route in routes) {
+      if (route.source.toLowerCase() == from &&
+          route.target.toLowerCase() == to) {
+        return route;
+      }
+    }
+    return null;
+  }
 }
 
 /// Resource needs as declared by the manifest.
@@ -101,6 +114,14 @@ class DeclaredModelCapabilities {
   final List<DeclaredTaskCapability> tasks;
   final List<String> requiredCapabilities;
   final DeclaredResourceNeeds resources;
+
+  /// Exact declared task id, else null.
+  DeclaredTaskCapability? capability(String id) {
+    for (final task in tasks) {
+      if (task.id == id) return task;
+    }
+    return null;
+  }
 
   /// A fail-closed empty declaration: no tasks, capabilities or routes.
   static const DeclaredModelCapabilities empty = DeclaredModelCapabilities(
@@ -174,13 +195,7 @@ class CapabilityResolver {
   List<String> get capabilityIds =>
       List<String>.unmodifiable(capabilities.tasks.map((task) => task.id));
 
-  /// Exact declared task id, else null.
-  DeclaredTaskCapability? capability(String id) {
-    for (final task in capabilities.tasks) {
-      if (task.id == id) return task;
-    }
-    return null;
-  }
+  DeclaredTaskCapability? capability(String id) => capabilities.capability(id);
 
   bool hasCapability(String id) => capability(id) != null;
 
@@ -210,17 +225,6 @@ class CapabilityResolver {
   bool get declaresMeasuredResourceBasis =>
       capabilities.resources.basis == 'measured';
 
-  DeclaredRoute? _route(String capabilityId, String source, String target) {
-    final task = capability(capabilityId);
-    if (task == null) return null;
-    final from = source.toLowerCase();
-    final to = target.toLowerCase();
-    for (final route in task.routes) {
-      if (route.source.toLowerCase() == from &&
-          route.target.toLowerCase() == to) {
-        return route;
-      }
-    }
-    return null;
-  }
+  DeclaredRoute? _route(String capabilityId, String source, String target) =>
+      capability(capabilityId)?.route(source, target);
 }

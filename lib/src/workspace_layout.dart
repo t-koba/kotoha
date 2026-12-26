@@ -16,10 +16,10 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
   _RemovedTranslation? get _lastRemoval;
 
   ModelSession get _modelSession;
-  bool _localTranslationAvailable(int index);
+  PlanRequest? _localTranslationRequest(_TranslationFields fields);
   bool _isTranslating(_TranslationFields fields);
   void _cancelTranslation(_TranslationFields fields);
-  Future<void> _translateOnDevice(int index);
+  Future<void> _translateOnDevice(_TranslationFields fields);
 
   void _addTranslation();
   Future<void> _removeTranslation(_TranslationFields fields);
@@ -259,8 +259,8 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
                             : strings.translateOnDevice,
                         onPressed: translating
                             ? () => _cancelTranslation(fields)
-                            : _localTranslationAvailable(index)
-                            ? () => _translateOnDevice(index)
+                            : _localTranslationRequest(fields) != null
+                            ? () => _translateOnDevice(fields)
                             : null,
                         icon: Icon(translating ? Icons.stop : Icons.translate),
                       );

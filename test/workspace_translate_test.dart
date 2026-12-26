@@ -377,7 +377,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<IconButton>(translateButton()).onPressed, isNull);
 
-    await tester.enterText(find.byKey(const ValueKey('source-language')), 'de');
+    final source = find.byKey(const ValueKey('source-language'));
+    for (final unavailable in ['not a tag', 'en']) {
+      await tester.enterText(source, unavailable);
+      await tester.pumpAndSettle();
+      expect(tester.widget<IconButton>(translateButton()).onPressed, isNull);
+    }
+    await tester.enterText(source, 'DE');
     await tester.pumpAndSettle();
     expect(tester.widget<IconButton>(translateButton()).onPressed, isNotNull);
   }, variant: const TargetPlatformVariant({TargetPlatform.android}));

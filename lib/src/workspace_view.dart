@@ -75,37 +75,51 @@ mixin _WorkspaceView on State<TextWorkspacePage>
     setState(() => _xmlValuesOpen = !_xmlValuesOpen);
   }
 
-  /// Whether the on-device translate action for card [index] may start:
-  /// an accepted authorization with live runtime-use consent, no card
-  /// already translating, no model action in flight, and source text plus
-  /// both languages present. The Android consumer itself still decides
-  /// admission and prompting support at dispatch.
   @override
-  bool _localTranslationAvailable(int index) {
+  PlanRequest? _localTranslationRequest(_TranslationFields fields) {
     final session = _modelSession;
     final authorization = session.authorization;
-    return authorization != null &&
-        session.registry.activeId == authorization.manifestDigest &&
-        _localTranslation.supportsModel(authorization.modelId) &&
-        session.runtimeTranslationAllowed &&
-        _appResumed &&
-        !_translationJobs.containsKey(_translations[index]) &&
-        !_modelActionsDisabled &&
-        _sourceText.text.trim().isNotEmpty &&
-        _sourceLanguage.text.trim().isNotEmpty &&
-        _translations[index].languageText.trim().isNotEmpty;
+    if (authorization == null ||
+        session.registry.activeId != authorization.manifestDigest ||
+        !_appResumed ||
+        _translationJobs.containsKey(fields) ||
+        _modelActionsDisabled ||
+        _sourceText.text.trim().isEmpty ||
+        _sourceLanguage.text.isEmpty ||
+        fields.languageText.isEmpty) {
+      return null;
+    }
+    final PlanRequest request;
+    try {
+      request = PlanRequest(
+        inputType: 'text',
+        outputType: 'translations',
+        sourceLanguage: _sourceLanguage.text,
+        targetLanguage: fields.languageText,
+        storageBudgetBytes: authorization.capabilities.resources.storageBytes,
+        hostBudgetBytes: resourceHostMemoryBudgetBytes,
+        acceleratorBudgetBytes: resourceAcceleratorMemoryBudgetBytes,
+      );
+    } on ArgumentError {
+      // The editor also accepts free-form labels for manual translations.
+      return null;
+    }
+    return _localTranslation.canTranslate(
+          consents: session.consents,
+          registry: session.registry,
+          authorization: authorization,
+          request: request,
+          now: DateTime.now().toUtc(),
+        )
+        ? request
+        : null;
   }
 
-  /// Translates the workspace source into card [index] on device. The
-  /// result lands in the card's editable field and stays memory-only
-  /// until the user copies, exports or saves it like any manual text.
   @override
-  Future<void> _translateOnDevice(int index) async {
-    final fields = _translations[index];
+  Future<void> _translateOnDevice(_TranslationFields fields) async {
     final authorization = _modelSession.authorization;
-    if (authorization == null || _translationJobs.containsKey(fields)) {
-      return;
-    }
+    final request = _localTranslationRequest(fields);
+    if (authorization == null || request == null) return;
     final strings = AppLocalizations.of(context)!;
     final sourceLanguage = _sourceLanguage.text;
     final targetLanguage = fields.languageText;
@@ -148,15 +162,6 @@ mixin _WorkspaceView on State<TextWorkspacePage>
     String? result;
     setState(() {});
     try {
-      final request = PlanRequest(
-        inputType: 'text',
-        outputType: 'translations',
-        sourceLanguage: sourceLanguage,
-        targetLanguage: targetLanguage,
-        storageBudgetBytes: authorization.capabilities.resources.storageBytes,
-        hostBudgetBytes: resourceHostMemoryBudgetBytes,
-        acceleratorBudgetBytes: resourceAcceleratorMemoryBudgetBytes,
-      );
       final glossaryTerms = directionalPromptTerms(
         _glossary,
         sourceLanguage: sourceLanguage,

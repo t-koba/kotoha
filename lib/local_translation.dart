@@ -60,11 +60,31 @@ final class LocalTranslation {
   final AndroidEvidenceTranslation _consumer;
   final Map<String, TranslationPrompting> _promptingByModelId;
 
-  /// Whether prompting is deployed for [modelId]. Availability checks use
-  /// this so an installed model with no prompting support never presents
-  /// an enabled translate action that can only refuse at dispatch.
-  bool supportsModel(String modelId) =>
-      _promptingByModelId.containsKey(modelId);
+  /// Read-only preflight for the editor. Dispatch still requires a fresh grant.
+  bool canTranslate({
+    required ConsentStore consents,
+    required ModelRegistry registry,
+    required EphemeralModelAuthorization authorization,
+    required PlanRequest request,
+    required DateTime now,
+  }) {
+    final prompting = _promptingByModelId[authorization.modelId];
+    return prompting != null &&
+        prompting.acceptsLanguagePair(
+          request.sourceLanguage,
+          request.targetLanguage,
+        ) &&
+        evaluateModelUse(
+          consents: consents,
+          registry: registry,
+          authorization: authorization,
+          purpose: ConsentPurpose.translation,
+          capabilityId: _capabilityId,
+          partyId: _localParty,
+          request: request,
+          now: now,
+        ).eligible;
+  }
 
   static const _capabilityId = 'translation.text';
   static const _localParty = 'kotoha.local';
