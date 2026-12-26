@@ -133,8 +133,28 @@ The following gates remain open before the production automatic-translation rout
 
 ## Android compiler-rt
 
-The [API 35 APK inventory](https://github.com/t-koba/kotoha/actions/runs/51883957968)
-identifies four builtins on both ABIs: `comparetf2.c.o`, `divti3.c.o`,
+All four Arm64 NDK archives in the [API 35 APK inventory](https://github.com/t-koba/kotoha/actions/runs/51883957968)
+match the [official r28c prebuilts](https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+/refs/tags/ndk-r28c/clang-r530567e/):
+
+- Decoded `runtimes_ndk_cxx` builtins and unwind archives and
+  `android_libc++/ndk/aarch64/lib/libc++abi.a` match by SHA-256. All three
+  contain Android Clang 19.0.1 build 13624864 identifiers. The five selected
+  builtin C objects have that compiler comment; the eight assembly helpers
+  do not (`experiments/1b6387ca778548938f11938c855685c3`,
+  `d57f4d8c857047b3a1b778abd2e0ff79`, `6c3cb972f3b1430a9029daa0e3892390`,
+  `2b8faf939ed548579ac8bb66681d9f97`).
+- For `libc++_static.a`, the [Arm64 probe archive inventory](https://github.com/t-koba/kotoha/actions/runs/51885659766)
+  joins APK input SHA-256 `111648eb99781b8a734f3557aa1bd1efbd875af6b35b545eae1d89d75cd41b2a`
+  to upstream Git blob `18e2722bbca26e745a811330fe958445520a9b0d`. This
+  compares archives, not the two links' selected members.
+
+Build 13624864's [runtime recipe](https://android.googlesource.com/toolchain/llvm_android/+/e727bfb014bd436f581a66a450c939a6983a1fc3/do_build.py#1139)
+uses the LLVM toolchain for builtins, unwind and device libc++/libc++abi;
+[NDK packaging](https://android.googlesource.com/platform/ndk/+/refs/tags/ndk-r28c/ndk/checkbuild.py#513)
+takes the Linux prebuilt runtimes. This supports a Clang build independently
+of GCC, not per-object command attestation or proof for a future release link.
+
+The APK inventory identifies four builtins on both ABIs: `comparetf2.c.o`, `divti3.c.o`,
 `emutls.c.o` and `udivmodti4.c.o`. Arm64 also extracts `aarch64.c.o` and eight
 `outline_atomic_*.S.o` helpers (cas, ldadd and swp). The NDK base's
 [build rules](https://github.com/llvm/llvm-project/blob/3b5e7c83a6e226d5bd7ed2e9b67449b64812074c/compiler-rt/lib/builtins/CMakeLists.txt#L560-L601)
@@ -158,8 +178,8 @@ all extracted code survives linking. Two origins matter for binary delivery:
   target code, the [exception](https://github.com/gcc-mirror/gcc/blob/33befddcb849235353dc263db1c7d07dc15c9faa/COPYING.RUNTIME)
   permits independent modules under their own terms if **all** target code
   comes from eligible compilation processes, including builds without any
-  GCC-based work as compiler tools. Confirm that basis for the proposed link,
-  including prebuilt inputs, before distribution. Do not infer a grant to
+  GCC-based work as compiler tools. Verify the release link still uses
+  those prebuilts and an eligible toolchain for app and llama.cpp sources. Do not infer a grant to
   redistribute runtime sources or compiler intermediates.
 
 ## Decision
