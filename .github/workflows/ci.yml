@@ -1032,7 +1032,7 @@ jobs:
           case "$enabled" in
             true) ;;
             false)
-              echo '::warning::Native export panel XCTest was not run because VoiceOver is disabled on the hosted macOS runner.'
+              echo '::warning::Full workspace XCUI route was not run because VoiceOver is disabled on the hosted macOS runner.'
               ;;
             *)
               echo '::error::Unexpected VoiceOver state: expected true or false.'
@@ -1078,6 +1078,22 @@ jobs:
             -default-test-execution-time-allowance 30 \
             -maximum-test-execution-time-allowance 30 \
             CODE_SIGN_IDENTITY="-"
+      - name: Exercise workspace export with native Cancel independently of VoiceOver
+        id: macos-native-cancel
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          result="$HOME/Library/Containers/org.kotoha.app/Data/export-cancel-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          test ! -e "$result"
+          trap 'rm -f "$result"' EXIT
+          TEST_RUNNER_KOTOHA_CANCEL_RESULT="$result" TEST_RUNNER_KOTOHA_PANEL_TIMEOUT_SECONDS=15 \
+          xcodebuild test -workspace macos/Runner.xcworkspace -scheme Runner \
+            -configuration Debug -sdk macosx -destination "platform=macOS" -destination-timeout 60 \
+            -only-testing:RunnerUITests/NativeExportPanelUITests/testNativeCancelTransaction \
+            -parallel-testing-enabled NO -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance 60 -maximum-test-execution-time-allowance 60 \
+            FLUTTER_TARGET=integration_test/macos_export_panel_test.dart CODE_SIGN_IDENTITY="-"
+          test "$(cat "$result")" = cancelled
       - name: Write sanitized macOS CI stage summary
         if: ${{ always() && steps.macos-checkout.outcome == 'success' }}
         continue-on-error: true
@@ -1097,6 +1113,7 @@ jobs:
           KOTOHA_MACOS_STAGE_NATIVE_EXPORT_COMPILE: ${{ steps.macos-native-export-compile.outcome }}
           KOTOHA_MACOS_STAGE_VOICEOVER_PROBE: ${{ steps.voiceover.outcome }}
           KOTOHA_MACOS_STAGE_NATIVE_EXPORT_UI_TEST: ${{ steps.macos-native-export-ui-test.outcome }}
+          KOTOHA_MACOS_STAGE_NATIVE_CANCEL: ${{ steps.macos-native-cancel.outcome }}
           KOTOHA_MACOS_STAGE_NATIVE_KEYCHAIN_TEST: ${{ steps.macos-native-keychain-test.outcome }}
         run: python3 tools/macos_ci_summary.py --output "$RUNNER_TEMP/macos-ci-stage-summary.json"
       - name: Retain sanitized macOS CI stage summary

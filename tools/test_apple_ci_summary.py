@@ -32,6 +32,7 @@ STAGE_STEPS_MACOS = {
     "native_export_compile": "macos-native-export-compile",
     "voiceover_probe": "voiceover",
     "native_export_ui_test": "macos-native-export-ui-test",
+    "native_cancel": "macos-native-cancel",
     "native_keychain_test": "macos-native-keychain-test",
 }
 

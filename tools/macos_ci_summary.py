@@ -16,6 +16,7 @@ STAGES = (
     "native_export_compile",
     "voiceover_probe",
     "native_export_ui_test",
+    "native_cancel",
     "native_keychain_test",
 )
 

@@ -16,7 +16,6 @@ final class NativeExportPanelUITests: XCTestCase {
     }
     panelTimeout = timeout
     app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
-    app.launch()
   }
 
   override func tearDownWithError() throws {
@@ -89,6 +88,7 @@ final class NativeExportPanelUITests: XCTestCase {
   }
 
   func testNativeSavePanelIsAccessibleAndCancelPreservesDraft() {
+    app.launch()
     let translation = "macOS panel probe"
     let field = app.descendants(matching: .any).matching(NSPredicate(
       format: "identifier == %@ AND (elementType == %d OR elementType == %d)",
@@ -136,6 +136,27 @@ final class NativeExportPanelUITests: XCTestCase {
       "Export action is unavailable")
     exportButton.click()
 
+    cancelNativeExport()
+
+    XCTAssertTrue(
+      field.waitForExistence(timeout: panelTimeout),
+      "Translation field disappeared after cancellation")
+    XCTAssertTrue((field.value as? String) == translation,
+                  "Cancellation did not preserve the translation draft")
+  }
+
+  func testNativeCancelTransaction() throws {
+    let result = try XCTUnwrap(ProcessInfo.processInfo.environment["KOTOHA_CANCEL_RESULT"])
+    app.launchEnvironment["KOTOHA_CANCEL_RESULT"] = result
+    app.launch()
+    cancelNativeExport()
+    let finished = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+      (try? String(contentsOfFile: result, encoding: .utf8)) == "cancelled"
+    }, object: nil)
+    wait(for: [finished], timeout: panelTimeout)
+  }
+
+  private func cancelNativeExport() {
     let panelExport = app.buttons["Export"]
     let panelCancel = app.buttons["Cancel"]
     XCTAssertTrue(panelExport.waitForExistence(timeout: panelTimeout),
@@ -143,11 +164,5 @@ final class NativeExportPanelUITests: XCTestCase {
     XCTAssertTrue(panelCancel.waitForExistence(timeout: panelTimeout),
                   "Native save panel Cancel button was not exposed to XCUI")
     panelCancel.click()
-
-    XCTAssertTrue(
-      field.waitForExistence(timeout: panelTimeout),
-      "Translation field disappeared after cancellation")
-    XCTAssertTrue((field.value as? String) == translation,
-                  "Cancellation did not preserve the translation draft")
   }
 }
