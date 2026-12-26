@@ -1768,6 +1768,20 @@ jobs:
             echo "Android SDK apkanalyzer tool not found" >&2
             exit 1
           fi
+          # Check the compiled manifest, including permissions merged from dependencies.
+          "$analyzer" manifest print "$package" | python3 -c '
+          import sys, xml.etree.ElementTree as ET
+          manifest = ET.parse(sys.stdin.buffer).getroot()
+          if manifest.tag != "manifest" or manifest.find("application") is None:
+              sys.exit("Invalid release APK manifest")
+          for permission in manifest:
+              if not permission.tag.startswith("uses-permission"):
+                  continue
+              name = permission.get("{http://schemas.android.com/apk/res/android}name")
+              if not name or name == "android.permission.INTERNET":
+                  sys.exit(f"Unexpected release APK permission: {name}")
+          print("Release APK does not request android.permission.INTERNET")
+          '
           report="$output/android-dex-package-inventory.txt"
           {
             printf 'source_revision=%s\n' "$GITHUB_SHA"

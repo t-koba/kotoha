@@ -54,7 +54,12 @@ before and after workspace translation. These checks test whether translation
 needs connectivity; they are not continuous traffic monitoring or proof that
 no connection was attempted. The runner still downloads build inputs and
 fixtures. The debug app retains `INTERNET` for Flutter tooling and uses
-loopback; verify permissions separately on any proposed release APK.
+loopback. The shared CMake configuration disables the llama.cpp server,
+common utilities and GGML RPC backend. Separately, unsigned Android release
+CI checks the packaged manifest with `apkanalyzer` and rejects `INTERNET`,
+including requests merged from libraries. This checks the app's own
+permission, not the behavior of external document providers. The release
+APK does not include the inference runtime.
 
 The following gates remain open before the production automatic-translation route can be enabled:
 
