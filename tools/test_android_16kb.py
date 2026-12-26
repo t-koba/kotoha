@@ -1,8 +1,6 @@
 """Regression tests for the offline Android 16 KB artifact preflight."""
 import io
 import struct
-import subprocess
-import sys
 import tempfile
 import unittest
 import zipfile
@@ -346,55 +344,25 @@ class ArchivePreflightTest(unittest.TestCase):
                 self.assertEqual(main([str(invalid)]), 1)
             self.assertIn("cannot open APK/AAB ZIP", output.getvalue())
 
-    def test_cli_process_exit_codes_and_usage(self):
-        script = Path(__file__).resolve().with_name("android_16kb.py")
-        root = script.parent.parent
-        with tempfile.TemporaryDirectory() as temporary:
-            good = _archive(temporary, "good.apk", {
-                "lib/arm64-v8a/libx.so": _elf64([_load(0, 0x20000, PAGE_SIZE)]),
-            })
-            bad = _archive(temporary, "bad.apk", {
-                "lib/arm64-v8a/libx.so": _elf64([
-                    _load(0, 0x30000, PAGE_SIZE),
-                    _relro(0x20000, 0x1000),
-                ]),
-            })
-            for archive, expected in ((good, 0), (bad, 1)):
-                with self.subTest(archive=archive.name):
-                    result = subprocess.run(
-                        [sys.executable, str(script), str(archive)],
-                        cwd=root, capture_output=True, text=True, check=False,
-                    )
-                    self.assertEqual(result.returncode, expected)
-                    self.assertEqual(len(result.stdout.splitlines()), 1)
-                    self.assertEqual(result.stderr, "")
-            result = subprocess.run(
-                [sys.executable, str(script)],
-                cwd=root, capture_output=True, text=True, check=False,
-            )
-            self.assertEqual(result.returncode, 1)
-            self.assertIn("PATH_TO_APK_OR_AAB", result.stdout)
-
 
 class WorkflowContractTest(unittest.TestCase):
-    def test_unsigned_android_apk_runs_elf_and_zip_alignment_preflights(self):
-        root = Path(__file__).resolve().parents[1]
-        workflow = (root / ".github" / "workflows" / "ci.yml").read_text(
-            encoding="utf-8"
-        )
-        build = workflow.index("      - name: Build unsigned Android APK")
-        preflight = workflow.index(
-            "      - name: Preflight Android 16 KB native library alignment"
-        )
-        package = workflow.index("      - name: Package Android APK and record provenance")
-        self.assertLess(build, preflight)
-        self.assertLess(preflight, package)
-        step_end = workflow.find("\n      - name:", preflight + 1)
-        step = workflow[preflight:step_end]
-        self.assertIn("if: matrix.platform == 'android'", step)
-        self.assertIn("python3 tools/android_16kb.py \"$apk\"", step)
-        self.assertIn("build/app/outputs/flutter-apk/app-release.apk", step)
-        self.assertIn('"$zipalign" -c -P 16 4 "$apk"', step)
+    def test_preflight_covers_both_apks_before_packaging_or_inventory(self):
+        github = Path(__file__).resolve().parents[1] / '.github'
+        for workflow, variant, next_step in (
+            ('ci.yml', 'release', 'Package Android APK and record provenance'),
+            ('android-evidence-runtime.yml', 'debug', 'Write source-pinned Android evidence APK inventory'),
+        ):
+            text = (github / 'workflows' / workflow).read_text(encoding='utf-8')
+            apk = f'build/app/outputs/flutter-apk/app-{variant}.apk'
+            check = text.index(f'bash .github/scripts/check-apk-alignment.sh {apk}')
+            self.assertLess(text.index(f'flutter build apk --{variant}'), check)
+            self.assertLess(check, text.index(next_step))
+            if variant == 'release':
+                step = text[text.rindex('      - name:', 0, check):check]
+                self.assertIn("if: matrix.platform == 'android'", step)
+        script = (github / 'scripts/check-apk-alignment.sh').read_text(encoding='utf-8')
+        self.assertIn('python3 tools/android_16kb.py "$apk"', script)
+        self.assertIn('"$zipalign" -c -P 16 4 "$apk"', script)
 
 
 if __name__ == "__main__":

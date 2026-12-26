@@ -90,6 +90,10 @@ and closed until evidence is tied to the same release artifact:
   consumer release. The opt-in workflow checks that the runtime `.so` exists
   for `arm64-v8a` and `x86_64`, then writes a deterministic, metadata-only
   inventory bound to the APK digest, source SHA, and CI run/attempt.
+  Both APK workflows run the same [16 KB alignment preflight](https://developer.android.com/guide/practices/page-sizes):
+  check 64-bit ELF load alignment and RELRO boundaries, then check ZIP
+  alignment with SDK `zipalign -c -P 16 4`. This includes the translation
+  library only in the evidence APK. It is not a 16 KB device execution test.
   Both this inventory and the unsigned release manifest check that the APK
   contains exactly the committed `assets/licenses/` files, byte for byte.
   `android-evidence-runtime-apk-inventory` schema 3 associates each packaged

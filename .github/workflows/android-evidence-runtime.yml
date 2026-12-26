@@ -122,6 +122,8 @@ jobs:
           retention-days: 7
       - name: Verify evidence runtime APK membership
         run: python3 tools/check_android_runtime_library.py --require build/app/outputs/flutter-apk/app-debug.apk
+      - name: Preflight evidence APK 16 KB native library alignment
+        run: bash .github/scripts/check-apk-alignment.sh build/app/outputs/flutter-apk/app-debug.apk
       - name: Write source-pinned Android evidence APK inventory
         id: evidence-apk-inventory
         run: >-
