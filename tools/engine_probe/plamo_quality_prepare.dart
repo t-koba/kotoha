@@ -34,7 +34,7 @@ final class _Row {
 
   Map<String, Object?> toJson(String targetCode) {
     final frame = const PlamoPrompting().prepare(
-      sourceLanguage: 'en',
+      sourceLanguage: lp.split('-').first,
       targetLanguage: targetCode,
     );
     final content = translationContent(source).current;
@@ -243,6 +243,7 @@ void _splitRetries() {
     final snapshot = segment['input_snapshot'];
     final sourceText = segment['source_text'];
     final separatorAfter = segment['separator_after'];
+    final sourceLanguage = segment['source_language'];
     final targetLanguage = segment['target_language'];
     if (snapshot is! String ||
         !RegExp(snapshotPattern).hasMatch(snapshot) ||
@@ -251,7 +252,9 @@ void _splitRetries() {
         sourceText.isEmpty ||
         separatorAfter is! String ||
         targetLanguage is! String ||
-        !targetCodes.contains(targetLanguage)) {
+        sourceLanguage is! String ||
+        !(sourceLanguage == 'en' && targetCodes.contains(targetLanguage) ||
+            sourceLanguage == 'ja' && targetLanguage == 'en')) {
       throw const FormatException('Invalid retry segment');
     }
     final halves = halvedChunk((
@@ -267,7 +270,7 @@ void _splitRetries() {
       throw const FormatException('Retry split did not preserve source text');
     }
     final frame = prompting.prepare(
-      sourceLanguage: 'en',
+      sourceLanguage: sourceLanguage,
       targetLanguage: targetLanguage,
     );
     childRows[snapshot] = [
@@ -278,7 +281,7 @@ void _splitRetries() {
               .toString(),
           'source_text': halves[index].text,
           'separator_after': halves[index].separatorAfter,
-          'source_language': 'en',
+          'source_language': sourceLanguage,
           'target_language': targetLanguage,
           'prompt': frame(halves[index].text),
         },
@@ -291,6 +294,26 @@ void main(List<String> args) {
   try {
     if (args.length == 1 && args.single == '--split-retries') {
       _splitRetries();
+      return;
+    }
+    if (args.length == 1 && args.single == '--ja-en') {
+      final rows = _array(jsonDecode(stdin.readLineSync() ?? ''), 'WMT23');
+      stdout.writeln(
+        jsonEncode({
+          'chunk_code_units': translationChunkCodeUnits,
+          'samples': [
+            for (final row in rows)
+              _Row(
+                lp: 'ja-en',
+                domain: row['domain'] as String,
+                segmentId: row['segment_id'] as int,
+                badSource: false,
+                source: row['source'] as String,
+                target: row['reference'] as String,
+              ).toJson('en'),
+          ],
+        }),
+      );
       return;
     }
     if (args.length != 3) {

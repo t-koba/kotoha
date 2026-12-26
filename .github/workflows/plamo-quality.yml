@@ -7,6 +7,7 @@ on:
       - .github/workflows/plamo-quality.yml
       - tools/engine_probe/plamo_quality.py
       - tools/engine_probe/mtme_compare.py
+      - tools/engine_probe/wmt23_ja_en.py
       - tools/engine_probe/plamo_quality_prepare.dart
       - tools/engine_probe/test_plamo_quality.py
       - tools/engine_probe/requirements-quality.txt
@@ -22,24 +23,24 @@ on:
         required: false
         type: string
       direction:
-        description: Run all four directions or resume one direction
-        default: all
+        description: Japanese to English (WMT23), all four WMT24++ directions, or resume one WMT24++ direction
+        default: ja-en
         required: true
         type: choice
-        options: [all, en-ja_JP, en-gu_IN, en-kn_IN, en-ml_IN]
+        options: [ja-en, all, en-ja_JP, en-gu_IN, en-kn_IN, en-ml_IN]
       domain:
-        description: Run every domain or resume one domain
+        description: WMT24++ only. Run every domain or resume one domain
         default: all
         required: true
         type: choice
         options: [all, literary, news, social, speech]
       sample_start:
-        description: Zero-based position in the selected domain (0–24)
+        description: WMT24++ only. Zero-based position in the selected domain (0–24)
         default: 0
         required: true
         type: number
       sample_count:
-        description: Number of examples per selected domain (1–25)
+        description: WMT24++ only. Number of examples per selected domain (1–25)
         default: 25
         required: true
         type: number
@@ -85,6 +86,7 @@ jobs:
       - name: Validate selection and partition each direction
         id: select
         env:
+          DOMAIN_INPUT: ${{ inputs.domain }}
           DIRECTION_INPUT: ${{ inputs.direction }}
           SAMPLE_START: ${{ inputs.sample_start }}
           SAMPLE_COUNT: ${{ inputs.sample_count }}
@@ -97,6 +99,11 @@ jobs:
 
           allowed = ("en-ja_JP", "en-gu_IN", "en-kn_IN", "en-ml_IN")
           selected = os.environ.get("DIRECTION_INPUT") or "all"
+          if selected == "ja-en":
+              if (os.environ['DOMAIN_INPUT'], os.environ['SAMPLE_START'], os.environ['SAMPLE_COUNT']) != ('all', '0', '25'):
+                  raise SystemExit('WMT23 requires the full sample; leave WMT24++ options at defaults')
+              print('shards=' + json.dumps([dict(direction=selected, start=0, count=100)]))
+              raise SystemExit(0)
           if selected == "all":
               directions = allowed
           elif selected in allowed:
@@ -171,12 +178,14 @@ jobs:
         run: python -m unittest test_plamo_quality.RetrySplitIntegrationTests -v
 
       - name: Acquire pinned WMT24++ reference files
+        if: matrix.direction != 'ja-en'
         run: >-
           python tools/engine_probe/plamo_quality.py acquire
           --data-dir "${RUNNER_TEMP}/wmt24pp"
           --timeout-seconds 120
 
       - name: Prepare the pinned per-language WMT24++ sample
+        if: matrix.direction != 'ja-en'
         run: >-
           dart run tools/engine_probe/plamo_quality_prepare.dart
           --manifest=tools/engine_probe/model/wmt24pp_fixtures.json
@@ -203,7 +212,30 @@ jobs:
           cmake --build "${RUNNER_TEMP}/plamo-quality-build"
           --target plamo-quality-runner --parallel 2
 
+      - name: Measure the WMT23 Japanese to English sample
+        if: matrix.direction == 'ja-en'
+        run: |
+          curl --fail --silent --show-error --retry 2 --max-time 120 --max-filesize 16777216 \
+            https://raw.githubusercontent.com/wmt-conference/wmt23-news-systems/460aa1ca168816b6438e38d3c4ee6026099a4db4/xml/wmttest2023.ja-en.all.xml \
+            -o "$RUNNER_TEMP/wmt23.xml"
+          sudo unshare -n -- env PATH="$PATH" GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" \
+            PYTHONDONTWRITEBYTECODE=1 "${{ steps.setup-python.outputs.python-path }}" \
+            tools/engine_probe/wmt23_ja_en.py --dataset "$RUNNER_TEMP/wmt23.xml" \
+            --model-dir "$RUNNER_TEMP/plamo-model" --terms-accepted-sha256 "$ACCEPT_TERMS_SHA256" \
+            --runner "$RUNNER_TEMP/plamo-quality-build/bin/plamo-quality-runner" \
+            --timeout-seconds 14400 --output "$RUNNER_TEMP/ja-en.json"
+
+      - name: Upload text-free Japanese to English comparison
+        if: always() && matrix.direction == 'ja-en'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: plamo-quality-ja-en-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ja-en.json
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Run selected domain sample ranges
+        if: matrix.direction != 'ja-en'
         run: |
           report_dir="$RUNNER_TEMP/plamo-quality-shards"
           mkdir -p "$report_dir"
@@ -239,7 +271,7 @@ jobs:
           exit "$status"
 
       - name: Upload text-free shard evidence
-        if: always()
+        if: always() && matrix.direction != 'ja-en'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: plamo-quality-shards-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.direction }}-${{ matrix.start }}
@@ -250,14 +282,15 @@ jobs:
       - name: Remove downloaded model, licenses, dataset, and temporary inputs
         if: always()
         run: |
-          rm -rf -- "${RUNNER_TEMP}/plamo-model" \
+          rm -rf -- "$RUNNER_TEMP/wmt23.xml" "$RUNNER_TEMP/ja-en.json" \
+            "${RUNNER_TEMP}/plamo-model" \
             "${RUNNER_TEMP}/wmt24pp" \
             "${RUNNER_TEMP}/plamo-quality-input.json" \
             "${RUNNER_TEMP}/plamo-quality-build" \
             "${RUNNER_TEMP}/plamo-quality-shards"
 
   aggregate:
-    if: always() && github.event_name == 'workflow_dispatch'
+    if: always() && github.event_name == 'workflow_dispatch' && inputs.direction != 'ja-en'
     needs: shard
     runs-on: ubuntu-24.04
     steps:

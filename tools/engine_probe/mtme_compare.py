@@ -40,16 +40,17 @@ def released_files(archive):
     return outputs
 
 
-def paired(metric, candidate, systems):
+def paired(metric, candidate, systems, *, width=quality.SAMPLES_PER_DOMAIN):
     def score(rows, indices):
         pooled = list(map(sum, zip(*(rows[i] for i in indices))))
         return metric._compute_score_from_stats(pooled).score
 
-    full = range(quality.SAMPLES_PER_DIRECTION)
+    if not candidate or len(candidate) % width or any(len(rows) != len(candidate) for rows in systems.values()):
+        raise ValueError('incomplete paired strata')
+    full = range(len(candidate))
     scores = {name: score(rows, full) for name, rows in systems.items()}
     best = max(scores, key=scores.get)
     rng = random.Random(SEED)
-    width = quality.SAMPLES_PER_DOMAIN
     differences = []
     for _ in range(REPLICATES):
         indices = [start + rng.randrange(width)

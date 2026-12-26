@@ -56,6 +56,7 @@ JAPANESE_LICENSE_SHA256 = (
 )
 ACCEPTED_TERMS_SHA256 = ENGLISH_LICENSE_SHA256
 RUNTIME_REVISION = '22d68b8ac3be9f81121b52268de6a8d094dacc07'
+PROMPTING = 'PlamoPrompting (PFML3), {} source, no context/glossary/history/form'
 RUNTIME_CONFIG = {
     'repository': 'ggml-org/llama.cpp',
     'revision': RUNTIME_REVISION,
@@ -72,7 +73,7 @@ RUNTIME_CONFIG = {
     'control_message_budget_bytes': 1048576,
     'event_queue_budget_bytes': 1048576,
     'stop_strings': list(STOP_STRINGS),
-    'prompting': 'PlamoPrompting (PFML3), English source, no context/glossary/history/form',
+    'prompting': PROMPTING.format('English'),
     'chunk_code_units': 300,
     'input_snapshot_binding': 'Deterministic benchmark correlation ID only; not document-state provenance.',
     'inference_path': 'Developer-only Kotoha native C API harness; does not qualify Android UI or package-consent flow.',
@@ -157,21 +158,27 @@ def _model_pins():
     return manifest, pins, pins[MODEL_NAME]
 
 
-def _canonical_provenance():
+def _runtime_provenance(source='English'):
     return {
         'model_sha256': MODEL_SHA256,
         'model_revision': MODEL_REVISION,
-        'dataset_revision': DATASET_REVISION,
-        'dataset_manifest_sha256':
-            hashlib.sha256(DATASET_MANIFEST.read_bytes()).hexdigest(),
-        'selected_id_digest': SELECTED_IDS_DIGEST,
         'runtime_revision': RUNTIME_REVISION,
-        'runtime': RUNTIME_CONFIG,
+        'runtime': {**RUNTIME_CONFIG, 'prompting': PROMPTING.format(source)},
         'sacrebleu': SACREBLEU_VERSION,
         'metric_signature': METRIC_SIGNATURE,
         'metric': dict(METRIC_CONFIG),
         'accepted_english_terms_sha256': ACCEPTED_TERMS_SHA256,
         'japanese_license_sha256': JAPANESE_LICENSE_SHA256,
+    }
+
+
+def _canonical_provenance():
+    return {
+        **_runtime_provenance(),
+        'dataset_revision': DATASET_REVISION,
+        'dataset_manifest_sha256':
+            hashlib.sha256(DATASET_MANIFEST.read_bytes()).hexdigest(),
+        'selected_id_digest': SELECTED_IDS_DIGEST,
     }
 
 
@@ -400,19 +407,22 @@ def _split_retry_segments(segments):
         snapshot = segment.get('input_snapshot')
         source_text = segment.get('source_text')
         separator_after = segment.get('separator_after')
+        source_language = segment.get('source_language')
         target_language = segment.get('target_language')
         if (not isinstance(snapshot, str) or
                 not SHA256_PATTERN.fullmatch(snapshot) or
                 not isinstance(source_text, str) or not source_text or
                 not isinstance(separator_after, str) or
-                target_language not in ('ja', 'gu', 'kn', 'ml') or
+                not ((source_language == 'en' and target_language in ('ja', 'gu', 'kn', 'ml'))
+                     or (source_language, target_language) == ('ja', 'en')) or
                 snapshot in parents):
             raise RetrySplitError('retry_split_input_invalid')
-        parents[snapshot] = (source_text, separator_after, target_language)
+        parents[snapshot] = (source_text, separator_after, source_language, target_language)
         request_segments.append({
             'input_snapshot': snapshot,
             'source_text': source_text,
             'separator_after': separator_after,
+            'source_language': source_language,
             'target_language': target_language,
         })
     if not request_segments:
@@ -445,7 +455,7 @@ def _split_retry_segments(segments):
     for parent, children in children_by_parent.items():
         if not isinstance(children, list) or len(children) not in (0, 2):
             raise RetrySplitError('retry_helper_output_invalid')
-        source_text, separator_after, target_language = parents[parent]
+        source_text, separator_after, source_language, target_language = parents[parent]
         rebuilt = []
         for child in children:
             if (not isinstance(child, dict) or
@@ -458,7 +468,7 @@ def _split_retry_segments(segments):
                     not isinstance(child.get('source_text'), str) or
                     not child['source_text'] or
                     not isinstance(child.get('separator_after'), str) or
-                    child.get('source_language') != 'en' or
+                    child.get('source_language') != source_language or
                     child.get('target_language') != target_language or
                     not isinstance(child.get('prompt'), str)):
                 raise RetrySplitError('retry_helper_output_invalid')
@@ -693,6 +703,85 @@ def _validate_sample_selection(samples, dataset_pins):
             raise RuntimeError('prepared benchmark sample selection does not match the pinned IDs')
 
 
+def _verify_model(model, pins, model_pin):
+    fixture_dir = Path(model).parent
+    for name in ('LICENSE/en', 'LICENSE/ja', model_pin['name']):
+        pin = pins[name]
+        smoke.verify_file(fixture_dir / pin['sha256'], pin,
+                          gguf=name == model_pin['name'])
+
+
+def _translate_samples(samples, source_language, target_language, executable, model,
+                       timeout_seconds, extra_chunks=()):
+    chunks = []
+    separators = {}
+
+    def add_chunk(chunk):
+        snapshot = chunk['input_snapshot']
+        if snapshot in separators:
+            raise RuntimeError('prepared input snapshot is not unique')
+        separators[snapshot] = chunk['separator_after']
+        chunks.append({
+            'input_snapshot': snapshot,
+            'source_text': chunk['source_text'],
+            'source_language': source_language,
+            'target_language': target_language,
+            'prompt': chunk['prompt'],
+        })
+
+    for sample in samples:
+        if (type(sample.get('segment_id')) is not int or
+                not isinstance(sample.get('chunks'), list) or
+                not sample['chunks']):
+            raise RuntimeError('selected WMT segment has no chunks')
+        for chunk in sample['chunks']:
+            add_chunk(chunk)
+    for chunk in extra_chunks:
+        add_chunk(chunk)
+    outputs, failures, runner_errors, retry_splits = _run_chunks_with_retries(
+        executable, model, chunks, separators, time.monotonic() + timeout_seconds)
+    completed_chunks = sum(bool(outputs.get(key)) for key in separators)
+
+    return outputs, failures, runner_errors, retry_splits, len(chunks), completed_chunks
+
+
+def _score_samples(samples, metric, outputs, failures, sample_start=0):
+    rows = []
+    complete_count = 0
+    for selection_index, sample in enumerate(samples, sample_start):
+        piece_answers = []
+        reasons = set()
+        for chunk in sample['chunks']:
+            snapshot = chunk['input_snapshot']
+            answer = outputs.get(snapshot)
+            if not answer:
+                reasons.add('empty_chunk_output' if snapshot in outputs
+                            else 'missing_chunk_output')
+                reasons.update(failures.get(snapshot, ()))
+                continue
+            piece_answers.append((chunk['index'], answer,
+                                  chunk['separator_after']))
+        complete = not reasons
+        row = {
+            'domain': sample['domain'],
+            'segment_id': sample['segment_id'],
+            'selection_index': selection_index,
+            'status': 'complete' if complete else 'incomplete',
+            'reason_codes': [],
+        }
+        if complete:
+            piece_answers.sort(key=lambda item: item[0])
+            hypothesis = ''.join(answer + separator
+                                 for _, answer, separator in piece_answers)
+            row['sufficient_statistics'] = _segment_statistics(
+                metric, hypothesis, sample['reference'])
+            complete_count += 1
+        else:
+            row['reason_codes'] = sorted(reasons)
+        rows.append(row)
+    return rows, complete_count
+
+
 def _measure(prepared, executable, model, timeout_seconds, direction, domain,
              sample_start=0, sample_count=SAMPLES_PER_DOMAIN):
     start = time.monotonic()
@@ -746,45 +835,16 @@ def _measure(prepared, executable, model, timeout_seconds, direction, domain,
     if (expected.get('model') != expected_model or
             expected.get('runtime') != RUNTIME_CONFIG):
         raise RuntimeError('prepared model/runtime settings do not match the pinned route')
-    fixture_dir = Path(model).parent
-    for name in ('LICENSE/en', 'LICENSE/ja', model_pin['name']):
-        pin = pins[name]
-        smoke.verify_file(fixture_dir / pin['sha256'], pin,
-                          gguf=name == model_pin['name'])
-
+    _verify_model(model, pins, model_pin)
     metric = _metric()
 
     target_language = dataset_pins[direction]['target_language']
-    chunks = []
-    separators = {}
-
-    def add_chunk(chunk):
-        snapshot = chunk['input_snapshot']
-        if snapshot in separators:
-            raise RuntimeError('prepared input snapshot is not unique')
-        separators[snapshot] = chunk['separator_after']
-        chunks.append({
-            'input_snapshot': snapshot,
-            'source_text': chunk['source_text'],
-            'source_language': 'en',
-            'target_language': target_language,
-            'prompt': chunk['prompt'],
-        })
-
-    for sample in samples:
-        if (type(sample.get('segment_id')) is not int or
-                not isinstance(sample.get('chunks'), list) or
-                not sample['chunks']):
-            raise RuntimeError('selected WMT segment has no chunks')
-        for chunk in sample['chunks']:
-            add_chunk(chunk)
     canary = expected['canaries'][direction]
     if not isinstance(canary, dict) or len(canary['chunks']) != 1:
         raise RuntimeError('pinned WMT canary unexpectedly split')
     canary_chunk = canary['chunks'][0]
-    add_chunk(canary_chunk)
-    outputs, failures, runner_errors, retry_splits = _run_chunks_with_retries(
-        executable, model, chunks, separators, time.monotonic() + timeout_seconds)
+    outputs, failures, runner_errors, retry_splits, requested, completed_chunks = _translate_samples(
+        samples, 'en', target_language, executable, model, timeout_seconds, [canary_chunk])
     runner_errors = [
         {
             'direction': direction,
@@ -793,42 +853,7 @@ def _measure(prepared, executable, model, timeout_seconds, direction, domain,
         }
         for error_record in runner_errors
     ]
-    completed_chunks = sum(bool(outputs.get(key)) for key in separators)
-
-    rows = []
-    complete_count = 0
-    for selection_index, sample in enumerate(samples, sample_start):
-        piece_answers = []
-        reasons = set()
-        for chunk in sample['chunks']:
-            snapshot = chunk['input_snapshot']
-            answer = outputs.get(snapshot)
-            if not answer:
-                reasons.add('empty_chunk_output' if snapshot in outputs
-                            else 'missing_chunk_output')
-                reasons.update(failures.get(snapshot, ()))
-                continue
-            piece_answers.append((chunk['index'], answer,
-                                  chunk['separator_after']))
-        complete = not reasons
-        row = {
-            'domain': sample['domain'],
-            'segment_id': sample['segment_id'],
-            'selection_index': selection_index,
-            'status': 'complete' if complete else 'incomplete',
-            'reason_codes': [],
-        }
-        if complete:
-            piece_answers.sort(key=lambda item: item[0])
-            hypothesis = ''.join(answer + separator
-                                 for _, answer, separator in piece_answers)
-            row['sufficient_statistics'] = _segment_statistics(
-                metric, hypothesis, sample['reference'])
-            complete_count += 1
-        else:
-            row['reason_codes'] = sorted(reasons)
-        rows.append(row)
-
+    rows, complete_count = _score_samples(samples, metric, outputs, failures, sample_start)
     canary_text = outputs.get(canary_chunk['input_snapshot'])
     canary_sentinel = {
         'nonempty': bool(canary_text),
@@ -879,7 +904,7 @@ def _measure(prepared, executable, model, timeout_seconds, direction, domain,
         'samples': rows,
         'canary_sentinel': canary_sentinel,
         'runner_errors': runner_errors,
-        'chunks_requested': len(chunks),
+        'chunks_requested': requested,
         'chunks_completed': completed_chunks,
         'retry_splits': retry_splits,
         'elapsed_seconds': round(time.monotonic() - start, 3),

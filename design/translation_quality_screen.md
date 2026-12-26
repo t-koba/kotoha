@@ -19,7 +19,17 @@ The table shows chrF++ points from `plamo-quality-report-51891705563-1/plamo-qua
 
 For Japanese, even the smallest observed gap does not establish noninferiority. Compare systems within a direction, not raw scores across scripts. These results do not cover reverse directions or other languages.
 
-## Evaluation inputs
+## Japanese → English: independent WMT23 screen
+
+Manual `plamo-quality.yml` dispatch defaults to `ja-en`, one complete run. Keep domain and range inputs at their defaults. Select `all` explicitly for the four WMT24++ directions. Push checks never run inference.
+
+Use the [official WMT23 general translation submissions](https://github.com/wmt-conference/wmt23-news-systems/tree/460aa1ca168816b6438e38d3c4ee6026099a4db4) (`xml/wmttest2023.ja-en.all.xml`, SHA-256 `ed25056af609891111a7ee2e60d4b1c7a5309f7bff06bf5f5b16e2d89d040e56`) only as a temporary evaluation input. No redistribution license is assumed. Keep IDs as zero-based selection ordinals, sufficient statistics, failure codes, comparison and provenance, not model bytes, corpus text or translations.
+
+For each of `ad`, `ec`, `news`, `qa`, `user_review` in that order, take the 20 documents with lowest SHA-256 of UTF-8 document ID. Within each take the segment with lowest SHA-256 of UTF-8 `document ID<TAB>segment ID`. The ordered keys joined by LF without final LF hash to `15b50d0e21e658e0e8e91eaa2d61546b19ea86cd64b1db6d383945063d6f6606`. This gives equal sample counts by domain without repeated documents.
+
+Use Japanese source, English target and the same runtime, recovery and chrF++ settings below. Require all 100 results and no runner errors before scoring against `refA`; this release has no WMT24++ canary. Compare against all 17 submitted machine outputs on exactly these segments. Apply the same paired gate (10,000 replicates, seed 42, **20** draws per domain in selection order, reselect best system each draw, one-sided 95% lower bound ≥ −3). Do not compare absolute scores with WMT24++, infer unseen training data, or equate a pass against this older field with human acceptance or product availability.
+
+## English-source evaluation inputs
 
 - **Model:** `pfnet/plamo-3-translate-0.8b-GGUF@437115d67f543bcf630eac1cdc0735f8cdee4b2e`, exact `Q4_K_M` file SHA-256 `70891ec70dc7ab4205745a38307867c2881b99239f20327927633abfe4bc9ec6`. The English and Japanese license files are separately pinned as `0a91796807d0f1641a0543f2ace9a973190d3acd71a6336251988af410d6c2f7` and `835e967f5a744c4a337e474f9f23a4cb879a6ac442fcc3e3a557df07d561c68a`.
 - **Reference set:** `google/wmt24pp@fd7405c06494bc66a57b25f55d217a72f96e60dc`, pinned file digests in `tools/engine_probe/model/wmt24pp_fixtures.json`. The repository declares Apache-2.0. See Deutsch et al., [arXiv:2502.12404](https://arxiv.org/abs/2502.12404). `target` is the professional post-edit reference; rows marked `is_bad_source=true` are excluded.

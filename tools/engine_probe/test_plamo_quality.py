@@ -249,6 +249,7 @@ class PlamoQualityTests(unittest.TestCase):
             'input_snapshot': 'a' * 64,
             'source_text': 'a' * 300,
             'separator_after': '\n\n',
+            'source_language': 'en',
             'target_language': 'kn',
         }
         with mock.patch.object(
@@ -892,7 +893,8 @@ class RetrySplitIntegrationTests(unittest.TestCase):
                 'input_snapshot': f'{index:064x}',
                 'source_text': 'x' * 300,
                 'separator_after': '\n\n' if index % 2 else '',
-                'target_language': ('ja', 'gu', 'kn', 'ml')[index % 4],
+                'source_language': 'ja' if index % 5 == 4 else 'en',
+                'target_language': ('ja', 'gu', 'kn', 'ml', 'en')[index % 5],
             }
             for index in range(15)
         ]
