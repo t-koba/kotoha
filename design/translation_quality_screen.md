@@ -2,6 +2,21 @@
 
 This is a developer-only measurement protocol, not a product capability or a user-facing quality claim. The operator selected PLaMo 3 Translate 0.8B Q4_K_M for personal use; users supply the package locally, and Kotoha does not bundle or redistribute it. The choice does not enable the product route: the app-root prompting map is empty and ordinary Android builds omit the native runtime. No product dependency is added.
 
+## Decision: keep all four directions disabled
+
+[Run 51891705563](https://github.com/t-koba/kotoha/actions/runs/51891705563) at `a58d6d88c95c8897b5cc488805a7d89c4561b1f8` completed **400/400** pinned examples with no runner errors. Every domain contributed 25 scored examples per direction. After bounded generation and split recovery, no example remained incomplete. This establishes coverage, not accuracy.
+
+The table shows chrF++ points from `plamo-quality-report-51891705563-1/plamo-quality-report.json` and the paired comparison from `plamo-quality-comparison-51891705563-1/comparison.json`. The last two columns are PLaMo minus the best released system and the one-sided 95% lower bound on that difference. All four bounds fall below the predeclared −3 point threshold.
+
+| From English to | Literary | News | Social | Speech | Pooled | Best released | Difference | Lower bound |
+|---|---:|---:|---:|---:|---:|---|---:|---:|
+| Japanese | 26.30 | 35.16 | 33.18 | 26.80 | 30.91 | DeepL 34.78 | −3.87 | −9.09 |
+| Gujarati | 43.88 | 47.28 | 47.22 | 51.95 | 48.26 | Google 52.38 | −4.12 | −5.27 |
+| Kannada | 1.13 | 1.23 | 7.13 | 0.96 | 1.64 | Google 58.13 | −56.49 | −58.81 |
+| Malayalam | 46.43 | 46.04 | 44.50 | 46.39 | 46.14 | Microsoft 52.47 | −6.33 | −7.66 |
+
+Kannada shows very little reference overlap across all four domains. The text-free scores alone cannot distinguish a language-selection problem from model or decoding errors. For Japanese, even the smallest observed gap does not establish noninferiority. Compare systems within a direction, not raw scores across scripts. These results do not cover reverse directions or other languages.
+
 ## Evaluation inputs
 
 - **Model:** `pfnet/plamo-3-translate-0.8b-GGUF@437115d67f543bcf630eac1cdc0735f8cdee4b2e`, exact `Q4_K_M` file SHA-256 `70891ec70dc7ab4205745a38307867c2881b99239f20327927633abfe4bc9ec6`. The English and Japanese license files are separately pinned as `0a91796807d0f1641a0543f2ace9a973190d3acd71a6336251988af410d6c2f7` and `835e967f5a744c4a337e474f9f23a4cb879a6ac442fcc3e3a557df07d561c68a`.

@@ -141,7 +141,7 @@ The following gates remain open before the production automatic-translation rout
   extracts. This does not resolve Android patches or third-party terms:
   compare the APK link inventory with the NDK inputs, not just the version.
   See the [compiler-rt review](#android-compiler-rt) below.
-- **Quality:** the official WMT24++ reference sample for `en→ja_JP`, `en→gu_IN`, `en→kn_IN`, and `en→ml_IN` is defined by the [quality screen](translation_quality_screen.md). No complete dataset-aligned Android product-path scores or paired comparison with exact MTME system outputs are established. The two-prompt smoke is not a substitute; no per-language score, quality pass, or broad language claim is established.
+- **Quality:** the [paired WMT24++ screen](translation_quality_screen.md) completed all 400 examples in run `51891705563`. English to Japanese, Gujarati, Kannada and Malayalam each failed the predeclared noninferiority gate. None is accepted for product use. The Linux measurement does not establish Android translation quality.
 - **Device performance:** the opt-in inference workflow collects
   `plamo-workspace-metrics.csv` from the debug workspace process using the
   default generation budget. It records elapsed milliseconds from starting
@@ -209,4 +209,4 @@ all extracted code survives linking. Two origins matter for binary delivery:
 
 ## Decision
 
-Keep the manual workspace as the shipped behavior. PLaMo is the operator-selected personal-use model, supplied locally by its user and never bundled or redistributed by Kotoha; no alternate is needed. The real-weight Android app route is proven only in the explicit evidence workflow with system-picker import and test configuration. Automatic translation remains disabled until deployment, user-facing package/consent path, selected-runtime notices/distribution basis, and offline behavior are resolved. Do not make per-language availability claims until the complete quality screen is accounted for, or device-performance claims without suitable device measurements.
+Keep the manual workspace as the shipped behavior. PLaMo is the operator-selected personal-use model, supplied locally by its user and never bundled or redistributed by Kotoha; no alternate is needed. The real-weight Android app route is proven only in the explicit evidence workflow with system-picker import and test configuration. Automatic translation remains disabled until a direction passes the quality screen and deployment, user-facing package/consent path, selected-runtime notices/distribution basis, and offline behavior are resolved. Do not infer device performance from the host screen.
