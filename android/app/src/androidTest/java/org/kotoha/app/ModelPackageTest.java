@@ -1057,7 +1057,7 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
     private static final String MANIFEST_PATH = "model_manifest.json";
     private static final String SIGNATURE_PATH = "model_manifest.sig";
     private static final String TERMS_PATH = "license/terms.txt";
-    private static final String WEIGHTS_PATH = "weights/model.bin";
+    static final String WEIGHTS_PATH = "weights/model.bin";
 
     final class StorageFixture implements AutoCloseable {
         final IntegrityPackageProvider provider = installIntegrityProvider();
@@ -1336,7 +1336,7 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
         }
     }
 
-    public void testRuntimeWeightLeaseVerifiesBytesAndPreventsDeleteRace() throws Throwable {
+    public void testRuntimeWeightLeasePreventsDeleteRace() throws Throwable {
         try (StorageFixture f = new StorageFixture()) {
             assertEquals(Boolean.TRUE, succeeded(f.plugin, "storePackage", f.args));
             ModelPackageStore store = new ModelPackageStore();
@@ -1363,22 +1363,20 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
         }
     }
 
-    public void testRuntimeWeightHashMismatchReleasesStoreLease() throws Throwable {
+    public void testRuntimeWeightLengthMismatchRefusesLease() throws Throwable {
         try (StorageFixture f = new StorageFixture()) {
             assertEquals(Boolean.TRUE, succeeded(f.plugin, "storePackage", f.args));
             String digest = (String) f.args.get("manifestDigest");
             File weights = new File(f.store, digest + "/package/" + WEIGHTS_PATH);
             try (RandomAccessFile file = new RandomAccessFile(weights, "rw")) {
-                int first = file.read();
-                file.seek(0);
-                file.write(first ^ 0xff);
+                file.setLength(file.length() - 1);
             }
             ModelPackageStore store = new ModelPackageStore();
             try {
                 store.openRuntimeWeight(f.privateRoot, digest, MODEL_ID,
                         (String) f.args.get("termsDigest"), new StoreOperation());
-                fail("changed model bytes must fail closed");
-            } catch (ModelPackageStore.IntegrityMismatch expected) {
+                fail("short model must fail before leasing");
+            } catch (IllegalArgumentException expected) {
                 assertEquals(Boolean.TRUE, succeeded(f.plugin, "deleteStored", f.key()));
             }
         }

@@ -154,11 +154,11 @@ _EXISTING_CASES = {
     "org.kotoha.app.ModelPackageTest#testReleaseCancelsStoreAndRemovesPrivateStaging": (
         "release-cancels-store-staging"
     ),
-    "org.kotoha.app.ModelPackageTest#testRuntimeWeightLeaseVerifiesBytesAndPreventsDeleteRace": (
+    "org.kotoha.app.ModelPackageTest#testRuntimeWeightLeasePreventsDeleteRace": (
         "runtime-weight-lease-prevents-delete"
     ),
-    "org.kotoha.app.ModelPackageTest#testRuntimeWeightHashMismatchReleasesStoreLease": (
-        "runtime-weight-hash-mismatch-releases-lease"
+    "org.kotoha.app.ModelPackageTest#testRuntimeWeightLengthMismatchRefusesLease": (
+        "runtime-weight-length-mismatch-refuses-lease"
     ),
     "org.kotoha.app.ModelPackageTest#testCurrentReadsRejectLegacyMetadataAfterMigration": (
         "model-reads-reject-legacy-metadata"

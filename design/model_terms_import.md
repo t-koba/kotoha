@@ -160,9 +160,11 @@ party `kotoha.local`, and supplies the explicit 64-character lowercase
 SHA-256-shaped `input_snapshot` from storage `segment_snapshots.snapshot_id`; the prototype does not integrate storage, so
 the caller supplies that identifier. The bridge opens the accepted app-private
 package under a lease, rechecks its manifest/terms/model identity, and registers
-a process-private broker reference to the read-only weights descriptor. The
-native worker rechecks the descriptor's exact size and SHA-256, runs a bounded
-text job, carries the snapshot identifier unchanged into the committed event,
+a process-private broker reference to the read-only weights descriptor. A
+lease pins the file and checks its length; it does not certify its contents.
+Before parsing or loading the weights, the native worker checks the exact
+size and hashes that descriptor once per batch against the manifest SHA-256.
+It runs a bounded text job, carries the snapshot identifier unchanged into the committed event,
 and exposes committed/terminal events through polling; missing, malformed or
 mismatched snapshot identifiers are rejected. The bridge drains the terminal
 event and releases native handles, the broker reference, and the package lease

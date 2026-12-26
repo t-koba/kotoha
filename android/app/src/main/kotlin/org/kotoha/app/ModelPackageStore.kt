@@ -98,7 +98,8 @@ internal class ModelPackageStore {
     /** A stored package cannot be removed while a native job holds its file. */
     internal class AssetInUse : IllegalStateException("model package is in use")
 
-    /** Read-only file descriptor and package pin owned until native teardown. */
+    /** Read-only descriptor and pin owned until native teardown. The digest is
+     * the manifest expectation; the native worker must verify it before load. */
     internal class RuntimeWeightLease internal constructor(
         val descriptor: ParcelFileDescriptor,
         val manifestDigest: String,
@@ -392,7 +393,7 @@ internal class ModelPackageStore {
     ): RuntimeWeightLease {
         require(HEX_SHA256.matches(digest) && MODEL_ID.matches(modelId) &&
             HEX_SHA256.matches(termsDigest))
-        val (lease, declaration) = withStorage(
+        return withStorage(
             baseDir,
             request,
         ) { directory, database, operation ->
@@ -432,7 +433,6 @@ internal class ModelPackageStore {
             val file = storedFile(payload, declaration.path)
             var raw: java.io.FileDescriptor? = null
             var descriptor: ParcelFileDescriptor? = null
-            var pinned = false
             try {
                 operation.checkActive()
                 val openedRaw = Os.open(
@@ -457,34 +457,13 @@ internal class ModelPackageStore {
                     declaration.sha256,
                 ) { releaseRuntimeLease(digest) }
                 runtimeLeaseCounts[digest] = (runtimeLeaseCounts[digest] ?: 0) + 1
-                pinned = true
-                lease to declaration
+                lease
             } catch (failure: Throwable) {
-                try {
-                    descriptor?.close()
-                } finally {
-                    if (pinned) releaseRuntimeLease(digest)
-                }
+                descriptor?.close()
                 throw failure
             } finally {
                 raw?.let { Os.close(it) }
             }
-        }
-        var verified = false
-        try {
-            val duplicate = ParcelFileDescriptor.dup(lease.descriptor.fileDescriptor)
-            ParcelFileDescriptor.AutoCloseInputStream(duplicate).use { input ->
-                if (hashCopy(input, null, declaration.size, declaration.size, request) !=
-                    declaration.sha256
-                ) {
-                    throw IntegrityMismatch()
-                }
-            }
-            request.checkActive()
-            verified = true
-            return lease
-        } finally {
-            if (!verified) lease.close()
         }
     }
 

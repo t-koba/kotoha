@@ -393,16 +393,21 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
         assertEquals(1, concurrentDestroys.get());
     }
 
-    private static void assertEmbeddedNulRejected(
+    private static void assertWeightRejected(
             Class<?> pluginClass, Object plugin, long engine,
-            ModelPackageTest fixtureOwner, boolean inKey,
+            ModelPackageTest fixtureOwner, byte[] bytes, boolean corrupt,
             String jobId, String runId) throws Throwable {
-        byte[] bytes = nulGgufFixture(inKey);
         try (ModelPackageTest.StorageFixture f =
                 fixtureOwner.new StorageFixture(bytes)) {
             assertEquals(Boolean.TRUE,
                     fixtureOwner.succeeded(f.plugin, "storePackage", f.args));
             String digest = (String) f.args.get("manifestDigest");
+            if (corrupt) {
+                // Same length and still a GGUF with a NUL: digest must fail before parsing.
+                bytes[bytes.length - 1] ^= 1;
+                Files.write(new File(f.store, digest + "/package/" + ModelPackageTest.WEIGHTS_PATH)
+                        .toPath(), bytes);
+            }
             ModelPackageStore store = new ModelPackageStore();
             ModelPackageStore.RuntimeWeightLease lease = store.openRuntimeWeight(
                     f.privateRoot, digest, ModelPackageTest.MODEL_ID,
@@ -432,7 +437,7 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                 assertEquals("job.terminal", json.getString("kind"));
                 JSONObject payload = json.getJSONObject("payload");
                 assertEquals("failed", payload.getString("outcome"));
-                assertEquals("embedded_nul_rejected",
+                assertEquals(corrupt ? "invalid_asset_reference" : "embedded_nul_rejected",
                         payload.getString("reason_code"));
                 assertEquals(0, destroyJobWhenReady(plugin, destroyJob, job));
                 assertEquals(Boolean.FALSE, end.invoke(plugin, jobId, reference));
@@ -611,12 +616,15 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                 assertEquals(Boolean.FALSE, end.invoke(plugin, "job-503", cancelReference));
                 assertPackageDeleteBusy(fixtureOwner, f);
 
-                assertEmbeddedNulRejected(
-                        pluginClass, plugin, engine, fixtureOwner, true,
+                assertWeightRejected(
+                        pluginClass, plugin, engine, fixtureOwner, nulGgufFixture(true), false,
                         "job-504", "run-504");
-                assertEmbeddedNulRejected(
-                        pluginClass, plugin, engine, fixtureOwner, false,
+                assertWeightRejected(
+                        pluginClass, plugin, engine, fixtureOwner, nulGgufFixture(false), false,
                         "job-505", "run-505");
+                assertWeightRejected(
+                        pluginClass, plugin, engine, fixtureOwner, nulGgufFixture(true), true,
+                        "job-506", "run-506");
                 assertEquals(0, ((Integer) destroyEngine.invoke(plugin, engine)).intValue());
                 assertEquals(0, ((Integer) destroyRuntime.invoke(plugin, runtime)).intValue());
             } finally {
