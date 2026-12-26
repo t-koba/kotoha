@@ -177,7 +177,7 @@ jobs:
           }
       - name: Capture loader-resolved runtime providers (pre-entrypoint, no model)
         id: runtime-providers
-        if: always()
+        if: ${{ always() && steps.build.outcome == 'success' }}
         shell: pwsh
         run: |
           # Debug initial-breakpoint observation of the exact executable; no

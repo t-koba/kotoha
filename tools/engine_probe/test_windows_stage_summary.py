@@ -151,7 +151,10 @@ class WindowsStageSummaryWorkflowTests(unittest.TestCase):
                 expected_env[f'{PREFIX}STAGE_{stage.upper()}'] = f'steps.{step_id}.outcome'
                 self.assertNotRegex(block, r'(?m)^        continue-on-error:')
                 conditions = [] if index < 6 else ['always()']
-                if stage == 'linkage':
+                if stage in ('compiler_reads', 'windows_simd'):
+                    # An attempted build can leave useful compiler evidence even on failure.
+                    conditions = ["${{ always() && steps.build.outcome != 'skipped' }}"]
+                elif stage in ('linkage', 'runtime_providers'):
                     # Keep capture eligible even after smoke fails, but only after a successful build.
                     conditions = ["${{ always() && steps.build.outcome == 'success' }}"]
                 self.assertEqual(re.findall(r'(?m)^        if: (.+)$', block), conditions)
