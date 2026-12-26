@@ -2,8 +2,10 @@
 
 import hashlib
 import json
+from subprocess import CompletedProcess
 import tempfile
 import unittest
+from unittest.mock import patch
 import warnings
 from pathlib import Path
 from zipfile import BadZipFile, ZipFile
@@ -89,6 +91,43 @@ class AndroidApkInventoryTests(unittest.TestCase):
                 build_inventory(
                     invalid, source_sha=SOURCE_SHA, run_id="1", run_attempt="1"
                 )
+
+    def test_runtime_link_requires_matching_elf_and_omits_paths_and_symbols(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            abi = root / 'arm64-v8a'
+            abi.mkdir()
+            apk = root / 'app.apk'
+            _write_apk(apk, {f'lib/{abi.name}/{RUNTIME}': b'runtime'})
+            (abi / RUNTIME).write_bytes(b'linked')
+            (abi / 'inputs').write_text(f'{abi}\n{abi}\n{abi / RUNTIME}\n')
+            (abi / 'source.properties').write_text('Pkg.Revision = 28.2.13676358\n')
+            archive = abi / 'libc++_static.a'
+            archive.write_bytes(b'archive')
+            (abi / 'archives').write_text(
+                f'members\textracted\tarchive\n2\t1\t{archive}\n2\t0\t{archive}\n')
+            (abi / 'extractions').write_text(
+                f'reference\textracted\tsymbol\nprivate.o\t{archive}(regex.cpp.o)\tprivateSymbol\n')
+            elf = (b'Build ID: abcd\nDynamic section at offset 0x1000 contains 1 entries:\n'
+                   b' 0x01 (NEEDED) Shared library: [libm.so]\n')
+            with patch('subprocess.run') as inspect:
+                inspect.return_value.returncode = 0
+                inspect.return_value.stdout = elf
+                args = dict(source_sha=SOURCE_SHA, run_id='123', run_attempt='1', link_evidence=root)
+                report = build_inventory(apk, **args)
+                link = report['native_libraries'][0]['link']
+                self.assertEqual(link['needed'], ['libm.so'])
+                self.assertEqual(link['archives'], [{
+                    'origin': 'ndk', 'archive': archive.name, 'members': 2, 'extracted': 1,
+                    'named_extractions': ['regex.cpp.o'],
+                    'sha256': hashlib.sha256(b'archive').hexdigest(),
+                }])
+                self.assertNotIn(temporary, json.dumps(report))
+                self.assertNotIn('private', json.dumps(report))
+                inspect.side_effect = [inspect.return_value,
+                                       CompletedProcess([], 0, elf.replace(b'abcd', b'abce'))]
+                with self.assertRaisesRegex(ValueError, 'does not match'):
+                    build_inventory(apk, **args)
 
     def test_cli_writes_only_metadata(self):
         with tempfile.TemporaryDirectory() as temporary:

@@ -24,3 +24,15 @@ find_library(log-lib log)
 target_link_libraries(kotoha_android_runtime PRIVATE llama ${android-lib} ${log-lib})
 target_compile_features(kotoha_android_runtime PRIVATE cxx_std_17)
 target_compile_options(kotoha_android_runtime PRIVATE -Wall -Wextra -Werror)
+
+# Keep raw LLD paths and symbol names local to the evidence build. The APK
+# inventory joins each link to its packaged (possibly stripped) ELF by build ID.
+if(DEFINED ENV{KOTOHA_LINK_EVIDENCE})
+    set(evidence "$ENV{KOTOHA_LINK_EVIDENCE}/${ANDROID_ABI}")
+    file(MAKE_DIRECTORY "${evidence}")
+    file(GENERATE OUTPUT "${evidence}/inputs" CONTENT
+        "${CMAKE_BINARY_DIR}\n${ANDROID_NDK}\n$<TARGET_FILE:kotoha_android_runtime>\n")
+    target_link_options(kotoha_android_runtime PRIVATE
+        "-Wl,--print-archive-stats=${evidence}/archives"
+        "-Wl,--why-extract=${evidence}/extractions")
+endif()

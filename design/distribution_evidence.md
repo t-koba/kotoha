@@ -86,26 +86,29 @@ and closed until evidence is tied to the same release artifact:
   That CI-only APK also lists the llama.cpp MIT notice asset but is not a
   consumer release. The opt-in workflow checks that the runtime `.so` exists
   for `arm64-v8a` and `x86_64`, then writes a deterministic, metadata-only
-  inventory bound to the APK digest, source SHA, and CI run/attempt. Exact
-  published-head run `51848317220` on SHA
-  `102a3ad390aa307b26162d649993fc949d6444e6` produced the retained report
-  `android-evidence-runtime-apk-inventory-1/android-evidence-runtime-apk-inventory.json`
-  (SHA-256
-  `83ba7713979ba02d9656a5fc63e3ec53bc2f1f456fb550ff9586f15fcf913f85`;
-  `vcs-read/3b3233f68e6a42f2843654deaf1ca5c5`). It records `app-debug.apk`
-  SHA-256 `99da61734fe4359389cd3403c51bad70a8d385c796315c832cf32a5382078873`
-  and size 170,607,790 bytes, plus each listed native `.so` and Flutter
-  license asset with size and SHA-256. For this APK the report records
-  `libkotoha_android_runtime.so` for `arm64-v8a` and `x86_64`, with no runtime
-  member listed for `armeabi-v7a`. The sanitized instrumentation summary for
-  this run contains one passing `evidence-runtime-native-failure-cancel-teardown-order`
-  case (1/1; `vcs-read/8ba9388b21014da38c92c827a3289064`), not a real-model
-  translation result. The workflow retains the inventory and summary, not the
-  APK, model bytes, or test text. The report proves only the listed member
-  identities for that opt-in evidence APK; neither it nor the ordinary APK
-  manifest establishes full dependency/notice closure, license applicability,
-  distribution rights, installability, product support, or release acceptance.
-  These artifacts are not a consumer release.
+  inventory bound to the APK digest, source SHA, and CI run/attempt.
+  `android-evidence-runtime-apk-inventory` schema 2 associates each packaged
+  runtime with its CMake output by matching GNU build ID and ordered ELF
+  `DT_NEEDED` entries across stripping. The report records the NDK revision,
+  archive names, origins and SHA-256 for archives with extractions, LLD
+  `--print-archive-stats` counts, and object names from `--why-extract`.
+  Compare `extracted` with the number of named extractions before using a
+  member list. Identical names need not identify unique objects. Raw paths,
+  symbols and binaries stay on the runner. This is link-input evidence, not
+  proof of retained sections, header origins, transitive runtime resolution,
+  or licensing. The standalone engine probe is a different link.
+
+  Earlier membership-only report `vcs-read/3b3233f68e6a42f2843654deaf1ca5c5`
+  for run `51848317220`, SHA `102a3ad390aa307b26162d649993fc949d6444e6`,
+  records debug APK SHA-256
+  `99da61734fe4359389cd3403c51bad70a8d385c796315c832cf32a5382078873`
+  with `libkotoha_android_runtime.so` for both required ABIs, not
+  `armeabi-v7a`. The synthetic teardown case passed (`vcs-read/8ba9388b21014da38c92c827a3289064`).
+  Separate API-35 emulator runs passed the PLaMo workspace translation route
+  (`51873518422`, SHA `5df076d1ca79e979275b4007089eb2f81be13835`) and
+  stored activation without inference (`51874198348`, SHA
+  `1690384dd8283d21b7c5ee4210fa6cdabc1d27f8`). Neither establishes quality,
+  device capacity, or support in an ordinary build.
   The opt-in debug target references the pinned llama.cpp source, whose upstream
   top-level `LICENSE` is MIT; the matching `assets/licenses/llama.cpp-MIT.txt`
   is declared in `pubspec.yaml` and registered with `LicenseRegistry`. The

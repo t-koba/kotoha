@@ -45,6 +45,15 @@ def parse_readelf(raw, max_bytes):
     if (not interpreter.isascii() or not path.is_absolute() or '..' in path.parts
             or str(path) != interpreter or len(interpreter) > 512):
         raise ValueError('readelf interpreter path is invalid')
+    return {
+        'class': classes[0],
+        'machine': machine,
+        'interpreter': interpreter,
+        'needed': parse_needed(text),
+    }
+
+
+def parse_needed(text):
     if text.count('Dynamic section at offset') != 1:
         raise ValueError('readelf dynamic section is missing or ambiguous')
     needed_lines = [line for line in text.splitlines()
@@ -60,12 +69,7 @@ def parse_readelf(raw, max_bytes):
         needed.append(name)
     if not needed:
         raise ValueError('readelf has no needed-library evidence')
-    return {
-        'class': classes[0],
-        'machine': machine,
-        'interpreter': interpreter,
-        'needed': needed,
-    }
+    return needed
 
 
 def _write_report(output, report, max_bytes):

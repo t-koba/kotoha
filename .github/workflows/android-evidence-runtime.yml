@@ -99,6 +99,7 @@ jobs:
       - name: Build opt-in Android evidence runtime APK
         id: evidence-build
         env:
+          KOTOHA_LINK_EVIDENCE: ${{ runner.temp }}/runtime-link
           KOTOHA_GITHUB_RUN_ID: ${{ github.run_id }}
           KOTOHA_GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
           KOTOHA_GITHUB_SHA: ${{ github.sha }}
@@ -127,6 +128,7 @@ jobs:
           python3 -m tools.android_apk_inventory
           --apk build/app/outputs/flutter-apk/app-debug.apk
           --output "$RUNNER_TEMP/android-evidence-runtime-apk-inventory.json"
+          --link-evidence "$RUNNER_TEMP/runtime-link"
           --source-sha "$GITHUB_SHA"
           --run-id "$GITHUB_RUN_ID"
           --run-attempt "$GITHUB_RUN_ATTEMPT"
