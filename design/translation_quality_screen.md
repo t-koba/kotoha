@@ -8,18 +8,18 @@ No direction met the predeclared lower bound of −3 chrF++ points against the b
 
 ### English source (WMT24++)
 
-[Run 51891705563](https://github.com/t-koba/kotoha/actions/runs/51891705563) at `a58d6d88c95c8897b5cc488805a7d89c4561b1f8` completed **400/400** pinned examples with no runner errors. Every domain contributed 25 scored examples per direction. After bounded generation and split recovery, no example remained incomplete. This establishes coverage, not accuracy. The measured revision treated ASCII sentence punctuation inside words as a preferred cut. The current chunker requires a following separator for those cuts; the four English-source scores have not been remeasured.
+[Run 51949674465](https://github.com/t-koba/kotoha/actions/runs/51949674465) on `e0a21b23641cc23ba738f013b7dbedebcbdbd3a1` completed **400/400** pinned examples with no incomplete examples or runner errors. Each direction has 100 examples, 25 from each of literary, news, social, and speech; all domain canaries were nonempty. The run uses the current chunker, which requires a following separator for ASCII punctuation cuts. This establishes complete sample coverage and automatic metric results, not human quality, device performance, or app-route acceptance.
 
-The table shows chrF++ points from `plamo-quality-report-51891705563-1/plamo-quality-report.json` (76,273 bytes; file SHA-256 `7e8827474550a93a4bcfcff6dce90eb00e59e0c6fcbd285634d7cb5ea468313f`) and the paired comparison from `plamo-quality-comparison-51891705563-1/comparison.json` (78,361 bytes; file SHA-256 `cc9cd5c954d2a2a76931a7556955d6972ef03f8422abbada8c0c1a0340294696`). The last two columns are PLaMo minus the best released system and the one-sided 95% lower bound on that difference. All four bounds fall below the predeclared −3 point threshold.
+The table shows chrF++ points from `plamo-quality-report-51949674465-1/plamo-quality-report.json` (76,271 bytes; SHA-256 `7d2796344536b09b4f5dfe149a5f7558db6c83b3be9fe8059f5ba0facf95a6d6`) and the paired comparison from `plamo-quality-comparison-51949674465-1/comparison.json` (78,366 bytes; SHA-256 `ea5015da539c09faf73c3c64fc783ccff177005f8cb8f5d94de7f6ebd38dce48`). The reports contain sample IDs, statuses, reason codes, aggregate metrics, comparison, and provenance—not sample text or translations. The paired screen uses the pinned MTME release (archive SHA-256 `6708eec9aaa8a9deca5e370bdd0e23db4881aeca129f29d5281575eaa66c7e10`), 10,000 stratified resamples with seed 42, and the unchanged −3-point margin. Difference is PLaMo minus the best released system; the lower bound is one-sided 95%. All four bounds remain below −3, so none of these directions passes.
 
 | From English to | Literary | News | Social | Speech | Pooled | Best released | Difference | Lower bound |
 |---|---:|---:|---:|---:|---:|---|---:|---:|
-| Japanese | 26.30 | 35.16 | 33.18 | 26.80 | 30.91 | DeepL 34.78 | −3.87 | −9.09 |
-| Gujarati | 43.88 | 47.28 | 47.22 | 51.95 | 48.26 | Google 52.38 | −4.12 | −5.27 |
-| Kannada | 1.13 | 1.23 | 7.13 | 0.96 | 1.64 | Google 58.13 | −56.49 | −58.81 |
-| Malayalam | 46.43 | 46.04 | 44.50 | 46.39 | 46.14 | Microsoft 52.47 | −6.33 | −7.66 |
+| Japanese | 26.30 | 35.16 | 31.53 | 26.80 | 30.22 | DeepL 34.78 | −4.56 | −9.42 |
+| Gujarati | 43.70 | 47.18 | 48.44 | 51.95 | 48.30 | Google 52.38 | −4.08 | −5.22 |
+| Kannada | 1.12 | 1.23 | 7.25 | 0.96 | 1.65 | Google 58.13 | −56.48 | −58.80 |
+| Malayalam | 46.25 | 45.78 | 44.31 | 46.39 | 46.00 | Microsoft 52.47 | −6.47 | −7.81 |
 
-**Kannada is outside the model’s documented coverage.** The [pinned GGUF language table](https://huggingface.co/pfnet/plamo-3-translate-0.8b-GGUF/blob/437115d67f543bcf630eac1cdc0735f8cdee4b2e/README.md#supported-languages) lists `en`, `ja`, `gu` and `ml`, but not `kn`. The benchmark maps `en-kn_IN` to PFML3 output `lang=kn` for both initial and retry prompts. A well-formed code does not establish model support. Keep these 100 examples in the fixed baseline as an out-of-coverage result, not a product direction. For example, literary segment 793 had 691 candidate and 722 reference character unigrams, only six matches and no matching bigram. The text-free statistics cannot identify the generated language.
+**Kannada is outside the model’s documented coverage.** The [pinned GGUF model card](https://huggingface.co/pfnet/plamo-3-translate-0.8b-GGUF/blob/437115d67f543bcf630eac1cdc0735f8cdee4b2e/README.md#supported-languages) documents 53 supported languages; its language list includes `en`, `ja`, `gu` and `ml`, but omits `kn`. The fixed baseline still measures all 100 `en-kn_IN` samples, mapping the target to `lang=kn`; this is an out-of-coverage result, not a product direction. The text-free statistics cannot identify the generated language.
 
 Compare systems within a direction, not raw scores across scripts or datasets.
 
