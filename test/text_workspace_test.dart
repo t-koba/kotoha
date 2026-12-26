@@ -1363,9 +1363,18 @@ void main() {
         )
         .controller!;
     expect(firstSegment.text, 'unmatched');
+    firstSegment.text = 'my edit';
+    translation.text = 'new result';
+    await tester.tap(find.byKey(const ValueKey('segment-translation-apply')));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Copy your edits before closing'),
+      findsOneWidget,
+    );
+    expect(firstSegment.text, 'my edit');
     await tester.tap(find.byKey(const ValueKey('segment-translation-cancel')));
     await tester.pumpAndSettle();
-    expect(translation.text, 'unmatched');
+    expect(translation.text, 'new result');
   });
 
   testWidgets('translates subtitle cues and keeps their timing', (

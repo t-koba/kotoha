@@ -193,26 +193,44 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
       ).showSnackBar(SnackBar(content: Text(strings.segmentTranslationSingle)));
       return;
     }
+    final generation = _sourceGeneration.value;
+    final language = fields.languageText;
+    final original = fields.bodyText;
     final initial = subtitle == null
-        ? splitTranslation(fields.bodyText, count)
-        : splitSubtitleTranslation(fields.bodyText, count);
-    final edited = await showDialog<List<String>>(
+        ? splitTranslation(original, count)
+        : splitSubtitleTranslation(original, count);
+    await showDialog<void>(
       context: context,
       builder: (context) => _TranslationSegmentsDialog(
         labels: subtitle == null
             ? [for (final segment in segments!) segment.text]
             : [for (final cue in subtitle.cues) subtitleCueLabel(cue)],
-        initial: initial ?? [fields.bodyText, ...List.filled(count - 1, '')],
+        initial: initial ?? [original, ...List.filled(count - 1, '')],
         inputEnabled: fields.inputEnabled,
         enableIMEPersonalizedLearning: _allowImePersonalizedLearning,
         notice: initial == null ? strings.segmentTranslationUnaligned : null,
+        apply: (edited) {
+          // A restore or inference may have completed behind the dialog.
+          if (!mounted ||
+              fields.isDisposed ||
+              generation != _sourceGeneration.value ||
+              language != fields.languageText ||
+              original != fields.bodyText) {
+            return false;
+          }
+          final text = subtitle == null
+              ? joinSegments(edited)
+              : applySubtitleTranslation(subtitle, edited);
+          if (text != original) {
+            setState(() {
+              fields.text.text = text;
+              _workspaceMutationCount++;
+            });
+            _onDocumentChanged();
+          }
+          return true;
+        },
       ),
-    );
-    if (!mounted || edited == null) return;
-    setState(
-      () => fields.text.text = subtitle == null
-          ? joinSegments(edited)
-          : applySubtitleTranslation(subtitle, edited),
     );
   }
 

@@ -106,6 +106,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String get segmentTranslationTooLarge => '原文が大きすぎるため、段落ごとの編集はできません。';
 
   @override
+  String get segmentTranslationChanged =>
+      '原文または訳文が変更されました。閉じる前に編集内容をコピーし、段落編集を開き直してください。';
+
+  @override
   String get markReviewed => '確認済みにする';
 
   @override

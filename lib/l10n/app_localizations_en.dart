@@ -112,6 +112,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'The source is too large for segment editing.';
 
   @override
+  String get segmentTranslationChanged =>
+      'The source or translation changed. Copy your edits before closing, then reopen Segments.';
+
+  @override
   String get markReviewed => 'Mark reviewed';
 
   @override

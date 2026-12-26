@@ -76,6 +76,8 @@ field per source block, each shown with its source segment. Applying joins the
 fields with a blank line between them, so an empty field keeps its segment's
 place. It opens even when the current translation does not split into that many
 blank-line-separated parts; the whole text is then kept in the first field.
+If the source or translation changes while you edit, **Apply segments** keeps
+the dialog open so you can copy your edits without overwriting newer work.
 
 **Subtitle cues.** When the source is an SRT or WebVTT subtitle, the same
 **Segments** action edits one cue at a time, each field labelled with the

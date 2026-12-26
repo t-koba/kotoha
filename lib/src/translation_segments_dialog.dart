@@ -2,13 +2,12 @@ part of '../main.dart';
 
 /// Edits one translation as one field per source segment or subtitle cue.
 ///
-/// Returns the edited field texts when applied, or null when cancelled. Each
-/// field is prefilled from [initial], which the caller aligned with [labels]
-/// beforehand; the caller joins the returned texts back into its document.
+/// A rejected apply leaves all fields available to copy before closing.
 class _TranslationSegmentsDialog extends StatefulWidget {
   const _TranslationSegmentsDialog({
     required this.labels,
     required this.initial,
+    required this.apply,
     required this.inputEnabled,
     required this.enableIMEPersonalizedLearning,
     this.notice,
@@ -17,6 +16,7 @@ class _TranslationSegmentsDialog extends StatefulWidget {
   /// One source label per field: the segment text, or a cue's timing and text.
   final List<String> labels;
   final List<String> initial;
+  final bool Function(List<String>) apply;
 
   /// Whether the workspace accepts input right now (the app is resumed).
   final bool Function() inputEnabled;
@@ -39,6 +39,7 @@ class _TranslationSegmentsDialogState
       TextEditingController(text: widget.initial[index]),
   ];
 
+  bool _stale = false;
   late bool _resumed = widget.inputEnabled();
   late final AppLifecycleListener _lifecycle = AppLifecycleListener(
     onStateChange: (state) =>
@@ -66,6 +67,7 @@ class _TranslationSegmentsDialogState
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
+    final notice = _stale ? strings.segmentTranslationChanged : widget.notice;
     return AlertDialog(
       title: Text(strings.segmentTranslationTitle),
       content: SizedBox(
@@ -74,8 +76,8 @@ class _TranslationSegmentsDialogState
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (widget.notice != null) ...[
-              Text(widget.notice!),
+            if (notice != null) ...[
+              Semantics(liveRegion: true, child: Text(notice)),
               const SizedBox(height: 12),
             ],
             Flexible(
@@ -124,10 +126,15 @@ class _TranslationSegmentsDialogState
         ),
         TextButton(
           key: const ValueKey('segment-translation-apply'),
-          onPressed: _hasText
-              ? () => Navigator.pop(context, [
-                  for (final field in _fields) field.text,
-                ])
+          onPressed: _resumed && !_stale && _hasText
+              ? () {
+                  if (!widget.inputEnabled()) return;
+                  if (widget.apply([for (final field in _fields) field.text])) {
+                    Navigator.pop(context);
+                  } else {
+                    setState(() => _stale = true);
+                  }
+                }
               : null,
           child: Text(strings.segmentTranslationApply),
         ),

@@ -49,6 +49,7 @@
   "segmentTranslationUnaligned": "The current translation could not be split into the source segments. It is kept in the first segment.",
   "segmentTranslationSingle": "The source has only one segment.",
   "segmentTranslationTooLarge": "The source is too large for segment editing.",
+  "segmentTranslationChanged": "The source or translation changed. Copy your edits before closing, then reopen Segments.",
   "@segmentTranslationButton": {
     "description": "Opens the editor that translates one source segment at a time."
   },

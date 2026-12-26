@@ -49,6 +49,7 @@
   "segmentTranslationUnaligned": "現在の訳文は原文の段落に分けられませんでした。先頭の段落にそのまま残しています。",
   "segmentTranslationSingle": "原文は1つの段落だけです。",
   "segmentTranslationTooLarge": "原文が大きすぎるため、段落ごとの編集はできません。",
+  "segmentTranslationChanged": "原文または訳文が変更されました。閉じる前に編集内容をコピーし、段落編集を開き直してください。",
   "@segmentTranslationButton": {
     "description": "原文の段落ごとに訳す編集画面を開くボタン。"
   },

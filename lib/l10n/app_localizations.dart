@@ -266,6 +266,12 @@ abstract class AppLocalizations {
   /// **'原文が大きすぎるため、段落ごとの編集はできません。'**
   String get segmentTranslationTooLarge;
 
+  /// No description provided for @segmentTranslationChanged.
+  ///
+  /// In ja, this message translates to:
+  /// **'原文または訳文が変更されました。閉じる前に編集内容をコピーし、段落編集を開き直してください。'**
+  String get segmentTranslationChanged;
+
   /// No description provided for @markReviewed.
   ///
   /// In ja, this message translates to:
