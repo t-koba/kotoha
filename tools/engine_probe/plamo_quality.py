@@ -646,6 +646,11 @@ def _run_chunks_with_retries(executable, model, segments, separators, deadline):
     for root_snapshot, pieces in leaves.items():
         if root_snapshot in failures:
             continue
+        # A blank child invalidates its entire chunk, even with a nonempty
+        # sibling or separator. Keep it distinct from a missing native event.
+        if any(not text for _, text, _ in pieces):
+            answers[root_snapshot] = ''
+            continue
         pieces.sort(key=lambda piece: piece[0])
         answers[root_snapshot] = ''.join(
             text + (separator if index + 1 < len(pieces) else '')
@@ -750,74 +755,35 @@ def _measure(prepared, executable, model, timeout_seconds, direction, domain,
 
     target_language = dataset_pins[direction]['target_language']
     chunks = []
-    chunk_owner = {}
-    for selection_index, sample in enumerate(samples, sample_start):
+    separators = {}
+
+    def add_chunk(chunk):
+        snapshot = chunk['input_snapshot']
+        if snapshot in separators:
+            raise RuntimeError('prepared input snapshot is not unique')
+        separators[snapshot] = chunk['separator_after']
+        chunks.append({
+            'input_snapshot': snapshot,
+            'source_text': chunk['source_text'],
+            'source_language': 'en',
+            'target_language': target_language,
+            'prompt': chunk['prompt'],
+        })
+
+    for sample in samples:
         if (type(sample.get('segment_id')) is not int or
                 not isinstance(sample.get('chunks'), list) or
-                len(sample['chunks']) == 0):
+                not sample['chunks']):
             raise RuntimeError('selected WMT segment has no chunks')
         for chunk in sample['chunks']:
-            snapshot = chunk['input_snapshot']
-            if snapshot in chunk_owner:
-                raise RuntimeError('prepared input snapshot is not unique')
-            chunk_owner[snapshot] = {
-                'index': chunk['index'],
-                'separator_after': chunk['separator_after'],
-                'text': None,
-                'received': False,
-                'failure_codes': [],
-            }
-            chunks.append({
-                'input_snapshot': snapshot,
-                'source_text': chunk['source_text'],
-                'source_language': 'en',
-                'target_language': target_language,
-                'prompt': chunk['prompt'],
-            })
+            add_chunk(chunk)
     canary = expected['canaries'][direction]
     if not isinstance(canary, dict) or len(canary['chunks']) != 1:
         raise RuntimeError('pinned WMT canary unexpectedly split')
     canary_chunk = canary['chunks'][0]
-    canary_snapshot = canary_chunk['input_snapshot']
-    if canary_snapshot in chunk_owner:
-        raise RuntimeError('canary input snapshot collides with scored input')
-    chunk_owner[canary_snapshot] = {
-        'index': 0,
-        'separator_after': canary_chunk['separator_after'],
-        'text': None,
-        'received': False,
-        'failure_codes': [],
-    }
-    chunks.append({
-        'input_snapshot': canary_snapshot,
-        'source_text': canary_chunk['source_text'],
-        'source_language': 'en',
-        'target_language': target_language,
-        'prompt': canary_chunk['prompt'],
-    })
-
-    deadline = time.monotonic() + timeout_seconds
-    separators = {
-        snapshot: owner['separator_after']
-        for snapshot, owner in chunk_owner.items()
-    }
+    add_chunk(canary_chunk)
     outputs, failures, runner_errors, retry_splits = _run_chunks_with_retries(
-        executable, model, chunks, separators, deadline)
-    for snapshot, text in outputs.items():
-        owner = chunk_owner.get(snapshot)
-        if owner is None:
-            runner_errors.append({
-                'direction': direction,
-                'domain': domain,
-                'error': 'unknown_input_snapshot',
-            })
-            continue
-        owner['text'] = text
-        owner['received'] = True
-    for snapshot, codes in failures.items():
-        owner = chunk_owner.get(snapshot)
-        if owner is not None:
-            owner['failure_codes'].extend(codes)
+        executable, model, chunks, separators, time.monotonic() + timeout_seconds)
     runner_errors = [
         {
             'direction': direction,
@@ -826,27 +792,24 @@ def _measure(prepared, executable, model, timeout_seconds, direction, domain,
         }
         for error_record in runner_errors
     ]
-    completed_chunks = sum(
-        owner['received'] for owner in chunk_owner.values())
+    completed_chunks = sum(bool(outputs.get(key)) for key in separators)
 
     rows = []
     complete_count = 0
     for selection_index, sample in enumerate(samples, sample_start):
         piece_answers = []
-        missing = 0
         reasons = set()
         for chunk in sample['chunks']:
-            owner = chunk_owner[chunk['input_snapshot']]
-            answer = owner['text']
+            snapshot = chunk['input_snapshot']
+            answer = outputs.get(snapshot)
             if not answer:
-                missing += 1
-                reasons.add('empty_chunk_output' if owner['received']
+                reasons.add('empty_chunk_output' if snapshot in outputs
                             else 'missing_chunk_output')
-                reasons.update(owner['failure_codes'])
+                reasons.update(failures.get(snapshot, ()))
                 continue
             piece_answers.append((chunk['index'], answer,
                                   chunk['separator_after']))
-        complete = missing == 0 and len(piece_answers) == len(sample['chunks'])
+        complete = not reasons
         row = {
             'domain': sample['domain'],
             'segment_id': sample['segment_id'],
@@ -865,7 +828,7 @@ def _measure(prepared, executable, model, timeout_seconds, direction, domain,
             row['reason_codes'] = sorted(reasons)
         rows.append(row)
 
-    canary_text = chunk_owner[canary_snapshot]['text']
+    canary_text = outputs.get(canary_chunk['input_snapshot'])
     canary_sentinel = {
         'nonempty': bool(canary_text),
         'exact_reference_match': bool(

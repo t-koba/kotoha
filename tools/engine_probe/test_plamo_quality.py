@@ -193,28 +193,29 @@ class PlamoQualityTests(unittest.TestCase):
                 }, True, None)
             return ({
                 children[0]['input_snapshot']: 'left',
-                children[1]['input_snapshot']: 'right',
+                children[1]['input_snapshot']: right,
             }, {'outcome': 'succeeded', 'reason_code': None}, True, None)
 
-        with mock.patch.object(
-                plamo_quality, '_runner_outputs', side_effect=fake_runner), \
-                mock.patch.object(
-                    plamo_quality, '_split_retry_segments',
-                    return_value={root['input_snapshot']: children}) as split:
-            answers, failures, errors, retry_splits = (
-                plamo_quality._run_chunks_with_retries(
-                    'runner', 'model', [root, sibling],
-                    {root['input_snapshot']: '!', sibling['input_snapshot']: ''},
-                    time.monotonic() + 30))
+        for right, expected in [('right', 'left right'), ('  <|plamo:tag|>', '')]:
+            with mock.patch.object(
+                    plamo_quality, '_runner_outputs', side_effect=fake_runner), \
+                    mock.patch.object(
+                        plamo_quality, '_split_retry_segments',
+                        return_value={root['input_snapshot']: children}) as split:
+                answers, failures, errors, retry_splits = (
+                    plamo_quality._run_chunks_with_retries(
+                        'runner', 'model', [root, sibling],
+                        {root['input_snapshot']: '!', sibling['input_snapshot']: ''},
+                        time.monotonic() + 30))
 
-        self.assertEqual(answers, {root['input_snapshot']: 'left right',
-                                   sibling['input_snapshot']: 'intact'})
-        self.assertEqual(failures, {})
-        self.assertEqual(errors, [])
-        self.assertEqual(retry_splits, 1)
-        split.assert_called_once()
-        self.assertEqual(
-            split.call_args.args[0][0]['separator_after'], '!')
+            self.assertEqual(answers, {root['input_snapshot']: expected,
+                                       sibling['input_snapshot']: 'intact'})
+            self.assertEqual(failures, {})
+            self.assertEqual(errors, [])
+            self.assertEqual(retry_splits, 1)
+            split.assert_called_once()
+            self.assertEqual(
+                split.call_args.args[0][0]['separator_after'], '!')
 
     def test_failed_terminal_discards_outputs_from_unfinished_batch(self):
         segment = {

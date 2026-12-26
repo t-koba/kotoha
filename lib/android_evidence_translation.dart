@@ -256,7 +256,13 @@ Future<T> _executeDispatch<T>({
       if (entry is! Uint8List) {
         throw StateError('Invalid native translation output');
       }
-      translated.add(prompting.parse(utf8.decode(entry)));
+      final text = prompting.parse(utf8.decode(entry));
+      // A successful native stop can still leave no translation. Never let
+      // a separator or another chunk conceal a blank result.
+      if (text.trim().isEmpty) {
+        throw PlatformException(code: 'output_incomplete');
+      }
+      translated.add(text);
     }
     final value = interpret(translated);
     lifecycle.succeed();

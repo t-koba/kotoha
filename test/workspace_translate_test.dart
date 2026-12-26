@@ -121,6 +121,18 @@ void main() {
         action == 'decline' ? 'Manual revision' : 'translated output',
       );
     }
+
+    messenger.setMockMethodCallHandler(
+      evidenceChannel,
+      (_) async => [utf8.encode('   ')],
+    );
+    await tester.ensureVisible(translateButton());
+    await tester.tap(translateButton());
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('confirm-replace-translation')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('incomplete or invalid text'), findsOneWidget);
+    expect(field.controller!.text, 'translated output');
   }, variant: const TargetPlatformVariant({TargetPlatform.android}));
 
   testWidgets(
