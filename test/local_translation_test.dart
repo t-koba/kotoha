@@ -135,7 +135,7 @@ void main() {
     final service = syntheticService();
     final job = start(
       service,
-      glossary: const [PromptTerm(source: 'Hallo', target: 'مرحباً')],
+      glossary: const [(source: 'Hallo', target: 'مرحباً')],
       history: const [
         PromptExchange(sourceText: 'Guten Morgen.', translation: 'صباح الخير'),
       ],
@@ -451,7 +451,7 @@ void main() {
       () => start(
         service,
         registryOverride: reg,
-        glossary: const [PromptTerm(source: 'Hallo', target: 'مرحباً')],
+        glossary: const [(source: 'Hallo', target: 'مرحباً')],
       ),
       throwsArgumentError,
     );

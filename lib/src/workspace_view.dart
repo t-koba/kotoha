@@ -26,8 +26,12 @@ mixin _WorkspaceView on State<TextWorkspacePage>
   _DraftController get _sourceLanguage;
   @override
   List<_TranslationFields> get _translations;
+
+  final _glossaryTerms = ValueNotifier<List<GlossaryTerm>>(const []);
   @override
-  List<GlossaryTerm> get _glossary;
+  List<GlossaryTerm> get _glossary => _glossaryTerms.value;
+  @override
+  set _glossary(List<GlossaryTerm> terms) => _glossaryTerms.value = terms;
 
   @override
   late final ModelSession _modelSession = widget.modelSession ?? ModelSession();
@@ -169,6 +173,16 @@ mixin _WorkspaceView on State<TextWorkspacePage>
       if (!current()) cancel();
     }
 
+    promptTerms() => directionalPromptTerms(
+      _glossary,
+      sourceLanguage: sourceLanguage,
+      targetLanguage: targetLanguage,
+    );
+    final glossaryTerms = promptTerms();
+    void checkGlossary() {
+      if (!listEquals(glossaryTerms, promptTerms())) cancel();
+    }
+
     final inputs = Listenable.merge([
       _sourceGeneration,
       fields.language,
@@ -177,14 +191,10 @@ mixin _WorkspaceView on State<TextWorkspacePage>
     ]);
     _translationJobs[fields] = cancel;
     inputs.addListener(cancelIfStale);
+    _glossaryTerms.addListener(checkGlossary);
     String? result;
     setState(() {});
     try {
-      final glossaryTerms = directionalPromptTerms(
-        _glossary,
-        sourceLanguage: sourceLanguage,
-        targetLanguage: targetLanguage,
-      );
       // Complete one bounded batch in source order. Only unusable output slots
       // contribute children to the next round, sharing the same batch limits.
       Future<List<String>> translateBatch(TranslationBatchInput pending) async {
@@ -273,6 +283,7 @@ mixin _WorkspaceView on State<TextWorkspacePage>
     } finally {
       _translationJobs.remove(fields);
       inputs.removeListener(cancelIfStale);
+      _glossaryTerms.removeListener(checkGlossary);
       if (mounted) setState(() {});
     }
     if (result != null) {

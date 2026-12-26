@@ -108,7 +108,7 @@ void main() {
       ),
       isTrue,
     );
-    final glossary = [PromptTerm(source: 'Hello', target: 'こんにちは')];
+    final glossary = [(source: 'Hello', target: 'こんにちは')];
     final history = [
       PromptExchange(sourceText: 'Good morning.', translation: 'おはようございます。'),
     ];

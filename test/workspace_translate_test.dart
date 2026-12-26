@@ -494,7 +494,7 @@ void main() {
     );
   }
 
-  for (final edit in ['source-text', 'translation-text-0']) {
+  for (final edit in ['source-text', 'translation-text-0', 'glossary']) {
     testWidgets('editing $edit cancels and never applies the stale result', (
       tester,
     ) async {
@@ -523,15 +523,33 @@ void main() {
       await tester.tap(translateButton());
       await tester.pump();
 
-      final controller = tester
-          .widget<TextField>(find.byKey(ValueKey(edit)))
-          .controller!;
-      final original = controller.text;
-      controller.selection = const TextSelection.collapsed(offset: 0);
-      await tester.pump();
-      expect(cancelled, isFalse);
-      controller.text = 'Manual edit';
-      controller.text = original;
+      if (edit == 'glossary') {
+        final add = find.byKey(const ValueKey('glossary-add'));
+        await tester.ensureVisible(add);
+        await tester.pump();
+        await tester.tap(add);
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const ValueKey('glossary-term-input')),
+          'Hallo',
+        );
+        await tester.enterText(
+          find.byKey(const ValueKey('glossary-rendering-input')),
+          'مرحبا',
+        );
+        expect(cancelled, isFalse);
+        await tester.tap(find.byKey(const ValueKey('glossary-dialog-save')));
+      } else {
+        final controller = tester
+            .widget<TextField>(find.byKey(ValueKey(edit)))
+            .controller!;
+        final original = controller.text;
+        controller.selection = const TextSelection.collapsed(offset: 0);
+        await tester.pump();
+        expect(cancelled, isFalse);
+        controller.text = 'Manual edit';
+        controller.text = original;
+      }
       await tester.pumpAndSettle();
 
       expect(cancelled, isTrue);

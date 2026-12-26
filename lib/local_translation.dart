@@ -299,6 +299,6 @@ List<PromptTerm> directionalPromptTerms(
       if (term.rendering.isNotEmpty &&
           glossaryTermApplies(term.sourceLanguage, sourceLanguage) &&
           glossaryTermApplies(term.targetLanguage, targetLanguage))
-        PromptTerm(source: term.term, target: term.rendering),
+        (source: term.term, target: term.rendering),
   ];
 }

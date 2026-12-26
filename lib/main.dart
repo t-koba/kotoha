@@ -318,8 +318,6 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
   _RemovedTranslation? _lastRemoval;
   @override
   late List<_TranslationFields> _translations = [_newTranslation()];
-  @override
-  List<GlossaryTerm> _glossary = const [];
 
   @override
   _TranslationFields _newTranslation([ManualTranslationDraft? draft]) =>

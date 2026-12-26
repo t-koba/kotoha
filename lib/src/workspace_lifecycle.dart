@@ -80,6 +80,7 @@ mixin _WorkspaceLifecycle on State<TextWorkspacePage>
     _sourceLanguage.dispose();
     _sourceText.dispose();
     _sourceGeneration.dispose();
+    _glossaryTerms.dispose();
     _cancelAllTranslations();
     _modelSession.dispose();
     disposeFindReplace();

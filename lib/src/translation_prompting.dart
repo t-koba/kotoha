@@ -3,12 +3,7 @@ import 'pfml3_prompt.dart';
 /// One glossary term in family-neutral form: the source wording and its
 /// required rendering. Callers select directional workspace terms into
 /// these pairs; they never import a model family's prompt types.
-final class PromptTerm {
-  const PromptTerm({required this.source, required this.target});
-
-  final String source;
-  final String target;
-}
+typedef PromptTerm = ({String source, String target});
 
 /// One earlier exchange in family-neutral form, in the order it happened.
 final class PromptExchange {
