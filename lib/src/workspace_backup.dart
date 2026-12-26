@@ -297,6 +297,10 @@ mixin _BackupInteractions on State<TextWorkspacePage> {
           envelope == null) {
         return;
       }
+      if (_guardedRestoreChanged(guard)) {
+        _showBackupNotice(strings.restoreWorkspaceChangedNotice, generation);
+        return;
+      }
       final passphrase = await _promptBackupPassphrase();
       if (!mounted ||
           operation != _backupOperationGeneration ||

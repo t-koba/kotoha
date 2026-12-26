@@ -80,6 +80,20 @@ mixin _DraftPersistence on State<TextWorkspacePage> {
     _persistedDraft = _workspaceDraft();
   }
 
+  // Dialog edits aren't in the workspace snapshot until the user applies
+  // them. Don't replace their backing document or stack a restore prompt.
+  bool _editingDialog = false;
+
+  Future<T?> _showWorkspaceEditor<T>(WidgetBuilder builder) async {
+    if (_editingDialog) return null;
+    _editingDialog = true;
+    try {
+      return await showDialog<T>(context: context, builder: builder);
+    } finally {
+      _editingDialog = false;
+    }
+  }
+
   /// One guarded-replacement path owned by the editor state. Both restore
   /// routes capture this guard while their decoding/authentication is in
   /// flight; the guard owns the snapshot, mutation counter, controller
@@ -112,6 +126,7 @@ mixin _DraftPersistence on State<TextWorkspacePage> {
   }
 
   bool _guardedRestoreChanged(_RestoreGuard guard) =>
+      _editingDialog ||
       _workspaceMutationCount != guard.mutationsBefore ||
       !_sameWorkspaceDraft(_workspaceDraft(), guard.before);
 

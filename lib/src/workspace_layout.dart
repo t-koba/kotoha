@@ -33,9 +33,8 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
   DraftController get _sourceLanguage;
 
   Future<GlossaryTerm?> _showGlossaryTermDialog(GlossaryTerm initial) =>
-      showDialog<GlossaryTerm>(
-        context: context,
-        builder: (_) => _GlossaryTermDialog(
+      _showWorkspaceEditor<GlossaryTerm>(
+        (_) => _GlossaryTermDialog(
           initial: initial,
           defaultSourceLanguage: _sourceLanguage.text,
           enableIMEPersonalizedLearning: _allowImePersonalizedLearning,
@@ -62,9 +61,8 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
 
   Future<void> _pasteGlossaryTerms() async {
     final strings = AppLocalizations.of(context)!;
-    final terms = await showDialog<List<GlossaryTerm>>(
-      context: context,
-      builder: (_) => _GlossaryPasteDialog(
+    final terms = await _showWorkspaceEditor<List<GlossaryTerm>>(
+      (_) => _GlossaryPasteDialog(
         enableIMEPersonalizedLearning: _allowImePersonalizedLearning,
       ),
     );
@@ -162,9 +160,8 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
     final initial = subtitle == null
         ? splitTranslation(original, count)
         : splitSubtitleTranslation(original, count);
-    await showDialog<void>(
-      context: context,
-      builder: (context) => _TranslationSegmentsDialog(
+    await _showWorkspaceEditor<void>(
+      (context) => _TranslationSegmentsDialog(
         labels: subtitle == null
             ? [for (final segment in segments!) segment.text]
             : [for (final cue in subtitle.cues) subtitleCueLabel(cue)],

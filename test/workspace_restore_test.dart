@@ -534,6 +534,27 @@ void main() {
     });
   });
 
+  testWidgets(
+    'a restore cannot replace the workspace under a glossary editor',
+    (tester) async {
+      await withWindowsPlatform(() async {
+        final read = Completer<XFile?>();
+        picker.pick = () => read.future;
+        await open(tester);
+        await restore(tester);
+        await tester.ensureVisible(field('glossary-add'));
+        await tester.tap(field('glossary-add'));
+        await tester.pumpAndSettle();
+        await tester.enterText(field('glossary-term-input'), 'in progress');
+        read.complete(_File(formatWorkspaceExport(restoredDraft())));
+        await tester.pumpAndSettle();
+        expect(textOf(tester, 'source-text'), isEmpty);
+        expect(textOf(tester, 'glossary-term-input'), 'in progress');
+        expect(field('restore-workspace-confirm'), findsNothing);
+      });
+    },
+  );
+
   for (final edit in {
     'source-language': 'edited-language',
     'source-text': 'edited source',

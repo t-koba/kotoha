@@ -260,6 +260,8 @@ source field and every translation field.
 - Cancelling the system picker leaves the current workspace unchanged and
   shows no cancellation notice. A wrong type, oversized or malformed file,
   read failure, or edits during the pick leave drafts intact with a notice.
+  If a glossary or segment editor is open when the file is ready, finish
+  editing and retry the restore.
   Restore replaces only the in-memory workspace and does not itself save.
   The older v1 format is neither produced nor restorable.
 - Format and overwrite evidence:
