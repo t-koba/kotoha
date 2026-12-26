@@ -164,8 +164,11 @@ final class NativeExportPanelUITests: XCTestCase {
   }
 
   private func cancelNativeExport() {
-    let panelExport = app.buttons["Export"]
-    let panelCancel = app.buttons["Cancel"]
+    let savePanel = app.sheets.matching(identifier: "save-panel").firstMatch
+    XCTAssertTrue(savePanel.waitForExistence(timeout: panelTimeout),
+                  "Native save panel was not exposed to XCUI")
+    let panelExport = savePanel.buttons["Export"]
+    let panelCancel = savePanel.buttons["CancelButton"]
     XCTAssertTrue(panelExport.waitForExistence(timeout: panelTimeout),
                   "Native save panel Export button was not exposed to XCUI")
     XCTAssertTrue(panelCancel.waitForExistence(timeout: panelTimeout),
