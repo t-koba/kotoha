@@ -33,6 +33,10 @@ even when identical to reviewed text. Editing does not mark it reviewed.
 The reminder travels with the draft and triggers the usual output warning;
 card labels do not assert authorship.
 
+Only one card can translate at a time. A submitted batch may finish while
+hidden, but no other card is queued behind it and retries require a visible
+workspace.
+
 The native batch continues past truncated or malformed UTF-8 output without
 committing that segment. The workspace and host benchmark retry only missing
 segments by splitting their inputs at grapheme boundaries. A segment that

@@ -40,7 +40,9 @@ mixin _WorkspaceView on State<TextWorkspacePage>
     promptPolicy: widget.promptPolicy,
   );
 
-  final _translationJobs = <_TranslationFields, VoidCallback>{};
+  // Keep waiting work out of Android's serial executor. A second card
+  // must not start a new model load after the workspace is hidden.
+  ({_TranslationFields fields, VoidCallback cancel})? _translationJob;
 
   // Caller-owned input snapshot generations for the in-memory workspace
   // source. Storage integration will own persistent segment snapshot ids
@@ -87,7 +89,7 @@ mixin _WorkspaceView on State<TextWorkspacePage>
     if (authorization == null ||
         session.registry.activeId != authorization.manifestDigest ||
         !_appResumed ||
-        _translationJobs.containsKey(fields) ||
+        _translationJob != null ||
         _modelActionsDisabled ||
         _sourceText.text.trim().isEmpty ||
         _sourceLanguage.text.isEmpty ||
@@ -189,7 +191,7 @@ mixin _WorkspaceView on State<TextWorkspacePage>
       fields.text,
       _modelSession,
     ]);
-    _translationJobs[fields] = cancel;
+    _translationJob = (fields: fields, cancel: cancel);
     inputs.addListener(cancelIfStale);
     _glossaryTerms.addListener(checkGlossary);
     String? result;
@@ -281,7 +283,7 @@ mixin _WorkspaceView on State<TextWorkspacePage>
         );
       }
     } finally {
-      _translationJobs.remove(fields);
+      _translationJob = null;
       inputs.removeListener(cancelIfStale);
       _glossaryTerms.removeListener(checkGlossary);
       if (mounted) setState(() {});
@@ -295,17 +297,11 @@ mixin _WorkspaceView on State<TextWorkspacePage>
 
   @override
   bool _isTranslating(_TranslationFields fields) =>
-      _translationJobs.containsKey(fields);
+      _translationJob?.fields == fields;
 
   @override
   void _cancelTranslation(_TranslationFields fields) {
-    _translationJobs[fields]?.call();
-  }
-
-  void _cancelAllTranslations() {
-    for (final cancel in _translationJobs.values) {
-      cancel();
-    }
+    if (_isTranslating(fields)) _translationJob!.cancel();
   }
 
   /// Back on the workspace route. The workspace is the app's only page, so a

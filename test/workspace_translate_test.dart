@@ -189,10 +189,32 @@ void main() {
 
         await pumpWorkspace(tester, session: session);
         await fillCard(tester);
+        final second = find.byKey(const ValueKey('translate-on-device-1'));
+        if (!truncated) {
+          final add = find.text('Add translation');
+          await tester.scrollUntilVisible(
+            add,
+            250,
+            scrollable: find.byType(Scrollable).first,
+          );
+          await tester.pump();
+          await tester.tap(add);
+          await tester.pumpAndSettle();
+          await tester.enterText(
+            find.byKey(const ValueKey('target-language-1')),
+            'ar',
+          );
+          await tester.pumpAndSettle();
+          expect(tester.widget<IconButton>(second).onPressed, isNotNull);
+        }
         await tester.ensureVisible(translateButton());
+        await tester.pump();
         await tester.tap(translateButton());
         await tester.pump();
 
+        if (!truncated) {
+          expect(tester.widget<IconButton>(second).onPressed, isNull);
+        }
         tester.binding.handleAppLifecycleStateChanged(
           AppLifecycleState.inactive,
         );

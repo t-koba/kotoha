@@ -81,7 +81,7 @@ mixin _WorkspaceLifecycle on State<TextWorkspacePage>
     _sourceText.dispose();
     _sourceGeneration.dispose();
     _glossaryTerms.dispose();
-    _cancelAllTranslations();
+    _translationJob?.cancel();
     _modelSession.dispose();
     disposeFindReplace();
     _addTranslationFocusNode.dispose();
