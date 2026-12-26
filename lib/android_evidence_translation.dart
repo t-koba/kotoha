@@ -105,12 +105,14 @@ abstract base class AndroidEvidenceTranslationOperation {
 
   /// Requests cooperative native cancellation. The operation retains its grant
   /// until native and package-file teardown is confirmed.
-  Future<void> cancel() async {
+  void cancel() {
     if (lifecycle.isTerminal || lifecycle.state == JobState.cancelRequested) {
       return;
     }
     lifecycle.requestCancel();
-    await _channel.invokeMethod<bool>('cancel', {'jobId': id});
+    // Stop is best effort. Even a lost acknowledgement must leave the
+    // original translation reply in charge of teardown and the grant.
+    _channel.invokeMethod<void>('cancel', {'jobId': id}).ignore();
   }
 }
 

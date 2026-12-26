@@ -35,7 +35,10 @@ card labels do not assert authorship.
 
 Only one card can translate at a time. A submitted batch may finish while
 hidden, but no other card is queued behind it and retries require a visible
-workspace. Stop is cooperative: weight verification, model loading and
+workspace. If another batch is needed in the background, Kotoha explains
+that translation stopped and leaves the card unchanged. Stop suppresses
+late results even if the cancellation request fails; only the original
+translation reply can confirm release. Stop is cooperative: weight verification, model loading and
 CPU graph execution check the same cancellation flag. The CPU backend can
 stop between graph nodes during prompt evaluation, not just between output
 tokens. The worker discards the interrupted context before reporting the

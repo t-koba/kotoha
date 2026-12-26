@@ -135,7 +135,7 @@ mixin _WorkspaceView on State<TextWorkspacePage>
     void cancel() {
       if (cancelled) return;
       cancelled = true;
-      unawaited(active?.cancel());
+      active?.cancel();
     }
 
     bool current() =>
@@ -200,6 +200,11 @@ mixin _WorkspaceView on State<TextWorkspacePage>
         // A submitted batch may finish, but a hidden workspace must not
         // load another model for a retry or the rest of the source.
         if (_resourceController.state == ResourceState.background) {
+          if (mounted && current()) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text(strings.translateInterrupted)),
+            );
+          }
           cancelled = true;
           return const [];
         }

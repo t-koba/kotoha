@@ -307,7 +307,7 @@ void main() {
   );
 
   test(
-    'cancellation keeps the job pin until the native call settles',
+    'a lost Stop reply keeps the model pinned and suppresses late output',
     () async {
       final registry = registryWithPrimary();
       final grant = grantFor(
@@ -320,7 +320,7 @@ void main() {
       messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
         if (call.method == 'cancel') {
           cancelled = true;
-          return true;
+          throw PlatformException(code: 'detached');
         }
         return reply.future;
       });
@@ -331,11 +331,11 @@ void main() {
         sourceText: 'Good morning.',
         inputSnapshot: inputSnapshot,
       );
-      await job.cancel();
+      job.cancel();
       expect(cancelled, isTrue);
       expect(job.lifecycle.state, JobState.cancelRequested);
       expect(job.lifecycle.holdsLease, isTrue);
-      reply.completeError(PlatformException(code: 'cancelled'));
+      reply.complete([utf8.encode('late translation')]);
       await expectLater(
         job.result,
         throwsA(isA<AndroidEvidenceTranslationCancelled>()),

@@ -932,6 +932,12 @@ abstract class AppLocalizations {
   /// **'翻訳をキャンセル'**
   String get cancelTranslation;
 
+  /// No description provided for @translateInterrupted.
+  ///
+  /// In ja, this message translates to:
+  /// **'Kotohaがバックグラウンドに移ったため、翻訳を中止しました。アプリを開いたまま、もう一度お試しください。'**
+  String get translateInterrupted;
+
   /// No description provided for @translateOutputIncomplete.
   ///
   /// In ja, this message translates to:

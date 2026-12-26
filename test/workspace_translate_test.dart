@@ -235,6 +235,11 @@ void main() {
         tester.binding.handleAppLifecycleStateChanged(
           AppLifecycleState.resumed,
         );
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining('Translation stopped when'),
+          truncated ? findsOneWidget : findsNothing,
+        );
       },
       variant: const TargetPlatformVariant({TargetPlatform.android}),
     );

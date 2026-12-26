@@ -532,6 +532,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cancelTranslation => 'Cancel translation';
 
   @override
+  String get translateInterrupted =>
+      'Translation stopped when Kotoha went into the background. Keep the app open and try again.';
+
+  @override
   String get translateOutputIncomplete =>
       'The model returned incomplete or invalid text. Try rephrasing the passage.';
 

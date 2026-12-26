@@ -517,6 +517,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String get cancelTranslation => '翻訳をキャンセル';
 
   @override
+  String get translateInterrupted =>
+      'Kotohaがバックグラウンドに移ったため、翻訳を中止しました。アプリを開いたまま、もう一度お試しください。';
+
+  @override
   String get translateOutputIncomplete => 'モデルの出力が不完全か無効です。原文の表現を変えてお試しください。';
 
   @override

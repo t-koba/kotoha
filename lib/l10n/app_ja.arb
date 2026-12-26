@@ -488,6 +488,7 @@
   "replaceTranslationQuestion": "翻訳が完了すると、このカードの現在の訳文は編集した部分も含めて新しい訳文に置き換わります。",
   "translateOnDevice": "端末上で翻訳",
   "cancelTranslation": "翻訳をキャンセル",
+  "translateInterrupted": "Kotohaがバックグラウンドに移ったため、翻訳を中止しました。アプリを開いたまま、もう一度お試しください。",
   "translateOutputIncomplete": "モデルの出力が不完全か無効です。原文の表現を変えてお試しください。",
   "translateOnDeviceTooLong": "原文と用語集の合計が翻訳の上限を超えています。原文を短くするか用語を減らしてください。",
   "translateModelReadFailed": "保存済みモデルを開くか検証することができませんでした。繰り返し失敗する場合は、セッションの同意を解除し、コピーを削除して元のフォルダーから再度コピーしてください。",

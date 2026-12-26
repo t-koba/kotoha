@@ -496,6 +496,7 @@
   "replaceTranslationQuestion": "When translation finishes, the new text will replace the current text in this card, including your edits.",
   "translateOnDevice": "Translate on device",
   "cancelTranslation": "Cancel translation",
+  "translateInterrupted": "Translation stopped when Kotoha went into the background. Keep the app open and try again.",
   "translateOutputIncomplete": "The model returned incomplete or invalid text. Try rephrasing the passage.",
   "translateOnDeviceTooLong": "The text and glossary exceed the translation limit. Shorten the passage or reduce the glossary.",
   "translateModelReadFailed": "Could not open or verify the stored model. If this persists, clear session consent, delete the copy and copy the model again from the original folder.",
