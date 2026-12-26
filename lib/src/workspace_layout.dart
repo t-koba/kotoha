@@ -32,23 +32,25 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
   @override
   _DraftController get _sourceLanguage;
 
+  Future<GlossaryTerm?> _showGlossaryTermDialog(GlossaryTerm initial) =>
+      showDialog<GlossaryTerm>(
+        context: context,
+        builder: (_) => _GlossaryTermDialog(
+          initial: initial,
+          defaultSourceLanguage: _sourceLanguage.text,
+          enableIMEPersonalizedLearning: _allowImePersonalizedLearning,
+        ),
+      );
+
   Future<void> _addGlossaryTerm() async {
-    final term = await _showGlossaryTermDialog(
-      context,
-      initial: const GlossaryTerm(term: ''),
-      defaultSourceLanguage: _sourceLanguage.text,
-    );
+    final term = await _showGlossaryTermDialog(const GlossaryTerm(term: ''));
     if (!mounted || term == null) return;
     setState(() => _glossary = [..._glossary, term]);
   }
 
   Future<void> _editGlossaryTerm(int index) async {
     if (index < 0 || index >= _glossary.length) return;
-    final term = await _showGlossaryTermDialog(
-      context,
-      initial: _glossary[index],
-      defaultSourceLanguage: _sourceLanguage.text,
-    );
+    final term = await _showGlossaryTermDialog(_glossary[index]);
     if (!mounted || term == null || index >= _glossary.length) return;
     setState(() => _glossary = [..._glossary]..[index] = term);
   }
@@ -60,7 +62,12 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
 
   Future<void> _pasteGlossaryTerms() async {
     final strings = AppLocalizations.of(context)!;
-    final terms = await _showGlossaryPasteDialog(context);
+    final terms = await showDialog<List<GlossaryTerm>>(
+      context: context,
+      builder: (_) => _GlossaryPasteDialog(
+        enableIMEPersonalizedLearning: _allowImePersonalizedLearning,
+      ),
+    );
     if (!mounted || terms == null || terms.isEmpty) return;
     final existing = _glossary.toSet();
     final added = [

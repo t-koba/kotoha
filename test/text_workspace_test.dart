@@ -1040,6 +1040,10 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('glossary-add')));
     await tester.pumpAndSettle();
+    expect(
+      tester.testTextInput.setClientArgs!['enableIMEPersonalizedLearning'],
+      isFalse,
+    );
     await tester.enterText(
       find.byKey(const ValueKey('glossary-term-input')),
       'Kotoha',
@@ -1197,6 +1201,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('glossary-paste')));
     await tester.pumpAndSettle();
+    expect(
+      tester.testTextInput.setClientArgs!['enableIMEPersonalizedLearning'],
+      isFalse,
+    );
     await tester.enterText(
       find.byKey(const ValueKey('glossary-paste-input')),
       'Kotoha\tことは\tja\ten\n'

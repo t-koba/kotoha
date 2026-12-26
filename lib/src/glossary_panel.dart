@@ -93,25 +93,14 @@ String? _glossaryDirectionLabel(GlossaryTerm term) {
       '${term.targetLanguage.isEmpty ? '…' : term.targetLanguage}';
 }
 
-/// Edits one glossary term. Returns null when the user cancels.
-Future<GlossaryTerm?> _showGlossaryTermDialog(
-  BuildContext context, {
-  required GlossaryTerm initial,
-  required String defaultSourceLanguage,
-}) => showDialog<GlossaryTerm>(
-  context: context,
-  builder: (_) => _GlossaryTermDialog(
-    initial: initial,
-    defaultSourceLanguage: defaultSourceLanguage,
-  ),
-);
-
 class _GlossaryTermDialog extends StatefulWidget {
   const _GlossaryTermDialog({
+    required this.enableIMEPersonalizedLearning,
     required this.initial,
     required this.defaultSourceLanguage,
   });
 
+  final bool enableIMEPersonalizedLearning;
   final GlossaryTerm initial;
   final String defaultSourceLanguage;
 
@@ -156,6 +145,8 @@ class _GlossaryTermDialogState extends State<_GlossaryTermDialog> {
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(
+              enableIMEPersonalizedLearning:
+                  widget.enableIMEPersonalizedLearning,
               key: const ValueKey('glossary-term-input'),
               controller: _term,
               autofocus: true,
@@ -163,11 +154,15 @@ class _GlossaryTermDialogState extends State<_GlossaryTermDialog> {
               decoration: InputDecoration(labelText: strings.glossaryTerm),
             ),
             TextField(
+              enableIMEPersonalizedLearning:
+                  widget.enableIMEPersonalizedLearning,
               key: const ValueKey('glossary-rendering-input'),
               controller: _rendering,
               decoration: InputDecoration(labelText: strings.glossaryRendering),
             ),
             TextField(
+              enableIMEPersonalizedLearning:
+                  widget.enableIMEPersonalizedLearning,
               key: const ValueKey('glossary-source-language-input'),
               controller: _sourceLanguage,
               decoration: InputDecoration(
@@ -176,6 +171,8 @@ class _GlossaryTermDialogState extends State<_GlossaryTermDialog> {
               ),
             ),
             TextField(
+              enableIMEPersonalizedLearning:
+                  widget.enableIMEPersonalizedLearning,
               key: const ValueKey('glossary-target-language-input'),
               controller: _targetLanguage,
               decoration: InputDecoration(
@@ -211,15 +208,10 @@ class _GlossaryTermDialogState extends State<_GlossaryTermDialog> {
   }
 }
 
-/// Reads a pasted term list. Returns null when the user cancels.
-Future<List<GlossaryTerm>?> _showGlossaryPasteDialog(BuildContext context) =>
-    showDialog<List<GlossaryTerm>>(
-      context: context,
-      builder: (_) => const _GlossaryPasteDialog(),
-    );
-
 class _GlossaryPasteDialog extends StatefulWidget {
-  const _GlossaryPasteDialog();
+  const _GlossaryPasteDialog({required this.enableIMEPersonalizedLearning});
+
+  final bool enableIMEPersonalizedLearning;
 
   @override
   State<_GlossaryPasteDialog> createState() => _GlossaryPasteDialogState();
@@ -246,6 +238,8 @@ class _GlossaryPasteDialogState extends State<_GlossaryPasteDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             TextField(
+              enableIMEPersonalizedLearning:
+                  widget.enableIMEPersonalizedLearning,
               key: const ValueKey('glossary-paste-input'),
               controller: _terms,
               autofocus: true,

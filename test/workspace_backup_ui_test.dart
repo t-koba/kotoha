@@ -499,6 +499,10 @@ void main() {
       find.byKey(const ValueKey('backup-passphrase-field')),
       _passphrase,
     );
+    expect(
+      tester.testTextInput.setClientArgs!['enableIMEPersonalizedLearning'],
+      isFalse,
+    );
     await tester.tap(find.byKey(const ValueKey('backup-passphrase-confirm')));
     await tester.pumpAndSettle();
     expect(blocking.sealCalls, 1);

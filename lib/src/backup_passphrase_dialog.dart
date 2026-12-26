@@ -34,6 +34,7 @@ class _BackupPassphraseDialogState extends State<_BackupPassphraseDialog> {
               key: const ValueKey('backup-passphrase-field'),
               controller: _controller,
               obscureText: true,
+              enableIMEPersonalizedLearning: false,
               autocorrect: false,
               enableSuggestions: false,
               decoration: InputDecoration(

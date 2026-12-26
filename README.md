@@ -293,8 +293,10 @@ source field and every translation field.
   on physical devices, OEM launchers, every OS version, external
   cameras/keyboards, and screen-sharing is not established.
 - On Android, **Allow Android keyboard learning** is off by default each
-  session and applies on next focus; when on, the input method may update
-  personal typing data. It controls personalized learning only, not
+  session and applies on next focus, including in glossary dialogs. When on,
+  the input method may update personal typing data. Backup passphrase fields
+  always request no learning, no suggestions and no autocorrection.
+  For workspace text the switch controls personalized learning only, not
   autocorrection, suggestions or smart punctuation; Kotoha uses platform text
   input defaults, so a keyboard may change entered text. Other platforms offer
   no equivalent learning control, and input methods control their own behaviour
