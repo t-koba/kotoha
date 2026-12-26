@@ -22,6 +22,12 @@ output and edited it. The offline inference run used the pinned declaration poli
 Both arranged storage and supplied test configuration; they do not automate the system folder picker or verify an ordinary deployment.
 Neither these runs nor the Linux load-and-output smoke measure language quality.
 
+The native batch continues past truncated or malformed UTF-8 output without
+committing that segment. The workspace and host benchmark retry only missing
+segments by splitting their inputs at grapheme boundaries. A segment that
+cannot be split remains a failure; neither path substitutes replacement
+characters or treats partial text as a complete translation.
+
 The inference workflow disconnects the disposable API 35 emulator after
 fixture staging (airplane mode and Wi-Fi off). It requires Android to report
 both airplane mode and no active default network before the native test and

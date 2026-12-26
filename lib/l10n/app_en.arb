@@ -483,6 +483,7 @@
   "modelRuntimeUseActive": "On-device translation is allowed for this session's reviewed model. Withdraw it any time below.",
   "translateOnDevice": "Translate on device",
   "cancelTranslation": "Cancel translation",
+  "translateOutputIncomplete": "The model returned incomplete or invalid text. Try rephrasing the passage.",
   "translateOnDeviceTooLong": "This passage is too long to translate on device.",
   "translateOnDeviceUnavailable": "On-device translation is unavailable.",
   "modelReleaseFailed": "Kotoha could not release the translation model. Copy any unsaved work, then force stop Kotoha and reopen it before using models again.",

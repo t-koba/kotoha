@@ -392,7 +392,7 @@ class RetrySplitError(RuntimeError):
         self.exit_code = exit_code
 
 
-def _split_truncated_segments(segments):
+def _split_retry_segments(segments):
     parents = {}
     request_segments = []
     for segment in segments:
@@ -528,16 +528,16 @@ def _run_chunks_with_retries(executable, model, segments, separators, deadline):
                     'batch': batch_index,
                     'error': 'unknown_input_snapshot',
                 })
-            truncation = (
+            retryable = (
                 valid and terminal is not None and
                 terminal.get('outcome') == 'failed' and
-                terminal.get('reason_code') == 'output_truncated'
+                terminal.get('reason_code') in ('output_truncated', 'native_output_failed')
             )
             succeeded = (
                 valid and terminal is not None and
                 terminal.get('outcome') == 'succeeded'
             )
-            if not (truncation or succeeded):
+            if not (retryable or succeeded):
                 if (not valid and error == 'timeout' and terminal is None and
                         not unknown_outputs):
                     # Each segment record follows a committed native event.
@@ -580,7 +580,7 @@ def _run_chunks_with_retries(executable, model, segments, separators, deadline):
             if not missing:
                 batch_index += 1
                 continue
-            if truncation:
+            if retryable:
                 try:
                     split_input = [
                         {
@@ -589,7 +589,7 @@ def _run_chunks_with_retries(executable, model, segments, separators, deadline):
                         }
                         for work in missing
                     ]
-                    children_by_parent = _split_truncated_segments(split_input)
+                    children_by_parent = _split_retry_segments(split_input)
                 except RetrySplitError as error:
                     for work in missing:
                         failures.setdefault(work['root_snapshot'], set()).add(
@@ -609,7 +609,7 @@ def _run_chunks_with_retries(executable, model, segments, separators, deadline):
                     children = children_by_parent[parent]
                     if len(children) != 2:
                         failures.setdefault(work['root_snapshot'], set()).add(
-                            'output_truncated')
+                            terminal['reason_code'])
                         unsplittable = True
                         continue
                     retry_splits += 1
@@ -629,7 +629,7 @@ def _run_chunks_with_retries(executable, model, segments, separators, deadline):
                     runner_errors.append({
                         'batch': batch_index,
                         'error': 'native_terminal_failure',
-                        'reason_code': 'output_truncated',
+                        'reason_code': terminal['reason_code'],
                     })
             else:
                 for work in missing:
@@ -912,7 +912,7 @@ def _measure(prepared, executable, model, timeout_seconds, direction, domain,
         'runtime_scope': {
             'inference_path': 'Kotoha native C API through a developer-only host harness',
             'consumer_retry_policy': (
-                'Product halvedChunk retry after output_truncated, '
+                'Product halvedChunk retry for truncated or invalid output, '
                 'preserving separators'
             ),
             'excluded': 'Android UI, package import/consent flow, and target-device performance',

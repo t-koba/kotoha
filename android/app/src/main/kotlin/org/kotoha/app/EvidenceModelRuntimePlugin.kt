@@ -333,7 +333,9 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
                                         }
                                     }
                                     "failed" -> {
-                                        if (event.reasonCode == "output_truncated") {
+                                        if (event.reasonCode == "output_truncated" ||
+                                            event.reasonCode == "native_output_failed"
+                                        ) {
                                             if (refsExact && committedFlags.any { !it }) {
                                                 output = List(segments.size) { index ->
                                                     if (committedFlags[index]) {

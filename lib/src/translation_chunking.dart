@@ -67,7 +67,7 @@ Iterable<TranslationChunk> translationChunkParts(
   }
 }
 
-/// Splits [chunk] in two for a retry after output truncation, or null
+/// Splits [chunk] in two for a retry after unusable output, or null
 /// when it cannot be split further (a single grapheme). The halves'
 /// texts and separators reconstruct the chunk exactly.
 List<TranslationChunk>? halvedChunk(TranslationChunk chunk) {

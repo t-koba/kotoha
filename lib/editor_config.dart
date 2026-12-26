@@ -13,7 +13,7 @@ const int replaceAllOutputLimit = int.fromEnvironment(
 /// Source-length budget for one on-device translation pass, in UTF-16 code
 /// units. Prefer paragraph, sentence and word boundaries; never split
 /// a grapheme. The runtime checks actual tokens separately and the caller
-/// retries truncated chunks in smaller pieces. Override with
+/// retries chunks with truncated or invalid output in smaller pieces. Override with
 /// `--dart-define=KOTOHA_TRANSLATION_CHUNK_CODE_UNITS=<code
 /// units>`.
 const int translationChunkCodeUnits = int.fromEnvironment(

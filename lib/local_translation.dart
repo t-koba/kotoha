@@ -205,7 +205,7 @@ final class LocalTranslation {
   /// Starts one ordered batch from the next fitting prefix of [input] under one freshly minted
   /// grant and one native runtime operation. Admission and prompting
   /// selection match [translate]; the result keeps one entry per chunk in
-  /// order and uses `null` for an `output_truncated` chunk so only that chunk
+  /// order and uses `null` for truncated or invalid output so only that chunk
   /// needs a retry. [generationBudget] overrides the deployment default for
   /// this job; the native runtime still enforces prompt and context bounds.
   AndroidEvidenceTranslationBatchJob translateBatch({

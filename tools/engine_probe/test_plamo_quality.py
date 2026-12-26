@@ -141,7 +141,7 @@ class PlamoQualityTests(unittest.TestCase):
         self.assertTrue(valid)
         self.assertIsNone(error)
 
-    def test_truncated_chunks_retry_and_reassemble_with_product_separators(self):
+    def test_invalid_output_retries_only_missing_chunks_with_product_separators(self):
         root = {
             'input_snapshot': '1' * 64,
             'source_text': 'abcd',
@@ -168,11 +168,13 @@ class PlamoQualityTests(unittest.TestCase):
             },
         ]
 
+        sibling = dict(root, input_snapshot='4' * 64)
+
         def fake_runner(executable, model, batch, timeout):
-            if batch == [root]:
-                return ({}, {
+            if batch == [root, sibling]:
+                return ({sibling['input_snapshot']: 'intact'}, {
                     'outcome': 'failed',
-                    'reason_code': 'output_truncated',
+                    'reason_code': 'native_output_failed',
                 }, True, None)
             return ({
                 children[0]['input_snapshot']: 'left',
@@ -182,15 +184,16 @@ class PlamoQualityTests(unittest.TestCase):
         with mock.patch.object(
                 plamo_quality, '_runner_outputs', side_effect=fake_runner), \
                 mock.patch.object(
-                    plamo_quality, '_split_truncated_segments',
+                    plamo_quality, '_split_retry_segments',
                     return_value={root['input_snapshot']: children}) as split:
             answers, failures, errors, retry_splits = (
                 plamo_quality._run_chunks_with_retries(
-                    'runner', 'model', [root],
-                    {root['input_snapshot']: '!'},
+                    'runner', 'model', [root, sibling],
+                    {root['input_snapshot']: '!', sibling['input_snapshot']: ''},
                     time.monotonic() + 30))
 
-        self.assertEqual(answers, {root['input_snapshot']: 'left right'})
+        self.assertEqual(answers, {root['input_snapshot']: 'left right',
+                                   sibling['input_snapshot']: 'intact'})
         self.assertEqual(failures, {})
         self.assertEqual(errors, [])
         self.assertEqual(retry_splits, 1)
@@ -236,7 +239,7 @@ class PlamoQualityTests(unittest.TestCase):
                 plamo_quality.subprocess, 'run',
                 return_value=SimpleNamespace(returncode=17, stdout=b'')):
             with self.assertRaises(plamo_quality.RetrySplitError) as raised:
-                plamo_quality._split_truncated_segments([segment])
+                plamo_quality._split_retry_segments([segment])
         self.assertEqual(raised.exception.reason_code, 'retry_helper_exit')
         self.assertEqual(raised.exception.exit_code, 17)
         self.assertNotIn('source_text', str(raised.exception))
@@ -255,7 +258,7 @@ class PlamoQualityTests(unittest.TestCase):
                     'outcome': 'failed',
                     'reason_code': 'output_truncated',
                 }, True, None)), mock.patch.object(
-                    plamo_quality, '_split_truncated_segments',
+                    plamo_quality, '_split_retry_segments',
                     side_effect=plamo_quality.RetrySplitError(
                         'retry_helper_exit', exit_code=17)):
             answers, failures, errors, retry_splits = (
@@ -898,7 +901,7 @@ class RetrySplitIntegrationTests(unittest.TestCase):
             }
             for index in range(15)
         ]
-        children_by_parent = plamo_quality._split_truncated_segments(segments)
+        children_by_parent = plamo_quality._split_retry_segments(segments)
         self.assertEqual(set(children_by_parent), {
             segment['input_snapshot'] for segment in segments
         })

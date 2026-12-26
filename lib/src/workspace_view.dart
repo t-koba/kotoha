@@ -168,7 +168,7 @@ mixin _WorkspaceView on State<TextWorkspacePage>
         sourceLanguage: sourceLanguage,
         targetLanguage: targetLanguage,
       );
-      // Complete one bounded batch in source order. Only truncated slots
+      // Complete one bounded batch in source order. Only unusable output slots
       // contribute children to the next round, sharing the same batch limits.
       Future<List<String>> translateBatch(TranslationBatchInput pending) async {
         // A submitted batch may finish, but a hidden workspace must not
@@ -198,7 +198,9 @@ mixin _WorkspaceView on State<TextWorkspacePage>
         for (var i = 0; i < parts.length; i++) {
           if (outputs[i] != null) continue;
           final halves = halvedChunk(parts[i]);
-          if (halves == null) throw PlatformException(code: 'output_truncated');
+          if (halves == null) {
+            throw PlatformException(code: 'output_incomplete');
+          }
           retries.addAll(halves);
         }
         final children = <String>[];
@@ -231,12 +233,11 @@ mixin _WorkspaceView on State<TextWorkspacePage>
       } else if (mounted && !cancelled) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(
-              error.code == 'output_truncated' ||
-                      error.code == 'request_too_large'
-                  ? strings.translateOnDeviceTooLong
-                  : strings.translateOnDeviceFailed,
-            ),
+            content: Text(switch (error.code) {
+              'request_too_large' => strings.translateOnDeviceTooLong,
+              'output_incomplete' => strings.translateOutputIncomplete,
+              _ => strings.translateOnDeviceFailed,
+            }),
           ),
         );
       }

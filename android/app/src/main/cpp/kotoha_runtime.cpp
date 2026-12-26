@@ -497,16 +497,6 @@ bool set_tokens(llama_batch_ext *batch, const llama_token *tokens,
     return true;
 }
 
-bool append_piece(const llama_vocab *vocab, llama_token token,
-                  std::string &output) {
-    char piece[256];
-    const int32_t count =
-        llama_token_to_piece(vocab, token, piece, sizeof(piece), 0, true);
-    if (count < 0) return false;
-    output.append(piece, static_cast<size_t>(count));
-    return output.size() <= kMaxTextBytes;
-}
-
 bool run_segment_inference(const kotoha_job &job, const kotoha_segment &segment,
                            llama_model *model, const llama_vocab *vocab,
                            llama_context *context, int32_t needed,
@@ -566,6 +556,9 @@ bool run_segment_inference(const kotoha_job &job, const kotoha_segment &segment,
         token_count = 1;
     }
 
+    // Token pieces may exceed a small fixed buffer or contain only part of a
+    // UTF-8 sequence. Bound by the segment byte limit and validate at the end.
+    std::vector<char> piece(kMaxTextBytes);
     bool finished = false;
     int32_t position = 0;
     for (int32_t generated = 0;
@@ -585,12 +578,14 @@ bool run_segment_inference(const kotoha_job &job, const kotoha_segment &segment,
             finished = true;
             break;
         }
-        if (!append_piece(vocab, token, output)) {
-            reason = output.size() > kMaxTextBytes
-                ? "output_truncated"
-                : "native_output_failed";
+        const int32_t count = llama_token_to_piece(
+            vocab, token, piece.data(), static_cast<int32_t>(piece.size()),
+            0, true);
+        if (count < 0 || static_cast<size_t>(count) > kMaxTextBytes - output.size()) {
+            reason = "output_truncated";
             return false;
         }
+        output.append(piece.data(), static_cast<size_t>(count));
         size_t stop_length = 0;
         for (const auto &stop : job.stop_strings) {
             if (stop.size() > stop_length && output.size() >= stop.size() &&
@@ -622,7 +617,7 @@ bool run_segment_inference(const kotoha_job &job, const kotoha_segment &segment,
     return true;
 }
 
-enum class BatchInferenceOutcome { succeeded, truncated, failed, cancelled };
+enum class BatchInferenceOutcome { succeeded, failed, cancelled };
 
 BatchInferenceOutcome run_job_inference(
     kotoha_job *job, int descriptor, std::vector<std::string> &committed_refs,
@@ -741,7 +736,7 @@ BatchInferenceOutcome run_job_inference(
         return BatchInferenceOutcome::failed;
     }
 
-    bool any_truncated = false;
+    std::string output_failure;
     int64_t sequence = static_cast<int64_t>(committed_refs.size());
     for (size_t segment_index = 0; segment_index < job->segments.size();
          ++segment_index) {
@@ -768,16 +763,21 @@ BatchInferenceOutcome run_job_inference(
         } else if (job->cancelled.load(std::memory_order_relaxed)) {
             reason = "cancelled";
             return BatchInferenceOutcome::cancelled;
-        } else if (segment_reason == "output_truncated") {
-            any_truncated = true;
+        } else if (segment_reason == "output_truncated" ||
+                   segment_reason == "native_output_failed") {
+            // Only this segment lacks usable text. Continue from a cleared
+            // context and preserve committed siblings for selective retry.
+            if (output_failure.empty() || segment_reason == "native_output_failed") {
+                output_failure = segment_reason;
+            }
         } else {
             reason = segment_reason.empty() ? "native_failure" : segment_reason;
             return BatchInferenceOutcome::failed;
         }
     }
-    if (any_truncated) {
-        reason = "output_truncated";
-        return BatchInferenceOutcome::truncated;
+    if (!output_failure.empty()) {
+        reason = output_failure;
+        return BatchInferenceOutcome::failed;
     }
     return BatchInferenceOutcome::succeeded;
 }
@@ -811,9 +811,6 @@ void worker_main(kotoha_job *job) {
                 reason = "cancelled";
             } else if (inference == BatchInferenceOutcome::succeeded) {
                 outcome = "succeeded";
-            } else if (inference == BatchInferenceOutcome::truncated) {
-                outcome = "failed";
-                reason = "output_truncated";
             } else if (inference == BatchInferenceOutcome::cancelled) {
                 outcome = "cancelled";
                 reason = "cancelled";

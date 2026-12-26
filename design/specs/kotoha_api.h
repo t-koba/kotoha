@@ -106,9 +106,11 @@ KOTOHA_API kotoha_status kotoha_capabilities(
  * asset reference, verifies the declared weight bytes once, and loads the model
  * once before processing its segments sequentially. Each committed segment has
  * a unique result_ref listed in the terminal result_refs. When a segment
- * exceeds its output budget the runtime continues the remaining segments and
- * terminates as failed with reason_code output_truncated and the committed
- * result_refs, so the caller can retry only the uncommitted segment. The JSON
+ * exceeds its output budget or generates invalid UTF-8, the runtime discards
+ * that output and continues with the remaining segments. The terminal failure
+ * lists committed result_refs so callers can retry just the missing segments.
+ * Its batch reason is native_output_failed if any generated text was invalid,
+ * otherwise output_truncated. Other runtime errors abort the batch. The JSON
  * request must include a generation_budget object with positive 32-bit integer
  * max_prompt_tokens, minimum_output_tokens and
  * output_tokens_per_prompt_token values. Prompts above max_prompt_tokens are

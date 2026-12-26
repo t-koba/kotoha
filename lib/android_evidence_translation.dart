@@ -143,8 +143,8 @@ final class AndroidEvidenceTranslationJob
         final translated = results.single;
         if (translated == null) {
           throw PlatformException(
-            code: 'output_truncated',
-            message: 'The translation output was truncated.',
+            code: 'output_incomplete',
+            message: 'The translation output was incomplete or invalid.',
           );
         }
         return translated;
@@ -161,7 +161,7 @@ final class AndroidEvidenceTranslationJob
 /// Every chunk runs sequentially in one native job under one package lease,
 /// weight verification, runtime, engine and model load. [result] carries one
 /// entry per input chunk in order; `null` marks the chunks whose output was
-/// truncated so the caller can retry only those chunks.
+/// truncated or invalid so the caller can retry only those chunks.
 final class AndroidEvidenceTranslationBatchJob
     extends AndroidEvidenceTranslationOperation {
   AndroidEvidenceTranslationBatchJob._(
@@ -194,7 +194,7 @@ final class AndroidEvidenceTranslationBatchJob
 
   final List<TranslationChunk> chunks;
 
-  /// In-memory outputs in input order; `null` means `output_truncated`.
+  /// In-memory outputs in input order; `null` marks an output to retry.
   late final Future<List<String?>> result;
 }
 

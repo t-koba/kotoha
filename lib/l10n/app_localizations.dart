@@ -902,6 +902,12 @@ abstract class AppLocalizations {
   /// **'翻訳をキャンセル'**
   String get cancelTranslation;
 
+  /// No description provided for @translateOutputIncomplete.
+  ///
+  /// In ja, this message translates to:
+  /// **'モデルの出力が不完全か無効です。原文の表現を変えてお試しください。'**
+  String get translateOutputIncomplete;
+
   /// No description provided for @translateOnDeviceTooLong.
   ///
   /// In ja, this message translates to:

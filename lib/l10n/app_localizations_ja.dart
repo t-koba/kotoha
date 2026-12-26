@@ -497,6 +497,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get cancelTranslation => '翻訳をキャンセル';
 
   @override
+  String get translateOutputIncomplete => 'モデルの出力が不完全か無効です。原文の表現を変えてお試しください。';
+
+  @override
   String get translateOnDeviceTooLong => 'この区間は長すぎるため、端末上で翻訳できません。';
 
   @override

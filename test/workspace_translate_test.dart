@@ -175,7 +175,7 @@ void main() {
     );
   }
 
-  testWidgets('output truncation shows the distinct too-long message', (
+  testWidgets('unsplittable output failure does not blame input length', (
     tester,
   ) async {
     messenger.setMockMethodCallHandler(evidenceChannel, (call) async {
@@ -195,10 +195,7 @@ void main() {
     await tester.tap(translateButton());
     await tester.pumpAndSettle();
 
-    expect(
-      find.textContaining('too long to translate on device'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('incomplete or invalid text'), findsOneWidget);
     final field = tester.widget<TextField>(
       find.byKey(const ValueKey('translation-text-0')),
     );

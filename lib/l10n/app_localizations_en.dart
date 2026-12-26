@@ -512,6 +512,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cancelTranslation => 'Cancel translation';
 
   @override
+  String get translateOutputIncomplete =>
+      'The model returned incomplete or invalid text. Try rephrasing the passage.';
+
+  @override
   String get translateOnDeviceTooLong =>
       'This passage is too long to translate on device.';
 
