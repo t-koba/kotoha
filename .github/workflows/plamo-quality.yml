@@ -48,7 +48,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: plamo-quality-${{ github.ref }}
+  # A pending manual measurement must not be replaced by a push contract check.
+  group: plamo-quality-${{ github.ref }}${{ github.event_name == 'push' && '-contracts' || '' }}
   cancel-in-progress: false
 
 jobs:
