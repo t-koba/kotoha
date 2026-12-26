@@ -106,6 +106,9 @@ _EXISTING_CASES = {
     "org.kotoha.app.ModelPackageTest#testReadWithoutSelectionFailsClosed": (
         "read-without-selection-fails-closed"
     ),
+    "org.kotoha.app.ModelPackageTest#testReadFileRejectsUnknownArgumentsBeforeOpeningProvider": (
+        "read-file-rejects-unknown-arguments"
+    ),
     "org.kotoha.app.ModelPackageTest#testCancelledBlockedQueryRepliesImmediatelyAndFreesSlotOnce": (
         "cancelled-query-frees-slot"
     ),
