@@ -69,6 +69,8 @@ def _shard_report(direction, domain, rows, provenance=None):
     provenance = dict(provenance or plamo_quality._canonical_provenance())
     provenance.update({
         'platform': 'Linux-test',
+        'system': 'Linux',
+        'libc': 'glibc 2.39',
         'machine': 'x86_64',
         'python': '3.12.0',
         'sacrebleu': plamo_quality.SACREBLEU_VERSION,
@@ -609,7 +611,7 @@ class PlamoQualityTests(unittest.TestCase):
                         side_effect=fake_run), \
                     mock.patch.object(
                         plamo_quality.platform, 'platform',
-                        return_value='Linux-test'), \
+                        side_effect=['Linux-1020-azure', 'Linux-1018-aws']), \
                     mock.patch.dict(os.environ, {
                         'KOTOHA_PLAMO_TERMS_ACCEPTED_SHA256':
                             plamo_quality.ACCEPTED_TERMS_SHA256,
@@ -648,8 +650,7 @@ class PlamoQualityTests(unittest.TestCase):
         self.assertTrue(report['canary_sentinel']['nonempty'])
         self.assertTrue(report['canary_sentinel']['exact_reference_match'])
         with mock.patch.object(plamo_quality, 'SELECTED_IDS_DIGEST', digest):
-            plamo_quality._validate_shard_report(report)
-            plamo_quality._validate_shard_report(range_report)
+            plamo_quality._merge_shard_reports([report, range_report])
         self.assertTrue(range_complete)
         self.assertEqual(range_report['sample_range'], {'start': 2, 'count': 3})
         self.assertEqual([row['selection_index'] for row in range_report['samples']],

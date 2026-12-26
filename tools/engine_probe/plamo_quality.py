@@ -747,7 +747,6 @@ def _measure(prepared, executable, model, timeout_seconds, direction, domain,
                           gguf=name == model_pin['name'])
 
     metric = _metric()
-    metric_signature = metric.get_signature().format()
 
     target_language = dataset_pins[direction]['target_language']
     chunks = []
@@ -881,23 +880,17 @@ def _measure(prepared, executable, model, timeout_seconds, direction, domain,
         not runner_errors
     )
 
-    runner_sha256 = _file_digest(executable)[1]
-    environment = {
-        'platform': platform.platform(),
-        'machine': platform.machine(),
-        'python': platform.python_version(),
-        'sacrebleu': SACREBLEU_VERSION,
-        'metric_signature': metric_signature,
-        'runner_sha256': runner_sha256,
-        'source_revision': os.environ.get('GITHUB_SHA'),
-    }
     provenance = _canonical_provenance()
     provenance.update({
-        'runner_sha256': runner_sha256,
-        'platform': environment['platform'],
-        'machine': environment['machine'],
-        'python': environment['python'],
-        'source_revision': environment['source_revision'],
+        'runner_sha256': _file_digest(executable)[1],
+        # Hosted kernel releases vary by provider even on the same Linux
+        # image. Record the detail, but match on OS and user-space runtime.
+        'platform': platform.platform(),
+        'system': platform.system(),
+        'libc': ' '.join(platform.libc_ver()).strip(),
+        'machine': platform.machine(),
+        'python': platform.python_version(),
+        'source_revision': os.environ.get('GITHUB_SHA'),
         'workflow_run': os.environ.get('GITHUB_RUN_ID'),
     })
     report = {
@@ -976,7 +969,7 @@ def _validate_shard_report(report):
                 sample_range['start'] + sample_range['count'] > SAMPLES_PER_DOMAIN):
             raise RuntimeError('failed shard sample range is invalid')
         _validate_reason_codes([report.get('failure_kind')], 'shard failure code')
-        return (direction, domain, [], None, None, None,
+        return (direction, domain, [], None, None,
                 [{'error': 'shard_failed', 'reason_code': report['failure_kind']}],
                 sample_range)
 
@@ -984,21 +977,17 @@ def _validate_shard_report(report):
     _validate_provenance(provenance)
     environment = {
         key: provenance.get(key)
-        for key in ('runner_sha256', 'platform', 'machine', 'python',
+        for key in ('runner_sha256', 'system', 'libc', 'machine', 'python',
                     'source_revision', 'sacrebleu', 'metric_signature')
     }
     if (not isinstance(environment['runner_sha256'], str) or
             not SHA256_PATTERN.fullmatch(environment['runner_sha256']) or
             any(not isinstance(environment[key], str) or not environment[key]
-                for key in ('platform', 'machine', 'python')) or
+                for key in ('system', 'libc', 'machine', 'python')) or
             not isinstance(environment['source_revision'], str) or
             not re.fullmatch(r'(?:[0-9a-f]{40}|[0-9a-f]{64})',
                              environment['source_revision'])):
         raise RuntimeError('shard environment provenance is invalid')
-    signature = tuple(environment[key] for key in (
-        'runner_sha256', 'platform', 'machine', 'python', 'source_revision',
-        'sacrebleu', 'metric_signature'))
-
     sample_range = report.get('sample_range')
     if (not isinstance(sample_range, dict) or
             set(sample_range) != {'start', 'count'} or
@@ -1085,19 +1074,17 @@ def _validate_shard_report(report):
     )
     if status != computed_status:
         raise RuntimeError('shard status does not match its sample and canary results')
-    return direction, domain, rows, signature, environment, canary, errors, sample_range
+    return direction, domain, rows, environment, canary, errors, sample_range
 
 
 def _merge_shard_reports(reports):
     merged, selection_ids, environments, canaries = {}, {}, {}, {}
     errors, missing_reasons = {}, {}
     for report in reports:
-        direction, domain, rows, signature, environment, canary, runner_errors, sample_range = (
+        direction, domain, rows, environment, canary, runner_errors, sample_range = (
             _validate_shard_report(report))
-        if signature is not None:
-            previous = environments.setdefault(direction, environment)
-            previous_signature = tuple(previous[key] for key in environment)
-            if previous_signature != signature:
+        if environment is not None:
+            if environments.setdefault(direction, environment) != environment:
                 raise RuntimeError('shard reports for one direction have incompatible environments')
         if canary is not None:
             canaries.setdefault((direction, domain), []).append(canary)
