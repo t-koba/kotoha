@@ -307,12 +307,12 @@ final class AndroidEvidenceTranslation {
 
   static const _fieldLimit = 64 * 1024;
 
-  static Uint8List _boundedUtf8(String value, String field) {
+  static Uint8List _boundedUtf8(String value) {
     if (value.length <= _fieldLimit) {
       final bytes = utf8.encode(value);
       if (bytes.length <= _fieldLimit) return bytes;
     }
-    throw ArgumentError('Translation $field is too large');
+    throw PlatformException(code: 'request_too_large');
   }
 
   List<_EvidenceSegment> _admitSegments({
@@ -359,7 +359,7 @@ final class AndroidEvidenceTranslation {
       if (stop.isEmpty || stop.contains('\u0000')) {
         throw ArgumentError('Invalid translation stop string');
       }
-      final bytes = _boundedUtf8(stop, 'stops');
+      final bytes = _boundedUtf8(stop);
       stopBytes += bytes.length;
       if (stopBytes > _fieldLimit) {
         throw ArgumentError('Translation stops are too large');
@@ -375,7 +375,7 @@ final class AndroidEvidenceTranslation {
     while (input.hasNext) {
       final chunk = input._next!;
       final sourceText = chunk.text;
-      final sourceBytes = _boundedUtf8(sourceText, 'text');
+      final sourceBytes = _boundedUtf8(sourceText);
       if (sourceText.contains('\u0000')) {
         throw ArgumentError('Translation text contains NUL');
       }
@@ -389,7 +389,6 @@ final class AndroidEvidenceTranslation {
           glossary: glossary,
           history: history,
         ),
-        'prompt',
       );
       remaining -=
           metadata + _jsonContentBytes(sourceBytes) + _jsonContentBytes(prompt);

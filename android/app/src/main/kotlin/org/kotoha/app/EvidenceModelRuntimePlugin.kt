@@ -618,10 +618,11 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
     private fun mapNativeError(error: IllegalStateException, operation: RuntimeOperation): String {
         if (operation.isCancelled()) return "cancelled"
         val message = error.message ?: return "native_failure"
-        return NATIVE_ERROR_CODES[message] ?: "native_failure"
+        return if (message in NATIVE_ERROR_CODES) message else "native_failure"
     }
 
     private fun safeReasonCode(value: String?): String {
+        if (value == "native_resource_exhausted") return "resource_exhausted"
         if (value != null && value in SAFE_REASON_CODES) return value
         return "native_failure"
     }
@@ -795,14 +796,14 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
         private val SEGMENT_ID = Regex("^segment-([1-9][0-9]*)$")
         private val SAFE_ID = Regex("^[a-z][a-z0-9._-]*$")
         private val LANGUAGE_TAG = Regex("^[A-Za-z0-9-]{1,128}$")
-        private val NATIVE_ERROR_CODES = mapOf(
-            "invalid_asset_reference" to "invalid_asset_reference",
-            "resource_exhausted" to "resource_exhausted",
-            "request_too_large" to "request_too_large",
-            "unsupported_capability" to "unsupported_capability",
-            "unsupported_contract" to "unsupported_contract",
-            "busy" to "busy",
-            "cancelled" to "cancelled",
+        private val NATIVE_ERROR_CODES = setOf(
+            "invalid_asset_reference",
+            "resource_exhausted",
+            "request_too_large",
+            "unsupported_capability",
+            "unsupported_contract",
+            "busy",
+            "cancelled",
         )
         private val SAFE_REASON_CODES = setOf(
             "cancelled",
@@ -814,7 +815,7 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
             "native_batch_failed",
             "native_decode_failed",
             "native_output_failed",
-            "native_resource_exhausted",
+            "request_too_large",
             "native_failure",
             "output_truncated",
             "invalid_prompt",

@@ -37,6 +37,10 @@ Only one card can translate at a time. A submitted batch may finish while
 hidden, but no other card is queued behind it and retries require a visible
 workspace.
 
+The workspace distinguishes request size (including glossary and exact prompt
+token limits) from reported resource exhaustion. A load or context failure alone
+does not establish memory pressure. Neither failure replaces the card.
+
 The native batch continues past truncated or malformed UTF-8 output without
 committing that segment. The workspace and host benchmark retry only missing
 segments by splitting their inputs at grapheme boundaries. A segment that

@@ -935,8 +935,14 @@ abstract class AppLocalizations {
   /// No description provided for @translateOnDeviceTooLong.
   ///
   /// In ja, this message translates to:
-  /// **'この区間は長すぎるため、端末上で翻訳できません。'**
+  /// **'原文と用語集の合計が翻訳の上限を超えています。原文を短くするか用語を減らしてください。'**
   String get translateOnDeviceTooLong;
+
+  /// No description provided for @translateResourcesExhausted.
+  ///
+  /// In ja, this message translates to:
+  /// **'端末のリソースが不足しています。他のアプリを閉じるか、原文を短くしてお試しください。'**
+  String get translateResourcesExhausted;
 
   /// No description provided for @translateOnDeviceUnavailable.
   ///

@@ -240,32 +240,41 @@ void main() {
     );
   }
 
-  testWidgets('unsplittable output failure does not blame input length', (
-    tester,
-  ) async {
-    messenger.setMockMethodCallHandler(evidenceChannel, (call) async {
-      final segments = call.arguments['segments'] as List;
-      return List<Uint8List?>.filled(segments.length, null);
-    });
-    final authorization = await acceptSyntheticModel();
-    final session = ModelSession()
-      ..authorization = authorization
-      ..registry.install(authorization)
-      ..registry.activate(authorization.manifestDigest);
-    session.grantRuntimeTranslationUse(DateTime.utc(2026, 1, 1));
+  for (final (code, message) in [
+    (null, 'incomplete or invalid text'),
+    ('resource_exhausted', 'Not enough device resources'),
+    ('request_too_large', 'exceed the translation limit'),
+  ]) {
+    testWidgets(
+      'translation explains ${code ?? 'unsplittable output'} and preserves the card',
+      (tester) async {
+        messenger.setMockMethodCallHandler(evidenceChannel, (call) async {
+          if (code != null) throw PlatformException(code: code);
+          final segments = call.arguments['segments'] as List;
+          return List<Uint8List?>.filled(segments.length, null);
+        });
+        final authorization = await acceptSyntheticModel();
+        final session = ModelSession()
+          ..authorization = authorization
+          ..registry.install(authorization)
+          ..registry.activate(authorization.manifestDigest);
+        session.grantRuntimeTranslationUse(DateTime.utc(2026, 1, 1));
 
-    await pumpWorkspace(tester, session: session);
-    await fillCard(tester);
-    await tester.ensureVisible(translateButton());
-    await tester.tap(translateButton());
-    await tester.pumpAndSettle();
+        await pumpWorkspace(tester, session: session);
+        await fillCard(tester);
+        await tester.ensureVisible(translateButton());
+        await tester.tap(translateButton());
+        await tester.pumpAndSettle();
 
-    expect(find.textContaining('incomplete or invalid text'), findsOneWidget);
-    final field = tester.widget<TextField>(
-      find.byKey(const ValueKey('translation-text-0')),
+        expect(find.textContaining(message), findsOneWidget);
+        final field = tester.widget<TextField>(
+          find.byKey(const ValueKey('translation-text-0')),
+        );
+        expect(field.controller!.text, isEmpty);
+      },
+      variant: const TargetPlatformVariant({TargetPlatform.android}),
     );
-    expect(field.controller!.text, isEmpty);
-  }, variant: const TargetPlatformVariant({TargetPlatform.android}));
+  }
 
   testWidgets('long source translates chunk by chunk in one dispatch', (
     tester,

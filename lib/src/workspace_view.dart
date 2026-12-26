@@ -263,6 +263,7 @@ mixin _WorkspaceView on State<TextWorkspacePage>
           SnackBar(
             content: Text(switch (error.code) {
               'request_too_large' => strings.translateOnDeviceTooLong,
+              'resource_exhausted' => strings.translateResourcesExhausted,
               'output_incomplete' => strings.translateOutputIncomplete,
               _ => strings.translateOnDeviceFailed,
             }),

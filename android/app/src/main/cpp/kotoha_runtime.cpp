@@ -691,9 +691,12 @@ BatchInferenceOutcome run_job_inference(
         const int32_t needed = -llama_tokenize(
             vocab, segment.prompt.data(),
             static_cast<int32_t>(segment.prompt.size()), nullptr, 0, true, true);
-        if (needed < 1 || needed > job->max_prompt_tokens ||
-            needed >= model_context_tokens) {
+        if (needed < 1) {
             reason = "invalid_prompt";
+            return BatchInferenceOutcome::failed;
+        }
+        if (needed > job->max_prompt_tokens || needed >= model_context_tokens) {
+            reason = "request_too_large";
             return BatchInferenceOutcome::failed;
         }
         const int32_t available_output_tokens = model_context_tokens - needed;

@@ -516,7 +516,12 @@ class AppLocalizationsJa extends AppLocalizations {
   String get translateOutputIncomplete => 'モデルの出力が不完全か無効です。原文の表現を変えてお試しください。';
 
   @override
-  String get translateOnDeviceTooLong => 'この区間は長すぎるため、端末上で翻訳できません。';
+  String get translateOnDeviceTooLong =>
+      '原文と用語集の合計が翻訳の上限を超えています。原文を短くするか用語を減らしてください。';
+
+  @override
+  String get translateResourcesExhausted =>
+      '端末のリソースが不足しています。他のアプリを閉じるか、原文を短くしてお試しください。';
 
   @override
   String get translateOnDeviceUnavailable => '端末上での翻訳は利用できません。';

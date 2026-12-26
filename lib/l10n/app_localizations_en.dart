@@ -533,7 +533,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get translateOnDeviceTooLong =>
-      'This passage is too long to translate on device.';
+      'The text and glossary exceed the translation limit. Shorten the passage or reduce the glossary.';
+
+  @override
+  String get translateResourcesExhausted =>
+      'Not enough device resources to translate. Close other apps or try a shorter passage.';
 
   @override
   String get translateOnDeviceUnavailable =>
