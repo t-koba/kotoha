@@ -38,7 +38,6 @@ Future<void> activateStoredPlamo(
   ModelPackageIdentity package,
 ) async {
   final session = ModelSession();
-  addTearDown(session.dispose);
   await tester.pumpWidget(
     MaterialApp(
       localizationsDelegates: AppLocalizations.localizationsDelegates,
