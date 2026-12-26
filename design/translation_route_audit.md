@@ -110,12 +110,14 @@ The following gates remain open before the production automatic-translation rout
   The app registers these notices regardless of which members the linker
   extracts. This does not resolve Android patches or third-party terms:
   compare the APK link inventory with the NDK inputs, not just the version.
-- **Quality:** the official WMT24++ reference sample for `en→ja_JP`, `en→gu_IN`, `en→kn_IN`, and `en→ml_IN` is pinned in `wi_5e0570ef4afd2eae0d6c17267b1317e9`. No complete dataset-aligned Android product-path scores or paired comparison with exact MTME system outputs are established. The two-prompt smoke is not a substitute; no per-language score, quality pass, or broad language claim is established.
+- **Quality:** the official WMT24++ reference sample for `en→ja_JP`, `en→gu_IN`, `en→kn_IN`, and `en→ml_IN` is defined by the [quality screen](translation_quality_screen.md). No complete dataset-aligned Android product-path scores or paired comparison with exact MTME system outputs are established. The two-prompt smoke is not a substitute; no per-language score, quality pass, or broad language claim is established.
 - **Device performance:** the opt-in inference workflow collects
   `plamo-peak-rss.csv` from the debug workspace process. It records the
   lifetime RSS high-water mark in bytes just before invoking translation and
-  when the first result arrives. This includes Flutter, the test harness and
-  shared pages. The difference is not the model’s memory requirement: the
+  when the first result arrives. In the [offline API 35 run](https://github.com/t-koba/kotoha/actions/runs/51880726353)
+  translating “Hello, world.” into Japanese, the peaks were 551,002,112 bytes
+  (525.5 MiB) and 1,243,828,224 bytes (1,186.2 MiB), respectively. Both
+  include Flutter, the test harness and shared pages. The difference is not the model’s memory requirement: the
   previous high can mask allocations, and other activity can raise it.
   Use these observations for the short x86_64 emulator smoke only. Collect
   arm64 evidence before making phone-speed, memory, thermal or battery claims.

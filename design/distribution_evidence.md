@@ -112,7 +112,7 @@ and closed until evidence is tied to the same release artifact:
   twice per CPU archive; name alone cannot distinguish them.
 
   Separate API-35 emulator runs passed the offline PLaMo workspace translation route
-  (`51878449334`, SHA `7b52c3ca5f2dea1760235e74f14609cd1a86230b`) and
+  (`51880726353`, SHA `bdcf516730232ea73dd0a6efe6d650921266316a`) and
   stored activation without inference (`51874198348`, SHA
   `1690384dd8283d21b7c5ee4210fa6cdabc1d27f8`). Neither establishes quality,
   device capacity, or support in an ordinary build.
