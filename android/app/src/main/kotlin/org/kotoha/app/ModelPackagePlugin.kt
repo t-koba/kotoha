@@ -16,7 +16,7 @@ import io.flutter.plugin.common.PluginRegistry.ActivityResultListener
 import java.io.InputStream
 import java.util.concurrent.atomic.AtomicReference
 
-/** Temporary read-only SAF access and explicit app-private package storage.
+/** Read-only use of temporary SAF access and explicit app-private package storage.
  * Channel, Activity and selection lifecycle live here; durable persistence
  * lives in [ModelPackageStore].
  */
@@ -108,8 +108,9 @@ class ModelPackagePlugin :
             uri != null &&
             uri.scheme == "content" &&
             DocumentsContract.isTreeUri(uri) &&
-            (flags and Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0 &&
-            (flags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION) == 0
+            // DocumentsUI also returns write and persistable flags for trees.
+            // Only read via the resolver; never persist the grant.
+            (flags and Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0
         if (valid) {
             root = uri
             finishSelection(request, value = true)

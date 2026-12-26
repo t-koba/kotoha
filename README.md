@@ -358,7 +358,9 @@ PLaMo/
     ja
 ```
 
-Select `PLaMo`, not `LICENSE` or the folder above `PLaMo`. No manifest or
+Select `PLaMo`, not `LICENSE` or the folder above `PLaMo`. Android may offer
+write access too. Kotoha only reads from the selected folder and does not
+save the grant for future sessions. No manifest or
 signature is needed. If verification fails, check the exact names and case
 (`en` and `ja` have no extension), the model variant and the
 [file sizes and SHA-256 digests](tools/engine_probe/model/plamo_fixtures.json).

@@ -319,7 +319,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get modelFolderProviderNotice =>
-      'フォルダーを選択または読み取る際、ドキュメントプロバイダーがファイルをダウンロードまたはステージングすることがあります。ことははそのプロバイダーの動作を制御しません。';
+      'Android が書き込みも許可する場合がありますが、ことははこのフォルダーを読み取るだけです。選択時や読み取り時にプロバイダーがファイルをダウンロードしたり一時保存したりすることがあります。';
 
   @override
   String get modelTrustUnavailable =>

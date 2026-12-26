@@ -19,7 +19,7 @@ class AndroidSelectedPackageReader implements PackageReader {
       });
 }
 
-/// Bounded review metadata from a temporary read-only SAF selection or an
+/// Bounded review metadata from a temporary SAF selection used only for reading or an
 /// app-private copy. Stored reads do not use SAF. Model files never enter Dart.
 final class StoredModelPage {
   const StoredModelPage({required this.items, required this.hasMore});

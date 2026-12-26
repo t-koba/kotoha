@@ -63,7 +63,10 @@ readiness or make translation available.
 
 ## Review and in-place integrity
 
-Android uses the system SAF directory picker with a temporary read-only grant.
+Kotoha requests only read access in the SAF directory picker and requires a
+readable tree. [Android 15 DocumentsUI](https://android.googlesource.com/platform/packages/apps/DocumentsUI/+/android-15.0.0_r1/src/com/android/documentsui/picker/ActionHandler.java)
+also returns write, prefix and persistable flags for tree selections. Kotoha
+only queries the tree and opens input streams; it never writes to the folder.
 Opening or streaming selected documents may cause the OS or provider to download
 or stage content outside Kotoha. Kotoha cannot observe or control provider-managed
 transfers; SAF selection alone does not guarantee offline access. Kotoha never
@@ -102,7 +105,7 @@ clears an unreferenced binding. Review releases the temporary tree handle;
 acceptance is for this session only and does not authorize runtime use.
 
 **Verify model files** is separate: after explicit confirmation, a fresh
-read-only selection first re-verifies the package declaration and terms,
+folder selection first re-verifies the package declaration and terms,
 which must match the exact accepted session identity. A changed or invalid
 package fails before model-file verification. Only then are the declared
 non-terms files streamed in place and checked for their exact lengths and

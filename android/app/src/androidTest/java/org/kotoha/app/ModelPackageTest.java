@@ -529,8 +529,8 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
         runTestOnUiThread(plugin::onDetachedFromActivity);
     }
 
-    public void testSelectionAcceptsReadOnlyTreeAndRejectsWriteGrant() throws Throwable {
-        for (boolean grantWrite : new boolean[] {false, true}) {
+    public void testSelectionRequiresReadAccessToTree() throws Throwable {
+        for (boolean grantRead : new boolean[] {false, true}) {
             ModelPackagePlugin plugin = new ModelPackagePlugin();
             CapturingActivity activity = new CapturingActivity();
             runTestOnUiThread(() -> plugin.onAttachedToActivity(binding(activity)));
@@ -538,14 +538,16 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
             call(plugin, "selectDirectory", null, reply);
 
             Intent data = new Intent().setData(DocumentsContract.buildTreeDocumentUri(AUTHORITY, "root"));
-            data.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            if (grantWrite) data.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            data.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                    | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+                    | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
+            if (grantRead) data.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             int code = activity.requestCode;
             runTestOnUiThread(() -> plugin.onActivityResult(code, Activity.RESULT_OK, data));
             await(reply);
-            assertEquals(Boolean.valueOf(!grantWrite), reply.value);
+            assertEquals(Boolean.valueOf(grantRead), reply.value);
             assertEquals("never revoke cross-package SAF grants", 0, activity.revocationCalls);
-            if (!grantWrite) {
+            if (grantRead) {
                 Reply release = new Reply();
                 call(plugin, "release", null, release);
                 await(release);

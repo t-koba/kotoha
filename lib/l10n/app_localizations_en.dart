@@ -331,7 +331,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get modelFolderProviderNotice =>
-      'Your document provider may download or stage files when you select or read a folder; Kotoha does not control that provider activity.';
+      'Android may grant write access too. Kotoha only reads this folder. Your provider may download or stage files when you select or read it.';
 
   @override
   String get modelTrustUnavailable =>

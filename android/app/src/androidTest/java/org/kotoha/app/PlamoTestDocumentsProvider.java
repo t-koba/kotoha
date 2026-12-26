@@ -169,7 +169,7 @@ public final class PlamoTestDocumentsProvider extends ContentProvider {
     @Override
     public ParcelFileDescriptor openFile(Uri uri, String mode)
             throws FileNotFoundException {
-        if (mode == null || !mode.startsWith("r")) {
+        if (!"r".equals(mode)) {
             throw new FileNotFoundException("read-only test package");
         }
         String id = DocumentsContract.getDocumentId(uri);

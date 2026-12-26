@@ -91,8 +91,8 @@ _EXISTING_CASES = {
     "org.kotoha.app.ModelPackageTest#testSelectDirectoryRequestsTemporaryReadOnlyGrant": (
         "select-directory-read-only-grant"
     ),
-    "org.kotoha.app.ModelPackageTest#testSelectionAcceptsReadOnlyTreeAndRejectsWriteGrant": (
-        "selection-read-only-rejects-write"
+    "org.kotoha.app.ModelPackageTest#testSelectionRequiresReadAccessToTree": (
+        "selection-requires-read"
     ),
     "org.kotoha.app.ModelPackageTest#testReleaseAbandonsPendingSelectionAndIgnoresLateTree": (
         "release-abandons-pending-selection"
