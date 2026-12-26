@@ -32,9 +32,8 @@ public final class PlamoImportFlowTest extends MainActivityTestBase {
     private static final String TERMS_TITLE = "Terms for PLaMo 3 Translate 0.8B Q4_K_M";
     private static final String PACKAGE_ID = "Package ID: plamo-3-translate-0.8b";
     private static final String USER_LOCAL_PROVENANCE =
-            "User-local files. Their exact content digests and your terms review are recorded,"
-            + " but no publisher signature was verified and the stated publisher is not"
-            + " authenticated.";
+            "Local package. No publisher signature was verified. Matching SHA-256 hashes do"
+            + " not establish the publisher’s identity, usage rights or translation quality.";
     private static final String VERIFIED_TERMS = "Declared terms files verified before review: 2.";
     private static final String MODEL_DIGEST_LINE =
             "File plamo-3-translate-0.8b-Q4_K_M.gguf: 573126848 bytes, SHA-256 " + MODEL_SHA256;
@@ -44,19 +43,20 @@ public final class PlamoImportFlowTest extends MainActivityTestBase {
             "File LICENSE/ja: 15669 bytes, SHA-256 " + JAPANESE_TERMS_SHA256;
     private static final String ACCEPT = "Accept for this session";
     private static final String SESSION_ACTIVE =
-            "Session acceptance for model plamo-3-translate-0.8b recorded (digests only)."
-            + " No model runtime is enabled.";
+            "You accepted the terms for plamo-3-translate-0.8b for this session only.";
     private static final String COPY = "Copy model package";
     private static final String COPY_CONSENT_TITLE = "Copy this model package to this app?";
     private static final String COPY_SUCCESS =
-            "Model package copied to private app storage. No engine was enabled.";
+            "Model package copied to private app storage. Translation permission has not"
+            + " changed.";
     private static final String VERIFY = "Verify model files";
     private static final String INTEGRITY_TITLE = "Stream and hash declared model files?";
     private static final String INTEGRITY_CONFIRM = "Stream and hash";
     private static final String INTEGRITY_SUCCESS =
-            "Declared model files matched their manifest digests. No engine was enabled.";
+            "Declared model files matched their manifest digests. This check does not grant"
+            + " translation permission.";
     private static final String BINDING_ACTIVE =
-            "In-memory digest binding recorded for this session. No engine or runtime is enabled.";
+            "The verified files match the model you reviewed for this session.";
     private static final String RUNTIME_USE_ALLOW = "Allow on-device translation";
     private static final String RUNTIME_USE_ACTIVE =
             "On-device translation is allowed for this session's reviewed model."

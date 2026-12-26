@@ -290,8 +290,8 @@
     "description": "Static notice beside the model-folder review action and inside Verify/Copy confirmations: selecting or reading a folder may trigger provider-side download or staging outside Kotoha control."
   },
   "modelTermsTitle": "Terms for {name}",
-  "modelRuntimeDisabled": "Reviewing and accepting terms does not install a model or enable runtime use. Only the manifest and declared terms are read.",
-  "modelUserLocalProvenance": "User-local files. Their exact content digests and your terms review are recorded, but no publisher signature was verified and the stated publisher is not authenticated.",
+  "modelRuntimeDisabled": "Reviewing and accepting terms does not install a model or enable runtime use. Translation requires separate permission.",
+  "modelUserLocalProvenance": "Local package. No publisher signature was verified. Matching SHA-256 hashes do not establish the publisher’s identity, usage rights or translation quality.",
   "modelLocalDeclaredPublisher": "Publisher claimed by the local license files (not authenticated): {publisher}",
   "modelCoveredFiles": "View files covered by {id} ({count})",
   "@modelCoveredFiles": {
@@ -317,7 +317,7 @@
   "modelAccept": "Accept for this session",
   "modelDecline": "Decline",
   "modelTermsDeclined": "Terms declined; no approval was recorded.",
-  "modelConsentSessionOnly": "Terms accepted for this session only. Runtime is not enabled.",
+  "modelConsentSessionOnly": "Terms accepted for this session only. Translation requires separate permission.",
   "modelPackageFailure": "Could not safely verify this package.",
   "@modelTermsTitle": {
     "description": "Title for reviewed model terms.",
@@ -460,7 +460,7 @@
     "description": "Manifest-claimed measured resource basis shown before consent; Kotoha has not measured or verified it."
   },
   "modelDeclaredResourcesNote": "Resource values are manifest claims, not independently verified and do not establish device fit. Storage is the sum of manifest-listed files; it excludes the manifest, signature and app metadata, so it is not the full private-copy footprint.",
-  "modelSessionActive": "Session acceptance for model {id} recorded (digests only). No model runtime is enabled.",
+  "modelSessionActive": "You accepted the terms for {id} for this session only.",
   "@modelSessionActive": {
     "description": "Names the model whose acceptance is recorded.",
     "placeholders": {
@@ -470,7 +470,7 @@
     }
   },
   "allowModelRuntimeUse": "Allow on-device translation",
-  "allowModelRuntimeUseBody": "Allow model {id} to translate text on this device, only when you ask it to? This permission does not send text over a network. You can withdraw it at any time. It lasts for this session only and nothing is stored.",
+  "allowModelRuntimeUseBody": "Allow {id} to translate text on this device when you ask? Translation does not send your text over the network. You can withdraw permission at any time. It expires when this session ends.",
   "@allowModelRuntimeUseBody": {
     "description": "Names the model allowed to translate on-device for this session.",
     "placeholders": {
@@ -491,7 +491,7 @@
   "modelReleaseFailure": "Temporary folder access could not be released. Session acceptance was cleared.",
   "copyModelPackage": "Copy model package",
   "modelCopyConsentTitle": "Copy this model package to this app?",
-  "modelCopyConsent": "Select the same folder again. Kotoha will recheck the manifest, signature, and terms, then copy the entire verified package into private app storage on this device. Manifest-declared file total: {bytes} bytes. This sums listed files only and excludes the manifest, signature, and app metadata, so it is not the full private-copy footprint or a device-fit result. The copy remains after this session, but acceptance does not. No engine is enabled.",
+  "modelCopyConsent": "Select the same folder again. Kotoha will recheck the manifest and terms, including the signature for signed packages, then copy the entire verified package into private app storage on this device. Manifest-declared file total: {bytes} bytes. This sums listed files only and excludes the manifest, signature, and app metadata, so it is not the full private-copy footprint or a device-fit result. The copy remains after this session, but acceptance does not. This does not grant translation permission.",
   "@modelCopyConsent": {
     "description": "Separate consent for copying a model package, including the manifest-listed file total and caveat that it excludes metadata and does not establish device fit.",
     "placeholders": {
@@ -503,7 +503,7 @@
   "modelCopyChanged": "The selected package differs from the one accepted for this session. Nothing was copied.",
   "modelCopyPolicyUnavailable": "The current model-file policy does not allow this copy. No folder was selected and no copy was started.",
   "modelCopyFailure": "Could not copy the model package.",
-  "modelCopySuccess": "Model package copied to private app storage. No engine was enabled.",
+  "modelCopySuccess": "Model package copied to private app storage. Translation permission has not changed.",
   "modelCopyReleaseFailure": "The package was copied, but temporary folder access could not be released.",
   "storedModelPackages": "Stored model packages",
   "modelManifestDigest": "Manifest SHA-256 (package identity only): {digest}",
@@ -538,14 +538,14 @@
   },
   "verifyModelFiles": "Verify model files",
   "modelIntegrityConsentTitle": "Stream and hash declared model files?",
-  "modelIntegrityConsent": "After you select the package folder again, Kotoha verifies the signed manifest and terms against this session’s review, then streams the declared model files in place to compute SHA-256 hashes. Manifest and terms text are read only for verification; model-file bytes are not copied into the app or stored. No engine is enabled. Matching hashes do not prove origin, authenticity, or licensing rights.",
+  "modelIntegrityConsent": "After you select the package folder again, Kotoha verifies the manifest and terms against this session’s review, then streams the declared model files in place to compute SHA-256 hashes. Manifest and terms text are read only for verification; model-file bytes are not copied into the app or stored. This does not grant translation permission. Matching hashes do not prove origin, authenticity, or licensing rights.",
   "modelIntegrityConfirm": "Stream and hash",
   "modelIntegrityCancel": "Cancel",
-  "modelIntegritySuccess": "Declared model files matched their manifest digests. No engine was enabled.",
-  "modelIntegrityFailure": "Model-file integrity check failed or was cancelled. No engine was enabled.",
-  "modelBindingActive": "In-memory digest binding recorded for this session. No engine or runtime is enabled.",
-  "modelBindingFailed": "The in-memory digest binding could not be recorded. No engine or runtime is enabled.",
-  "modelBindingInUse": "The in-memory digest binding is still referenced, so session consent was not cleared. No engine or runtime is enabled.",
+  "modelIntegritySuccess": "Declared model files matched their manifest digests. This check does not grant translation permission.",
+  "modelIntegrityFailure": "Model-file integrity check failed or was cancelled.",
+  "modelBindingActive": "The verified files match the model you reviewed for this session.",
+  "modelBindingFailed": "Kotoha could not link the verified files to the reviewed model for this session.",
+  "modelBindingInUse": "This model is still in use. Your session consent has not changed. Try again when the current task finishes.",
   "@modelPackageId": {
     "description": "Unverified identifier declared in the selected model package.",
     "placeholders": {

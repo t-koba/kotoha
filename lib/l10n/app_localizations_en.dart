@@ -344,11 +344,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get modelRuntimeDisabled =>
-      'Reviewing and accepting terms does not install a model or enable runtime use. Only the manifest and declared terms are read.';
+      'Reviewing and accepting terms does not install a model or enable runtime use. Translation requires separate permission.';
 
   @override
   String get modelUserLocalProvenance =>
-      'User-local files. Their exact content digests and your terms review are recorded, but no publisher signature was verified and the stated publisher is not authenticated.';
+      'Local package. No publisher signature was verified. Matching SHA-256 hashes do not establish the publisher’s identity, usage rights or translation quality.';
 
   @override
   String modelLocalDeclaredPublisher(String publisher) {
@@ -382,7 +382,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get modelConsentSessionOnly =>
-      'Terms accepted for this session only. Runtime is not enabled.';
+      'Terms accepted for this session only. Translation requires separate permission.';
 
   @override
   String get modelPackageFailure => 'Could not safely verify this package.';
@@ -487,7 +487,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String modelSessionActive(Object id) {
-    return 'Session acceptance for model $id recorded (digests only). No model runtime is enabled.';
+    return 'You accepted the terms for $id for this session only.';
   }
 
   @override
@@ -495,7 +495,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String allowModelRuntimeUseBody(Object id) {
-    return 'Allow model $id to translate text on this device, only when you ask it to? This permission does not send text over a network. You can withdraw it at any time. It lasts for this session only and nothing is stored.';
+    return 'Allow $id to translate text on this device when you ask? Translation does not send your text over the network. You can withdraw permission at any time. It expires when this session ends.';
   }
 
   @override
@@ -541,7 +541,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String modelCopyConsent(int bytes) {
-    return 'Select the same folder again. Kotoha will recheck the manifest, signature, and terms, then copy the entire verified package into private app storage on this device. Manifest-declared file total: $bytes bytes. This sums listed files only and excludes the manifest, signature, and app metadata, so it is not the full private-copy footprint or a device-fit result. The copy remains after this session, but acceptance does not. No engine is enabled.';
+    return 'Select the same folder again. Kotoha will recheck the manifest and terms, including the signature for signed packages, then copy the entire verified package into private app storage on this device. Manifest-declared file total: $bytes bytes. This sums listed files only and excludes the manifest, signature, and app metadata, so it is not the full private-copy footprint or a device-fit result. The copy remains after this session, but acceptance does not. This does not grant translation permission.';
   }
 
   @override
@@ -557,7 +557,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get modelCopySuccess =>
-      'Model package copied to private app storage. No engine was enabled.';
+      'Model package copied to private app storage. Translation permission has not changed.';
 
   @override
   String get modelCopyReleaseFailure =>
@@ -619,7 +619,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get modelIntegrityConsent =>
-      'After you select the package folder again, Kotoha verifies the signed manifest and terms against this session’s review, then streams the declared model files in place to compute SHA-256 hashes. Manifest and terms text are read only for verification; model-file bytes are not copied into the app or stored. No engine is enabled. Matching hashes do not prove origin, authenticity, or licensing rights.';
+      'After you select the package folder again, Kotoha verifies the manifest and terms against this session’s review, then streams the declared model files in place to compute SHA-256 hashes. Manifest and terms text are read only for verification; model-file bytes are not copied into the app or stored. This does not grant translation permission. Matching hashes do not prove origin, authenticity, or licensing rights.';
 
   @override
   String get modelIntegrityConfirm => 'Stream and hash';
@@ -629,23 +629,23 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get modelIntegritySuccess =>
-      'Declared model files matched their manifest digests. No engine was enabled.';
+      'Declared model files matched their manifest digests. This check does not grant translation permission.';
 
   @override
   String get modelIntegrityFailure =>
-      'Model-file integrity check failed or was cancelled. No engine was enabled.';
+      'Model-file integrity check failed or was cancelled.';
 
   @override
   String get modelBindingActive =>
-      'In-memory digest binding recorded for this session. No engine or runtime is enabled.';
+      'The verified files match the model you reviewed for this session.';
 
   @override
   String get modelBindingFailed =>
-      'The in-memory digest binding could not be recorded. No engine or runtime is enabled.';
+      'Kotoha could not link the verified files to the reviewed model for this session.';
 
   @override
   String get modelBindingInUse =>
-      'The in-memory digest binding is still referenced, so session consent was not cleared. No engine or runtime is enabled.';
+      'This model is still in use. Your session consent has not changed. Try again when the current task finishes.';
 
   @override
   String get documentOutline => 'Document outline';

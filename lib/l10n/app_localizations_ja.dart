@@ -332,11 +332,11 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get modelRuntimeDisabled =>
-      '利用条件の確認・同意はモデルのインストールや実行を有効にしません。マニフェストと宣言された利用条件のみを読み込みます。';
+      '利用条件に同意しても、モデルはインストールされません。翻訳には別途許可が必要です。';
 
   @override
   String get modelUserLocalProvenance =>
-      'ユーザーがローカルで選択したファイルです。ファイル内容のダイジェストと利用条件の確認は記録しますが、発行者の署名は検証せず、表示された発行者も認証しません。';
+      'ローカルのパッケージです。発行者の署名は検証していません。SHA-256 ハッシュの一致は発行者の身元、利用権、翻訳品質を保証しません。';
 
   @override
   String modelLocalDeclaredPublisher(String publisher) {
@@ -369,7 +369,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get modelTermsDeclined => '利用条件に同意しませんでした。承認は記録されていません。';
 
   @override
-  String get modelConsentSessionOnly => 'このセッションのみ利用条件に同意しました。実行機能は有効ではありません。';
+  String get modelConsentSessionOnly => 'このセッションに限り利用条件に同意しました。翻訳には別途許可が必要です。';
 
   @override
   String get modelPackageFailure => 'パッケージを安全に検証できませんでした。';
@@ -472,7 +472,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String modelSessionActive(Object id) {
-    return 'モデル $id のセッション同意を記録しました（ダイジェストのみ）。モデルの実行機能は有効ではありません。';
+    return 'このセッションに限り、$id の利用条件に同意しました。';
   }
 
   @override
@@ -480,7 +480,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String allowModelRuntimeUseBody(Object id) {
-    return 'モデル $id が、あなたが依頼したときに限り、この端末上でテキストを翻訳することを許可しますか？この許可によってテキストがネットワーク経由で送信されることはありません。許可はいつでも取り消せます。このセッション限りで、何も保存されません。';
+    return '翻訳を依頼したときに、$id がこの端末上でテキストを翻訳することを許可しますか？翻訳のためにテキストをネットワーク経由で送信することはありません。許可はいつでも取り消せます。このセッションが終了すると許可は失効します。';
   }
 
   @override
@@ -522,7 +522,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String modelCopyConsent(int bytes) {
-    return '同じフォルダーをもう一度選んでください。ことははマニフェスト、署名、利用条件を再確認し、パッケージ全体を検証して端末上のアプリ専用ストレージにコピーします。マニフェスト記載ファイルの申告合計: $bytes バイト。これは一覧にあるファイルのみの合計で、マニフェスト、署名、アプリメタデータを含みません。アプリ内コピー全体の容量や端末適合性を示すものではありません。コピーはセッション終了後も残りますが、同意は保持されません。エンジンは有効になりません。';
+    return '同じフォルダーをもう一度選んでください。ことははマニフェストと利用条件（署名付きの場合は署名も）を再確認し、パッケージ全体を検証して端末上のアプリ専用ストレージにコピーします。マニフェスト記載ファイルの申告合計: $bytes バイト。これは一覧にあるファイルのみの合計で、マニフェスト、署名、アプリメタデータを含みません。アプリ内コピー全体の容量や端末適合性を示すものではありません。コピーはセッション終了後も残りますが、同意は保持されません。コピーだけでは翻訳は許可されません。';
   }
 
   @override
@@ -537,7 +537,8 @@ class AppLocalizationsJa extends AppLocalizations {
   String get modelCopyFailure => 'モデルパッケージをコピーできませんでした。';
 
   @override
-  String get modelCopySuccess => 'モデルパッケージをアプリ専用ストレージにコピーしました。エンジンは有効になっていません。';
+  String get modelCopySuccess =>
+      'モデルパッケージをアプリ専用ストレージにコピーしました。翻訳の許可設定は変更されていません。';
 
   @override
   String get modelCopyReleaseFailure =>
@@ -598,7 +599,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get modelIntegrityConsent =>
-      'パッケージのフォルダーをもう一度選択すると、ことはは署名済みマニフェストと利用条件をこのセッションの確認内容と照合し、宣言されたモデルファイルをその場でストリーム読み取りしてSHA-256ハッシュを計算します。マニフェストと利用条件のテキストは検証のためだけに読み取り、保存しません。モデルファイルのバイト列はアプリにコピー・保存しません。実行機能は有効になりません。ハッシュの一致は出所・真正性・ライセンス上の権利を証明するものではありません。';
+      'パッケージのフォルダーをもう一度選択すると、ことははマニフェストと利用条件をこのセッションの確認内容と照合し、宣言されたモデルファイルをその場でストリーム読み取りしてSHA-256ハッシュを計算します。マニフェストと利用条件のテキストは検証のためだけに読み取り、保存しません。モデルファイルのバイト列はアプリにコピー・保存しません。この確認だけでは翻訳は許可されません。ハッシュの一致は出所・真正性・ライセンス上の権利を証明するものではありません。';
 
   @override
   String get modelIntegrityConfirm => '読み取ってハッシュ化';
@@ -608,23 +609,20 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get modelIntegritySuccess =>
-      '宣言されたモデルファイルはマニフェストのダイジェストと一致しました。実行機能は有効ではありません。';
+      '申告されたモデルファイルのハッシュがマニフェストと一致しました。この確認だけでは翻訳は許可されません。';
 
   @override
-  String get modelIntegrityFailure =>
-      'モデルファイルの検証に失敗するかキャンセルされました。実行機能は有効ではありません。';
+  String get modelIntegrityFailure => 'モデルファイルの検証に失敗したか、検証がキャンセルされました。';
 
   @override
-  String get modelBindingActive =>
-      'このセッションのダイジェスト束縛をメモリに記録しました。エンジンや実行環境は有効ではありません。';
+  String get modelBindingActive => '検証したファイルは、このセッションで確認したモデルと一致しました。';
 
   @override
-  String get modelBindingFailed =>
-      'メモリ内のダイジェスト束縛を記録できませんでした。エンジンや実行環境は有効ではありません。';
+  String get modelBindingFailed => '検証したファイルを、このセッションで確認したモデルに関連付けられませんでした。';
 
   @override
   String get modelBindingInUse =>
-      'メモリ内のダイジェスト束縛がまだ参照されているため、セッションの同意は解除されませんでした。エンジンや実行環境は有効ではありません。';
+      'このモデルは使用中です。このセッションの同意内容は変更されていません。処理が終了してからもう一度お試しください。';
 
   @override
   String get documentOutline => '原文の構成';

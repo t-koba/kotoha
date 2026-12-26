@@ -312,6 +312,9 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('accept-model-terms')), findsOneWidget);
+      final strings = AppLocalizationsEn();
+      expect(find.text(strings.modelUserLocalProvenance), findsOneWidget);
+      expect(find.text(strings.modelIntegrityOnly), findsNothing);
       expect(verifyRequests, hasLength(1));
       final modelFile = {
         'path': 'plamo-3-translate-0.8b-Q4_K_M.gguf',
@@ -1079,7 +1082,7 @@ void main() {
     );
     expect(
       find.textContaining(
-        'verifies the signed manifest and terms against this session',
+        'verifies the manifest and terms against this session',
         findRichText: true,
       ),
       findsOneWidget,
@@ -1099,7 +1102,10 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.textContaining('No engine is enabled', findRichText: true),
+      find.textContaining(
+        'This does not grant translation permission',
+        findRichText: true,
+      ),
       findsOneWidget,
     );
     expect(
@@ -1228,7 +1234,6 @@ void main() {
     expect(binding, findsOneWidget);
     final text = tester.widget<Text>(binding).data;
     expect(text, strings.modelBindingActive);
-    expect(text, contains('In-memory digest binding'));
     // Fixed text only: no digests, declared paths or provider labels.
     expect(text, isNot(contains('a' * 64)));
     expect(text, isNot(contains('weights.bin')));
@@ -1544,7 +1549,7 @@ void main() {
     expect(clearButton, findsNothing);
     expect(
       find.text(
-        'Terms accepted for this session only. Runtime is not enabled.',
+        'Terms accepted for this session only. Translation requires separate permission.',
       ),
       findsNothing,
     );

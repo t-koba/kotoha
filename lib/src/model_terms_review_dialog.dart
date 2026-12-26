@@ -28,17 +28,18 @@ class _ModelTermsReviewDialog extends StatelessWidget {
           children: [
             Text(strings.modelRuntimeDisabled),
             const SizedBox(height: 8),
-            Text(strings.modelIntegrityOnly),
-            const SizedBox(height: 8),
             Text(strings.modelPackageId(review.modelId)),
             const SizedBox(height: 4),
+            Text(
+              review.provenance == ModelPackageProvenance.deploymentSigned
+                  ? strings.modelIntegrityOnly
+                  : strings.modelUserLocalProvenance,
+            ),
+            const SizedBox(height: 8),
             if (review.provenance == ModelPackageProvenance.deploymentSigned)
               Text(strings.modelDeclaredPublisher(review.publisher))
-            else ...[
-              Text(strings.modelUserLocalProvenance),
-              const SizedBox(height: 4),
+            else
               Text(strings.modelLocalDeclaredPublisher(review.publisher)),
-            ],
             if (review.capabilities.adapterId.isNotEmpty) ...[
               const SizedBox(height: 4),
               Text(
