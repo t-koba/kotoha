@@ -27,7 +27,7 @@ Compare systems within a direction, not raw scores across scripts or datasets.
 
 [Run 51914443240](https://github.com/t-koba/kotoha/actions/runs/51914443240) at `bdf9d4de9b95a3e8ca4ec6adae8323f821f59ec3` completed **100/100** examples (101 chunks, no retry splits or runner errors). In `plamo-quality-ja-en-51914443240-1/ja-en.json`, PLaMo scored **49.24** pooled versus **51.80** for GPT4-5shot, the best of 17 submissions. The difference was **−2.56**, with a one-sided 95% lower bound of **−4.25**. Domain scores were 48.75 (ad), 48.93 (ec), 46.26 (news), 52.05 (qa) and 50.82 (user_review). These are host results, not Android or human assessments.
 
-Manual `plamo-quality.yml` dispatch defaults to `ja-en`, one complete run. Keep domain and range inputs at their defaults. Select `all` explicitly for the four WMT24++ directions. Push checks never run inference.
+Manual `plamo-quality.yml` dispatch defaults to `all`, the full 400-example WMT24++ baseline across the four English-source directions. Choose `ja-en` for the independent WMT23 sample or a single WMT24++ direction only when deliberately measuring a subset; keep domain and range inputs at their defaults for a complete baseline. Push checks never run inference.
 
 Use the [official WMT23 general translation submissions](https://github.com/wmt-conference/wmt23-news-systems/tree/460aa1ca168816b6438e38d3c4ee6026099a4db4) (`xml/wmttest2023.ja-en.all.xml`, SHA-256 `ed25056af609891111a7ee2e60d4b1c7a5309f7bff06bf5f5b16e2d89d040e56`) only as a temporary evaluation input. No redistribution license is assumed. Keep IDs as zero-based selection ordinals, sufficient statistics, failure codes, comparison and provenance, not model bytes, corpus text or translations.
 

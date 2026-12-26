@@ -23,8 +23,8 @@ on:
         required: false
         type: string
       direction:
-        description: Japanese to English (WMT23), all four WMT24++ directions, or resume one WMT24++ direction
-        default: ja-en
+        description: Default full WMT24++ baseline; choose Japanese to English (WMT23) or one WMT24++ direction for a targeted run
+        default: all
         required: true
         type: choice
         options: [ja-en, all, en-ja_JP, en-gu_IN, en-kn_IN, en-ml_IN]
