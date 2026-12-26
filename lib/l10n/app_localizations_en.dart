@@ -1069,8 +1069,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get importLocalPlamo => 'Import PLaMo from a local folder';
 
   @override
-  String get modelLocalImportDescription =>
-      'Choose the extracted PLaMo folder containing the GGUF model and both LICENSE/en and LICENSE/ja files. Kotoha checks the exact bytes before showing the terms.';
+  String modelLocalImportDescription(String files) {
+    return 'Choose the folder containing these exact files. Kotoha checks their contents before showing the terms:\n$files';
+  }
 
   @override
   String get modelLocalFilesTitle => 'Pinned file digests';

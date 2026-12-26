@@ -345,8 +345,24 @@ model and license bytes described below.
 **Review model package terms** reads a selected package's
 `model_manifest.json` and declared terms files, shows the declared (unverified)
 publisher and usage/attribution terms, and offers **Accept for this session**.
-**Import PLaMo from a local folder** selects an extracted PLaMo distribution
-containing the pinned Q4_K_M GGUF plus `LICENSE/en` and `LICENSE/ja`. Before
+
+For **Import PLaMo from a local folder**, use the [pinned PLaMo distribution](https://huggingface.co/pfnet/plamo-3-translate-0.8b-GGUF/tree/437115d67f543bcf630eac1cdc0735f8cdee4b2e)
+for personal use. Prepare a folder on your device, for example `PLaMo`,
+with this layout:
+
+```text
+PLaMo/
+  plamo-3-translate-0.8b-Q4_K_M.gguf
+  LICENSE/
+    en
+    ja
+```
+
+Select `PLaMo`, not `LICENSE` or the folder above `PLaMo`. No manifest or
+signature is needed. If verification fails, check the exact names and case
+(`en` and `ja` have no extension), the model variant and the
+[file sizes and SHA-256 digests](tools/engine_probe/model/plamo_fixtures.json).
+Use the actual files, not Git LFS pointers or saved web pages. Before
 showing both full license texts, Kotoha verifies the exact model and license
 sizes and SHA-256 digests. The screen shows each file digest; only explicit
 acceptance creates an in-memory authorization. Stored local records are marked

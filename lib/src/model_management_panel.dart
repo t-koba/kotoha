@@ -729,7 +729,9 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
         ),
         Padding(
           padding: const EdgeInsets.only(top: 8),
-          child: Text(strings.modelLocalImportDescription),
+          child: Text(
+            strings.modelLocalImportDescription(userLocalPlamoFiles.join('\n')),
+          ),
         ),
         Align(
           alignment: Alignment.centerLeft,

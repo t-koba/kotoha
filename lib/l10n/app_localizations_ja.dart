@@ -1020,8 +1020,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get importLocalPlamo => 'ローカルフォルダーから PLaMo を読み込む';
 
   @override
-  String get modelLocalImportDescription =>
-      'GGUF モデルと LICENSE/en、LICENSE/ja の両方を含む展開済み PLaMo フォルダーを選択してください。規約を表示する前に、各ファイルの内容を検証します。';
+  String modelLocalImportDescription(String files) {
+    return '次のファイルがあるフォルダーを選択してください。規約の表示前に各ファイルの内容を検証します。\n$files';
+  }
 
   @override
   String get modelLocalFilesTitle => '固定されたファイルのダイジェスト';

@@ -457,12 +457,14 @@ final userLocalPlamoManifestDigest = sha256
     .convert(_userLocalPlamoManifest())
     .toString();
 
+/// Paths relative to the folder the user selects, also covered by both terms.
+const userLocalPlamoFiles = [
+  _plamoWeightPath,
+  _plamoEnglishLicensePath,
+  _plamoJapaneseLicensePath,
+];
+
 Uint8List _userLocalPlamoManifest() {
-  const coveredFiles = [
-    _plamoWeightPath,
-    _plamoEnglishLicensePath,
-    _plamoJapaneseLicensePath,
-  ];
   final manifest = {
     'id': 'plamo-3-translate-0.8b',
     'display_name': 'PLaMo 3 Translate 0.8B Q4_K_M',
@@ -526,7 +528,7 @@ Uint8List _userLocalPlamoManifest() {
         'consent': 'explicit',
         'usage_requirements': <String>[],
         'required_attributions': <String>[],
-        'covered_files': coveredFiles,
+        'covered_files': userLocalPlamoFiles,
       },
       {
         'id': 'plamo-community-license-ja',
@@ -535,7 +537,7 @@ Uint8List _userLocalPlamoManifest() {
         'consent': 'explicit',
         'usage_requirements': <String>[],
         'required_attributions': <String>[],
-        'covered_files': coveredFiles,
+        'covered_files': userLocalPlamoFiles,
       },
     ],
   };

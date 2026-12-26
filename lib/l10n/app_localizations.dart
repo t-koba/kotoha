@@ -1841,8 +1841,8 @@ abstract class AppLocalizations {
   /// No description provided for @modelLocalImportDescription.
   ///
   /// In ja, this message translates to:
-  /// **'GGUF モデルと LICENSE/en、LICENSE/ja の両方を含む展開済み PLaMo フォルダーを選択してください。規約を表示する前に、各ファイルの内容を検証します。'**
-  String get modelLocalImportDescription;
+  /// **'次のファイルがあるフォルダーを選択してください。規約の表示前に各ファイルの内容を検証します。\n{files}'**
+  String modelLocalImportDescription(String files);
 
   /// No description provided for @modelLocalFilesTitle.
   ///

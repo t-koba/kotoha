@@ -1082,7 +1082,14 @@
     }
   },
   "importLocalPlamo": "Import PLaMo from a local folder",
-  "modelLocalImportDescription": "Choose the extracted PLaMo folder containing the GGUF model and both LICENSE/en and LICENSE/ja files. Kotoha checks the exact bytes before showing the terms.",
+  "modelLocalImportDescription": "Choose the folder containing these exact files. Kotoha checks their contents before showing the terms:\n{files}",
+  "@modelLocalImportDescription": {
+    "placeholders": {
+      "files": {
+        "type": "String"
+      }
+    }
+  },
   "modelLocalFilesTitle": "Pinned file digests",
   "modelLocalFileBinding": "File {path}: {bytes} bytes, SHA-256 {sha256}",
   "@modelLocalFileBinding": {
