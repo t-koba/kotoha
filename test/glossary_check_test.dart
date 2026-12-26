@@ -11,110 +11,21 @@ void main() {
     targetLanguage: 'en',
   );
 
-  test('glossary check reports a term whose rendering is absent', () {
-    expect(
-      missingGlossaryRenderings(
-        [termPair],
-        'この用語を使う',
-        'Use this word',
-        sourceLanguage: 'ja',
-        targetLanguage: 'en',
-      ),
-      [termPair],
-    );
-    expect(
-      missingGlossaryRenderings(
-        [termPair],
-        'この用語を使う',
-        'Use this term',
-        sourceLanguage: 'ja',
-        targetLanguage: 'en',
-      ),
-      isEmpty,
-    );
-  });
-
-  test('glossary check ignores terms outside the source or without a '
-      'rendering', () {
-    const bare = GlossaryTerm(term: '用語');
-    expect(
-      missingGlossaryRenderings(
-        [termPair],
-        '別の文章',
-        'Another text',
-        sourceLanguage: 'ja',
-        targetLanguage: 'en',
-      ),
-      isEmpty,
-    );
-    expect(
-      missingGlossaryRenderings(
-        [bare],
-        'この用語',
-        'This word',
-        sourceLanguage: 'ja',
-        targetLanguage: 'en',
-      ),
-      isEmpty,
-    );
-  });
-
-  test('glossary check filters by declared direction', () {
-    expect(
-      missingGlossaryRenderings(
-        [termPair],
-        'この用語',
-        'Use this word',
-        sourceLanguage: 'en',
-        targetLanguage: 'en',
-      ),
-      isEmpty,
-    );
-    expect(
-      missingGlossaryRenderings(
-        [termPair],
-        'この用語',
-        'Use this word',
-        sourceLanguage: 'ja',
-        targetLanguage: '',
-      ),
-      isEmpty,
-    );
-    const anyDirection = GlossaryTerm(term: '用語', rendering: 'term');
-    expect(
-      missingGlossaryRenderings(
-        [anyDirection],
-        'この用語',
-        'anything',
-        sourceLanguage: '',
-        targetLanguage: '',
-      ),
-      [anyDirection],
-    );
-  });
-
-  test('glossary check matches term and rendering case-insensitively', () {
-    const term = GlossaryTerm(term: 'Kotoha', rendering: 'ことは');
-    expect(
-      missingGlossaryRenderings(
-        [term],
-        'kotoha works',
-        'It works',
-        sourceLanguage: '',
-        targetLanguage: '',
-      ),
-      [term],
-    );
-    expect(
-      missingGlossaryRenderings(
-        [term],
-        'kotoha works',
-        'ことは works',
-        sourceLanguage: '',
-        targetLanguage: '',
-      ),
-      isEmpty,
-    );
+  test('source matches are reusable across drafts and directions', () {
+    const any = GlossaryTerm(term: 'Kotoha', rendering: 'ことは');
+    final inventory = GlossaryInventory.fromSource(const [
+      termPair,
+      any,
+      GlossaryTerm(term: '用語'),
+      GlossaryTerm(term: '別', rendering: 'other'),
+    ], 'kotohaの用語');
+    List<GlossaryTerm> missing(String text, String from, String to) =>
+        inventory.missingFrom(text, sourceLanguage: from, targetLanguage: to);
+    expect(missing('Draft', 'ja', 'en'), [termPair, any]);
+    expect(missing('ことは TERM', 'ja', 'en'), isEmpty);
+    expect(missing('Draft', 'en', 'en'), [any]);
+    expect(missing('Draft', 'ja', ''), [any]);
+    expect(missing('Draft', '', ''), [any]);
   });
 
   test('glossary applicability is the shared prompt/hint predicate', () {
@@ -132,13 +43,10 @@ void main() {
       targetLanguage: 'en',
     );
     expect(
-      missingGlossaryRenderings(
+      GlossaryInventory.fromSource(
         [deTerm],
         'Ein Baum.',
-        'Something',
-        sourceLanguage: 'de-AT',
-        targetLanguage: 'en',
-      ),
+      ).missingFrom('Something', sourceLanguage: 'de-AT', targetLanguage: 'en'),
       [deTerm],
     );
   });
@@ -147,13 +55,9 @@ void main() {
     const term = GlossaryTerm(term: 'Kotoha', rendering: 'ことは');
     final source = '${'x' * maxStructureCheckLength}Kotoha';
     expect(
-      missingGlossaryRenderings(
-        [term],
-        source,
-        'nothing',
-        sourceLanguage: '',
-        targetLanguage: '',
-      ),
+      GlossaryInventory.fromSource([
+        term,
+      ], source).missingFrom('nothing', sourceLanguage: '', targetLanguage: ''),
       isEmpty,
     );
   });

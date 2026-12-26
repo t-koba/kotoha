@@ -2,35 +2,43 @@ import 'document_review_flags.dart' show maxStructureCheckLength;
 import 'language_roles.dart';
 import 'workspace.dart';
 
-/// Glossary terms whose source form occurs in [sourceText] while their
-/// preferred rendering is absent from [translationText].
-///
-/// An empty language on a term matches any direction; a non-empty one must
-/// match the workspace side case-insensitively. Terms without a term or
-/// without a rendering are not checked. Matching reads only the bounded
-/// prefix shared with the structure check and never rewrites text; it is a
-/// hint, not a translation-quality judgement. Applicability is the shared
-/// [glossaryTermApplies] predicate, so the hint and prompt selection agree.
-List<GlossaryTerm> missingGlossaryRenderings(
-  List<GlossaryTerm> glossary,
-  String sourceText,
-  String translationText, {
-  required String sourceLanguage,
-  required String targetLanguage,
-}) {
-  if (glossary.isEmpty) return const [];
-  final source = _bounded(sourceText).toLowerCase();
-  final translation = _bounded(translationText).toLowerCase();
-  return [
-    for (final term in glossary)
-      if (term.term.isNotEmpty &&
-          term.rendering.isNotEmpty &&
-          glossaryTermApplies(term.sourceLanguage, sourceLanguage) &&
-          glossaryTermApplies(term.targetLanguage, targetLanguage) &&
-          source.contains(term.term.toLowerCase()) &&
-          !translation.contains(term.rendering.toLowerCase()))
-        term,
-  ];
+/// Source matches shared by all translation cards. Both sides use literal
+/// lowercase substring matching within the structure-check prefix. Language
+/// changes affect applicability, not which terms occur in the source.
+final class GlossaryInventory {
+  GlossaryInventory._(this._terms);
+  final List<GlossaryTerm> _terms;
+
+  factory GlossaryInventory.fromSource(
+    List<GlossaryTerm> glossary,
+    String text,
+  ) {
+    if (glossary.isEmpty) return GlossaryInventory._(const []);
+    final source = _bounded(text).toLowerCase();
+    return GlossaryInventory._([
+      for (final term in glossary)
+        if (term.term.isNotEmpty &&
+            term.rendering.isNotEmpty &&
+            source.contains(term.term.toLowerCase()))
+          term,
+    ]);
+  }
+
+  List<GlossaryTerm> missingFrom(
+    String text, {
+    required String sourceLanguage,
+    required String targetLanguage,
+  }) {
+    if (_terms.isEmpty) return const [];
+    final translation = _bounded(text).toLowerCase();
+    return [
+      for (final term in _terms)
+        if (glossaryTermApplies(term.sourceLanguage, sourceLanguage) &&
+            glossaryTermApplies(term.targetLanguage, targetLanguage) &&
+            !translation.contains(term.rendering.toLowerCase()))
+          term,
+    ];
+  }
 }
 
 String _bounded(String text) => text.length <= maxStructureCheckLength

@@ -385,14 +385,27 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
         : _sourceStructure().missingFrom(fields.bodyText);
     final missingTerms = fields.bodyText.isEmpty
         ? const <GlossaryTerm>[]
-        : missingGlossaryRenderings(
-            _glossary,
-            _sourceText.text,
+        : _sourceGlossary().missingFrom(
             fields.bodyText,
             sourceLanguage: _sourceLanguage.text,
             targetLanguage: fields.languageText,
           );
     return _reviewHints[fields] = _ReviewHint(key, missing, missingTerms);
+  }
+
+  (int, List<GlossaryTerm>)? _glossaryKey;
+  late GlossaryInventory _glossarySource;
+
+  GlossaryInventory _sourceGlossary() {
+    final key = (_sourceGeneration.value, _glossary);
+    if (_glossaryKey != key) {
+      _glossarySource = GlossaryInventory.fromSource(
+        _glossary,
+        _sourceText.text,
+      );
+      _glossaryKey = key;
+    }
+    return _glossarySource;
   }
 
   int? _structureSourceGeneration;
