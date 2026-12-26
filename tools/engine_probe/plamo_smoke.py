@@ -91,7 +91,7 @@ CASES = (
 
 def verify_fixtures(directory, acceptance):
     pins = {item['name']: item
-            for item in json.loads(MANIFEST.read_text(encoding='utf-8'))['files']}
+            for item in smoke.read_manifest(MANIFEST)['files']}
     for name in (TERMS, 'LICENSE/ja', MODEL):
         pin = pins[name]
         smoke.verify_file(directory / pin['sha256'], pin, gguf=name == MODEL)

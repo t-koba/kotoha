@@ -71,10 +71,15 @@ def verify_file(path, pin, gguf=False):
         if magic != b"GGUF" or version != 3 or not tensors or not metadata:
             raise RuntimeError("invalid GGUF v3 model header")
 
+def read_manifest(manifest):
+    if not manifest.is_file():
+        raise RuntimeError(f"required pinned fixture manifest is missing: {manifest}")
+    return json.loads(manifest.read_text(encoding="utf-8"))
+
 
 def verify_fixtures(directory, acceptance):
     pins = {item["url"].rsplit("/", 1)[-1]: item
-            for item in json.loads(MANIFEST.read_text(encoding="utf-8"))["files"]}
+            for item in read_manifest(MANIFEST)["files"]}
     for name in ("LICENSE", "README.md", MODEL):
         pin = pins[name]
         verify_file(directory / pin["sha256"], pin, gguf=name == MODEL)

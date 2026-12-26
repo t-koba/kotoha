@@ -14,7 +14,7 @@ TERMS = 'LICENSE/en'
 
 
 def pins():
-    manifest = json.loads(MANIFEST.read_text(encoding='utf-8'))
+    manifest = smoke.read_manifest(MANIFEST)
     revision = manifest['revision']
     prefix = manifest['repository'] + '/resolve/' + revision + '/'
     files = manifest['files']

@@ -87,6 +87,15 @@ class FixtureTest(unittest.TestCase):
             self.assertEqual(model.name, pins[2]["sha256"])
 
 
+class MissingManifestTest(unittest.TestCase):
+    def test_missing_manifest_is_reported_as_missing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            missing = Path(directory) / "absent-manifest.json"
+            with patch.object(plamo_smoke, "MANIFEST", missing):
+                with self.assertRaisesRegex(RuntimeError, "required pinned fixture manifest is missing"):
+                    plamo_smoke.verify_fixtures(Path(directory), "0" * 64)
+
+
 class CasePromptTest(unittest.TestCase):
     """The Python mirror must render what Pfml3Prompt renders in Dart."""
 

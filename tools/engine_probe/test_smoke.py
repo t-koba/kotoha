@@ -115,6 +115,11 @@ class ValidationTest(unittest.TestCase):
         manifest.write_text(json.dumps({"files": entries}), encoding="utf-8")
         return manifest
 
+    def test_missing_manifest_is_reported_as_missing(self):
+        with patch.object(smoke, "MANIFEST", self.root / "absent-manifest.json"):
+            with self.assertRaisesRegex(RuntimeError, "required pinned fixture manifest is missing"):
+                smoke.verify_fixtures(self.root, "0" * 64)
+
     def test_consent_bound_to_verified_complete_terms_and_card(self):
         terms = b"complete test terms"
         manifest = self.fixtures(terms)
