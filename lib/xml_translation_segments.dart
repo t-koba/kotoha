@@ -117,11 +117,9 @@ class XmlStringSegments {
   String _escape(XmlStringSegment segment, String translation) {
     final attribute = segment.attribute != null;
     final quote = attribute ? source[segment.start - 1] : null;
-    final units = translation.codeUnits;
     final buffer = StringBuffer();
-    for (var index = 0; index < units.length; index++) {
-      final unit = units[index];
-      switch (unit) {
+    for (final rune in translation.runes) {
+      switch (rune) {
         case 0x26: // &
           buffer.write('&amp;');
         case 0x3C: // <
@@ -139,36 +137,24 @@ class XmlStringSegments {
         case 0x0D:
           buffer.write('&#xD;');
         default:
-          if (_isUnrepresentable(units, index)) {
+          if (_isUnrepresentable(rune)) {
             throw StateError(
               'XML cannot represent U+'
-              '${unit.toRadixString(16).toUpperCase().padLeft(4, '0')}',
+              '${rune.toRadixString(16).toUpperCase().padLeft(4, '0')}',
             );
           }
-          buffer.writeCharCode(unit);
+          buffer.writeCharCode(rune);
       }
     }
     return buffer.toString();
   }
 
-  /// Whether the code unit at [index] falls outside XML 1.0's Char production,
-  /// counting a surrogate only when its partner is missing.
-  static bool _isUnrepresentable(List<int> units, int index) {
-    final unit = units[index];
-    if (unit < 0x20 && unit != 0x09 && unit != 0x0A && unit != 0x0D) {
-      return true;
-    }
-    if (unit == 0xFFFE || unit == 0xFFFF) return true;
-    if (unit >= 0xD800 && unit <= 0xDBFF) {
-      final next = index + 1 < units.length ? units[index + 1] : 0;
-      return next < 0xDC00 || next > 0xDFFF;
-    }
-    if (unit >= 0xDC00 && unit <= 0xDFFF) {
-      final previous = index > 0 ? units[index - 1] : 0;
-      return previous < 0xD800 || previous > 0xDBFF;
-    }
-    return false;
-  }
+  /// XML 1.0 Char excludes lone surrogates but permits supplementary scalars.
+  static bool _isUnrepresentable(int rune) =>
+      (rune < 0x20 && rune != 0x09 && rune != 0x0A && rune != 0x0D) ||
+      (rune >= 0xD800 && rune <= 0xDFFF) ||
+      rune == 0xFFFE ||
+      rune == 0xFFFF;
 }
 
 /// Parses [source] into editable XML values.

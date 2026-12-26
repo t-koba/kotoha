@@ -4,20 +4,8 @@ import 'package:flutter/widgets.dart'
 /// True when [text] contains a UTF-16 surrogate that is not part of a pair.
 /// Flutter selections and edits operate on code units, so such text would
 /// split a character if it were used as a query or inserted as a replacement.
-bool _hasUnpairedSurrogate(String text) {
-  for (var i = 0; i < text.length; i++) {
-    final unit = text.codeUnitAt(i);
-    if (unit >= 0xD800 && unit <= 0xDBFF) {
-      if (i + 1 >= text.length) return true;
-      final next = text.codeUnitAt(i + 1);
-      if (next < 0xDC00 || next > 0xDFFF) return true;
-      i++;
-    } else if (unit >= 0xDC00 && unit <= 0xDFFF) {
-      return true;
-    }
-  }
-  return false;
-}
+bool _hasUnpairedSurrogate(String text) =>
+    text.runes.any((rune) => rune >= 0xD800 && rune <= 0xDFFF);
 
 /// Moves an in-range UTF-16 offset forward when it splits a surrogate pair.
 /// Flutter accepts such offsets, but an edit caret must not bisect a scalar.

@@ -8,26 +8,12 @@ const String _workspaceExportHeader = 'Kotoha workspace export v4';
 // body cannot split into extra fields when parsed.
 String _escape(String value) {
   final buffer = StringBuffer();
-  for (var index = 0; index < value.length; index++) {
-    final unit = value.codeUnitAt(index);
-    if (unit >= 0xD800 && unit <= 0xDFFF) {
-      final next = index + 1 < value.length ? value.codeUnitAt(index + 1) : 0;
-      if (unit <= 0xDBFF && next >= 0xDC00 && next <= 0xDFFF) {
-        // A pair is one supplementary character: emit its units unchanged.
-        buffer
-          ..writeCharCode(unit)
-          ..writeCharCode(next);
-        index++;
-      } else {
-        // Unpaired surrogates cannot survive UTF-8 encoding, which replaces
-        // them with U+FFFD. Carry them as fixed-width ASCII escapes instead.
-        buffer.write(
-          '\\u${unit.toRadixString(16).toUpperCase().padLeft(4, '0')}',
-        );
-      }
-      continue;
-    }
-    switch (unit) {
+  // Runes combines valid pairs, leaving only lone surrogates in D800–DFFF.
+  for (final rune in value.runes) {
+    switch (rune) {
+      case >= 0xD800 && <= 0xDFFF:
+        // Carry these through UTF-8 as fixed-width ASCII escapes.
+        buffer.write('\\u${rune.toRadixString(16).toUpperCase()}');
       case 0x5C:
         buffer.write('\\\\');
       case 0x0D:
@@ -38,7 +24,7 @@ String _escape(String value) {
         // A raw NUL terminates CF_UNICODETEXT on Windows, truncating the copy.
         buffer.write('\\0');
       default:
-        buffer.writeCharCode(unit);
+        buffer.writeCharCode(rune);
     }
   }
   return buffer.toString();
@@ -103,24 +89,15 @@ String _unescape(String value) {
 /// needed, so callers do not allocate for ordinary text.
 String replaceUnpairedSurrogates(String value) {
   StringBuffer? repaired;
-  for (var index = 0; index < value.length; index++) {
-    final unit = value.codeUnitAt(index);
-    if (unit >= 0xD800 && unit <= 0xDFFF) {
-      final next = index + 1 < value.length ? value.codeUnitAt(index + 1) : 0;
-      if (unit <= 0xDBFF && next >= 0xDC00 && next <= 0xDFFF) {
-        if (repaired != null) {
-          repaired
-            ..writeCharCode(unit)
-            ..writeCharCode(next);
-        }
-        index++;
-        continue;
-      }
-      repaired ??= StringBuffer(value.substring(0, index));
+  final runes = value.runes.iterator;
+  while (runes.moveNext()) {
+    final rune = runes.current;
+    if (rune >= 0xD800 && rune <= 0xDFFF) {
+      repaired ??= StringBuffer(value.substring(0, runes.rawIndex));
       repaired.writeCharCode(0xFFFD);
-      continue;
+    } else {
+      repaired?.writeCharCode(rune);
     }
-    repaired?.writeCharCode(unit);
   }
   return repaired?.toString() ?? value;
 }
