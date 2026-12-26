@@ -185,13 +185,23 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> grantRuntimeUse(WidgetTester tester) async {
+  Future<void> grantRuntimeUse(WidgetTester tester, String route) async {
+    final directions = AppLocalizationsEn().modelTranslationDirections(route);
+    expect(find.text(directions), findsOneWidget);
     await tapVisible(
       tester,
       find.byKey(const ValueKey('allow-model-runtime-use')),
     );
+    expect(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.textContaining(directions),
+      ),
+      findsOneWidget,
+    );
     await tester.tap(find.byKey(const ValueKey('confirm-model-runtime-use')));
     await tester.pumpAndSettle();
+    expect(find.text(directions), findsOneWidget);
     expect(
       find.byKey(const ValueKey('model-runtime-use-active')),
       findsOneWidget,
@@ -350,7 +360,7 @@ void main() {
         find.byKey(const ValueKey('model-binding-active')),
         findsOneWidget,
       );
-      await grantRuntimeUse(tester);
+      await grantRuntimeUse(tester, 'en → ja');
 
       expect(storeRequests, hasLength(1));
       final stored = storeRequests.single;
@@ -1998,7 +2008,7 @@ void main() {
     await confirmCopy(tester);
     expect(find.byKey(const ValueKey('model-binding-active')), findsOneWidget);
 
-    await grantRuntimeUse(tester);
+    await grantRuntimeUse(tester, 'de → ar');
     expect(
       find.byKey(const ValueKey('revoke-model-runtime-use')),
       findsOneWidget,

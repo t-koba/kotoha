@@ -491,6 +491,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String modelTranslationDirections(Object routes) {
+    return 'On-device translation (source → target): $routes';
+  }
+
+  @override
   String get allowModelRuntimeUse => 'Allow on-device translation';
 
   @override

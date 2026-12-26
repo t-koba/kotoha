@@ -377,7 +377,7 @@ void main() {
             const PlamoPrompting(),
       },
     );
-    expect(service.hasDeployedRoute(authorization), isFalse);
+    expect(service.deployedRoutes(authorization), isEmpty);
     expect(
       service.canTranslate(
         consents: consents(),

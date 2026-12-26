@@ -469,6 +469,15 @@
       }
     }
   },
+  "modelTranslationDirections": "On-device translation (source → target): {routes}",
+  "@modelTranslationDirections": {
+    "description": "Configured directions for this package, not all declared pairs.",
+    "placeholders": {
+      "routes": {
+        "example": "en → ja"
+      }
+    }
+  },
   "allowModelRuntimeUse": "Allow on-device translation",
   "allowModelRuntimeUseBody": "Allow {id} to translate text on this device when you ask? Translation does not send your text over the network. You can withdraw permission at any time. It expires when this session ends.",
   "@allowModelRuntimeUseBody": {

@@ -199,7 +199,9 @@ replace an unleased binding and activates the stored copy, without restoring
 any prior runtime permission. The workspace asks for translation consent only
 for an active package with a prompt policy matching its provenance and manifest
 digest for at least one declared direction. Each translation requires its own
-exact direction in that policy. Without that policy it reports translation unavailable. The runtime
+exact direction in that policy. The panel and confirmation show configured
+source → target codes, not every direction listed in the terms review.
+Without a matching direction the panel reports translation unavailable. The runtime
 still checks the private weight under lease before loading it.
 A confirmed
 **Delete copy** removes only the app-private copy, not the original folder.

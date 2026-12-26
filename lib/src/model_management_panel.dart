@@ -483,7 +483,7 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
     );
   }
 
-  Future<void> _grantRuntimeUse() async {
+  Future<void> _grantRuntimeUse(String directions) async {
     final accepted = _sessionModelAuthorization;
     if (accepted == null || _actionsDisabled) return;
     final strings = AppLocalizations.of(context)!;
@@ -491,7 +491,8 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
           context: context,
           key: 'model-runtime-use',
           title: strings.allowModelRuntimeUse,
-          description: strings.allowModelRuntimeUseBody(accepted.modelId),
+          description:
+              '${strings.allowModelRuntimeUseBody(accepted.modelId)}\n\n$directions',
           confirm: strings.allowModelRuntimeUse,
         ) ||
         !mounted ||
@@ -783,6 +784,15 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
     }
     final accepted = _sessionModelAuthorization;
     final allowed = widget.session.runtimeTranslationAllowed;
+    final routes = accepted == null
+        ? ''
+        : widget.translation
+              .deployedRoutes(accepted)
+              .map((route) => '${route.source} → ${route.target}')
+              .join(', ');
+    final directions = routes.isEmpty
+        ? null
+        : strings.modelTranslationDirections(routes);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -832,6 +842,11 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
               key: const ValueKey('model-binding-active'),
             ),
           ),
+        if (directions != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(directions),
+          ),
         if (allowed) ...[
           Padding(
             padding: const EdgeInsets.only(top: 8),
@@ -852,13 +867,13 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
               ),
             ),
           ),
-        ] else if (accepted != null &&
-            !widget.translation.hasDeployedRoute(accepted))
+        ] else if (accepted != null && directions == null)
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Text(strings.translateOnDeviceUnavailable),
           )
         else if (accepted != null &&
+            directions != null &&
             _modelRegistry.activeId == accepted.manifestDigest)
           Padding(
             padding: const EdgeInsets.only(top: 8),
@@ -866,7 +881,9 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
               alignment: Alignment.centerLeft,
               child: OutlinedButton.icon(
                 key: const ValueKey('allow-model-runtime-use'),
-                onPressed: _actionsDisabled ? null : _grantRuntimeUse,
+                onPressed: _actionsDisabled
+                    ? null
+                    : () => _grantRuntimeUse(directions),
                 icon: const Icon(Icons.translate_outlined),
                 label: Text(strings.allowModelRuntimeUse),
               ),

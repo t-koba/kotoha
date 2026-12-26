@@ -866,6 +866,12 @@ abstract class AppLocalizations {
   /// **'このセッションに限り、{id} の利用条件に同意しました。'**
   String modelSessionActive(Object id);
 
+  /// Configured directions for this package, not all declared pairs.
+  ///
+  /// In ja, this message translates to:
+  /// **'端末上の翻訳（原文 → 訳文）：{routes}'**
+  String modelTranslationDirections(Object routes);
+
   /// No description provided for @allowModelRuntimeUse.
   ///
   /// In ja, this message translates to:

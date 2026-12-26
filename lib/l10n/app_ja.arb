@@ -461,6 +461,15 @@
       }
     }
   },
+  "modelTranslationDirections": "端末上の翻訳（原文 → 訳文）：{routes}",
+  "@modelTranslationDirections": {
+    "description": "Configured directions for this package, not all declared pairs.",
+    "placeholders": {
+      "routes": {
+        "example": "en → ja"
+      }
+    }
+  },
   "allowModelRuntimeUse": "端末上での翻訳を許可",
   "allowModelRuntimeUseBody": "翻訳を依頼したときに、{id} がこの端末上でテキストを翻訳することを許可しますか？翻訳のためにテキストをネットワーク経由で送信することはありません。許可はいつでも取り消せます。このセッションが終了すると許可は失効します。",
   "@allowModelRuntimeUseBody": {

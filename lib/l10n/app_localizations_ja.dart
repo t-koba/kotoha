@@ -476,6 +476,11 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String modelTranslationDirections(Object routes) {
+    return '端末上の翻訳（原文 → 訳文）：$routes';
+  }
+
+  @override
   String get allowModelRuntimeUse => '端末上での翻訳を許可';
 
   @override

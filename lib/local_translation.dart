@@ -3,6 +3,7 @@ import 'consent_store.dart';
 import 'execution_plan.dart';
 import 'glossary_check.dart';
 import 'language_roles.dart';
+import 'model_capabilities.dart';
 import 'model_registry.dart';
 import 'model_runtime_grant.dart';
 import 'model_terms_import.dart';
@@ -71,20 +72,24 @@ final class LocalTranslation {
   final AndroidEvidenceTranslation _consumer;
   final PromptPolicy _promptPolicy;
 
-  /// Only ask for consent when a declared direction is deployed.
-  bool hasDeployedRoute(EphemeralModelAuthorization authorization) =>
-      authorization.capabilities
-          .capability(_capabilityId)
-          ?.routes
-          .any(
-            (route) => _promptPolicy.containsKey((
-              authorization.provenance,
-              authorization.manifestDigest,
-              route.source,
-              route.target,
-            )),
-          ) ??
-      false;
+  /// Declared directions configured for this package, not a quality claim.
+  Iterable<DeclaredRoute> deployedRoutes(
+    EphemeralModelAuthorization authorization,
+  ) {
+    final task = authorization.capabilities.capability(_capabilityId);
+    if (task == null) return const [];
+    return task.routes.where((route) {
+      final prompting =
+          _promptPolicy[(
+            authorization.provenance,
+            authorization.manifestDigest,
+            route.source,
+            route.target,
+          )];
+      return prompting?.acceptsLanguagePair(route.source, route.target) ??
+          false;
+    });
+  }
 
   /// Read-only preflight for the editor. Dispatch still requires a fresh grant.
   bool canTranslate({
