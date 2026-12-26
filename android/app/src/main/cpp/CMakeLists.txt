@@ -16,6 +16,19 @@ include("${REPOSITORY_ROOT}/cmake/KotohaLlama.cmake")
 kotoha_add_pinned_llama("${REPOSITORY_ROOT}/tools/engine_probe/fixtures.json")
 
 add_library(kotoha_android_runtime SHARED native_runtime_jni.cpp kotoha_runtime.cpp)
+
+# Hardware SHA-256 transform for weight verification; each TU is
+# compiled with only its own ISA options and runs only after runtime
+# feature detection plus a known-answer check (kotoha_sha256.h).
+if(ANDROID_ABI STREQUAL "x86_64")
+    target_sources(kotoha_android_runtime PRIVATE kotoha_sha256_x86.cpp)
+    set_source_files_properties(kotoha_sha256_x86.cpp PROPERTIES
+        COMPILE_OPTIONS "-msha;-msse4.1;-mssse3")
+elseif(ANDROID_ABI STREQUAL "arm64-v8a")
+    target_sources(kotoha_android_runtime PRIVATE kotoha_sha256_arm.cpp)
+    set_source_files_properties(kotoha_sha256_arm.cpp PROPERTIES
+        COMPILE_OPTIONS "-march=armv8-a+crypto")
+endif()
 target_include_directories(kotoha_android_runtime PRIVATE
     "${REPOSITORY_ROOT}/design/specs"
     "${KOTOHA_LLAMA_SOURCE_DIR}/vendor")
