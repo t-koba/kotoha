@@ -479,9 +479,13 @@ bool verify_asset_descriptor(int descriptor, uint64_t weight_size,
     return hash.hex_digest() == weight_sha256;
 }
 
-bool continue_loading(float, void *user_data) {
+bool abort_computation(void *user_data) {
     const auto *cancelled = static_cast<const std::atomic_bool *>(user_data);
-    return cancelled != nullptr && !cancelled->load(std::memory_order_relaxed);
+    return cancelled == nullptr || cancelled->load(std::memory_order_relaxed);
+}
+
+bool continue_loading(float, void *user_data) {
+    return !abort_computation(user_data);
 }
 
 bool set_tokens(llama_batch_ext *batch, const llama_token *tokens,
@@ -652,8 +656,7 @@ BatchInferenceOutcome run_job_inference(
     llama_model_params model_params = llama_model_default_params();
     model_params.n_gpu_layers = 0;
     model_params.progress_callback = continue_loading;
-    model_params.progress_callback_user_data =
-        const_cast<std::atomic_bool *>(&job->cancelled);
+    model_params.progress_callback_user_data = &job->cancelled;
     std::unique_ptr<llama_model, decltype(&llama_model_free)> model(
         llama_model_load_from_file(model_path.c_str(), model_params),
         llama_model_free);
@@ -732,6 +735,10 @@ BatchInferenceOutcome run_job_inference(
     context_params.n_threads = static_cast<int32_t>(job->compute_threads);
     context_params.n_threads_batch = static_cast<int32_t>(job->compute_threads);
     context_params.no_perf = true;
+    // A single prompt decode may run many CPU graph nodes. The job outlives
+    // this context and its worker is joined before the flag is destroyed.
+    context_params.abort_callback = abort_computation;
+    context_params.abort_callback_data = &job->cancelled;
     std::unique_ptr<llama_context, decltype(&llama_free)> context(
         llama_init_from_model(model.get(), context_params), llama_free);
     if (!context) {

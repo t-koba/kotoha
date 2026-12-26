@@ -35,7 +35,11 @@ card labels do not assert authorship.
 
 Only one card can translate at a time. A submitted batch may finish while
 hidden, but no other card is queued behind it and retries require a visible
-workspace.
+workspace. Stop is cooperative: weight verification, model loading and
+CPU graph execution check the same cancellation flag. The CPU backend can
+stop between graph nodes during prompt evaluation, not just between output
+tokens. The worker discards the interrupted context before reporting the
+terminal event; this does not guarantee a fixed cancellation latency.
 
 The workspace distinguishes request size (including glossary and exact prompt
 token limits) from reported resource exhaustion. A load or context failure alone
