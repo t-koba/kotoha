@@ -177,6 +177,15 @@ hosted records are `_fe_analyzer_shared` 111.0.0, `analyzer` 14.7.0,
 non-dev dependency graph; generated localization and plugin code remains a
 separate scope.
 
+`tools/notice_reviews.json` records 80 reviewed hosted-package fingerprints and a
+59-name `mainHosted` closure. `test/licenses_test.dart` compares the resolved
+main non-dev closure with that set, so a development-only package entering the
+main closure fails until reviewed. The DOCX import's `xml` 6.6.1 and
+`petitparser` 7.0.2 are MIT; the PDF import uses `pdf_cos`, `pdf_document` and
+`pdf_graphics` 16.6.0 (Apache-2.0), `bidi` 3.0.1 (MIT), and `image` 4.14.0
+(MIT package body, with ported-source terms in
+`assets/licenses/image-4.14.0-LICENSE-other.md`).
+
 The CI workflow pins stable Flutter 3.47.9; the local tool reports framework
 revision `c197ca5199e9ee5661e865596c9c07294dfab51c`, engine revision
 `89c39edfdfae2949f6806e4a315c0c08522238b7`, and Dart 3.13.7. The SDK package
@@ -731,198 +740,23 @@ identify executable SHA-256
 This comparison establishes neither later loads, availability on other systems
 nor redistribution rights.
 
-## CI evidence checkpoints
+## Current CI evidence
 
-### Build and test results — run `48941000668`
+The latest recorded CI receipt is run `51979122726` on branch `mizu`, source
+SHA `50f13d1c23a96983c17521d77014f3f42f4b40f6`, publication
+`c0e3d9840d3a9dbd7224376e9a2c4ce9e1ce17fc9048413967d288aea0485494`.
+Receipt-pinned status is `vcs-read/fa2766382f4947dbbdddbc7b69bbfb65`.
+The listed Design contracts, Linux portal, Flutter, Android evidence runtime,
+iOS, Windows and macOS debug/export check jobs report success, as do the
+unsigned Android, iOS and Windows artifact checks. `CI / Unsigned macos CI
+artifact` is the only failed check; `CI / Validate release tag` was skipped
+for this branch dispatch. The overall CI result is failure. Job-level success
+does not establish that every gated subtest ran or passed.
 
-Publication `f1710291933e00329d2c62cfd6fe38ccc78058f8bb5a42e71bf6aaf8ce1303a4`
-used source SHA `c65bad19119e03c32b11db661cace6959680cc31`. Receipt-pinned
-status (`vcs-read/a961cd05fc4c49c2a18287fec8625c13`) records success for
-Design, Flutter tests, Linux portal, Android and Windows debug, macOS debug,
-both macOS permission checks, iOS simulator, language-field XCUI, and all four
-unsigned artifact jobs. Release-tag validation was skipped.
-
-- Android build and emulator boot succeeded (`vcs-read/3c4bd3de779746a9b79834c8d1a953d0`).
-  Instrumentation passed 40/40 with no skips, including
-  `safe-path-length-depth-bounds`, `sync-directory-rejects-fifo` and
-  `index-migration-journal-recovery` (`vcs-read/9b6800eae48248c082e279df69ba32db`).
-  Five protected-key cases passed (`vcs-read/351522fa403e4e10ad09730c7e972543`).
-  These emulator results do not establish filesystem `PATH_MAX` or arbitrary
-  SAF-provider behavior.
-- The macOS probe passed, but `native_export_ui_test` was skipped
-  (`vcs-read/788dce82a69e4997868feb90c89ae7f8`). This does not verify VoiceOver.
-
-### Unsigned artifact metadata — run `48924133450`
-
-The comparison below applies only to publication
-`cffe30eae2b61c2d5a049f2b5f743616acd508ac9d76e1bfdb14eefc27f29d39`
-(`vcs-read/9675b40e806a4ee7baec51875c08d9e3`). Each manifest size matches the
-complete inventory (`vcs-read/fc1051547a10402f9c185a6d4e19445c`), and each
-manifest hash matches `SHA256SUMS` and the disclosure.
-
-| CI artifact | SHA-256 in manifest/sums/disclosure | Size (bytes) | Manifest / sums / disclosure |
-| --- | --- | ---: | --- |
-| Android APK | `aea98fa8ba402e5e5a7e5e8c1f3628a20767b6317f50ef252d1e9df9061b26f1` | 54,367,049 | `vcs-read/7e8d9f39261245b4952d46bd6254d66c`, `vcs-read/8033f61f07fa43c7b844e2879874b916`, `vcs-read/878a72867dd74577bd81400f90acae18` |
-| iOS arm64 bundle | `b27ee12c73f3915b39cd8061c2be5301c0f47113df63675d1db24c7e4eb4d7bc` | 7,331,742 | `vcs-read/85e13dd4f584463983e56072d7a5077f`, `vcs-read/6bb367d6bbb34f1783b2a5a6b8605ee6`, `vcs-read/0ce0c09e2378478f83f1037ea8d0adad` |
-| macOS x86_64/arm64 bundle | `3aede9271baa6dc1227a87673eb83c85ee94186f4b457749fa455a18f1a7fe1b` | 18,413,684 | `vcs-read/ceeb59dc050e4de0ba71823ceee988f0`, `vcs-read/95728819b67f447db5a49eaa6dd2e9ab`, `vcs-read/56c37fe49c50463ea626d92b76f39da6` |
-| Windows x86_64 bundle | `b3c8a30a65be2f442d86a6ab9689403bad39e19f49ab443213107ff707a6a6f7` | 12,494,135 | `vcs-read/f838328bc4fe4ae099decee03f557973`, `vcs-read/0e18b05b46f842cda332ae172354ca8d`, `vcs-read/c07e68bafc824c82977f5db78a371632` |
-
-Each manifest declares `unsigned_ci_evidence_only`, binds run `48924133450`
-attempt 1 to `refs/heads/mizu` and source SHA
-`f3712b209efa0952cc987a1e839545c12cc83ad6`, and says installability is not
-verified and support/acceptance are not established; the macOS manifest also
-says not notarized. These are metadata consistency checks, not artifact-byte
-verification: no APK/ZIP contents were read or rehashed, so byte integrity,
-package/runtime membership, rights, installability, support, acceptance, and
-release readiness remain unestablished.
-
-The strict macOS release hold remains. Neither checkpoint establishes a
-unique allowlisted build-input match or verifies normal launch.
-
-### Unsigned artifact metadata — run `49126719530`
-
-Publication `fd705c023a84d479ee39b49719295557f0fe7899b0fce9e5754181e3df7e3a7a`
-used source SHA `e040ed6b9b8419e7f238b47dea637a2d11243166` (workspace commit
-`9811d3b`, "Signal Windows isolate completion after closing the handle").
-Receipt-pinned status (`vcs-read/62dc3afc87994c6e9c11c32ec8ff001c`) records
-success for Design contracts, Linux portal probe, Flutter format/analysis/
-tests, Android/iOS/macOS/Windows debug builds, iOS language-field XCUI,
-both macOS export-permission checks, the macOS debug build, and all four
-unsigned artifact jobs on attempt 1; release-tag validation was skipped
-(expected for a branch dispatch, not a tag push). The complete artifact
-inventory is `vcs-read/39881b2c20b94a6d9e18e72c02816324`.
-
-| CI artifact | SHA-256 in manifest | Size (bytes) | Manifest |
-| --- | --- | ---: | --- |
-| Android APK | `e41aac80c77efb8b9d1a3171e29dfad78669aee263cd4b9c2caf49ec0d0c88d0` | 54,393,344 | `vcs-read/cb75e1447ced4924a491f1d15c020b59` |
-| iOS arm64 bundle | `6f04e3c189db6b4e1f3a319380b35df3dccdc8027af8c5d6b2db7cef8744323c` | 7,356,890 | `vcs-read/1062a9883e6c456ca9656664064f2ad8` |
-| macOS x86_64/arm64 bundle | `f133d206d8b1f3225bf42278a1ed9b2961284ec034cea3ff9ccf5f1853df2c4f` | 18,450,524 | `vcs-read/83ee9b95390045949b9d68cc39b578bc` |
-| Windows x86_64 bundle | `38e971e88f414a5e691ee51edab98d4255b5fed732fc3100c18a13e0f8e0e93f` | 12,516,626 | `vcs-read/0258a04c184f4a5487948a0c2dc98631` |
-
-Each manifest declares `unsigned_ci_evidence_only`, binds run `49126719530`
-attempt 1 to `refs/heads/mizu` and source SHA
-`e040ed6b9b8419e7f238b47dea637a2d11243166`, lists the platform's required
-validation jobs as successful, records the five supplemental notice files
-with sizes and SHA-256 values, and says installability is not verified and
-support/acceptance are not established (macOS also not notarized). The
-retained artifact directory for each platform also holds `SHA256SUMS` and
-`UNSIGNED-DISCLOSURE.txt`; Android additionally retains
-`android-pom-licenses.json`. The Android file (25,875 bytes, SHA-256
-`3ed1980b3983f48c6a87dde9b5d568580c0b290fe6637bca6066ceb52c99f804`,
-`vcs-read/13d7017d2e534b3b86732963871876a2` with pages
-`vcs-read/3f153cd3b8b4436a837fbbb93c9b55bf`, `vcs-read/519d264404bf43f1bb308e43e6cf2f71`,
-`vcs-read/73d8273eb2124333b5558c33647a439f`) holds 49 exact-version rows:
-44 `collected` (Apache-2.0 POMs, including the AndroidX family, Kotlin stdlib
-2.4.0/common and jdk7/jdk8 1.8.20, coroutines 1.7.1, JetBrains annotations
-23.0.0, JSpecify 1.0.0 and ReLinker 1.4.5), `com.google.guava:listenablefuture:1.0`
-`ambiguous` (empty POM license entries; its sole class's Apache-2.0 header at
-the introducing commit is recorded above), and the four `io.flutter` engine artifacts `missing` (their
-terms are the Flutter SDK's, not Maven metadata). Identification only:
-membership, rights approval and notice delivery remain separate gates. These are metadata consistency checks, not
-artifact-byte verification: no APK/ZIP contents were read or rehashed, so
-byte integrity, package/runtime membership, rights, installability, support,
-acceptance, and release readiness remain unestablished. The strict macOS
-release hold remains: this checkpoint establishes no unique allowlisted
-build-input match and verifies no normal launch.
-
-Since the checkpoints above, `tools/notice_reviews.json` also records the
-59-name hosted main closure (`mainHosted`, reachable from the root over
-non-dev edges) and `test/licenses_test.dart` BFS-compares the resolved main
-closure against it (commit `20eca23`, formatted in `fa5f85c`), so a
-dev-only package promoted into the main closure fails pending re-review.
-All 80 hosted lock entries carry reviewed fingerprints; the
-development-only closure is recorded but is not a distribution closure.
-`xml` 6.6.1 and its `petitparser` 7.0.2 dependency (both MIT) were added with
-the DOCX source import and are part of the main closure. `pdf_cos`,
-`pdf_document` and `pdf_graphics` 16.6.0 (Apache-2.0) with `bidi` 3.0.1 and
-`image` 4.14.0 (both MIT, the latter with ported sources under permissive
-terms delivered as `assets/licenses/image-4.14.0-LICENSE-other.md`) were added
-with the PDF source import and are part of the main closure.
-
-### Unsigned artifact metadata — run `49213616991`
-
-Publication `319c260510ad553ba79a105889dd2b5a814634247e33e5e38554d546307fa698`
-used source SHA `6953b1eaf24961877edb32e48da0a7c4d3e3003d`, branch `mizu`,
-attempt 1. Receipt-pinned status (`vcs-read/79ed46f6294443648e053184f4a8903a`)
-records success for Design contracts, Flutter tests, the Linux portal probe,
-Android/iOS/Windows builds, iOS simulator and language-field XCUI tests, the
-macOS build, both macOS export-permission checks, and all four unsigned
-artifact jobs. Release-tag validation was skipped, as expected for a branch
-dispatch. The complete artifact inventory is
-`vcs-read/be758151512f4c8fb9019b0dce9e2b56`.
-
-| CI artifact | SHA-256 in manifest, sums and disclosure | Size (bytes) | Manifest / sums / disclosure |
-| --- | --- | ---: | --- |
-| Android APK | `e41aac80c77efb8b9d1a3171e29dfad78669aee263cd4b9c2caf49ec0d0c88d0` | 54,393,344 | `vcs-read/b5242f302c82488b98db81037a0f519c`, `vcs-read/8cf9aca747f64be9902ae35c712bbc02`, `vcs-read/c5ad9eb8d49d4e43aafa481f47d97de1` |
-| iOS arm64 bundle | `8733fb4369ea223a2a658f0c86bd25899169e4133aa5966fe183202db64a6fe4` | 7,356,889 | `vcs-read/879d8311b1a646f6b62862753aca479b`, `vcs-read/413af96848e84309996c165fb3eb0a89`, `vcs-read/fd1ca60d388e418aa3d18cf1f6fb5c65` |
-| macOS x86_64/arm64 bundle | `7ffbf1fd748d02c28f6d43ffee0e73920cc12544bc67cc8ce90713b3d4ce6298` | 18,450,524 | `vcs-read/4d46f54618f74aa597a538cb9f931d30`, `vcs-read/e5e72624c2774f7080d69118ab33faec`, `vcs-read/34f6d731a4d449568ef5862d128dbcad` |
-| Windows x86_64 bundle | `c5ffce32fc5bb10e773ffafdc8aea47da3713a83f76baa509a012ab501658840` | 12,516,626 | `vcs-read/3cac719ecef64bdcbfe61fbf4539f4ef`, `vcs-read/c4d08eed42b5406d881cea96c96a1b21`, `vcs-read/1ca90a685c67422a9a5927e069682a1d` |
-
-All four schema-7 manifests bind their output to this run and SHA and declare
-`unsigned_ci_evidence_only`. Their signing, installability, support and
-acceptance fields do not establish a consumer release. The disclosures say
-Android requires user-controlled signing and is not verified for installation,
-iOS has no provisioning profile and device installation/distribution is
-unverified, macOS is unsigned and not notarized with normal launch/distribution
-unverified, and Windows has no publisher signature with out-of-CI
-installation/execution unverified. Manifest, sums and disclosure values agree;
-this is metadata consistency only, not a rehash or inspection of the APK/ZIP
-bytes, package membership, rights, installation, launch, support or acceptance.
-The strict macOS release hold remains: a CI bundle exists, but it is not a
-consumer release, normal launch is unverified, and no unique allowlisted
-build-input match has been established.
-
-The macOS stage summary (`vcs-read/92d7c9fe2723452f9d3816f1fd06dfc9`)
-reports `native_export_ui_test` skipped because hosted VoiceOver was disabled.
-The successful macOS job and unsigned bundle establish no native panel
-accessibility, Cancel behavior, or draft preservation.
-
-### Unsigned artifact metadata — run `49228363307`
-
-Publication `61279c71a85cc20508f67e0f58745b01c5dfd2f8271b4bfccd1ed5f2ff1db78b`
-used source SHA `8fd19547640ed4b3abffacc8dfa77c0c53c7f88c` (workspace commit
-`401a650`, "Record Windows unzip setup as a CI stage"), branch `mizu`,
-attempt 1. Receipt-pinned status (`vcs-read/4d9450aee4c04f7ab5221250159a6578`)
-records success for Design contracts, Flutter tests, the Linux portal probe,
-Android/iOS/Windows builds, iOS simulator and language-field XCUI tests, the
-macOS build, both macOS export-permission checks, and all four unsigned
-artifact jobs. Release-tag validation was skipped, as expected for a branch
-dispatch. The complete artifact inventory is
-`vcs-read/ef6fac932dc04122b340552f27480429`.
-
-| CI artifact | SHA-256 in manifest, sums and disclosure | Size (bytes) | Manifest / sums / disclosure |
-| --- | --- | ---: | --- |
-| Android APK | `e41aac80c77efb8b9d1a3171e29dfad78669aee263cd4b9c2caf49ec0d0c88d0` | 54,393,344 | `vcs-read/6b4f66a5aa0b453b813ba5acb13534ca`, `vcs-read/23ca962dbc0042888a60dc0022003d1a`, `vcs-read/cb7fdd08fe84489ab7e79a6aba3d1a3e` |
-| iOS arm64 bundle | `95b52c739b340bf45e241a1446e541c289bf109e57d9706e1f38bbde5365aba5` | 7,356,890 | `vcs-read/bcd8f89db2b04ca98dfd07147614069f`, `vcs-read/9701eb095cec464a808c6a24bf59e333`, `vcs-read/e58432266a8c4f6080e399bc78a325a3` |
-| macOS x86_64/arm64 bundle | `f8e116081b63a5c1b5801f7f0bcf25a2b9aaeaeab7bda268cfe9cf99d69ca5d1` | 18,450,523 | `vcs-read/6569d5f504f540ac86499a3361b70838`, `vcs-read/0c09e46d3e904a18b7be50d9db4285e4`, `vcs-read/29d0229d70be4704b71955821dcc1299` |
-| Windows x86_64 bundle | `886cd156a55a05344f71d9ab4a825d14c1b8880e25410fcdb23dffd7d57e1bf6` | 12,516,624 | `vcs-read/daf0b8eb8ac94cdfb573ac5354050906`, `vcs-read/2ceb87cf8ca4464988797aa03d4cf5e6`, `vcs-read/5a862174fbd241f29583f4075787927b` |
-
-All four schema-7 manifests bind their output to this run and SHA and declare
-`unsigned_ci_evidence_only`. Their signing, installability, support and
-acceptance fields do not establish a consumer release. The disclosures say
-Android requires user-controlled signing and is not verified for installation,
-iOS has no provisioning profile and device installation/distribution is
-unverified, macOS is unsigned and not notarized with normal launch/distribution
-unverified, and Windows has no publisher signature with out-of-CI
-installation/execution unverified. Manifest, sums and disclosure values agree;
-this is metadata consistency only, not a rehash or inspection of the APK/ZIP
-bytes, package membership, rights, installation, launch, support or acceptance.
-The strict macOS release hold remains: a CI bundle exists, but it is not a
-consumer release, normal launch is unverified, and no unique allowlisted
-build-input match has been established.
-
-The Windows stage summary (`vcs-read/0133bba4eab849298a294aa738563ff7`)
-records the `unzip_install` stage as success, closing the runner-image
-`unzip` gap in the Flutter setup step at this source.
-
-The macOS stage summary (`vcs-read/8eec7aea6e134974b159e1796570c421`)
-reports `native_export_ui_test` skipped while the `voiceover_probe` stage
-succeeded. The successful macOS job and unsigned bundle establish no native
-panel accessibility, Cancel behavior, or draft preservation.
-
-Still-open macOS packaging blocker (observed independently on run `46819107878`,
-not retested by later runs that emitted no macOS package): the stock
-`FlutterMacOS.framework` carried team/authority signature metadata, so the
-strict unsigned inventory rejected it; no stripping was performed, and an
-unsigned-engine alternative remains unverified. A later green macOS package
-does not by itself retire this observation.
+This receipt is development CI evidence, not a consumer release. It does not
+establish artifact-byte integrity, installability, platform support, user
+acceptance, distribution rights, or normal launch. No artifact contents or raw
+logs were inspected. Preserve the strict macOS release hold: the existing
+`unexpected_signature` finding still has no uniquely matched allowlisted
+build input, and this status does not establish a cause or authorize removal,
+re-signing, or another run of the unchanged SHA.
