@@ -120,7 +120,7 @@ void main() {
         final sizeFailure = failure == 'size' || failure == 'native-size';
         reply = () async => switch (failure) {
           'name' => {'bytes': Uint8List(0)},
-          'extension' => document('no', name: 'private.pdf'),
+          'extension' => document('no', name: 'private.exe'),
           'bytes' => {
             'name': 'sample.txt',
             'bytes': [65],
