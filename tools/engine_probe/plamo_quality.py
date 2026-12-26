@@ -919,11 +919,6 @@ def _measure(prepared, executable, model, timeout_seconds, direction, domain,
         'chunks_completed': completed_chunks,
         'retry_splits': retry_splits,
         'elapsed_seconds': round(time.monotonic() - start, 3),
-        'comparator': {
-            'status': 'unavailable',
-            'reason': 'No exact released MTME system output has been obtained and aligned to this sample.',
-            'noninferiority_verdict': None,
-        },
         'quality_claim': None,
         'device_performance_claim': None,
         'human_quality_claim': None,
@@ -1129,7 +1124,7 @@ def _merge_shard_reports(reports):
     return merged, environments, canaries, list(errors.values()), missing_reasons
 
 
-def _aggregate_reports(reports_dir, source_revision=None):
+def _aggregate_reports(reports_dir, source_revision=None, compare=None):
     directory = Path(reports_dir)
     if not directory.is_dir():
         raise RuntimeError('shard reports directory is missing')
@@ -1284,6 +1279,8 @@ def _aggregate_reports(reports_dir, source_revision=None):
         'device_performance_claim': None,
         'human_quality_claim': None,
     }
+    if all_complete and compare is not None:
+        report['comparison'] = compare(domain_rows)
     return report, all_complete
 
 

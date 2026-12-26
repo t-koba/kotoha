@@ -6,6 +6,7 @@ on:
     paths:
       - .github/workflows/plamo-quality.yml
       - tools/engine_probe/plamo_quality.py
+      - tools/engine_probe/mtme_compare.py
       - tools/engine_probe/plamo_quality_prepare.dart
       - tools/engine_probe/test_plamo_quality.py
       - tools/engine_probe/requirements-quality.txt
@@ -369,4 +370,21 @@ jobs:
           name: plamo-quality-report-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/plamo-quality-report.json
           if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Compare complete directions against the pinned MTME release
+        run: |
+          archive=$(mktemp)
+          trap 'rm -f "$archive"' EXIT
+          curl --fail --silent --show-error --max-time 420 --max-filesize 2147483648 \
+            https://data.statmt.org/wmt26/mt-metrics-eval-v2.tgz -o "$archive"
+          python tools/engine_probe/mtme_compare.py "$archive" \
+            "$RUNNER_TEMP/plamo-quality-reports" "$GITHUB_SHA" "$RUNNER_TEMP/comparison.json"
+
+      - name: Upload text-free paired screen
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: plamo-quality-comparison-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/comparison.json
+          if-no-files-found: error
           retention-days: 30

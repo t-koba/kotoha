@@ -10,6 +10,7 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
+import mtme_compare
 import plamo_quality
 
 try:
@@ -105,6 +106,18 @@ def _write_reports(directory, reports):
 
 
 class PlamoQualityTests(unittest.TestCase):
+    @mock.patch.object(mtme_compare, 'REPLICATES', 100)
+    def test_paired_screen_matches_identical_rows_but_not_a_stronger_competitor(self):
+        candidate = [_complete_stats(i + 1) for i in range(100)]
+        systems = {'same': candidate, 'weaker': [_complete_stats()] * 100}
+        result = mtme_compare.paired(_FakeMetric(), candidate, systems)
+        self.assertEqual(result['lower_95'], 0)
+        self.assertTrue(result['noninferiority_pass'])
+        systems['stronger'] = [_complete_stats(101)] * 100
+        result = mtme_compare.paired(_FakeMetric(), candidate, systems)
+        self.assertEqual(result['best_released'], 'stronger')
+        self.assertFalse(result['noninferiority_pass'])
+
     def test_dataset_manifest_is_exact_and_pinned(self):
         manifest, files = plamo_quality._dataset_pins()
         self.assertEqual(manifest['revision'], 'fd7405c06494bc66a57b25f55d217a72f96e60dc')
