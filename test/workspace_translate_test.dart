@@ -83,7 +83,7 @@ void main() {
   Finder translateButton() =>
       find.byKey(const ValueKey('translate-on-device-0'));
 
-  testWidgets('card translate action fills the target field on device', (
+  testWidgets('translation replaces edits only after confirmation', (
     tester,
   ) async {
     final authorization = await acceptSyntheticModel();
@@ -106,6 +106,21 @@ void main() {
       find.byKey(const ValueKey('translation-text-0')),
     );
     expect(field.controller!.text, 'translated output');
+
+    field.controller!.text = 'Manual revision';
+    await tester.pumpAndSettle();
+    for (final action in ['decline', 'confirm']) {
+      await tester.ensureVisible(translateButton());
+      await tester.tap(translateButton());
+      await tester.pumpAndSettle();
+      expect(field.controller!.text, 'Manual revision');
+      await tester.tap(find.byKey(ValueKey('$action-replace-translation')));
+      await tester.pumpAndSettle();
+      expect(
+        field.controller!.text,
+        action == 'decline' ? 'Manual revision' : 'translated output',
+      );
+    }
   }, variant: const TargetPlatformVariant({TargetPlatform.android}));
 
   testWidgets(

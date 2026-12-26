@@ -482,6 +482,8 @@
   },
   "revokeModelRuntimeUse": "翻訳の許可を取り消す",
   "modelRuntimeUseActive": "このセッションで確認済みのモデルによる端末上での翻訳が許可されています。下からいつでも取り消せます。",
+  "replaceTranslationTitle": "この訳文を置き換えますか？",
+  "replaceTranslationQuestion": "翻訳が完了すると、このカードの現在の訳文は編集した部分も含めて新しい訳文に置き換わります。",
   "translateOnDevice": "端末上で翻訳",
   "cancelTranslation": "翻訳をキャンセル",
   "translateOutputIncomplete": "モデルの出力が不完全か無効です。原文の表現を変えてお試しください。",

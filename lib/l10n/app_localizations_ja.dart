@@ -496,6 +496,13 @@ class AppLocalizationsJa extends AppLocalizations {
       'このセッションで確認済みのモデルによる端末上での翻訳が許可されています。下からいつでも取り消せます。';
 
   @override
+  String get replaceTranslationTitle => 'この訳文を置き換えますか？';
+
+  @override
+  String get replaceTranslationQuestion =>
+      '翻訳が完了すると、このカードの現在の訳文は編集した部分も含めて新しい訳文に置き換わります。';
+
+  @override
   String get translateOnDevice => '端末上で翻訳';
 
   @override

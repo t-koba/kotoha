@@ -490,6 +490,8 @@
   },
   "revokeModelRuntimeUse": "Withdraw translation permission",
   "modelRuntimeUseActive": "On-device translation is allowed for this session's reviewed model. Withdraw it any time below.",
+  "replaceTranslationTitle": "Replace this translation?",
+  "replaceTranslationQuestion": "When translation finishes, the new text will replace the current text in this card, including your edits.",
   "translateOnDevice": "Translate on device",
   "cancelTranslation": "Cancel translation",
   "translateOutputIncomplete": "The model returned incomplete or invalid text. Try rephrasing the passage.",

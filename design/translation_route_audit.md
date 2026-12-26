@@ -25,6 +25,10 @@ separately, invoked the card action, required Japanese output, edited it and
 removed the package. This tests neither manual navigation nor third-party
 providers. Neither this run nor the Linux smoke measures language quality.
 
+The card asks before starting a translation that would replace existing text.
+Declining leaves the draft alone. Editing the source or target during inference
+cancels the job; only a complete, current result replaces the target.
+
 The native batch continues past truncated or malformed UTF-8 output without
 committing that segment. The workspace and host benchmark retry only missing
 segments by splitting their inputs at grapheme boundaries. A segment that

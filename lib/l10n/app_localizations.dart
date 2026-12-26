@@ -896,6 +896,18 @@ abstract class AppLocalizations {
   /// **'このセッションで確認済みのモデルによる端末上での翻訳が許可されています。下からいつでも取り消せます。'**
   String get modelRuntimeUseActive;
 
+  /// No description provided for @replaceTranslationTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'この訳文を置き換えますか？'**
+  String get replaceTranslationTitle;
+
+  /// No description provided for @replaceTranslationQuestion.
+  ///
+  /// In ja, this message translates to:
+  /// **'翻訳が完了すると、このカードの現在の訳文は編集した部分も含めて新しい訳文に置き換わります。'**
+  String get replaceTranslationQuestion;
+
   /// No description provided for @translateOnDevice.
   ///
   /// In ja, this message translates to:

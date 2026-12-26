@@ -126,10 +126,6 @@ mixin _WorkspaceView on State<TextWorkspacePage>
     final targetLanguage = fields.languageText;
     final generation = _sourceGeneration.value;
     final targetText = fields.bodyText;
-    final input = TranslationBatchInput(
-      translationChunkParts(_sourceText.text),
-    );
-    final snapshotId = _inputSnapshotForDispatch();
     AndroidEvidenceTranslationOperation? active;
     var cancelled = false;
     void cancel() {
@@ -147,6 +143,27 @@ mixin _WorkspaceView on State<TextWorkspacePage>
         targetLanguage == fields.languageText &&
         targetText == fields.bodyText &&
         _modelSession.runtimeTranslationAllowed;
+
+    if (targetText.isNotEmpty) {
+      final replace = await _confirmAction(
+        context: context,
+        key: 'replace-translation',
+        title: strings.replaceTranslationTitle,
+        description: strings.replaceTranslationQuestion,
+        confirm: strings.replaceButton,
+      );
+      if (!replace ||
+          !current() ||
+          !identical(authorization, _modelSession.authorization) ||
+          _localTranslationRequest(fields) == null) {
+        return;
+      }
+    }
+
+    final input = TranslationBatchInput(
+      translationChunkParts(_sourceText.text),
+    );
+    final snapshotId = _inputSnapshotForDispatch();
 
     void cancelIfStale() {
       if (!current()) cancel();
@@ -258,7 +275,10 @@ mixin _WorkspaceView on State<TextWorkspacePage>
       inputs.removeListener(cancelIfStale);
       if (mounted) setState(() {});
     }
-    if (result != null) fields.text.replaceText(result);
+    if (result != null) {
+      fields.text.replaceText(result);
+      _onDocumentChanged();
+    }
   }
 
   @override

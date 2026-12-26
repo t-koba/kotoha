@@ -511,6 +511,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'On-device translation is allowed for this session\'s reviewed model. Withdraw it any time below.';
 
   @override
+  String get replaceTranslationTitle => 'Replace this translation?';
+
+  @override
+  String get replaceTranslationQuestion =>
+      'When translation finishes, the new text will replace the current text in this card, including your edits.';
+
+  @override
   String get translateOnDevice => 'Translate on device';
 
   @override
