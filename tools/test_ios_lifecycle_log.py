@@ -100,7 +100,7 @@ class LifecycleLogTest(unittest.TestCase):
 
 
 class LifecycleLogStreamTest(unittest.TestCase):
-    def run_stream(self, chunks, stream_status=None, finish_on_timeout=False):
+    def run_stream(self, chunks, stream_status=None, finish_on_timeout=False, summary_output=None):
         for sig in (signal.SIGINT, signal.SIGTERM):
             self.addCleanup(signal.signal, sig, signal.getsignal(sig))
         test, stream = MagicMock(), MagicMock()
@@ -129,6 +129,7 @@ class LifecycleLogStreamTest(unittest.TestCase):
         test.wait.side_effect = finish_test
         stream.wait.side_effect = finish_stream
         with (
+            patch.dict(capture.os.environ, SUMMARY_ENV),
             patch.object(capture, "booted_target", return_value="simulator-id"),
             patch.object(capture.subprocess, "Popen", side_effect=[test, stream]) as popen,
             patch.object(capture.select, "select", side_effect=select_next),
@@ -137,7 +138,9 @@ class LifecycleLogStreamTest(unittest.TestCase):
             patch.object(capture, "signal_group"),
             redirect_stdout(StringIO()) as output,
         ):
-            self.assertEqual(capture.main("26.2", "iPhone 17", ["xcodebuild", "test"]), 42)
+            self.assertEqual(
+                capture.main("26.2", "iPhone 17", ["xcodebuild", "test"], summary_output), 42
+            )
             predicate = popen.call_args_list[1].args[0][-1]
             self.assertIn('eventMessage BEGINSWITH "KotohaAccessibilityState event="', predicate)
         stream.wait.assert_called_once_with(timeout=1)
@@ -158,6 +161,26 @@ class LifecycleLogStreamTest(unittest.TestCase):
             self.run_stream([None, b""], 3, finish_on_timeout=True),
             ["No allowlisted iOS XCUI lifecycle signals captured."],
         )
+
+    def test_early_stream_exit_preserves_allowlisted_prefix_in_run_summary(self):
+        with tempfile.TemporaryDirectory() as directory:
+            summary = Path(directory) / "lifecycle.json"
+            output = self.run_stream([record(ACCEPTED), b""], 137, summary_output=summary)
+            record_value = json.loads(summary.read_bytes())
+
+        self.assertEqual(output, [
+            ACCEPTED,
+            "iOS XCUI lifecycle diagnostics stream ended early; retained 1 allowlisted "
+            "signal (status 137).",
+        ])
+        self.assertEqual(record_value, {
+            "schema_version": 2,
+            "run_id": 123456,
+            "attempt": 2,
+            "sha": "a" * 40,
+            "capture_state": "partial",
+            "signals": [ACCEPTED],
+        })
 
     def test_signal_cap_is_not_a_stream_failure(self):
         self.assertEqual(self.run_stream([record(ACCEPTED) * 50], 3), [ACCEPTED] * 50)
@@ -281,6 +304,7 @@ class LifecycleLogProcessTest(unittest.TestCase):
         child.poll.return_value = 42
         cases = (
             ("captured", [ACCEPTED, SHOWN, APP_INACTIVE]),
+            ("partial", [ACCEPTED]),
             ("no_signals", []),
             ("unavailable", []),
         )
@@ -293,7 +317,7 @@ class LifecycleLogProcessTest(unittest.TestCase):
                         capture.main("26.2", "iPhone 17", ["xcodebuild", "test"], output), 42
                     )
                 self.assertEqual(json.loads(output.read_bytes()), {
-                    "schema_version": 1,
+                    "schema_version": 2,
                     "run_id": 123456,
                     "attempt": 2,
                     "sha": "a" * 40,

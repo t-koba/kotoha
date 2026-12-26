@@ -43,7 +43,7 @@ _ACCESSIBILITY_SIGNAL = re.compile(
 )
 MAX_RECORD_BYTES = 64 * 1024  # Bound partial NDJSON records kept in memory.
 MAX_SIGNALS = 50
-_CAPTURE_STATES = frozenset({"captured", "no_signals", "unavailable"})
+_CAPTURE_STATES = frozenset({"captured", "partial", "no_signals", "unavailable"})
 _MAX_SUMMARY_BYTES = 8192
 
 
@@ -221,16 +221,29 @@ def capture(test, running, os_version, name):
     except (OSError, ValueError, subprocess.SubprocessError):
         raise CaptureFailure("log stream start failed") from None
     signals = []
+    capture_state = "captured"
     try:
         for message in allowed_messages(log_chunks(stream, running)):
             print(message, flush=True)
             signals.append(message)
+    except LogStreamEndedEarly as error:
+        if not signals:
+            raise
+        capture_state = "partial"
+        detail = f" (status {error.status:d})" if error.status is not None else ""
+        count = len(signals)
+        label = "signal" if count == 1 else "signals"
+        print(
+            f"iOS XCUI lifecycle diagnostics stream ended early; retained "
+            f"{count} allowlisted {label}{detail}.",
+            flush=True,
+        )
     finally:
         with stream.stdout:
             stop(stream)
     if not signals:
         print("No allowlisted iOS XCUI lifecycle signals captured.", flush=True)
-    return ("captured" if signals else "no_signals"), signals
+    return (capture_state if signals else "no_signals"), signals
 
 
 def write_lifecycle_summary(path, capture_state, signals):
@@ -239,7 +252,7 @@ def write_lifecycle_summary(path, capture_state, signals):
             or any(_normalize_message(message) != message for message in signals)):
         raise ValueError
     record = {
-        "schema_version": 1,
+        "schema_version": 2,
         **run_metadata(os.environ),
         "capture_state": capture_state,
         "signals": signals,
