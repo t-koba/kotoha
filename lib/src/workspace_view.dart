@@ -1,12 +1,5 @@
 part of '../main.dart';
 
-typedef _TranslationDispatch = ({
-  int generation,
-  String sourceLanguage,
-  String targetLanguage,
-  String targetText,
-});
-
 mixin _WorkspaceView on State<TextWorkspacePage>
     implements
         _FindReplaceInteractions,
@@ -42,15 +35,7 @@ mixin _WorkspaceView on State<TextWorkspacePage>
     promptingByModelId: widget.promptingByModelId,
   );
 
-  final Map<_TranslationFields, AndroidEvidenceTranslationOperation>
-  _translationJobs =
-      <_TranslationFields, AndroidEvidenceTranslationOperation>{};
-  final Map<_TranslationFields, _TranslationDispatch> _translationDispatches =
-      <_TranslationFields, _TranslationDispatch>{};
-  final Map<_TranslationFields, VoidCallback> _translationLanguageListeners =
-      <_TranslationFields, VoidCallback>{};
-  final Set<_TranslationFields> _cancelledTranslations = <_TranslationFields>{};
-  bool _translationWatchersRegistered = false;
+  final _translationJobs = <_TranslationFields, VoidCallback>{};
 
   // Caller-owned input snapshot generations for the in-memory workspace
   // source. Storage integration will own persistent segment snapshot ids
@@ -121,23 +106,46 @@ mixin _WorkspaceView on State<TextWorkspacePage>
     if (authorization == null || _translationJobs.containsKey(fields)) {
       return;
     }
-    _ensureTranslationWatchers();
     final strings = AppLocalizations.of(context)!;
     final sourceLanguage = _sourceLanguage.text;
     final targetLanguage = fields.languageText;
-    final dispatch = (
-      generation: _sourceGeneration.value,
-      sourceLanguage: sourceLanguage,
-      targetLanguage: targetLanguage,
-      targetText: fields.text.text,
-    );
+    final generation = _sourceGeneration.value;
+    final targetText = fields.bodyText;
     final input = TranslationBatchInput(
       translationChunkParts(_sourceText.text),
     );
     final snapshotId = _inputSnapshotForDispatch();
-    _translationDispatches[fields] = dispatch;
-    fields.language.addListener(_cancelStaleTranslations);
-    _translationLanguageListeners[fields] = _cancelStaleTranslations;
+    AndroidEvidenceTranslationOperation? active;
+    var cancelled = false;
+    void cancel() {
+      if (cancelled) return;
+      cancelled = true;
+      unawaited(active?.cancel());
+    }
+
+    bool current() =>
+        mounted &&
+        !cancelled &&
+        !fields.isDisposed &&
+        generation == _sourceGeneration.value &&
+        sourceLanguage == _sourceLanguage.text &&
+        targetLanguage == fields.languageText &&
+        targetText == fields.bodyText &&
+        _modelSession.runtimeTranslationAllowed;
+
+    void cancelIfStale() {
+      if (!current()) cancel();
+    }
+
+    final inputs = Listenable.merge([
+      _sourceGeneration,
+      fields.language,
+      fields.text,
+      _modelSession,
+    ]);
+    _translationJobs[fields] = cancel;
+    inputs.addListener(cancelIfStale);
+    String? result;
     setState(() {});
     try {
       final request = PlanRequest(
@@ -155,7 +163,7 @@ mixin _WorkspaceView on State<TextWorkspacePage>
         targetLanguage: targetLanguage,
       );
       Future<String> retryChunk(TranslationChunk part) async {
-        if (_cancelledTranslations.contains(fields)) return '';
+        if (cancelled) return '';
         final job = _localTranslation.translate(
           consents: _modelSession.consents,
           registry: _modelSession.registry,
@@ -166,16 +174,16 @@ mixin _WorkspaceView on State<TextWorkspacePage>
           inputSnapshot: snapshotId,
           glossary: glossaryTerms,
         );
-        _translationJobs[fields] = job;
+        active = job;
         try {
           return '${await job.result}${part.separatorAfter}';
         } on PlatformException catch (error) {
           if (error.code != 'output_truncated') rethrow;
           final halves = halvedChunk(part);
           if (halves == null) rethrow;
-          if (_cancelledTranslations.contains(fields)) return '';
+          if (cancelled) return '';
           final first = await retryChunk(halves[0]);
-          if (_cancelledTranslations.contains(fields)) return '';
+          if (cancelled) return '';
           final second = await retryChunk(halves[1]);
           return '$first$second';
         }
@@ -183,7 +191,7 @@ mixin _WorkspaceView on State<TextWorkspacePage>
 
       final buffer = StringBuffer();
       while (input.hasNext) {
-        if (_cancelledTranslations.contains(fields)) return;
+        if (cancelled) return;
         final batchJob = _localTranslation.translateBatch(
           consents: _modelSession.consents,
           registry: _modelSession.registry,
@@ -194,16 +202,16 @@ mixin _WorkspaceView on State<TextWorkspacePage>
           inputSnapshot: snapshotId,
           glossary: glossaryTerms,
         );
-        _translationJobs[fields] = batchJob;
+        active = batchJob;
         final outputs = await batchJob.result;
         final parts = batchJob.chunks;
         if (outputs.length != parts.length) {
           throw StateError('Missing native translation output');
         }
-        if (_cancelledTranslations.contains(fields)) return;
+        if (cancelled) return;
 
         for (var i = 0; i < parts.length; i++) {
-          if (_cancelledTranslations.contains(fields)) return;
+          if (cancelled) return;
           final part = parts[i];
           final output = outputs[i];
           if (output != null) {
@@ -219,17 +227,13 @@ mixin _WorkspaceView on State<TextWorkspacePage>
             );
           }
           buffer.write(await retryChunk(halves[0]));
-          if (_cancelledTranslations.contains(fields)) return;
+          if (cancelled) return;
           buffer.write(await retryChunk(halves[1]));
         }
       }
-      if (mounted &&
-          !_cancelledTranslations.contains(fields) &&
-          _dispatchIsCurrent(fields, dispatch)) {
-        fields.text.replaceText(buffer.toString());
-      }
+      if (current()) result = buffer.toString();
     } on PlatformException catch (error) {
-      if (mounted && !_cancelledTranslations.contains(fields)) {
+      if (mounted && !cancelled) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -242,61 +246,23 @@ mixin _WorkspaceView on State<TextWorkspacePage>
         );
       }
     } on LocalTranslationException {
-      if (mounted && !_cancelledTranslations.contains(fields)) {
+      if (mounted && !cancelled) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(strings.translateOnDeviceUnavailable)),
         );
       }
     } catch (_) {
-      if (mounted && !_cancelledTranslations.contains(fields)) {
+      if (mounted && !cancelled) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(strings.translateOnDeviceFailed)),
         );
       }
     } finally {
       _translationJobs.remove(fields);
-      _translationDispatches.remove(fields);
-      final listener = _translationLanguageListeners.remove(fields);
-      if (listener != null) {
-        fields.language.removeListener(listener);
-      }
-      _cancelledTranslations.remove(fields);
+      inputs.removeListener(cancelIfStale);
       if (mounted) setState(() {});
     }
-  }
-
-  bool _dispatchIsCurrent(
-    _TranslationFields fields,
-    _TranslationDispatch dispatch,
-  ) {
-    return dispatch.generation == _sourceGeneration.value &&
-        dispatch.sourceLanguage == _sourceLanguage.text &&
-        dispatch.targetLanguage == fields.languageText &&
-        dispatch.targetText == fields.text.text;
-  }
-
-  void _ensureTranslationWatchers() {
-    if (_translationWatchersRegistered) return;
-    _translationWatchersRegistered = true;
-    _sourceGeneration.addListener(_cancelStaleTranslations);
-    _modelSession.addListener(_cancelTranslationsWithoutConsent);
-  }
-
-  void _cancelStaleTranslations() {
-    for (final fields in _translationJobs.keys.toList()) {
-      final dispatch = _translationDispatches[fields];
-      if (dispatch == null ||
-          dispatch.generation != _sourceGeneration.value ||
-          dispatch.targetLanguage != fields.languageText) {
-        _cancelTranslation(fields);
-      }
-    }
-  }
-
-  void _cancelTranslationsWithoutConsent() {
-    if (!_modelSession.runtimeTranslationAllowed) {
-      _cancelAllTranslations();
-    }
+    if (result != null) fields.text.replaceText(result);
   }
 
   @override
@@ -305,15 +271,12 @@ mixin _WorkspaceView on State<TextWorkspacePage>
 
   @override
   void _cancelTranslation(_TranslationFields fields) {
-    final job = _translationJobs[fields];
-    if (job == null) return;
-    _cancelledTranslations.add(fields);
-    unawaited(job.cancel());
+    _translationJobs[fields]?.call();
   }
 
   void _cancelAllTranslations() {
-    for (final fields in _translationJobs.keys.toList()) {
-      _cancelTranslation(fields);
+    for (final cancel in _translationJobs.values) {
+      cancel();
     }
   }
 

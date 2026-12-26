@@ -438,50 +438,57 @@ void main() {
     expect(find.widgetWithIcon(IconButton, Icons.stop), findsNothing);
   }, variant: const TargetPlatformVariant({TargetPlatform.android}));
 
-  testWidgets('editing the source cancels and never applies the stale result', (
-    tester,
-  ) async {
-    final gate = Completer<Object?>();
-    var cancelled = false;
-    messenger.setMockMethodCallHandler(evidenceChannel, (call) async {
-      if (call.method == 'cancel') {
-        cancelled = true;
-        if (!gate.isCompleted) {
-          gate.complete([Uint8List.fromList(utf8.encode('stale output'))]);
-        }
-        return true;
-      }
-      return gate.future;
-    });
-    final authorization = await acceptSyntheticModel();
-    final session = ModelSession()
-      ..authorization = authorization
-      ..registry.install(authorization)
-      ..registry.activate(authorization.manifestDigest);
-    session.grantRuntimeTranslationUse(DateTime.utc(2026, 1, 1));
-
-    await pumpWorkspace(
+  for (final edit in ['source-text', 'translation-text-0']) {
+    testWidgets('editing $edit cancels and never applies the stale result', (
       tester,
-      session: session,
-      promptingByModelId: {authorization.modelId: const PlamoPrompting()},
-    );
-    await fillCard(tester);
-    await tester.ensureVisible(translateButton());
-    await tester.tap(translateButton());
-    await tester.pump();
+    ) async {
+      final gate = Completer<Object?>();
+      var cancelled = false;
+      messenger.setMockMethodCallHandler(evidenceChannel, (call) async {
+        if (call.method == 'cancel') {
+          cancelled = true;
+          if (!gate.isCompleted) {
+            gate.complete([Uint8List.fromList(utf8.encode('stale output'))]);
+          }
+          return true;
+        }
+        return gate.future;
+      });
+      final authorization = await acceptSyntheticModel();
+      final session = ModelSession()
+        ..authorization = authorization
+        ..registry.install(authorization)
+        ..registry.activate(authorization.manifestDigest);
+      session.grantRuntimeTranslationUse(DateTime.utc(2026, 1, 1));
 
-    await tester.enterText(
-      find.byKey(const ValueKey('source-text')),
-      'Changed source.',
-    );
-    await tester.pumpAndSettle();
+      await pumpWorkspace(
+        tester,
+        session: session,
+        promptingByModelId: {authorization.modelId: const PlamoPrompting()},
+      );
+      await fillCard(tester);
+      await tester.ensureVisible(translateButton());
+      await tester.tap(translateButton());
+      await tester.pump();
 
-    expect(cancelled, isTrue);
-    final field = tester.widget<TextField>(
-      find.byKey(const ValueKey('translation-text-0')),
-    );
-    expect(field.controller!.text, isEmpty);
-  }, variant: const TargetPlatformVariant({TargetPlatform.android}));
+      final controller = tester
+          .widget<TextField>(find.byKey(ValueKey(edit)))
+          .controller!;
+      final original = controller.text;
+      controller.selection = const TextSelection.collapsed(offset: 0);
+      await tester.pump();
+      expect(cancelled, isFalse);
+      controller.text = 'Manual edit';
+      controller.text = original;
+      await tester.pumpAndSettle();
+
+      expect(cancelled, isTrue);
+      final field = tester.widget<TextField>(
+        find.byKey(const ValueKey('translation-text-0')),
+      );
+      expect(field.controller!.text, isEmpty);
+    }, variant: const TargetPlatformVariant({TargetPlatform.android}));
+  }
 
   testWidgets('revoking runtime consent cancels and suppresses the result', (
     tester,
