@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'first_strong_direction.dart';
+import 'src/text_offsets.dart';
 import 'workspace_export.dart';
 
 /// One editable value located in a source document by UTF-16 offsets.
@@ -128,25 +129,19 @@ enum _PanelState { valid, invalid, tooLarge, tooMany }
 int _mapOffset(
   int offset,
   List<({int start, int end, int newLength})> edits,
-  int rewrittenLength,
+  String rewritten,
 ) {
   var shift = 0;
   for (final edit in edits) {
     if (offset < edit.start) break;
     if (offset < edit.end) {
-      final inner = offset - edit.start;
-      return _clamp(
-        edit.start + shift + (inner < edit.newLength ? inner : edit.newLength),
-        rewrittenLength,
-      );
+      final inner = (offset - edit.start).clamp(0, edit.newLength);
+      return scalarBoundaryAtOrAfter(rewritten, edit.start + shift + inner);
     }
     shift += edit.newLength - (edit.end - edit.start);
   }
-  return _clamp(offset + shift, rewrittenLength);
+  return scalarBoundaryAtOrAfter(rewritten, offset + shift);
 }
-
-int _clamp(int offset, int length) =>
-    offset < 0 ? 0 : (offset > length ? length : offset);
 
 class _StructuredValuesPanelState extends State<StructuredValuesPanel> {
   String? _source;
@@ -276,8 +271,8 @@ class _StructuredValuesPanelState extends State<StructuredValuesPanel> {
       return;
     }
     final selection = widget.controller.selection;
-    final base = _mapOffset(selection.baseOffset, edits, rewritten.length);
-    final extent = _mapOffset(selection.extentOffset, edits, rewritten.length);
+    final base = _mapOffset(selection.baseOffset, edits, rewritten);
+    final extent = _mapOffset(selection.extentOffset, edits, rewritten);
 
     _writing = true;
     try {

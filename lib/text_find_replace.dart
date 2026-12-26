@@ -1,28 +1,13 @@
 import 'package:flutter/widgets.dart'
     show TextEditingController, TextSelection, TextRange;
 
+import 'src/text_offsets.dart';
+
 /// True when [text] contains a UTF-16 surrogate that is not part of a pair.
 /// Flutter selections and edits operate on code units, so such text would
 /// split a character if it were used as a query or inserted as a replacement.
 bool _hasUnpairedSurrogate(String text) =>
     text.runes.any((rune) => rune >= 0xD800 && rune <= 0xDFFF);
-
-/// Moves an in-range UTF-16 offset forward when it splits a surrogate pair.
-/// Flutter accepts such offsets, but an edit caret must not bisect a scalar.
-int _scalarBoundaryAtOrAfter(String text, int offset) {
-  final bounded = offset.clamp(0, text.length);
-  if (bounded > 0 && bounded < text.length) {
-    final previous = text.codeUnitAt(bounded - 1);
-    final current = text.codeUnitAt(bounded);
-    if (previous >= 0xD800 &&
-        previous <= 0xDBFF &&
-        current >= 0xDC00 &&
-        current <= 0xDFFF) {
-      return bounded + 1;
-    }
-  }
-  return bounded;
-}
 
 /// Returns the half-open range of the first literal, case-sensitive [query]
 /// at or after [start], or null when [query] is empty, malformed or absent.
@@ -155,7 +140,7 @@ int replaceAll(
   controller.value = value.copyWith(
     text: updated,
     selection: TextSelection.collapsed(
-      offset: _scalarBoundaryAtOrAfter(updated, mappedCaret),
+      offset: scalarBoundaryAtOrAfter(updated, mappedCaret),
     ),
     composing: TextRange.empty,
   );

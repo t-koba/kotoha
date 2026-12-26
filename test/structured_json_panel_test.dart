@@ -496,13 +496,13 @@ void main() {
           expectedOffset: 28,
         ),
         (
-          name: 'apply maps a caret inside the second value with a prior shift',
+          name: 'apply maps a shifted caret past a surrogate pair in the second value',
           selection: TextSelection.collapsed(
             offset: twoValueSource.indexOf('World') + 1,
           ),
-          edits: {0: 'Good morning', 1: 'Hi'},
-          expectedText: '{"a":"Good morning","b":"Hi"}',
-          expectedOffset: 26,
+          edits: {0: 'Good morning', 1: '😀Hi'},
+          expectedText: '{"a":"Good morning","b":"😀Hi"}',
+          expectedOffset: 27,
         ),
       ];
   for (final caretCase in caretCases) {
