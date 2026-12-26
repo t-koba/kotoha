@@ -40,6 +40,8 @@ SELECTED_IDS_DIGEST = (
     'e8b85d24ec89e691901d44fca8dc764c45e9a4528080a9b4050dd93bdb2f6b44'
 )
 DIRECTIONS = ('en-ja_JP', 'en-gu_IN', 'en-kn_IN', 'en-ml_IN')
+SUPPORTED_DIRECTIONS = ('en-ja_JP', 'en-gu_IN', 'en-ml_IN')
+CONTEXT_MODES = ('none', 'previous')
 DATASET_REVISION = 'fd7405c06494bc66a57b25f55d217a72f96e60dc'
 SELECTION_RULE = '25 valid segments per non-canary domain; SHA-256 of decimal UTF-8 segment_id ascending'
 MODEL_REVISION = '437115d67f543bcf630eac1cdc0735f8cdee4b2e'
@@ -74,6 +76,7 @@ RUNTIME_CONFIG = {
     'event_queue_budget_bytes': 1048576,
     'stop_strings': list(STOP_STRINGS),
     'prompting': PROMPTING.format('English'),
+    'context_strategy': 'none',
     'chunk_code_units': 300,
     'input_snapshot_binding': 'Deterministic benchmark correlation ID only; not document-state provenance.',
     'inference_path': 'Developer-only Kotoha native C API harness; does not qualify Android UI or package-consent flow.',
@@ -91,6 +94,8 @@ METRIC_CONFIG = {'name': 'chrF++', **METRIC_PARAMETERS}
 METRIC_SIGNATURE = 'nrefs:1|case:mixed|eff:yes|nc:6|nw:2|space:no|version:2.5.1'
 STATISTIC_COUNT = 3 * (METRIC_PARAMETERS['char_order'] +
                        METRIC_PARAMETERS['word_order'])
+PREPARED_SCHEMA_VERSION = 2
+REPORT_SCHEMA_VERSION = 3
 SHARD_KIND = 'direction_domain_shard'
 AGGREGATE_KIND = 'aggregate_report'
 SAFE_CODE_PATTERN = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.+-]{0,63}')
@@ -158,12 +163,24 @@ def _model_pins():
     return manifest, pins, pins[MODEL_NAME]
 
 
-def _runtime_provenance(source='English'):
+def _runtime_config(source='English', context_mode='none'):
+    if context_mode not in CONTEXT_MODES:
+        raise RuntimeError('context strategy is not a pinned quality variant')
+    runtime = dict(RUNTIME_CONFIG)
+    runtime['prompting'] = (
+        PROMPTING.format(source) if context_mode == 'none' else
+        'PlamoPrompting (PFML3), English source, previous same-document source '
+        'segment last product chunk, no glossary/history/form')
+    runtime['context_strategy'] = context_mode
+    return runtime
+
+
+def _runtime_provenance(source='English', context_mode='none'):
     return {
         'model_sha256': MODEL_SHA256,
         'model_revision': MODEL_REVISION,
         'runtime_revision': RUNTIME_REVISION,
-        'runtime': {**RUNTIME_CONFIG, 'prompting': PROMPTING.format(source)},
+        'runtime': _runtime_config(source, context_mode),
         'sacrebleu': SACREBLEU_VERSION,
         'metric_signature': METRIC_SIGNATURE,
         'metric': dict(METRIC_CONFIG),
@@ -172,9 +189,9 @@ def _runtime_provenance(source='English'):
     }
 
 
-def _canonical_provenance():
+def _canonical_provenance(context_mode='none'):
     return {
-        **_runtime_provenance(),
+        **_runtime_provenance(context_mode=context_mode),
         'dataset_revision': DATASET_REVISION,
         'dataset_manifest_sha256':
             hashlib.sha256(DATASET_MANIFEST.read_bytes()).hexdigest(),
@@ -202,7 +219,11 @@ def _validate_provenance(provenance):
     _model_pins()
     if not isinstance(provenance, dict):
         raise RuntimeError('report provenance is missing')
-    expected = _canonical_provenance()
+    runtime = provenance.get('runtime')
+    context_mode = runtime.get('context_strategy') if isinstance(runtime, dict) else None
+    if context_mode not in CONTEXT_MODES:
+        raise RuntimeError('report context strategy is invalid')
+    expected = _canonical_provenance(context_mode)
     for key, value in expected.items():
         if key == 'metric':
             continue
@@ -309,12 +330,19 @@ def acquire_dataset(directory, timeout_seconds):
     print('Acquired and SHA-256 verified four pinned WMT24++ files.', flush=True)
 
 
+def _wire_segments(segments):
+    return [
+        {key: value for key, value in segment.items() if key != 'context'}
+        for segment in segments
+    ]
+
+
 def _chunk_request(segments):
     current = []
     for segment in segments:
         current = current + [segment]
         encoded = json.dumps(
-            {'segments': current,
+            {'segments': _wire_segments(current),
              'generation_budget': RUNTIME_CONFIG['generation_budget']},
             ensure_ascii=False, separators=(',', ':')).encode('utf-8')
         if len(encoded) <= REQUEST_LIMIT_BYTES:
@@ -324,7 +352,7 @@ def _chunk_request(segments):
         yield current[:-1]
         current = [segment]
         encoded = json.dumps(
-            {'segments': current,
+            {'segments': _wire_segments(current),
              'generation_budget': RUNTIME_CONFIG['generation_budget']},
             ensure_ascii=False, separators=(',', ':')).encode('utf-8')
         if len(encoded) > REQUEST_LIMIT_BYTES:
@@ -335,7 +363,7 @@ def _chunk_request(segments):
 
 def _runner_outputs(executable, model, segments, timeout_seconds):
     request = json.dumps(
-        {'segments': segments,
+        {'segments': _wire_segments(segments),
          'generation_budget': RUNTIME_CONFIG['generation_budget']},
         ensure_ascii=False, separators=(',', ':')).encode('utf-8')
     try:
@@ -409,22 +437,28 @@ def _split_retry_segments(segments):
         separator_after = segment.get('separator_after')
         source_language = segment.get('source_language')
         target_language = segment.get('target_language')
+        context = segment.get('context')
         if (not isinstance(snapshot, str) or
                 not SHA256_PATTERN.fullmatch(snapshot) or
                 not isinstance(source_text, str) or not source_text or
                 not isinstance(separator_after, str) or
+                (context is not None and not isinstance(context, str)) or
                 not ((source_language == 'en' and target_language in ('ja', 'gu', 'kn', 'ml'))
                      or (source_language, target_language) == ('ja', 'en')) or
                 snapshot in parents):
             raise RetrySplitError('retry_split_input_invalid')
-        parents[snapshot] = (source_text, separator_after, source_language, target_language)
-        request_segments.append({
+        parents[snapshot] = (
+            source_text, separator_after, source_language, target_language, context)
+        request_segment = {
             'input_snapshot': snapshot,
             'source_text': source_text,
             'separator_after': separator_after,
             'source_language': source_language,
             'target_language': target_language,
-        })
+        }
+        if context is not None:
+            request_segment['context'] = context
+        request_segments.append(request_segment)
     if not request_segments:
         return {}
     project_root = ROOT.parents[1]
@@ -455,13 +489,19 @@ def _split_retry_segments(segments):
     for parent, children in children_by_parent.items():
         if not isinstance(children, list) or len(children) not in (0, 2):
             raise RetrySplitError('retry_helper_output_invalid')
-        source_text, separator_after, source_language, target_language = parents[parent]
+        (source_text, separator_after, source_language,
+         target_language, context) = parents[parent]
+        expected_child_keys = {
+            'input_snapshot', 'source_text', 'separator_after',
+            'source_language', 'target_language', 'prompt',
+        }
+        if context is not None:
+            expected_child_keys.add('context')
         rebuilt = []
         for child in children:
             if (not isinstance(child, dict) or
-                    set(child) != {'input_snapshot', 'source_text',
-                                   'separator_after', 'source_language',
-                                   'target_language', 'prompt'} or
+                    set(child) != expected_child_keys or
+                    (context is not None and child.get('context') != context) or
                     not isinstance(child.get('input_snapshot'), str) or
                     not SHA256_PATTERN.fullmatch(child['input_snapshot']) or
                     child['input_snapshot'] in child_ids or
@@ -721,13 +761,18 @@ def _translate_samples(samples, source_language, target_language, executable, mo
         if snapshot in separators:
             raise RuntimeError('prepared input snapshot is not unique')
         separators[snapshot] = chunk['separator_after']
-        chunks.append({
+        prepared = {
             'input_snapshot': snapshot,
             'source_text': chunk['source_text'],
             'source_language': source_language,
             'target_language': target_language,
             'prompt': chunk['prompt'],
-        })
+        }
+        if 'context' in chunk:
+            if not isinstance(chunk['context'], str):
+                raise RuntimeError('prepared context is invalid')
+            prepared['context'] = chunk['context']
+        chunks.append(prepared)
 
     for sample in samples:
         if (type(sample.get('segment_id')) is not int or
@@ -783,16 +828,18 @@ def _score_samples(samples, metric, outputs, failures, sample_start=0):
 
 
 def _measure(prepared, executable, model, timeout_seconds, direction, domain,
-             sample_start=0, sample_count=SAMPLES_PER_DOMAIN):
+             sample_start=0, sample_count=SAMPLES_PER_DOMAIN, context_mode='none'):
     start = time.monotonic()
     if os.environ.get('KOTOHA_PLAMO_TERMS_ACCEPTED_SHA256') != ACCEPTED_TERMS_SHA256:
         raise RuntimeError('the exact pinned PLaMo English license digest was not accepted')
+    if context_mode not in CONTEXT_MODES:
+        raise RuntimeError('requested context strategy is not pinned')
     if (type(sample_start) is not int or type(sample_count) is not int or
             sample_start < 0 or sample_count < 1 or
             sample_start + sample_count > SAMPLES_PER_DOMAIN):
         raise RuntimeError('sample range is outside the pinned domain selection')
     expected = _read_json(prepared)
-    if (expected.get('schema_version') != 1 or
+    if (expected.get('schema_version') != PREPARED_SCHEMA_VERSION or
             expected.get('dataset', {}).get('repository') != 'google/wmt24pp' or
             expected.get('dataset', {}).get('revision') != DATASET_REVISION or
             expected.get('dataset', {}).get('selection_rule') != SELECTION_RULE or
@@ -833,7 +880,7 @@ def _measure(prepared, executable, model, timeout_seconds, direction, domain,
         'sha256': model_pin['sha256'],
     }
     if (expected.get('model') != expected_model or
-            expected.get('runtime') != RUNTIME_CONFIG):
+            expected.get('runtime') != _runtime_config('English', context_mode)):
         raise RuntimeError('prepared model/runtime settings do not match the pinned route')
     _verify_model(model, pins, model_pin)
     metric = _metric()
@@ -869,7 +916,7 @@ def _measure(prepared, executable, model, timeout_seconds, direction, domain,
         not runner_errors
     )
 
-    provenance = _canonical_provenance()
+    provenance = _canonical_provenance(context_mode)
     provenance.update({
         'runner_sha256': _file_digest(executable)[1],
         # Hosted kernel releases vary by provider even on the same Linux
@@ -883,7 +930,7 @@ def _measure(prepared, executable, model, timeout_seconds, direction, domain,
         'workflow_run': os.environ.get('GITHUB_RUN_ID'),
     })
     report = {
-        'schema_version': 2,
+        'schema_version': REPORT_SCHEMA_VERSION,
         'kind': SHARD_KIND,
         'captured_at_utc': datetime.now(timezone.utc).isoformat(),
         'status': 'complete' if all_complete else 'incomplete',
@@ -931,8 +978,9 @@ def _validate_reason_codes(codes, description):
 
 
 def _validate_shard_report(report):
-    if not isinstance(report, dict) or report.get('schema_version') != 2:
-        raise RuntimeError('shard report schema version is not 2')
+    if not isinstance(report, dict) or report.get('schema_version') != REPORT_SCHEMA_VERSION:
+        raise RuntimeError(
+            f'shard report schema version is not {REPORT_SCHEMA_VERSION}')
     if report.get('kind') != SHARD_KIND:
         raise RuntimeError('report is not a direction/domain shard')
     status = report.get('status')
@@ -964,6 +1012,8 @@ def _validate_shard_report(report):
         for key in ('runner_sha256', 'system', 'libc', 'machine', 'python',
                     'source_revision', 'sacrebleu', 'metric_signature')
     }
+    environment['context_strategy'] = provenance['runtime']['context_strategy']
+    environment['prompting'] = provenance['runtime']['prompting']
     if (not isinstance(environment['runner_sha256'], str) or
             not SHA256_PATTERN.fullmatch(environment['runner_sha256']) or
             any(not isinstance(environment[key], str) or not environment[key]
@@ -1105,7 +1155,28 @@ def _merge_shard_reports(reports):
     return merged, environments, canaries, list(errors.values()), missing_reasons
 
 
-def _aggregate_reports(reports_dir, source_revision=None, compare=None):
+def _parse_directions(selection):
+    if selection == 'all':
+        return DIRECTIONS
+    if selection == 'supported':
+        return SUPPORTED_DIRECTIONS
+    if not isinstance(selection, str):
+        raise RuntimeError('direction selection is invalid')
+    values = tuple(selection.split(','))
+    if (not values or len(set(values)) != len(values) or
+            any(value not in DIRECTIONS for value in values)):
+        raise RuntimeError('direction selection is invalid')
+    return tuple(direction for direction in DIRECTIONS if direction in values)
+
+
+def _aggregate_reports(reports_dir, source_revision=None, compare=None,
+                       directions=DIRECTIONS, context_mode='none'):
+    selected_directions = tuple(directions)
+    if (not selected_directions or
+            len(set(selected_directions)) != len(selected_directions) or
+            any(direction not in DIRECTIONS for direction in selected_directions) or
+            context_mode not in CONTEXT_MODES):
+        raise RuntimeError('aggregate direction or context selection is invalid')
     directory = Path(reports_dir)
     if not directory.is_dir():
         raise RuntimeError('shard reports directory is missing')
@@ -1117,6 +1188,9 @@ def _aggregate_reports(reports_dir, source_revision=None, compare=None):
             raise RuntimeError('shard report is not valid JSON') from error
     merged, environments, canaries, runner_errors, missing_reasons = (
         _merge_shard_reports(reports))
+    if any(environment['context_strategy'] != context_mode
+           for environment in environments.values()):
+        raise RuntimeError('shard context strategy does not match the aggregate')
     if source_revision is not None:
         if not isinstance(source_revision, str) or not re.fullmatch(
                 r'(?:[0-9a-f]{40}|[0-9a-f]{64})', source_revision):
@@ -1128,10 +1202,12 @@ def _aggregate_reports(reports_dir, source_revision=None, compare=None):
     ids_by_domain_index = {}
     domain_rows = {
         (direction, domain): []
-        for direction in DIRECTIONS
+        for direction in selected_directions
         for domain in SAMPLE_DOMAINS
     }
     for (direction, domain, _), row in merged.items():
+        if direction not in selected_directions:
+            continue
         key = (domain, row['selection_index'])
         known_id = ids_by_domain_index.setdefault(key, row['segment_id'])
         if known_id != row['segment_id']:
@@ -1140,9 +1216,9 @@ def _aggregate_reports(reports_dir, source_revision=None, compare=None):
     for rows in domain_rows.values():
         rows.sort(key=lambda row: row['selection_index'])
 
-    directions = {}
+    direction_reports = {}
     all_complete = True
-    for direction in DIRECTIONS:
+    for direction in selected_directions:
         by_domain = {}
         full_selection = True
         direction_complete = True
@@ -1215,7 +1291,7 @@ def _aggregate_reports(reports_dir, source_revision=None, compare=None):
                     by_domain[domain]['score'] = _score_from_statistics(
                         metric, [row['sufficient_statistics'] for row in rows])
             if direction_complete:
-                directions[direction] = {
+                direction_reports[direction] = {
                     'status': 'complete',
                     'requested_examples': SAMPLES_PER_DIRECTION,
                     'complete_examples': SAMPLES_PER_DIRECTION,
@@ -1225,7 +1301,7 @@ def _aggregate_reports(reports_dir, source_revision=None, compare=None):
                     'by_domain': by_domain,
                 }
             else:
-                directions[direction] = {
+                direction_reports[direction] = {
                     'status': 'incomplete',
                     'requested_examples': SAMPLES_PER_DIRECTION,
                     'complete_examples': direction_complete_count,
@@ -1235,7 +1311,7 @@ def _aggregate_reports(reports_dir, source_revision=None, compare=None):
                     'by_domain': by_domain,
                 }
         else:
-            directions[direction] = {
+            direction_reports[direction] = {
                 'status': 'incomplete',
                 'requested_examples': SAMPLES_PER_DIRECTION,
                 'complete_examples': direction_complete_count,
@@ -1244,17 +1320,17 @@ def _aggregate_reports(reports_dir, source_revision=None, compare=None):
                 'environment': environments.get(direction),
                 'by_domain': by_domain,
             }
-        all_complete = all_complete and directions[direction]['status'] == 'complete'
+        all_complete = all_complete and direction_reports[direction]['status'] == 'complete'
 
     report = {
-        'schema_version': 2,
+        'schema_version': REPORT_SCHEMA_VERSION,
         'kind': AGGREGATE_KIND,
         'captured_at_utc': datetime.now(timezone.utc).isoformat(),
         'status': 'complete' if all_complete else 'incomplete',
-        'provenance': _canonical_provenance(),
+        'provenance': _canonical_provenance(context_mode),
         'source_revision': source_revision,
         'aggregation': 'Pooled per-order chrF++ sufficient statistics from complete original samples.',
-        'directions': directions,
+        'directions': direction_reports,
         'runner_errors': runner_errors,
         'quality_claim': None,
         'device_performance_claim': None,
@@ -1289,10 +1365,13 @@ def main():
     run.add_argument('--domain', required=True, choices=SAMPLE_DOMAINS)
     run.add_argument('--sample-start', type=int, default=0)
     run.add_argument('--sample-count', type=int, default=DEFAULT_SAMPLE_RANGE_COUNT)
+    run.add_argument('--context-mode', choices=CONTEXT_MODES, default='none')
     aggregate = subparsers.add_parser('aggregate')
     aggregate.add_argument('--reports-dir', required=True, type=Path)
     aggregate.add_argument('--output', required=True, type=Path)
     aggregate.add_argument('--source-revision')
+    aggregate.add_argument('--directions', default='all')
+    aggregate.add_argument('--context-mode', choices=CONTEXT_MODES, default='none')
     args = parser.parse_args()
     try:
         if args.command == 'acquire':
@@ -1302,7 +1381,8 @@ def main():
             os.environ['KOTOHA_PLAMO_TERMS_ACCEPTED_SHA256'] = args.terms_accepted_sha256
             report, complete = _measure(
                 args.prepared, args.runner, args.model, args.timeout_seconds,
-                args.direction, args.domain, args.sample_start, args.sample_count)
+                args.direction, args.domain, args.sample_start, args.sample_count,
+                args.context_mode)
             _write_report(args.output, report)
             complete_examples = sum(
                 row['status'] == 'complete' for row in report['samples'])
@@ -1321,7 +1401,9 @@ def main():
             return 0 if complete else 1
         if args.command == 'aggregate':
             report, complete = _aggregate_reports(
-                args.reports_dir, args.source_revision)
+                args.reports_dir, args.source_revision,
+                directions=_parse_directions(args.directions),
+                context_mode=args.context_mode)
             _write_report(args.output, report)
             print(json.dumps({
                 'status': report['status'],
@@ -1335,7 +1417,7 @@ def main():
     except (OSError, RuntimeError, ValueError, KeyError, TypeError,
             ImportError, AttributeError) as error:
         report = {
-            'schema_version': 2,
+            'schema_version': REPORT_SCHEMA_VERSION,
             'kind': (SHARD_KIND if args.command == 'run' else
                      AGGREGATE_KIND if args.command == 'aggregate' else
                      'quality_tool'),

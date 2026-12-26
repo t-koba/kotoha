@@ -14,19 +14,19 @@ SEED = 42
 MARGIN = -3.0
 
 
-def released_files(archive):
+def released_files(archive, directions=quality.DIRECTIONS):
     if quality._file_digest(archive)[1] != ARCHIVE_SHA256:
         raise ValueError('MTME archive differs from the reviewed release')
     # All machine systems in the pinned release, excluding refA and posteditA.
     files = {}
-    for lp in quality.DIRECTIONS:
+    for lp in directions:
         systems = ['Gemini-1.5-Flash', 'Gemini-1.5-Pro', 'Google', 'Microsoft', 'Yandex']
         if lp == 'en-ja_JP':
             systems += ['Aya23', 'CommandR-plus', 'DeepL', 'Unbabel-Tower70B']
         files[f'sources/{lp}.jsonl'] = (lp, 'source')
         for system in systems:
             files[f'system-outputs/{lp}/{system}.jsonl'] = (lp, system)
-    outputs = {lp: {} for lp in quality.DIRECTIONS}
+    outputs = {lp: {} for lp in directions}
     with tarfile.open(archive, 'r|gz') as stream:
         for member in stream:
             path = Path(member.name).as_posix().removeprefix('mt-metrics-eval-v2/wmt24pp/')
@@ -63,10 +63,10 @@ def paired(metric, candidate, systems, *, width=quality.SAMPLES_PER_DOMAIN):
             'lower_95': lower, 'noninferiority_pass': lower >= MARGIN}
 
 
-def compare(domain_rows, archive, dataset):
+def compare(domain_rows, archive, dataset, directions=quality.DIRECTIONS):
     metric = quality._metric()
     comparisons = {}
-    for lp, outputs in released_files(archive).items():
+    for lp, outputs in released_files(archive, directions).items():
         with (dataset / f'{lp}.jsonl').open(encoding='utf-8') as data:
             references = [json.loads(line) for line in data]
         if outputs.pop('source') != [row['source'] for row in references]:
@@ -98,12 +98,16 @@ if __name__ == '__main__':
     parser.add_argument('reports_dir', type=Path)
     parser.add_argument('source_revision')
     parser.add_argument('output', type=Path)
+    parser.add_argument('--directions', default='all')
+    parser.add_argument('--context-mode', choices=quality.CONTEXT_MODES, default='none')
     args = parser.parse_args()
+    directions = quality._parse_directions(args.directions)
     with tempfile.TemporaryDirectory() as directory:
         quality.acquire_dataset(directory, 60)
         report, complete = quality._aggregate_reports(
             args.reports_dir, args.source_revision,
-            lambda rows: compare(rows, args.archive, Path(directory)))
+            lambda rows: compare(rows, args.archive, Path(directory), directions),
+            directions=directions, context_mode=args.context_mode)
     if not complete:
         raise SystemExit('Comparison requires all pinned samples and canaries')
     quality._write_report(args.output, report)

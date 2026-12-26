@@ -14,12 +14,14 @@ const _selectedIdsDigest =
 const _modelSha256 =
     '70891ec70dc7ab4205745a38307867c2881b99239f20327927633abfe4bc9ec6';
 const _runtimeRevision = '22d68b8ac3be9f81121b52268de6a8d094dacc07';
+const _preparedSchemaVersion = 2;
 
 final class _Row {
   const _Row({
     required this.lp,
     required this.domain,
     required this.segmentId,
+    required this.documentId,
     required this.badSource,
     required this.source,
     required this.target,
@@ -28,14 +30,23 @@ final class _Row {
   final String lp;
   final String domain;
   final int segmentId;
+  final String documentId;
   final bool badSource;
   final String source;
   final String target;
 
-  Map<String, Object?> toJson(String targetCode) {
+  Map<String, Object?> toJson(
+    String targetCode, {
+    _Row? previousRow,
+    String contextMode = 'none',
+  }) {
+    final context = contextMode == 'previous'
+        ? _contextTail(previousRow)
+        : null;
     final frame = const PlamoPrompting().prepare(
       sourceLanguage: lp.split('-').first,
       targetLanguage: targetCode,
+      context: context,
     );
     final content = translationContent(source).current;
     if (content.isEmpty) {
@@ -55,12 +66,29 @@ final class _Row {
             'separator_after': chunks[index].separatorAfter,
             'prompt': frame(chunks[index].text),
             'input_snapshot': sha256
-                .convert(utf8.encode('$lp\t$segmentId\t$index'))
+                .convert(
+                  utf8.encode(
+                    contextMode == 'none'
+                        ? '$lp\t$segmentId\t$index'
+                        : '$lp\t$segmentId\t$index\t$contextMode',
+                  ),
+                )
                 .toString(),
+            if (context != null) 'context': context,
           },
       ],
     };
   }
+}
+
+String? _optionalArg(List<String> args, String name) {
+  final prefix = '$name=';
+  final match = args.where((arg) => arg.startsWith(prefix)).toList();
+  if (match.length > 1 ||
+      (match.isNotEmpty && match.single.length == prefix.length)) {
+    throw ArgumentError('Expected at most one non-empty $name=... argument');
+  }
+  return match.isEmpty ? null : match.single.substring(prefix.length);
 }
 
 String _requiredArg(List<String> args, String name) {
@@ -133,6 +161,7 @@ _Row _parseRow(String line, String expectedLp) {
   final lp = value['lp'];
   final domain = value['domain'];
   final segmentId = value['segment_id'];
+  final documentId = value['document_id'];
   final badSource = value['is_bad_source'];
   final source = value['source'];
   final target = value['target'];
@@ -141,6 +170,9 @@ _Row _parseRow(String line, String expectedLp) {
       domain.isEmpty ||
       segmentId is! int ||
       segmentId < 0 ||
+      documentId is! String ||
+      documentId.isEmpty ||
+      documentId.contains('\u0000') ||
       badSource is! bool ||
       source is! String ||
       source.isEmpty ||
@@ -154,6 +186,7 @@ _Row _parseRow(String line, String expectedLp) {
     lp: lp as String,
     domain: domain,
     segmentId: segmentId,
+    documentId: documentId,
     badSource: badSource,
     source: source,
     target: target,
@@ -176,6 +209,14 @@ List<_Row> _readRows(
     for (final line in const LineSplitter().convert(text))
       if (line.isNotEmpty) _parseRow(line, lp),
   ];
+  final lastSegmentByDocument = <String, int>{};
+  for (final row in rows) {
+    final lastSegment = lastSegmentByDocument[row.documentId];
+    if (lastSegment != null && row.segmentId <= lastSegment) {
+      throw FormatException('WMT24++ document order is not stable for $lp');
+    }
+    lastSegmentByDocument[row.documentId] = row.segmentId;
+  }
   if (rows.length != 998 ||
       rows.where((row) => row.domain == 'canary').length != 1 ||
       rows.where((row) => row.domain != 'canary' && row.badSource).length !=
@@ -220,12 +261,29 @@ String _selectionDigest(List<_Row> rows) {
   return sha256.convert(utf8.encode(canonical)).toString();
 }
 
-Map<int, ({String domain, bool badSource, String source})> _sourceMap(
-  List<_Row> rows,
-) => {
+Map<int, _Row?> _precedingRows(List<_Row> rows) {
+  final result = <int, _Row?>{};
+  final previousByDocument = <String, _Row>{};
+  for (final row in rows) {
+    result[row.segmentId] = previousByDocument[row.documentId];
+    previousByDocument[row.documentId] = row;
+  }
+  return result;
+}
+
+String? _contextTail(_Row? previous) {
+  if (previous == null || previous.badSource) return null;
+  final content = translationContent(previous.source).current;
+  if (content.isEmpty) return null;
+  return translationChunkParts(content).last.text;
+}
+
+Map<int, ({String domain, String documentId, bool badSource, String source})>
+_sourceMap(List<_Row> rows) => {
   for (final row in rows.where((row) => row.domain != 'canary'))
     row.segmentId: (
       domain: row.domain,
+      documentId: row.documentId,
       badSource: row.badSource,
       source: row.source,
     ),
@@ -245,6 +303,7 @@ void _splitRetries() {
     final separatorAfter = segment['separator_after'];
     final sourceLanguage = segment['source_language'];
     final targetLanguage = segment['target_language'];
+    final context = segment['context'];
     if (snapshot is! String ||
         !RegExp(snapshotPattern).hasMatch(snapshot) ||
         !seen.add(snapshot) ||
@@ -253,6 +312,7 @@ void _splitRetries() {
         separatorAfter is! String ||
         targetLanguage is! String ||
         sourceLanguage is! String ||
+        (context != null && context is! String) ||
         !(sourceLanguage == 'en' && targetCodes.contains(targetLanguage) ||
             sourceLanguage == 'ja' && targetLanguage == 'en')) {
       throw const FormatException('Invalid retry segment');
@@ -272,6 +332,7 @@ void _splitRetries() {
     final frame = prompting.prepare(
       sourceLanguage: sourceLanguage,
       targetLanguage: targetLanguage,
+      context: context as String?,
     );
     childRows[snapshot] = [
       for (var index = 0; index < halves.length; index++)
@@ -284,6 +345,7 @@ void _splitRetries() {
           'source_language': sourceLanguage,
           'target_language': targetLanguage,
           'prompt': frame(halves[index].text),
+          if (context != null) 'context': context,
         },
     ];
   }
@@ -307,6 +369,7 @@ void main(List<String> args) {
                 lp: 'ja-en',
                 domain: row['domain'] as String,
                 segmentId: row['segment_id'] as int,
+                documentId: '',
                 badSource: false,
                 source: row['source'] as String,
                 target: row['reference'] as String,
@@ -316,9 +379,15 @@ void main(List<String> args) {
       );
       return;
     }
-    if (args.length != 3) {
+    final contextMode = _optionalArg(args, '--context-mode') ?? 'none';
+    if (contextMode != 'none' && contextMode != 'previous') {
+      throw ArgumentError('Unsupported PLaMo context strategy');
+    }
+    if (args.where((arg) => !arg.startsWith('--context-mode=')).length != 3 ||
+        args.length > 4) {
       throw ArgumentError(
-        'Use --manifest=<file> --data-dir=<directory> --output=<file>',
+        'Use --manifest=<file> --data-dir=<directory> --output=<file> '
+        '[--context-mode=none|previous]',
       );
     }
     final manifestFile = File(_requiredArg(args, '--manifest'));
@@ -350,7 +419,12 @@ void main(List<String> args) {
     final allRows = <String, List<_Row>>{};
     final selectedByPair = <String, List<_Row>>{};
     String? commonSelectionDigest;
-    Map<int, ({String domain, bool badSource, String source})>? commonSources;
+    Map<
+      int,
+      ({String domain, String documentId, bool badSource, String source})
+    >?
+    commonSources;
+    final precedingByPair = <String, Map<int, _Row?>>{};
     for (final entry in filePins.entries) {
       final rows = _readRows(
         directory,
@@ -382,10 +456,11 @@ void main(List<String> args) {
       commonSelectionDigest = selectedDigest;
       allRows[entry.key] = rows;
       selectedByPair[entry.key] = selected;
+      precedingByPair[entry.key] = _precedingRows(rows);
     }
 
     final result = <String, Object?>{
-      'schema_version': 1,
+      'schema_version': _preparedSchemaVersion,
       'dataset': {
         'repository': manifest['repository'],
         'revision': manifest['revision'],
@@ -422,7 +497,11 @@ void main(List<String> args) {
         'control_message_budget_bytes': 1048576,
         'event_queue_budget_bytes': 1048576,
         'stop_strings': ['<|plamo:tag|>', '<|plamo:bos|>'],
-        'prompting': 'PlamoPrompting (PFML3), English source, no context/glossary/history/form',
+        'prompting': contextMode == 'none'
+            ? 'PlamoPrompting (PFML3), English source, no context/glossary/history/form'
+            : 'PlamoPrompting (PFML3), English source, previous same-document source '
+                  'segment last product chunk, no glossary/history/form',
+        'context_strategy': contextMode,
         'chunk_code_units': translationChunkCodeUnits,
         'input_snapshot_binding': 'Deterministic benchmark correlation ID only; not document-state provenance.',
         'inference_path': 'Developer-only Kotoha native C API harness; does not qualify Android UI or package-consent flow.',
@@ -431,13 +510,24 @@ void main(List<String> args) {
         for (final entry in filePins.entries)
           entry.key: allRows[entry.key]!
               .singleWhere((row) => row.domain == 'canary')
-              .toJson(entry.value.targetCode),
+              .toJson(
+                entry.value.targetCode,
+                contextMode: contextMode,
+                previousRow:
+                    precedingByPair[entry.key]![allRows[entry.key]!
+                        .singleWhere((row) => row.domain == 'canary')
+                        .segmentId],
+              ),
       },
       'samples': {
         for (final entry in filePins.entries)
           entry.key: [
             for (final row in selectedByPair[entry.key]!)
-              row.toJson(entry.value.targetCode),
+              row.toJson(
+                entry.value.targetCode,
+                contextMode: contextMode,
+                previousRow: precedingByPair[entry.key]![row.segmentId],
+              ),
           ],
       },
     };

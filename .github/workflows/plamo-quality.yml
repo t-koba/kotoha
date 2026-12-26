@@ -5,6 +5,7 @@ on:
     branches: [mizu]
     paths:
       - .github/workflows/plamo-quality.yml
+      - .github/workflows/plamo-context-quality.yml
       - tools/engine_probe/plamo_quality.py
       - tools/engine_probe/mtme_compare.py
       - tools/engine_probe/wmt23_ja_en.py
@@ -27,7 +28,7 @@ on:
         default: all
         required: true
         type: choice
-        options: [ja-en, all, en-ja_JP, en-gu_IN, en-kn_IN, en-ml_IN]
+        options: [ja-en, all, supported, en-ja_JP, en-gu_IN, en-kn_IN, en-ml_IN]
       domain:
         description: WMT24++ only. Run every domain or resume one domain
         default: all
@@ -44,6 +45,32 @@ on:
         default: 25
         required: true
         type: number
+  workflow_call:
+    inputs:
+      accept_terms_sha256:
+        required: false
+        type: string
+        default: 0a91796807d0f1641a0543f2ace9a973190d3acd71a6336251988af410d6c2f7
+      direction:
+        required: false
+        type: string
+        default: all
+      domain:
+        required: false
+        type: string
+        default: all
+      sample_start:
+        required: false
+        type: number
+        default: 0
+      sample_count:
+        required: false
+        type: number
+        default: 25
+      context_mode:
+        required: false
+        type: string
+        default: none
 
 permissions:
   actions: read
@@ -51,7 +78,7 @@ permissions:
 
 concurrency:
   # A pending manual measurement must not be replaced by a push contract check.
-  group: plamo-quality-${{ github.ref }}${{ github.event_name == 'push' && '-contracts' || '' }}
+  group: plamo-quality-${{ github.ref }}-${{ inputs.context_mode == 'previous' && 'context' || github.event_name == 'push' && 'contracts' || 'manual' }}
   cancel-in-progress: false
 
 jobs:
@@ -90,6 +117,7 @@ jobs:
           DIRECTION_INPUT: ${{ inputs.direction }}
           SAMPLE_START: ${{ inputs.sample_start }}
           SAMPLE_COUNT: ${{ inputs.sample_count }}
+          CONTEXT_MODE: ${{ inputs.context_mode || 'none' }}
           # At the measured Gujarati literary rate, 13 rows take ~2600 of 4800s.
           RANGE_SIZE: 13
         run: |
@@ -98,14 +126,22 @@ jobs:
           import os
 
           allowed = ("en-ja_JP", "en-gu_IN", "en-kn_IN", "en-ml_IN")
+          supported = ("en-ja_JP", "en-gu_IN", "en-ml_IN")
           selected = os.environ.get("DIRECTION_INPUT") or "all"
+          context_mode = os.environ.get('CONTEXT_MODE') or 'none'
+          if context_mode not in ('none', 'previous'):
+              raise SystemExit('unsupported context strategy')
           if selected == "ja-en":
+              if context_mode != 'none':
+                  raise SystemExit('WMT23 Japanese-to-English has no context variant')
               if (os.environ['DOMAIN_INPUT'], os.environ['SAMPLE_START'], os.environ['SAMPLE_COUNT']) != ('all', '0', '25'):
                   raise SystemExit('WMT23 requires the full sample; leave WMT24++ options at defaults')
               print('shards=' + json.dumps([dict(direction=selected, start=0, count=100)]))
               raise SystemExit(0)
           if selected == "all":
               directions = allowed
+          elif selected == "supported":
+              directions = supported
           elif selected in allowed:
               directions = (selected,)
           else:
@@ -125,7 +161,7 @@ jobs:
           PY
 
   shard:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call'
     needs: [direction_plan, quality_contract]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
@@ -139,6 +175,7 @@ jobs:
       PIP_DISABLE_PIP_VERSION_CHECK: '1'
       ACCEPT_TERMS_SHA256: ${{ inputs.accept_terms_sha256 }}
       SELECTED_DOMAIN: ${{ inputs.domain }}
+      CONTEXT_MODE: ${{ inputs.context_mode || 'none' }}
       SAMPLE_START: ${{ matrix.start }}
       SAMPLE_COUNT: ${{ matrix.count }}
     steps:
@@ -191,6 +228,7 @@ jobs:
           --manifest=tools/engine_probe/model/wmt24pp_fixtures.json
           --data-dir="${RUNNER_TEMP}/wmt24pp"
           --output="${RUNNER_TEMP}/plamo-quality-input.json"
+          --context-mode="$CONTEXT_MODE"
 
       - name: Acquire exact PLaMo fixture after terms confirmation
         run: >-
@@ -262,7 +300,8 @@ jobs:
               --direction "${{ matrix.direction }}" \
               --domain "$domain" \
               --sample-start "$SAMPLE_START" \
-              --sample-count "$SAMPLE_COUNT"; then
+              --sample-count "$SAMPLE_COUNT" \
+              --context-mode "$CONTEXT_MODE"; then
               :
             else
               status=1
@@ -290,9 +329,13 @@ jobs:
             "${RUNNER_TEMP}/plamo-quality-shards"
 
   aggregate:
-    if: always() && github.event_name == 'workflow_dispatch' && inputs.direction != 'ja-en'
+    if: always() && (github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call') && inputs.direction != 'ja-en'
     needs: shard
     runs-on: ubuntu-24.04
+    env:
+      DIRECTION_INPUT: ${{ inputs.direction }}
+      CONTEXT_MODE: ${{ inputs.context_mode || 'none' }}
+      WORKFLOW_FILE: ${{ inputs.context_mode == 'previous' && 'plamo-context-quality.yml' || 'plamo-quality.yml' }}
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -312,7 +355,7 @@ jobs:
           # A retry of just this job has a new attempt number, not new shards.
           ids="$RUNNER_TEMP/quality-runs"
           if ! gh api --paginate \
-            "repos/${GITHUB_REPOSITORY}/actions/workflows/plamo-quality.yml/runs?head_sha=${GITHUB_SHA}&event=workflow_dispatch&per_page=100" \
+            "repos/${GITHUB_REPOSITORY}/actions/workflows/${WORKFLOW_FILE:-plamo-quality.yml}/runs?head_sha=${GITHUB_SHA}&event=workflow_dispatch&per_page=100" \
             --jq ".workflow_runs[] | select(.head_sha == \"$GITHUB_SHA\" and .event == \"workflow_dispatch\") | .id" > "$ids"; then
             echo '::warning::Could not discover all earlier measurement runs'
           fi
@@ -335,7 +378,9 @@ jobs:
           python tools/engine_probe/plamo_quality.py aggregate \
             --reports-dir "${RUNNER_TEMP}/plamo-quality-reports" \
             --output "${RUNNER_TEMP}/plamo-quality-report.json" \
-            --source-revision "$GITHUB_SHA"
+            --source-revision "$GITHUB_SHA" \
+            --directions "$DIRECTION_INPUT" \
+            --context-mode "$CONTEXT_MODE"
 
       - name: Upload aggregate report (no sample text or translations)
         if: always()
@@ -353,7 +398,8 @@ jobs:
           curl --fail --silent --show-error --max-time 420 --max-filesize 2147483648 \
             https://data.statmt.org/wmt26/mt-metrics-eval-v2.tgz -o "$archive"
           python tools/engine_probe/mtme_compare.py "$archive" \
-            "$RUNNER_TEMP/plamo-quality-reports" "$GITHUB_SHA" "$RUNNER_TEMP/comparison.json"
+            "$RUNNER_TEMP/plamo-quality-reports" "$GITHUB_SHA" "$RUNNER_TEMP/comparison.json" \
+            --directions "$DIRECTION_INPUT" --context-mode "$CONTEXT_MODE"
 
       - name: Upload text-free paired screen
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

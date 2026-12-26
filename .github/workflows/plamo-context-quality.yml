@@ -1,0 +1,27 @@
+name: PLaMo document-context quality experiment
+
+on:
+  workflow_dispatch:
+    inputs:
+      accept_terms_sha256:
+        description: >-
+          Exact English PLaMo Community License SHA-256 required by this manual
+          developer measurement; the model and generated translations are not distributed.
+        default: 0a91796807d0f1641a0543f2ace9a973190d3acd71a6336251988af410d6c2f7
+        required: false
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  context_quality:
+    uses: ./.github/workflows/plamo-quality.yml
+    with:
+      accept_terms_sha256: ${{ inputs.accept_terms_sha256 }}
+      direction: supported
+      domain: all
+      sample_start: 0
+      sample_count: 25
+      context_mode: previous

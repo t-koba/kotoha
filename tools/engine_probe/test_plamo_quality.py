@@ -1,5 +1,6 @@
 """Contract tests for the opt-in PLaMo quality harness (no model inference)."""
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -86,7 +87,7 @@ def _shard_report(direction, domain, rows, provenance=None):
     }
     complete = all(row['status'] == 'complete' for row in rows)
     return {
-        'schema_version': 2,
+        'schema_version': plamo_quality.REPORT_SCHEMA_VERSION,
         'kind': plamo_quality.SHARD_KIND,
         'direction': direction,
         'domain': domain,
@@ -359,6 +360,7 @@ class PlamoQualityTests(unittest.TestCase):
         self.assertIn('Verify the product retry-split bridge', shard_job)
         self.assertNotIn('Test quality report and metric contracts', shard_job)
         self.assertIn("if: github.event_name == 'workflow_dispatch'", shard_job)
+        self.assertIn("github.event_name == 'workflow_call'", shard_job)
         self.assertIn('sample_start:', workflow)
         self.assertIn('sample_count:', workflow)
         self.assertIn('start + count > 25', plan_job)
@@ -372,9 +374,11 @@ class PlamoQualityTests(unittest.TestCase):
         self.assertIn('--terms-accepted-sha256', workflow)
         self.assertIn('--sample-start "$SAMPLE_START"', workflow)
         self.assertIn('--sample-count "$SAMPLE_COUNT"', workflow)
+        self.assertIn('--context-mode "$CONTEXT_MODE"', workflow)
         aggregate_job = workflow.split('  aggregate:\n', 1)[1]
-        self.assertIn('plamo-quality.yml/runs?head_sha=${GITHUB_SHA}&event=workflow_dispatch',
+        self.assertIn('${WORKFLOW_FILE:-plamo-quality.yml}/runs?head_sha=${GITHUB_SHA}',
                       aggregate_job)
+        self.assertIn('--directions "$DIRECTION_INPUT"', aggregate_job)
         self.assertIn('--pattern "plamo-quality-shards-$id-*"', aggregate_job)
         self.assertIn('retention-days: 30', workflow)
         self.assertIn('Test quality report and metric contracts', workflow)
@@ -387,6 +391,17 @@ class PlamoQualityTests(unittest.TestCase):
             workflow.index('Validate the pinned PLaMo license digest'),
             workflow.index('Acquire pinned WMT24++ reference files'),
         )
+
+    def test_document_context_workflow_is_fixed_to_supported_directions(self):
+        workflow = (Path(__file__).resolve().parents[2] /
+                    '.github/workflows/plamo-context-quality.yml').read_text(
+                        encoding='utf-8')
+        self.assertIn('workflow_dispatch:', workflow)
+        self.assertIn('direction: supported', workflow)
+        self.assertIn('context_mode: previous', workflow)
+        self.assertIn('sample_count: 25', workflow)
+        self.assertIn('uses: ./.github/workflows/plamo-quality.yml', workflow)
+        self.assertIn('accept_terms_sha256: ${{ inputs.accept_terms_sha256 }}', workflow)
 
     def test_sample_selection_accepts_complete_matching_digest(self):
         pairs = [
@@ -413,7 +428,7 @@ class PlamoQualityTests(unittest.TestCase):
         manifest, pins = plamo_quality._dataset_pins()
         manifest_bytes = plamo_quality.DATASET_MANIFEST.read_bytes()
         prepared = {
-            'schema_version': 1,
+            'schema_version': plamo_quality.PREPARED_SCHEMA_VERSION,
             'dataset': {
                 'repository': manifest['repository'],
                 'revision': manifest['revision'],
@@ -441,6 +456,20 @@ class PlamoQualityTests(unittest.TestCase):
                 with self.assertRaisesRegex(
                     RuntimeError, 'prepared benchmark sample selection is incomplete'
                 ):
+                    plamo_quality._measure(
+                        path, Path('missing-runner'), Path('missing-model'), 1,
+                        'en-ja_JP', 'literary')
+
+    def test_measure_rejects_previous_prepared_schema(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / 'prepared.json'
+            path.write_text(json.dumps({'schema_version': 1}), encoding='utf-8')
+            with mock.patch.dict(os.environ, {
+                'KOTOHA_PLAMO_TERMS_ACCEPTED_SHA256':
+                    plamo_quality.ACCEPTED_TERMS_SHA256,
+            }):
+                with self.assertRaisesRegex(
+                        RuntimeError, 'prepared benchmark inputs are not the pinned'):
                     plamo_quality._measure(
                         path, Path('missing-runner'), Path('missing-model'), 1,
                         'en-ja_JP', 'literary')
@@ -523,7 +552,7 @@ class PlamoQualityTests(unittest.TestCase):
                 }],
             }
         prepared = {
-            'schema_version': 1,
+            'schema_version': plamo_quality.PREPARED_SCHEMA_VERSION,
             'dataset': {
                 'repository': manifest['repository'],
                 'revision': manifest['revision'],
@@ -620,7 +649,7 @@ class PlamoQualityTests(unittest.TestCase):
                     prepared_path, runner, model, 60, direction, domain,
                     sample_start=2, sample_count=3)
         self.assertFalse(complete)
-        self.assertEqual(report['schema_version'], 2)
+        self.assertEqual(report['schema_version'], plamo_quality.REPORT_SCHEMA_VERSION)
         self.assertEqual(report['kind'], plamo_quality.SHARD_KIND)
         self.assertEqual(report['direction'], direction)
         self.assertEqual(report['domain'], domain)
@@ -692,6 +721,79 @@ class PlamoQualityTests(unittest.TestCase):
             round(corpus, 6),
         )
 
+    def test_mtme_comparator_reads_only_selected_directions(self):
+        direction = 'en-ja_JP'
+        systems = [
+            'Gemini-1.5-Flash', 'Gemini-1.5-Pro', 'Google', 'Microsoft',
+            'Yandex', 'Aya23', 'CommandR-plus', 'DeepL', 'Unbabel-Tower70B',
+        ]
+        payloads = {
+            f'mt-metrics-eval-v2/wmt24pp/sources/{direction}.jsonl':
+                b'{"source":"source"}\n',
+        }
+        for system in systems:
+            payloads[
+                f'mt-metrics-eval-v2/wmt24pp/system-outputs/{direction}/{system}.jsonl'
+            ] = b'{"hypothesis":"translation"}\n'
+
+        class _Stream:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_):
+                return False
+
+            def __iter__(self):
+                return iter(SimpleNamespace(name=name) for name in payloads)
+
+            def extractfile(self, member):
+                return io.BytesIO(payloads[member.name])
+
+        with mock.patch.object(
+                mtme_compare.quality, '_file_digest',
+                return_value=(0, mtme_compare.ARCHIVE_SHA256)), \
+                mock.patch.object(mtme_compare.tarfile, 'open', return_value=_Stream()):
+            outputs = mtme_compare.released_files('archive.tgz', (direction,))
+        self.assertEqual(set(outputs), {direction})
+        self.assertEqual(set(outputs[direction]), {'source', *systems})
+
+    def test_context_variant_provenance_and_supported_directions_are_pinned(self):
+        self.assertEqual(
+            plamo_quality._parse_directions('supported'),
+            plamo_quality.SUPPORTED_DIRECTIONS,
+        )
+        self.assertEqual(
+            plamo_quality._parse_directions('en-ml_IN,en-ja_JP'),
+            ('en-ja_JP', 'en-ml_IN'),
+        )
+        with self.assertRaisesRegex(RuntimeError, 'direction selection is invalid'):
+            plamo_quality._parse_directions('en-ja_JP,en-ja_JP')
+
+        baseline = plamo_quality._canonical_provenance('none')
+        context = plamo_quality._canonical_provenance('previous')
+        self.assertNotEqual(baseline['runtime'], context['runtime'])
+        self.assertEqual(context['runtime']['context_strategy'], 'previous')
+        plamo_quality._validate_provenance(context)
+
+    def test_aggregate_context_mode_is_separate_and_direction_subset_is_exact(self):
+        direction = 'en-ja_JP'
+        provenance = plamo_quality._canonical_provenance('previous')
+        shard = _shard_report(
+            direction, 'literary', _sample_rows('literary', complete=False),
+            provenance=provenance)
+        extra_direction = _shard_report(
+            'en-kn_IN', 'literary', _sample_rows('literary', complete=False),
+            provenance=provenance)
+        with tempfile.TemporaryDirectory() as temporary:
+            _write_reports(temporary, [shard, extra_direction])
+            report, complete = plamo_quality._aggregate_reports(
+                temporary, directions=(direction,), context_mode='previous')
+            self.assertFalse(complete)
+            self.assertEqual(set(report['directions']), {direction})
+            with self.assertRaisesRegex(RuntimeError, 'context strategy'):
+                plamo_quality._aggregate_reports(
+                    temporary, directions=(direction,), context_mode='none')
+
     def test_aggregate_without_reports_marks_every_pinned_sample_missing(self):
         with tempfile.TemporaryDirectory() as temporary:
             report, complete = plamo_quality._aggregate_reports(temporary)
@@ -747,7 +849,7 @@ class PlamoQualityTests(unittest.TestCase):
 
     def test_aggregate_records_failed_shard_ranges_as_missing(self):
         failed = {
-            'schema_version': 2,
+            'schema_version': plamo_quality.REPORT_SCHEMA_VERSION,
             'kind': plamo_quality.SHARD_KIND,
             'status': 'failed',
             'direction': 'en-gu_IN',
@@ -836,7 +938,7 @@ class PlamoQualityTests(unittest.TestCase):
         base = _shard_report(
             direction, domain, _sample_rows(domain, complete=False))
         old = json.loads(json.dumps(base))
-        old['schema_version'] = 1
+        old['schema_version'] = plamo_quality.REPORT_SCHEMA_VERSION - 1
         missing = json.loads(json.dumps(base))
         missing['samples'] = missing['samples'][:-1]
         duplicate = json.loads(json.dumps(base))
@@ -895,6 +997,7 @@ class RetrySplitIntegrationTests(unittest.TestCase):
                 'separator_after': '\n\n' if index % 2 else '',
                 'source_language': 'ja' if index % 5 == 4 else 'en',
                 'target_language': ('ja', 'gu', 'kn', 'ml', 'en')[index % 5],
+                **({'context': f'prior source {index}'} if index % 3 == 0 else {}),
             }
             for index in range(15)
         ]
@@ -915,6 +1018,26 @@ class RetrySplitIntegrationTests(unittest.TestCase):
                     child['target_language'] == segment['target_language']
                     for child in children))
                 self.assertTrue(all(child['prompt'] for child in children))
+                if 'context' in segment:
+                    self.assertTrue(all(
+                        child['context'] == segment['context']
+                        for child in children))
+                else:
+                    self.assertTrue(all('context' not in child for child in children))
+
+    def test_native_wire_request_omits_retry_only_context_metadata(self):
+        segment = {
+            'input_snapshot': 'a' * 64,
+            'source_text': 'short',
+            'source_language': 'en',
+            'target_language': 'ja',
+            'prompt': 'prompt with context',
+            'context': 'previous source',
+        }
+        self.assertEqual(
+            plamo_quality._wire_segments([segment]),
+            [{key: value for key, value in segment.items() if key != 'context'}],
+        )
 
 
 if __name__ == '__main__':
