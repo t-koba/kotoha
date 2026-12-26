@@ -11,11 +11,13 @@ from pathlib import Path
 from zipfile import BadZipFile, ZipFile
 
 from tools.android_apk_inventory import build_inventory, main
+from tools.release_artifacts import FLUTTER_ASSETS, tracked_notices
 
 SOURCE_SHA = "a" * 40
 RUNTIME = "libkotoha_android_runtime.so"
 LICENSE = "assets/licenses/llama.cpp-MIT.txt"
 APK_LICENSE = f"assets/flutter_assets/{LICENSE}"
+NOTICES = tracked_notices(FLUTTER_ASSETS["android"])
 
 
 def _write_apk(path: Path, entries: dict[str, bytes]) -> None:
@@ -31,12 +33,12 @@ class AndroidApkInventoryTests(unittest.TestCase):
             _write_apk(apk, {
                 f"lib/x86_64/{RUNTIME}": b"x86 runtime",
                 f"lib/arm64-v8a/{RUNTIME}": b"arm runtime",
-                APK_LICENSE: b"MIT notice",
+                APK_LICENSE: Path(LICENSE).read_bytes(),
                 "assets/user/model.gguf": b"user model bytes",
             })
             report = build_inventory(
                 apk, source_sha=SOURCE_SHA, run_id="123", run_attempt="2",
-                required_license_assets=(LICENSE,),
+                notices={APK_LICENSE: NOTICES[APK_LICENSE]},
             )
             self.assertEqual(report["source_sha"], SOURCE_SHA)
             self.assertEqual(report["run_id"], "123")
@@ -58,7 +60,7 @@ class AndroidApkInventoryTests(unittest.TestCase):
             )
             self.assertEqual(
                 report["license_assets"][0]["sha256"],
-                hashlib.sha256(b"MIT notice").hexdigest(),
+                hashlib.sha256(Path(LICENSE).read_bytes()).hexdigest(),
             )
             self.assertNotIn("model.gguf", json.dumps(report))
             self.assertNotIn("user model bytes", json.dumps(report))
@@ -66,13 +68,13 @@ class AndroidApkInventoryTests(unittest.TestCase):
     def test_missing_required_asset_duplicate_and_invalid_apk_fail_closed(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            no_notice = root / "no-notice.apk"
-            _write_apk(no_notice, {f"lib/arm64-v8a/{RUNTIME}": b"runtime"})
-            with self.assertRaisesRegex(ValueError, "required license asset missing"):
-                build_inventory(
-                    no_notice, source_sha=SOURCE_SHA, run_id="1", run_attempt="1",
-                    required_license_assets=(LICENSE,),
-                )
+            for entries, error in [({}, "required license asset missing"),
+                                   ({APK_LICENSE: b"wrong"}, "changed android notice")]:
+                apk = root / "bad-notice.apk"
+                _write_apk(apk, entries)
+                with self.assertRaisesRegex(ValueError, error):
+                    build_inventory(apk, notices=NOTICES, source_sha=SOURCE_SHA,
+                                    run_id="1", run_attempt="1")
 
             duplicate = root / "duplicate.apk"
             with warnings.catch_warnings():
@@ -82,14 +84,14 @@ class AndroidApkInventoryTests(unittest.TestCase):
                     archive.writestr(f"lib/arm64-v8a/{RUNTIME}", b"two")
             with self.assertRaisesRegex(ValueError, "duplicate selected APK member"):
                 build_inventory(
-                    duplicate, source_sha=SOURCE_SHA, run_id="1", run_attempt="1"
+                    duplicate, notices={}, source_sha=SOURCE_SHA, run_id="1", run_attempt="1"
                 )
 
             invalid = root / "invalid.apk"
             invalid.write_bytes(b"not a ZIP")
             with self.assertRaises(BadZipFile):
                 build_inventory(
-                    invalid, source_sha=SOURCE_SHA, run_id="1", run_attempt="1"
+                    invalid, notices={}, source_sha=SOURCE_SHA, run_id="1", run_attempt="1"
                 )
 
     def test_runtime_link_requires_matching_elf_and_omits_paths_and_symbols(self):
@@ -113,7 +115,7 @@ class AndroidApkInventoryTests(unittest.TestCase):
             with patch('subprocess.run') as inspect:
                 inspect.return_value.returncode = 0
                 inspect.return_value.stdout = elf
-                args = dict(source_sha=SOURCE_SHA, run_id='123', run_attempt='1', link_evidence=root)
+                args = dict(notices={}, source_sha=SOURCE_SHA, run_id='123', run_attempt='1', link_evidence=root)
                 report = build_inventory(apk, **args)
                 link = report['native_libraries'][0]['link']
                 self.assertEqual(link['needed'], ['libm.so'])
@@ -135,18 +137,18 @@ class AndroidApkInventoryTests(unittest.TestCase):
             apk, output = root / "app.apk", root / "inventory.json"
             _write_apk(apk, {
                 f"lib/arm64-v8a/{RUNTIME}": b"native payload",
-                APK_LICENSE: b"notice bytes",
+                **{name: Path(name.removeprefix(FLUTTER_ASSETS["android"])).read_bytes()
+                   for name in NOTICES},
             })
             self.assertEqual(main([
                 "--apk", str(apk), "--output", str(output), "--source-sha", SOURCE_SHA,
                 "--run-id", "123", "--run-attempt", "1",
-                "--require-license-asset", LICENSE,
             ]), 0)
             report = json.loads(output.read_text(encoding="utf-8"))
-            self.assertEqual(report["license_assets"][0]["path"], APK_LICENSE)
+            self.assertEqual({row["path"] for row in report["license_assets"]}, NOTICES.keys())
             text = output.read_text(encoding="utf-8")
             self.assertNotIn("native payload", text)
-            self.assertNotIn("notice bytes", text)
+            self.assertNotIn("Permission is hereby granted", text)
 
 
 if __name__ == "__main__":

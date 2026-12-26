@@ -189,6 +189,13 @@ def tracked_notices(assets: str) -> dict[str, str]:
     return notices
 
 
+def notice_identity(member: BinaryIO, blob: str, platform: str, path: str) -> dict:
+    source = subprocess.check_output(["git", "cat-file", "blob", blob], cwd=PROJECT)
+    if member.read(len(source) + 1) != source:
+        raise ValueError(f"changed {platform} notice: {path!r}")
+    return {"size_bytes": len(source), "sha256": hashlib.sha256(source).hexdigest()}
+
+
 WINDOWS_AOT = "Release/data/app.so"
 
 
@@ -404,14 +411,7 @@ def archive_inventory(stream: BinaryIO, platform: str) -> dict[str, list[dict[st
                     raise ValueError(f"duplicate {platform} ZIP path: {path!r}")
                 with archive.open(entry) as member:
                     if files is notices:
-                        source = subprocess.check_output(
-                            ["git", "cat-file", "blob", expected[path]],
-                            cwd=PROJECT,
-                        )
-                        if member.read(len(source) + 1) != source:
-                            raise ValueError(f"changed {platform} notice: {path!r}")
-                        identity = {"size_bytes": len(source),
-                                    "sha256": hashlib.sha256(source).hexdigest()}
+                        identity = notice_identity(member, expected[path], platform, path)
                     else:
                         prefix = member.read(4) if main else b""
                         if main and prefix not in MACH_O_MAGIC:

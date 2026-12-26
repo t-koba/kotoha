@@ -90,6 +90,8 @@ and closed until evidence is tied to the same release artifact:
   consumer release. The opt-in workflow checks that the runtime `.so` exists
   for `arm64-v8a` and `x86_64`, then writes a deterministic, metadata-only
   inventory bound to the APK digest, source SHA, and CI run/attempt.
+  Both this inventory and the unsigned release manifest check that the APK
+  contains exactly the committed `assets/licenses/` files, byte for byte.
   `android-evidence-runtime-apk-inventory` schema 2 associates each packaged
   runtime with its CMake output by matching GNU build ID and ordered ELF
   `DT_NEEDED` entries across stripping. The report records the NDK revision,

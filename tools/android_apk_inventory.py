@@ -14,9 +14,10 @@ from pathlib import Path
 from zipfile import BadZipFile, ZipFile
 
 from tools.android_runtime_link import runtime_link
+from tools.release_artifacts import FLUTTER_ASSETS, notice_identity, tracked_notices
 from tools.check_android_runtime_library import RUNTIME_LIBRARY
 
-LICENSE_PREFIX = "assets/flutter_assets/assets/licenses/"
+LICENSE_PREFIX = FLUTTER_ASSETS["android"] + "assets/licenses/"
 MAX_MEMBER_BYTES = 128 * 1024 * 1024
 
 
@@ -44,7 +45,7 @@ def _member(archive: ZipFile, info, copy=None) -> dict[str, object]:
 
 def build_inventory(
     apk: Path, *, source_sha: str, run_id: str, run_attempt: str,
-    required_license_assets: tuple[str, ...] = (), link_evidence: Path | None = None,
+    notices: dict[str, str], link_evidence: Path | None = None,
 ) -> dict:
     """Hash the APK and selected members without copying their bytes to the report."""
     if not apk.is_file() or apk.is_symlink():
@@ -55,17 +56,6 @@ def build_inventory(
         raise ValueError("run id must contain decimal digits only")
     if not run_attempt.isascii() or not run_attempt.isdigit() or run_attempt == "0":
         raise ValueError("run attempt must be a positive decimal integer")
-
-    required = set()
-    for relative in required_license_assets:
-        parts = relative.split("/")
-        if not relative.startswith("assets/") or any(
-            p in ("", ".", "..") for p in parts
-        ):
-            raise ValueError(
-                "required license asset must be relative to Flutter assets"
-            )
-        required.add(f"assets/flutter_assets/{relative}")
 
     native, licenses, seen = [], [], set()
     with ZipFile(apk) as archive:
@@ -90,7 +80,13 @@ def build_inventory(
             if name in seen:
                 raise ValueError(f"duplicate selected APK member: {name}")
             seen.add(name)
-            if target is native and parts[2] == RUNTIME_LIBRARY and link_evidence is not None:
+            if target is licenses:
+                if (name not in notices or info.file_size > MAX_MEMBER_BYTES
+                        or stat.S_IFMT(info.external_attr >> 16) not in (0, stat.S_IFREG)):
+                    raise ValueError(f"unexpected Android notice: {name}")
+                with archive.open(info) as member:
+                    record = {"path": name, **notice_identity(member, notices[name], "android", name)}
+            elif parts[2] == RUNTIME_LIBRARY and link_evidence is not None:
                 with NamedTemporaryFile() as copy:
                     record = _member(archive, info, copy)
                     copy.flush()
@@ -99,7 +95,7 @@ def build_inventory(
                 record = _member(archive, info)
             target.append(record)
 
-    missing = required - {row["path"] for row in licenses}
+    missing = notices.keys() - seen
     if missing:
         raise ValueError(
             "required license asset missing: " + ", ".join(sorted(missing))
@@ -134,13 +130,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--source-sha", required=True)
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--run-attempt", required=True)
-    parser.add_argument("--require-license-asset", action="append", default=[])
     args = parser.parse_args(argv)
     try:
         report = build_inventory(
             args.apk, source_sha=args.source_sha, run_id=args.run_id,
             run_attempt=args.run_attempt, link_evidence=args.link_evidence,
-            required_license_assets=tuple(args.require_license_asset),
+            notices=tracked_notices(FLUTTER_ASSETS["android"]),
         )
         payload = json.dumps(report, indent=2, sort_keys=True) + "\n"
         args.output.write_text(payload, encoding="utf-8")
