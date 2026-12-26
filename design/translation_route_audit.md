@@ -118,6 +118,7 @@ The following gates remain open before the production automatic-translation rout
   The app registers these notices regardless of which members the linker
   extracts. This does not resolve Android patches or third-party terms:
   compare the APK link inventory with the NDK inputs, not just the version.
+  See the [compiler-rt review](#android-compiler-rt) below.
 - **Quality:** the official WMT24++ reference sample for `en→ja_JP`, `en→gu_IN`, `en→kn_IN`, and `en→ml_IN` is defined by the [quality screen](translation_quality_screen.md). No complete dataset-aligned Android product-path scores or paired comparison with exact MTME system outputs are established. The two-prompt smoke is not a substitute; no per-language score, quality pass, or broad language claim is established.
 - **Device performance:** the opt-in inference workflow collects
   `plamo-peak-rss.csv` from the debug workspace process. It records the
@@ -130,9 +131,36 @@ The following gates remain open before the production automatic-translation rout
   Use these observations for the short x86_64 emulator smoke only. Collect
   arm64 evidence before making phone-speed, memory, thermal or battery claims.
 
-## Retired candidate
+## Android compiler-rt
 
-Hy-MT3-1.8B is retired from consideration for the first route; no further weights will be acquired for it. Its candidate-only vocabulary workflow, audit helper, fixture and CMake target are removed. Earlier candidate decisions remain in repository history, and developer-engine evidence is archived in `design/archive/engine_probe.md`; neither is current route evidence or a basis for claims about model quality, rights, product admission, or device performance.
+The [API 35 APK inventory](https://github.com/t-koba/kotoha/actions/runs/51883957968)
+identifies four builtins on both ABIs: `comparetf2.c.o`, `divti3.c.o`,
+`emutls.c.o` and `udivmodti4.c.o`. Arm64 also extracts `aarch64.c.o` and eight
+`outline_atomic_*.S.o` helpers (cas, ldadd and swp). The NDK base's
+[build rules](https://github.com/llvm/llvm-project/blob/3b5e7c83a6e226d5bd7ed2e9b67449b64812074c/compiler-rt/lib/builtins/CMakeLists.txt#L560-L601)
+map these to the four same-named C files, `cpu_model/aarch64.c` and
+`aarch64/lse.S`. All six carry Apache-2.0 WITH LLVM-exception. These are
+source candidates, not a reconstruction of the patched NDK or a claim that
+all extracted code survives linking. Two origins matter for binary delivery:
+
+- [udivmodti4.c](https://github.com/llvm/llvm-project/blob/3b5e7c83a6e226d5bd7ed2e9b67449b64812074c/compiler-rt/lib/builtins/udivmodti4.c#L19-L95)
+  credits an adjusted libdivide fallback, used on Arm64 rather than the x86_64
+  assembly branch. [libdivide](https://github.com/ridiculousfish/libdivide/blob/v3.0/libdivide.h#L341-L365)
+  (ridiculous_fish and Kim Walisch) in turn credits the Hacker’s Delight
+  `divlu.c` example. Use the [Boost 1.0 option](https://github.com/ridiculousfish/libdivide/blob/v3.0/LICENSE.txt):
+  the notice condition excludes solely machine-executable object code. The
+  tag documents the credited routine, not an exact revision named by LLVM.
+- [lse.S](https://github.com/llvm/llvm-project/blob/3b5e7c83a6e226d5bd7ed2e9b67449b64812074c/compiler-rt/lib/builtins/aarch64/lse.S)
+  is a [port](https://github.com/llvm/llvm-project/commit/a4ac434c47434d80bca54bab96f295ed4e972cc6)
+  of [libgcc code contributed by Linaro](https://github.com/gcc-mirror/gcc/blob/33befddcb849235353dc263db1c7d07dc15c9faa/libgcc/config/aarch64/lse.S)
+  (FSF, GPLv3+ with GCC Runtime Library Exception 3.1). The LLVM header
+  alone does not document separate permission for the port. For combined
+  target code, the [exception](https://github.com/gcc-mirror/gcc/blob/33befddcb849235353dc263db1c7d07dc15c9faa/COPYING.RUNTIME)
+  permits independent modules under their own terms if **all** target code
+  comes from eligible compilation processes, including builds without any
+  GCC-based work as compiler tools. Confirm that basis for the proposed link,
+  including prebuilt inputs, before distribution. Do not infer a grant to
+  redistribute runtime sources or compiler intermediates.
 
 ## Decision
 
