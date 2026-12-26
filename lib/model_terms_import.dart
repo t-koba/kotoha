@@ -283,6 +283,23 @@ class ModelTermsImport {
     );
   }
 
+  /// Recheck the stored declaration and terms against the listed identity.
+  /// The runtime separately verifies the private weight before loading it.
+  Future<EphemeralModelAuthorization?> runStored(
+    PackageReader reader,
+    ModelPackageIdentity package,
+    Future<bool> Function(VerifiedTerms review) reviewer,
+  ) async {
+    final review = package.provenance == ModelPackageProvenance.userLocal
+        ? await verifyStoredUserLocalPlamo(reader)
+        : await verify(reader);
+    if (review.identity != package) {
+      throw const FormatException('Stored package identity changed');
+    }
+    if (!await reviewer(review)) return null;
+    return EphemeralModelAuthorization._(review);
+  }
+
   /// Reconstructs a previously stored user-local review only from the exact
   /// local declaration this app creates; no self-signature or trust bypass is
   /// involved. The stored license bytes are rechecked by [_reviewManifest].

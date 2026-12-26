@@ -151,7 +151,7 @@ public final class PlamoImportFlowTest extends MainActivityTestBase {
             click("stage=copy-confirm", n -> named(n, COPY) && n.isEnabled());
             awaitLabel("stage=copy-success-not-seen", COPY_SUCCESS);
 
-            // Fresh explicit selection and hashing, then in-memory activation.
+            // Recheck the external folder separately from private-copy activation.
             click("stage=verify-open", n -> named(n, VERIFY) && n.isEnabled());
             reveal("stage=integrity-consent-title",
                     n -> named(n, INTEGRITY_TITLE)).recycle();

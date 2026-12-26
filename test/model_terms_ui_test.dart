@@ -332,12 +332,16 @@ void main() {
 
       await verifyModelFiles(tester);
       expect(
+        find.byKey(const ValueKey('allow-model-runtime-use')),
+        findsNothing,
+      );
+      await confirmCopy(tester);
+      expect(
         find.byKey(const ValueKey('model-binding-active')),
         findsOneWidget,
       );
       await grantRuntimeUse(tester);
 
-      await confirmCopy(tester);
       expect(storeRequests, hasLength(1));
       final stored = storeRequests.single;
       final manifestDigest = sha256.convert(manifestBytes).toString();
@@ -553,7 +557,7 @@ void main() {
       },
     ]);
     expect(find.text(AppLocalizationsEn().modelCopySuccess), findsOneWidget);
-    expect(find.byKey(const ValueKey('model-binding-active')), findsNothing);
+    expect(find.byKey(const ValueKey('model-binding-active')), findsOneWidget);
   });
 
   Future<void> inspectCoverage(
@@ -599,7 +603,7 @@ void main() {
     expect(find.byKey(const ValueKey('accept-model-terms')), findsOneWidget);
   });
 
-  testAndroid('stored terms are verified offline without recording consent', (
+  testAndroid('declining stored terms leaves the model inactive', (
     tester,
   ) async {
     const terms = 'Stored synthetic license';
@@ -637,7 +641,7 @@ void main() {
 
     await inspectCoverage(tester, 'test-license', 2);
     expect(find.text(terms), findsOneWidget);
-    expect(find.byKey(const ValueKey('accept-model-terms')), findsNothing);
+    expect(find.byKey(const ValueKey('accept-model-terms')), findsOneWidget);
     expect(listRequests, [
       null,
       {'afterManifestDigest': storedIdentity!['manifestDigest']},
@@ -652,7 +656,7 @@ void main() {
       'readStoredFile',
     ]);
     expect(requests, [...manifestRequests, 'license/terms.txt']);
-    await tester.tap(find.text('Close'));
+    await tester.tap(find.byKey(const ValueKey('decline-model-terms')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('model-session-active')), findsNothing);
     expect(find.byKey(const ValueKey('model-binding-active')), findsNothing);
@@ -724,7 +728,7 @@ void main() {
     storedIdentity = fixtureIdentity();
     await openAndroid(tester);
     await acceptTerms(tester);
-    await verifyModelFiles(tester);
+    await confirmCopy(tester);
     final active = find.byKey(const ValueKey('model-binding-active'));
     expect(active, findsOneWidget);
     methods.clear();
@@ -1218,9 +1222,7 @@ void main() {
     );
   });
 
-  testAndroid('verified integrity records a session-only in-memory binding', (
-    tester,
-  ) async {
+  testAndroid('copy records a session-only in-memory binding', (tester) async {
     setTestViewport(tester, const Size(800, 1400));
     const terms = 'Synthetic license body';
     await installOpenReview(tester, terms);
@@ -1229,7 +1231,7 @@ void main() {
     final binding = find.byKey(const ValueKey('model-binding-active'));
     expect(binding, findsNothing);
 
-    await verifyModelFiles(tester);
+    await confirmCopy(tester);
 
     expect(binding, findsOneWidget);
     final text = tester.widget<Text>(binding).data;
@@ -1251,7 +1253,7 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       await installOpenReview(tester, 'Synthetic license body');
-      await verifyModelFiles(tester);
+      await confirmCopy(tester);
       expect(
         find.byKey(const ValueKey('model-session-active')),
         findsOneWidget,
@@ -1330,6 +1332,7 @@ void main() {
     await installOpenReview(tester, terms);
 
     final binding = find.byKey(const ValueKey('model-binding-active'));
+    await confirmCopy(tester);
     await verifyModelFiles(tester);
     expect(binding, findsOneWidget);
     expect(
@@ -1358,6 +1361,7 @@ void main() {
     await installOpenReview(tester, terms);
 
     final binding = find.byKey(const ValueKey('model-binding-active'));
+    await confirmCopy(tester);
     await verifyModelFiles(tester);
     expect(binding, findsOneWidget);
     expect(
@@ -1566,6 +1570,7 @@ void main() {
     setTestViewport(tester, const Size(800, 1400));
     const terms = 'Synthetic license body';
     await installOpenReview(tester, terms);
+    await confirmCopy(tester);
     await verifyModelFiles(tester);
 
     final strings = AppLocalizationsEn();
@@ -1597,6 +1602,7 @@ void main() {
         findsOneWidget,
       );
 
+      await confirmCopy(tester);
       final verifyButton = find.byKey(const ValueKey('verify-model-files'));
       await tester.ensureVisible(verifyButton);
       await tester.tap(verifyButton);
@@ -1893,7 +1899,7 @@ void main() {
     storedIdentity = fixtureIdentity();
     await openAndroid(tester);
     await acceptTerms(tester);
-    await verifyModelFiles(tester);
+    await confirmCopy(tester);
     expect(find.byKey(const ValueKey('model-binding-active')), findsOneWidget);
     // An active binding cannot be reserved for deletion.
     methods.clear();
@@ -1955,6 +1961,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('confirm-model-integrity')));
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('allow-model-runtime-use')), findsNothing);
+    await confirmCopy(tester);
     expect(find.byKey(const ValueKey('model-binding-active')), findsOneWidget);
 
     await grantRuntimeUse(tester);

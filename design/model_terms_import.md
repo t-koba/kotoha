@@ -102,7 +102,7 @@ clears an unreferenced binding. Review releases the temporary tree handle;
 acceptance is for this session only and does not authorize runtime use.
 
 **Verify model files** is separate: after explicit confirmation, a fresh
-read-only selection first re-verifies the signed manifest and declared terms,
+read-only selection first re-verifies the package declaration and terms,
 which must match the exact accepted session identity. A changed or invalid
 package fails before model-file verification. Only then are the declared
 non-terms files streamed in place and checked for their exact lengths and
@@ -116,10 +116,10 @@ Metadata reads and integrity verification share one native busy slot; release,
 detach, or reselection stops an in-flight operation. The in-place check does
 not make a copy.
 
-A successful integrity check and release can activate the digest binding in a
-volatile `ModelRegistry`. Failed or canceled checks, including failure to
-release after a match, forget an unreferenced binding but keep session terms
-acceptance. A referenced binding retains session consent, and the binding
+An external check alone never activates a package. Failed or canceled
+checks, including failure to release after a match, forget an unreferenced
+binding and withdraw runtime permission but keep session terms acceptance.
+A referenced binding retains session consent, and the binding
 failure is reported instead. Model status uses fixed localized messages with no
 package paths, exception details, or digests. The separate `AcquisitionBroker`
 checks the exact accepted digest binding, declared capability and file subset,
@@ -132,11 +132,12 @@ it does not transfer data, open files, or enable an engine.
 After session acceptance, **Copy model package** asks for separate copy
 consent. Declining does not open a picker or request a copy. On confirmation,
 Kotoha asks for a fresh temporary SAF selection and silently rechecks the
-signature and terms. The manifest, terms and exact signature digests and
-model ID must all match the accepted session binding. The copy action releases
-its temporary tree handle after the attempt and does not activate a binding.
+package declaration and terms. The manifest, terms, provenance, signature
+where applicable, and model ID must match the accepted session binding.
+Only after successful storage and release of the temporary tree handle can
+this action activate the copy in the volatile `ModelRegistry`.
 
-Android streams the manifest, sidecar and all declared files (including
+Android streams the manifest, any sidecar and all declared files (including
 terms) into its app-private, no-backup directory. It checks the digests and
 declared lengths during copying and publishes the copy only after successful
 verification. The same configured file limits apply to all declared files
@@ -180,11 +181,14 @@ package identity and review metadata, never model bytes. The index is updated
 with a durable one-operation journal beside the package directories; an
 interrupted rename/index update is reconciled before the next storage read.
 A first-use migration indexes valid existing package metadata once.
-**Review terms offline** rereads only the manifest, signature and declared
-terms from a copy, without opening SAF.
-It checks the signature against current deployment trust and verifies the
-terms and listed identity before showing the same terms text. This is a
-read-only review: it does not record or restore acceptance. A confirmed
+**Review terms offline** checks the stored manifest, listed identity and
+terms without SAF. Signed packages require a valid signature under current
+trust; local PLaMo requires the exact pinned declaration and licenses.
+Declining leaves the current session unchanged. Explicit acceptance can
+replace an unleased binding and activates the stored copy, without restoring
+any prior runtime permission. Translation requires separate consent, and
+the runtime still checks the private weight under lease before loading it.
+A confirmed
 **Delete copy** removes only the app-private copy, not the original folder.
 The volatile registry refuses deletion of an active or leased digest. Copies
 outlast session acceptance; no consent is persisted by storage, review or

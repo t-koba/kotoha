@@ -7,12 +7,10 @@ part of '../main.dart';
 class _ModelTermsReviewDialog extends StatelessWidget {
   const _ModelTermsReviewDialog({
     required this.review,
-    required this.inspectOnly,
     required this.onShowCoveredFiles,
   });
 
   final VerifiedTerms review;
-  final bool inspectOnly;
   final Future<void> Function(BuildContext, TermsDocument) onShowCoveredFiles;
 
   @override
@@ -172,25 +170,18 @@ class _ModelTermsReviewDialog extends StatelessWidget {
           ],
         ),
       ),
-      actions: inspectOnly
-          ? [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: Text(MaterialLocalizations.of(context).closeButtonLabel),
-              ),
-            ]
-          : [
-              TextButton(
-                key: const ValueKey('decline-model-terms'),
-                onPressed: () => Navigator.pop(context, false),
-                child: Text(strings.modelDecline),
-              ),
-              FilledButton(
-                key: const ValueKey('accept-model-terms'),
-                onPressed: () => Navigator.pop(context, true),
-                child: Text(strings.modelAccept),
-              ),
-            ],
+      actions: [
+        TextButton(
+          key: const ValueKey('decline-model-terms'),
+          onPressed: () => Navigator.pop(context, false),
+          child: Text(strings.modelDecline),
+        ),
+        FilledButton(
+          key: const ValueKey('accept-model-terms'),
+          onPressed: () => Navigator.pop(context, true),
+          child: Text(strings.modelAccept),
+        ),
+      ],
     );
   }
 }

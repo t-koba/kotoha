@@ -4,11 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
-import 'package:kotoha/l10n/app_localizations.dart';
-import 'package:kotoha/main.dart';
 import 'package:kotoha/model_package_android.dart';
-import 'package:kotoha/model_terms_import.dart';
-import 'package:kotoha/src/translation_prompting.dart';
 
 import 'support/plamo_stored_package.dart';
 
@@ -22,48 +18,9 @@ void main() {
 
     final storedIdentity = await uniqueStoredUserLocalPlamoIdentity();
     final manifestDigest = storedIdentity.manifestDigest;
-    final reader = AndroidPackageReader(storedManifestDigest: manifestDigest);
-    const importer = ModelTermsImport();
-    final review = await importer.verifyStoredUserLocalPlamo(reader);
-    final storedMatchCount = await storedIdentityMatchCount(review.identity);
-    if (storedMatchCount != 1) {
-      fail('The verified user-local package is not stored exactly once.');
-    }
-
     var routeSucceeded = false;
     try {
-      final authorization = await importer.runUserLocalPlamo(reader, (
-        files,
-      ) async {
-        // The native test immediately before this one stored the same
-        // manifest through ModelPackageStore, which streamed and checked the
-        // weight digest. The real runtime lease checks it again; the model
-        // bytes never enter Dart in this route test.
-        return files.length == review.declaredFiles.length &&
-            storedMatchCount == 1;
-      }, (_) async => true);
-      if (authorization == null) fail('The test terms acceptance was refused.');
-
-      final now = DateTime.now().toUtc();
-      final session = ModelSession()
-        ..authorization = authorization
-        ..registry.install(authorization)
-        ..registry.activate(authorization.manifestDigest);
-      session.grantRuntimeTranslationUse(now);
-      await tester.pumpWidget(
-        MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          locale: const Locale('en'),
-          home: TextWorkspacePage(
-            onLocaleChanged: (_) {},
-            trustedModelManifestKeysJson: '',
-            modelSession: session,
-            promptingByModelId: {authorization.modelId: const PlamoPrompting()},
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
+      await activateStoredPlamo(tester, storedIdentity);
       await tester.enterText(
         find.byKey(const ValueKey<String>('source-language')),
         'en',
@@ -131,9 +88,7 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       var deleted = false;
       try {
-        deleted = await AndroidPackageReader.deleteStored(
-          review.manifestDigest,
-        );
+        deleted = await AndroidPackageReader.deleteStored(manifestDigest);
       } catch (_) {
         // Preserve the primary route failure; the CI emulator is disposable.
       }

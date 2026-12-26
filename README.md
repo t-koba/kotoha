@@ -367,15 +367,18 @@ package copy.
 **Verify model files** re-asks for the package folder, streams the declared
 files in place, and compares SHA-256 hashes with the manifest. A match proves
 only that the bytes read matched those digests — not origin, authenticity,
-license approval, or runtime support — and records a volatile metadata binding
-in the in-memory registry. The Verify action itself does not copy or persist
-model-package files.
+license approval, or runtime support. Verification alone does not copy the
+files or make them available for translation.
 
 After session acceptance, **Copy model package** is a separate action that
 requires separate confirmation and a fresh package selection, then rechecks
 the package identity before storing an app-private, no-backup copy.
-**Stored model packages** provides offline terms review and explicit deletion
-controls. Stored copies outlast session consent; clearing session consent alone
+After a successful copy and folder release, the reviewed package is active
+for this session. To use it in another session without the original folder,
+choose **Stored model packages** → **Review terms offline** and accept the
+terms again. Neither action grants translation permission: choose **Allow
+on-device translation** separately. Stored copies outlast session consent;
+clearing session consent alone
 does not delete their bytes. Stored files are not read by an engine outside a configured translation
 route, and these review and storage actions do not by themselves enable
 translation. Opening or streaming

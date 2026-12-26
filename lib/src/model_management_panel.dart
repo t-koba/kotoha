@@ -180,15 +180,12 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
     );
   }
 
-  Future<bool> _reviewModelTerms(
-    VerifiedTerms review, {
-    bool inspectOnly = false,
-  }) async {
+  Future<bool> _reviewModelTerms(VerifiedTerms review) async {
+    if (!mounted) return false;
     return await showDialog<bool>(
           context: context,
           builder: (context) => _ModelTermsReviewDialog(
             review: review,
-            inspectOnly: inspectOnly,
             onShowCoveredFiles: _showCoveredFiles,
           ),
         ) ??
@@ -377,15 +374,21 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
     return importer.verify(const AndroidPackageReader());
   }
 
-  Future<VerifiedTerms> _verifyStoredPackage(
-    ModelPackageIdentity package,
-    PackageReader reader,
-  ) {
-    final importer = _modelTermsImporter;
-    if (package.provenance == ModelPackageProvenance.userLocal) {
-      return importer.verifyStoredUserLocalPlamo(reader);
+  // Only the app-private store can supply weights to the native runtime.
+  bool _activateCopy(EphemeralModelAuthorization accepted) {
+    try {
+      if (_modelRegistry.activeId == accepted.manifestDigest &&
+          identical(accepted, _sessionModelAuthorization)) {
+        return true;
+      }
+      if (!_forgetModelBinding()) return false;
+      _sessionModelAuthorization = accepted;
+      _modelRegistry.install(accepted);
+      _modelRegistry.activate(accepted.manifestDigest);
+      return true;
+    } on ModelRegistryException {
+      return false;
     }
-    return importer.verify(reader);
   }
 
   /// Withdraws the volatile digest binding after explicit user action. Only
@@ -447,6 +450,7 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
     }
     _setBusy(true);
     var copied = false;
+    var released = false;
     var selectionRequested = false;
     String? message;
     try {
@@ -477,6 +481,7 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
       if (selectionRequested) {
         try {
           await AndroidPackageReader.release();
+          released = true;
         } catch (_) {
           message = copied
               ? strings.modelCopyReleaseFailure
@@ -484,6 +489,12 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
         }
       }
       if (mounted) {
+        if (copied &&
+            released &&
+            identical(accepted, _sessionModelAuthorization) &&
+            !_activateCopy(accepted)) {
+          message = strings.modelBindingFailed;
+        }
         _setBusy(false);
         if (message != null) _showModelStatus(_modelStorageStatusKey, message);
       }
@@ -503,14 +514,14 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
       final (package, delete) = choice;
       if (!delete) {
         try {
-          final verified = await _verifyStoredPackage(
-            package,
+          final accepted = await _modelTermsImporter.runStored(
             AndroidPackageReader(storedManifestDigest: package.manifestDigest),
+            package,
+            _reviewModelTerms,
           );
-          if (verified.identity != package) {
-            throw const FormatException('Stored package identity changed');
-          }
-          if (mounted) await _reviewModelTerms(verified, inspectOnly: true);
+          if (!mounted || accepted == null) return;
+          _removeCurrentModelStatus();
+          if (!_activateCopy(accepted)) _showModelBindingFailure();
         } catch (_) {
           if (mounted) {
             _showModelStatus(
@@ -623,18 +634,15 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
   /// Invalidates a stale verified binding and reports a failed check. The
   /// registry still refuses to drop a binding referenced by a job; in that
   /// case the binding failure is reported instead of any success.
-  void _failModelVerification({bool bindingFailure = false}) {
+  void _failModelVerification() {
     if (!_forgetModelBinding()) {
       _showModelBindingFailure();
       return;
     }
     // The keyed indicator reads the registry's active binding.
     if (mounted) setState(() {});
-    if (bindingFailure) {
-      _showModelBindingFailure();
-    } else {
-      _showModelIntegrityResult(false);
-    }
+    widget.session.revokeRuntimeTranslationUse();
+    _showModelIntegrityResult(false);
   }
 
   Future<void> _verifyModelFiles() async {
@@ -656,7 +664,7 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
         selected = await AndroidPackageReader.select();
         if (selected && mounted) {
           // File hashes alone do not bind the selected folder to the accepted
-          // manifest and terms. Reverify its signed metadata and require the
+          // manifest and terms. Reverify its metadata and require the
           // exact reviewed identity before treating its files as this model.
           final verified = await _verifySelectedAuthorization(authorization);
           if (!identical(authorization, _sessionModelAuthorization) ||
@@ -670,8 +678,7 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
       } on Exception {
         checkFailed = true;
       } finally {
-        // Cleanup belongs to the check: a binding is committed only after
-        // selection, hashing and release have all succeeded.
+        // A match is reported only after the temporary selection is released.
         try {
           await AndroidPackageReader.release();
         } on Exception {
@@ -687,23 +694,6 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
       _failModelVerification();
       return;
     }
-    try {
-      final id = authorization.manifestDigest;
-      final installed = _modelRegistry.lookup(id);
-      if (installed == null) {
-        _modelRegistry.install(authorization);
-      } else if (installed.termsDigest != authorization.termsDigest) {
-        // A different accepted binding must not be activated under the same
-        // content identity.
-        _failModelVerification(bindingFailure: true);
-        return;
-      }
-      _modelRegistry.activate(id);
-    } on ModelRegistryException {
-      _failModelVerification(bindingFailure: true);
-      return;
-    }
-    setState(() {});
     _showModelIntegrityResult(true);
   }
 
