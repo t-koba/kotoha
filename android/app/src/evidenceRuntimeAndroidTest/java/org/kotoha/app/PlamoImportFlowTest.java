@@ -30,8 +30,8 @@ public final class PlamoImportFlowTest extends MainActivityTestBase {
     private static final String TERMS_TITLE = "Terms for PLaMo 3 Translate 0.8B Q4_K_M";
     private static final String PACKAGE_ID = "Package ID: plamo-3-translate-0.8b";
     private static final String USER_LOCAL_PROVENANCE =
-            "Local package. No publisher signature was verified. Matching SHA-256 hashes do"
-            + " not establish the publisher’s identity, usage rights or translation quality.";
+            "Kotoha supports personal use only for this local package. No publisher signature"
+            + " was verified. Matching hashes do not prove identity, usage rights or translation quality.";
     private static final String VERIFIED_TERMS = "Declared terms files verified before review: 2.";
     private static final String MODEL_DIGEST_LINE =
             "File plamo-3-translate-0.8b-Q4_K_M.gguf: 573126848 bytes, SHA-256 " + MODEL_SHA256;

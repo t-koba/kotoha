@@ -352,7 +352,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get modelUserLocalProvenance =>
-      'Local package. No publisher signature was verified. Matching SHA-256 hashes do not establish the publisher’s identity, usage rights or translation quality.';
+      'Kotoha supports personal use only for this local package. No publisher signature was verified. Matching hashes do not prove identity, usage rights or translation quality.';
 
   @override
   String modelLocalDeclaredPublisher(String publisher) {
@@ -504,7 +504,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String allowModelRuntimeUseBody(Object id) {
-    return 'Allow $id to translate text on this device when you ask? Translation does not send your text over the network. You can withdraw permission at any time. It expires when this session ends.';
+    return 'Allow $id to translate on request? The model processes your source text and all glossary entries with translations for this direction on this device, not over the network. You can withdraw permission at any time. It expires when this session ends.';
   }
 
   @override
@@ -1100,7 +1100,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String modelLocalImportDescription(String files) {
-    return 'Choose the folder containing these exact files. Kotoha checks their contents before showing the terms:\n$files';
+    return 'For personal use, supply your own PLaMo folder. Kotoha checks these files before showing the terms:\n$files';
   }
 
   @override

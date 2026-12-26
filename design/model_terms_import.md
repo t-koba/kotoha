@@ -58,8 +58,10 @@ per-import attestation. Its publisher field is only the model's declared
 claim, not authenticated identity. Copy and stored review recheck the exact
 local declaration and terms through the shared package store; no catalogue,
 network transfer, model bundling, or general unsigned-package path is added.
-The import is not a legal determination and does not itself grant runtime
-readiness or make translation available.
+Kotoha presents its personal-use restriction at selection and review. This
+is not a legal determination, and import does not enable translation. The
+separate translation permission covers source text and all glossary entries
+with renderings applicable to the direction, even if absent from the source.
 
 ## Review and in-place integrity
 

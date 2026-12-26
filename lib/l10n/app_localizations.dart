@@ -677,7 +677,7 @@ abstract class AppLocalizations {
   /// No description provided for @modelUserLocalProvenance.
   ///
   /// In ja, this message translates to:
-  /// **'ローカルのパッケージです。発行者の署名は検証していません。SHA-256 ハッシュの一致は発行者の身元、利用権、翻訳品質を保証しません。'**
+  /// **'このローカルパッケージは、ことはでは個人利用に限ります。発行者の署名は検証していません。ハッシュの一致は発行者の身元、利用権、翻訳品質を保証しません。'**
   String get modelUserLocalProvenance;
 
   /// No description provided for @modelLocalDeclaredPublisher.
@@ -887,7 +887,7 @@ abstract class AppLocalizations {
   /// Names the model allowed to translate on-device for this session.
   ///
   /// In ja, this message translates to:
-  /// **'翻訳を依頼したときに、{id} がこの端末上でテキストを翻訳することを許可しますか？翻訳のためにテキストをネットワーク経由で送信することはありません。許可はいつでも取り消せます。このセッションが終了すると許可は失効します。'**
+  /// **'翻訳を依頼したときに {id} の使用を許可しますか？原文と、この翻訳方向に該当する訳語付きの用語集の全項目を端末上で処理します。ネットワーク経由では送信しません。許可はいつでも取り消せます。このセッションが終了すると許可は失効します。'**
   String allowModelRuntimeUseBody(Object id);
 
   /// No description provided for @revokeModelRuntimeUse.
@@ -1889,7 +1889,7 @@ abstract class AppLocalizations {
   /// No description provided for @modelLocalImportDescription.
   ///
   /// In ja, this message translates to:
-  /// **'次のファイルがあるフォルダーを選択してください。規約の表示前に各ファイルの内容を検証します。\n{files}'**
+  /// **'個人利用のためにご自身で用意した PLaMo のフォルダーを選択してください。規約の表示前に次のファイルを検証します。\n{files}'**
   String modelLocalImportDescription(String files);
 
   /// No description provided for @modelLocalFilesTitle.

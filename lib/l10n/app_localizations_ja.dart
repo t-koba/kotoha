@@ -340,7 +340,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get modelUserLocalProvenance =>
-      'ローカルのパッケージです。発行者の署名は検証していません。SHA-256 ハッシュの一致は発行者の身元、利用権、翻訳品質を保証しません。';
+      'このローカルパッケージは、ことはでは個人利用に限ります。発行者の署名は検証していません。ハッシュの一致は発行者の身元、利用権、翻訳品質を保証しません。';
 
   @override
   String modelLocalDeclaredPublisher(String publisher) {
@@ -489,7 +489,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String allowModelRuntimeUseBody(Object id) {
-    return '翻訳を依頼したときに、$id がこの端末上でテキストを翻訳することを許可しますか？翻訳のためにテキストをネットワーク経由で送信することはありません。許可はいつでも取り消せます。このセッションが終了すると許可は失効します。';
+    return '翻訳を依頼したときに $id の使用を許可しますか？原文と、この翻訳方向に該当する訳語付きの用語集の全項目を端末上で処理します。ネットワーク経由では送信しません。許可はいつでも取り消せます。このセッションが終了すると許可は失効します。';
   }
 
   @override
@@ -1051,7 +1051,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String modelLocalImportDescription(String files) {
-    return '次のファイルがあるフォルダーを選択してください。規約の表示前に各ファイルの内容を検証します。\n$files';
+    return '個人利用のためにご自身で用意した PLaMo のフォルダーを選択してください。規約の表示前に次のファイルを検証します。\n$files';
   }
 
   @override
