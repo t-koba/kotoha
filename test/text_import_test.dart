@@ -158,31 +158,6 @@ void main() {
     return _File(name, bytes.length, () async => bytes);
   }
 
-  _File docxFile(String name, String body) {
-    final document =
-        '<?xml version="1.0" encoding="UTF-8"?>'
-        '<w:document xmlns:w="http://schemas.openxmlformats.org/'
-        'wordprocessingml/2006/main"><w:body>$body</w:body></w:document>';
-    final archive = Archive()
-      ..addFile(ArchiveFile.string('word/document.xml', document));
-    final bytes = Uint8List.fromList(ZipEncoder().encode(archive));
-    return _File(name, bytes.length, () async => bytes);
-  }
-
-  _File odtFile(String name, String body) {
-    final content =
-        '<?xml version="1.0" encoding="UTF-8"?>'
-        '<office:document-content xmlns:office="urn:oasis:names:tc:'
-        'opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:'
-        'opendocument:xmlns:text:1.0">'
-        '<office:body><office:text>$body</office:text></office:body>'
-        '</office:document-content>';
-    final archive = Archive()
-      ..addFile(ArchiveFile.string('content.xml', content));
-    final bytes = Uint8List.fromList(ZipEncoder().encode(archive));
-    return _File(name, bytes.length, () async => bytes);
-  }
-
   importTest('a successful retry clears the previous failure notice', (
     tester,
   ) async {
@@ -224,53 +199,42 @@ void main() {
     expect(picker.calls, 2);
   });
 
-  importTest('a DOCX source imports its body text', (tester) async {
-    await open(tester);
-    picker.pick = () async => docxFile(
-      'note.docx',
-      '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr>'
-          '<w:r><w:t>Title</w:t></w:r></w:p>'
-          '<w:p><w:r><w:t>Body text</w:t></w:r></w:p>',
+  test('rich source imports extract body text and reject malformed files', () async {
+    Uint8List package(String path, String xml) {
+      final archive = Archive()..addFile(ArchiveFile.string(path, xml));
+      return Uint8List.fromList(ZipEncoder().encode(archive));
+    }
+
+    final sources = {
+      'note.DOCX': package(
+        'word/document.xml',
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/'
+            'wordprocessingml/2006/main"><w:body>'
+            '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr>'
+            '<w:r><w:t>Title</w:t></w:r></w:p>'
+            '<w:p><w:r><w:t>Body text</w:t></w:r></w:p></w:body></w:document>',
+      ),
+      'note.odt': package(
+        'content.xml',
+        '<office:document-content xmlns:office="urn:oasis:names:tc:'
+            'opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:'
+            'opendocument:xmlns:text:1.0"><office:body><office:text>'
+            '<text:h text:outline-level="1">Title</text:h><text:p>Body text</text:p>'
+            '</office:text></office:body></office:document-content>',
+      ),
+      'page.html': utf8.encode('<h1>Title</h1><p>Body <b>text</b></p>'),
+    };
+    for (final file in sources.entries) {
+      expect(
+        await decodeSourceDocument(file.key, file.value),
+        '# Title\n\nBody text\n',
+        reason: file.key,
+      );
+    }
+    await expectLater(
+      decodeSourceDocument('broken.docx', Uint8List(4)),
+      throwsFormatException,
     );
-    await import(tester);
-
-    expect(controller(tester, 'source-text').text, '# Title\n\nBody text\n');
-    expect(find.textContaining(genericNotice), findsNothing);
-  });
-
-  importTest('an ODT source imports its body text', (tester) async {
-    await open(tester);
-    picker.pick = () async => odtFile(
-      'note.odt',
-      '<text:h text:outline-level="1">Title</text:h>'
-          '<text:p>Body text</text:p>',
-    );
-    await import(tester);
-
-    expect(controller(tester, 'source-text').text, '# Title\n\nBody text\n');
-    expect(find.textContaining(genericNotice), findsNothing);
-  });
-
-  importTest('an HTML source imports its body text', (tester) async {
-    await open(tester);
-    picker.pick = () async =>
-        textFile('page.html', '<h1>Title</h1><p>Body <b>text</b></p>');
-    await import(tester);
-
-    expect(controller(tester, 'source-text').text, '# Title\n\nBody text\n');
-    expect(find.textContaining(genericNotice), findsNothing);
-  });
-
-  importTest('a malformed DOCX source keeps the draft and reports failure', (
-    tester,
-  ) async {
-    await open(tester, source: 'keep');
-    picker.pick = () async =>
-        _File('broken.docx', 4, () async => Uint8List.fromList([1, 2, 3, 4]));
-    await import(tester);
-
-    expect(controller(tester, 'source-text').text, 'keep');
-    expect(find.textContaining(genericNotice), findsOneWidget);
   });
 
   importTest('a retry leaves an unrelated notice visible', (tester) async {

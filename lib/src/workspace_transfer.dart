@@ -29,7 +29,7 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
         throw const UnsupportedTextDocument();
       }
       // Desktop reads in place; mobile returns only in-memory bytes.
-      final text = decodeSourceDocument(name, await file.readAsBytes());
+      final text = await decodeSourceDocument(name, await file.readAsBytes());
       if (!mounted) return;
       if (sourceChanged || _sourceText.text != snapshot) {
         _showSourceImportNotice(

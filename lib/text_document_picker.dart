@@ -77,39 +77,27 @@ bool hasDocumentExtension(String name, List<String> extensions) {
 
 /// Decodes a picked source document into editable text.
 ///
-/// Binary document formats are converted; every other accepted file is
-/// strict UTF-8. A leading UTF-8 BOM is stripped by the UTF-8 decoder.
-String decodeSourceDocument(String name, Uint8List bytes) {
-  if (hasDocumentExtension(name, const ['docx'])) {
-    return docxDocumentText(bytes);
-  }
-  if (hasDocumentExtension(name, const ['odt'])) {
-    return odtDocumentText(bytes);
-  }
-  if (hasDocumentExtension(name, const ['ods'])) {
-    return odsDocumentText(bytes);
-  }
-  if (hasDocumentExtension(name, const ['odp'])) {
-    return odpDocumentText(bytes);
-  }
-  if (hasDocumentExtension(name, const ['epub'])) {
-    return epubDocumentText(bytes);
-  }
-  if (hasDocumentExtension(name, const ['pptx'])) {
-    return pptxDocumentText(bytes);
-  }
-  if (hasDocumentExtension(name, const ['xlsx'])) {
-    return xlsxDocumentText(bytes);
-  }
-  if (hasDocumentExtension(name, const ['pdf'])) {
-    return pdfDocumentText(bytes);
-  }
-  final text = utf8.decode(bytes, allowMalformed: false);
-  if (hasDocumentExtension(name, const ['html', 'htm'])) {
-    return htmlDocumentText(text);
-  }
-  return text;
+/// Native apps run document parsers off the UI isolate. Send only the
+/// bytes, not the selected path, file handle or workspace.
+Future<String> decodeSourceDocument(String name, Uint8List bytes) async {
+  final extension = name.substring(name.lastIndexOf('.') + 1).toLowerCase();
+  final String Function(Uint8List)? convert = switch (extension) {
+    'docx' => docxDocumentText,
+    'odt' => odtDocumentText,
+    'ods' => odsDocumentText,
+    'odp' => odpDocumentText,
+    'epub' => epubDocumentText,
+    'pptx' => pptxDocumentText,
+    'xlsx' => xlsxDocumentText,
+    'pdf' => pdfDocumentText,
+    'html' || 'htm' => _decodeHtml,
+    _ => null,
+  };
+  if (convert != null) return compute(convert, bytes);
+  return utf8.decode(bytes, allowMalformed: false);
 }
+
+String _decodeHtml(Uint8List bytes) => htmlDocumentText(utf8.decode(bytes));
 
 Future<TextDocument?> pickTextDocument({
   required List<String> extensions,

@@ -543,15 +543,19 @@ published packages.
 
 ## Data flow and platform review
 
-- The desktop picker receives `.txt`, `.md`, and `.markdown` extensions plus
-  recognized plain-text and Markdown UTIs. Mobile uses advisory broad data filters
+- The desktop picker receives the extensions and type identifiers for the
+  selected import action. Mobile uses advisory broad data filters
   (`*/*` on Android, `.data` on iOS) so provider MIME/UTI mappings do not exclude
   Markdown; both native adapters validate the selected name before loading bytes.
   Dart independently validates every returned name. It strictly decodes UTF-8,
   strips a UTF-8 BOM, and replaces only the in-memory source text after consent
   when nonempty text would be replaced. Cancellation, errors, unsupported
-  extensions, invalid bytes, or a source edit during selection/read/consent
+  extensions, invalid bytes, or a source edit during selection, reading, conversion or consent
   preserve current content. No selected path or filename is retained.
+- On native platforms, Office, OpenDocument, EPUB, PDF and HTML extraction
+  runs in a short-lived worker isolate. The converter receives only bytes;
+  the workspace checks for edits again before applying its text. Plain UTF-8
+  decoding and editor layout still run on the UI isolate.
 - Source import also accepts `.docx` within the same raw-byte bound. Only the
   `word/document.xml` part is read from the package, at most 16 MiB
   uncompressed, and parsed as XML: body paragraphs keep their order, heading
