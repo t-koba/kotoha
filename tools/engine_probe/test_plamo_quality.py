@@ -609,15 +609,19 @@ class PlamoQualityTests(unittest.TestCase):
                     mock.patch.object(
                         plamo_quality.subprocess, 'run',
                         side_effect=fake_run), \
-                    mock.patch.object(
-                        plamo_quality.platform, 'platform',
-                        side_effect=['Linux-1020-azure', 'Linux-1018-aws']), \
+                    mock.patch.object(plamo_quality, 'platform') as host, \
                     mock.patch.dict(os.environ, {
                         'KOTOHA_PLAMO_TERMS_ACCEPTED_SHA256':
                             plamo_quality.ACCEPTED_TERMS_SHA256,
                         'GITHUB_SHA': '1' * 40,
                         'GITHUB_RUN_ID': '12345',
                     }):
+                # These are Linux shards even when the probe tests run on Windows.
+                host.system.return_value = 'Linux'
+                host.machine.return_value = 'x86_64'
+                host.libc_ver.return_value = ('glibc', '2.39')
+                host.python_version.return_value = '3.12.0'
+                host.platform.side_effect = ['Linux-1020-azure', 'Linux-1018-aws']
                 report, complete = plamo_quality._measure(
                     prepared_path, runner, model, 60, direction, domain)
                 plamo_quality._validate_provenance(report['provenance'])

@@ -111,7 +111,7 @@ jobs:
           }
       - name: Record selected actual compiler reads for review
         id: compiler-reads
-        if: always()
+        if: ${{ always() && steps.build.outcome != 'skipped' }}
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -135,7 +135,7 @@ jobs:
           }
       - name: Capture Windows SIMD preprocessing evidence
         id: windows-simd
-        if: always()
+        if: ${{ always() && steps.build.outcome != 'skipped' }}
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
