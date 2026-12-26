@@ -1,5 +1,6 @@
 package org.kotoha.app
 
+import android.app.ActivityManager
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
@@ -274,6 +275,13 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
                         jobId, runId, reference, segments, stopStrings, generationBudget,
                     )
                     check(request.size <= CONTROL_MESSAGE_BUDGET_BYTES) { "request_too_large" }
+                    // Verification can take time. Sample system pressure at
+                    // submission, just before native model loading, on this worker.
+                    val memory = ActivityManager.MemoryInfo()
+                    val manager = checkNotNull(context.getSystemService(ActivityManager::class.java))
+                    manager.getMemoryInfo(memory)
+                    check(!memory.lowMemory) { "resource_exhausted" }
+                    operation.checkActive()
                     val jobHandle = nativeSubmit(resources.engine, request)
                     resources.job = jobHandle
                     resources.asset = null // Ownership transferred to the submitted job.

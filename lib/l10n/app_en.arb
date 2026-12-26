@@ -1121,5 +1121,5 @@
       }
     }
   },
-  "modelLocalResourceLimitations": "Peak memory use and runtime performance have not been measured on this device."
+  "modelLocalResourceLimitations": "Peak memory requirements are unknown. Kotoha has not measured performance on this device."
 }

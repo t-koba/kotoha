@@ -16,6 +16,8 @@ class _ModelTermsReviewDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context)!;
+    final resources = review.capabilities.resources;
+    final local = review.provenance == ModelPackageProvenance.userLocal;
     return AlertDialog(
       scrollable: true,
       title: Text(strings.modelTermsTitle(review.modelName)),
@@ -29,15 +31,15 @@ class _ModelTermsReviewDialog extends StatelessWidget {
             Text(strings.modelPackageId(review.modelId)),
             const SizedBox(height: 4),
             Text(
-              review.provenance == ModelPackageProvenance.deploymentSigned
-                  ? strings.modelIntegrityOnly
-                  : strings.modelUserLocalProvenance,
+              local
+                  ? strings.modelUserLocalProvenance
+                  : strings.modelIntegrityOnly,
             ),
             const SizedBox(height: 8),
-            if (review.provenance == ModelPackageProvenance.deploymentSigned)
-              Text(strings.modelDeclaredPublisher(review.publisher))
+            if (local)
+              Text(strings.modelLocalDeclaredPublisher(review.publisher))
             else
-              Text(strings.modelLocalDeclaredPublisher(review.publisher)),
+              Text(strings.modelDeclaredPublisher(review.publisher)),
             if (review.capabilities.adapterId.isNotEmpty) ...[
               const SizedBox(height: 4),
               Text(
@@ -49,9 +51,7 @@ class _ModelTermsReviewDialog extends StatelessWidget {
             ],
             const SizedBox(height: 8),
             Text(strings.modelAllTermsVerified(review.verifiedTermsFileCount)),
-            if (review.provenance == ModelPackageProvenance.userLocal) ...[
-              const SizedBox(height: 8),
-              Text(strings.modelLocalResourceLimitations),
+            if (local) ...[
               const SizedBox(height: 8),
               Text(
                 strings.modelLocalFilesTitle,
@@ -124,26 +124,22 @@ class _ModelTermsReviewDialog extends StatelessWidget {
             ),
             Text(strings.modelDeclaredResourcesNote),
             const SizedBox(height: 4),
-            Text(
-              strings.modelDeclaredStorageBytes(
-                review.capabilities.resources.storageBytes,
+            Text(strings.modelDeclaredStorageBytes(resources.storageBytes)),
+            if (local)
+              Text(strings.modelLocalResourceLimitations)
+            else ...[
+              Text(strings.modelDeclaredPeakHostBytes(resources.peakHostBytes)),
+              Text(
+                strings.modelDeclaredPeakAcceleratorBytes(
+                  resources.peakAcceleratorBytes,
+                ),
               ),
-            ),
-            Text(
-              strings.modelDeclaredPeakHostBytes(
-                review.capabilities.resources.peakHostBytes,
+              Text(
+                resources.basis == 'measured'
+                    ? strings.modelDeclaredResourcesBasisMeasured
+                    : strings.modelDeclaredResourcesBasisDeclared,
               ),
-            ),
-            Text(
-              strings.modelDeclaredPeakAcceleratorBytes(
-                review.capabilities.resources.peakAcceleratorBytes,
-              ),
-            ),
-            Text(
-              review.capabilities.resources.basis == 'measured'
-                  ? strings.modelDeclaredResourcesBasisMeasured
-                  : strings.modelDeclaredResourcesBasisDeclared,
-            ),
+            ],
             for (final document in review.documents) ...[
               const SizedBox(height: 12),
               Text(document.id, style: Theme.of(context).textTheme.titleMedium),

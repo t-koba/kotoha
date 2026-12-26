@@ -335,6 +335,12 @@ void main() {
       final strings = AppLocalizationsEn();
       expect(find.text(strings.modelUserLocalProvenance), findsOneWidget);
       expect(find.text(strings.modelIntegrityOnly), findsNothing);
+      expect(find.text(strings.modelLocalResourceLimitations), findsOneWidget);
+      expect(find.text(strings.modelDeclaredPeakHostBytes(0)), findsNothing);
+      expect(
+        find.text(strings.modelDeclaredPeakAcceleratorBytes(0)),
+        findsNothing,
+      );
       expect(verifyRequests, hasLength(1));
       final modelFile = {
         'path': 'plamo-3-translate-0.8b-Q4_K_M.gguf',

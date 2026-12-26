@@ -173,6 +173,14 @@ retrying destruction of an uncertain handle is unsafe, recovery requires
 ending the app process, not just recreating the activity. Save or copy any
 unsaved work first. Ordinary failures with confirmed cleanup release the pin.
 
+The local PLaMo declaration supplies storage sizes but no memory estimates.
+Review reports unknown peaks, not the declaration’s zero placeholders. After
+weight verification, the Android worker checks the system’s
+[`MemoryInfo.lowMemory`](https://developer.android.com/reference/android/app/ActivityManager.MemoryInfo#lowMemory)
+signal before submitting each batch. It refuses a new load under reported
+pressure, releases the lease and lets the user retry. This snapshot is neither
+a memory reservation nor a prediction that the model fits.
+
 The current pinned llama.cpp backend cannot
 enforce a hard memory bound, so the debug adapter passes the explicit unbounded
 `memory_budget_bytes = 0`; `kotoha_runtime_create` rejects any nonzero budget

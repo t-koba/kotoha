@@ -1907,7 +1907,7 @@ abstract class AppLocalizations {
   /// No description provided for @modelLocalResourceLimitations.
   ///
   /// In ja, this message translates to:
-  /// **'このデバイスでのピークメモリ使用量と実行時性能は測定されていません。'**
+  /// **'必要なピークメモリ量は不明です。この端末での実行性能は測定していません。'**
   String get modelLocalResourceLimitations;
 }
 

@@ -1064,5 +1064,5 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get modelLocalResourceLimitations =>
-      'このデバイスでのピークメモリ使用量と実行時性能は測定されていません。';
+      '必要なピークメモリ量は不明です。この端末での実行性能は測定していません。';
 }

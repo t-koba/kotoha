@@ -1113,5 +1113,5 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get modelLocalResourceLimitations =>
-      'Peak memory use and runtime performance have not been measured on this device.';
+      'Peak memory requirements are unknown. Kotoha has not measured performance on this device.';
 }
