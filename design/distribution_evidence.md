@@ -122,10 +122,15 @@ and closed until evidence is tied to the same release artifact:
   libc++abi and unwind members. The probe map lists only `emutls.c.o` for
   compiler-rt; the APK link also extracts `comparetf2.c.o`, `divti3.c.o`
   and `udivmodti4.c.o`. Do not substitute the probe map for the app link.
-  The probe’s `executable-tool-sha256.txt` identifies NDK Clang as
-  `6156dd4e5e466333197a00b8d20bca72c292186643b749dcaaa3aa9164afb1de`;
-  compare the APK inventory’s `configured_clang_sha256` against this for
-  r28c on Linux x86_64. That APK predates compiler capture.
+
+  The [schema 3 debug APK inventory](https://github.com/t-koba/kotoha/actions/runs/51916019715)
+  for `50b7d4c0c2e01930827de42e3ebcd272502fb8e8` reports the same
+  `configured_clang_sha256` for C and C++ on both arm64-v8a and x86_64:
+  `6156dd4e5e466333197a00b8d20bca72c292186643b749dcaaa3aa9164afb1de`.
+  This matches the probe’s `executable-tool-sha256.txt` for NDK r28c on
+  Linux x86_64, not a per-object compiler invocation record. The packaged
+  `LLVM-runtimes.txt` matches the source notice including CityHash
+  (`3ada8b2181ea37a7ae0848a8dceb061dbe50b2fee5a7f98604ddab145812b011`).
 
   API 35 emulator run `51887005253` (SHA `b04a694f0d95d52acd86bfed4d45c76c224c1e3c`)
   passed DocumentsUI selection, private copy, reactivation and offline PLaMo
