@@ -342,7 +342,7 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
               controller: fields.text,
               contentLanguage: fields.language,
               focusNode: fields.textFocusNode,
-              label: strings.manualTranslationNumber(index + 1),
+              label: strings.translationNumber(index + 1),
               minLines: 4,
               maxLines: 10,
             ),

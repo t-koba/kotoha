@@ -16,6 +16,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get workspaceTitle => 'Text workspace';
 
   @override
+  String get translationEditingNotice =>
+      'Enter translations yourself or use Translate on device when available. Review generated text before using it.';
+
+  @override
   String get manualEditingNotice =>
       'Work with source text and manually entered translations side by side. No automatic translation is performed.';
 
@@ -115,7 +119,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get reviewOutputQuestion =>
-      'Continue with translations that may be out of date?';
+      'Continue with translations that still need review?';
 
   @override
   String get continueAnyway => 'Continue anyway';
@@ -158,8 +162,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get removeTranslationCancel => 'Keep';
 
   @override
-  String manualTranslationNumber(int number) {
-    return 'Manual translation $number';
+  String translationNumber(int number) {
+    return 'Translation text $number';
   }
 
   @override

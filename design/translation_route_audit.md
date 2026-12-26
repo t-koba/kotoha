@@ -27,7 +27,11 @@ providers. Neither this run nor the Linux smoke measures language quality.
 
 The card asks before starting a translation that would replace existing text.
 Declining leaves the draft alone. Changing the source, target or applicable
-glossary instructions during inference cancels the job; only a complete, current result replaces the target.
+glossary instructions during inference cancels the job; only a complete, current
+result replaces the target. Each generated result starts pending review,
+even when identical to reviewed text. Editing does not mark it reviewed.
+The reminder travels with the draft and triggers the usual output warning;
+card labels do not assert authorship.
 
 The native batch continues past truncated or malformed UTF-8 output without
 committing that segment. The workspace and host benchmark retry only missing

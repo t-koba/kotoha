@@ -2,6 +2,7 @@
   "@@locale": "en",
   "appTitle": "Kotoha",
   "workspaceTitle": "Text workspace",
+  "translationEditingNotice": "Enter translations yourself or use Translate on device when available. Review generated text before using it.",
   "manualEditingNotice": "Work with source text and manually entered translations side by side. No automatic translation is performed.",
   "temporaryDraftNotice": "This draft is temporary. It is not saved in this app.",
   "@temporaryDraftNotice": {
@@ -76,7 +77,7 @@
   },
   "markReviewed": "Mark reviewed",
   "reviewOutputTitle": "Review needed",
-  "reviewOutputQuestion": "Continue with translations that may be out of date?",
+  "reviewOutputQuestion": "Continue with translations that still need review?",
   "continueAnyway": "Continue anyway",
   "copyTranslationNumber": "Copy translation {number}",
   "@copyTranslationNumber": {
@@ -133,9 +134,9 @@
   "@removeTranslationCancel": {
     "description": "Button to keep the translation."
   },
-  "manualTranslationNumber": "Manual translation {number}",
-  "@manualTranslationNumber": {
-    "description": "Accessible label for the numbered manual translation field.",
+  "translationNumber": "Translation text {number}",
+  "@translationNumber": {
+    "description": "Accessible label for the numbered translation field.",
     "placeholders": {
       "number": {
         "type": "int"

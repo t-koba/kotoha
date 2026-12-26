@@ -87,7 +87,7 @@ void main() {
             in [
               (
                 const Locale('ja'),
-                ['原文の言語', '原文', '1件目の訳先の言語', '1件目の手入力した訳文'],
+                ['原文の言語', '原文', '1件目の訳先の言語', '1件目の訳文欄'],
                 'この下書きは一時的なものです。このアプリには保存されません。',
                 'Androidキーボードの個人学習を許可',
                 '各セッションの初期設定では無効です。設定変更は次にテキスト欄へフォーカスしたときに反映されます。有効にすると、Androidの入力方法に入力履歴やユーザー辞書などの個人データの更新を許可します。実際の動作はキーボード側で管理されます。',
@@ -102,7 +102,7 @@ void main() {
                   'Source language',
                   'Source text',
                   'Target language 1',
-                  'Manual translation 1',
+                  'Translation text 1',
                 ],
                 'This draft is temporary. It is not saved in this app.',
                 'Allow Android keyboard learning',
@@ -386,10 +386,10 @@ void main() {
             'Source language',
             'Source text',
             'Target language 1',
-            'Manual translation 1',
+            'Translation text 1',
           ],
         ),
-        (const Locale('ja'), ['原文の言語', '原文', '1件目の訳先の言語', '1件目の手入力した訳文']),
+        (const Locale('ja'), ['原文の言語', '原文', '1件目の訳先の言語', '1件目の訳文欄']),
       ]) {
         await _pumpLocale(tester, locale);
         const ids = [
@@ -466,7 +466,7 @@ void main() {
               '原文の言語',
               '原文',
               '1件目の訳先の言語',
-              '1件目の手入力した訳文',
+              '1件目の訳文欄',
               '表示言語',
               'ライセンス',
               '1件目の訳文をコピー',
@@ -480,7 +480,7 @@ void main() {
               'Source language',
               'Source text',
               'Target language 1',
-              'Manual translation 1',
+              'Translation text 1',
               'Interface language',
               'Licenses',
               'Copy translation 1',

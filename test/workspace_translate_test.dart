@@ -107,7 +107,21 @@ void main() {
     );
     expect(field.controller!.text, 'translated output');
 
+    final review = find.byKey(const ValueKey('mark-reviewed-0'));
+    expect(review, findsOneWidget);
+    final copy = find.byKey(const ValueKey('copy-translation-0'));
+    await tester.ensureVisible(copy);
+    await tester.pump();
+    await tester.tap(copy);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('decline-unreviewed-output')));
+    await tester.pumpAndSettle();
+
     field.controller!.text = 'Manual revision';
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(review);
+    await tester.pump();
+    await tester.tap(review);
     await tester.pumpAndSettle();
     for (final action in ['decline', 'confirm']) {
       await tester.ensureVisible(translateButton());
@@ -116,6 +130,7 @@ void main() {
       expect(field.controller!.text, 'Manual revision');
       await tester.tap(find.byKey(ValueKey('$action-replace-translation')));
       await tester.pumpAndSettle();
+      expect(review, action == 'decline' ? findsNothing : findsOneWidget);
       expect(
         field.controller!.text,
         action == 'decline' ? 'Manual revision' : 'translated output',

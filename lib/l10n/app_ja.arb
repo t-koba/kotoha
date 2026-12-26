@@ -2,6 +2,7 @@
   "@@locale": "ja",
   "appTitle": "ことは | Kotoha",
   "workspaceTitle": "テキスト作業",
+  "translationEditingNotice": "訳文を手入力するか、利用可能な場合は端末上で翻訳できます。生成された訳文は使用前に確認してください。",
   "manualEditingNotice": "原文と手入力した訳文を並べて作業できます。自動翻訳は行いません。",
   "temporaryDraftNotice": "この下書きは一時的なものです。このアプリには保存されません。",
   "@temporaryDraftNotice": {
@@ -76,7 +77,7 @@
   },
   "markReviewed": "確認済みにする",
   "reviewOutputTitle": "訳文の確認が必要です",
-  "reviewOutputQuestion": "古い可能性のある訳文を含めたまま続けますか？",
+  "reviewOutputQuestion": "確認が必要な訳文を含めたまま続けますか？",
   "continueAnyway": "このまま続ける",
   "copyTranslationNumber": "{number}件目の訳文をコピー",
   "@copyTranslationNumber": {
@@ -133,9 +134,9 @@
   "@removeTranslationCancel": {
     "description": "訳文を削除せずに保持するボタン。"
   },
-  "manualTranslationNumber": "{number}件目の手入力した訳文",
-  "@manualTranslationNumber": {
-    "description": "Accessible label for the numbered manual translation field.",
+  "translationNumber": "{number}件目の訳文欄",
+  "@translationNumber": {
+    "description": "Accessible label for the numbered translation field.",
     "placeholders": {
       "number": {
         "type": "int"

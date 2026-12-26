@@ -110,6 +110,12 @@ abstract class AppLocalizations {
   /// **'テキスト作業'**
   String get workspaceTitle;
 
+  /// No description provided for @translationEditingNotice.
+  ///
+  /// In ja, this message translates to:
+  /// **'訳文を手入力するか、利用可能な場合は端末上で翻訳できます。生成された訳文は使用前に確認してください。'**
+  String get translationEditingNotice;
+
   /// No description provided for @manualEditingNotice.
   ///
   /// In ja, this message translates to:
@@ -275,7 +281,7 @@ abstract class AppLocalizations {
   /// No description provided for @reviewOutputQuestion.
   ///
   /// In ja, this message translates to:
-  /// **'古い可能性のある訳文を含めたまま続けますか？'**
+  /// **'確認が必要な訳文を含めたまま続けますか？'**
   String get reviewOutputQuestion;
 
   /// No description provided for @continueAnyway.
@@ -344,11 +350,11 @@ abstract class AppLocalizations {
   /// **'保持する'**
   String get removeTranslationCancel;
 
-  /// Accessible label for the numbered manual translation field.
+  /// Accessible label for the numbered translation field.
   ///
   /// In ja, this message translates to:
-  /// **'{number}件目の手入力した訳文'**
-  String manualTranslationNumber(int number);
+  /// **'{number}件目の訳文欄'**
+  String translationNumber(int number);
 
   /// No description provided for @emptyTranslationNotice.
   ///

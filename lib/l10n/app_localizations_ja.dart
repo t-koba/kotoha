@@ -16,6 +16,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String get workspaceTitle => 'テキスト作業';
 
   @override
+  String get translationEditingNotice =>
+      '訳文を手入力するか、利用可能な場合は端末上で翻訳できます。生成された訳文は使用前に確認してください。';
+
+  @override
   String get manualEditingNotice => '原文と手入力した訳文を並べて作業できます。自動翻訳は行いません。';
 
   @override
@@ -108,7 +112,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get reviewOutputTitle => '訳文の確認が必要です';
 
   @override
-  String get reviewOutputQuestion => '古い可能性のある訳文を含めたまま続けますか？';
+  String get reviewOutputQuestion => '確認が必要な訳文を含めたまま続けますか？';
 
   @override
   String get continueAnyway => 'このまま続ける';
@@ -150,8 +154,8 @@ class AppLocalizationsJa extends AppLocalizations {
   String get removeTranslationCancel => '保持する';
 
   @override
-  String manualTranslationNumber(int number) {
-    return '$number件目の手入力した訳文';
+  String translationNumber(int number) {
+    return '$number件目の訳文欄';
   }
 
   @override

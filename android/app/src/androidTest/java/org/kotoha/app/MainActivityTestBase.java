@@ -368,8 +368,8 @@ abstract class MainActivityTestBase extends ActivityInstrumentationTestCase2<Mai
         // target-language fields, whose labels repeat and which keep their ids.
         String label = switch (id) {
             case "source-text" -> "Source text";
-            case "translation-text-0" -> "Manual translation 1";
-            case "translation-text-1" -> "Manual translation 2";
+            case "translation-text-0" -> "Translation text 1";
+            case "translation-text-1" -> "Translation text 2";
             default -> null;
         };
         return label != null && named(node, label);

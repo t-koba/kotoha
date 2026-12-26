@@ -22,7 +22,7 @@ class _TranslationJsonList extends ListBase<Map<String, Object>> {
       throw UnsupportedError('Read-only translation view.');
 }
 
-/// A manually edited translation. It is never presented as generated output.
+/// Editable card text and its review reminder. The draft does not infer authorship.
 class ManualTranslationDraft {
   const ManualTranslationDraft({
     required this.targetLanguage,

@@ -287,7 +287,8 @@ mixin _WorkspaceView on State<TextWorkspacePage>
       if (mounted) setState(() {});
     }
     if (result != null) {
-      fields.text.replaceText(result);
+      fields.applyGenerated(result);
+      _workspaceMutationCount++;
       _onDocumentChanged();
     }
   }
@@ -389,7 +390,9 @@ mixin _WorkspaceView on State<TextWorkspacePage>
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          strings.manualEditingNotice,
+                          widget.promptPolicy.isEmpty
+                              ? strings.manualEditingNotice
+                              : strings.translationEditingNotice,
                           style: Theme.of(context).textTheme.bodyLarge,
                         ),
                         const SizedBox(height: 16),

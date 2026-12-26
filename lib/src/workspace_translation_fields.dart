@@ -50,6 +50,12 @@ class _TranslationFields {
         ? needsReview
         : _baseline != null && _baseline!.generation != sourceGeneration.value,
   );
+  void applyGenerated(String result) {
+    // Invalidate even a reviewed card regenerated with identical wording.
+    _baseline = (generation: null, explicit: false);
+    text.replaceText(result);
+  }
+
   void markReviewed() =>
       _baseline = (generation: sourceGeneration.value, explicit: true);
 
