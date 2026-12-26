@@ -1747,10 +1747,9 @@ jobs:
       - name: Build unsigned macOS app
         if: matrix.platform == 'macos'
         env:
-          # Flutter forwards these as xcodebuild settings. The embed script also
-          # checks CODE_SIGNING_REQUIRED before signing macOS frameworks.
-          FLUTTER_XCODE_CODE_SIGNING_ALLOWED: 'YES'
-          FLUTTER_XCODE_CODE_SIGNING_REQUIRED: 'YES'
+          # Keep the CI evidence bundle unsigned instead of creating signatures to strip later.
+          FLUTTER_XCODE_CODE_SIGNING_ALLOWED: 'NO'
+          FLUTTER_XCODE_CODE_SIGNING_REQUIRED: 'NO'
         run: flutter build macos --release --no-pub
       - name: Package Android APK and record provenance
         if: matrix.platform == 'android'
@@ -1849,9 +1848,7 @@ jobs:
           print(apps[0])
           PYTHON
           )"
-          # Remove only unidentifiable ad-hoc signatures; all other signature states fail closed.
-          python3 -m tools.strip_adhoc_apple_signatures "$app" \
-            --diagnostics build/macos/unsigned-signature-cleanup.json
+          # Never mutate components to make this evidence artifact unsigned.
           python3 tools/check_unsigned_apple_bundle.py "$app" \
             --diagnostics build/macos/unsigned-signature-verification.json
           executable="$(python3 - "$app/Contents/Info.plist" <<'PYTHON'
