@@ -112,9 +112,13 @@ SHA-256. The build-time settings
 4 GiB total. Invalid overrides fail closed. Count fits signed 32-bit and sizes
 signed 64-bit. These limits are not measures of device capacity. Native
 streaming uses an 8 KiB buffer and one sentinel byte, returning only a status.
-Metadata reads and integrity verification share one native busy slot; release,
-detach, or reselection stops an in-flight operation. The in-place check does
-not make a copy.
+Metadata reads, verification and storage share one native busy slot. During
+model hashing and private copying the initiating button offers cancellation.
+Release or detach requests cancellation without waiting on provider I/O.
+The slot stays busy until the worker and any asynchronous stream close
+finish; a blocked provider can delay reuse. Once the worker claims commit,
+cancellation cannot roll it back and the operation reports its own result.
+The in-place check does not make a copy.
 
 An external check alone never activates a package. Failed or canceled
 checks, including failure to release after a match, forget an unreferenced

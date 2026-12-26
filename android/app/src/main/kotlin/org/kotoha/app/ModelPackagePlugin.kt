@@ -14,6 +14,7 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.PluginRegistry.ActivityResultListener
 import java.io.InputStream
+import java.util.concurrent.atomic.AtomicReference
 
 /** Temporary read-only SAF access and explicit app-private package storage.
  * Channel, Activity and selection lifecycle live here; durable persistence
@@ -37,28 +38,25 @@ class ModelPackagePlugin :
     private class SelectRequest(val code: Int, var result: MethodChannel.Result?)
 
     private class PendingOperation(val result: MethodChannel.Result) : ModelPackageStore.Operation {
-        @Volatile private var cancelledFlag = false
+        private enum class Phase { ACTIVE, CANCELLED, COMMITTING }
+
+        private val phase = AtomicReference(Phase.ACTIVE)
         @Volatile override var stream: InputStream? = null
-        var replied = false
-        private var committed = false
+        // Main thread only: the worker and, on cancellation, any pending close.
+        var outstanding = 1
 
-        override fun checkActive() = check(!cancelledFlag) { "cancelled" }
+        override fun checkActive() = check(!isCancelled()) { "cancelled" }
 
-        override fun isCancelled(): Boolean = cancelledFlag
+        override fun isCancelled(): Boolean = phase.get() == Phase.CANCELLED
 
-        // Cancellation and the atomic rename have one ordering, even if the
-        // result has not reached the main thread yet.
-        @Synchronized override fun commit(move: () -> Unit) {
-            checkActive()
+        // Once commit starts, report its actual outcome. Never hold a lock
+        // needed by the main thread across rename or directory sync.
+        override fun commit(move: () -> Unit) {
+            check(phase.compareAndSet(Phase.ACTIVE, Phase.COMMITTING)) { "cancelled" }
             move()
-            committed = true
         }
 
-        @Synchronized fun cancel(): Boolean {
-            if (committed) return false
-            cancelledFlag = true
-            return true
-        }
+        fun cancel() = phase.compareAndSet(Phase.ACTIVE, Phase.CANCELLED)
     }
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
@@ -465,10 +463,9 @@ class ModelPackagePlugin :
         error: String? = null,
     ) {
         if (pendingOperation !== request) return
+        if (--request.outstanding != 0) return
         pendingOperation = null
-        request.stream = null
-        if (request.isCancelled() || request.replied) return
-        request.replied = true
+        if (request.isCancelled()) return
         if (error == null) request.result.success(value)
         else request.result.error(error, "Could not safely access the model package.", null)
     }
@@ -476,16 +473,21 @@ class ModelPackagePlugin :
     private fun cancelOperation(error: String) {
         val request = pendingOperation ?: return
         if (!request.cancel()) return
-        try {
-            request.stream?.close()
-        } catch (_: Exception) {
-            // The request is already cancelled; no further provider access is allowed.
+        request.stream?.let { stream ->
+            // Try to interrupt a blocked provider read without blocking the
+            // platform thread. The worker still closes the stream in use().
+            request.outstanding++
+            Thread({
+                try {
+                    stream.close()
+                } catch (_: Exception) {
+                    // Best effort; cancellation already prevents commit.
+                } finally {
+                    main.post { completeOperation(request) }
+                }
+            }, "kotoha-model-close").start()
         }
-        request.stream = null
-        if (!request.replied) {
-            request.replied = true
-            request.result.error(error, "Model-package operation was cancelled.", null)
-        }
+        request.result.error(error, "Model-package operation was cancelled.", null)
     }
 
     private fun finishSelection(
