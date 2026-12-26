@@ -353,7 +353,7 @@ class PlamoQualityTests(unittest.TestCase):
         self.assertIn('python -m unittest test_plamo_quality -v', contract_job)
         self.assertNotIn("if: github.event_name == 'workflow_dispatch'", contract_job)
         plan_job = workflow.split('  direction_plan:\n', 1)[1].split('\n  shard:\n', 1)[0]
-        shard_job = workflow.split('  shard:\n', 1)[1].split('\n  discover:\n', 1)[0]
+        shard_job = workflow.split('  shard:\n', 1)[1].split('\n  aggregate:\n', 1)[0]
         self.assertIn('needs: [direction_plan, quality_contract]', shard_job)
         self.assertIn('Verify the product retry-split bridge', shard_job)
         self.assertNotIn('Test quality report and metric contracts', shard_job)
@@ -362,12 +362,6 @@ class PlamoQualityTests(unittest.TestCase):
         self.assertIn('sample_count:', workflow)
         self.assertIn('start + count > 25', plan_job)
         self.assertIn('${{ matrix.direction }}-${{ matrix.start }}', shard_job)
-        discover_job = (
-            workflow.split('  discover:\n', 1)[1].split('\n  download:\n', 1)[0]
-        )
-        self.assertNotIn("if: github.event_name == 'workflow_dispatch'", discover_job)
-        self.assertIn('GITHUB_EVENT_NAME', discover_job)
-        self.assertIn('run_ids=["%s"]', discover_job)
         self.assertIn(
             'default: 0a91796807d0f1641a0543f2ace9a973190d3acd71a6336251988af410d6c2f7',
             workflow,
@@ -377,28 +371,10 @@ class PlamoQualityTests(unittest.TestCase):
         self.assertIn('--terms-accepted-sha256', workflow)
         self.assertIn('--sample-start "$SAMPLE_START"', workflow)
         self.assertIn('--sample-count "$SAMPLE_COUNT"', workflow)
-        self.assertIn('actions/runs?head_sha=${GITHUB_SHA}', workflow)
-        self.assertIn('pattern: plamo-quality-shards-*', workflow)
-        download_job = workflow.split('  download:\n', 1)[1].split('\n  aggregate:\n', 1)[0]
         aggregate_job = workflow.split('  aggregate:\n', 1)[1]
-        self.assertIn('needs.discover.outputs.run_ids ||', download_job)
-        self.assertIn('format(\'[\"{0}\"]\', github.run_id)', download_job)
-        self.assertIn('Upload downloaded text-free shards for aggregation', download_job)
-        self.assertIn(
-            'name: plamo-quality-inbox-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.run_id }}',
-            download_job,
-        )
-        self.assertIn('retention-days: 1', download_job)
-        self.assertIn('Download transferred text-free shards into aggregate workspace', aggregate_job)
-        self.assertIn(
-            'pattern: plamo-quality-inbox-${{ github.run_id }}-${{ github.run_attempt }}-*',
-            aggregate_job,
-        )
-        self.assertIn('merge-multiple: false', aggregate_job)
-        self.assertLess(
-            aggregate_job.index('Download transferred text-free shards into aggregate workspace'),
-            aggregate_job.index('Aggregate exact matching sample statistics'),
-        )
+        self.assertIn('plamo-quality.yml/runs?head_sha=${GITHUB_SHA}&event=workflow_dispatch',
+                      aggregate_job)
+        self.assertIn('--pattern "plamo-quality-shards-$id-*"', aggregate_job)
         self.assertIn('retention-days: 30', workflow)
         self.assertIn('Test quality report and metric contracts', workflow)
         self.assertIn('sudo unshare -n -- env', workflow)

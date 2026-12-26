@@ -22,6 +22,8 @@ The direct-reference baseline is retained separately. Once all four directions a
 
 Draw 10,000 paired bootstrap replicates per direction (Python 3.12 `Random(42)`, 25 draws with replacement within each domain, in domain then numeric ID order). Pool chrF++ statistics and reselect the highest scoring released system on each draw of 100. Require the one-sided 95% percentile lower bound (500th smallest difference, PLaMo minus best released) to be at least −3 points **per direction**. Workflow success means the comparison ran, not that the model passed. This segment-level screen does not account for within-document dependence, establish training-set independence or measure human preference.
 
+If aggregation or comparison fails, rerun the aggregate job while the original shard artifacts are retained (30 days). It reads all attempts of the current run and discovers other manual baseline runs at the exact same commit. Reports from a different commit cannot fill gaps.
+
 To reproduce without inference, install `tools/engine_probe/requirements-quality.txt` and run `python tools/engine_probe/mtme_compare.py mt-metrics-eval-v2.tgz SHARD_DIRECTORY SOURCE_SHA comparison.json` on the raw text-free shard artifacts from one revision. The script fetches the pinned references; keep the archive local to evaluation and retain only the report.
 
 ## Evaluation scope
