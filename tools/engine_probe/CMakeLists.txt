@@ -40,14 +40,7 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     # Run the same Kotoha native C API as the app, with the pinned CPU llama
     # closure. This developer-only target is an offline quality-measurement tool.
     find_package(Threads REQUIRED)
-    add_executable(plamo-quality-runner
-        plamo_quality_runner.cpp
-        "${CMAKE_CURRENT_SOURCE_DIR}/../../android/app/src/main/cpp/kotoha_runtime.cpp")
-    target_include_directories(plamo-quality-runner PRIVATE
-        "${CMAKE_CURRENT_SOURCE_DIR}/../../design/specs"
-        "${CMAKE_CURRENT_SOURCE_DIR}/../../android/app/src/main/cpp"
-        "${KOTOHA_LLAMA_SOURCE_DIR}/vendor")
-    target_link_libraries(plamo-quality-runner PRIVATE llama Threads::Threads)
-    target_compile_features(plamo-quality-runner PRIVATE cxx_std_17)
-    target_compile_options(plamo-quality-runner PRIVATE -Wall -Wextra -Werror)
+    add_executable(plamo-quality-runner plamo_quality_runner.cpp)
+    kotoha_add_runtime(plamo-quality-runner)
+    target_link_libraries(plamo-quality-runner PRIVATE Threads::Threads)
 endif()

@@ -323,8 +323,8 @@ jobs:
           persist-credentials: false
       - name: Configure developer-only Linux x64 CPU engine probe
         run: cmake -S tools/engine_probe -B build/engine-probe -DCMAKE_BUILD_TYPE=Release
-      - name: Build upstream llama-simple (not linked to Flutter)
-        run: cmake --build build/engine-probe --target llama-simple --parallel 2
+      - name: Link the smoke and quality runners against the same engine
+        run: cmake --build build/engine-probe --target llama-simple plamo-quality-runner --parallel 2
       - name: Acquire only the reviewed PLaMo fixtures outside the workspace
         timeout-minutes: 10
         run: python tools/engine_probe/plamo_acquire.py --directory "$RUNNER_TEMP/kotoha-plamo-model" --accept-terms-sha256 "$ENGINE_ACCEPT_PLAMO_TERMS_SHA256" --timeout-seconds "$ENGINE_DOWNLOAD_TIMEOUT_SECONDS"

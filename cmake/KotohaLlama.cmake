@@ -62,3 +62,28 @@ macro(kotoha_add_pinned_llama fixture_manifest_path)
     set(KOTOHA_LLAMA_SOURCE_DIR "${llama_cpp_SOURCE_DIR}")
     set(KOTOHA_LLAMA_BINARY_DIR "${llama_cpp_BINARY_DIR}")
 endmacro()
+
+# Android evidence and Linux quality builds consume the same native C API.
+# Only the hardware transform file gets extra ISA flags; the runtime checks
+# CPU support and a known-answer block before calling the transform.
+function(kotoha_add_runtime target)
+    set(root "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/..")
+    set(runtime "${root}/android/app/src/main/cpp")
+    if(ANDROID_ABI STREQUAL "arm64-v8a")
+        set(transform "${runtime}/kotoha_sha256_arm.cpp")
+        set(flags "-march=armv8-a+crypto")
+    elseif(ANDROID_ABI STREQUAL "x86_64" OR
+           (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(AMD64|amd64|x86_64)$"))
+        set(transform "${runtime}/kotoha_sha256_x86.cpp")
+        set(flags "-msha;-msse4.1;-mssse3")
+    else()
+        message(FATAL_ERROR "Unsupported native runtime architecture")
+    endif()
+    set_source_files_properties("${transform}" PROPERTIES COMPILE_OPTIONS "${flags}")
+    target_sources(${target} PRIVATE "${runtime}/kotoha_runtime.cpp" "${transform}")
+    target_include_directories(${target} PRIVATE "${runtime}" "${root}/design/specs"
+        "${KOTOHA_LLAMA_SOURCE_DIR}/vendor")
+    target_link_libraries(${target} PRIVATE llama)
+    target_compile_features(${target} PRIVATE cxx_std_17)
+    target_compile_options(${target} PRIVATE -Wall -Wextra -Werror)
+endfunction()
