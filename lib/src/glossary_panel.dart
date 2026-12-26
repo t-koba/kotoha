@@ -57,8 +57,21 @@ class _GlossaryPanel extends StatelessWidget {
         if (terms.isEmpty)
           Text(strings.glossaryEmpty)
         else
-          for (var index = 0; index < terms.length; index++)
-            _termTile(context, index),
+          // The workspace keeps this section alive. Bound its viewport so a
+          // pasted glossary neither builds every tile nor buries the editor.
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(context).height / 2,
+            ),
+            child: ListView.builder(
+              key: const ValueKey('glossary-terms'),
+              primary: false,
+              shrinkWrap: true,
+              padding: EdgeInsets.zero,
+              itemCount: terms.length,
+              itemBuilder: _termTile,
+            ),
+          ),
       ],
     );
   }

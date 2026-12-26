@@ -1205,14 +1205,16 @@ void main() {
       tester.testTextInput.setClientArgs!['enableIMEPersonalizedLearning'],
       isFalse,
     );
+    final extras = List.generate(32, (i) => 'term$i\tvalue$i');
     await tester.enterText(
       find.byKey(const ValueKey('glossary-paste-input')),
       'Kotoha\tことは\tja\ten\n'
       '端末\tdevice\n'
+      '${extras.join('\n')}\n'
       'bad\tline\ttoo\tmany\tcolumns',
     );
     await tester.pump();
-    expect(find.text('追加できる用語: 2'), findsOneWidget);
+    expect(find.text('追加できる用語: 34'), findsOneWidget);
     expect(find.text('読み取れない行: 1'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('glossary-paste-add')));
     await tester.pumpAndSettle();
@@ -1226,9 +1228,24 @@ void main() {
       (clipboardCalls.single.arguments as Map)['text'],
       'term\trendering\tsource_language\ttarget_language\n'
       'Kotoha\tことは\tja\ten\n'
-      '端末\tdevice\t\t',
+      '端末\tdevice\t\t\n'
+      '${extras.map((row) => '$row\t\t').join('\n')}',
     );
     expect(find.text('用語集をコピーしました。'), findsOneWidget);
+
+    final list = find.byKey(const ValueKey('glossary-terms'));
+    await tester.ensureVisible(list);
+    await tester.pumpAndSettle();
+    final last = find.text('term31 → value31');
+    await tester.dragUntilVisible(
+      last.hitTestable(),
+      list,
+      const Offset(0, -200),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(last);
+    await tester.pumpAndSettle();
+    expect(find.text('value31'), findsOneWidget);
   });
 
   testWidgets('edits a translation one source segment at a time', (
