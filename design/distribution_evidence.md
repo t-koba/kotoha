@@ -111,8 +111,8 @@ and closed until evidence is tied to the same release artifact:
   member list for the app's. `quants.c.o` and `repack.cpp.o` each occur
   twice per CPU archive; name alone cannot distinguish them.
 
-  Separate API-35 emulator runs passed the PLaMo workspace translation route
-  (`51873518422`, SHA `5df076d1ca79e979275b4007089eb2f81be13835`) and
+  Separate API-35 emulator runs passed the offline PLaMo workspace translation route
+  (`51878449334`, SHA `7b52c3ca5f2dea1760235e74f14609cd1a86230b`) and
   stored activation without inference (`51874198348`, SHA
   `1690384dd8283d21b7c5ee4210fa6cdabc1d27f8`). Neither establishes quality,
   device capacity, or support in an ordinary build.

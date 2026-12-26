@@ -18,8 +18,8 @@ The [Android emulator runs](distribution_evidence.md) exercised a real
 stored PLaMo package. Both workflows rechecked and accepted terms through the
 workspace, granted translation permission separately and removed the temporary
 package. The inference run also invoked the per-card action, required Japanese
-output and edited it. Those runs arranged storage and injected prompting by name; they
-do not automate the system folder picker or verify an ordinary deployment.
+output and edited it. The offline inference run used the pinned declaration policy.
+Both arranged storage and supplied test configuration; they do not automate the system folder picker or verify an ordinary deployment.
 Neither these runs nor the Linux load-and-output smoke measure language quality.
 
 The inference workflow disconnects the disposable API 35 emulator after
@@ -105,7 +105,14 @@ The following gates remain open before the production automatic-translation rout
   extracts. This does not resolve Android patches or third-party terms:
   compare the APK link inventory with the NDK inputs, not just the version.
 - **Quality:** the official WMT24++ reference sample for `en→ja_JP`, `en→gu_IN`, `en→kn_IN`, and `en→ml_IN` is pinned in `wi_5e0570ef4afd2eae0d6c17267b1317e9`. No complete dataset-aligned Android product-path scores or paired comparison with exact MTME system outputs are established. The two-prompt smoke is not a substitute; no per-language score, quality pass, or broad language claim is established.
-- **Device performance:** collect arm64 evidence before making phone-speed, memory, thermal, or battery claims. x86_64 emulator results do not establish these properties.
+- **Device performance:** the opt-in inference workflow collects
+  `plamo-peak-rss.csv` from the debug workspace process. It records the
+  lifetime RSS high-water mark in bytes just before invoking translation and
+  when the first result arrives. This includes Flutter, the test harness and
+  shared pages. The difference is not the model’s memory requirement: the
+  previous high can mask allocations, and other activity can raise it.
+  Use these observations for the short x86_64 emulator smoke only. Collect
+  arm64 evidence before making phone-speed, memory, thermal or battery claims.
 
 ## Retired candidate
 

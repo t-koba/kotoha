@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:kotoha/model_package_android.dart';
+import 'package:path_provider/path_provider.dart';
 
 import 'support/plamo_stored_package.dart';
 
@@ -60,12 +61,14 @@ void main() {
         if (button.onPressed == null) {
           fail('The authorized workspace translate action is unavailable.');
         }
+        final peakBefore = ProcessInfo.maxRss;
         await tester.tap(translateButton);
         await tester.pump();
         final output = await tester.runAsync(
           () => outputReady.future.timeout(const Duration(minutes: 10)),
         );
         if (output == null) fail('Workspace translation did not complete.');
+        final peakAfter = ProcessInfo.maxRss;
         final hasJapaneseOutput =
             output.trim().isNotEmpty &&
             RegExp(r'[\u3040-\u30ff\u3400-\u9fff]').hasMatch(output);
@@ -79,6 +82,13 @@ void main() {
         if (outputController.text != 'edited translation') {
           fail('The workspace translation result was not editable.');
         }
+        // Process lifetime high-water marks, including Flutter and test code.
+        if (peakBefore <= 0 || peakAfter < peakBefore) {
+          fail('Android process peak RSS unavailable or inconsistent.');
+        }
+        final support = await getApplicationSupportDirectory();
+        await File('${support.path}/plamo-peak-rss')
+            .writeAsString('$peakBefore,$peakAfter');
       } finally {
         outputController.removeListener(observeOutput);
       }
