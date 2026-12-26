@@ -253,20 +253,16 @@ void main() {
     );
   }, variant: const TargetPlatformVariant({TargetPlatform.android}));
 
-  testWidgets('truncated chunk is halved and retried', (tester) async {
-    var calls = 0;
+  testWidgets('truncated chunks retry together and preserve separators', (
+    tester,
+  ) async {
+    final sizes = <int>[];
     messenger.setMockMethodCallHandler(evidenceChannel, (call) async {
       final segments = call.arguments['segments'] as List;
-      if (call.method == 'translate') {
-        calls++;
-        if (calls == 1) {
-          return List<Uint8List?>.filled(segments.length, null);
-        }
-      }
-      return List.filled(
-        segments.length,
-        Uint8List.fromList(utf8.encode('translated output')),
-      );
+      sizes.add(segments.length);
+      if (sizes.length == 1)
+        return List<Uint8List?>.filled(segments.length, null);
+      return [for (var i = 0; i < segments.length; i++) utf8.encode('part$i')];
     });
     final authorization = await acceptSyntheticModel();
     final session = ModelSession()
@@ -281,14 +277,20 @@ void main() {
       promptingByModelId: {authorization.modelId: const PlamoPrompting()},
     );
     await fillCard(tester);
-    await tester.tap(translateButton());
+    final paragraph = '${'A' * 100} ${'B' * 100}';
+    await tester.enterText(
+      find.byKey(const ValueKey('source-text')),
+      '$paragraph\n\n$paragraph',
+    );
+    await tester.pumpAndSettle();
+    tester.widget<IconButton>(translateButton()).onPressed!();
     await tester.pumpAndSettle();
 
-    expect(calls, 3);
+    expect(sizes, [2, 4]);
     final field = tester.widget<TextField>(
       find.byKey(const ValueKey('translation-text-0')),
     );
-    expect(field.controller!.text, 'translated output translated output');
+    expect(field.controller!.text, 'part0 part1\n\npart2 part3');
   }, variant: const TargetPlatformVariant({TargetPlatform.android}));
 
   testWidgets(
@@ -334,7 +336,7 @@ void main() {
       tester.widget<IconButton>(translateButton()).onPressed!();
       await tester.pumpAndSettle();
 
-      expect(batchSizes, [2, 1, 1, 1]);
+      expect(batchSizes, [2, 2, 1]);
       expect(sources, [
         paragraphs.first,
         paragraphs[1],

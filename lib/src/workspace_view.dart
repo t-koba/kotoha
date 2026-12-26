@@ -167,43 +167,16 @@ mixin _WorkspaceView on State<TextWorkspacePage>
         sourceLanguage: sourceLanguage,
         targetLanguage: targetLanguage,
       );
-      Future<String> retryChunk(TranslationChunk part) async {
-        if (cancelled) return '';
-        final job = _localTranslation.translate(
-          consents: _modelSession.consents,
-          registry: _modelSession.registry,
-          authorization: authorization,
-          request: request,
-          now: DateTime.now().toUtc(),
-          sourceText: part.text,
-          inputSnapshot: snapshotId,
-          glossary: glossaryTerms,
-        );
-        active = job;
-        try {
-          return '${await job.result}${part.separatorAfter}';
-        } on PlatformException catch (error) {
-          if (error.code != 'output_truncated') rethrow;
-          final halves = halvedChunk(part);
-          if (halves == null) rethrow;
-          if (cancelled) return '';
-          final first = await retryChunk(halves[0]);
-          if (cancelled) return '';
-          final second = await retryChunk(halves[1]);
-          return '$first$second';
-        }
-      }
-
-      final buffer = StringBuffer();
-      while (input.hasNext) {
-        if (cancelled) return;
+      // Complete one bounded batch in source order. Only truncated slots
+      // contribute children to the next round, sharing the same batch limits.
+      Future<List<String>> translateBatch(TranslationBatchInput pending) async {
         final batchJob = _localTranslation.translateBatch(
           consents: _modelSession.consents,
           registry: _modelSession.registry,
           authorization: authorization,
           request: request,
           now: DateTime.now().toUtc(),
-          input: input,
+          input: pending,
           inputSnapshot: snapshotId,
           glossary: glossaryTerms,
         );
@@ -213,28 +186,34 @@ mixin _WorkspaceView on State<TextWorkspacePage>
         if (outputs.length != parts.length) {
           throw StateError('Missing native translation output');
         }
-        if (cancelled) return;
-
+        if (cancelled) return const [];
+        final retries = <TranslationChunk>[];
         for (var i = 0; i < parts.length; i++) {
-          if (cancelled) return;
-          final part = parts[i];
-          final output = outputs[i];
-          if (output != null) {
-            buffer.write(output);
-            buffer.write(part.separatorAfter);
-            continue;
-          }
-          final halves = halvedChunk(part);
-          if (halves == null) {
-            throw PlatformException(
-              code: 'output_truncated',
-              message: 'The translation output was truncated.',
-            );
-          }
-          buffer.write(await retryChunk(halves[0]));
-          if (cancelled) return;
-          buffer.write(await retryChunk(halves[1]));
+          if (outputs[i] != null) continue;
+          final halves = halvedChunk(parts[i]);
+          if (halves == null) throw PlatformException(code: 'output_truncated');
+          retries.addAll(halves);
         }
+        final children = <String>[];
+        final retryInput = TranslationBatchInput(retries);
+        while (retryInput.hasNext) {
+          children.addAll(await translateBatch(retryInput));
+          if (cancelled) return const [];
+        }
+        var child = 0;
+        return [
+          for (var i = 0; i < parts.length; i++)
+            if (outputs[i] == null)
+              children[child++] + children[child++]
+            else
+              outputs[i]! + parts[i].separatorAfter,
+        ];
+      }
+
+      final buffer = StringBuffer();
+      while (input.hasNext) {
+        buffer.writeAll(await translateBatch(input));
+        if (cancelled) return;
       }
       if (current()) result = buffer.toString();
     } on PlatformException catch (error) {
