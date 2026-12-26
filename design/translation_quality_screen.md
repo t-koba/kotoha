@@ -16,7 +16,7 @@ The primary metric is SacreBLEU `2.5.1` chrF++ with `char_order=6`, `word_order=
 
 This is a developer-only Linux host harness for the same Kotoha native runtime and generation settings. It directly registers pinned local model bytes; it does **not** qualify the Android UI, user-package import/consent route, or target-device behavior. It makes no latency, memory, human-quality, or untested-language claim.
 
-The direct-reference baseline is not a noninferiority pass. The official released MTME system outputs have not been obtained and aligned to these rows. Until exact released outputs and source alignment are available, the `−3 chrF++` paired-bootstrap comparison remains unset; vendor aggregates and unrelated smoke text are not substitutes.
+The direct-reference baseline is not a noninferiority pass. The [MTME release](https://github.com/google-research/mt-metrics-eval/issues/27) includes only a subset of the published systems. To identify candidates before pinning a comparator, run `python3 tools/mtme_inventory.py mt-metrics-eval-v2.tgz` with the [upstream archive](https://data.statmt.org/wmt26/mt-metrics-eval-v2.tgz). The inventory checks source order against all pinned rows, including excluded ones, and reports archive and member hashes, output counts and missing entries without retaining text. Matching counts do not establish that a file is machine output rather than a human reference or that it covers every selected row. Until exact released outputs and source alignment are available, the `−3 chrF++` paired-bootstrap comparison remains unset; vendor aggregates and unrelated smoke text are not substitutes.
 
 ## Execution, resumability, and retention
 

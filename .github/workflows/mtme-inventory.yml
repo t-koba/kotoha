@@ -1,0 +1,27 @@
+name: WMT24++ comparator inventory
+
+on:
+  push:
+    branches: [mizu]
+    paths:
+      - .github/workflows/mtme-inventory.yml
+      - tools/mtme_inventory.py
+
+permissions:
+  contents: read
+
+jobs:
+  alignment:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check released source order against pinned references
+        run: |
+          archive=$(mktemp)
+          trap 'rm -f "$archive"' EXIT
+          curl --fail --silent --show-error --max-time 420 --max-filesize 2147483648 \
+            https://data.statmt.org/wmt26/mt-metrics-eval-v2.tgz -o "$archive"
+          python3 tools/mtme_inventory.py "$archive"
