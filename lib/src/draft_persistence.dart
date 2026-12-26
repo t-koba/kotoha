@@ -11,7 +11,7 @@ mixin _DraftPersistence on State<TextWorkspacePage> {
   set _selectedFindTarget(Object? value);
   set _lastRemoval(_RemovedTranslation? value);
   _TranslationFields _newTranslation([ManualTranslationDraft? draft]);
-  void _replaceDocumentText(_DraftController controller, String text);
+  void _replaceSourceDocument(String text);
   // Restore feedback lives in the workspace panel: one holder owns the
   // message, timer and generation.
   final _restoreNotice = _TimedNotice();
@@ -33,7 +33,7 @@ mixin _DraftPersistence on State<TextWorkspacePage> {
   // can be typed into and reverted, so the draft alone cannot tell an
   // editor raced the picker/read from one that never changed.
   int _workspaceMutationCount = 0;
-  // Increment only for whole-source replacements: the JSON editor uses this
+  // Increment only for whole-source replacements: structured panels use this
   // to discard pending edits when another document has identical bytes.
   int _documentRevision = 0;
 
@@ -66,7 +66,7 @@ mixin _DraftPersistence on State<TextWorkspacePage> {
   void _applySavedDraft(TextWorkspaceDraft draft) {
     setState(() {
       _sourceLanguage.replaceText(draft.sourceLanguage);
-      _replaceDocumentText(_sourceText, draft.sourceText);
+      _replaceSourceDocument(draft.sourceText);
       for (final old in _translations) {
         if (identical(_selectedFindTarget, old)) {
           _selectedFindTarget = null;

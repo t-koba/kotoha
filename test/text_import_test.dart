@@ -505,11 +505,13 @@ void main() {
   }
 
   importTest(
-    'confirming a different document clears pending JSON translations',
+    'same-text replacement resets JSON edits and flags existing translations',
     (tester) async {
-      const first = '{"id":1,"name":"one"}';
-      const second = '{"id":2,"name":"one"}';
-      await open(tester, source: first);
+      const source = '{"id":1,"name":"one"}';
+      await open(tester, source: source);
+      await tester.enterText(field('translation-text-0'), 'Manual');
+      await tester.pumpAndSettle();
+      expect(field('mark-reviewed-0'), findsNothing);
 
       const jsonField = ValueKey<String>('structured-json-field-0');
       final panel = find.byKey(const ValueKey('structured-json-panel'));
@@ -520,19 +522,20 @@ void main() {
       await tester.enterText(find.byKey(jsonField), 'un');
       expect(controller(tester, 'structured-json-field-0').text, 'un');
 
-      picker.pick = () async => textFile('second.txt', second);
+      picker.pick = () async => textFile('second.txt', source);
       await import(tester);
       await tester.tap(find.text('Replace'));
       await tester.pumpAndSettle();
 
-      expect(controller(tester, 'source-text').text, second);
+      expect(controller(tester, 'source-text').text, source);
       expect(controller(tester, 'structured-json-field-0').text, isEmpty);
+      expect(field('mark-reviewed-0'), findsOneWidget);
 
       final apply = find.byKey(const ValueKey('structured-json-apply'));
       await tester.ensureVisible(apply);
       await tester.tap(apply);
       await tester.pumpAndSettle();
-      expect(controller(tester, 'source-text').text, second);
+      expect(controller(tester, 'source-text').text, source);
     },
   );
 

@@ -332,8 +332,12 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
   /// A programmatic document replacement bypasses TextField.onChanged, so it
   /// must clear find feedback itself. Callers own the surrounding setState.
   @override
-  void _replaceDocumentText(_DraftController controller, String text) {
-    controller.replaceText(text);
+  void _replaceSourceDocument(String text) {
+    final generation = _sourceGeneration.value;
+    _sourceText.replaceText(text);
+    // A replacement is a fresh snapshot even when the text listener saw
+    // no difference. Never carry approval or an active job across documents.
+    if (_sourceGeneration.value == generation) _sourceGeneration.value++;
     _documentRevision++;
     _clearFindFeedback();
   }

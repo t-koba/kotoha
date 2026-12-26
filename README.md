@@ -61,8 +61,9 @@
    or clipboard features; copying neither saves nor deletes an explicitly
    saved encrypted draft.
 
-Changing the source text or source language (including import or replacement)
-flags previously populated translations for review. A new card starts with no
+Changing the source text or language flags populated translations for review.
+Confirming a source import does this even if the new file has identical text.
+A new card starts with no
 reminder when you first enter text. Clearing a translation hides the reminder
 while the card is empty. Undoing the clear or typing new text brings back any
 pending reminder. Check the translation against the current source and choose

@@ -253,8 +253,7 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
                   ListenableBuilder(
                     listenable: Listenable.merge([
                       _modelSession,
-                      _sourceText,
-                      _sourceLanguage,
+                      _sourceGeneration,
                       fields.language,
                     ]),
                     builder: (context, _) {

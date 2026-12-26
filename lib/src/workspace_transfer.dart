@@ -64,7 +64,7 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
         );
         return;
       }
-      setState(() => _replaceDocumentText(_sourceText, text));
+      setState(() => _replaceSourceDocument(text));
     } on TextDocumentTooLarge {
       if (mounted) {
         _showSourceImportNotice(
