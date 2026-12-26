@@ -23,13 +23,16 @@ prospectively choose to deem waived or otherwise exclude such Section(s) of
 the License, but only in their entirety and only with respect to the Combined
 Software.
 
-Legacy LLVM license (MIT option)
+MIT license (legacy LLVM option and CityHash)
 
 libc++, libc++abi and libunwind:
 Copyright (c) 2009-2014 by the contributors listed in CREDITS.TXT
 
 compiler-rt:
 Copyright (c) 2009-2015 by the contributors listed in CREDITS.TXT
+
+CityHash (libc++ 64-bit hashing):
+Copyright (c) 2011 Google, Inc.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

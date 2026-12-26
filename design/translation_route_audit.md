@@ -141,6 +141,16 @@ The following gates remain open before the production automatic-translation rout
   extracts. This does not resolve Android patches or third-party terms:
   compare the APK link inventory with the NDK inputs, not just the version.
   See the [compiler-rt review](#android-compiler-rt) below.
+- **CityHash:** the [x86_64 probe](https://github.com/t-koba/kotoha/actions/runs/51909820448)
+  lists `sysroot/usr/include/c++/v1/__functional/hash.h` in `android-selected-sha256.txt`.
+  SHA-256 `5c007b6c8178fd4c8d116b70fab33d066b4b6baf43eea153faebe2e7f4f6af66`
+  matches the [r28c prebuilt](https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+/refs/tags/ndk-r28c/clang-r530567e/include/c++/v1/__functional/hash.h)
+  and [LLVM base](https://github.com/llvm/llvm-project/blob/3b5e7c83a6e226d5bd7ed2e9b67449b64812074c/libcxx/include/__functional/hash.h#L44-L46).
+  This header identifies CityHash64 for 64-bit `size_t`. Include
+  [Google’s notice](https://github.com/google/cityhash/blob/f5dc54147fcce12cefd16548c8e760d68ac04226/COPYING)
+  with the identical MIT terms in `LLVM-runtimes.txt`. This is a precaution
+  for inline code, not a claim about the exact CityHash revision or surviving
+  APK instructions. Extraction of `hash.cpp.o` alone would not establish either.
 - **Quality:** the [paired WMT24++ screen](translation_quality_screen.md) completed all 400 examples in run `51891705563`. English to Japanese, Gujarati, Kannada and Malayalam each failed the predeclared noninferiority gate. None is accepted for product use. The Linux measurement does not establish Android translation quality.
 - **Device performance:** the opt-in inference workflow collects
   `plamo-workspace-metrics.csv` from the debug workspace process using the
