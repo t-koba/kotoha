@@ -8,6 +8,11 @@ import subprocess
 from tools.engine_probe.android_linkage import parse_needed
 
 
+def _sha256(path):
+    with path.open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
 def _elf(path):
     result = subprocess.run(['readelf', '-Wdn', path], capture_output=True)
     if result.returncode:
@@ -52,9 +57,7 @@ def _archives(directory, cwd, ndk, project):
             origin = 'project_build'
         else:
             raise ValueError('archive outside runtime build and NDK')
-        with path.open('rb') as stream:
-            digest = hashlib.file_digest(stream, 'sha256').hexdigest()
-        records.append({'origin': origin, 'archive': path.name, 'sha256': digest,
+        records.append({'origin': origin, 'archive': path.name, 'sha256': _sha256(path),
                         'members': int(total), 'extracted': int(count), 'named_extractions': names})
     if members or not records:
         raise ValueError('unmatched or missing archive statistics')
@@ -63,13 +66,18 @@ def _archives(directory, cwd, ndk, project):
 
 def runtime_link(directory: Path, packaged: Path) -> dict:
     inputs = (directory / 'inputs').read_text(encoding='utf-8').splitlines()
-    if len(inputs) != 3 or not all(Path(line).is_absolute() for line in inputs):
+    if len(inputs) != 5 or not all(Path(line).is_absolute() for line in inputs):
         raise ValueError('incomplete CMake runtime link record')
-    cwd, ndk, linked = (Path(line).resolve(strict=True) for line in inputs)
+    cwd, ndk, linked, cc, cxx = (Path(line).resolve(strict=True) for line in inputs)
+    if not all(tool.is_relative_to(ndk) and tool.is_file() for tool in (cc, cxx)):
+        raise ValueError('compiler outside Android NDK or not a file')
+    # clang++ normally resolves to the same driver as clang.
+    drivers = {path: _sha256(path) for path in {cc, cxx}}
     elf = _elf(packaged)
     if elf != _elf(linked):
         raise ValueError('packaged runtime does not match recorded link')
     revision, = re.findall(r'(?m)^Pkg\.Revision[ \t]*=[ \t]*([0-9.]+)[ \t]*$',
                            (ndk / 'source.properties').read_text(encoding='utf-8'))
     return {**elf, 'ndk_revision': revision,
+            'configured_clang_sha256': {'c': drivers[cc], 'cxx': drivers[cxx]},
             'archives': _archives(directory, cwd, ndk, Path(__file__).resolve().parents[1])}

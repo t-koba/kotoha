@@ -105,7 +105,7 @@ def build_inventory(
     for rows in (native, licenses):
         rows.sort(key=lambda row: str(row["path"]))
     return {
-        "schema_version": 2,
+        "schema_version": 3,
         "evidence_only": True,
         "source_sha": source_sha,
         "run_id": run_id,

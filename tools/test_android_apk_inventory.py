@@ -102,7 +102,9 @@ class AndroidApkInventoryTests(unittest.TestCase):
             apk = root / 'app.apk'
             _write_apk(apk, {f'lib/{abi.name}/{RUNTIME}': b'runtime'})
             (abi / RUNTIME).write_bytes(b'linked')
-            (abi / 'inputs').write_text(f'{abi}\n{abi}\n{abi / RUNTIME}\n')
+            cc = abi / 'clang'
+            cc.write_bytes(b'compiler')
+            (abi / 'inputs').write_text(f'{abi}\n{abi}\n{abi / RUNTIME}\n{cc}\n{cc}\n')
             (abi / 'source.properties').write_text('Pkg.Revision = 28.2.13676358\n')
             archive = abi / 'libc++_static.a'
             archive.write_bytes(b'archive')
@@ -118,6 +120,8 @@ class AndroidApkInventoryTests(unittest.TestCase):
                 args = dict(notices={}, source_sha=SOURCE_SHA, run_id='123', run_attempt='1', link_evidence=root)
                 report = build_inventory(apk, **args)
                 link = report['native_libraries'][0]['link']
+                digest = hashlib.sha256(b'compiler').hexdigest()
+                self.assertEqual(link['configured_clang_sha256'], {'c': digest, 'cxx': digest})
                 self.assertEqual(link['needed'], ['libm.so'])
                 self.assertEqual(link['archives'], [{
                     'origin': 'ndk', 'archive': archive.name, 'members': 2, 'extracted': 1,

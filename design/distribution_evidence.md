@@ -92,15 +92,17 @@ and closed until evidence is tied to the same release artifact:
   inventory bound to the APK digest, source SHA, and CI run/attempt.
   Both this inventory and the unsigned release manifest check that the APK
   contains exactly the committed `assets/licenses/` files, byte for byte.
-  `android-evidence-runtime-apk-inventory` schema 2 associates each packaged
+  `android-evidence-runtime-apk-inventory` schema 3 associates each packaged
   runtime with its CMake output by matching GNU build ID and ordered ELF
   `DT_NEEDED` entries across stripping. The report records the NDK revision,
-  archive names, origins and SHA-256 for archives with extractions, LLD
+  SHA-256 of the C and C++ Clang drivers configured by CMake (resolved
+  within the NDK and hashed at inventory time), archive names, origins and
+  SHA-256 for archives with extractions, LLD
   `--print-archive-stats` counts, and object names from `--why-extract`.
   Compare `extracted` with the number of named extractions before using a
   member list. Identical names need not identify unique objects. Raw paths,
   symbols and binaries stay on the runner. This is link-input evidence, not
-  proof of retained sections, header origins, transitive runtime resolution,
+  proof of per-object commands, retained sections, header origins, runtime resolution,
   or licensing. The standalone engine probe is a different link.
 
   For source `508001322774ad145ff1696de751c1985408071a`, run `51876326610`
@@ -110,11 +112,20 @@ and closed until evidence is tied to the same release artifact:
   `libc.so`. LLD extracted 43 llama, two ggml, 13 ggml-cpu and eight
   ggml-base objects per ABI. The NDK 28.2.13676358 inputs included 26
   libc++, 15 libc++abi and five unwind objects each, plus 13 compiler-rt
-  builtins on arm64 and four on x86_64. The four x86_64 archive SHA-256s
-  match the [standalone probe](archive/engine_probe.md), but even there
-  the probe recorded only one builtins member. Do not substitute its
-  member list for the app's. `quants.c.o` and `repack.cpp.o` each occur
-  twice per CPU archive; name alone cannot distinguish them.
+  builtins on arm64 and four on x86_64.
+  `quants.c.o` and `repack.cpp.o` each occur twice per CPU archive; name
+  alone cannot distinguish them.
+
+  For `720ffebd19a317498ca46393e97144e4d5acf476`, the [APK link](https://github.com/t-koba/kotoha/actions/runs/51909861575)
+  and [standalone probe](https://github.com/t-koba/kotoha/actions/runs/51909820448)
+  agree on all four x86_64 NDK archive SHA-256s and the 46 named libc++,
+  libc++abi and unwind members. The probe map lists only `emutls.c.o` for
+  compiler-rt; the APK link also extracts `comparetf2.c.o`, `divti3.c.o`
+  and `udivmodti4.c.o`. Do not substitute the probe map for the app link.
+  The probe’s `executable-tool-sha256.txt` identifies NDK Clang as
+  `6156dd4e5e466333197a00b8d20bca72c292186643b749dcaaa3aa9164afb1de`;
+  compare the APK inventory’s `configured_clang_sha256` against this for
+  r28c on Linux x86_64. That APK predates compiler capture.
 
   API 35 emulator run `51887005253` (SHA `b04a694f0d95d52acd86bfed4d45c76c224c1e3c`)
   passed DocumentsUI selection, private copy, reactivation and offline PLaMo
