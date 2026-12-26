@@ -15,7 +15,9 @@ The table shows chrF++ points from `plamo-quality-report-51891705563-1/plamo-qua
 | Kannada | 1.13 | 1.23 | 7.13 | 0.96 | 1.64 | Google 58.13 | −56.49 | −58.81 |
 | Malayalam | 46.43 | 46.04 | 44.50 | 46.39 | 46.14 | Microsoft 52.47 | −6.33 | −7.66 |
 
-Kannada shows very little reference overlap across all four domains. The text-free scores alone cannot distinguish a language-selection problem from model or decoding errors. For Japanese, even the smallest observed gap does not establish noninferiority. Compare systems within a direction, not raw scores across scripts. These results do not cover reverse directions or other languages.
+**Kannada is outside the model’s documented coverage.** The [pinned GGUF language table](https://huggingface.co/pfnet/plamo-3-translate-0.8b-GGUF/blob/437115d67f543bcf630eac1cdc0735f8cdee4b2e/README.md#supported-languages) lists `en`, `ja`, `gu` and `ml`, but not `kn`. The benchmark maps `en-kn_IN` to PFML3 output `lang=kn` for both initial and retry prompts. A well-formed code does not establish model support. Keep these 100 examples in the fixed baseline as an out-of-coverage result, not a product direction. For example, literary segment 793 had 691 candidate and 722 reference character unigrams, only six matches and no matching bigram. The text-free statistics cannot identify the generated language.
+
+For Japanese, even the smallest observed gap does not establish noninferiority. Compare systems within a direction, not raw scores across scripts. These results do not cover reverse directions or other languages.
 
 ## Evaluation inputs
 
