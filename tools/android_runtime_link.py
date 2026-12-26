@@ -1,4 +1,4 @@
-"""Associate private LLD extraction records with a packaged Android ELF."""
+"""Bind private LLD link evidence to a packaged Android ELF."""
 from collections import defaultdict
 import hashlib
 import json
@@ -13,6 +13,13 @@ from tools.engine_probe.android_linkage import parse_needed
 def _sha256(path):
     with path.open('rb') as stream:
         return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
+def _section_id(kind: str, name: str) -> str:
+    return hashlib.sha256(
+        b'kotoha-android-runtime-section-v1\0' + kind.encode('ascii') +
+        b'\0' + name.encode('utf-8')
+    ).hexdigest()
 
 
 def _elf(path):
@@ -128,8 +135,10 @@ def _retained_sections(build: Path, ndk: Path, map_path: Path, max_bytes: int) -
                 'member_id': identity,
                 'contributions': member['contributions'],
                 'retained_bytes': member['retained_bytes'],
-                'input_sections': sorted(member['input_sections']),
-                'output_sections': sorted(member['output_sections']),
+                'input_section_ids': sorted(_section_id('input', section)
+                                            for section in member['input_sections']),
+                'output_section_ids': sorted(_section_id('output', section)
+                                             for section in member['output_sections']),
             })
         member_count += len(entries)
         contribution_count += len(archive['contributions'])
@@ -140,13 +149,14 @@ def _retained_sections(build: Path, ndk: Path, map_path: Path, max_bytes: int) -
     archives.sort(key=lambda row: (row['origin'], row['archive'], row['archive_sha256']))
     return {
         'schema_version': 1,
-        'scope': 'LLD input-section contributions from each retained archive member; direct objects are not itemized.',
+        'scope': ('LLD input-section contributions from each retained archive member; direct objects are not itemized. '
+                  'Section identities are domain-separated SHA-256 values, not raw section names.'),
         'map': {'size_bytes': map_record['size'], 'sha256': map_record['sha256']},
         'archive_count': len(archives), 'member_count': member_count,
         'contribution_count': contribution_count, 'archives': archives,
         'limitations': (
             'Member identities are name-level; duplicate names in one archive are combined. '
-            'Source paths, symbols and raw maps are omitted. This does not establish source/header '
+            'Raw section names, source paths, symbols and maps are omitted. This does not establish source/header '
             'origins, complete native dependency closure, license applicability or distribution rights.'
         ),
     }

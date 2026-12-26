@@ -118,10 +118,10 @@ def build_inventory(
         "native_libraries": native,
         "license_assets": licenses,
         "limitations": (
-            "The report contains no APK bytes, model bytes, test text, raw link maps, source paths or symbols. "
-            "Retained-section member identities are name-level and may combine duplicate names. "
-            "The evidence does not establish complete dependency or notice closure, license applicability, "
-            "distribution rights, installability, product support, or release acceptance."
+            "The report contains no APK/model bytes, test text, raw maps, section names, source paths or symbols; "
+            "section identities are domain-separated SHA-256 values. Member identities are name-level and "
+            "may combine duplicate names. The evidence does not establish complete dependency or notice closure, "
+            "license applicability, distribution rights, installability, product support, or release acceptance."
         ),
     }
 

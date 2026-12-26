@@ -113,9 +113,10 @@ class AndroidApkInventoryTests(unittest.TestCase):
             cc = ndk / 'clang'
             cc.write_bytes(b'compiler')
             map_path = build / 'kotoha-runtime.map.pending'
+            private_section = '.text._ZN3private12secretSymbolEv'
             map_path.write_text(
                 f'  1000 1000 8 4 .text\n'
-                f'  1000 1000 8 4 {archive}(regex.cpp.o):(.text.regex)\n',
+                f'  1000 1000 8 4 {archive}(regex.cpp.o):({private_section})\n',
                 encoding='utf-8',
             )
             (evidence / 'inputs').write_text(
@@ -148,9 +149,17 @@ class AndroidApkInventoryTests(unittest.TestCase):
                 self.assertEqual(retained['member_count'], 1)
                 self.assertEqual(retained['contribution_count'], 1)
                 self.assertEqual(retained['archives'][0]['archive'], archive.name)
-                self.assertEqual(retained['archives'][0]['members'][0]['input_sections'], ['.text.regex'])
-                self.assertEqual(retained['archives'][0]['members'][0]['output_sections'], ['.text'])
+                member = retained['archives'][0]['members'][0]
+                input_id = hashlib.sha256(
+                    b'kotoha-android-runtime-section-v1\0input\0' +
+                    private_section.encode('utf-8')).hexdigest()
+                output_id = hashlib.sha256(
+                    b'kotoha-android-runtime-section-v1\0output\0.text').hexdigest()
+                self.assertEqual(member['input_section_ids'], [input_id])
+                self.assertEqual(member['output_section_ids'], [output_id])
                 encoded = json.dumps(report)
+                self.assertNotIn(private_section, encoded)
+                self.assertNotIn('secretSymbol', encoded)
                 self.assertNotIn(temporary, encoded)
                 self.assertNotIn('regex.cpp.o', json.dumps(retained))
                 self.assertNotIn('privateSymbol', encoded)
