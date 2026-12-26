@@ -13,6 +13,11 @@ void main() {
   <item id="b2"><name>Banana</name></item>
 </catalog>''';
     final document = parseXmlStringSegments(source);
+    final limited = parseXmlStringSegments(source, maxValues: 3);
+    expect(
+      limited.values.map((v) => v.label),
+      document.values.take(4).map((v) => v.label),
+    );
     expect(
       document.values.map(
         (value) => (value.path, value.attribute, value.value, value.label),

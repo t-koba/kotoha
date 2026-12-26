@@ -48,7 +48,8 @@ class StructuredXmlPanel extends StatelessWidget {
         applied: strings.structuredApplied,
         writeFailed: strings.structuredWriteFailed,
       ),
-      parse: (source, rowLimit) => _XmlValues(parseXmlStringSegments(source)),
+      parse: (source, rowLimit) =>
+          _XmlValues(parseXmlStringSegments(source, maxValues: rowLimit)),
     );
   }
 }

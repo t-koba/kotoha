@@ -162,7 +162,10 @@ class XmlStringSegments {
 /// Throws [FormatException] when the document is not well-formed XML, uses an
 /// entity declaration this editor does not resolve, or contains a character
 /// reference outside Unicode.
-XmlStringSegments parseXmlStringSegments(String source) {
+///
+/// With [maxValues], retain one extra value to signal overflow while still
+/// checking the rest of the document for invalid references.
+XmlStringSegments parseXmlStringSegments(String source, {int? maxValues}) {
   try {
     XmlDocument.parse(source);
   } on XmlException catch (error) {
@@ -172,10 +175,12 @@ XmlStringSegments parseXmlStringSegments(String source) {
   final segments = <XmlStringSegment>[];
   final stack = <_OpenElement>[];
 
-  void addValue(String path, String? attribute, int start, int end) {
+  void addValue(String? attribute, int start, int end) {
     final raw = source.substring(start, end);
     final value = _decode(raw);
+    if (maxValues != null && segments.length > maxValues) return;
     if (value.trim().isEmpty) return;
+    final path = stack.map((element) => element.component).join('/');
     final label = attribute == null ? path : '$path@$attribute';
     segments.add(
       XmlStringSegment(
@@ -211,7 +216,7 @@ XmlStringSegments parseXmlStringSegments(String source) {
         if (stack.isEmpty) {
           throw const FormatException('Text outside the root element.');
         }
-        addValue(stack.last.path, null, start, end);
+        addValue(null, start, end);
       }
     }
 
@@ -239,10 +244,9 @@ XmlStringSegments parseXmlStringSegments(String source) {
 }
 
 class _OpenElement {
-  _OpenElement(this.name, this.path);
+  _OpenElement(this.component);
 
-  final String name;
-  final String path;
+  final String component;
   final Map<String, int> childCounts = <String, int>{};
 }
 
@@ -252,7 +256,7 @@ int _readStartTag(
   String source,
   int open,
   List<_OpenElement> stack,
-  void Function(String path, String? attribute, int start, int end) addValue,
+  void Function(String? attribute, int start, int end) addValue,
 ) {
   var index = open + 1;
   final nameStart = index;
@@ -264,26 +268,24 @@ int _readStartTag(
   }
   final name = source.substring(nameStart, index);
 
-  String path;
-  if (stack.isEmpty) {
-    path = name;
-  } else {
+  var component = name;
+  if (stack.isNotEmpty) {
     final parent = stack.last;
     final count = (parent.childCounts[name] ?? 0) + 1;
     parent.childCounts[name] = count;
-    path = '${parent.path}/$name${count > 1 ? '[$count]' : ''}';
+    if (count > 1) component = '$name[$count]';
   }
+  stack.add(_OpenElement(component));
 
   while (index < source.length) {
     while (index < source.length && _isTagSpace(source.codeUnitAt(index))) {
       index++;
     }
     if (source[index] == '/') {
-      index += 2; // '/>' - validated, so the tag ends here.
-      return index;
+      stack.removeLast();
+      return index + 2; // '/>'
     }
     if (source[index] == '>') {
-      stack.add(_OpenElement(name, path));
       return index + 1;
     }
     final attributeStart = index;
@@ -307,7 +309,7 @@ int _readStartTag(
     final valueStart = index + 1;
     final valueEnd = source.indexOf(quote, valueStart);
     if (valueEnd < 0) throw const FormatException('Unterminated attribute.');
-    addValue(path, attribute, valueStart, valueEnd);
+    addValue(attribute, valueStart, valueEnd);
     index = valueEnd + 1;
   }
   throw const FormatException('Unterminated start tag.');
