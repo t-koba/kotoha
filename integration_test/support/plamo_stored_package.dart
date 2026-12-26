@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kotoha/l10n/app_localizations.dart';
+import 'package:kotoha/local_translation.dart';
 import 'package:kotoha/main.dart';
-import 'package:kotoha/src/translation_prompting.dart';
 import 'package:kotoha/model_package_android.dart';
 import 'package:kotoha/model_terms_import.dart';
 
@@ -32,7 +32,7 @@ Future<ModelPackageIdentity> uniqueStoredUserLocalPlamoIdentity() async {
 }
 
 /// Exercise the same offline review and permission controls after restart as
-/// a user without the original folder. Only prompting is test-configured.
+/// a user without the original folder. Opt into the pinned local policy.
 Future<void> activateStoredPlamo(
   WidgetTester tester,
   ModelPackageIdentity package,
@@ -47,7 +47,7 @@ Future<void> activateStoredPlamo(
         onLocaleChanged: (_) {},
         trustedModelManifestKeysJson: '[]',
         modelSession: session,
-        promptingByModelId: {package.modelId: const PlamoPrompting()},
+        promptPolicy: userLocalPlamoPrompts,
       ),
     ),
   );

@@ -50,7 +50,6 @@ import 'model_package_android.dart';
 import 'model_registry.dart';
 import 'execution_plan.dart';
 import 'local_translation.dart';
-import 'src/translation_prompting.dart';
 import 'resource_controller.dart';
 import 'segment_alignment.dart';
 import 'subtitle_document.dart';
@@ -223,7 +222,7 @@ class TextWorkspacePage extends StatefulWidget {
     this.backupService,
     this.exportBackup = exportBackupDocument,
     this.modelSession,
-    this.promptingByModelId = const {},
+    this.promptPolicy = const {},
   });
 
   final String trustedModelManifestKeysJson;
@@ -239,11 +238,8 @@ class TextWorkspacePage extends StatefulWidget {
   )
   exportBackup;
 
-  /// Deployment policy: the prompt construction for each supported
-  /// installed model id. Empty (the fail-closed default) keeps on-device
-  /// translation unavailable until a deployment pins a supported model
-  /// package; the app root passes the pinned deployment map here.
-  final Map<String, TranslationPrompting> promptingByModelId;
+  /// Empty by default: ordinary builds do not deploy local translation.
+  final PromptPolicy promptPolicy;
 
   /// Session override for tests; production leaves this null and the
   /// workspace owns a fresh volatile session.

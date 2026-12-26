@@ -452,6 +452,11 @@ const _plamoJapaneseLicenseSize = 15669;
 const _plamoJapaneseLicenseSha256 =
     '835e967f5a744c4a337e474f9f23a4cb879a6ac442fcc3e3a557df07d561c68a';
 
+/// Identity of the exact local declaration, including the weight and terms pins.
+final userLocalPlamoManifestDigest = sha256
+    .convert(_userLocalPlamoManifest())
+    .toString();
+
 Uint8List _userLocalPlamoManifest() {
   const coveredFiles = [
     _plamoWeightPath,

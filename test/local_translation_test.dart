@@ -51,7 +51,9 @@ void main() {
   late DateTime now;
 
   setUpAll(() async {
-    authorization = await acceptSyntheticModel();
+    authorization = await acceptSyntheticModel(
+      modelId: 'plamo-3-translate-0.8b',
+    );
     now = DateTime.utc(2026, 1, 1, 0, 0, 1);
   });
 
@@ -91,6 +93,15 @@ void main() {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   tearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
+  LocalTranslation syntheticService([
+    TranslationPrompting prompting = const PlamoPrompting(),
+  ]) => LocalTranslation(
+    consumer: AndroidEvidenceTranslation(channel: channel),
+    promptPolicy: {
+      (authorization.provenance, authorization.manifestDigest): prompting,
+    },
+  );
+
   AndroidEvidenceTranslationJob start(
     LocalTranslation service, {
     ConsentStore? consentsOverride,
@@ -120,10 +131,7 @@ void main() {
       captured = call;
       return [Uint8List.fromList(utf8.encode('مرحباً بالعالم'))];
     });
-    final service = LocalTranslation(
-      consumer: AndroidEvidenceTranslation(channel: channel),
-      promptingByModelId: {authorization.modelId: const PlamoPrompting()},
-    );
+    final service = syntheticService();
     final job = start(
       service,
       glossary: const [PromptTerm(source: 'Hallo', target: 'مرحباً')],
@@ -177,10 +185,7 @@ void main() {
       captured = call;
       return [Uint8List.fromList(utf8.encode('ok'))];
     });
-    final service = LocalTranslation(
-      consumer: AndroidEvidenceTranslation(channel: channel),
-      promptingByModelId: {authorization.modelId: const PlamoPrompting()},
-    );
+    final service = syntheticService();
     await start(service).result;
 
     expect(
@@ -198,10 +203,7 @@ void main() {
         snapshots.add(segment['inputSnapshot']);
         return [Uint8List.fromList(utf8.encode('ok'))];
       });
-      final service = LocalTranslation(
-        consumer: AndroidEvidenceTranslation(channel: channel),
-        promptingByModelId: {authorization.modelId: const PlamoPrompting()},
-      );
+      final service = syntheticService();
       const otherSnapshot =
           'fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210';
       // Identical text under two caller snapshots stays two identities;
@@ -233,10 +235,7 @@ void main() {
       minimumOutputTokens: 96,
       outputTokensPerPromptToken: 6,
     );
-    final service = LocalTranslation(
-      consumer: AndroidEvidenceTranslation(channel: channel),
-      promptingByModelId: {authorization.modelId: const PlamoPrompting()},
-    );
+    final service = syntheticService();
     final job = service.translateBatch(
       consents: consents(),
       registry: reg,
@@ -357,11 +356,21 @@ void main() {
     });
   });
 
-  test('unregistered model prompting fails closed and releases the pin', () {
+  test('signed namesake cannot use local PLaMo prompting or leak a pin', () {
     final reg = registry();
     final service = LocalTranslation(
       consumer: AndroidEvidenceTranslation(channel: channel),
-      promptingByModelId: const {},
+      promptPolicy: userLocalPlamoPrompts,
+    );
+    expect(
+      service.canTranslate(
+        consents: consents(),
+        registry: reg,
+        authorization: authorization,
+        request: request(),
+        now: now,
+      ),
+      isFalse,
     );
     expect(
       () => start(service, registryOverride: reg),
@@ -393,10 +402,7 @@ void main() {
       calls++;
       return [Uint8List(0)];
     });
-    final service = LocalTranslation(
-      consumer: AndroidEvidenceTranslation(channel: channel),
-      promptingByModelId: {authorization.modelId: const PlamoPrompting()},
-    );
+    final service = syntheticService();
     expect(
       () => start(service, consentsOverride: ConsentStore()),
       throwsA(
@@ -423,10 +429,7 @@ void main() {
       calls++;
       return [Uint8List(0)];
     });
-    final service = LocalTranslation(
-      consumer: AndroidEvidenceTranslation(channel: channel),
-      promptingByModelId: {authorization.modelId: const _RejectingPrompting()},
-    );
+    final service = syntheticService(const _RejectingPrompting());
     // A prompt refusal before native claim must not leak the package pin.
     expect(
       () => start(

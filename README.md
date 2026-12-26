@@ -16,7 +16,7 @@
   development build. An Android per-card on-device translate action exists in
   the workspace, but it stays disabled until a supported model package is
   installed and activated, separate runtime-use consent is granted, prompting
-  is pinned for that package in the deployment configuration, and the evidence
+  is pinned to the package provenance and manifest digest, and the evidence
   runtime is packaged (`-PkotohaEvidenceRuntime=true`); no shipped build
   currently enables all of that. Longer sources are split into bounded chunks
   translated in sequence;

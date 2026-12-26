@@ -35,13 +35,20 @@ final class LocalTranslationException implements Exception {
   String toString() => 'LocalTranslationException(${failure.name})';
 }
 
-/// The product composition for one on-device translation: mint the
-/// consent/installation/declaration-checked runtime grant, select the
-/// prompting declared by the installed model's adapter, and start the
-/// Android consumer under that grant.
-///
-/// Prompting selection is supplied by the caller as policy
-/// ([promptingByModelId] keyed by model id): prompt construction is a
+/// A manifest binds file hashes and routes. Its name alone is not a pin:
+/// another package can declare the same model id.
+typedef PromptPolicy =
+    Map<(ModelPackageProvenance, String), TranslationPrompting>;
+
+/// Opt-in only. Signed packages do not inherit the local model's admission.
+final PromptPolicy userLocalPlamoPrompts = Map.unmodifiable({
+  (ModelPackageProvenance.userLocal, userLocalPlamoManifestDigest):
+      const PlamoPrompting(),
+});
+
+/// The product composition for one on-device translation: mint the grant,
+/// select prompting by provenance and manifest digest, and start the
+/// Android consumer under that grant. Prompt construction is a
 /// property of the model family, while the manifest's adapter id names
 /// the runtime executor, a separate concern that several prompt families
 /// can share. An unregistered model fails closed before any job claims
@@ -53,12 +60,12 @@ final class LocalTranslationException implements Exception {
 final class LocalTranslation {
   LocalTranslation({
     AndroidEvidenceTranslation? consumer,
-    Map<String, TranslationPrompting> promptingByModelId = const {},
+    PromptPolicy promptPolicy = const {},
   }) : _consumer = consumer ?? AndroidEvidenceTranslation(),
-       _promptingByModelId = Map.unmodifiable(promptingByModelId);
+       _promptPolicy = Map.unmodifiable(promptPolicy);
 
   final AndroidEvidenceTranslation _consumer;
-  final Map<String, TranslationPrompting> _promptingByModelId;
+  final PromptPolicy _promptPolicy;
 
   /// Read-only preflight for the editor. Dispatch still requires a fresh grant.
   bool canTranslate({
@@ -68,7 +75,8 @@ final class LocalTranslation {
     required PlanRequest request,
     required DateTime now,
   }) {
-    final prompting = _promptingByModelId[authorization.modelId];
+    final prompting =
+        _promptPolicy[(authorization.provenance, authorization.manifestDigest)];
     return !registry.releaseFailed &&
         prompting != null &&
         prompting.acceptsLanguagePair(
@@ -115,7 +123,7 @@ final class LocalTranslation {
         decision: error.decision,
       );
     }
-    final prompting = _promptingByModelId[grant.modelId];
+    final prompting = _promptPolicy[(grant.provenance, grant.manifestDigest)];
     if (prompting == null) {
       grant.release();
       throw const LocalTranslationException(

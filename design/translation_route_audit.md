@@ -2,13 +2,13 @@
 
 ## Current product state
 
-Kotoha ships a manual text workspace: users enter or import text, edit separate translation fields, and copy or export content. The Android translation adapter remains an opt-in evidence prototype. The operator has selected PLaMo 3 Translate 0.8B Q4_K_M for personal use, but the app root supplies no deployment-pinned prompt map and ordinary Android builds omit the native runtime; user-facing automatic translation is not enabled. The evidence adapter carries an explicit, deployment-configurable generation budget on each job (defaults 2048/128/8); this does not establish model support or enable the production route. See the Android evidence generation budget in the README for overrides.
+Kotoha ships a manual text workspace: users enter or import text, edit separate translation fields, and copy or export content. The Android translation adapter remains an opt-in evidence prototype. The operator has selected PLaMo 3 Translate 0.8B Q4_K_M for personal use, but the app root opts out of local prompting and ordinary Android builds omit the native runtime; user-facing automatic translation is not enabled. The evidence adapter carries an explicit, deployment-configurable generation budget on each job (defaults 2048/128/8); this does not establish model support or enable the production route. See the Android evidence generation budget in the README for overrides.
 
 ## Selected personal-use model: PLaMo 3 Translate 0.8B
 
 The operator selected PLaMo 3 Translate 0.8B Q4_K_M as Kotoha's personal-use product model. Users supply the package locally; Kotoha does not bundle or redistribute the model, and no alternate model is approved or needed. The developer fixture manifest pins `pfnet/plamo-3-translate-0.8b-GGUF@437115d67f543bcf630eac1cdc0735f8cdee4b2e`, the Q4_K_M GGUF (SHA-256 `70891ec70dc7ab4205745a38307867c2881b99239f20327927633abfe4bc9ec6`), and English/Japanese Community License files (SHA-256 `0a91796807d0f1641a0543f2ace9a973190d3acd71a6336251988af410d6c2f7` and `835e967f5a744c4a337e474f9f23a4cb879a6ac442fcc3e3a557df07d561c68a`). These are separately acquired inputs, not repository assets or bundled weights. The developer smoke requires explicit per-invocation acceptance of the pinned English license bytes and verifies the other pinned fixture; this does not create publisher authentication or product consent.
 
-The operator confirms that this is personal, noncommercial use of their project under Article 3(1), that Article 3(3)'s commercial-use conditions do not apply, and explicitly authorizes this pinned evaluation on an ephemeral GitHub-hosted runner. The operator does not claim separate PFN permission. The model weights and generated translations are not bundled or redistributed; reassess the use basis if Kotoha is sold or used in a business. This records the operator's stated scope, not publisher authentication or a distribution grant. The import binds the selected PLaMo and English/Japanese license bytes to explicit terms acceptance, preserves `user_local` provenance without a signature or publisher authentication, and uses the shared package review/storage flow. The test-only app route described below is verified; the personal-use model choice is settled, but product admission remains blocked on deployment prompting, user-facing package/consent, selected-runtime notices and distribution basis, offline behavior, and complete per-language quality evidence.
+The operator confirms that this is personal, noncommercial use of their project under Article 3(1), that Article 3(3)'s commercial-use conditions do not apply, and explicitly authorizes this pinned evaluation on an ephemeral GitHub-hosted runner. The operator does not claim separate PFN permission. The model weights and generated translations are not bundled or redistributed; reassess the use basis if Kotoha is sold or used in a business. This records the operator's stated scope, not publisher authentication or a distribution grant. The import binds the selected PLaMo and English/Japanese license bytes to explicit terms acceptance, preserves `user_local` provenance without a signature or publisher authentication, and uses the shared package review/storage flow. The test-only app route described below is verified; the personal-use model choice is settled, but product admission remains blocked on deployment configuration, user-facing package/consent, selected-runtime notices and distribution basis, offline behavior, and complete per-language quality evidence.
 
 ## Evidence and remaining gates
 
@@ -18,13 +18,18 @@ The [Android emulator runs](distribution_evidence.md) exercised a real
 stored PLaMo package. Both workflows rechecked and accepted terms through the
 workspace, granted translation permission separately and removed the temporary
 package. The inference run also invoked the per-card action, required Japanese
-output and edited it. The workflows arrange storage and inject prompting; they
+output and edited it. Those runs arranged storage and injected prompting by name; they
 do not automate the system folder picker or verify an ordinary deployment.
 Neither these runs nor the Linux load-and-output smoke measure language quality.
 
 The following gates remain open before the production automatic-translation route can be enabled:
 
-- **Product model and prompt policy:** the operator's PLaMo choice is settled. The importer declares model id `plamo-3-translate-0.8b`, but the explicit app route still uses test-injected prompting and the app-root deployment map is empty. Per-job generation budgets now have documented deployment defaults and build-time overrides, while the native runtime owns tokenization and context clamping. Keep the normal route disabled until the app pins this model's prompt policy and an ordinary Android build contains the selected runtime; budget configuration or a prompt-map entry alone is not runtime admission.
+- **Deployment:** the evidence integration selects `userLocalPlamoPrompts`.
+  Preflight and dispatch require user-local provenance and the digest of the
+  importer’s pinned declaration, not just `plamo-3-translate-0.8b`. A signed
+  namesake cannot inherit that policy. The ordinary workspace defaults to no
+  prompt policy. Do not opt in without the selected runtime and route evidence;
+  a policy entry alone neither loads a model nor authorizes its use.
 - **User-facing package and consent:** verify selection through the OS picker,
   private copy and reactivation in the proposed deployment. Keep package
   terms, integrity, provenance and runtime authorization checks fail-closed.
@@ -99,4 +104,4 @@ Hy-MT3-1.8B is retired from consideration for the first route; no further weight
 
 ## Decision
 
-Keep the manual workspace as the shipped behavior. PLaMo is the operator-selected personal-use model, supplied locally by its user and never bundled or redistributed by Kotoha; no alternate is needed. The real-weight Android app route is proven only in the explicit evidence workflow with test-injected prompting and package/terms setup. Automatic translation remains disabled until the product prompt map, user-facing package/consent path, selected-runtime notices/distribution basis, and offline behavior are resolved. Do not make per-language availability claims until the complete quality screen is accounted for, or device-performance claims without suitable device measurements.
+Keep the manual workspace as the shipped behavior. PLaMo is the operator-selected personal-use model, supplied locally by its user and never bundled or redistributed by Kotoha; no alternate is needed. The real-weight Android app route is proven only in the explicit evidence workflow with fixture storage and test configuration. Automatic translation remains disabled until deployment, user-facing package/consent path, selected-runtime notices/distribution basis, and offline behavior are resolved. Do not make per-language availability claims until the complete quality screen is accounted for, or device-performance claims without suitable device measurements.

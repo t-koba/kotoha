@@ -33,7 +33,7 @@ mixin _WorkspaceView on State<TextWorkspacePage>
   late final ModelSession _modelSession = widget.modelSession ?? ModelSession();
 
   late final LocalTranslation _localTranslation = LocalTranslation(
-    promptingByModelId: widget.promptingByModelId,
+    promptPolicy: widget.promptPolicy,
   );
 
   final _translationJobs = <_TranslationFields, VoidCallback>{};

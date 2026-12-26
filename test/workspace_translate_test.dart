@@ -44,8 +44,9 @@ void main() {
   Future<void> pumpWorkspace(
     WidgetTester tester, {
     required ModelSession session,
-    required Map<String, TranslationPrompting> promptingByModelId,
+    TranslationPrompting? prompting = const PlamoPrompting(),
   }) async {
+    final package = session.authorization;
     await tester.pumpWidget(
       MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -55,7 +56,10 @@ void main() {
           onLocaleChanged: (_) {},
           trustedModelManifestKeysJson: '',
           modelSession: session,
-          promptingByModelId: promptingByModelId,
+          promptPolicy: {
+            if (prompting != null && package != null)
+              (package.provenance, package.manifestDigest): prompting,
+          },
         ),
       ),
     );
@@ -88,11 +92,7 @@ void main() {
       ..registry.activate(authorization.manifestDigest);
     session.grantRuntimeTranslationUse(DateTime.utc(2026, 1, 1));
 
-    await pumpWorkspace(
-      tester,
-      session: session,
-      promptingByModelId: {authorization.modelId: const PlamoPrompting()},
-    );
+    await pumpWorkspace(tester, session: session);
     await fillCard(tester);
 
     final button = tester.widget<IconButton>(translateButton());
@@ -117,11 +117,7 @@ void main() {
         ..registry.activate(authorization.manifestDigest);
       session.grantRuntimeTranslationUse(DateTime.utc(2026, 1, 1));
 
-      await pumpWorkspace(
-        tester,
-        session: session,
-        promptingByModelId: const {},
-      );
+      await pumpWorkspace(tester, session: session, prompting: null);
       await fillCard(tester);
 
       expect(tester.widget<IconButton>(translateButton()).onPressed, isNull);
@@ -148,11 +144,7 @@ void main() {
           ..registry.activate(authorization.manifestDigest);
         session.grantRuntimeTranslationUse(DateTime.utc(2026, 1, 1));
 
-        await pumpWorkspace(
-          tester,
-          session: session,
-          promptingByModelId: {authorization.modelId: const PlamoPrompting()},
-        );
+        await pumpWorkspace(tester, session: session);
         await fillCard(tester);
         await tester.ensureVisible(translateButton());
         await tester.tap(translateButton());
@@ -197,11 +189,7 @@ void main() {
       ..registry.activate(authorization.manifestDigest);
     session.grantRuntimeTranslationUse(DateTime.utc(2026, 1, 1));
 
-    await pumpWorkspace(
-      tester,
-      session: session,
-      promptingByModelId: {authorization.modelId: const PlamoPrompting()},
-    );
+    await pumpWorkspace(tester, session: session);
     await fillCard(tester);
     await tester.ensureVisible(translateButton());
     await tester.tap(translateButton());
@@ -241,11 +229,7 @@ void main() {
       ..registry.activate(authorization.manifestDigest);
     session.grantRuntimeTranslationUse(DateTime.utc(2026, 1, 1));
 
-    await pumpWorkspace(
-      tester,
-      session: session,
-      promptingByModelId: {authorization.modelId: const PlamoPrompting()},
-    );
+    await pumpWorkspace(tester, session: session);
     await fillCard(tester);
     await tester.enterText(
       find.byKey(const ValueKey('source-text')),
@@ -289,11 +273,7 @@ void main() {
       ..registry.activate(authorization.manifestDigest);
     session.grantRuntimeTranslationUse(DateTime.utc(2026, 1, 1));
 
-    await pumpWorkspace(
-      tester,
-      session: session,
-      promptingByModelId: {authorization.modelId: const PlamoPrompting()},
-    );
+    await pumpWorkspace(tester, session: session);
     await fillCard(tester);
     final paragraph = '${'A' * 100} ${'B' * 100}';
     await tester.enterText(
@@ -343,7 +323,7 @@ void main() {
       await pumpWorkspace(
         tester,
         session: session,
-        promptingByModelId: {authorization.modelId: _LargePrompting()},
+        prompting: _LargePrompting(),
       );
       await fillCard(tester);
       await tester.enterText(
@@ -381,11 +361,7 @@ void main() {
       ..registry.activate(authorization.manifestDigest);
     session.grantRuntimeTranslationUse(DateTime.utc(2026, 1, 1));
 
-    await pumpWorkspace(
-      tester,
-      session: session,
-      promptingByModelId: {authorization.modelId: const PlamoPrompting()},
-    );
+    await pumpWorkspace(tester, session: session);
     await tester.enterText(
       find.byKey(const ValueKey('source-text')),
       'Hallo Welt.',
@@ -411,11 +387,12 @@ void main() {
   testWidgets('translate action stays disabled without session consent', (
     tester,
   ) async {
-    await pumpWorkspace(
-      tester,
-      session: ModelSession(),
-      promptingByModelId: const {'synthetic-model': PlamoPrompting()},
-    );
+    final authorization = await acceptSyntheticModel();
+    final session = ModelSession()
+      ..authorization = authorization
+      ..registry.install(authorization)
+      ..registry.activate(authorization.manifestDigest);
+    await pumpWorkspace(tester, session: session);
     await fillCard(tester);
 
     final button = tester.widget<IconButton>(translateButton());
@@ -451,11 +428,7 @@ void main() {
           ..registry.activate(authorization.manifestDigest);
         session.grantRuntimeTranslationUse(DateTime.utc(2026, 1, 1));
 
-        await pumpWorkspace(
-          tester,
-          session: session,
-          promptingByModelId: {authorization.modelId: const PlamoPrompting()},
-        );
+        await pumpWorkspace(tester, session: session);
         await fillCard(tester);
         await tester.ensureVisible(translateButton());
         await tester.tap(translateButton());
@@ -519,11 +492,7 @@ void main() {
         ..registry.activate(authorization.manifestDigest);
       session.grantRuntimeTranslationUse(DateTime.utc(2026, 1, 1));
 
-      await pumpWorkspace(
-        tester,
-        session: session,
-        promptingByModelId: {authorization.modelId: const PlamoPrompting()},
-      );
+      await pumpWorkspace(tester, session: session);
       await fillCard(tester);
       await tester.ensureVisible(translateButton());
       await tester.tap(translateButton());
@@ -567,11 +536,7 @@ void main() {
       ..registry.activate(authorization.manifestDigest);
     session.grantRuntimeTranslationUse(DateTime.utc(2026, 1, 1));
 
-    await pumpWorkspace(
-      tester,
-      session: session,
-      promptingByModelId: {authorization.modelId: const PlamoPrompting()},
-    );
+    await pumpWorkspace(tester, session: session);
     await fillCard(tester);
     await tester.ensureVisible(translateButton());
     await tester.tap(translateButton());
