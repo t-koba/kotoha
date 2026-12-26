@@ -10,7 +10,7 @@ No direction met the predeclared lower bound of −3 chrF++ points against the b
 
 [Run 51891705563](https://github.com/t-koba/kotoha/actions/runs/51891705563) at `a58d6d88c95c8897b5cc488805a7d89c4561b1f8` completed **400/400** pinned examples with no runner errors. Every domain contributed 25 scored examples per direction. After bounded generation and split recovery, no example remained incomplete. This establishes coverage, not accuracy. The measured revision treated ASCII sentence punctuation inside words as a preferred cut. The current chunker requires a following separator for those cuts; the four English-source scores have not been remeasured.
 
-The table shows chrF++ points from `plamo-quality-report-51891705563-1/plamo-quality-report.json` and the paired comparison from `plamo-quality-comparison-51891705563-1/comparison.json`. The last two columns are PLaMo minus the best released system and the one-sided 95% lower bound on that difference. All four bounds fall below the predeclared −3 point threshold.
+The table shows chrF++ points from `plamo-quality-report-51891705563-1/plamo-quality-report.json` (76,273 bytes; file SHA-256 `7e8827474550a93a4bcfcff6dce90eb00e59e0c6fcbd285634d7cb5ea468313f`) and the paired comparison from `plamo-quality-comparison-51891705563-1/comparison.json` (78,361 bytes; file SHA-256 `cc9cd5c954d2a2a76931a7556955d6972ef03f8422abbada8c0c1a0340294696`). The last two columns are PLaMo minus the best released system and the one-sided 95% lower bound on that difference. All four bounds fall below the predeclared −3 point threshold.
 
 | From English to | Literary | News | Social | Speech | Pooled | Best released | Difference | Lower bound |
 |---|---:|---:|---:|---:|---:|---|---:|---:|
