@@ -248,6 +248,7 @@ void main() {
       ]),
       inputSnapshot: inputSnapshot,
       context: 'A greeting to a neighbour.',
+      glossary: const [(source: 'welt', target: 'العالم')],
       generationBudget: budget,
     );
     expect(job.lifecycle.holdsLease, isTrue);
@@ -270,10 +271,9 @@ void main() {
       expect(segment['inputSnapshot'], inputSnapshot);
       expect(segment['sourceLanguage'], 'de');
       expect(segment['targetLanguage'], 'ar');
-      expect(
-        utf8.decode(segment['promptUtf8'] as Uint8List),
-        contains(['Hallo Welt.', 'Guten Morgen.'][i]),
-      );
+      final prompt = utf8.decode(segment['promptUtf8'] as Uint8List);
+      expect(prompt, contains(['Hallo Welt.', 'Guten Morgen.'][i]));
+      expect(prompt.contains('العالم'), i == 0);
     }
   });
 

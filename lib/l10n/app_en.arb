@@ -480,7 +480,7 @@
     }
   },
   "allowModelRuntimeUse": "Allow on-device translation",
-  "allowModelRuntimeUseBody": "Allow {id} to translate on request? The model processes your source text and all glossary entries with translations for this direction on this device, not over the network. You can withdraw permission at any time. It expires when this session ends.",
+  "allowModelRuntimeUseBody": "Allow {id} to translate on request? The model processes your text on this device, not over the network. For each passage, it uses only glossary terms found there (ignoring case) with translations for this direction. You can withdraw permission at any time. It expires when this session ends.",
   "@allowModelRuntimeUseBody": {
     "description": "Names the model allowed to translate on-device for this session.",
     "placeholders": {

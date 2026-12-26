@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/services.dart';
 
 import 'consent_store.dart';
@@ -371,14 +372,15 @@ final class AndroidEvidenceTranslation {
         inputSnapshot.length +
         _jsonContentBytes(utf8.encode(grant.request.sourceLanguage)) +
         _jsonContentBytes(utf8.encode(grant.request.targetLanguage));
-    final frame = prompting.prepare(
-      sourceLanguage: grant.request.sourceLanguage,
-      targetLanguage: grant.request.targetLanguage,
-      form: form,
-      context: context,
-      glossary: glossary,
-      history: history,
-    );
+    // Search only the chunk being admitted, including on split retries. Keep
+    // the shared framing while consecutive chunks use the same instructions.
+    final terms = [
+      for (final term in glossary)
+        if (term.source.isNotEmpty)
+          (word: term.source.toLowerCase(), pair: term),
+    ];
+    List<PromptTerm>? previous;
+    late String Function(String) frame;
     final segments = <_EvidenceSegment>[];
     while (input.hasNext) {
       final chunk = input._next!;
@@ -386,6 +388,22 @@ final class AndroidEvidenceTranslation {
       final sourceBytes = _boundedUtf8(sourceText);
       if (sourceText.contains('\u0000')) {
         throw ArgumentError('Translation text contains NUL');
+      }
+      final source = terms.isEmpty ? '' : sourceText.toLowerCase();
+      final matches = <PromptTerm>[
+        for (final term in terms)
+          if (source.contains(term.word)) term.pair,
+      ];
+      if (!listEquals(previous, matches)) {
+        frame = prompting.prepare(
+          sourceLanguage: grant.request.sourceLanguage,
+          targetLanguage: grant.request.targetLanguage,
+          form: form,
+          context: context,
+          glossary: matches,
+          history: history,
+        );
+        previous = matches;
       }
       final prompt = _boundedUtf8(frame(sourceText));
       remaining -=
@@ -431,8 +449,9 @@ final class AndroidEvidenceTranslation {
   /// storage `segment_snapshots.snapshot_id`; it is carried unchanged to the
   /// native request and must match the committed event. [prompting] owns the
   /// model family's prompt and output framing; [form], [context], [glossary]
-  /// and [history] are the workspace reference material for this request and
-  /// are forwarded to it unaltered. [generationBudget] overrides the
+  /// and [history] are workspace reference material. Only glossary terms
+  /// found in the chunk (literal, ignoring case) reach the prompt.
+  /// [generationBudget] overrides the
   /// deployment defaults for this job; native code still enforces prompt and
   /// context limits. An unsupported language pair is rejected here, at
   /// admission, before the prompt is built or the grant is claimed.

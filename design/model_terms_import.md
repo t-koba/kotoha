@@ -60,8 +60,10 @@ local declaration and terms through the shared package store; no catalogue,
 network transfer, model bundling, or general unsigned-package path is added.
 Kotoha presents its personal-use restriction at selection and review. This
 is not a legal determination, and import does not enable translation. The
-separate translation permission covers source text and all glossary entries
-with renderings applicable to the direction, even if absent from the source.
+separate translation permission covers source text and glossary entries with
+renderings for the direction. Each chunk, including a split retry, includes
+only terms found in that chunk by literal substring search after lowercasing
+both strings. Terms spanning a boundary are not supplied across it.
 
 ## Review and in-place integrity
 

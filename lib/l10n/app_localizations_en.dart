@@ -504,7 +504,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String allowModelRuntimeUseBody(Object id) {
-    return 'Allow $id to translate on request? The model processes your source text and all glossary entries with translations for this direction on this device, not over the network. You can withdraw permission at any time. It expires when this session ends.';
+    return 'Allow $id to translate on request? The model processes your text on this device, not over the network. For each passage, it uses only glossary terms found there (ignoring case) with translations for this direction. You can withdraw permission at any time. It expires when this session ends.';
   }
 
   @override
