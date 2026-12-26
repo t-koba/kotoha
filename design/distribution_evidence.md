@@ -127,14 +127,27 @@ and closed until evidence is tied to the same release artifact:
   compiler-rt; the APK link also extracts `comparetf2.c.o`, `divti3.c.o`
   and `udivmodti4.c.o`. Do not substitute the probe map for the app link.
 
-  The [schema 3 debug APK inventory](https://github.com/t-koba/kotoha/actions/runs/51916019715)
-  for `50b7d4c0c2e01930827de42e3ebcd272502fb8e8` reports the same
-  `configured_clang_sha256` for C and C++ on both arm64-v8a and x86_64:
-  `6156dd4e5e466333197a00b8d20bca72c292186643b749dcaaa3aa9164afb1de`.
-  This matches the probe’s `executable-tool-sha256.txt` for NDK r28c on
-  Linux x86_64, not a per-object compiler invocation record. The packaged
-  `LLVM-runtimes.txt` matches the source notice including CityHash
-  (`3ada8b2181ea37a7ae0848a8dceb061dbe50b2fee5a7f98604ddab145812b011`).
+  The latest [schema 3 evidence APK inventory](https://github.com/t-koba/kotoha/actions/runs/51920882278)
+  is bound to source `df07762076ae8403584cbf3e641b04e80a436973` and APK
+  SHA-256 `2bdfe85afc001be28c5f9c3a80dc5c8981eef1a9bc12097f115dac51a639b17b`
+  (`vcs-read/72e5be96088a4288ad57499d76e756a8`, `14a2fd316dc2440682a7eeb8ef237ba9`,
+  `c954440a048a4a0381428b83661ceff4`). Both packaged runtime ABIs identify
+  NDK `28.2.13676358` and the same C/C++ configured Clang SHA-256
+  `6156dd4e5e466333197a00b8d20bca72c292186643b749dcaaa3aa9164afb1de`,
+  matching the standalone r28c compiler identity. The runtime DSO hashes are
+  `4cd23033278e7cd12efa7f208a2cfce7a54b9af746c45ec8a5ddeeef4e580ff0`
+  (arm64-v8a) and `e7636781dc9c41db078c3c7fc764ae8c9e14c63d17d00a3bf352ced225d796f7`
+  (x86_64). Each declares the same five Android system dependencies: `libandroid.so`,
+  `liblog.so`, `libm.so`, `libdl.so`, and `libc.so`. Per ABI, LLD reports
+  43/45 llama, 2/2 ggml, 12/16 ggml-cpu, 8/9 ggml-base, 26/54 libc++,
+  15/18 libc++abi, and 5/9 unwind archive members extracted; compiler-rt
+  reports 13/283 arm64 and 4/155 x86_64. The recorded named extraction count
+  matches each extracted count, though duplicate basenames are not unique
+  object identities. The packaged `LLVM-runtimes.txt` still matches the source
+  notice including CityHash (`3ada8b2181ea37a7ae0848a8dceb061dbe50b2fee5a7f98604ddab145812b011`).
+  Configured compiler identity is not per-object invocation evidence; the APK
+  inventory does not establish every retained section, header/source origin,
+  full native dependency closure, applicable notice or distribution right.
 
   API 35 emulator run `51887005253` (SHA `b04a694f0d95d52acd86bfed4d45c76c224c1e3c`)
   passed DocumentsUI selection, private copy, reactivation and offline PLaMo
