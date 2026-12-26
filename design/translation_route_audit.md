@@ -22,6 +22,15 @@ output and edited it. Those runs arranged storage and injected prompting by name
 do not automate the system folder picker or verify an ordinary deployment.
 Neither these runs nor the Linux load-and-output smoke measure language quality.
 
+The inference workflow disconnects the disposable API 35 emulator after
+fixture staging (airplane mode and Wi-Fi off). It requires Android to report
+both airplane mode and no active default network before the native test and
+before and after workspace translation. These checks test whether translation
+needs connectivity; they are not continuous traffic monitoring or proof that
+no connection was attempted. The runner still downloads build inputs and
+fixtures. The debug app retains `INTERNET` for Flutter tooling and uses
+loopback; verify permissions separately on any proposed release APK.
+
 The following gates remain open before the production automatic-translation route can be enabled:
 
 - **Deployment:** the evidence integration selects `userLocalPlamoPrompts`.

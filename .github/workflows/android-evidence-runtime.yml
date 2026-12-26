@@ -412,6 +412,10 @@ jobs:
           path: ${{ runner.temp }}/android-evidence-runtime-plamo-import-route-failure-summary.json
           if-no-files-found: ignore
           retention-days: 7
+      - name: Disconnect the emulator before PLaMo inference
+        if: ${{ inputs.run_plamo_inference }}
+        timeout-minutes: 1
+        run: bash .github/scripts/check-emulator-offline.sh disconnect
       # Preserve package data for the Flutter route below; connectedDebugAndroidTest otherwise clears it.
       - name: Check PLaMo translation through the Android evidence consumer
         id: evidence-runtime-plamo
@@ -489,6 +493,10 @@ jobs:
           path: ${{ runner.temp }}/android-evidence-runtime-plamo-instrumentation-summary.json
           if-no-files-found: error
           retention-days: 7
+      - name: Require no default network before workspace translation
+        if: ${{ inputs.run_plamo_inference }}
+        timeout-minutes: 1
+        run: bash .github/scripts/check-emulator-offline.sh
       - name: Check PLaMo through the app translation route
         id: evidence-runtime-plamo-route
         if: ${{ inputs.run_plamo_inference }}
@@ -509,6 +517,10 @@ jobs:
               --dart-define=KOTOHA_TRANSLATION_MINIMUM_OUTPUT_TOKENS=96 \
               --dart-define=KOTOHA_TRANSLATION_OUTPUT_TOKENS_PER_PROMPT_TOKEN=6 \
               integration_test/plamo_translation_route_test.dart
+      - name: Require no default network after workspace translation
+        if: ${{ inputs.run_plamo_inference }}
+        timeout-minutes: 1
+        run: bash .github/scripts/check-emulator-offline.sh
       - name: Retain sanitized PLaMo app-route failure summary
         if: ${{ always() && inputs.run_plamo_inference && steps.evidence-runtime-plamo-route.outcome == 'failure' }}
         continue-on-error: true
