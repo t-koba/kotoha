@@ -96,58 +96,33 @@ and closed until evidence is tied to the same release artifact:
   library only in the evidence APK. It is not a 16 KB device execution test.
   Both this inventory and the unsigned release manifest check that the APK
   contains exactly the committed `assets/licenses/` files, byte for byte.
-  `android-evidence-runtime-apk-inventory` schema 3 associates each packaged
-  runtime with its CMake output by matching GNU build ID and ordered ELF
-  `DT_NEEDED` entries across stripping. The report records the NDK revision,
-  SHA-256 of the C and C++ Clang drivers configured by CMake (resolved
-  within the NDK and hashed at inventory time), archive names, origins and
-  SHA-256 for archives with extractions, LLD
-  `--print-archive-stats` counts, and object names from `--why-extract`.
-  Compare `extracted` with the number of named extractions before using a
-  member list. Identical names need not identify unique objects. Raw paths,
-  symbols and binaries stay on the runner. This is link-input evidence, not
-  proof of per-object commands, retained sections, header origins, runtime resolution,
-  or licensing. The standalone engine probe is a different link.
+  `android-evidence-runtime-apk-inventory` schema 4 binds each packaged
+  runtime to its CMake link output by matching GNU build ID and ordered ELF
+  `DT_NEEDED` entries across stripping. It records NDK/compiler identities,
+  archive names, origins, hashes, LLD archive statistics and named extractions,
+  plus a per-ABI `retained_sections` summary derived from the validated link
+  map. The summary binds the map digest and size, and records contribution and
+  retained-byte totals for archive members. Input/output section identities
+  are domain-separated SHA-256 values; raw maps, section names, symbols, source
+  paths and binaries stay on the runner. Direct objects are not itemized, and
+  duplicate member names in an archive are combined. This is not per-object
+  invocation or source/header provenance, complete dependency closure, notice
+  applicability, distribution rights or release evidence. The standalone
+  engine probe is a different link.
 
-  For source `508001322774ad145ff1696de751c1985408071a`, run `51876326610`
-  recorded both runtime links (`vcs-read/376cdf6abdcb4755a468ed2def3c2e6a`,
-  `vcs-read/00987cf454964c47a29237039ed22c85`, `vcs-read/b18ae58d2c3c46ca92cac9ab480f1a80`).
-  Both ABIs need `libandroid.so`, `liblog.so`, `libm.so`, `libdl.so` and
-  `libc.so`. LLD extracted 43 llama, two ggml, 13 ggml-cpu and eight
-  ggml-base objects per ABI. The NDK 28.2.13676358 inputs included 26
-  libc++, 15 libc++abi and five unwind objects each, plus 13 compiler-rt
-  builtins on arm64 and four on x86_64.
-  `quants.c.o` and `repack.cpp.o` each occur twice per CPU archive; name
-  alone cannot distinguish them.
-
-  For `720ffebd19a317498ca46393e97144e4d5acf476`, the [APK link](https://github.com/t-koba/kotoha/actions/runs/51909861575)
-  and [standalone probe](https://github.com/t-koba/kotoha/actions/runs/51909820448)
-  agree on all four x86_64 NDK archive SHA-256s and the 46 named libc++,
-  libc++abi and unwind members. The probe map lists only `emutls.c.o` for
-  compiler-rt; the APK link also extracts `comparetf2.c.o`, `divti3.c.o`
-  and `udivmodti4.c.o`. Do not substitute the probe map for the app link.
-
-  The latest [schema 3 evidence APK inventory](https://github.com/t-koba/kotoha/actions/runs/51920882278)
-  is bound to source `df07762076ae8403584cbf3e641b04e80a436973` and APK
-  SHA-256 `2bdfe85afc001be28c5f9c3a80dc5c8981eef1a9bc12097f115dac51a639b17b`
-  (`vcs-read/72e5be96088a4288ad57499d76e756a8`, `14a2fd316dc2440682a7eeb8ef237ba9`,
-  `c954440a048a4a0381428b83661ceff4`). Both packaged runtime ABIs identify
-  NDK `28.2.13676358` and the same C/C++ configured Clang SHA-256
-  `6156dd4e5e466333197a00b8d20bca72c292186643b749dcaaa3aa9164afb1de`,
-  matching the standalone r28c compiler identity. The runtime DSO hashes are
-  `4cd23033278e7cd12efa7f208a2cfce7a54b9af746c45ec8a5ddeeef4e580ff0`
-  (arm64-v8a) and `e7636781dc9c41db078c3c7fc764ae8c9e14c63d17d00a3bf352ced225d796f7`
-  (x86_64). Each declares the same five Android system dependencies: `libandroid.so`,
-  `liblog.so`, `libm.so`, `libdl.so`, and `libc.so`. Per ABI, LLD reports
-  43/45 llama, 2/2 ggml, 12/16 ggml-cpu, 8/9 ggml-base, 26/54 libc++,
-  15/18 libc++abi, and 5/9 unwind archive members extracted; compiler-rt
-  reports 13/283 arm64 and 4/155 x86_64. The recorded named extraction count
-  matches each extracted count, though duplicate basenames are not unique
-  object identities. The packaged `LLVM-runtimes.txt` still matches the source
-  notice including CityHash (`3ada8b2181ea37a7ae0848a8dceb061dbe50b2fee5a7f98604ddab145812b011`).
-  Configured compiler identity is not per-object invocation evidence; the APK
-  inventory does not establish every retained section, header/source origin,
-  full native dependency closure, applicable notice or distribution right.
+  The exact schema-4 artifact from CI run `51934737403`, attempt `1`, source
+  SHA `099881eba5309f3a98cddec3451d88f7d7a862fc`, is
+  `android-evidence-runtime-apk-inventory-1/android-evidence-runtime-apk-inventory.json`.
+  It reports `app-debug.apk` at 175,513,173 bytes with SHA-256
+  `522ecd3f3c398c54b417050e5ff2a7273b128a1bb2eed62ec8a9a6e055a56be5`, and
+  includes separate retained-section summaries for `arm64-v8a` and `x86_64`.
+  The exact Android evidence-runtime and design-contract checks passed on this
+  SHA (`vcs-read/3c305eba4bf6499f8e5540fd41373449`). The VCS adapter reports
+  the inventory as 11,471,764 bytes with whole-file SHA-256
+  `8fc0814b1bf19f4395ccf66e6c02d3f39ecee3427cdae26d8dc5b4eb3318f2d3`
+  (`vcs-read/00afd2fce94448e9800a357d9f5f05d8`,
+  `vcs-read/8039a01e26cf458390805c29012d81ca`). This artifact remains CI-only;
+  its own limitations exclude complete native dependency and notice closure.
 
   API 35 emulator run `51887005253` (SHA `b04a694f0d95d52acd86bfed4d45c76c224c1e3c`)
   passed DocumentsUI selection, private copy, reactivation and offline PLaMo
