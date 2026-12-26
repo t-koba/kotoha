@@ -651,6 +651,17 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
         runTestOnUiThread(plugin::onDetachedFromActivity);
     }
 
+    public void testReadFileRejectsUnknownArgumentsBeforeOpeningProvider() throws Throwable {
+        try (StorageFixture f = new StorageFixture()) {
+            Map<String, Object> args = new HashMap<>();
+            args.put("path", TERMS_PATH);
+            args.put("maxBytes", 1024 * 1024);
+            args.put("unexpected", true);
+            assertEquals("invalid", request(f.plugin, "readFile", args).error);
+            assertEquals(0, f.provider.opens.get());
+        }
+    }
+
     public void testCancelledBlockedQueryRepliesImmediatelyAndFreesSlotOnce() throws Throwable {
         // Synthetic cancellation check: the first provider query blocks on a latch,
         // release cancels the read, and no later query or stream open may follow.

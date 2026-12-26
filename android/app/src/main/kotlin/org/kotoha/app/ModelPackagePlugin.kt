@@ -200,7 +200,8 @@ class ModelPackagePlugin :
         val maxBytes = args?.get("maxBytes") as? Int ?: 0
         val selectedRoot = root
         val activity = binding?.activity
-        if (selectedRoot == null || activity == null ||
+        if (args?.keys != setOf("path", "maxBytes") ||
+            selectedRoot == null || activity == null ||
             maxBytes !in 1..ModelPackageStore.MAX_REQUEST_BYTES ||
             !ModelPackageStore.isSafePath(path)
         ) {
