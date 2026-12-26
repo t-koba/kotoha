@@ -4,7 +4,7 @@ This is a developer-only measurement protocol, not a product capability or a use
 
 ## Decision: keep all four directions disabled
 
-[Run 51891705563](https://github.com/t-koba/kotoha/actions/runs/51891705563) at `a58d6d88c95c8897b5cc488805a7d89c4561b1f8` completed **400/400** pinned examples with no runner errors. Every domain contributed 25 scored examples per direction. After bounded generation and split recovery, no example remained incomplete. This establishes coverage, not accuracy.
+[Run 51891705563](https://github.com/t-koba/kotoha/actions/runs/51891705563) at `a58d6d88c95c8897b5cc488805a7d89c4561b1f8` completed **400/400** pinned examples with no runner errors. Every domain contributed 25 scored examples per direction. After bounded generation and split recovery, no example remained incomplete. This establishes coverage, not accuracy. The measured revision treated ASCII sentence punctuation inside words as a preferred cut. The current chunker requires a following separator for those cuts; its scores have not been measured.
 
 The table shows chrF++ points from `plamo-quality-report-51891705563-1/plamo-quality-report.json` and the paired comparison from `plamo-quality-comparison-51891705563-1/comparison.json`. The last two columns are PLaMo minus the best released system and the one-sided 95% lower bound on that difference. All four bounds fall below the predeclared −3 point threshold.
 

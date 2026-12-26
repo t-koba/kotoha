@@ -311,6 +311,17 @@ void main() {
       }
     });
 
+    test('prefers complete amounts and unspaced Japanese sentences', () {
+      expect(translationChunkParts('Pay 12.50 today', maxCodeUnits: 9).first, (
+        text: 'Pay 12.50',
+        separatorAfter: ' ',
+      ));
+      expect(
+        translationChunkParts('本日。明日も', maxCodeUnits: 4).first.text,
+        '本日。',
+      );
+    });
+
     test('keeps words, CRLF and marked punctuation intact at cuts', () {
       const source = 'one  two three\r\na!\u0301bbbbbb';
       final parts = translationChunkParts(source, maxCodeUnits: 6);

@@ -30,7 +30,8 @@ Iterable<TranslationChunk> translationChunkParts(
     yield (text: source, separatorAfter: '');
     return;
   }
-  const sentenceEnds = {'.', '!', '?', '。', '！', '？'};
+  const spacedEnds = {'.', '!', '?'};
+  const unspacedEnds = {'。', '！', '？'};
   var start = 0;
   while (start < source.length) {
     final remaining = source.length - start;
@@ -41,6 +42,7 @@ Iterable<TranslationChunk> translationChunkParts(
     final windowEnd = start + limit;
     final cursor = CharacterRange.at(source, start);
     int? paragraph, sentence, word;
+    var afterSpacedEnd = false;
     var hardEnd = start;
     var separatorStart = start;
     while (cursor.moveNext()) {
@@ -50,11 +52,14 @@ Iterable<TranslationChunk> translationChunkParts(
       if (_isSeparator(char)) {
         if (separatorStart > start) {
           word = separatorStart;
+          // A dot inside a number or hostname is not a preferred cut.
+          if (afterSpacedEnd) sentence = separatorStart;
           if (char.contains('\n') || char == '\r') paragraph = separatorStart;
         }
       } else {
         separatorStart = after;
-        if (after <= windowEnd && sentenceEnds.contains(char)) sentence = after;
+        afterSpacedEnd = spacedEnds.contains(char);
+        if (after <= windowEnd && unspacedEnds.contains(char)) sentence = after;
       }
       if (after <= windowEnd || before == start) hardEnd = after;
       if (after > windowEnd) break;
