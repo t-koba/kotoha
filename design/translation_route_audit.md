@@ -19,13 +19,15 @@ stored PLaMo package. Both workflows rechecked and accepted terms through the
 workspace, granted translation permission separately and removed the temporary
 package. The inference run also invoked the per-card action, required Japanese
 output and edited it. The offline inference run used the pinned declaration policy.
-Those runs arranged storage and supplied test configuration; they do not
-verify an ordinary deployment. The import-only check now stages the three
+The inference result used a test-installed copy. Neither run verifies an
+ordinary deployment. Both checks now stage the three
 user files in a disposable API 35 emulator’s Documents folder. Instrumentation
 sets a starting location, then uses the system picker and confirms the named
-folder for review, copy and verification. It removes the source before checking
-reactivation. This tests the grant and handoff, not manual navigation or
-third-party providers.
+folder for review, copy and verification. The workflow removes the source
+before reactivation. In inference mode the native batch opens the private
+copy using the expected manifest and terms digests and checks the weight
+identity. The workspace reopens that same copy. This tests the grant and
+handoff, not manual navigation or third-party providers.
 Neither these runs nor the Linux load-and-output smoke measure language quality.
 
 The native batch continues past truncated or malformed UTF-8 output without

@@ -15,8 +15,6 @@ import android.os.Bundle;
 import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
 import android.provider.DocumentsContract;
-import org.json.JSONArray;
-import org.json.JSONObject;
 import android.test.ActivityInstrumentationTestCase2;
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding;
 import io.flutter.plugin.common.MethodCall;
@@ -36,11 +34,9 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import kotlin.Unit;
 import kotlin.jvm.functions.Function0;
@@ -164,7 +160,6 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
      */
     private static class FakePackageProvider extends ContentProvider {
         final Map<String, byte[]> contents = new HashMap<>();
-        final Map<String, File> fileContents = new HashMap<>();
         final AtomicInteger opens = new AtomicInteger();
         final AtomicReference<ParcelFileDescriptor> lastDescriptor =
                 new AtomicReference<>();
@@ -243,9 +238,7 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
                 return;
             }
             Map<String, String> children = new HashMap<>();
-            Set<String> paths = new HashSet<>(contents.keySet());
-            paths.addAll(fileContents.keySet());
-            for (String path : paths) {
+            for (String path : contents.keySet()) {
                 if (!path.startsWith(prefix)) continue;
                 String remainder = path.substring(prefix.length());
                 int slash = remainder.indexOf('/');
@@ -300,15 +293,6 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
                     } catch (InterruptedException e) {
                         Thread.currentThread().interrupt();
                     }
-                }
-            }
-            File backed = fileContents.get(name);
-            if (backed != null) {
-                try {
-                    return ParcelFileDescriptor.open(
-                            backed, ParcelFileDescriptor.MODE_READ_ONLY);
-                } catch (Exception e) {
-                    throw new FileNotFoundException("staged fixture: " + e);
                 }
             }
             byte[] data = contents.get(name);
@@ -786,18 +770,6 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
         return hex(MessageDigest.getInstance("SHA-256").digest(data));
     }
 
-    static String digest(File file) throws Exception {
-        MessageDigest digest = MessageDigest.getInstance("SHA-256");
-        try (InputStream input = new FileInputStream(file)) {
-            byte[] buffer = new byte[1024 * 1024];
-            int read;
-            while ((read = input.read(buffer)) >= 0) {
-                if (read > 0) digest.update(buffer, 0, read);
-            }
-        }
-        return hex(digest.digest());
-    }
-
     private static Map<String, Object> declaration(String path, long size, String sha256) {
         Map<String, Object> entry = new HashMap<>();
         entry.put("path", path);
@@ -1092,7 +1064,6 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
         final CapturingActivity activity = new CapturingActivity();
         final File privateRoot;
         final File store;
-        final boolean retainInTargetStore;
         final Map<String, Object> args;
         final List<Map<String, Object>> files;
         final byte[] manifest;
@@ -1103,133 +1074,37 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
         }
 
         StorageFixture(byte[] weights) throws Throwable {
-            this(weights, null,
-                    "\ufeffSynthetic review terms.\n".getBytes(StandardCharsets.UTF_8),
-                    null, null, null);
-        }
-
-        StorageFixture(File weightsFile, byte[] terms) throws Throwable {
-            this(null, weightsFile, terms, null, null, null);
-        }
-
-        StorageFixture(
-                File weightsFile, byte[] localManifest, String localTermsDigest,
-                Map<String, byte[]> localTermsFiles) throws Throwable {
-            this(null, weightsFile, null, localManifest, localTermsDigest,
-                    localTermsFiles, false);
-        }
-
-        StorageFixture(
-                File weightsFile, byte[] localManifest, String localTermsDigest,
-                Map<String, byte[]> localTermsFiles,
-                boolean retainInTargetStore) throws Throwable {
-            this(null, weightsFile, null, localManifest, localTermsDigest, localTermsFiles,
-                    retainInTargetStore);
-        }
-
-        private StorageFixture(
-                byte[] weights, File weightsFile, byte[] terms,
-                byte[] localManifest, String localTermsDigest,
-                Map<String, byte[]> localTermsFiles) throws Throwable {
-            this(weights, weightsFile, terms, localManifest, localTermsDigest,
-                    localTermsFiles, false);
-        }
-
-        private StorageFixture(
-                byte[] weights, File weightsFile, byte[] terms,
-                byte[] localManifest, String localTermsDigest,
-                Map<String, byte[]> localTermsFiles,
-                boolean retainInTargetStore) throws Throwable {
-            this.retainInTargetStore = retainInTargetStore;
-            if (localManifest == null) {
-                byte[] signature = knownBytes(64);
-                String termsSha = digest(terms);
-                long weightsSize = weights != null ? weights.length : weightsFile.length();
-                String weightsSha = weights != null ? digest(weights) : digest(weightsFile);
-                manifest = ("{\"id\":\"" + MODEL_ID + "\",\"files\":["
-                        + manifestFile(TERMS_PATH, "terms", terms.length, termsSha) + ","
-                        + manifestFile(WEIGHTS_PATH, "weights", weightsSize, weightsSha) + "],"
-                        + "\"resources\":{\"storage_bytes\":" + (terms.length + weightsSize) + "},"
-                        + "\"terms\":[{\"text_file\":\"" + TERMS_PATH + "\",\"text_sha256\":\""
-                        + termsSha + "\"}]}").getBytes(StandardCharsets.UTF_8);
-                provider.contents.put(MANIFEST_PATH, manifest);
-                provider.contents.put(SIGNATURE_PATH, signature);
-                provider.contents.put(TERMS_PATH, terms);
-                if (weights != null) {
-                    provider.contents.put(WEIGHTS_PATH, weights);
-                } else {
-                    provider.fileContents.put(WEIGHTS_PATH, weightsFile);
-                }
-                files = Arrays.asList(
-                        declaration(WEIGHTS_PATH, weightsSize, weightsSha),
-                        declaration(TERMS_PATH, terms));
-                args = verifyArgs(files, 2, weightsSize, terms.length + weightsSize);
-                args.put("manifestDigest", digest(manifest));
-                args.put("signatureSha256", digest(signature));
-                args.put("provenance", "deployment_signed");
-                args.put("modelId", MODEL_ID);
-                byte[] termsBody = terms.length >= 3
-                        && terms[0] == (byte) 0xef && terms[1] == (byte) 0xbb
-                        && terms[2] == (byte) 0xbf
-                        ? Arrays.copyOfRange(terms, 3, terms.length)
-                        : terms;
-                args.put("termsDigest", digest((TERMS_PATH + ":" + termsSha + ":"
-                        + digest(termsBody))
-                        .getBytes(StandardCharsets.UTF_8)));
-            } else {
-                if (weightsFile == null || localTermsDigest == null || localTermsFiles == null) {
-                    throw new IllegalArgumentException("incomplete user-local fixture");
-                }
-                manifest = Arrays.copyOf(localManifest, localManifest.length);
-                JSONObject decoded = new JSONObject(
-                        new String(manifest, StandardCharsets.UTF_8));
-                JSONArray declarations = decoded.getJSONArray("files");
-                List<Map<String, Object>> localFiles = new ArrayList<>();
-                long totalBytes = 0;
-                boolean weightDeclared = false;
-                for (int i = 0; i < declarations.length(); i++) {
-                    JSONObject declaration = declarations.getJSONObject(i);
-                    String path = declaration.getString("path");
-                    String role = declaration.getString("role");
-                    long size = declaration.getLong("size_bytes");
-                    String sha256 = declaration.getString("sha256");
-                    if ("weights".equals(role)) {
-                        assertFalse("duplicate local weight declaration", weightDeclared);
-                        assertEquals(size, weightsFile.length());
-                        assertEquals(sha256, digest(weightsFile));
-                        provider.fileContents.put(path, weightsFile);
-                        weightDeclared = true;
-                    } else if ("terms".equals(role)) {
-                        byte[] contents = localTermsFiles.get(path);
-                        assertNotNull("missing local terms fixture", contents);
-                        assertEquals(size, contents.length);
-                        assertEquals(sha256, digest(contents));
-                        provider.contents.put(path, contents);
-                    } else {
-                        throw new IllegalArgumentException("unsupported local fixture role");
-                    }
-                    localFiles.add(declaration(path, size, sha256));
-                    totalBytes += size;
-                }
-                assertTrue("local fixture has no model weights", weightDeclared);
-                provider.contents.put(MANIFEST_PATH, manifest);
-                files = Collections.unmodifiableList(localFiles);
-                args = verifyArgs(files, files.size(), 2L * 1024 * 1024 * 1024, totalBytes);
-                args.put("manifestDigest", digest(manifest));
-                args.put("provenance", "user_local");
-                args.put("manifestBytes", manifest);
-                args.put("modelId", decoded.getString("id"));
-                args.put("termsDigest", localTermsDigest);
-            }
+            byte[] terms = "\ufeffSynthetic review terms.\n".getBytes(StandardCharsets.UTF_8);
+            byte[] signature = knownBytes(64);
+            String termsSha = digest(terms);
+            long weightsSize = weights.length;
+            String weightsSha = digest(weights);
+            manifest = ("{\"id\":\"" + MODEL_ID + "\",\"files\":["
+                    + manifestFile(TERMS_PATH, "terms", terms.length, termsSha) + ","
+                    + manifestFile(WEIGHTS_PATH, "weights", weightsSize, weightsSha) + "],"
+                    + "\"resources\":{\"storage_bytes\":" + (terms.length + weightsSize) + "},"
+                    + "\"terms\":[{\"text_file\":\"" + TERMS_PATH + "\",\"text_sha256\":\""
+                    + termsSha + "\"}]}").getBytes(StandardCharsets.UTF_8);
+            provider.contents.put(MANIFEST_PATH, manifest);
+            provider.contents.put(SIGNATURE_PATH, signature);
+            provider.contents.put(TERMS_PATH, terms);
+            provider.contents.put(WEIGHTS_PATH, weights);
+            files = Arrays.asList(
+                    declaration(WEIGHTS_PATH, weightsSize, weightsSha),
+                    declaration(TERMS_PATH, terms));
+            args = verifyArgs(files, 2, weightsSize, terms.length + weightsSize);
+            args.put("manifestDigest", digest(manifest));
+            args.put("signatureSha256", digest(signature));
+            args.put("provenance", "deployment_signed");
+            args.put("modelId", MODEL_ID);
+            byte[] termsBody = Arrays.copyOfRange(terms, 3, terms.length); // Skip the UTF-8 BOM.
+            args.put("termsDigest", digest((TERMS_PATH + ":" + termsSha + ":"
+                    + digest(termsBody))
+                    .getBytes(StandardCharsets.UTF_8)));
             File rootDir = getInstrumentation().getTargetContext().getNoBackupFilesDir();
-            if (retainInTargetStore) {
-                privateRoot = rootDir;
-                store = new File(privateRoot, "model-packages");
-            } else {
-                privateRoot = File.createTempFile("storage-test-", ".tmp", rootDir);
-                assertTrue(privateRoot.delete() && privateRoot.mkdir());
-                store = new File(privateRoot, "model-packages");
-            }
+            privateRoot = File.createTempFile("storage-test-", ".tmp", rootDir);
+            assertTrue(privateRoot.delete() && privateRoot.mkdir());
+            store = new File(privateRoot, "model-packages");
             activity.testNoBackup = privateRoot;
             plugin = selectedPlugin(activity, ContentResolver.wrap(provider));
         }
@@ -1260,7 +1135,7 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
                 if (failure instanceof Error) throw (Error) failure;
                 throw new AssertionError(failure);
             }
-            if (!retainInTargetStore) removeFixture(privateRoot);
+            removeFixture(privateRoot);
         }
     }
 

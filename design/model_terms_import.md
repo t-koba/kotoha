@@ -74,8 +74,9 @@ requests or takes persistable permissions. Release, reselection, or detach drops
 the volatile tree handle; the OS controls grant expiry.
 Kotoha does not call the global revoke API, which can remove another app's
 matching grant. Picks share the 16-bit request-code pool with text import;
-detached requests keep late-result tombstones. Synthetic instrumentation does
-not establish live DocumentsUI/provider behavior.
+detached requests keep late-result tombstones. The [API 35 emulator check](distribution_evidence.md)
+exercises DocumentsUI with a staged local folder and starting-location hint;
+it does not cover arbitrary providers.
 
 The importer rejects duplicate decoded member names (including escaped
 spellings) and validates the full manifest structure, including scoped safe

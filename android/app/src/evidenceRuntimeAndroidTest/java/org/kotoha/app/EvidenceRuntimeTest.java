@@ -32,10 +32,6 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
     private static final String PLAMO_MODEL_SHA256 =
             "70891ec70dc7ab4205745a38307867c2881b99239f20327927633abfe4bc9ec6";
     private static final long PLAMO_MODEL_SIZE = 573126848L;
-    private static final String PLAMO_ENGLISH_TERMS_SHA256 =
-            "0a91796807d0f1641a0543f2ace9a973190d3acd71a6336251988af410d6c2f7";
-    private static final String PLAMO_JAPANESE_TERMS_SHA256 =
-            "835e967f5a744c4a337e474f9f23a4cb879a6ac442fcc3e3a557df07d561c68a";
     private static final String HELLO_WORLD_JA =
             "\u3053\u3093\u306b\u3061\u306f\u3001\u4e16\u754c\u3002";
 
@@ -753,102 +749,22 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
         assertEquals(Boolean.FALSE, end.invoke(plugin, jobId, reference));
     }
 
-    private static Map<?, ?> findStoredPackage(
-            ModelPackageTest fixtureOwner, ModelPackagePlugin plugin, String manifestDigest)
-            throws Throwable {
-        String after = null;
-        while (true) {
-            Map<String, Object> request = null;
-            if (after != null) {
-                request = new HashMap<>();
-                request.put("afterManifestDigest", after);
-            }
-            Map<?, ?> page = (Map<?, ?>)
-                    fixtureOwner.succeeded(plugin, "listStored", request);
-            List<?> items = (List<?>) page.get("items");
-            for (Object item : items) {
-                assertTrue(item instanceof Map);
-                Map<?, ?> row = (Map<?, ?>) item;
-                if (manifestDigest.equals(row.get("manifestDigest"))) return row;
-            }
-            if (!Boolean.TRUE.equals(page.get("hasMore"))) return null;
-            assertFalse(items.isEmpty());
-            Map<?, ?> last = (Map<?, ?>) items.get(items.size() - 1);
-            after = (String) last.get("manifestDigest");
-        }
-    }
-
-    /**
-     * Reads the ephemeral, exact fixture set and stores it through the same
-     * selected-provider/native integrity path used by inference evidence.
-     */
-    private ModelPackageTest.StorageFixture storeRealPlamoPackage(
-            ModelPackageTest fixtureOwner) throws Throwable {
-        File staged = new File(
-                getInstrumentation().getTargetContext().getFilesDir(), "plamo");
-        File model = new File(staged, "model.gguf");
-        File englishTermsFile = new File(staged, "LICENSE/en");
-        File japaneseTermsFile = new File(staged, "LICENSE/ja");
-        File localManifestFile = new File(staged, "model_manifest.json");
-        File localTermsDigestFile = new File(staged, "terms-digest.txt");
-        assertTrue("staged PLaMo model is missing", model.isFile());
-        assertTrue("staged English license is missing", englishTermsFile.isFile());
-        assertTrue("staged Japanese license is missing", japaneseTermsFile.isFile());
-        assertTrue("staged user-local manifest is missing", localManifestFile.isFile());
-        assertTrue("staged user-local terms digest is missing", localTermsDigestFile.isFile());
-        assertEquals(PLAMO_MODEL_SIZE, model.length());
-        assertEquals(PLAMO_MODEL_SHA256, ModelPackageTest.digest(model));
-        byte[] englishTerms = Files.readAllBytes(englishTermsFile.toPath());
-        byte[] japaneseTerms = Files.readAllBytes(japaneseTermsFile.toPath());
-        assertEquals(PLAMO_ENGLISH_TERMS_SHA256, ModelPackageTest.digest(englishTerms));
-        assertEquals(PLAMO_JAPANESE_TERMS_SHA256, ModelPackageTest.digest(japaneseTerms));
-        byte[] localManifest = Files.readAllBytes(localManifestFile.toPath());
-        String localTermsDigest = new String(
-                Files.readAllBytes(localTermsDigestFile.toPath()), StandardCharsets.UTF_8);
-        Map<String, byte[]> localTermsFiles = new HashMap<>();
-        localTermsFiles.put("LICENSE/en", englishTerms);
-        localTermsFiles.put("LICENSE/ja", japaneseTerms);
-
-        ModelPackageTest.StorageFixture f = fixtureOwner.new StorageFixture(
-                model, localManifest, localTermsDigest, localTermsFiles, true);
-        boolean storedSuccessfully = false;
-        try {
-            assertFalse("user-local package must not claim a publisher signature",
-                    f.args.containsKey("signatureSha256"));
-            String manifestDigest = (String) f.args.get("manifestDigest");
-            assertNull("the test package must not replace a stored user package",
-                    findStoredPackage(fixtureOwner, f.plugin, manifestDigest));
-            assertEquals(Boolean.TRUE,
-                    fixtureOwner.succeeded(f.plugin, "storePackage", f.args));
-            Map<?, ?> stored = findStoredPackage(fixtureOwner, f.plugin, manifestDigest);
-            assertNotNull("native store did not retain the local package", stored);
-            assertEquals("user_local", stored.get("provenance"));
-            assertNull(stored.get("signatureSha256"));
-            assertEquals("plamo-3-translate-0.8b", stored.get("modelId"));
-            storedSuccessfully = true;
-            return f;
-        } finally {
-            if (!storedSuccessfully) f.close();
-        }
-    }
-
-    /**
-     * Real inference is separate from the import-only evidence case. The
-     * store helper above verifies and copies the exact same user-local package.
-     */
+    /** Consume the actual picker copy, after removal of the source directory. */
     public void testRealPlamoTranslatesOnEmulator() throws Throwable {
         Class<?> pluginClass =
                 Class.forName("org.kotoha.app.EvidenceModelRuntimePlugin");
-        ModelPackageTest fixtureOwner = new ModelPackageTest();
-        fixtureOwner.injectInstrumentation(getInstrumentation());
-        try (ModelPackageTest.StorageFixture f = storeRealPlamoPackage(fixtureOwner)) {
-            String manifestDigest = (String) f.args.get("manifestDigest");
-            ModelPackageStore store = new ModelPackageStore();
-            ModelPackageStore.RuntimeWeightLease lease = store.openRuntimeWeight(
-                    f.privateRoot, manifestDigest, (String) f.args.get("modelId"),
-                    (String) f.args.get("termsDigest"),
-                    ModelPackageStore.Provenance.USER_LOCAL,
-                    new ModelPackageTest.StoreOperation());
+        android.content.Context context = getInstrumentation().getTargetContext();
+        File staged = new File(context.getFilesDir(), "plamo");
+        String manifestDigest = ModelPackageTest.digest(Files.readAllBytes(
+                new File(staged, "model_manifest.json").toPath()));
+        String termsDigest = new String(Files.readAllBytes(
+                new File(staged, "terms-digest.txt").toPath()), StandardCharsets.UTF_8);
+        String modelId = "plamo-3-translate-0.8b";
+        try (ModelPackageStore.RuntimeWeightLease lease = new ModelPackageStore().openRuntimeWeight(
+                context.getNoBackupFilesDir(), manifestDigest, modelId, termsDigest,
+                ModelPackageStore.Provenance.USER_LOCAL, new ModelPackageTest.StoreOperation())) {
+            assertEquals(PLAMO_MODEL_SIZE, lease.getWeightSize());
+            assertEquals(PLAMO_MODEL_SHA256, lease.getWeightSha256());
             Object plugin = pluginClass.getDeclaredConstructor().newInstance();
             long runtime = 0;
             long engine = 0;
@@ -874,7 +790,7 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                 assertTrue(engine != 0);
                 assertPlamoBatchTranslation(
                         plugin, pluginClass, engine, lease, manifestDigest,
-                        (String) f.args.get("modelId"),
+                        modelId,
                         "job-plamo-batch", "run-plamo-batch",
                         new String[] {"Hello, world.", HELLO_WORLD_JA},
                         new String[] {"en", "ja"}, new String[] {"ja", "en"},
@@ -899,7 +815,6 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                         // The primary failure is already propagating.
                     }
                 }
-                lease.close();
             }
         }
     }

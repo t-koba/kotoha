@@ -113,8 +113,8 @@ and closed until evidence is tied to the same release artifact:
 
   Separate API-35 emulator runs passed the offline PLaMo workspace translation route
   (`51880726353`, SHA `bdcf516730232ea73dd0a6efe6d650921266316a`) and
-  stored activation without inference (`51874198348`, SHA
-  `1690384dd8283d21b7c5ee4210fa6cdabc1d27f8`). Neither establishes quality,
+  DocumentsUI selection, copy and stored activation without inference
+  (`51883957968`, SHA `eb71b9e841a5d070a50758fbc91695f84a76dece`). Neither establishes quality,
   device capacity, or support in an ordinary build.
   The opt-in debug target references the pinned llama.cpp source, whose upstream
   top-level `LICENSE` is MIT; `assets/licenses/llama.cpp-MIT.txt`

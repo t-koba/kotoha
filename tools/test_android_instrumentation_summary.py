@@ -237,6 +237,8 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
             workflow,
         )
         for name in (
+            "Check PLaMo selected-folder import flow on Android Emulator",
+            "Remove the source before reopening the private copy",
             "Acquire PLaMo fixtures only for the selected evidence run",
             "Stage PLaMo fixtures on the emulator for the selected evidence run",
         ):
@@ -258,7 +260,6 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
         for name in (
             "Check PLaMo selected-folder UI handoff without inference",
             "Check user-local PLaMo activation without inference",
-            "Check PLaMo selected-folder import flow on Android Emulator",
         ):
             start = workflow.index(f"name: {name}")
             end = workflow.find("\n      - name:", start + 1)
