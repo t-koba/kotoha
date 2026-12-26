@@ -376,10 +376,11 @@ the package identity before storing an app-private, no-backup copy.
 After a successful copy and folder release, the reviewed package is active
 for this session. To use it in another session without the original folder,
 choose **Stored model packages** → **Review terms offline** and accept the
-terms again. Neither action grants translation permission: choose **Allow
-on-device translation** separately. Stored copies outlast session consent;
-clearing session consent alone
-does not delete their bytes. Stored files are not read by an engine outside a configured translation
+terms again. Neither action grants translation permission. Only builds with
+prompting configured for that exact package offer **Allow on-device
+translation**. Otherwise the panel reports that translation is unavailable;
+you can still review and manage copies. Clearing session consent does not
+delete stored bytes. Stored files are not read by an engine outside a configured translation
 route, and these review and storage actions do not by themselves enable
 translation. Opening or streaming
 selected SAF files may cause the OS or provider to download or stage them

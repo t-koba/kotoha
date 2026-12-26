@@ -195,8 +195,10 @@ terms without SAF. Signed packages require a valid signature under current
 trust; local PLaMo requires the exact pinned declaration and licenses.
 Declining leaves the current session unchanged. Explicit acceptance can
 replace an unleased binding and activates the stored copy, without restoring
-any prior runtime permission. Translation requires separate consent, and
-the runtime still checks the private weight under lease before loading it.
+any prior runtime permission. The workspace asks for translation consent only
+for an active package with a prompt policy matching its provenance and manifest
+digest. Without that policy it reports translation unavailable. The runtime
+still checks the private weight under lease before loading it.
 A confirmed
 **Delete copy** removes only the app-private copy, not the original folder.
 The volatile registry refuses deletion of an active or leased digest. Copies

@@ -9,8 +9,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kotoha/editor_config.dart';
 import 'package:kotoha/l10n/app_localizations.dart';
 import 'package:kotoha/l10n/app_localizations_en.dart';
+import 'package:kotoha/local_translation.dart';
 import 'package:kotoha/main.dart';
 import 'package:kotoha/model_terms_import.dart';
+import 'package:kotoha/src/translation_prompting.dart';
 
 import 'support/synthetic_model_package.dart';
 
@@ -199,9 +201,13 @@ void main() {
   Future<void> openAndroid(
     WidgetTester tester, {
     String trustedModelManifestKeysJson = fixtureTrustJson,
+    PromptPolicy promptPolicy = const {},
   }) async {
     await tester.pumpWidget(
-      KotohaApp(trustedModelManifestKeysJson: trustedModelManifestKeysJson),
+      KotohaApp(
+        trustedModelManifestKeysJson: trustedModelManifestKeysJson,
+        promptPolicy: promptPolicy,
+      ),
     );
     await tester.pumpAndSettle();
   }
@@ -301,7 +307,11 @@ void main() {
         'LICENSE/en': englishTerms,
         'LICENSE/ja': japaneseTerms,
       };
-      await openAndroid(tester, trustedModelManifestKeysJson: '[]');
+      await openAndroid(
+        tester,
+        trustedModelManifestKeysJson: '[]',
+        promptPolicy: userLocalPlamoPrompts,
+      );
       methods.clear();
       requests.clear();
       verifyRequests.clear();
@@ -558,6 +568,11 @@ void main() {
     ]);
     expect(find.text(AppLocalizationsEn().modelCopySuccess), findsOneWidget);
     expect(find.byKey(const ValueKey('model-binding-active')), findsOneWidget);
+    expect(find.byKey(const ValueKey('allow-model-runtime-use')), findsNothing);
+    expect(
+      find.text(AppLocalizationsEn().translateOnDeviceUnavailable),
+      findsOneWidget,
+    );
   });
 
   Future<void> inspectCoverage(
@@ -1948,7 +1963,15 @@ void main() {
   ) async {
     setTestViewport(tester, const Size(800, 1000));
     installFixture('Synthetic model terms');
-    await openAndroid(tester);
+    await openAndroid(
+      tester,
+      promptPolicy: {
+        (
+          ModelPackageProvenance.deploymentSigned,
+          hash(package['model_manifest.json']!),
+        ): const PlamoPrompting(),
+      },
+    );
     await acceptTerms(tester);
     expect(find.byKey(const ValueKey('model-session-active')), findsOneWidget);
     expect(

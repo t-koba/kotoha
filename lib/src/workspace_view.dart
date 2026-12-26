@@ -430,6 +430,7 @@ mixin _WorkspaceView on State<TextWorkspacePage>
                             disabled: _modelActionsDisabled,
                             onBusyChanged: _onModelBusyChanged,
                             session: _modelSession,
+                            translation: _localTranslation,
                           ),
                         _manualTextField(
                           key: const ValueKey('source-text'),

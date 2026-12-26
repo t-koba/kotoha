@@ -148,12 +148,14 @@ class KotohaApp extends StatefulWidget {
     super.key,
     this.exportText = exportTextDocument,
     this.trustedModelManifestKeysJson = modelManifestTrustedKeysJson,
+    this.promptPolicy = const {},
     this.draftStore,
     this.backupService,
     this.exportBackup = exportBackupDocument,
   });
 
   final String trustedModelManifestKeysJson;
+  final PromptPolicy promptPolicy;
 
   final Future<void> Function(String path, String text, bool replaceExisting)
   exportText;
@@ -197,6 +199,7 @@ class _KotohaAppState extends State<KotohaApp> {
       onLocaleChanged: (locale) => setState(() => _locale = locale),
       exportText: widget.exportText,
       trustedModelManifestKeysJson: widget.trustedModelManifestKeysJson,
+      promptPolicy: widget.promptPolicy,
       draftStore: widget.draftStore,
       backupService: widget.backupService,
       exportBackup: widget.exportBackup,

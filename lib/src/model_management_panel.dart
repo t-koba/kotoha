@@ -124,12 +124,14 @@ class _ModelManagementPanel extends StatefulWidget {
     required this.disabled,
     required this.onBusyChanged,
     required this.session,
+    required this.translation,
   });
 
   final String trustedModelManifestKeysJson;
   final bool disabled;
   final ValueChanged<bool> onBusyChanged;
   final ModelSession session;
+  final LocalTranslation translation;
 
   @override
   State<_ModelManagementPanel> createState() => _ModelManagementPanelState();
@@ -703,6 +705,8 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
     if (_modelRegistry.releaseFailed) {
       return Text(strings.modelReleaseFailed);
     }
+    final accepted = _sessionModelAuthorization;
+    final allowed = widget.session.runtimeTranslationAllowed;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -736,11 +740,11 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
             label: Text(strings.importLocalPlamo),
           ),
         ),
-        if (_sessionModelAuthorization != null)
+        if (accepted != null)
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Text(
-              strings.modelSessionActive(_sessionModelAuthorization!.modelId),
+              strings.modelSessionActive(accepted.modelId),
               key: const ValueKey('model-session-active'),
             ),
           ),
@@ -752,8 +756,7 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
               key: const ValueKey('model-binding-active'),
             ),
           ),
-        if (_sessionModelAuthorization != null &&
-            widget.session.runtimeTranslationAllowed)
+        if (allowed) ...[
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Text(
@@ -761,8 +764,6 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
               key: const ValueKey('model-runtime-use-active'),
             ),
           ),
-        if (_sessionModelAuthorization != null &&
-            widget.session.runtimeTranslationAllowed)
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Align(
@@ -775,10 +776,14 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
               ),
             ),
           ),
-        if (_sessionModelAuthorization != null &&
-            _modelRegistry.activeId ==
-                _sessionModelAuthorization!.manifestDigest &&
-            !widget.session.runtimeTranslationAllowed)
+        ] else if (accepted != null &&
+            widget.translation.promptingFor(accepted) == null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(strings.translateOnDeviceUnavailable),
+          )
+        else if (accepted != null &&
+            _modelRegistry.activeId == accepted.manifestDigest)
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Align(
@@ -791,7 +796,7 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
               ),
             ),
           ),
-        if (_sessionModelAuthorization != null)
+        if (accepted != null) ...[
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Align(
@@ -804,7 +809,6 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
               ),
             ),
           ),
-        if (_sessionModelAuthorization != null)
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Align(
@@ -817,7 +821,6 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
               ),
             ),
           ),
-        if (_sessionModelAuthorization != null)
           Align(
             alignment: Alignment.centerLeft,
             child: OutlinedButton.icon(
@@ -827,6 +830,7 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
               label: Text(strings.copyModelPackage),
             ),
           ),
+        ],
         Align(
           alignment: Alignment.centerLeft,
           child: OutlinedButton.icon(

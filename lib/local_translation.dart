@@ -67,6 +67,12 @@ final class LocalTranslation {
   final AndroidEvidenceTranslation _consumer;
   final PromptPolicy _promptPolicy;
 
+  /// A deployed package may request permission. This alone does not authorize
+  /// any job or establish language support.
+  TranslationPrompting? promptingFor(
+    EphemeralModelAuthorization authorization,
+  ) => _promptPolicy[(authorization.provenance, authorization.manifestDigest)];
+
   /// Read-only preflight for the editor. Dispatch still requires a fresh grant.
   bool canTranslate({
     required ConsentStore consents,
@@ -75,8 +81,7 @@ final class LocalTranslation {
     required PlanRequest request,
     required DateTime now,
   }) {
-    final prompting =
-        _promptPolicy[(authorization.provenance, authorization.manifestDigest)];
+    final prompting = promptingFor(authorization);
     return !registry.releaseFailed &&
         prompting != null &&
         prompting.acceptsLanguagePair(
