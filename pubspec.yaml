@@ -47,3 +47,5 @@ flutter:
     - assets/licenses/jni-1.1.2-native.txt
     - assets/licenses/libsodium-1.0.21-native.txt
     - assets/licenses/llama.cpp-MIT.txt
+    - assets/licenses/nlohmann-json-native.txt
+    - assets/licenses/Apache-2.0.txt

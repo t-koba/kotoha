@@ -57,6 +57,17 @@ The following gates remain open before the production automatic-translation rout
   user-facing route disabled until complete closure, applicable notices, and a
   distribution basis are established. The personal-use model choice and
   evaluation authorization do not establish runtime redistribution rights.
+- **JSON and Abseil notices:** `kotoha_runtime.cpp` directly includes the
+  pinned archive's `vendor/nlohmann/json.hpp` (SHA-256
+  `08f19bbcc66ff3082f5caf58867b1232987dba98d82e2b29d870722fce42776b`).
+  It identifies as 3.12.0 but is not byte-identical to that upstream tag.
+  `assets/licenses/nlohmann-json-native.txt` carries the
+  [MIT terms](https://github.com/nlohmann/json/blob/v3.12.0/LICENSE.MIT)
+  and the header's Hedley, UTF-8 and Grisu2 credits. The header explicitly
+  identifies an [Abseil excerpt](https://github.com/abseil/abseil-cpp/blob/10cb35e459f5ecca5b2ff107635da0bfa41011b4/absl/utility/utility.h)
+  under Apache 2.0. Retain both copyright years and supply the full Apache
+  text shared with JNI. The app registers both assets; the evidence APK
+  inventory requires both. This covers those sources, not all linked code.
 - **Quality:** the official WMT24++ reference sample for `en→ja_JP`, `en→gu_IN`, `en→kn_IN`, and `en→ml_IN` is pinned in `wi_5e0570ef4afd2eae0d6c17267b1317e9`. No complete dataset-aligned Android product-path scores or paired comparison with exact MTME system outputs are established. The two-prompt smoke is not a substitute; no per-language score, quality pass, or broad language claim is established.
 - **Device performance:** collect arm64 evidence before making phone-speed, memory, thermal, or battery claims. x86_64 emulator results do not establish these properties.
 

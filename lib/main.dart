@@ -87,6 +87,8 @@ void main() {
       // -PkotohaEvidenceRuntime=true, and attribution must never be
       // omitted from a build that does package it.
       'llama.cpp MIT license': 'llama.cpp-MIT.txt',
+      'nlohmann/json native sources': 'nlohmann-json-native.txt',
+      'Apache License 2.0 (JNI and Abseil)': 'Apache-2.0.txt',
     };
     for (final notice in notices.entries) {
       yield LicenseEntryWithLineBreaks([

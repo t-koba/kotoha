@@ -246,7 +246,7 @@ void main() {
     await supplemental(
       'jni 1.1.2 native sources',
       'jni-1.1.2-native.txt',
-      'b4f093bf3d6352e71a04f807bae457ecb67a2682413524819eaa7da3ef977790',
+      'b4cde5dce3645a7ffce81f52758db4aa50e1fb9f2081f4f4d004fd3d08d7d30c',
     );
     await supplemental(
       'libsodium 1.0.21 native sources',
@@ -257,6 +257,16 @@ void main() {
       'llama.cpp MIT license',
       'llama.cpp-MIT.txt',
       '94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d',
+    );
+    await supplemental(
+      'nlohmann/json native sources',
+      'nlohmann-json-native.txt',
+      'bf080c514cce284c3ceacfe4e26aed1047281eb8e20d807c89ac540dd67aa4a3',
+    );
+    await supplemental(
+      'Apache License 2.0 (JNI and Abseil)',
+      'Apache-2.0.txt',
+      'cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30',
     );
     // The archive notice omits the MIT terms; this pins the complete upstream
     // zlib.js LICENSE body, whose exact derived-code revision is not named.
