@@ -46,8 +46,11 @@ def _member(archive: ZipFile, info, copy=None) -> dict[str, object]:
 def build_inventory(
     apk: Path, *, source_sha: str, run_id: str, run_attempt: str,
     notices: dict[str, str], link_evidence: Path | None = None,
+    link_map_max_bytes: int | None = None,
 ) -> dict:
     """Hash the APK and selected members without copying their bytes to the report."""
+    if link_evidence is not None and (type(link_map_max_bytes) is not int or link_map_max_bytes <= 0):
+        raise ValueError('runtime linker map byte bound is required')
     if not apk.is_file() or apk.is_symlink():
         raise ValueError("APK must be a non-symlink regular file")
     if not re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", source_sha):
@@ -90,7 +93,8 @@ def build_inventory(
                 with NamedTemporaryFile() as copy:
                     record = _member(archive, info, copy)
                     copy.flush()
-                    record["link"] = runtime_link(link_evidence / parts[1], Path(copy.name))
+                    record["link"] = runtime_link(
+                        link_evidence / parts[1], Path(copy.name), link_map_max_bytes)
             else:
                 record = _member(archive, info)
             target.append(record)
@@ -105,7 +109,7 @@ def build_inventory(
     for rows in (native, licenses):
         rows.sort(key=lambda row: str(row["path"]))
     return {
-        "schema_version": 3,
+        "schema_version": 4,
         "evidence_only": True,
         "source_sha": source_sha,
         "run_id": run_id,
@@ -114,10 +118,10 @@ def build_inventory(
         "native_libraries": native,
         "license_assets": licenses,
         "limitations": (
-            "The report contains no APK bytes, model bytes, or test text. "
-            "Member identity does not establish complete dependency or notice closure, "
-            "license applicability, distribution rights, installability, product support, "
-            "or release acceptance."
+            "The report contains no APK bytes, model bytes, test text, raw link maps, source paths or symbols. "
+            "Retained-section member identities are name-level and may combine duplicate names. "
+            "The evidence does not establish complete dependency or notice closure, license applicability, "
+            "distribution rights, installability, product support, or release acceptance."
         ),
     }
 
@@ -127,6 +131,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--apk", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--link-evidence", type=Path)
+    parser.add_argument("--link-map-max-bytes", type=int)
     parser.add_argument("--source-sha", required=True)
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--run-attempt", required=True)
@@ -135,6 +140,7 @@ def main(argv: list[str] | None = None) -> int:
         report = build_inventory(
             args.apk, source_sha=args.source_sha, run_id=args.run_id,
             run_attempt=args.run_attempt, link_evidence=args.link_evidence,
+            link_map_max_bytes=args.link_map_max_bytes,
             notices=tracked_notices(FLUTTER_ASSETS["android"]),
         )
         payload = json.dumps(report, indent=2, sort_keys=True) + "\n"

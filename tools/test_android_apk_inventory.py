@@ -40,6 +40,7 @@ class AndroidApkInventoryTests(unittest.TestCase):
                 apk, source_sha=SOURCE_SHA, run_id="123", run_attempt="2",
                 notices={APK_LICENSE: NOTICES[APK_LICENSE]},
             )
+            self.assertEqual(report["schema_version"], 4)
             self.assertEqual(report["source_sha"], SOURCE_SHA)
             self.assertEqual(report["run_id"], "123")
             self.assertEqual(report["run_attempt"], "2")
@@ -94,46 +95,74 @@ class AndroidApkInventoryTests(unittest.TestCase):
                     invalid, notices={}, source_sha=SOURCE_SHA, run_id="1", run_attempt="1"
                 )
 
-    def test_runtime_link_requires_matching_elf_and_omits_paths_and_symbols(self):
+    def test_runtime_link_records_retained_sections_without_private_names(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             abi = root / 'arm64-v8a'
-            abi.mkdir()
+            build, ndk = abi / 'build', abi / 'ndk'
+            evidence = root / 'evidence' / abi.name
+            build.mkdir(parents=True)
+            ndk.mkdir()
+            evidence.mkdir(parents=True)
             apk = root / 'app.apk'
-            _write_apk(apk, {f'lib/{abi.name}/{RUNTIME}': b'runtime'})
-            (abi / RUNTIME).write_bytes(b'linked')
-            cc = abi / 'clang'
-            cc.write_bytes(b'compiler')
-            (abi / 'inputs').write_text(f'{abi}\n{abi}\n{abi / RUNTIME}\n{cc}\n{cc}\n')
-            (abi / 'source.properties').write_text('Pkg.Revision = 28.2.13676358\n')
-            archive = abi / 'libc++_static.a'
+            linked = build / RUNTIME
+            linked.write_bytes(b'linked')
+            archive = ndk / 'toolchains' / 'libc++_static.a'
+            archive.parent.mkdir(parents=True)
             archive.write_bytes(b'archive')
-            (abi / 'archives').write_text(
-                f'members\textracted\tarchive\n2\t1\t{archive}\n2\t0\t{archive}\n')
-            (abi / 'extractions').write_text(
-                f'reference\textracted\tsymbol\nprivate.o\t{archive}(regex.cpp.o)\tprivateSymbol\n')
-            elf = (b'Build ID: abcd\nDynamic section at offset 0x1000 contains 1 entries:\n'
-                   b' 0x01 (NEEDED) Shared library: [libm.so]\n')
-            with patch('subprocess.run') as inspect:
-                inspect.return_value.returncode = 0
-                inspect.return_value.stdout = elf
-                args = dict(notices={}, source_sha=SOURCE_SHA, run_id='123', run_attempt='1', link_evidence=root)
-                report = build_inventory(apk, **args)
+            cc = ndk / 'clang'
+            cc.write_bytes(b'compiler')
+            map_path = build / 'kotoha-runtime.map.pending'
+            map_path.write_text(
+                f'  1000 1000 8 4 .text\n'
+                f'  1000 1000 8 4 {archive}(regex.cpp.o):(.text.regex)\n',
+                encoding='utf-8',
+            )
+            (evidence / 'inputs').write_text(
+                f'{build}\n{ndk}\n{linked}\n{cc}\n{cc}\n{map_path}\n', encoding='utf-8')
+            (ndk / 'source.properties').write_text('Pkg.Revision = 28.2.13676358\n')
+            (evidence / 'archives').write_text(
+                f'members\textracted\tarchive\n2\t1\t{archive}\n2\t0\t{archive}\n',
+                encoding='utf-8')
+            (evidence / 'extractions').write_text(
+                f'reference\textracted\tsymbol\nprivate.o\t{archive}(regex.cpp.o)\tprivateSymbol\n',
+                encoding='utf-8')
+            map_digest = hashlib.sha256(map_path.read_bytes()).hexdigest()
+            elf = {'build_id': 'abcd', 'needed': ['libm.so']}
+            with patch('tools.android_runtime_link._elf', side_effect=[elf, elf]) as inspect:
+                _write_apk(apk, {f'lib/{abi.name}/{RUNTIME}': b'packaged'})
+                report = build_inventory(
+                    apk, notices={}, source_sha=SOURCE_SHA, run_id='123', run_attempt='1',
+                    link_evidence=root / 'evidence', link_map_max_bytes=4096)
                 link = report['native_libraries'][0]['link']
                 digest = hashlib.sha256(b'compiler').hexdigest()
                 self.assertEqual(link['configured_clang_sha256'], {'c': digest, 'cxx': digest})
                 self.assertEqual(link['needed'], ['libm.so'])
-                self.assertEqual(link['archives'], [{
-                    'origin': 'ndk', 'archive': archive.name, 'members': 2, 'extracted': 1,
-                    'named_extractions': ['regex.cpp.o'],
-                    'sha256': hashlib.sha256(b'archive').hexdigest(),
-                }])
-                self.assertNotIn(temporary, json.dumps(report))
-                self.assertNotIn('private', json.dumps(report))
-                inspect.side_effect = [inspect.return_value,
-                                       CompletedProcess([], 0, elf.replace(b'abcd', b'abce'))]
+                retained = link['retained_sections']
+                self.assertEqual(retained['schema_version'], 1)
+                self.assertEqual(retained['map']['sha256'], map_digest)
+                self.assertEqual(link['build_id'], elf['build_id'])
+                self.assertEqual(report['native_libraries'][0]['sha256'],
+                                 hashlib.sha256(b'packaged').hexdigest())
+                self.assertEqual(retained['archive_count'], 1)
+                self.assertEqual(retained['member_count'], 1)
+                self.assertEqual(retained['contribution_count'], 1)
+                self.assertEqual(retained['archives'][0]['archive'], archive.name)
+                self.assertEqual(retained['archives'][0]['members'][0]['input_sections'], ['.text.regex'])
+                self.assertEqual(retained['archives'][0]['members'][0]['output_sections'], ['.text'])
+                encoded = json.dumps(report)
+                self.assertNotIn(temporary, encoded)
+                self.assertNotIn('regex.cpp.o', json.dumps(retained))
+                self.assertNotIn('privateSymbol', encoded)
+                self.assertEqual(inspect.call_count, 2)
+
+                _write_apk(apk, {f'lib/{abi.name}/{RUNTIME}': b'packaged'})
+                map_path.write_text('map still present for mismatch check\n', encoding='utf-8')
+                inspect.side_effect = [elf, {'build_id': 'abce', 'needed': ['libm.so']}]
                 with self.assertRaisesRegex(ValueError, 'does not match'):
-                    build_inventory(apk, **args)
+                    build_inventory(
+                        apk, notices={}, source_sha=SOURCE_SHA, run_id='123', run_attempt='1',
+                        link_evidence=root / 'evidence', link_map_max_bytes=4096)
 
     def test_cli_writes_only_metadata(self):
         with tempfile.TemporaryDirectory() as temporary:

@@ -58,6 +58,8 @@ jobs:
     env:
       # Keep Gradle output bounded; failed invocations retain only fixed metadata.
       KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES: '4194304'
+      # Bound the private per-ABI LLD map before deriving metadata-only section evidence.
+      KOTOHA_ANDROID_LINK_MAP_MAX_BYTES: '134217728'
       # Keep fixed-field readers aligned with android/build.gradle.kts.
       KOTOHA_ANDROID_INSTRUMENTATION_RESULTS_DIR: build/app/outputs/androidTest-results/connected
     steps:
@@ -131,6 +133,7 @@ jobs:
           --apk build/app/outputs/flutter-apk/app-debug.apk
           --output "$RUNNER_TEMP/android-evidence-runtime-apk-inventory.json"
           --link-evidence "$RUNNER_TEMP/runtime-link"
+          --link-map-max-bytes "$KOTOHA_ANDROID_LINK_MAP_MAX_BYTES"
           --source-sha "$GITHUB_SHA"
           --run-id "$GITHUB_RUN_ID"
           --run-attempt "$GITHUB_RUN_ATTEMPT"

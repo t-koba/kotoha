@@ -45,8 +45,26 @@ class LinkerMapTests(unittest.TestCase):
             )
         self.map_path.write_text(content, encoding='utf-8')
 
-    def capture(self, max_bytes=4096):
-        return record(self.map_path, max_bytes, self.output_dir, self.build, self.ndk)
+    def capture(self, max_bytes=4096, map_name='llama-simple'):
+        return record(self.map_path, max_bytes, self.output_dir, self.build, self.ndk, map_name)
+
+    def test_map_name_is_validated_and_applied_to_all_private_evidence_files(self):
+        self.write_map()
+        self.capture(map_name='kotoha-runtime')
+
+        self.assertTrue((self.output_dir / 'kotoha-runtime.map').is_file())
+        self.assertTrue((self.output_dir / 'kotoha-runtime.map.sha256.json').is_file())
+        self.assertTrue((self.output_dir / 'kotoha-runtime.map.archives.json').is_file())
+        self.assertTrue((self.output_dir / 'kotoha-runtime.map.contributions.json').is_file())
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            build, ndk = root / 'build', root / 'ndk'
+            build.mkdir(); ndk.mkdir()
+            path = build / 'runtime.map.pending'
+            path.write_text('map', encoding='utf-8')
+            with self.assertRaisesRegex(ValueError, 'map name is invalid'):
+                record(path, 4096, build / 'validated', build, ndk, '../runtime')
 
     def test_publishes_map_and_exact_selected_archive_hashes_together(self):
         self.write_map()

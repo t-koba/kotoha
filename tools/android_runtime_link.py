@@ -1,9 +1,11 @@
 """Associate private LLD extraction records with a packaged Android ELF."""
 from collections import defaultdict
 import hashlib
+import json
 from pathlib import Path
 import re
 import subprocess
+import sys
 
 from tools.engine_probe.android_linkage import parse_needed
 
@@ -64,11 +66,102 @@ def _archives(directory, cwd, ndk, project):
     return records
 
 
-def runtime_link(directory: Path, packaged: Path) -> dict:
+def _retained_sections(build: Path, ndk: Path, map_path: Path, max_bytes: int) -> dict:
+    output = build / 'validated-kotoha-runtime-link'
+    tool = Path(__file__).resolve().parents[1] / 'tools' / 'engine_probe' / 'linker_map.py'
+    try:
+        result = subprocess.run(
+            [sys.executable, str(tool), str(map_path), '--max-bytes', str(max_bytes),
+             '--output-dir', str(output), '--build-root', str(build), '--ndk-root', str(ndk),
+             '--map-name', 'kotoha-runtime'],
+            cwd=Path(__file__).resolve().parents[1], capture_output=True, timeout=180,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        raise ValueError('cannot validate runtime linker map') from None
+    if result.returncode:
+        raise ValueError('cannot validate runtime linker map')
+
+    try:
+        record = json.loads((output / 'kotoha-runtime.map.contributions.json').read_bytes())
+        map_record = json.loads((output / 'kotoha-runtime.map.sha256.json').read_bytes())
+    except (OSError, ValueError):
+        raise ValueError('runtime linker map evidence is unavailable') from None
+    if (not isinstance(record, dict) or record.get('schema') != 4 or
+            not isinstance(record.get('archives'), list) or not record['archives'] or
+            not isinstance(map_record, dict) or record.get('link_map') != map_record or
+            set(map_record) != {'size', 'sha256'} or
+            type(map_record['size']) is not int or map_record['size'] <= 0 or
+            not re.fullmatch(r'[0-9a-f]{64}', str(map_record['sha256']))):
+        raise ValueError('runtime linker map evidence is invalid')
+
+    archives, member_count, contribution_count = [], 0, 0
+    for archive in record['archives']:
+        if (not isinstance(archive, dict) or archive.get('root') not in ('build', 'ndk') or
+                not isinstance(archive.get('path'), str) or
+                not re.fullmatch(r'[0-9a-f]{64}', str(archive.get('sha256'))) or
+                not isinstance(archive.get('contributions'), list)):
+            raise ValueError('runtime linker contribution evidence is invalid')
+        members = {}
+        for row in archive['contributions']:
+            if (not isinstance(row, dict) or not isinstance(row.get('member'), str) or
+                    not isinstance(row.get('input_section'), str) or
+                    not isinstance(row.get('output_section'), str) or
+                    type(row.get('size_bytes')) is not int or row['size_bytes'] < 0):
+                raise ValueError('runtime linker contribution evidence is invalid')
+            member = members.setdefault(row['member'], {
+                'contributions': 0, 'retained_bytes': 0,
+                'input_sections': set(), 'output_sections': set(),
+            })
+            member['contributions'] += 1
+            member['retained_bytes'] += row['size_bytes']
+            member['input_sections'].add(row['input_section'])
+            member['output_sections'].add(row['output_section'])
+        digest = str(archive['sha256'])
+        entries = []
+        for name, member in sorted(members.items()):
+            identity = hashlib.sha256(
+                b'kotoha-android-runtime-member-v1\0' + bytes.fromhex(digest) +
+                b'\0' + name.encode('utf-8')
+            ).hexdigest()
+            entries.append({
+                'member_id': identity,
+                'contributions': member['contributions'],
+                'retained_bytes': member['retained_bytes'],
+                'input_sections': sorted(member['input_sections']),
+                'output_sections': sorted(member['output_sections']),
+            })
+        member_count += len(entries)
+        contribution_count += len(archive['contributions'])
+        archives.append({
+            'origin': archive['root'], 'archive': Path(archive['path']).name,
+            'archive_sha256': digest, 'members': entries,
+        })
+    archives.sort(key=lambda row: (row['origin'], row['archive'], row['archive_sha256']))
+    return {
+        'schema_version': 1,
+        'scope': 'LLD input-section contributions from each retained archive member; direct objects are not itemized.',
+        'map': {'size_bytes': map_record['size'], 'sha256': map_record['sha256']},
+        'archive_count': len(archives), 'member_count': member_count,
+        'contribution_count': contribution_count, 'archives': archives,
+        'limitations': (
+            'Member identities are name-level; duplicate names in one archive are combined. '
+            'Source paths, symbols and raw maps are omitted. This does not establish source/header '
+            'origins, complete native dependency closure, license applicability or distribution rights.'
+        ),
+    }
+
+
+def runtime_link(directory: Path, packaged: Path, map_max_bytes: int) -> dict:
     inputs = (directory / 'inputs').read_text(encoding='utf-8').splitlines()
-    if len(inputs) != 5 or not all(Path(line).is_absolute() for line in inputs):
+    if len(inputs) != 6 or not all(Path(line).is_absolute() for line in inputs):
         raise ValueError('incomplete CMake runtime link record')
-    cwd, ndk, linked, cc, cxx = (Path(line).resolve(strict=True) for line in inputs)
+    cwd, ndk, linked, cc, cxx = (Path(line).resolve(strict=True) for line in inputs[:5])
+    map_path = Path(inputs[5])
+    if map_path.is_symlink() or not map_path.is_file():
+        raise ValueError('runtime linker map is missing or not a regular file')
+    if isinstance(map_max_bytes, bool) or not isinstance(map_max_bytes, int) or map_max_bytes <= 0:
+        raise ValueError('invalid runtime linker map bound')
     if not all(tool.is_relative_to(ndk) and tool.is_file() for tool in (cc, cxx)):
         raise ValueError('compiler outside Android NDK or not a file')
     # clang++ normally resolves to the same driver as clang.
@@ -80,4 +173,5 @@ def runtime_link(directory: Path, packaged: Path) -> dict:
                            (ndk / 'source.properties').read_text(encoding='utf-8'))
     return {**elf, 'ndk_revision': revision,
             'configured_clang_sha256': {'c': drivers[cc], 'cxx': drivers[cxx]},
-            'archives': _archives(directory, cwd, ndk, Path(__file__).resolve().parents[1])}
+            'archives': _archives(directory, cwd, ndk, Path(__file__).resolve().parents[1]),
+            'retained_sections': _retained_sections(cwd, ndk, map_path, map_max_bytes)}

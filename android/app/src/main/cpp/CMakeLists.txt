@@ -29,13 +29,15 @@ target_link_libraries(kotoha_android_runtime PRIVATE ${android-lib} ${log-lib})
 # inventory joins each link to its packaged (possibly stripped) ELF by build ID.
 if(DEFINED ENV{KOTOHA_LINK_EVIDENCE})
     set(evidence "$ENV{KOTOHA_LINK_EVIDENCE}/${ANDROID_ABI}")
+    set(link_map "${CMAKE_BINARY_DIR}/kotoha-runtime.map.pending")
     file(MAKE_DIRECTORY "${evidence}")
     if(NOT CMAKE_C_COMPILER_ID STREQUAL "Clang" OR NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
         message(FATAL_ERROR "Android link evidence requires NDK Clang for C and C++")
     endif()
     file(GENERATE OUTPUT "${evidence}/inputs" CONTENT
-        "${CMAKE_BINARY_DIR}\n${ANDROID_NDK}\n$<TARGET_FILE:kotoha_android_runtime>\n${CMAKE_C_COMPILER}\n${CMAKE_CXX_COMPILER}\n")
+        "${CMAKE_BINARY_DIR}\n${ANDROID_NDK}\n$<TARGET_FILE:kotoha_android_runtime>\n${CMAKE_C_COMPILER}\n${CMAKE_CXX_COMPILER}\n${link_map}\n")
     target_link_options(kotoha_android_runtime PRIVATE
         "-Wl,--print-archive-stats=${evidence}/archives"
-        "-Wl,--why-extract=${evidence}/extractions")
+        "-Wl,--why-extract=${evidence}/extractions"
+        "-Wl,-Map=${link_map}")
 endif()

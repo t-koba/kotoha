@@ -334,7 +334,7 @@ def _write_contributions(path, record, max_bytes):
         stream.write(b'\n')
 
 
-def record(path, max_bytes, output_dir, build_root, ndk_root):
+def record(path, max_bytes, output_dir, build_root, ndk_root, map_name='llama-simple'):
     path = Path(path)
     output_dir = Path(output_dir)
     build_root = Path(build_root).resolve(strict=True)
@@ -344,6 +344,8 @@ def record(path, max_bytes, output_dir, build_root, ndk_root):
         raise ValueError('build and NDK roots must be distinct, non-overlapping existing directories')
     if isinstance(max_bytes, bool) or not isinstance(max_bytes, int) or max_bytes <= 0:
         raise ValueError('map byte bound must be a positive integer')
+    if not isinstance(map_name, str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.+-]{0,63}', map_name):
+        raise ValueError('map name is invalid')
     if path.is_symlink() or not path.is_file():
         raise RuntimeError('linker map is missing or not a regular file')
     map_parent = path.parent.resolve(strict=True)
@@ -366,7 +368,7 @@ def record(path, max_bytes, output_dir, build_root, ndk_root):
     # together with one same-filesystem directory rename after every check.
     staging = Path(tempfile.mkdtemp(prefix='.linker-map-', dir=path.parent))
     try:
-        staged_map = staging / 'llama-simple.map'
+        staged_map = staging / f'{map_name}.map'
         os.replace(path, staged_map)
         before = staged_map.stat(follow_symlinks=False)
         if not stat.S_ISREG(before.st_mode):
@@ -387,10 +389,10 @@ def record(path, max_bytes, output_dir, build_root, ndk_root):
         map_record = {'size': observed, 'sha256': map_sha256}
         archive_record, contribution_record = _archive_records(
             contributions_by_archive, sections, build_root, ndk_root, map_record)
-        _write_contributions(staging / 'llama-simple.map.contributions.json', contribution_record, max_bytes)
-        (staging / 'llama-simple.map.sha256.json').write_text(
+        _write_contributions(staging / f'{map_name}.map.contributions.json', contribution_record, max_bytes)
+        (staging / f'{map_name}.map.sha256.json').write_text(
             json.dumps(map_record, sort_keys=True) + '\n', encoding='utf-8')
-        (staging / 'llama-simple.map.archives.json').write_text(
+        (staging / f'{map_name}.map.archives.json').write_text(
             json.dumps(archive_record, sort_keys=True, indent=2) + '\n', encoding='utf-8')
         os.rename(staging, output_dir)
         staging = None
@@ -407,8 +409,9 @@ def main():
     parser.add_argument('--output-dir', required=True, type=Path)
     parser.add_argument('--build-root', required=True, type=Path)
     parser.add_argument('--ndk-root', required=True, type=Path)
+    parser.add_argument('--map-name', default='llama-simple')
     args = parser.parse_args()
-    record(args.path, args.max_bytes, args.output_dir, args.build_root, args.ndk_root)
+    record(args.path, args.max_bytes, args.output_dir, args.build_root, args.ndk_root, args.map_name)
 
 
 if __name__ == '__main__':
