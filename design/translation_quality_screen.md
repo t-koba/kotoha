@@ -2,9 +2,13 @@
 
 This is a developer-only measurement protocol, not a product capability or a user-facing quality claim. The operator selected PLaMo 3 Translate 0.8B Q4_K_M for personal use; users supply the package locally, and Kotoha does not bundle or redistribute it. The choice does not enable the product route: the app-root prompting map is empty and ordinary Android builds omit the native runtime. No product dependency is added.
 
-## Decision: keep all four directions disabled
+## Decision: keep all five measured directions disabled
 
-[Run 51891705563](https://github.com/t-koba/kotoha/actions/runs/51891705563) at `a58d6d88c95c8897b5cc488805a7d89c4561b1f8` completed **400/400** pinned examples with no runner errors. Every domain contributed 25 scored examples per direction. After bounded generation and split recovery, no example remained incomplete. This establishes coverage, not accuracy. The measured revision treated ASCII sentence punctuation inside words as a preferred cut. The current chunker requires a following separator for those cuts; its scores have not been measured.
+No direction met the predeclared lower bound of −3 chrF++ points against the best released comparator. In particular, the Japanese → English point estimate is within that margin, but the uncertainty is too large to establish noninferiority.
+
+### English source (WMT24++)
+
+[Run 51891705563](https://github.com/t-koba/kotoha/actions/runs/51891705563) at `a58d6d88c95c8897b5cc488805a7d89c4561b1f8` completed **400/400** pinned examples with no runner errors. Every domain contributed 25 scored examples per direction. After bounded generation and split recovery, no example remained incomplete. This establishes coverage, not accuracy. The measured revision treated ASCII sentence punctuation inside words as a preferred cut. The current chunker requires a following separator for those cuts; the four English-source scores have not been remeasured.
 
 The table shows chrF++ points from `plamo-quality-report-51891705563-1/plamo-quality-report.json` and the paired comparison from `plamo-quality-comparison-51891705563-1/comparison.json`. The last two columns are PLaMo minus the best released system and the one-sided 95% lower bound on that difference. All four bounds fall below the predeclared −3 point threshold.
 
@@ -17,9 +21,11 @@ The table shows chrF++ points from `plamo-quality-report-51891705563-1/plamo-qua
 
 **Kannada is outside the model’s documented coverage.** The [pinned GGUF language table](https://huggingface.co/pfnet/plamo-3-translate-0.8b-GGUF/blob/437115d67f543bcf630eac1cdc0735f8cdee4b2e/README.md#supported-languages) lists `en`, `ja`, `gu` and `ml`, but not `kn`. The benchmark maps `en-kn_IN` to PFML3 output `lang=kn` for both initial and retry prompts. A well-formed code does not establish model support. Keep these 100 examples in the fixed baseline as an out-of-coverage result, not a product direction. For example, literary segment 793 had 691 candidate and 722 reference character unigrams, only six matches and no matching bigram. The text-free statistics cannot identify the generated language.
 
-For Japanese, even the smallest observed gap does not establish noninferiority. Compare systems within a direction, not raw scores across scripts. These results do not cover reverse directions or other languages.
+Compare systems within a direction, not raw scores across scripts or datasets.
 
 ## Japanese → English: independent WMT23 screen
+
+[Run 51914443240](https://github.com/t-koba/kotoha/actions/runs/51914443240) at `bdf9d4de9b95a3e8ca4ec6adae8323f821f59ec3` completed **100/100** examples (101 chunks, no retry splits or runner errors). In `plamo-quality-ja-en-51914443240-1/ja-en.json`, PLaMo scored **49.24** pooled versus **51.80** for GPT4-5shot, the best of 17 submissions. The difference was **−2.56**, with a one-sided 95% lower bound of **−4.25**. Domain scores were 48.75 (ad), 48.93 (ec), 46.26 (news), 52.05 (qa) and 50.82 (user_review). These are host results, not Android or human assessments.
 
 Manual `plamo-quality.yml` dispatch defaults to `ja-en`, one complete run. Keep domain and range inputs at their defaults. Select `all` explicitly for the four WMT24++ directions. Push checks never run inference.
 
@@ -43,7 +49,7 @@ The primary metric is SacreBLEU `2.5.1` chrF++ with `char_order=6`, `word_order=
 
 This is a developer-only Linux host harness for the same Kotoha native runtime and generation settings. It directly registers pinned local model bytes; it does **not** qualify the Android UI, user-package import/consent route, or target-device behavior. It makes no latency, memory, human-quality, or untested-language claim.
 
-## Paired automatic screen
+## Paired automatic screen for WMT24++
 
 The direct-reference baseline is retained separately. Once all four directions and canaries are complete, compare each direction to the **highest scoring released machine system on the same 100 examples**, not the best of all published systems. [MTME](https://github.com/google-research/mt-metrics-eval#WMT24-data) omits restricted outputs. The [archive](https://data.statmt.org/wmt26/mt-metrics-eval-v2.tgz) pinned by SHA-256 in `tools/engine_probe/mtme_compare.py` supplies Gemini-1.5-Flash, Gemini-1.5-Pro, Google, Microsoft and Yandex for all four directions, plus Aya23, CommandR-plus, DeepL and Unbabel-Tower70B for Japanese. Exclude human references `refA` and `posteditA`. Check all 998 source strings in order per direction, join validated shard IDs by domain and segment, and require complete comparator outputs and matching reference n-gram counts.
 

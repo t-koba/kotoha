@@ -151,7 +151,7 @@ The following gates remain open before the production automatic-translation rout
   with the identical MIT terms in `LLVM-runtimes.txt`. This is a precaution
   for inline code, not a claim about the exact CityHash revision or surviving
   APK instructions. Extraction of `hash.cpp.o` alone would not establish either.
-- **Quality:** the [paired WMT24++ screen](translation_quality_screen.md) completed all 400 examples in run `51891705563`. English to Japanese, Gujarati, Kannada and Malayalam each failed the predeclared noninferiority gate. None is accepted for product use. The Linux measurement does not establish Android translation quality.
+- **Quality:** the [paired WMT24++ screen](translation_quality_screen.md) completed all 400 examples in run `51891705563`. English to Japanese, Gujarati, Kannada and Malayalam each failed the predeclared noninferiority gate. The independent WMT23 Japanese → English screen completed 100/100 examples in run `51914443240`; its lower bound of −4.25 also missed the −3 threshold. None is accepted for product use. These Linux measurements do not establish Android translation quality.
 - **Device performance:** the opt-in inference workflow collects
   `plamo-workspace-metrics.csv` from the debug workspace process using the
   default generation budget. It records elapsed milliseconds from starting
