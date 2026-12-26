@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import 'consent_store.dart';
 import 'editor_config.dart';
+import 'glossary_check.dart' show glossaryMatcher;
 import 'job_lifecycle.dart';
 import 'model_runtime_grant.dart';
 import 'src/translation_prompting.dart';
@@ -391,10 +392,10 @@ final class AndroidEvidenceTranslation {
       if (sourceText.contains('\u0000')) {
         throw ArgumentError('Translation text contains NUL');
       }
-      final source = terms.isEmpty ? '' : sourceText.toLowerCase();
+      late final contains = glossaryMatcher(sourceText, terms.length);
       final matches = <PromptTerm>[
         for (final term in terms)
-          if (source.contains(term.word)) term.pair,
+          if (contains(term.word)) term.pair,
       ];
       if (!listEquals(previous, matches)) {
         frame = prompting.prepare(

@@ -14,7 +14,7 @@ final class GlossaryInventory {
     String text,
   ) {
     if (glossary.isEmpty) return GlossaryInventory._(const []);
-    late final contains = _matcher(text, glossary.length);
+    late final contains = _reviewMatcher(text, glossary.length);
     return GlossaryInventory._([
       for (final term in glossary)
         if (term.term.isNotEmpty &&
@@ -30,7 +30,7 @@ final class GlossaryInventory {
     required String targetLanguage,
   }) {
     if (_terms.isEmpty) return const [];
-    late final contains = _matcher(text, _terms.length);
+    late final contains = _reviewMatcher(text, _terms.length);
     return [
       for (final term in _terms)
         if (glossaryTermApplies(term.sourceLanguage, sourceLanguage) &&
@@ -41,22 +41,28 @@ final class GlossaryInventory {
   }
 }
 
-/// Index only the bounded review prefix, never the whole glossary. For a
-/// handful of terms direct searches cost less than building position lists
-/// (roughly five full scans on the Dart VM). Both paths match literally.
-bool Function(String) _matcher(String text, int termCount) {
+bool Function(String) _reviewMatcher(String text, int termCount) {
   final prefix = text.length <= maxStructureCheckLength
       ? text
       : text.substring(0, maxStructureCheckLength);
-  final folded = prefix.toLowerCase();
-  if (termCount <= 5) return (term) => folded.contains(term.toLowerCase());
+  final contains = glossaryMatcher(prefix, termCount);
+  return (term) => contains(term.toLowerCase());
+}
+
+/// Match lowercase glossary words literally in a review prefix or prompt
+/// chunk. Index only that bounded text, never the glossary. Callers can fold
+/// words once across many chunks. For a handful of terms direct searches
+/// cost less than building position lists (roughly five scans on the Dart VM).
+bool Function(String) glossaryMatcher(String text, int termCount) {
+  final folded = text.toLowerCase();
+  if (termCount <= 5) return folded.contains;
 
   final positions = <int, List<int>>{};
   for (var i = 0; i < folded.length; i++) {
     (positions[folded.codeUnitAt(i)] ??= []).add(i);
   }
-  return (term) {
-    final word = term.toLowerCase();
+  return (word) {
+    if (word.isEmpty) return true;
     if (word.length > folded.length) return false;
     // Every match must contain even the rarest code unit at its exact offset.
     // Check the full substring there, including overlaps and surrogate pairs.
