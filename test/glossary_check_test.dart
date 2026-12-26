@@ -28,6 +28,31 @@ void main() {
     expect(missing('Draft', '', ''), [any]);
   });
 
+  test('overlapping terms retain distinct renderings in glossary order', () {
+    final terms = [
+      for (final word in [
+        'A',
+        'Aa',
+        'aaa',
+        'aa🌸',
+        '🌸',
+        'a🌸a',
+        '🌸aa',
+        'aaaa',
+      ])
+        GlossaryTerm(term: word, rendering: '[$word]'),
+    ];
+    final inventory = GlossaryInventory.fromSource(terms, 'aaa🌸aa');
+    expect(
+      inventory.missingFrom(
+        '[aa][🌸AA]',
+        sourceLanguage: '',
+        targetLanguage: '',
+      ),
+      [terms[0], terms[2], terms[3], terms[4], terms[5]],
+    );
+  });
+
   test('glossary applicability is the shared prompt/hint predicate', () {
     expect(glossaryTermApplies('de', 'de-AT'), isTrue);
     expect(glossaryTermApplies('DE', 'de'), isTrue);
