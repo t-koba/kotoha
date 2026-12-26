@@ -122,16 +122,16 @@ class _GlossaryTermDialog extends StatefulWidget {
 }
 
 class _GlossaryTermDialogState extends State<_GlossaryTermDialog> {
-  late final _term = TextEditingController(text: widget.initial.term);
-  late final _rendering = TextEditingController(text: widget.initial.rendering);
-  late final _sourceLanguage = TextEditingController(
+  late final _term = DraftController(text: widget.initial.term);
+  late final _rendering = DraftController(text: widget.initial.rendering);
+  late final _sourceLanguage = DraftController(
     // Only a new term starts from the workspace language: an existing term
     // with no language applies to any direction and must stay that way.
     text: widget.initial.term.isEmpty
         ? widget.defaultSourceLanguage
         : widget.initial.sourceLanguage,
   );
-  late final _targetLanguage = TextEditingController(
+  late final _targetLanguage = DraftController(
     text: widget.initial.targetLanguage,
   );
 
@@ -231,7 +231,7 @@ class _GlossaryPasteDialog extends StatefulWidget {
 }
 
 class _GlossaryPasteDialogState extends State<_GlossaryPasteDialog> {
-  final _terms = TextEditingController();
+  final _terms = DraftController();
 
   @override
   void dispose() {

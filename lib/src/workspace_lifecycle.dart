@@ -10,7 +10,6 @@ mixin _WorkspaceLifecycle on State<TextWorkspacePage>
         _WorkspaceLayout,
         _WorkspaceView {
   LifecycleResourceBridge get _lifecycleResourceBridge;
-  set _appResumed(bool value);
 
   // Window close and app quit ask before unsaved edits are dropped.
   late final AppLifecycleListener _exitListener;
@@ -31,10 +30,6 @@ mixin _WorkspaceLifecycle on State<TextWorkspacePage>
     initFindReplace();
     WidgetsBinding.instance.addObserver(this);
     _exitListener = AppLifecycleListener(onExitRequested: _onExitRequested);
-    final lifecycle = WidgetsBinding.instance.lifecycleState;
-    if (lifecycle != null) {
-      _appResumed = lifecycle == AppLifecycleState.resumed;
-    }
     initBackup();
     _logAccessibilityState('init');
     unawaited(_startDraftRestore());
@@ -42,8 +37,7 @@ mixin _WorkspaceLifecycle on State<TextWorkspacePage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    final resumed = state == AppLifecycleState.resumed;
-    if (_appResumed != resumed) setState(() => _appResumed = resumed);
+    setState(() {});
     _logAccessibilityState('lifecycle-${state.name}');
     _lifecycleResourceBridge.onLifecycleChange(state);
   }
@@ -59,7 +53,7 @@ mixin _WorkspaceLifecycle on State<TextWorkspacePage>
     debugPrint(
       'KotohaAccessibilityState event=$event '
       'lifecycle=${binding.lifecycleState?.name ?? 'unknown'} '
-      'appResumed=$_appResumed '
+      'appResumed=$appResumed '
       'semanticsEnabled=${binding.platformDispatcher.semanticsEnabled}',
     );
   }
@@ -171,7 +165,6 @@ mixin _WorkspaceLifecycle on State<TextWorkspacePage>
         removal.index,
         _TranslationFields.restore(
           removal,
-          inputEnabled: () => _appResumed,
           sourceGeneration: _sourceGeneration,
         ),
       );

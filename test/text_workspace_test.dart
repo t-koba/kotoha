@@ -1044,10 +1044,26 @@ void main() {
       tester.testTextInput.setClientArgs!['enableIMEPersonalizedLearning'],
       isFalse,
     );
-    await tester.enterText(
-      find.byKey(const ValueKey('glossary-term-input')),
-      'Kotoha',
+    final term = find.byKey(const ValueKey('glossary-term-input'));
+    final semantics = tester.ensureSemantics();
+    await tester.enterText(term, 'Kotoha');
+    await tester.pump();
+    final spokenTerm = find.semantics.byPredicate(
+      (node) => node.value == 'Kotoha',
     );
+    expect(spokenTerm.evaluate(), isNotEmpty);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(text: 'late'),
+    );
+    await tester.pump();
+    expect(term.hitTestable(), findsNothing);
+    expect(spokenTerm.evaluate(), isEmpty);
+    semantics.dispose();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(term.hitTestable(), findsOneWidget);
+    expect(tester.widget<TextField>(term).controller!.text, 'Kotoha');
     await tester.enterText(
       find.byKey(const ValueKey('glossary-rendering-input')),
       'ことは',

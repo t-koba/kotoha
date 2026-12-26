@@ -1,8 +1,8 @@
 part of '../main.dart';
 
 mixin _DraftPersistence on State<TextWorkspacePage> {
-  _DraftController get _sourceText;
-  _DraftController get _sourceLanguage;
+  DraftController get _sourceText;
+  DraftController get _sourceLanguage;
   List<_TranslationFields> get _translations;
   set _translations(List<_TranslationFields> value);
   List<GlossaryTerm> get _glossary;
@@ -90,13 +90,13 @@ mixin _DraftPersistence on State<TextWorkspacePage> {
     final mutationsBefore = _workspaceMutationCount;
     // Watch text, not selection/focus changes: a user who types and reverts a
     // field during the picker/read has still edited the workspace.
-    final watched = <_DraftController>[
+    final watched = <DraftController>[
       _sourceLanguage,
       _sourceText,
       for (final fields in _translations)
         for (final controller in fields.materializedControllers) controller,
     ];
-    final watchers = <({_DraftController controller, VoidCallback listener})>[];
+    final watchers = <({DraftController controller, VoidCallback listener})>[];
     for (final controller in watched) {
       var observed = controller.text;
       void watch() {

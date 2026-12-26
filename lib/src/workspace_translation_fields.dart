@@ -19,7 +19,6 @@ final class _RemovedTranslation {
 
 class _TranslationFields {
   _TranslationFields({
-    required this.inputEnabled,
     required this.languageText,
     required this.bodyText,
     required this.sourceGeneration,
@@ -33,7 +32,6 @@ class _TranslationFields {
 
   _TranslationFields.restore(
     _RemovedTranslation removal, {
-    required this.inputEnabled,
     required this.sourceGeneration,
   }) : languageText = removal.language,
        bodyText = removal.body,
@@ -59,11 +57,10 @@ class _TranslationFields {
   void markReviewed() =>
       _baseline = (generation: sourceGeneration.value, explicit: true);
 
-  final bool Function() inputEnabled;
   String languageText;
   String bodyText;
-  _DraftController? _language;
-  _DraftController? _text;
+  DraftController? _language;
+  DraftController? _text;
   FocusNode? _textFocusNode;
 
   static int _materializedInstances = 0;
@@ -79,14 +76,14 @@ class _TranslationFields {
     _materializedInstances++;
   }
 
-  Iterable<_DraftController> get materializedControllers sync* {
+  Iterable<DraftController> get materializedControllers sync* {
     if (_language != null) yield language;
     if (_text != null) yield text;
   }
 
-  _DraftController get language {
+  DraftController get language {
     _recordMaterialization();
-    return _language ??= _DraftController(inputEnabled, text: languageText)
+    return _language ??= DraftController(text: languageText)
       ..addListener(() {
         final next = _language!.text;
         if (next == languageText) return;
@@ -98,9 +95,9 @@ class _TranslationFields {
       });
   }
 
-  _DraftController get text {
+  DraftController get text {
     _recordMaterialization();
-    return _text ??= _DraftController(inputEnabled, text: bodyText)
+    return _text ??= DraftController(text: bodyText)
       ..addListener(() {
         final next = _text!.text;
         if (next == bodyText) return;
@@ -146,19 +143,3 @@ int get debugTranslationCardBuildCount => _debugTranslationCardBuildCount;
 @visibleForTesting
 int get debugMaterializedTranslationFieldCount =>
     _TranslationFields._materializedInstances;
-
-class _DraftController extends TextEditingController {
-  _DraftController(this.inputEnabled, {super.text});
-
-  final bool Function() inputEnabled;
-
-  @override
-  set value(TextEditingValue newValue) {
-    if (inputEnabled()) super.value = newValue;
-  }
-
-  // File import is a programmatic replacement, not incoming user input.
-  void replaceText(String text) {
-    super.value = TextEditingValue(text: text);
-  }
-}

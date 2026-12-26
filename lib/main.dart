@@ -26,6 +26,7 @@ import 'document_outline.dart';
 import 'draft_file_store.dart';
 import 'draft_store.dart';
 import 'editor_config.dart';
+import 'src/draft_controller.dart';
 import 'lifecycle_resource_bridge.dart';
 import 'first_strong_direction.dart';
 import 'glossary_check.dart';
@@ -185,8 +186,62 @@ class _KotohaAppState extends State<KotohaApp> {
   // Null follows the device's supported locales; an override lasts this session only.
   Locale? _locale;
 
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onStateChange: (_) => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  // Cover the navigator itself: dialogs, menus and selection overlays can
+  // display private text even when the home route is already obscured.
+  Widget _privacyShield(BuildContext context, Widget? child) => Stack(
+    fit: StackFit.expand,
+    children: [
+      Focus(
+        key: const ValueKey('workspace-keyboard-shield'),
+        skipTraversal: true,
+        onKeyEvent: (_, _) =>
+            appResumed ? KeyEventResult.ignored : KeyEventResult.handled,
+        child: AbsorbPointer(
+          key: const ValueKey('workspace-input-shield'),
+          absorbing: !appResumed,
+          child: ExcludeSemantics(
+            key: const ValueKey('workspace-semantics-shield'),
+            excluding: !appResumed,
+            child: child,
+          ),
+        ),
+      ),
+      if (!appResumed)
+        Positioned.fill(
+          child: ColoredBox(
+            color: Theme.of(context).colorScheme.surface,
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text(
+                  AppLocalizations.of(context)!.inactiveDraftNotice,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodyLarge,
+                ),
+              ),
+            ),
+          ),
+        ),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) => MaterialApp(
+    builder: _privacyShield,
     onGenerateTitle: (context) => AppLocalizations.of(context)!.appTitle,
     locale: _locale,
     supportedLocales: AppLocalizations.supportedLocales,
@@ -263,9 +318,9 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
         _WorkspaceView,
         _WorkspaceLifecycle {
   @override
-  late final _sourceLanguage = _DraftController(() => _appResumed);
+  late final _sourceLanguage = DraftController();
   @override
-  late final _sourceText = _DraftController(() => _appResumed);
+  late final _sourceText = DraftController();
   @override
   final FocusNode _addTranslationFocusNode = FocusNode();
   @override
@@ -278,8 +333,6 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
   );
   @override
   bool _allowImePersonalizedLearning = false;
-  @override
-  bool _appResumed = true;
   // One controller per workspace screen, built from deployment policy only.
   @override
   final ResourceController _resourceController = ResourceController(
@@ -322,7 +375,6 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
   @override
   _TranslationFields _newTranslation([ManualTranslationDraft? draft]) =>
       _TranslationFields(
-        inputEnabled: () => _appResumed,
         sourceGeneration: _sourceGeneration,
         needsReview: draft?.needsReview ?? false,
         languageText: draft?.targetLanguage ?? '',

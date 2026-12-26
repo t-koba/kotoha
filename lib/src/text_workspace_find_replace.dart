@@ -1,14 +1,13 @@
 part of '../main.dart';
 
 mixin _FindReplaceInteractions on State<TextWorkspacePage> {
-  bool get _appResumed;
   bool get _allowImePersonalizedLearning;
-  _DraftController get _sourceText;
+  DraftController get _sourceText;
   FocusNode get _sourceTextFocusNode;
   List<_TranslationFields> get _translations;
 
-  late final _findQuery = _DraftController(() => _appResumed);
-  late final _findReplacement = _DraftController(() => _appResumed);
+  late final _findQuery = DraftController();
+  late final _findReplacement = DraftController();
   bool _findReplaceOpen = false;
   Object? _selectedFindTarget;
   int _findCount = 0;
@@ -69,7 +68,7 @@ mixin _FindReplaceInteractions on State<TextWorkspacePage> {
   }
 
   void _toggleFindReplace() {
-    if (!_appResumed) return;
+    if (!appResumed) return;
     _removedFoundQuery = null;
     setState(() => _findReplaceOpen = !_findReplaceOpen);
   }
@@ -92,12 +91,12 @@ mixin _FindReplaceInteractions on State<TextWorkspacePage> {
   }
 
   void _findFromShortcut() {
-    if (!_appResumed) return;
+    if (!appResumed) return;
     _removedFoundQuery = null;
     if (!_findReplaceOpen) {
       setState(() => _findReplaceOpen = true);
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || !_appResumed || !_findReplaceOpen) return;
+        if (!mounted || !appResumed || !_findReplaceOpen) return;
         _focusFindQuery();
       });
       return;
@@ -106,7 +105,7 @@ mixin _FindReplaceInteractions on State<TextWorkspacePage> {
   }
 
   void _closeFindReplace() {
-    if (!_appResumed || !_findReplaceOpen) return;
+    if (!appResumed || !_findReplaceOpen) return;
     final hasCurrentFind =
         _findStatus == _FindStatus.found && _findStatusQuery == _findQuery.text;
     final hasRemovedFind =
@@ -170,7 +169,7 @@ mixin _FindReplaceInteractions on State<TextWorkspacePage> {
   }
 
   void _findOnEnter(bool composing) {
-    if (composing || !_appResumed || _findQuery.text.isEmpty) return;
+    if (composing || !appResumed || _findQuery.text.isEmpty) return;
     _runFindNext();
   }
 
@@ -272,7 +271,7 @@ mixin _FindReplaceInteractions on State<TextWorkspacePage> {
                         child: Text(strings.findTranslationTarget(index + 1)),
                       ),
                   ],
-                  onChanged: !_appResumed
+                  onChanged: !appResumed
                       ? null
                       : (value) => setState(() {
                           _selectedFindTarget = _currentFindTarget(value);
@@ -318,7 +317,7 @@ mixin _FindReplaceInteractions on State<TextWorkspacePage> {
               key: const ValueKey('find-query'),
               controller: _findQuery,
               focusNode: _findQueryFocusNode,
-              readOnly: !_appResumed,
+              readOnly: !appResumed,
               autofillHints: null,
               enableIMEPersonalizedLearning: _allowImePersonalizedLearning,
               textDirection: firstStrongDirection(value.text),
@@ -349,7 +348,7 @@ mixin _FindReplaceInteractions on State<TextWorkspacePage> {
           builder: (context, value, _) => TextField(
             key: const ValueKey('find-replacement'),
             controller: _findReplacement,
-            readOnly: !_appResumed,
+            readOnly: !appResumed,
             autofillHints: null,
             enableIMEPersonalizedLearning: _allowImePersonalizedLearning,
             textDirection: firstStrongDirection(value.text),
@@ -366,7 +365,7 @@ mixin _FindReplaceInteractions on State<TextWorkspacePage> {
         ValueListenableBuilder<TextEditingValue>(
           valueListenable: _findQuery,
           builder: (context, query, _) {
-            final canAct = _appResumed && hasTarget && query.text.isNotEmpty;
+            final canAct = appResumed && hasTarget && query.text.isNotEmpty;
             return Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Wrap(

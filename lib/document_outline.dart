@@ -2,6 +2,7 @@ import 'dart:math' show min;
 
 import 'package:flutter/material.dart';
 
+import 'src/draft_controller.dart';
 import 'document_blocks.dart';
 import 'document_review_flags.dart';
 import 'first_strong_direction.dart';
@@ -162,7 +163,7 @@ class DocumentOutline extends StatefulWidget {
 }
 
 class _DocumentOutlineState extends State<DocumentOutline> {
-  final TextEditingController _searchController = TextEditingController();
+  final TextEditingController _searchController = DraftController();
 
   late _OutlineData _data;
   bool _reviewOnly = false;

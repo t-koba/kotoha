@@ -30,7 +30,7 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
   @override
   set _glossary(List<GlossaryTerm> value);
   @override
-  _DraftController get _sourceLanguage;
+  DraftController get _sourceLanguage;
 
   Future<GlossaryTerm?> _showGlossaryTermDialog(GlossaryTerm initial) =>
       showDialog<GlossaryTerm>(
@@ -91,43 +91,6 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
       successNotice: AppLocalizations.of(context)!.glossaryCopied,
     );
   }
-
-  Widget _privacyShield(Widget child, AppLocalizations strings) => Stack(
-    fit: StackFit.expand,
-    children: [
-      Focus(
-        key: const ValueKey('workspace-keyboard-shield'),
-        skipTraversal: true,
-        onKeyEvent: (_, _) =>
-            _appResumed ? KeyEventResult.ignored : KeyEventResult.handled,
-        child: AbsorbPointer(
-          key: const ValueKey('workspace-input-shield'),
-          absorbing: !_appResumed,
-          child: ExcludeSemantics(
-            key: const ValueKey('workspace-semantics-shield'),
-            excluding: !_appResumed,
-            child: child,
-          ),
-        ),
-      ),
-      if (!_appResumed)
-        Positioned.fill(
-          child: ColoredBox(
-            color: Theme.of(context).colorScheme.surface,
-            child: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text(
-                  strings.inactiveDraftNotice,
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodyLarge,
-                ),
-              ),
-            ),
-          ),
-        ),
-    ],
-  );
 
   Widget _translationSlot(BuildContext context, int index) {
     final strings = AppLocalizations.of(context)!;
@@ -206,7 +169,6 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
             ? [for (final segment in segments!) segment.text]
             : [for (final cue in subtitle.cues) subtitleCueLabel(cue)],
         initial: initial ?? [original, ...List.filled(count - 1, '')],
-        inputEnabled: fields.inputEnabled,
         enableIMEPersonalizedLearning: _allowImePersonalizedLearning,
         notice: initial == null ? strings.segmentTranslationUnaligned : null,
         apply: (edited) {
@@ -262,7 +224,7 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
                 IconButton(
                   key: ValueKey('segment-translation-$index'),
                   tooltip: strings.segmentTranslationButton,
-                  onPressed: fields.inputEnabled()
+                  onPressed: appResumed
                       ? () => _editTranslationSegments(fields)
                       : null,
                   icon: const Icon(Icons.segment),
@@ -531,7 +493,7 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
       child: TextField(
         key: key,
         controller: controller,
-        readOnly: !_appResumed,
+        readOnly: !appResumed,
         autofillHints: null,
         enableIMEPersonalizedLearning: _allowImePersonalizedLearning,
         textDirection: firstStrongDirection(value.text),
@@ -580,7 +542,7 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
             controller: controller,
             focusNode: focusNode,
             onChanged: (_) => _onDocumentChanged(),
-            readOnly: !_appResumed,
+            readOnly: !appResumed,
             autofillHints: null,
             enableIMEPersonalizedLearning: _allowImePersonalizedLearning,
             textDirection: firstStrongDirection(value.text),

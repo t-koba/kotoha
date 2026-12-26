@@ -9,7 +9,7 @@ class _BackupPassphraseDialog extends StatefulWidget {
 }
 
 class _BackupPassphraseDialogState extends State<_BackupPassphraseDialog> {
-  late final TextEditingController _controller = TextEditingController();
+  late final TextEditingController _controller = DraftController();
 
   @override
   void dispose() {

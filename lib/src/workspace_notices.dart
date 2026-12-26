@@ -92,5 +92,5 @@ class _RestoreGuard {
 
   final TextWorkspaceDraft before;
   final int mutationsBefore;
-  final List<({_DraftController controller, VoidCallback listener})> watchers;
+  final List<({DraftController controller, VoidCallback listener})> watchers;
 }

@@ -8,7 +8,6 @@ class _TranslationSegmentsDialog extends StatefulWidget {
     required this.labels,
     required this.initial,
     required this.apply,
-    required this.inputEnabled,
     required this.enableIMEPersonalizedLearning,
     this.notice,
   });
@@ -17,9 +16,6 @@ class _TranslationSegmentsDialog extends StatefulWidget {
   final List<String> labels;
   final List<String> initial;
   final bool Function(List<String>) apply;
-
-  /// Whether the workspace accepts input right now (the app is resumed).
-  final bool Function() inputEnabled;
 
   /// The workspace's IME privacy setting, applied to every field.
   final bool enableIMEPersonalizedLearning;
@@ -36,11 +32,11 @@ class _TranslationSegmentsDialogState
     extends State<_TranslationSegmentsDialog> {
   late final List<TextEditingController> _fields = [
     for (var index = 0; index < widget.labels.length; index++)
-      TextEditingController(text: widget.initial[index]),
+      DraftController(text: widget.initial[index]),
   ];
 
   bool _stale = false;
-  late bool _resumed = widget.inputEnabled();
+  late bool _resumed = appResumed;
   late final AppLifecycleListener _lifecycle = AppLifecycleListener(
     onStateChange: (state) =>
         setState(() => _resumed = state == AppLifecycleState.resumed),
@@ -128,7 +124,7 @@ class _TranslationSegmentsDialogState
           key: const ValueKey('segment-translation-apply'),
           onPressed: _resumed && !_stale && _hasText
               ? () {
-                  if (!widget.inputEnabled()) return;
+                  if (!appResumed) return;
                   if (widget.apply([for (final field in _fields) field.text])) {
                     Navigator.pop(context);
                   } else {

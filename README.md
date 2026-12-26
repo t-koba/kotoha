@@ -278,7 +278,8 @@ source field and every translation field.
 
 - Unsaved edits stay in memory only; an explicitly saved draft is stored only
   as an authenticated encrypted draft (no plaintext draft persistence, no
-  plaintext fallback). The UI masks drafts while Kotoha is inactive;
+  plaintext fallback). The UI masks drafts, including open dialogs,
+  while Kotoha is inactive;
   editing is rejected until resume. Kotoha removes the in-app mask on resume.
   Whether ordinary foreground screenshots show the content is not established.
 - Screen readers may speak source and translation text using platform voices.

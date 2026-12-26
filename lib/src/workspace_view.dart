@@ -15,15 +15,13 @@ mixin _WorkspaceView on State<TextWorkspacePage>
   FocusScopeNode get _workspaceFocusNode;
   @override
   bool get _modelActionsDisabled;
-  @override
-  bool get _appResumed;
   ResourceController get _resourceController;
   @override
   ValueNotifier<int> get _sourceGeneration;
   @override
-  _DraftController get _sourceText;
+  DraftController get _sourceText;
   @override
-  _DraftController get _sourceLanguage;
+  DraftController get _sourceLanguage;
   @override
   List<_TranslationFields> get _translations;
 
@@ -88,7 +86,7 @@ mixin _WorkspaceView on State<TextWorkspacePage>
     final authorization = session.authorization;
     if (authorization == null ||
         session.registry.activeId != authorization.manifestDigest ||
-        !_appResumed ||
+        !appResumed ||
         _translationJob != null ||
         _modelActionsDisabled ||
         _sourceText.text.trim().isEmpty ||
@@ -539,7 +537,7 @@ mixin _WorkspaceView on State<TextWorkspacePage>
                         const SizedBox(height: 24),
                         _GlossaryPanel(
                           terms: _glossary,
-                          enabled: _appResumed,
+                          enabled: appResumed,
                           onAdd: _addGlossaryTerm,
                           onEdit: _editGlossaryTerm,
                           onDelete: _deleteGlossaryTerm,
@@ -688,40 +686,37 @@ mixin _WorkspaceView on State<TextWorkspacePage>
         ),
       ),
     );
-    return _privacyShield(
-      PopScope(
-        // The workspace is the app's only route, so a pop leaves the app.
-        // canPop stays false: unsaved state is judged when the exit happens,
-        // not from a build-time flag that typing does not refresh.
-        canPop: false,
-        onPopInvokedWithResult: _onPopInvoked,
-        child: CallbackShortcuts(
-          bindings: <ShortcutActivator, VoidCallback>{
+    return PopScope(
+      // The workspace is the app's only route, so a pop leaves the app.
+      // canPop stays false: unsaved state is judged when the exit happens,
+      // not from a build-time flag that typing does not refresh.
+      canPop: false,
+      onPopInvokedWithResult: _onPopInvoked,
+      child: CallbackShortcuts(
+        bindings: <ShortcutActivator, VoidCallback>{
+          const SingleActivator(
+            LogicalKeyboardKey.keyF,
+            control: true,
+            includeRepeats: false,
+          ): _findFromShortcut,
+          const SingleActivator(
+            LogicalKeyboardKey.keyF,
+            meta: true,
+            includeRepeats: false,
+          ): _findFromShortcut,
+          if (_findReplaceOpen)
             const SingleActivator(
-              LogicalKeyboardKey.keyF,
-              control: true,
+              LogicalKeyboardKey.escape,
               includeRepeats: false,
-            ): _findFromShortcut,
-            const SingleActivator(
-              LogicalKeyboardKey.keyF,
-              meta: true,
-              includeRepeats: false,
-            ): _findFromShortcut,
-            if (_findReplaceOpen)
-              const SingleActivator(
-                LogicalKeyboardKey.escape,
-                includeRepeats: false,
-              ): _closeFindReplace,
-          },
-          child: FocusScope(
-            node: _workspaceFocusNode,
-            autofocus: true,
-            skipTraversal: true,
-            child: scaffold,
-          ),
+            ): _closeFindReplace,
+        },
+        child: FocusScope(
+          node: _workspaceFocusNode,
+          autofocus: true,
+          skipTraversal: true,
+          child: scaffold,
         ),
       ),
-      strings,
     );
   }
 }

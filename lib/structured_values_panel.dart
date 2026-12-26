@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'src/draft_controller.dart';
 import 'first_strong_direction.dart';
 import 'src/text_offsets.dart';
 import 'workspace_export.dart';
@@ -234,7 +235,7 @@ class _StructuredValuesPanelState extends State<StructuredValuesPanel> {
     if (_values?.hasSameIdentities(parsed) != true) {
       _clearFields();
       for (var index = 0; index < parsed.values.length; index++) {
-        _fields.add(TextEditingController());
+        _fields.add(DraftController());
       }
     }
     _values = parsed;
