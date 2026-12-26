@@ -19,6 +19,7 @@ import re
 import subprocess
 import sys
 import time
+import traceback
 import urllib.request
 
 import smoke
@@ -917,15 +918,15 @@ def _validate_shard_report(report):
         raise RuntimeError('shard direction is not one of the unfinished directions')
     if domain not in SAMPLE_DOMAINS:
         raise RuntimeError('shard domain is not one of the pinned domains')
+    sample_range = report.get('sample_range')
+    if (not isinstance(sample_range, dict) or
+            set(sample_range) != {'start', 'count'} or
+            type(sample_range['start']) is not int or
+            type(sample_range['count']) is not int or
+            sample_range['start'] < 0 or sample_range['count'] < 1 or
+            sample_range['start'] + sample_range['count'] > SAMPLES_PER_DOMAIN):
+        raise RuntimeError('shard sample range is invalid')
     if status == 'failed':
-        sample_range = report.get('sample_range')
-        if (not isinstance(sample_range, dict) or
-                set(sample_range) != {'start', 'count'} or
-                type(sample_range['start']) is not int or
-                type(sample_range['count']) is not int or
-                sample_range['start'] < 0 or sample_range['count'] < 1 or
-                sample_range['start'] + sample_range['count'] > SAMPLES_PER_DOMAIN):
-            raise RuntimeError('failed shard sample range is invalid')
         _validate_reason_codes([report.get('failure_kind')], 'shard failure code')
         return (direction, domain, [], None, None,
                 [{'error': 'shard_failed', 'reason_code': report['failure_kind']}],
@@ -946,14 +947,6 @@ def _validate_shard_report(report):
             not re.fullmatch(r'(?:[0-9a-f]{40}|[0-9a-f]{64})',
                              environment['source_revision'])):
         raise RuntimeError('shard environment provenance is invalid')
-    sample_range = report.get('sample_range')
-    if (not isinstance(sample_range, dict) or
-            set(sample_range) != {'start', 'count'} or
-            type(sample_range['start']) is not int or
-            type(sample_range['count']) is not int or
-            sample_range['start'] < 0 or sample_range['count'] < 1 or
-            sample_range['start'] + sample_range['count'] > SAMPLES_PER_DOMAIN):
-        raise RuntimeError('shard sample range is invalid')
     canary = report.get('canary_sentinel')
     if (not isinstance(canary, dict) or
             type(canary.get('nonempty')) is not bool or
@@ -1337,8 +1330,14 @@ def main():
             }
         if args.command in ('run', 'aggregate'):
             _write_report(args.output, report)
-        print(f'PLaMo quality {args.command} failed: {type(error).__name__}',
-              file=sys.stderr, flush=True)
+        # Identify the failing check in this revision without exception text,
+        # local paths or data from library frames.
+        location = ' -> '.join(
+            f'{frame.f_code.co_name}:{line}'
+            for frame, line in traceback.walk_tb(error.__traceback__)
+            if frame.f_globals is globals())
+        print(f'PLaMo quality {args.command} failed: {type(error).__name__} '
+              f'({location})', file=sys.stderr, flush=True)
         return 2
 
 
