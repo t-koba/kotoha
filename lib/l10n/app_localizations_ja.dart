@@ -520,6 +520,10 @@ class AppLocalizationsJa extends AppLocalizations {
       '原文と用語集の合計が翻訳の上限を超えています。原文を短くするか用語を減らしてください。';
 
   @override
+  String get translateModelReadFailed =>
+      '保存済みモデルを開くか検証することができませんでした。繰り返し失敗する場合は、セッションの同意を解除し、コピーを削除して元のフォルダーから再度コピーしてください。';
+
+  @override
   String get translateResourcesExhausted =>
       '端末のリソースが不足しています。他のアプリを閉じるか、原文を短くしてお試しください。';
 

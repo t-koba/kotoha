@@ -246,9 +246,14 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
                     check(acquired) { "runtime_busy" }
                     loadNativeRuntime()
                     operation.checkActive()
-                    val opened = store.openRuntimeWeight(
-                        context.noBackupFilesDir, manifest, model, terms, provenance, operation,
-                    )
+                    val opened = try {
+                        store.openRuntimeWeight(
+                            context.noBackupFilesDir, manifest, model, terms, provenance, operation,
+                        )
+                    } catch (_: Exception) {
+                        // Same recovery as a failed descriptor check in the native worker.
+                        error("invalid_asset_reference")
+                    }
                     resources.lease = opened
                     operation.checkActive()
                     val reference = nativeBegin(

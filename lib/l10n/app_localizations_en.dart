@@ -536,6 +536,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'The text and glossary exceed the translation limit. Shorten the passage or reduce the glossary.';
 
   @override
+  String get translateModelReadFailed =>
+      'Could not open or verify the stored model. If this persists, clear session consent, delete the copy and copy the model again from the original folder.';
+
+  @override
   String get translateResourcesExhausted =>
       'Not enough device resources to translate. Close other apps or try a shorter passage.';
 

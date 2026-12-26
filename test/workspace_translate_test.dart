@@ -242,6 +242,7 @@ void main() {
 
   for (final (code, message) in [
     (null, 'incomplete or invalid text'),
+    ('invalid_asset_reference', 'clear session consent, delete the copy'),
     ('resource_exhausted', 'Not enough device resources'),
     ('request_too_large', 'exceed the translation limit'),
   ]) {

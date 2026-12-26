@@ -938,6 +938,12 @@ abstract class AppLocalizations {
   /// **'原文と用語集の合計が翻訳の上限を超えています。原文を短くするか用語を減らしてください。'**
   String get translateOnDeviceTooLong;
 
+  /// No description provided for @translateModelReadFailed.
+  ///
+  /// In ja, this message translates to:
+  /// **'保存済みモデルを開くか検証することができませんでした。繰り返し失敗する場合は、セッションの同意を解除し、コピーを削除して元のフォルダーから再度コピーしてください。'**
+  String get translateModelReadFailed;
+
   /// No description provided for @translateResourcesExhausted.
   ///
   /// In ja, this message translates to:

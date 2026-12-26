@@ -214,7 +214,10 @@ digest for at least one declared direction. Each translation requires its own
 exact direction in that policy. The panel and confirmation show configured
 source → target codes, not every direction listed in the terms review.
 Without a matching direction the panel reports translation unavailable. The runtime
-still checks the private weight under lease before loading it.
+still checks the private weight under lease before loading it. If the runtime
+cannot open or verify the copy, the card stays unchanged. For repeated
+failures, keep the original folder, clear session consent to deactivate the
+model, delete the private copy and copy the package again.
 A confirmed
 **Delete copy** removes only the app-private copy, not the original folder.
 The volatile registry refuses deletion of an active or leased digest. Copies
