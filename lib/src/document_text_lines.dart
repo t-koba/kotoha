@@ -1,17 +1,16 @@
 /// Accumulates converted document blocks, keeping consecutive lines of one
 /// group (list items, table rows) together without a blank line between them.
 class DocumentTextLines {
-  final List<String> _blocks = [];
+  final _text = StringBuffer();
   String? _lastGroup;
 
   void add(String text, {String? group}) {
     final value = text.trimRight();
     if (value.trim().isEmpty) return;
-    if (_blocks.isNotEmpty && group != null && group == _lastGroup) {
-      _blocks[_blocks.length - 1] = '${_blocks.last}\n$value';
-    } else {
-      _blocks.add(value);
+    if (_text.isNotEmpty && (group == null || group != _lastGroup)) {
+      _text.writeln();
     }
+    _text.writeln(value);
     _lastGroup = group;
   }
 
@@ -23,5 +22,5 @@ class DocumentTextLines {
     }
   }
 
-  String get text => _blocks.isEmpty ? '' : '${_blocks.join('\n\n')}\n';
+  String get text => _text.toString();
 }
