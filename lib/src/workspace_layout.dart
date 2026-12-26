@@ -200,6 +200,10 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
     }());
     final strings = AppLocalizations.of(context)!;
     final fields = _translations[index];
+    // Preserve completion for callers awaiting the native panel transaction.
+    // An inline closure contextually typed as VoidCallback erases the Future.
+    Future<void> export() => _exportTranslation(fields);
+
     return Card(
       key: ObjectKey(fields),
       margin: const EdgeInsets.only(bottom: 12),
@@ -261,7 +265,7 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
                   IconButton(
                     key: ValueKey('export-translation-$index'),
                     tooltip: strings.exportTranslationNumber(index + 1),
-                    onPressed: () => _exportTranslation(fields),
+                    onPressed: export,
                     icon: const Icon(Icons.file_download_outlined),
                   ),
                 if (_translations.length > 1)
