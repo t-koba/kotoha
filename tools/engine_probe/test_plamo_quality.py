@@ -338,14 +338,11 @@ class PlamoQualityTests(unittest.TestCase):
         self.assertIn('needs: [direction_plan, quality_contract]', shard_job)
         self.assertIn('Verify the product retry-split bridge', shard_job)
         self.assertNotIn('Test quality report and metric contracts', shard_job)
-        self.assertNotIn("if: github.event_name == 'workflow_dispatch'", plan_job)
-        self.assertIn('allowed = ("en-ja_JP", "en-gu_IN", "en-kn_IN", "en-ml_IN")', plan_job)
-        self.assertIn('selected = os.environ.get("DIRECTION_INPUT") or "all"', plan_job)
-        self.assertIn('directions: ${{ steps.select.outputs.directions }}', plan_job)
         self.assertIn("if: github.event_name == 'workflow_dispatch'", shard_job)
-        self.assertIn('needs.direction_plan.outputs.directions ||', shard_job)
-        self.assertIn('[\"en-ja_JP\",\"en-gu_IN\",\"en-kn_IN\",\"en-ml_IN\"]', shard_job)
-        self.assertNotIn('matrix.direction', shard_job.split('    steps:', 1)[0])
+        self.assertIn('sample_start:', workflow)
+        self.assertIn('sample_count:', workflow)
+        self.assertIn('start + count > 25', plan_job)
+        self.assertIn('${{ matrix.direction }}-${{ matrix.start }}', shard_job)
         discover_job = (
             workflow.split('  discover:\n', 1)[1].split('\n  download:\n', 1)[0]
         )
@@ -361,8 +358,6 @@ class PlamoQualityTests(unittest.TestCase):
         self.assertIn('--terms-accepted-sha256', workflow)
         self.assertIn('--sample-start "$SAMPLE_START"', workflow)
         self.assertIn('--sample-count "$SAMPLE_COUNT"', workflow)
-        self.assertIn('description: Number of selected examples to run (1–25); starts conservatively at 5', workflow)
-        self.assertIn('Validate the requested sample range', workflow)
         self.assertIn('actions/runs?head_sha=${GITHUB_SHA}', workflow)
         self.assertIn('pattern: plamo-quality-shards-*', workflow)
         download_job = workflow.split('  download:\n', 1)[1].split('\n  aggregate:\n', 1)[0]

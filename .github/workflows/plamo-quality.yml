@@ -38,8 +38,8 @@ on:
         required: true
         type: number
       sample_count:
-        description: Number of selected examples to run (1–25); starts conservatively at 5
-        default: 5
+        description: Number of examples per selected domain (1–25)
+        default: 25
         required: true
         type: number
 
@@ -78,12 +78,16 @@ jobs:
   direction_plan:
     runs-on: ubuntu-24.04
     outputs:
-      directions: ${{ steps.select.outputs.directions }}
+      shards: ${{ steps.select.outputs.shards }}
     steps:
-      - name: Resolve requested direction matrix
+      - name: Validate selection and partition each direction
         id: select
         env:
           DIRECTION_INPUT: ${{ inputs.direction }}
+          SAMPLE_START: ${{ inputs.sample_start }}
+          SAMPLE_COUNT: ${{ inputs.sample_count }}
+          # At the measured Gujarati literary rate, 13 rows take ~2600 of 4800s.
+          RANGE_SIZE: 13
         run: |
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import json
@@ -97,7 +101,18 @@ jobs:
               directions = (selected,)
           else:
               raise SystemExit("unsupported PLaMo direction selection")
-          print("directions=" + json.dumps(directions))
+
+          start = int(os.environ['SAMPLE_START'] or 0)
+          count = int(os.environ['SAMPLE_COUNT'] or 25)
+          width = int(os.environ['RANGE_SIZE'])
+          if start < 0 or count < 1 or start + count > 25 or width < 1:
+              raise SystemExit('sample range must fit within the pinned 25-example domain')
+          stop = start + count
+          shards = [
+              dict(direction=direction, start=i, count=min(width, stop - i))
+              for direction in directions for i in range(start, stop, width)
+          ]
+          print('shards=' + json.dumps(shards))
           PY
 
   shard:
@@ -109,16 +124,14 @@ jobs:
       fail-fast: false
       max-parallel: 3
       matrix:
-        direction: >-
-          ${{ fromJSON(needs.direction_plan.outputs.directions ||
-          '["en-ja_JP","en-gu_IN","en-kn_IN","en-ml_IN"]') }}
+        include: ${{ fromJSON(needs.direction_plan.outputs.shards) }}
     env:
       PYTHONDONTWRITEBYTECODE: '1'
       PIP_DISABLE_PIP_VERSION_CHECK: '1'
       ACCEPT_TERMS_SHA256: ${{ inputs.accept_terms_sha256 }}
       SELECTED_DOMAIN: ${{ inputs.domain }}
-      SAMPLE_START: ${{ inputs.sample_start }}
-      SAMPLE_COUNT: ${{ inputs.sample_count }}
+      SAMPLE_START: ${{ matrix.start }}
+      SAMPLE_COUNT: ${{ matrix.count }}
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -131,17 +144,6 @@ jobs:
             echo 'PLaMo evaluation requires the exact pinned English license digest' >&2
             exit 1
           fi
-
-      - name: Validate the requested sample range
-        run: |
-          python3 - <<'PY'
-          import os
-
-          start = int(os.environ['SAMPLE_START'])
-          count = int(os.environ['SAMPLE_COUNT'])
-          if start < 0 or count < 1 or start + count > 25:
-              raise SystemExit('sample range must fit within the pinned 25-example domain')
-          PY
 
       - name: Set up Python
         id: setup-python
@@ -238,7 +240,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: plamo-quality-shards-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.direction }}
+          name: plamo-quality-shards-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.direction }}-${{ matrix.start }}
           path: ${{ runner.temp }}/plamo-quality-shards/
           if-no-files-found: ignore
           retention-days: 30
