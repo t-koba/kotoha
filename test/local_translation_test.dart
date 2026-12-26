@@ -23,8 +23,7 @@ final class _RejectingPrompting implements TranslationPrompting {
       true;
 
   @override
-  String prompt({
-    required String text,
+  String Function(String text) prepare({
     required String sourceLanguage,
     required String targetLanguage,
     String? form,

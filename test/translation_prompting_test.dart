@@ -1,26 +1,17 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kotoha/execution_plan.dart';
 import 'package:kotoha/model_capabilities.dart';
-import 'package:kotoha/src/pfml3_prompt.dart';
 import 'package:kotoha/src/translation_prompting.dart';
 
 void main() {
   test('PLaMo builds PFML3 and treats auto source as detection', () {
     const prompting = PlamoPrompting();
     expect(
-      prompting.prompt(
-        text: 'こんにちは。',
-        sourceLanguage: 'auto',
-        targetLanguage: 'en',
-      ),
-      Pfml3Prompt.translation(text: 'こんにちは。', targetLanguage: 'en'),
+      prompting.prepare(sourceLanguage: 'auto', targetLanguage: 'en')('こんにちは。'),
+      Pfml3Prompt.translation(targetLanguage: 'en')('こんにちは。'),
     );
     expect(
-      prompting.prompt(
-        text: 'Hello.',
-        sourceLanguage: 'en',
-        targetLanguage: 'ja',
-      ),
+      prompting.prepare(sourceLanguage: 'en', targetLanguage: 'ja')('Hello.'),
       contains('<|plamo:key|>lang<|plamo:val|>en'),
     );
   });
@@ -113,26 +104,27 @@ void main() {
       PromptExchange(sourceText: 'Good morning.', translation: 'おはようございます。'),
     ];
     expect(
-      prompting.prompt(
-        text: 'Hello.',
+      prompting.prepare(
         sourceLanguage: request.sourceLanguage,
         targetLanguage: request.targetLanguage,
         form: 'polite',
         context: 'A greeting.',
         glossary: glossary,
         history: history,
-      ),
+      )('Hello.'),
       Pfml3Prompt.translation(
-        text: 'Hello.',
         targetLanguage: 'ja',
         sourceLanguage: 'en',
         form: 'polite',
         context: 'A greeting.',
-        glossary: [Pfml3Term(source: 'Hello', target: 'こんにちは')],
+        glossary: [(source: 'Hello', target: 'こんにちは')],
         history: [
-          Pfml3Exchange(sourceText: 'Good morning.', translation: 'おはようございます。'),
+          PromptExchange(
+            sourceText: 'Good morning.',
+            translation: 'おはようございます。',
+          ),
         ],
-      ),
+      )('Hello.'),
     );
   });
 }

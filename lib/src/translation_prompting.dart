@@ -1,4 +1,4 @@
-import 'pfml3_prompt.dart';
+part 'pfml3_prompt.dart';
 
 /// One glossary term in family-neutral form: the source wording and its
 /// required rendering. Callers select directional workspace terms into
@@ -29,15 +29,15 @@ final class PromptExchange {
 /// throws; silently dropping glossary, context or history is a violation,
 /// because the workspace would believe its instructions were applied.
 abstract interface class TranslationPrompting {
-  /// The prompt for [text], from [sourceLanguage] into [targetLanguage].
+  /// Prepare shared framing from [sourceLanguage] into [targetLanguage].
+  /// The returned function validates and frames each source chunk.
   ///
   /// `auto` asks the model to detect the source language, or selects a
   /// model's native target switch where one exists. [form], [context],
   /// [glossary] and [history] carry the workspace's per-request reference
   /// material; implementations that cannot express an option must throw
   /// rather than ignore it.
-  String prompt({
-    required String text,
+  String Function(String text) prepare({
     required String sourceLanguage,
     required String targetLanguage,
     String? form,
@@ -113,8 +113,7 @@ final class PlamoPrompting implements TranslationPrompting {
   }
 
   @override
-  String prompt({
-    required String text,
+  String Function(String text) prepare({
     required String sourceLanguage,
     required String targetLanguage,
     String? form,
@@ -136,22 +135,12 @@ final class PlamoPrompting implements TranslationPrompting {
       }
     }
     return Pfml3Prompt.translation(
-      text: text,
       targetLanguage: targetCode,
       sourceLanguage: sourceCode,
       form: form,
       context: context,
-      glossary: [
-        for (final term in glossary)
-          Pfml3Term(source: term.source, target: term.target),
-      ],
-      history: [
-        for (final exchange in history)
-          Pfml3Exchange(
-            sourceText: exchange.sourceText,
-            translation: exchange.translation,
-          ),
-      ],
+      glossary: glossary,
+      history: history,
     );
   }
 

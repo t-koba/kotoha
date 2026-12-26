@@ -655,13 +655,13 @@ final class _LargePrompting implements TranslationPrompting {
   @override
   String parse(String output) => output;
   @override
-  String prompt({
-    required String text,
+  String Function(String text) prepare({
     required String sourceLanguage,
     required String targetLanguage,
     String? form,
     String? context,
     List<PromptTerm> glossary = const [],
     List<PromptExchange> history = const [],
-  }) => '\u0001' * 60000 + text;
+  }) =>
+      (text) => '\u0001' * 60000 + text;
 }

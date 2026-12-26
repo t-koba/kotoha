@@ -371,6 +371,14 @@ final class AndroidEvidenceTranslation {
         inputSnapshot.length +
         _jsonContentBytes(utf8.encode(grant.request.sourceLanguage)) +
         _jsonContentBytes(utf8.encode(grant.request.targetLanguage));
+    final frame = prompting.prepare(
+      sourceLanguage: grant.request.sourceLanguage,
+      targetLanguage: grant.request.targetLanguage,
+      form: form,
+      context: context,
+      glossary: glossary,
+      history: history,
+    );
     final segments = <_EvidenceSegment>[];
     while (input.hasNext) {
       final chunk = input._next!;
@@ -379,17 +387,7 @@ final class AndroidEvidenceTranslation {
       if (sourceText.contains('\u0000')) {
         throw ArgumentError('Translation text contains NUL');
       }
-      final prompt = _boundedUtf8(
-        prompting.prompt(
-          text: sourceText,
-          sourceLanguage: grant.request.sourceLanguage,
-          targetLanguage: grant.request.targetLanguage,
-          form: form,
-          context: context,
-          glossary: glossary,
-          history: history,
-        ),
-      );
+      final prompt = _boundedUtf8(frame(sourceText));
       remaining -=
           metadata + _jsonContentBytes(sourceBytes) + _jsonContentBytes(prompt);
       if (remaining < 0) {

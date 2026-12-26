@@ -1,3 +1,5 @@
+part of 'translation_prompting.dart';
+
 /// PFML3 prompt construction for the PLaMo 3 Translate route.
 ///
 /// PLaMo 3 Translate is translation-only: it follows no instruction inside the
@@ -18,7 +20,7 @@ abstract final class Pfml3Prompt {
   static final _language = RegExp(r'^[a-z]{2,3}(-[a-z]{4})?$');
   static final _blank = RegExp(r'^[ \t\r\n]*$');
 
-  /// Builds a translation prompt ending at the output element.
+  /// Prepare a function that frames each text up to the output element.
   ///
   /// [targetLanguage] is a concrete lowercase code (`en`, `ja`, `zh-hans`) or
   /// `auto` for the model's native Japanese/English switch. [sourceLanguage] is
@@ -26,16 +28,14 @@ abstract final class Pfml3Prompt {
   /// for `auto`. [form] (`polite` or `plain`) requires the target `ja`.
   /// [context] is reference text, [glossary] reference terms and [history]
   /// earlier source/translation exchanges in order.
-  static String translation({
-    required String text,
+  static String Function(String text) translation({
     required String targetLanguage,
     String? sourceLanguage,
     String? form,
     String? context,
-    List<Pfml3Term> glossary = const [],
-    List<Pfml3Exchange> history = const [],
+    List<PromptTerm> glossary = const [],
+    List<PromptExchange> history = const [],
   }) {
-    _checkText(text, 'text');
     final auto = targetLanguage == 'auto';
     if (auto) {
       if (sourceLanguage != null) {
@@ -105,16 +105,20 @@ abstract final class Pfml3Prompt {
     }
     buffer.write('<|plamo:tag|>input');
     _writeLanguage(buffer, inputLanguage);
-    buffer
-      ..write('<|plamo:msg|>')
-      ..write(text)
-      ..write('<|plamo:tag|>output');
+    buffer.write('<|plamo:msg|>');
+    final prefix = buffer.toString();
+    buffer.clear();
+    buffer.write('<|plamo:tag|>output');
     _writeLanguage(buffer, outputLanguage);
     if (form != null) {
       buffer.write('<|plamo:key|>form<|plamo:val|>$form');
     }
     buffer.write('<|plamo:msg|>');
-    return buffer.toString();
+    final suffix = buffer.toString();
+    return (text) {
+      _checkText(text, 'text');
+      return '$prefix$text$suffix';
+    };
   }
 
   static void _writeLanguage(StringBuffer buffer, String? language) {
@@ -145,20 +149,4 @@ abstract final class Pfml3Prompt {
       );
     }
   }
-}
-
-/// One glossary term: the source form and its required translation.
-final class Pfml3Term {
-  const Pfml3Term({required this.source, required this.target});
-
-  final String source;
-  final String target;
-}
-
-/// One earlier exchange, kept in the order it happened.
-final class Pfml3Exchange {
-  const Pfml3Exchange({required this.sourceText, required this.translation});
-
-  final String sourceText;
-  final String translation;
 }

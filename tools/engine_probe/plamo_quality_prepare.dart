@@ -33,7 +33,10 @@ final class _Row {
   final String target;
 
   Map<String, Object?> toJson(String targetCode) {
-    final prompting = const PlamoPrompting();
+    final frame = const PlamoPrompting().prepare(
+      sourceLanguage: 'en',
+      targetLanguage: targetCode,
+    );
     final content = translationContent(source).current;
     if (content.isEmpty) {
       throw const FormatException('Empty source segment');
@@ -50,11 +53,7 @@ final class _Row {
             'index': index,
             'source_text': chunks[index].text,
             'separator_after': chunks[index].separatorAfter,
-            'prompt': prompting.prompt(
-              text: chunks[index].text,
-              sourceLanguage: 'en',
-              targetLanguage: targetCode,
-            ),
+            'prompt': frame(chunks[index].text),
             'input_snapshot': sha256
                 .convert(utf8.encode('$lp\t$segmentId\t$index'))
                 .toString(),
@@ -267,6 +266,10 @@ void _splitRetries() {
         sourceText + separatorAfter) {
       throw const FormatException('Retry split did not preserve source text');
     }
+    final frame = prompting.prepare(
+      sourceLanguage: 'en',
+      targetLanguage: targetLanguage,
+    );
     childRows[snapshot] = [
       for (var index = 0; index < halves.length; index++)
         {
@@ -277,11 +280,7 @@ void _splitRetries() {
           'separator_after': halves[index].separatorAfter,
           'source_language': 'en',
           'target_language': targetLanguage,
-          'prompt': prompting.prompt(
-            text: halves[index].text,
-            sourceLanguage: 'en',
-            targetLanguage: targetLanguage,
-          ),
+          'prompt': frame(halves[index].text),
         },
     ];
   }
