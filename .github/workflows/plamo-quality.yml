@@ -187,10 +187,12 @@ jobs:
           --timeout-seconds 180
 
       - name: Configure the pinned CPU-only Kotoha native runtime
-        run: >-
-          cmake -S tools/engine_probe
-          -B "${RUNNER_TEMP}/plamo-quality-build"
-          -DCMAKE_BUILD_TYPE=Release
+        run: |
+          for feature in sse4_2 avx avx2 fma f16c; do
+            grep -qw "$feature" /proc/cpuinfo || { echo "Quality runner requires $feature"; exit 1; }
+          done
+          cmake -S tools/engine_probe -B "${RUNNER_TEMP}/plamo-quality-build" \
+            -DCMAKE_BUILD_TYPE=Release -DKOTOHA_QUALITY_AVX2=ON
 
       - name: Build developer-only quality runner
         run: >-
