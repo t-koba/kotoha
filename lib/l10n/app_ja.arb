@@ -525,6 +525,7 @@
     }
   },
   "modelStoredListFailure": "保存済みモデルパッケージの一覧を表示できませんでした。",
+  "modelStoredUnsupportedFormat": "保存済みモデルパッケージは、サポートされていない以前の開発版形式です。データは変更していません。復旧を手配する前にアプリデータを消去しないでください。",
   "modelStoredEmpty": "保存済みのモデルパッケージはありません。",
   "modelStoredEnd": "これ以上、保存済みのモデルパッケージはありません。",
   "modelStoredFirstPage": "最初のページ",

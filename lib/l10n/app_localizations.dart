@@ -1064,6 +1064,12 @@ abstract class AppLocalizations {
   /// **'保存済みモデルパッケージの一覧を表示できませんでした。'**
   String get modelStoredListFailure;
 
+  /// No description provided for @modelStoredUnsupportedFormat.
+  ///
+  /// In ja, this message translates to:
+  /// **'保存済みモデルパッケージは、サポートされていない以前の開発版形式です。データは変更していません。復旧を手配する前にアプリデータを消去しないでください。'**
+  String get modelStoredUnsupportedFormat;
+
   /// No description provided for @modelStoredEmpty.
   ///
   /// In ja, this message translates to:

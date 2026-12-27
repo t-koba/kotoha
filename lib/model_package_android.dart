@@ -32,6 +32,7 @@ class AndroidPackageReader implements PackageReader {
   const AndroidPackageReader({this.storedManifestDigest});
 
   static const _channel = MethodChannel(ModelFileIntegrity.channelName);
+  static const unsupportedStoreFormatErrorCode = 'unsupported_store_format';
   final String? storedManifestDigest;
 
   @override

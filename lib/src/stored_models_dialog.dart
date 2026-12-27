@@ -33,7 +33,14 @@ class _StoredModelsDialogState extends State<_StoredModelsDialog> {
             width: 480,
             child: page == null
                 ? snapshot.hasError
-                      ? Text(strings.modelStoredListFailure)
+                      ? Text(
+                          snapshot.error is PlatformException &&
+                                  (snapshot.error! as PlatformException).code ==
+                                      AndroidPackageReader
+                                          .unsupportedStoreFormatErrorCode
+                              ? strings.modelStoredUnsupportedFormat
+                              : strings.modelStoredListFailure,
+                        )
                       : const LinearProgressIndicator()
                 : page.items.isEmpty
                 ? Text(

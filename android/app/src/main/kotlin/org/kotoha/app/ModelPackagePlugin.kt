@@ -350,6 +350,8 @@ class ModelPackagePlugin :
                 main.post { completeOperation(request, value = value) }
             } catch (_: ModelPackageStore.AssetInUse) {
                 main.post { completeOperation(request, error = "busy") }
+            } catch (_: ModelPackageStore.UnsupportedStoreFormat) {
+                main.post { completeOperation(request, error = "unsupported_store_format") }
             } catch (_: Exception) {
                 main.post { completeOperation(request, error = failure) }
             }

@@ -98,6 +98,9 @@ internal class ModelPackageStore {
     /** A stored package cannot be removed while a native job holds its file. */
     internal class AssetInUse : IllegalStateException("model package is in use")
 
+    /** Stored app-private metadata is not in the current format. */
+    internal class UnsupportedStoreFormat : IllegalStateException("unsupported package store format")
+
     /** Read-only descriptor and pin owned until native teardown. The digest is
      * the manifest expectation; the native worker must verify it before load. */
     internal class RuntimeWeightLease internal constructor(
@@ -469,6 +472,9 @@ internal class ModelPackageStore {
 
     private fun openIndex(directory: File, request: Operation): SQLiteDatabase {
         val file = File(directory, INDEX_DATABASE)
+        if (mode(file) == null && hasStoredPackageDirectories(directory)) {
+            throw UnsupportedStoreFormat()
+        }
         if (mode(file) != null) check(isRegularFile(file))
         val database = SQLiteDatabase.openOrCreateDatabase(file, null)
         try {
@@ -480,6 +486,15 @@ internal class ModelPackageStore {
         }
     }
 
+    private fun hasStoredPackageDirectories(directory: File): Boolean =
+        checkNotNull(directory.list()).any(HEX_SHA256::matches)
+
+    private fun hasStoredPackageIndex(database: SQLiteDatabase): Boolean =
+        database.rawQuery(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ? LIMIT 1",
+            arrayOf(INDEX_TABLE),
+        ).use { it.moveToFirst() }
+
     private fun initializeIndex(
         directory: File,
         database: SQLiteDatabase,
@@ -487,92 +502,35 @@ internal class ModelPackageStore {
     ) {
         when (database.version) {
             INDEX_SCHEMA_VERSION -> return
-            0 -> migrateDatabase(directory, database, request, migrateFromV1 = false)
-            1 -> migrateDatabase(directory, database, request, migrateFromV1 = true)
-            else -> throw IllegalStateException("Unsupported package index version")
+            0 -> createCurrentIndex(directory, database, request)
+            else -> throw UnsupportedStoreFormat()
         }
     }
 
-    private fun migrateDatabase(
+    private fun createCurrentIndex(
         directory: File,
         database: SQLiteDatabase,
         request: Operation,
-        migrateFromV1: Boolean,
     ) {
+        if (hasStoredPackageDirectories(directory) || hasStoredPackageIndex(database)) {
+            throw UnsupportedStoreFormat()
+        }
+        request.checkActive()
         database.beginTransaction()
         try {
-            if (migrateFromV1) {
-                database.execSQL(
-                    "ALTER TABLE $INDEX_TABLE RENAME TO $INDEX_TABLE_V1",
-                )
-            }
             database.execSQL(
-                "CREATE TABLE IF NOT EXISTS $INDEX_TABLE (" +
+                "CREATE TABLE $INDEX_TABLE (" +
                     "manifest_digest TEXT PRIMARY KEY NOT NULL, " +
                     "model_id TEXT NOT NULL, " +
                     "signature_sha256 TEXT, " +
                     "terms_digest TEXT NOT NULL, " +
                     "provenance TEXT NOT NULL)",
             )
-            if (migrateFromV1) {
-                database.execSQL(
-                    "INSERT INTO $INDEX_TABLE " +
-                        "(manifest_digest, model_id, signature_sha256, terms_digest, provenance) " +
-                        "SELECT manifest_digest, model_id, signature_sha256, terms_digest, ? " +
-                        "FROM $INDEX_TABLE_V1",
-                    arrayOf(Provenance.DEPLOYMENT_SIGNED.wire),
-                )
-                database.execSQL("DROP TABLE $INDEX_TABLE_V1")
-            }
-            // One-time migration for packages written before the index existed,
-            // and for v1 metadata that predates explicit provenance.
-            val names = checkNotNull(directory.list())
-            for (name in names) {
-                request.checkActive()
-                if (!HEX_SHA256.matches(name)) continue
-                val target = File(directory, name)
-                check(isDirectory(target))
-                insertIndexRow(database, migrateMetadata(target, request))
-            }
             database.version = INDEX_SCHEMA_VERSION
             database.setTransactionSuccessful()
         } finally {
             database.endTransaction()
         }
-    }
-
-    private fun migrateMetadata(target: File, request: Operation): StoredMetadata {
-        val fields = readBounded(File(target, METADATA), MAX_REQUEST_BYTES, request)
-            .toString(Charsets.UTF_8).split('\n', limit = 5)
-        if (fields.size == 4) return parseMetadata(target.name, fields)
-        require(fields.size == 3 && MODEL_ID.matches(fields[0]) &&
-            HEX_SHA256.matches(fields[1]) && HEX_SHA256.matches(fields[2]))
-        val metadata = StoredMetadata(
-            target.name,
-            fields[0],
-            fields[1],
-            fields[2],
-            Provenance.DEPLOYMENT_SIGNED,
-        )
-        rewriteMetadata(target, metadata, request)
-        return metadata
-    }
-
-    private fun rewriteMetadata(
-        target: File,
-        metadata: StoredMetadata,
-        request: Operation,
-    ) {
-        val temp = File(target, METADATA_TEMP)
-        require(mode(temp)?.let(OsConstants::S_ISREG) != false)
-        request.checkActive()
-        FileOutputStream(temp, false).use { output ->
-            output.write(metadata.encode().toByteArray(Charsets.UTF_8))
-            output.fd.sync()
-        }
-        Os.rename(temp.path, File(target, METADATA).path)
-        syncDirectory(target)
-        request.checkActive()
     }
 
     private fun recoverIndexOperation(
@@ -1023,7 +981,6 @@ internal class ModelPackageStore {
         private const val TOMBSTONE = ".tombstone"
         private const val INDEX_DATABASE = "packages.db"
         private const val INDEX_TABLE = "stored_packages"
-        private const val INDEX_TABLE_V1 = "stored_packages_v1"
         private const val INDEX_SCHEMA_VERSION = 2
         private const val JOURNAL = ".index-operation"
         private const val JOURNAL_TEMP = ".index-operation.tmp"
@@ -1032,7 +989,6 @@ internal class ModelPackageStore {
         private const val JOURNAL_BYTES = 128
         private const val PAYLOAD = "package"
         private const val METADATA = "metadata"
-        private const val METADATA_TEMP = ".metadata.migrating"
         internal const val MANIFEST = "model_manifest.json"
         internal const val SIGNATURE = "model_manifest.sig"
         internal const val SIGNATURE_BYTES = 64 // Raw Ed25519 detached signature.

@@ -1446,22 +1446,12 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
         }
     }
 
-    public void testIndexMigrationAndJournalRecovery() throws Throwable {
+    public void testIndexJournalRecovery() throws Throwable {
         try (StorageFixture f = new StorageFixture()) {
+            assertEquals(Boolean.TRUE, succeeded(f.plugin, "storePackage", f.args));
+            String baseDigest = (String) f.args.get("manifestDigest");
             String signature = (String) f.args.get("signatureSha256");
             String terms = (String) f.args.get("termsDigest");
-            String legacy = testDigest(101);
-            // Legacy package data predates the first operation that creates the store.
-            assertTrue(f.store.mkdir());
-            createLegacyPackageMetadata(f.store, legacy, "legacy-model", signature, terms);
-            Map<?, ?> migrated = (Map<?, ?>) succeeded(f.plugin, "listStored", null);
-            assertEquals(1, pageItems(migrated).size());
-            Map<?, ?> legacyRow = (Map<?, ?>) pageItems(migrated).get(0);
-            assertEquals("legacy-model", legacyRow.get("modelId"));
-            assertEquals(signature, legacyRow.get("signatureSha256"));
-            assertEquals("deployment_signed", legacyRow.get("provenance"));
-            assertEquals("legacy-model\n" + signature + "\n" + terms
-                    + "\ndeployment_signed", readMetadataText(f.store, legacy));
 
             // Store: journal written before rename. No target or index row exists.
             String pendingStore = testDigest(102);
@@ -1488,10 +1478,10 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
             assertTrue(hasDigest(pageItems(afterIndexStore), indexedStore));
 
             // Delete: journal written before rename; the original target remains.
-            writeOperationJournal(f.store, "delete", legacy);
+            writeOperationJournal(f.store, "delete", baseDigest);
             Map<?, ?> beforeRenameDelete = (Map<?, ?>) succeeded(f.plugin, "listStored", null);
             assertEquals(3, pageItems(beforeRenameDelete).size());
-            assertTrue(hasDigest(pageItems(beforeRenameDelete), legacy));
+            assertTrue(hasDigest(pageItems(beforeRenameDelete), baseDigest));
 
             // Delete: target moved to tombstone, but its index row is still present.
             assertTrue(new File(f.store, renamedStore).renameTo(new File(f.store, ".tombstone")));
@@ -1528,41 +1518,6 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
             assertEquals(1, pageItems(afterTempRecovery).size());
             assertFalse(new File(f.store, ".staging").exists());
             assertFalse(new File(f.store, ".index-operation.tmp").exists());
-        }
-    }
-
-    public void testV1IndexAndMetadataMigrateToDeploymentSigned() throws Throwable {
-        try (StorageFixture f = new StorageFixture()) {
-            String signature = (String) f.args.get("signatureSha256");
-            String terms = (String) f.args.get("termsDigest");
-            String digest = testDigest(201);
-            assertTrue(f.store.mkdir());
-            createLegacyPackageMetadata(f.store, digest, "legacy-v1", signature, terms);
-            createV1Index(f.store, digest, "legacy-v1", signature, terms);
-            Map<?, ?> page = (Map<?, ?>) succeeded(f.plugin, "listStored", null);
-            assertEquals(1, pageItems(page).size());
-            Map<?, ?> row = (Map<?, ?>) pageItems(page).get(0);
-            assertEquals("legacy-v1", row.get("modelId"));
-            assertEquals(signature, row.get("signatureSha256"));
-            assertEquals(terms, row.get("termsDigest"));
-            assertEquals("deployment_signed", row.get("provenance"));
-            assertEquals("legacy-v1\n" + signature + "\n" + terms
-                    + "\ndeployment_signed", readMetadataText(f.store, digest));
-            SQLiteDatabase database = SQLiteDatabase.openOrCreateDatabase(
-                    new File(f.store, "packages.db"), null);
-            try {
-                assertEquals(2, database.getVersion());
-                try (Cursor cursor = database.rawQuery(
-                        "SELECT signature_sha256, provenance FROM stored_packages "
-                                + "WHERE manifest_digest = ?", new String[] {digest})) {
-                    assertTrue(cursor.moveToFirst());
-                    assertEquals(signature, cursor.getString(0));
-                    assertEquals("deployment_signed", cursor.getString(1));
-                    assertFalse(cursor.moveToNext());
-                }
-            } finally {
-                database.close();
-            }
         }
     }
 
@@ -1614,7 +1569,87 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
         }
     }
 
-    public void testCurrentReadsRejectLegacyMetadataAfterMigration() throws Throwable {
+    public void testLegacyStoreFormatsAreRefusedWithoutMutation() throws Throwable {
+        try (StorageFixture f = new StorageFixture()) {
+            String digest = testDigest(301);
+            String signature = (String) f.args.get("signatureSha256");
+            String terms = (String) f.args.get("termsDigest");
+            assertTrue(f.store.mkdir());
+            createLegacyPackageMetadata(f.store, digest, "legacy-model", signature, terms);
+            String metadata = readMetadataText(f.store, digest);
+
+            assertEquals("unsupported_store_format",
+                    request(f.plugin, "listStored", null).error);
+            assertEquals(metadata, readMetadataText(f.store, digest));
+            assertFalse(new File(f.store, "packages.db").exists());
+        }
+
+        try (StorageFixture f = new StorageFixture()) {
+            String digest = testDigest(302);
+            String signature = (String) f.args.get("signatureSha256");
+            String terms = (String) f.args.get("termsDigest");
+            assertTrue(f.store.mkdir());
+            createV1Index(f.store, digest, "legacy-unversioned", signature, terms);
+            SQLiteDatabase database = SQLiteDatabase.openOrCreateDatabase(
+                    new File(f.store, "packages.db"), null);
+            try {
+                database.setVersion(0);
+            } finally {
+                database.close();
+            }
+
+            assertEquals("unsupported_store_format",
+                    request(f.plugin, "listStored", null).error);
+            database = SQLiteDatabase.openOrCreateDatabase(
+                    new File(f.store, "packages.db"), null);
+            try {
+                assertEquals(0, database.getVersion());
+                try (Cursor cursor = database.rawQuery(
+                        "SELECT model_id, signature_sha256, terms_digest FROM stored_packages "
+                                + "WHERE manifest_digest = ?", new String[] {digest})) {
+                    assertTrue(cursor.moveToFirst());
+                    assertEquals("legacy-unversioned", cursor.getString(0));
+                    assertEquals(signature, cursor.getString(1));
+                    assertEquals(terms, cursor.getString(2));
+                    assertFalse(cursor.moveToNext());
+                }
+            } finally {
+                database.close();
+            }
+        }
+
+        try (StorageFixture f = new StorageFixture()) {
+            String digest = testDigest(303);
+            String signature = (String) f.args.get("signatureSha256");
+            String terms = (String) f.args.get("termsDigest");
+            assertTrue(f.store.mkdir());
+            createLegacyPackageMetadata(f.store, digest, "legacy-v1", signature, terms);
+            String metadata = readMetadataText(f.store, digest);
+            createV1Index(f.store, digest, "legacy-v1", signature, terms);
+
+            assertEquals("unsupported_store_format",
+                    request(f.plugin, "listStored", null).error);
+            assertEquals(metadata, readMetadataText(f.store, digest));
+            SQLiteDatabase database = SQLiteDatabase.openOrCreateDatabase(
+                    new File(f.store, "packages.db"), null);
+            try {
+                assertEquals(1, database.getVersion());
+                try (Cursor cursor = database.rawQuery(
+                        "SELECT model_id, signature_sha256, terms_digest FROM stored_packages "
+                                + "WHERE manifest_digest = ?", new String[] {digest})) {
+                    assertTrue(cursor.moveToFirst());
+                    assertEquals("legacy-v1", cursor.getString(0));
+                    assertEquals(signature, cursor.getString(1));
+                    assertEquals(terms, cursor.getString(2));
+                    assertFalse(cursor.moveToNext());
+                }
+            } finally {
+                database.close();
+            }
+        }
+    }
+
+    public void testCurrentReadsRejectLegacyMetadata() throws Throwable {
         try (StorageFixture f = new StorageFixture()) {
             assertEquals(Boolean.TRUE, succeeded(f.plugin, "storePackage", f.args));
             String digest = (String) f.args.get("manifestDigest");
@@ -1632,9 +1667,9 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
                 store.openRuntimeWeight(f.privateRoot, digest, MODEL_ID, terms,
                         ModelPackageStore.Provenance.DEPLOYMENT_SIGNED,
                         new StoreOperation());
-                fail("legacy metadata must not be read after migration");
+                fail("legacy metadata must not be read");
             } catch (IllegalArgumentException expected) {
-                // Current reads require the migrated provenance metadata format.
+                // Current reads require the current provenance metadata format.
             }
         }
     }

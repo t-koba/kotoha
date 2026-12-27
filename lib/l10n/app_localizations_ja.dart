@@ -596,6 +596,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String get modelStoredListFailure => '保存済みモデルパッケージの一覧を表示できませんでした。';
 
   @override
+  String get modelStoredUnsupportedFormat =>
+      '保存済みモデルパッケージは、サポートされていない以前の開発版形式です。データは変更していません。復旧を手配する前にアプリデータを消去しないでください。';
+
+  @override
   String get modelStoredEmpty => '保存済みのモデルパッケージはありません。';
 
   @override

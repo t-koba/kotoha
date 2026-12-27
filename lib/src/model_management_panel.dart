@@ -550,6 +550,11 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
         () => AndroidPackageReader.store(accepted, _modelFilePolicy),
       );
       message = copied ? strings.modelCopySuccess : strings.modelCopyFailure;
+    } on PlatformException catch (error) {
+      message =
+          error.code == AndroidPackageReader.unsupportedStoreFormatErrorCode
+          ? strings.modelStoredUnsupportedFormat
+          : strings.modelCopyFailure;
     } catch (_) {
       message = strings.modelCopyFailure;
     } finally {

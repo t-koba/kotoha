@@ -204,10 +204,15 @@ emulator inference and its limits. No production direction is enabled.
 
 **Stored model packages** lists copies from Android storage by model ID,
 with digest-keyset pages from an app-private SQLite index that contains only
-package identity and review metadata, never model bytes. The index is updated
+package identity and review metadata, never model bytes. The current index is initialized only for a new, empty store and is updated
 with a durable one-operation journal beside the package directories; an
 interrupted rename/index update is reconciled before the next storage read.
-A first-use migration indexes valid existing package metadata once.
+Older app-private index and metadata formats are not read by the app.
+Operations must rewrite existing stores to the current form before an update;
+otherwise the app refuses them without changing their bytes and reports that
+recovery is needed. External model manifests and terms continue to use their
+current package contracts; their versions are not an internal store
+compatibility path.
 **Review terms offline** checks the stored manifest, listed identity and
 terms without SAF. Signed packages require a valid signature under current
 trust; local PLaMo requires the exact pinned declaration and licenses.

@@ -615,6 +615,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get modelStoredListFailure => 'Could not list stored model packages.';
 
   @override
+  String get modelStoredUnsupportedFormat =>
+      'Stored model packages use an unsupported format from an earlier development build. Their data was left unchanged; do not clear app data before arranging recovery.';
+
+  @override
   String get modelStoredEmpty => 'No model packages are stored.';
 
   @override

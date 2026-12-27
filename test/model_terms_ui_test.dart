@@ -35,6 +35,8 @@ void main() {
   late List<Map<String, String>> additionalStoredIdentities;
   late bool deleteSucceeds;
   late bool deleteThrows;
+  String? storedListFailureCode;
+  String? storeFailureCode;
 
   String hash(List<int> data) => sha256.convert(data).toString();
 
@@ -92,6 +94,8 @@ void main() {
     additionalStoredIdentities = [];
     deleteSucceeds = true;
     deleteThrows = false;
+    storedListFailureCode = null;
+    storeFailureCode = null;
     final manifest = fullManifest(
       terms,
       mutate: (m) => {...m, 'display_name': displayName},
@@ -113,9 +117,21 @@ void main() {
           return verifyReplies;
         case 'storePackage':
           storeRequests.add(call.arguments as Map<Object?, Object?>);
+          if (storeFailureCode != null) {
+            throw PlatformException(
+              code: storeFailureCode!,
+              message: 'synthetic failure',
+            );
+          }
           return true;
         case 'listStored':
           listRequests.add(call.arguments);
+          if (storedListFailureCode != null) {
+            throw PlatformException(
+              code: storedListFailureCode!,
+              message: 'synthetic failure',
+            );
+          }
           final items =
               <Map<Object?, Object?>>[
                 if (call.arguments == null && storedIdentity != null)
@@ -632,6 +648,34 @@ void main() {
     await inspectCoverage(tester, 'test-license', 2);
     expect(requests, [...manifestRequests, 'license/terms.txt']);
     expect(find.byKey(const ValueKey('accept-model-terms')), findsOneWidget);
+  });
+
+  testAndroid(
+    'unsupported stored packages explain the non-destructive refusal',
+    (tester) async {
+      installFixture('Stored synthetic license', select: false);
+      storedListFailureCode = 'unsupported_store_format';
+      await openAndroid(tester);
+      await openStored(tester);
+
+      final strings = AppLocalizationsEn();
+      expect(find.text(strings.modelStoredUnsupportedFormat), findsOneWidget);
+      expect(find.text(strings.modelStoredListFailure), findsNothing);
+    },
+  );
+
+  testAndroid('unsupported package storage is reported during copy', (
+    tester,
+  ) async {
+    installFixture('Synthetic license');
+    storeFailureCode = 'unsupported_store_format';
+    await openAndroid(tester);
+    await acceptTerms(tester);
+    await confirmCopy(tester);
+
+    final strings = AppLocalizationsEn();
+    expect(find.text(strings.modelStoredUnsupportedFormat), findsOneWidget);
+    expect(find.text(strings.modelCopyFailure), findsNothing);
   });
 
   testAndroid('declining stored terms leaves the model inactive', (
