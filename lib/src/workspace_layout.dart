@@ -419,6 +419,12 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
           StructureItemKind.placeholder =>
             strings.documentReviewPlaceholderNamed(item.text),
           StructureItemKind.code => strings.documentReviewCodeNamed(item.text),
+          StructureItemKind.heading => strings.documentReviewHeadingLevel(
+            item.text,
+          ),
+          StructureItemKind.listItem => strings.documentReviewListItem,
+          StructureItemKind.codeBlock => strings.documentReviewCodeBlock,
+          StructureItemKind.tabSeparator => strings.documentReviewTabSeparator,
         },
     ];
     if (missing.length > displayLimit) details.add('…');

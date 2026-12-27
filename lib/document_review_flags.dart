@@ -1,3 +1,5 @@
+import 'document_blocks.dart';
+
 /// A local, explainable hint that source text may need manual checking.
 ///
 /// These flags never rewrite text and make no claim about translation quality.
@@ -84,9 +86,18 @@ bool _hasEmailHint(String text) {
 }
 
 /// One source-side item that a translation should carry over.
-enum StructureItemKind { number, link, placeholder, code }
+enum StructureItemKind {
+  number,
+  link,
+  placeholder,
+  code,
+  heading,
+  listItem,
+  codeBlock,
+  tabSeparator,
+}
 
-/// A single source token worth preserving, with the category that explains it.
+/// A single source token or block worth preserving, with its category.
 final class StructureItem {
   const StructureItem(this.kind, this.text);
 
@@ -111,14 +122,15 @@ final class StructureItem {
 /// rather than reported as missing.
 const int maxStructureCheckLength = 128 * 1024;
 
-// One pass over a text: placeholders first, then explicit links, then digit
-// runs. Alternation order keeps digits inside a placeholder or link from
-// being counted as separate numbers.
+// Match preservable inline tokens and table separators in the bounded text.
+// Block markers are added from the shared document parser below; alternation
+// order keeps digits inside a placeholder or link from becoming numbers.
 final RegExp _structureTokenPattern = RegExp(
   '(?<placeholder>$_placeholderSource)'
   '|(?<code>$_codeSource)'
   r'|(?<link>(?:https?://|www\.)\S+)'
-  r'|(?<number>\p{Nd}+)',
+  r'|(?<number>\p{Nd}+)'
+  r'|(?<tab>\t)',
   unicode: true,
   caseSensitive: false,
 );
@@ -140,14 +152,50 @@ int _structureCheckEnd(String text) {
 Map<StructureItem, int> _structureTokens(String text) {
   final end = _structureCheckEnd(text);
   final window = end == text.length ? text : text.substring(0, end);
-  final counts = <StructureItem, int>{};
+  final blocks = parseDocumentBlocks(window);
+  final tokens = <({int start, int order, StructureItem item})>[];
+  var order = 0;
+  for (final block in blocks) {
+    final StructureItem? item = switch (block.kind) {
+      DocumentBlockKind.heading => StructureItem(
+        StructureItemKind.heading,
+        block.level.toString(),
+      ),
+      DocumentBlockKind.listItem => const StructureItem(
+        StructureItemKind.listItem,
+        '',
+      ),
+      DocumentBlockKind.codeBlock =>
+        end == text.length || hasClosingFence(window, block)
+            ? const StructureItem(StructureItemKind.codeBlock, '')
+            : null,
+      DocumentBlockKind.paragraph => null,
+    };
+    if (item != null) {
+      tokens.add((start: block.start, order: order++, item: item));
+    }
+  }
+
+  var blockIndex = 0;
   for (final match in _structureTokenPattern.allMatches(window)) {
     // The token may continue past the bound; ignoring it avoids a partial
     // token that could never match its complete counterpart.
-    if (match.end == end && end < text.length) continue;
+    if (match.end == end &&
+        end < text.length &&
+        match.namedGroup('tab') == null) {
+      continue;
+    }
+    while (blockIndex < blocks.length &&
+        match.start >= blocks[blockIndex].end) {
+      blockIndex++;
+    }
+    final block =
+        blockIndex < blocks.length && match.start >= blocks[blockIndex].start
+        ? blocks[blockIndex]
+        : null;
     final placeholder = match.namedGroup('placeholder');
     final code = match.namedGroup('code');
-    final StructureItem item;
+    final StructureItem? item;
     if (placeholder != null) {
       item = StructureItem(StructureItemKind.placeholder, placeholder);
     } else if (code != null) {
@@ -159,19 +207,31 @@ Map<StructureItem, int> _structureTokens(String text) {
           StructureItemKind.link,
           link.replaceFirst(_urlTrailingPunctuation, ''),
         );
+      } else if (match.namedGroup('number') case final number?) {
+        item = StructureItem(StructureItemKind.number, number);
+      } else if (match.namedGroup('tab') != null &&
+          block?.kind == DocumentBlockKind.paragraph) {
+        item = const StructureItem(StructureItemKind.tabSeparator, '');
       } else {
-        item = StructureItem(
-          StructureItemKind.number,
-          match.namedGroup('number')!,
-        );
+        item = null;
       }
     }
-    counts.update(item, (count) => count + 1, ifAbsent: () => 1);
+    if (item != null) {
+      tokens.add((start: match.start, order: order++, item: item));
+    }
+  }
+  tokens.sort((a, b) {
+    final byStart = a.start.compareTo(b.start);
+    return byStart == 0 ? a.order.compareTo(b.order) : byStart;
+  });
+  final counts = <StructureItem, int>{};
+  for (final token in tokens) {
+    counts.update(token.item, (count) => count + 1, ifAbsent: () => 1);
   }
   return counts;
 }
 
-/// A bounded, explainable inventory of preservable source tokens.
+/// A bounded, explainable inventory of preservable source tokens and blocks.
 ///
 /// Backs the workspace's translation review hint (F05): it never rewrites
 /// text and says nothing about translation quality. Read once per source

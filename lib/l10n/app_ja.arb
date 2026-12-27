@@ -706,9 +706,26 @@
       }
     }
   },
+  "documentReviewHeadingLevel": "見出しレベル {level}",
+  "@documentReviewHeadingLevel": {
+    "description": "訳文に残っていない見出しレベルを示す確認案内。",
+    "placeholders": {"level": {"type": "String"}}
+  },
+  "documentReviewListItem": "リスト項目",
+  "@documentReviewListItem": {
+    "description": "原文のリスト項目が訳文に残っていないことを示す確認案内。"
+  },
+  "documentReviewCodeBlock": "コードブロック",
+  "@documentReviewCodeBlock": {
+    "description": "原文のコードブロックが訳文に残っていないことを示す確認案内。"
+  },
+  "documentReviewTabSeparator": "タブ区切り",
+  "@documentReviewTabSeparator": {
+    "description": "原文のタブ文字が訳文に残っていないことを示す確認案内。"
+  },
   "structureReviewHint": "確認: 原文にある {details} が訳文にありません。",
   "@structureReviewHint": {
-    "description": "原文の数字・リンク・プレースホルダーが訳文に残っているかを示すローカルの案内。",
+    "description": "訳文にない原文の保持対象トークンや文書ブロック記号を示すローカルの案内。",
     "placeholders": {
       "details": {
         "type": "String"

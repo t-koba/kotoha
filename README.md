@@ -109,11 +109,11 @@ like a new draft. Only current Kotoha v4 workspace exports restore; older
 Kotoha export formats are rejected without changing the selected file.
 
 Each non-empty translation is also checked locally against the source: when
-source numbers, links, inline code spans or placeholder tokens such as `{name}`
-or `%COUNT%` are no longer present in the translation, the card shows a
-**Review:** line naming them. The check reads a bounded prefix of long
-documents, never rewrites text, and is a hint only: it does not judge
-translation quality or block copying, saving or exporting.
+source numbers, links, inline code spans, placeholder tokens such as `{name}`
+or `%COUNT%`, Markdown heading/list/code-block markers, or tab separators are missing, the card shows a **Review:** line naming them.
+The check reads a bounded prefix of long documents, never rewrites text, and is
+a preservation hint only: it does not judge translation quality or block
+copying, saving or exporting.
 
 **Glossary.** Add terms under **Glossary**, each with an optional preferred
 rendering and language direction. Terms belong to the workspace: they are

@@ -1340,7 +1340,31 @@ abstract class AppLocalizations {
   /// **'コード {token}'**
   String documentReviewCodeNamed(String token);
 
-  /// 原文の数字・リンク・プレースホルダーが訳文に残っているかを示すローカルの案内。
+  /// 訳文に残っていない見出しレベルを示す確認案内。
+  ///
+  /// In ja, this message translates to:
+  /// **'見出しレベル {level}'**
+  String documentReviewHeadingLevel(String level);
+
+  /// 原文のリスト項目が訳文に残っていないことを示す確認案内。
+  ///
+  /// In ja, this message translates to:
+  /// **'リスト項目'**
+  String get documentReviewListItem;
+
+  /// 原文のコードブロックが訳文に残っていないことを示す確認案内。
+  ///
+  /// In ja, this message translates to:
+  /// **'コードブロック'**
+  String get documentReviewCodeBlock;
+
+  /// 原文のタブ区切り列が訳文に残っていないことを示す確認案内。
+  ///
+  /// In ja, this message translates to:
+  /// **'タブ区切り'**
+  String get documentReviewTabSeparator;
+
+  /// 訳文にない原文の保持対象トークンや文書ブロック記号を示すローカルの案内。
   ///
   /// In ja, this message translates to:
   /// **'確認: 原文にある {details} が訳文にありません。'**

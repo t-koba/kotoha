@@ -779,6 +779,20 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String documentReviewHeadingLevel(String level) {
+    return 'heading level $level';
+  }
+
+  @override
+  String get documentReviewListItem => 'list item';
+
+  @override
+  String get documentReviewCodeBlock => 'fenced code block';
+
+  @override
+  String get documentReviewTabSeparator => 'tab separator';
+
+  @override
   String structureReviewHint(String details) {
     return 'Review: the source has $details that this translation does not.';
   }

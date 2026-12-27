@@ -176,6 +176,23 @@ void main() {
         ]);
       });
 
+      test('reports missing document block and table structure', () {
+        const source = '## Guide\n\n- Item\n\n```txt\ncode\n```\n\nkey\tvalue';
+        final inventory = StructureInventory.fromSource(source);
+        expect(inventory.missingFrom('Guide\n\nItem\n\ncode\n\nkey value'), [
+          const StructureItem(StructureItemKind.heading, '2'),
+          const StructureItem(StructureItemKind.listItem, ''),
+          const StructureItem(StructureItemKind.codeBlock, ''),
+          const StructureItem(StructureItemKind.tabSeparator, ''),
+        ]);
+        expect(
+          inventory.missingFrom(
+            '## Guide\n\n- Item\n\n```txt\ncode\n```\n\nkey\tvalue',
+          ),
+          isEmpty,
+        );
+      });
+
       test('a fully carried-over translation has no missing items', () {
         final inventory = StructureInventory.fromSource(
           'Version 2 for {name}: https://example.com/a.',
@@ -263,6 +280,12 @@ void main() {
         );
         expect(within.missingFrom(''), [
           StructureItem(StructureItemKind.number, '12'),
+        ]);
+        final tabAtBound = StructureInventory.fromSource(
+          '${'x' * (maxStructureCheckLength - 1)}\tmore',
+        );
+        expect(tabAtBound.missingFrom(''), [
+          const StructureItem(StructureItemKind.tabSeparator, ''),
         ]);
       });
 

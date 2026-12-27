@@ -706,9 +706,26 @@
       }
     }
   },
+  "documentReviewHeadingLevel": "heading level {level}",
+  "@documentReviewHeadingLevel": {
+    "description": "Review hint naming a heading level missing from the translation.",
+    "placeholders": {"level": {"type": "String"}}
+  },
+  "documentReviewListItem": "list item",
+  "@documentReviewListItem": {
+    "description": "Review hint that a source list item is missing from the translation."
+  },
+  "documentReviewCodeBlock": "fenced code block",
+  "@documentReviewCodeBlock": {
+    "description": "Review hint that a source fenced code block is missing from the translation."
+  },
+  "documentReviewTabSeparator": "tab separator",
+  "@documentReviewTabSeparator": {
+    "description": "Review hint that a source tab separator is missing from the translation."
+  },
   "structureReviewHint": "Review: the source has {details} that this translation does not.",
   "@structureReviewHint": {
-    "description": "Local hint that a translation no longer carries source numbers, links or placeholders.",
+    "description": "Local preservation hint for source tokens and document block markers missing from a translation.",
     "placeholders": {
       "details": {
         "type": "String"

@@ -1025,6 +1025,32 @@ void main() {
     expect(find.byKey(const ValueKey('structure-review-1')), findsNothing);
   });
 
+  testWidgets('hints when a translation drops document block structure', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const KotohaApp());
+    const source = '## Guide\n\n- Item\n\n```txt\ncode\n```\n\nkey\tvalue';
+    await tester.enterText(find.byKey(const ValueKey('source-text')), source);
+    await tester.enterText(
+      find.byKey(const ValueKey('translation-text-0')),
+      'Guide\n\nItem\n\ncode\n\nkey value',
+    );
+    await tester.pump();
+
+    expect(find.byKey(const ValueKey('structure-review-0')), findsOneWidget);
+    expect(
+      find.text('確認: 原文にある 見出しレベル 2, リスト項目, コードブロック, タブ区切り が訳文にありません。'),
+      findsOneWidget,
+    );
+
+    await tester.enterText(
+      find.byKey(const ValueKey('translation-text-0')),
+      source,
+    );
+    await tester.pump();
+    expect(find.byKey(const ValueKey('structure-review-0')), findsNothing);
+  });
+
   testWidgets('adds, edits and deletes glossary terms', (tester) async {
     await tester.pumpWidget(const KotohaApp());
     await tester.enterText(find.byKey(const ValueKey('source-language')), 'ja');

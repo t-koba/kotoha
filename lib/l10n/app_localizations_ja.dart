@@ -752,6 +752,20 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String documentReviewHeadingLevel(String level) {
+    return '見出しレベル $level';
+  }
+
+  @override
+  String get documentReviewListItem => 'リスト項目';
+
+  @override
+  String get documentReviewCodeBlock => 'コードブロック';
+
+  @override
+  String get documentReviewTabSeparator => 'タブ区切り';
+
+  @override
   String structureReviewHint(String details) {
     return '確認: 原文にある $details が訳文にありません。';
   }
