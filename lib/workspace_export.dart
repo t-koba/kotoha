@@ -186,12 +186,8 @@ String formatWorkspaceExport(TextWorkspaceDraft draft) {
   return '${lines.join('\n')}\n';
 }
 
-/// Parses a document produced by [formatWorkspaceExport].
-///
-/// Also accepts v3 and v2, which carry no glossary. v2 flags every nonempty
-/// translation for review.
-/// Rejects any other version, shape or escape with a [FormatException] rather
-/// than guessing field boundaries.
+/// Parses the current Kotoha workspace-export format. Older Kotoha versions,
+/// malformed fields and escapes fail rather than guessing field boundaries.
 TextWorkspaceDraft parseWorkspaceExport(String text) {
   // Field content always escapes CR/LF, so raw CRLF can only be a structural
   // line ending (for example, a Windows text editor re-saving the export).
@@ -206,19 +202,12 @@ TextWorkspaceDraft parseWorkspaceExport(String text) {
     throw const FormatException('Workspace export must end with a newline.');
   }
   final lines = text.substring(0, text.length - 1).split('\n');
-  final version = switch (lines.first) {
-    _workspaceExportHeader => 4,
-    'Kotoha workspace export v3' => 3,
-    'Kotoha workspace export v2' => 2,
-    _ => throw const FormatException('Unsupported workspace export version.'),
-  };
-  final legacy = version == 2;
-  final width = legacy ? 2 : 3;
+  if (lines.first != _workspaceExportHeader) {
+    throw const FormatException('Unsupported workspace export version.');
+  }
   final glossary = <GlossaryTerm>[];
   var next = 3;
-  while (version >= 4 &&
-      next < lines.length &&
-      lines[next].startsWith('Glossary term: ')) {
+  while (next < lines.length && lines[next].startsWith('Glossary term: ')) {
     if (next + 3 >= lines.length) {
       throw const FormatException('Incomplete workspace export.');
     }
@@ -233,24 +222,22 @@ TextWorkspaceDraft parseWorkspaceExport(String text) {
     next += 4;
   }
   final remaining = lines.length - next;
-  if (remaining < width || remaining % width != 0) {
+  if (remaining < 3 || remaining % 3 != 0) {
     throw const FormatException('Incomplete workspace export.');
   }
 
   final translations = <ManualTranslationDraft>[];
-  for (var i = next; i < lines.length; i += width) {
+  for (var i = next; i < lines.length; i += 3) {
     final language = _field(
       lines[i],
       'Translation ${translations.length + 1} language: ',
     );
     final body = _field(lines[i + 1], 'Translation text: ');
-    final needsReview = legacy
-        ? body.isNotEmpty
-        : switch (lines[i + 2]) {
-            'Needs review: true' => true,
-            'Needs review: false' => false,
-            _ => throw const FormatException('Invalid workspace review state.'),
-          };
+    final needsReview = switch (lines[i + 2]) {
+      'Needs review: true' => true,
+      'Needs review: false' => false,
+      _ => throw const FormatException('Invalid workspace review state.'),
+    };
     translations.add(
       ManualTranslationDraft(
         targetLanguage: language,

@@ -595,11 +595,16 @@ mixin _WorkspaceView on State<TextWorkspacePage>
                                 padding: const EdgeInsets.only(top: 8),
                                 child: Text(
                                   restoreFailed
-                                      ? strings.draftRestoreFailureNotice
+                                      ? _draftFormatUnsupported
+                                            ? strings
+                                                  .draftUnsupportedFormatNotice
+                                            : strings.draftRestoreFailureNotice
                                       : strings.draftSaveUnavailableNotice,
                                   key: ValueKey(
                                     restoreFailed
-                                        ? 'draft-restore-failure'
+                                        ? _draftFormatUnsupported
+                                              ? 'draft-unsupported-format'
+                                              : 'draft-restore-failure'
                                         : 'draft-save-unavailable',
                                   ),
                                 ),

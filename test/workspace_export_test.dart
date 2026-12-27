@@ -447,38 +447,17 @@ void main() {
     }
   });
 
-  test('v2 flags nonempty translations and rejects state lines', () {
-    const legacy =
-        'Kotoha workspace export v2\n'
-        'Source language: ja\nSource text: 月\n'
-        'Translation 1 language: en\nTranslation text: moon\n'
-        'Translation 2 language: fr\nTranslation text: \n';
-    expect(
-      parseWorkspaceExport(legacy).translations.map((card) => card.needsReview),
-      [true, false],
-    );
-    expect(
-      () => parseWorkspaceExport('${legacy}Needs review: false\n'),
-      throwsFormatException,
-    );
-    expect(
-      () => parseWorkspaceExport(legacy.replaceFirst('v2', 'v1')),
-      throwsFormatException,
-    );
-  });
-
-  test('parses a v3 document without a glossary', () {
-    const document =
-        'Kotoha workspace export v3\n'
-        'Source language: ja\n'
-        'Source text: 月\n'
-        'Translation 1 language: en\n'
-        'Translation text: moon\n'
-        'Needs review: true\n';
-    final draft = parseWorkspaceExport(document);
-    expect(draft.glossary, isEmpty);
-    expect(draft.translations.single.text, 'moon');
-    expect(draft.translations.single.needsReview, isTrue);
+  test('rejects older self-owned workspace export versions', () {
+    for (final version in [2, 3]) {
+      final reviewState = version == 3 ? 'Needs review: true\n' : '';
+      final document =
+          'Kotoha workspace export v$version\n'
+          'Source language: ja\n'
+          'Source text: 月\n'
+          'Translation 1 language: en\n'
+          'Translation text: moon\n$reviewState';
+      expect(() => parseWorkspaceExport(document), throwsFormatException);
+    }
   });
 
   test('rejects malformed documents instead of guessing fields', () {

@@ -265,7 +265,9 @@ void main() {
       await restore(tester);
 
       expect(
-        find.text('This file is not a Kotoha v4, v3 or v2 workspace export.'),
+        find.text(
+          'This is not a valid current Kotoha v4 workspace export. The selected file was left unchanged.',
+        ),
         findsOneWidget,
       );
       expect(textOf(tester, 'source-text'), 'keep me');
@@ -410,7 +412,9 @@ void main() {
       await restore(tester);
 
       expect(
-        find.text('This file is not a Kotoha v4, v3 or v2 workspace export.'),
+        find.text(
+          'This is not a valid current Kotoha v4 workspace export. The selected file was left unchanged.',
+        ),
         findsOneWidget,
       );
       expect(textOf(tester, 'source-text'), 'existing source');

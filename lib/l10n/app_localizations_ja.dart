@@ -205,7 +205,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get restoreWorkspaceNotice =>
-      '復元するとKotoha v4、v3またはv2の作業ファイルを読み込み、現在の原文、訳文、用語集を置き換えます。';
+      '復元すると現在のKotoha v4作業ファイルだけを読み込み、原文、訳文、用語集を置き換えます。';
 
   @override
   String get restoreWorkspaceTitle => '現在の作業内容を置き換えますか？';
@@ -225,7 +225,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get restoreWorkspaceUnsupportedNotice =>
-      'このファイルはKotoha v4、v3またはv2の作業エクスポートではありません。';
+      'このファイルは現在のKotoha v4作業エクスポートとして読み取れません。選択したファイルは変更していません。';
 
   @override
   String get restoreWorkspaceTooLargeNotice =>
@@ -914,6 +914,10 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get draftRestoreFailureNotice => '保存された作業内容を復元できませんでした。';
+
+  @override
+  String get draftUnsupportedFormatNotice =>
+      '保存された作業内容は、このビルドが対応していない形式です。保存データは変更していません。作成元のビルドでエクスポートしてください。';
 
   @override
   String get restoredDraftNotice => '保存された下書きから作業内容を復元しました。';

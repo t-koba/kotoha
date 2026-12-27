@@ -621,19 +621,6 @@ void main() {
       expect(opened.translations.map(fields), draft.translations.map(fields));
     }
 
-    test('restores independently packed multilingual workspace', () async {
-      final bytes = base64Decode(
-        'S09UT0hBLUJBQ0tVUAEAAAABB2ZpeHR1cmUAAAACABAAAAAAAQgoKSorLC0uLzAxMjM0'
-        'NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5PABrqUXKcsDnqjfggdhPAltKo3CQuHEVX'
-        'AEJyEMlDgzbVvdBW07jem7Tn121hzkYKhOBXqGiXso4+MYYlKzEiBVZ6qBdlfq27mMjV'
-        'ddtRhI26iAtuPWOsKgTVgNcdK30Epz1Z2/VeW/C2XE8SYd68PKPfiUPi2MUUJQCsNdqV'
-        '75EQuGP+Yp8PMVdgdulfFPGvouz8UI54rsU5pPSu7d0+vCTztmQoDvQyCOvoK3LDc8yH'
-        '9cYWwvTxMRnnvN+3QsCvTD81p15vQU3ax/veI2xE/n0ZhuRYV/Wl5ypa68+/FWCQW/wv'
-        'C0eNFAxWZliDgFh9HGG1y9O1ktnIq4RI8CXuyQkvTEaBrh+I',
-      );
-      await checkDraft(await collect(Stream.value(bytes)));
-    });
-
     test('round-trips and rejects changed recovery or ciphertext', () async {
       final candidate = await collect((await seal())!);
       await checkDraft(candidate);
@@ -702,32 +689,29 @@ void main() {
       expect(await restore(await authenticated('not JSON'), bits: 3), isNull);
     });
 
-    test(
-      'rejects authenticated duplicate members and unknown versions',
-      () async {
-        final fields = draft.toJson();
-        for (final invalid in [
-          jsonEncode(fields).replaceFirst('{', '{"source_text":"duplicate",'),
-          jsonEncode({
-            ...fields,
-            'format_version': TextWorkspaceDraft.currentFormatVersion + 1,
-          }),
-        ]) {
-          await expectLater(
-            restore(await authenticated(invalid)),
-            throwsA(
-              isA<FormatException>()
-                  .having((e) => e.source, 'source', isNull)
-                  .having(
-                    (e) => e.message,
-                    'message',
-                    'Invalid draft payload.',
-                  ),
-            ),
-          );
-        }
-      },
-    );
+    test('rejects authenticated duplicate members', () async {
+      final duplicate = jsonEncode(draft.toJson())
+          .replaceFirst('{', '{"source_text":"duplicate",');
+      await expectLater(
+        restore(await authenticated(duplicate)),
+        throwsA(
+          isA<FormatException>()
+              .having((e) => e.source, 'source', isNull)
+              .having((e) => e.message, 'message', 'Invalid draft payload.'),
+        ),
+      );
+    });
+
+    test('rejects an authenticated unknown draft version', () async {
+      final invalid = jsonEncode({
+        ...draft.toJson(),
+        'format_version': TextWorkspaceDraft.currentFormatVersion + 1,
+      });
+      await expectLater(
+        restore(await authenticated(invalid)),
+        throwsA(isA<UnsupportedWorkspaceFormat>()),
+      );
+    });
   });
 
   test('collection checks framing but only opening authenticates', () async {

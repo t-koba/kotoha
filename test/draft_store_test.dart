@@ -83,20 +83,6 @@ class _FaultyAead extends _TagAead {
   }
 }
 
-class _MigrationCommitFailingBackend extends MemoryDraftBackend {
-  bool failCommit = true;
-
-  @override
-  Future<void> writeAndCommit(String key, Uint8List bytes) async {
-    if (pending.containsKey(key)) {
-      throw const DraftFileStoreException(DraftFileFailure.savePending);
-    }
-    if (!failCommit) return super.writeAndCommit(key, bytes);
-    pending[key] = Uint8List.fromList(bytes);
-    throw const DraftFileStoreException(DraftFileFailure.commit);
-  }
-}
-
 class _FaultyBackend extends MemoryDraftBackend {
   _FaultyBackend(this.fault);
   final DraftReadbackFailure fault;
@@ -256,7 +242,7 @@ void main() {
     ]);
   });
 
-  Map<String, Object> legacyPayload(int version) {
+  Map<String, Object> unsupportedPayload(int version) {
     final value = sample().toJson()
       ..['format_version'] = version
       ..remove('glossary');
@@ -269,113 +255,32 @@ void main() {
     return value;
   }
 
-  Uint8List seedLegacy(int version) {
+  Uint8List seedUnsupported(int version) {
     final sealed = build().envelope.seal(
       key: key,
       plaintext: Uint8List.fromList(
-        utf8.encode(jsonEncode(legacyPayload(version))),
+        utf8.encode(jsonEncode(unsupportedPayload(version))),
       ),
     );
     backend.committed[name] = sealed;
     return sealed;
   }
 
-  test('load migrates v1 and v2 drafts to the current format', () async {
-    for (final version in [1, 2]) {
-      final sealed = seedLegacy(version);
-      final legacyRevision = sha256.convert(sealed).toString();
-
-      final snapshot = (await build().load())!;
-      expect(snapshot.draft.sourceText, sample().sourceText);
-      expect(snapshot.draft.translations.map((card) => card.targetLanguage), [
-        'en',
-        'fr',
-      ]);
-      expect(snapshot.draft.translations.map((card) => card.text), [
-        'The moon is lovely.',
-        'La lune est belle.',
-      ]);
-      // v1 has no review state: nonempty text is flagged. v2 keeps the
-      // stored flags.
-      expect(snapshot.draft.translations.map((card) => card.needsReview), [
-        version == 1,
-        true,
-      ]);
-      expect(snapshot.draft.glossary, isEmpty);
-
-      expect(snapshot.revision, isNot(legacyRevision));
-      expect(backend.committed[name], isNot(sealed));
-      final stored = jsonDecode(
-        utf8.decode(
-          build().envelope.open(key: key, envelope: backend.committed[name]!),
-        ),
-      ) as Map<String, dynamic>;
-      expect(stored['format_version'], TextWorkspaceDraft.currentFormatVersion);
-      expect(stored['glossary'], isEmpty);
-
-      // Already current: a later load does not rewrite again.
-      final reloaded = (await build().load())!;
-      expect(reloaded.revision, snapshot.revision);
-      backend.committed.clear();
-    }
-  });
-
   test(
-    'failed migration keeps the legacy draft readable and retries',
+    'load refuses old draft formats without changing stored bytes',
     () async {
-      final sealed = seedLegacy(2);
-      final legacyRevision = sha256.convert(sealed).toString();
-      backend.saveError = StateError('synthetic write failure');
-
-      final snapshot = (await build().load())!;
-      expect(snapshot.draft.sourceText, sample().sourceText);
-      expect(snapshot.revision, legacyRevision);
-      expect(backend.committed[name], sealed);
-
-      backend.saveError = null;
-      final migrated = (await build().load())!;
-      expect(migrated.draft.sourceText, sample().sourceText);
-      expect(migrated.revision, isNot(legacyRevision));
-      expect(backend.committed[name], isNot(sealed));
+      for (final version in [1, 2]) {
+        final sealed = seedUnsupported(version);
+        await expectLater(
+          build().load(),
+          throwsA(isA<UnsupportedWorkspaceFormat>()),
+        );
+        expect(backend.committed[name], sealed);
+        expect(await build().pendingRevision(), isNull);
+        backend.committed.clear();
+      }
     },
   );
-
-  test('failed migration commit leaves a reviewed recovery revision', () async {
-    final failing = _MigrationCommitFailingBackend();
-    backend = failing;
-    final sealed = seedLegacy(2);
-    final legacyRevision = sha256.convert(sealed).toString();
-    final store = build();
-
-    final snapshot = (await store.load())!;
-    expect(snapshot.revision, legacyRevision);
-    expect(failing.committed[name], sealed);
-    final pendingRevision = (await store.pendingRevision())!;
-    expect(pendingRevision, isNot(legacyRevision));
-    expect(
-      (await store.inspectPending())?.draft.sourceText,
-      sample().sourceText,
-    );
-
-    failing.failCommit = false;
-    final resumedRevision = await store.resumePending(
-      pendingRevision: pendingRevision,
-      expectedRevision: legacyRevision,
-    );
-    expect(resumedRevision, pendingRevision);
-    expect((await store.load())?.revision, pendingRevision);
-    expect(await store.pendingRevision(), isNull);
-  });
-
-  test('migration readback uncertainty fails closed', () async {
-    final faulty = _FaultyBackend(DraftReadbackFailure.mismatch);
-    backend = faulty;
-    seedLegacy(2);
-
-    await expectLater(build().load(), throwsA(DraftReadbackFailure.mismatch));
-    expect(faulty.writes, 1);
-    expect(faulty.discards, 0);
-  });
 
   Future<void> expectRefused(
     DraftStore store,

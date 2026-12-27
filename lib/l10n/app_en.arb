@@ -178,7 +178,7 @@
   "@restoreWorkspace": {
     "description": "Label for restoring a previously exported whole workspace."
   },
-  "restoreWorkspaceNotice": "Restore reads a Kotoha v4, v3 or v2 workspace file and replaces the current source, translations and glossary.",
+  "restoreWorkspaceNotice": "Restore reads only the current Kotoha v4 workspace file and replaces the current source, translations and glossary.",
   "@restoreWorkspaceNotice": {
     "description": "Notice shown when restoring: explains that the file replaces the source, translations and glossary."
   },
@@ -202,9 +202,9 @@
   "@restoreWorkspaceFailureNotice": {
     "description": "Notice shown when reading or picking the workspace file fails."
   },
-  "restoreWorkspaceUnsupportedNotice": "This file is not a Kotoha v4, v3 or v2 workspace export.",
+  "restoreWorkspaceUnsupportedNotice": "This is not a valid current Kotoha v4 workspace export. The selected file was left unchanged.",
   "@restoreWorkspaceUnsupportedNotice": {
-    "description": "Notice shown when the file is not a parseable v4, v3 or v2 workspace export."
+    "description": "Notice shown when the selected file is not a valid current Kotoha v4 workspace export."
   },
   "restoreWorkspaceTooLargeNotice": "This file is too large to restore. Choose a smaller workspace export.",
   "@restoreWorkspaceTooLargeNotice": {
@@ -902,6 +902,10 @@
     "description": "Notice shown where encrypted save is unavailable."
   },
   "draftRestoreFailureNotice": "Could not restore the saved workspace.",
+  "draftUnsupportedFormatNotice": "This saved workspace uses a format this build does not support. Its stored bytes were left unchanged; try exporting it from the build that created it.",
+  "@draftUnsupportedFormatNotice": {
+    "description": "Shown when encrypted saved workspace bytes use an unsupported Kotoha format; the bytes remain untouched."
+  },
   "@draftRestoreFailureNotice": {
     "description": "Fixed notice shown when loading the saved workspace fails."
   },

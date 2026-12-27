@@ -129,10 +129,7 @@ class DraftOperations {
     return staged;
   }
 
-  static void _requireRevision(
-    ({TextWorkspaceDraft draft, String revision, int formatVersion})? current,
-    String? expected,
-  ) {
+  static void _requireRevision(DraftSnapshot? current, String? expected) {
     if (current?.revision != expected) throw const DraftConflict();
   }
 
@@ -148,41 +145,13 @@ class DraftOperations {
     return _revision(committed);
   }
 
-  /// Returns null when nothing has been saved. Authentication, file and format
-  /// failures propagate to the caller as the typed exceptions of the layers.
-  ///
-  /// A committed payload in an older format is migrated to the current
-  /// format through the same verified transaction as [save], before this
-  /// returns, and the returned revision identifies the rewritten bytes.
-  /// Migration therefore requires the same external serialization as
-  /// [save]. It is opportunistic: a staging or commit failure leaves the
-  /// authenticated legacy bytes committed and readable, and returns their
-  /// revision. Any retained migration staging is resolved through the usual
-  /// recovery flow before a later load retries. Readback uncertainty and
-  /// conflicts propagate instead of returning a potentially stale revision.
-  Future<DraftSnapshot?> load() async {
-    final stored = await _stored(await fileStore.load());
-    if (stored == null ||
-        stored.formatVersion >= TextWorkspaceDraft.currentFormatVersion) {
-      return stored == null
-          ? null
-          : (draft: stored.draft, revision: stored.revision);
-    }
-    try {
-      final revision = await save(
-        stored.draft,
-        expectedRevision: stored.revision,
-      );
-      return (draft: stored.draft, revision: revision);
-    } on DraftFileStoreException {
-      return (draft: stored.draft, revision: stored.revision);
-    }
-  }
+  /// Returns null when nothing has been saved. Authentication and format
+  /// failures propagate without rewriting stored bytes.
+  Future<DraftSnapshot?> load() async => _stored(await fileStore.load());
 
   /// Authenticate staging without resolving it. Its revision identifies only
   /// the pending bytes, not the committed revision required by [save].
-  /// Staging is never migrated here: it is not committed data, and a later
-  /// [load] after [resumePending] migrates it if it is legacy.
+  /// The resumed bytes are read only in their current format.
   Future<DraftSnapshot?> inspectPending() async {
     final stored = await _stored(await fileStore.inspectPending());
     return stored == null
@@ -190,18 +159,12 @@ class DraftOperations {
         : (draft: stored.draft, revision: stored.revision);
   }
 
-  Future<({TextWorkspaceDraft draft, String revision, int formatVersion})?>
-  _stored(Uint8List? sealed) async {
+  Future<DraftSnapshot?> _stored(Uint8List? sealed) async {
     if (sealed == null) return null;
-    final decoded = await _decode(sealed);
-    return (
-      draft: decoded.draft,
-      revision: _revision(sealed),
-      formatVersion: decoded.formatVersion,
-    );
+    return (draft: await _decode(sealed), revision: _revision(sealed));
   }
 
-  Future<({TextWorkspaceDraft draft, int formatVersion})> _decode(
+  Future<TextWorkspaceDraft> _decode(
     Uint8List sealed, {
     Uint8List? expected,
   }) async {
@@ -210,7 +173,7 @@ class DraftOperations {
       if (expected != null && !_sameBytes(expected, plaintext)) {
         throw const DraftEnvelopeException('candidate payload mismatch');
       }
-      return decodeWorkspacePayloadWithVersion(plaintext);
+      return decodeWorkspacePayload(plaintext);
     } finally {
       plaintext.fillRange(0, plaintext.length, 0);
     }

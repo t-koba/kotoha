@@ -26,7 +26,6 @@ class _FakeDraftStore implements WorkspaceDraftStore {
     this.inspectError,
     this.pendingRevisionError,
     this.pendingEmpty = false,
-    this.migrationPendingAfterFirstResume = false,
   }) : _committed = committed,
        _committedRevision =
            committedRevision ?? (committed == null ? null : 'rev-committed'),
@@ -51,9 +50,6 @@ class _FakeDraftStore implements WorkspaceDraftStore {
   // Models zero-byte staging: identity exists, decoding fails, preserve
   // rejects it, and discard (with no committed draft) permits it.
   bool pendingEmpty;
-  final bool migrationPendingAfterFirstResume;
-  bool _migrationPendingInjected = false;
-
   TextWorkspaceDraft? lastSaved;
   String? lastExpectedRevision;
   int saveCalls = 0;
@@ -76,15 +72,6 @@ class _FakeDraftStore implements WorkspaceDraftStore {
         throw const DraftFileStoreException(DraftFileFailure.savePending);
       }
       return null;
-    }
-    if (migrationPendingAfterFirstResume &&
-        resumeCalls == 1 &&
-        !_migrationPendingInjected) {
-      // Model a failed current-format migration commit while loading a
-      // resumed legacy payload: committed bytes remain, staging is pending.
-      _pending = draft;
-      _pendingRevision = 'rev-migrated';
-      _migrationPendingInjected = true;
     }
     return (draft: draft, revision: revision);
   }
@@ -452,42 +439,24 @@ void main() {
     expect(find.text(AppLocalizationsEn().restoredDraftNotice), findsOneWidget);
   });
 
-  testWidgets(
-    'resumed legacy migration reopens recovery for its pending revision',
-    (tester) async {
-      final store = _FakeDraftStore(
-        pending: _draft('hello-legacy', 'world-legacy'),
-        migrationPendingAfterFirstResume: true,
-      );
-      await _pumpWithStore(tester, store);
-      expect(find.text(AppLocalizationsEn().draftPendingTitle), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('draft-resume')));
-      await tester.pumpAndSettle();
-
-      expect(store.resumeCalls, 1);
-      expect(find.text(AppLocalizationsEn().draftPendingTitle), findsOneWidget);
-      expect(find.byKey(const ValueKey('draft-resume')), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('draft-resume')));
-      await tester.pumpAndSettle();
-
-      expect(store.resumeCalls, 2);
-      expect(find.text(AppLocalizationsEn().draftPendingTitle), findsNothing);
-      expect(
-        tester
-            .widget<TextField>(find.byKey(const ValueKey('source-text')))
-            .controller!
-            .text,
-        'hello-legacy',
-      );
-      expect(
-        tester
-            .widget<TextField>(find.byKey(const ValueKey('translation-text-0')))
-            .controller!
-            .text,
-        'world-legacy',
-      );
-    },
-  );
+  testWidgets('unsupported saved format stays untouched and is explained', (
+    tester,
+  ) async {
+    final store = _FakeDraftStore(
+      loadError: const UnsupportedWorkspaceFormat(),
+    );
+    await _pumpWithStore(tester, store);
+    expect(
+      find.byKey(const ValueKey('draft-unsupported-format')),
+      findsOneWidget,
+    );
+    expect(
+      find.text(AppLocalizationsEn().draftUnsupportedFormatNotice),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('save-workspace')), findsNothing);
+    expect(store.saveCalls, 0);
+  });
 
   testWidgets(
     'interrupted first save offers recovery without a committed draft',

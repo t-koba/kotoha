@@ -58,53 +58,24 @@ void main() {
     expect(jsonEncode(json), jsonEncode(draft.toJson()));
   });
 
-  test('only v1 infers review from nonempty translations', () {
-    final legacy = TextWorkspaceDraft.empty().toJson()
-      ..['format_version'] = 1
-      ..remove('glossary')
-      ..['translations'] = [
-        {'target_language': 'ja', 'text': ' '},
-        {'target_language': 'en', 'text': ''},
-      ];
-    final migrated = TextWorkspaceDraft.fromJson(legacy);
-    expect(migrated.translations.map((card) => card.needsReview), [
-      true,
-      false,
-    ]);
-    final current = migrated.toJson();
-    expect(current['format_version'], 3);
-    final card = migrated.translations.first.toJson();
-    for (final invalid in [
-      {...legacy, 'format_version': 2},
-      {...current, 'format_version': 1},
-      for (final field in [
-        {'needs_review': 'true'},
-        {'extra': false},
-      ])
-        {
-          ...current,
-          'translations': [
-            {...card, ...field},
-          ],
-        },
+  test('requires current review state for every translation', () {
+    final current = jsonDecode(
+      jsonEncode(TextWorkspaceDraft.empty().toJson()),
+    ) as Map<String, dynamic>;
+    final card =
+        (current['translations'] as List).single as Map<String, dynamic>;
+    for (final fields in [
+      {'needs_review': 'true'},
+      {'extra': false},
+      {'needs_review': null},
     ]) {
+      final invalid = {
+        ...current,
+        'translations': [
+          {...card, ...fields},
+        ],
+      };
       expect(() => TextWorkspaceDraft.fromJson(invalid), throwsFormatException);
-    }
-  });
-
-  test('adds an empty glossary when reading v1 and v2 drafts', () {
-    for (final version in [1, 2]) {
-      final legacy = TextWorkspaceDraft.empty().toJson()
-        ..['format_version'] = version
-        ..remove('glossary');
-      if (version == 1) {
-        legacy['translations'] = [
-          {'target_language': 'ja', 'text': ''},
-        ];
-      }
-      final migrated = TextWorkspaceDraft.fromJson(legacy);
-      expect(migrated.glossary, isEmpty);
-      expect(migrated.toJson()['format_version'], 3);
     }
   });
 
@@ -160,9 +131,15 @@ void main() {
     }
   });
 
-  test('rejects unsupported formats and empty translation collections', () {
-    final invalid = TextWorkspaceDraft.empty().toJson()..['format_version'] = 4;
-    expect(() => TextWorkspaceDraft.fromJson(invalid), throwsFormatException);
+  test('rejects old or unknown formats and empty translation collections', () {
+    for (final version in [1, 2, 4]) {
+      final invalid = TextWorkspaceDraft.empty().toJson()
+        ..['format_version'] = version;
+      expect(
+        () => TextWorkspaceDraft.fromJson(invalid),
+        throwsA(isA<UnsupportedWorkspaceFormat>()),
+      );
+    }
 
     // A double that compares numerically equal to the int version is not a
     // supported format version; every other scalar field is strictly typed.

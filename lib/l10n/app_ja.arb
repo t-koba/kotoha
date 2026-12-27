@@ -178,7 +178,7 @@
   "@restoreWorkspace": {
     "description": "以前エクスポートした作業全体を復元する操作のラベル。"
   },
-  "restoreWorkspaceNotice": "復元するとKotoha v4、v3またはv2の作業ファイルを読み込み、現在の原文、訳文、用語集を置き換えます。",
+  "restoreWorkspaceNotice": "復元すると現在のKotoha v4作業ファイルだけを読み込み、原文、訳文、用語集を置き換えます。",
   "@restoreWorkspaceNotice": {
     "description": "復元時に原文・訳文・用語集が置き換わることを示す案内。"
   },
@@ -202,9 +202,9 @@
   "@restoreWorkspaceFailureNotice": {
     "description": "ファイルの読み取りや選択に失敗したときの案内。"
   },
-  "restoreWorkspaceUnsupportedNotice": "このファイルはKotoha v4、v3またはv2の作業エクスポートではありません。",
+  "restoreWorkspaceUnsupportedNotice": "このファイルは現在のKotoha v4作業エクスポートとして読み取れません。選択したファイルは変更していません。",
   "@restoreWorkspaceUnsupportedNotice": {
-    "description": "v4・v3またはv2の作業エクスポートとして解析できないファイルの案内。"
+    "description": "有効な現在のKotoha v4作業エクスポートではないファイルを選択したときの案内。"
   },
   "restoreWorkspaceTooLargeNotice": "このファイルは大きすぎて復元できません。小さい作業エクスポートを選んでください。",
   "@restoreWorkspaceTooLargeNotice": {
@@ -902,6 +902,10 @@
     "description": "暗号化保存が利用できない場合の案内。"
   },
   "draftRestoreFailureNotice": "保存された作業内容を復元できませんでした。",
+  "draftUnsupportedFormatNotice": "保存された作業内容は、このビルドが対応していない形式です。保存データは変更していません。作成元のビルドでエクスポートしてください。",
+  "@draftUnsupportedFormatNotice": {
+    "description": "暗号化された保存済み作業内容が未対応のKotoha形式だったときに表示します。保存データは変更されません。"
+  },
   "@draftRestoreFailureNotice": {
     "description": "保存された作業内容の読み込みに失敗したときの固定案内。"
   },

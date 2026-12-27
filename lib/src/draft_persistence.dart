@@ -21,6 +21,7 @@ mixin _DraftPersistence on State<TextWorkspacePage> {
   bool _draftLoading = true;
   bool _draftSaving = false;
   bool _draftRestoreFailed = false;
+  bool _draftFormatUnsupported = false;
   // The last draft known to be in the encrypted store: applied at startup or
   // written by a successful save. Compared by value, so an edit that is
   // reverted is not reported as unsaved. Null means nothing persisted yet.
@@ -389,13 +390,14 @@ mixin _DraftPersistence on State<TextWorkspacePage> {
           pending = null;
         }
       }
-    } catch (_) {
+    } catch (error) {
       if (!mounted) return;
       // Never treat a failed load as an empty profile eligible for creation.
       setState(() {
         _draftStore = null;
         _draftLoading = false;
         _draftRestoreFailed = true;
+        _draftFormatUnsupported = error is UnsupportedWorkspaceFormat;
       });
       return;
     }
@@ -488,9 +490,8 @@ mixin _DraftPersistence on State<TextWorkspacePage> {
             return;
           }
           if (pendingAfterLoad != null) {
-            // A resumed legacy draft may have left a new staging revision
-            // when its current-format migration failed. Re-enter recovery
-            // with the original workspace baseline before applying anything.
+            // A new save may have staged while recovery resumed. Recheck it
+            // before applying a snapshot that may no longer be current.
             await _startDraftRestore(
               startingDraft: before,
               startingMutationCount: mutationsBefore,
@@ -499,8 +500,6 @@ mixin _DraftPersistence on State<TextWorkspacePage> {
           }
           _applySavedDraft(snapshot.draft);
           setState(() {
-            // load() may have migrated a legacy resumed payload, so its
-            // revision — not resumePending's — identifies what is stored.
             _draftRevision = snapshot.revision;
             _draftLoading = false;
           });

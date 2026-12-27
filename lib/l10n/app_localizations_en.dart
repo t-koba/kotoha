@@ -214,7 +214,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get restoreWorkspaceNotice =>
-      'Restore reads a Kotoha v4, v3 or v2 workspace file and replaces the current source, translations and glossary.';
+      'Restore reads only the current Kotoha v4 workspace file and replaces the current source, translations and glossary.';
 
   @override
   String get restoreWorkspaceTitle => 'Replace the current workspace?';
@@ -235,7 +235,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get restoreWorkspaceUnsupportedNotice =>
-      'This file is not a Kotoha v4, v3 or v2 workspace export.';
+      'This is not a valid current Kotoha v4 workspace export. The selected file was left unchanged.';
 
   @override
   String get restoreWorkspaceTooLargeNotice =>
@@ -954,6 +954,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get draftRestoreFailureNotice =>
       'Could not restore the saved workspace.';
+
+  @override
+  String get draftUnsupportedFormatNotice =>
+      'This saved workspace uses a format this build does not support. Its stored bytes were left unchanged; try exporting it from the build that created it.';
 
   @override
   String get restoredDraftNotice => 'Workspace restored from the saved draft.';

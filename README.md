@@ -105,8 +105,8 @@ Copying or exporting a flagged translation or
 the whole workspace asks you to cancel or **Continue anyway** without marking
 anything reviewed. Workspace copy and export (v4) preserve each reminder on
 restore, not the history of approvals. An unflagged restored translation edits
-like a new draft. Since older v2 files lack review state, restoring one flags every
-non-empty translation. The ambiguous v1 format is not supported.
+like a new draft. Only current Kotoha v4 workspace exports restore; older
+Kotoha export formats are rejected without changing the selected file.
 
 Each non-empty translation is also checked locally against the source: when
 source numbers, links, inline code spans or placeholder tokens such as `{name}`
@@ -250,7 +250,7 @@ source field and every translation field.
 |---|---|---|
 | **Export translation {N}** | macOS, Windows only | Only that translation, as UTF-8 text, to a file you choose. |
 | **Export workspace** | macOS, Windows only | Source language, source text, and every translation and the glossary as one reversible **v4** document (LF endings). Mobile builds have no export action. |
-| **Restore workspace** | All platforms | Reads a v4, v3 or v2 export through the same text picker (`.txt`, `.md`, `.markdown`) and replaces the in-memory source, translations and glossary. |
+| **Restore workspace** | All platforms | Reads only the current v4 export through the text picker (`.txt`, `.md`, `.markdown`) and replaces the in-memory source, translations and glossary. Older Kotoha exports are rejected; the file is left unchanged. |
 
 - Removing a translation while its save picker is open cancels that export.
 - Export asks its own in-app **Replace existing file?** confirmation when the

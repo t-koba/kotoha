@@ -56,22 +56,18 @@ class ManualTranslationDraft {
     'needs_review': needsReview,
   };
 
-  factory ManualTranslationDraft.fromJson(
-    Object? value, {
-    bool legacy = false,
-  }) {
+  factory ManualTranslationDraft.fromJson(Object? value) {
     if (value is! Map<String, dynamic> ||
-        value.length != (legacy ? 2 : 3) ||
-        (!legacy && value['needs_review'] is! bool) ||
+        value.length != 3 ||
+        value['needs_review'] is! bool ||
         value['target_language'] is! String ||
         value['text'] is! String) {
       throw const FormatException('Invalid manual translation draft.');
     }
-    final text = value['text'] as String;
     return ManualTranslationDraft(
       targetLanguage: value['target_language'] as String,
-      text: text,
-      needsReview: legacy ? text.isNotEmpty : value['needs_review'] as bool,
+      text: value['text'] as String,
+      needsReview: value['needs_review'] as bool,
     );
   }
 }
@@ -147,6 +143,12 @@ final class GlossaryTerm {
   String toString() => 'GlossaryTerm($term -> $rendering)';
 }
 
+/// An older or unknown Kotoha-owned payload cannot be read by this build.
+final class UnsupportedWorkspaceFormat extends FormatException {
+  const UnsupportedWorkspaceFormat()
+    : super('This workspace format is not supported.');
+}
+
 /// The editable, model-independent text workspace; every translation is manual.
 /// Copies each manual translation into a plain record at construction, so
 /// later caller-side changes cannot alter this workspace's serialized content.
@@ -215,30 +217,29 @@ class TextWorkspaceDraft {
     final version = value is Map<String, dynamic>
         ? value['format_version']
         : null;
-    final hasGlossary = version == currentFormatVersion;
+    if (version is int && version != currentFormatVersion) {
+      throw const UnsupportedWorkspaceFormat();
+    }
     if (value is! Map<String, dynamic> ||
+        version is! int ||
+        version != currentFormatVersion ||
         value.keys.toSet().difference({
           'format_version',
           'source_language',
           'source_text',
           'translations',
-          if (hasGlossary) 'glossary',
+          'glossary',
         }).isNotEmpty ||
-        value.keys.toSet().length != (hasGlossary ? 5 : 4) ||
-        version is! int ||
-        (version != 1 && version != 2 && version != currentFormatVersion) ||
+        value.keys.toSet().length != 5 ||
         value['source_language'] is! String ||
         value['source_text'] is! String ||
         value['translations'] is! List ||
-        (hasGlossary && value['glossary'] is! List)) {
+        value['glossary'] is! List) {
       throw const FormatException('Invalid text workspace draft.');
     }
 
     final translations = (value['translations'] as List)
-        .map(
-          (entry) =>
-              ManualTranslationDraft.fromJson(entry, legacy: version == 1),
-        )
+        .map(ManualTranslationDraft.fromJson)
         .toList(growable: false);
     if (translations.isEmpty) {
       throw const FormatException(
@@ -249,11 +250,9 @@ class TextWorkspaceDraft {
       sourceLanguage: value['source_language'] as String,
       sourceText: value['source_text'] as String,
       translations: translations,
-      glossary: hasGlossary
-          ? (value['glossary'] as List)
-                .map(GlossaryTerm.fromJson)
-                .toList(growable: false)
-          : const [],
+      glossary: (value['glossary'] as List)
+          .map(GlossaryTerm.fromJson)
+          .toList(growable: false),
     );
   }
 }

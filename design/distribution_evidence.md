@@ -154,9 +154,9 @@ and closed until evidence is tied to the same release artifact:
   identity, and verified user outcomes. The current workspace is manual text
   editing, not automatic translation; model assets remain separately
   user-managed.
-- Saved-format conversion, encrypted persistence, update/restore recovery,
+- Saved-format support, encrypted persistence, update/restore recovery,
   diagnostics, and release instructions. The current v4 export/restore path is
-  in-memory; saved-storage, migration, backup/restore, and update recovery are
+  in-memory; saved-storage, backup/restore, and update recovery are
   not verified.
 - Store submission requirements, which are external and versioned. Google Play
   requires new apps and app updates to target Android 16 (API 36) since

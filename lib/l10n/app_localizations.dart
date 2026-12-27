@@ -443,7 +443,7 @@ abstract class AppLocalizations {
   /// 復元時に原文・訳文・用語集が置き換わることを示す案内。
   ///
   /// In ja, this message translates to:
-  /// **'復元するとKotoha v4、v3またはv2の作業ファイルを読み込み、現在の原文、訳文、用語集を置き換えます。'**
+  /// **'復元すると現在のKotoha v4作業ファイルだけを読み込み、原文、訳文、用語集を置き換えます。'**
   String get restoreWorkspaceNotice;
 
   /// 作業内容の置き換え前に表示する確認ダイアログのタイトル。
@@ -476,10 +476,10 @@ abstract class AppLocalizations {
   /// **'作業内容を復元できませんでした。'**
   String get restoreWorkspaceFailureNotice;
 
-  /// v4・v3またはv2の作業エクスポートとして解析できないファイルの案内。
+  /// 有効な現在のKotoha v4作業エクスポートではないファイルを選択したときの案内。
   ///
   /// In ja, this message translates to:
-  /// **'このファイルはKotoha v4、v3またはv2の作業エクスポートではありません。'**
+  /// **'このファイルは現在のKotoha v4作業エクスポートとして読み取れません。選択したファイルは変更していません。'**
   String get restoreWorkspaceUnsupportedNotice;
 
   /// 作業ファイルがサイズ上限を超えたときの案内。
@@ -1627,6 +1627,12 @@ abstract class AppLocalizations {
   /// In ja, this message translates to:
   /// **'保存された作業内容を復元できませんでした。'**
   String get draftRestoreFailureNotice;
+
+  /// 暗号化された保存済み作業内容が未対応のKotoha形式だったときに表示します。保存データは変更されません。
+  ///
+  /// In ja, this message translates to:
+  /// **'保存された作業内容は、このビルドが対応していない形式です。保存データは変更していません。作成元のビルドでエクスポートしてください。'**
+  String get draftUnsupportedFormatNotice;
 
   /// 保存された下書きから作業内容を復元したことを伝える案内。
   ///
