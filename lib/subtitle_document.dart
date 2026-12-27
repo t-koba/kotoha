@@ -2,11 +2,11 @@
 ///
 /// Parsing is strict: a document is accepted only when every block is a
 /// well-formed cue, so text this library rewrites is never silently dropped.
-/// Unsupported WebVTT constructs (a header title, NOTE, STYLE and REGION
-/// blocks) make the document non-editable instead of being discarded, and
-/// WebVTT header metadata (Kind, Language, X-TIMESTAMP-MAP, ...) is kept
-/// verbatim so a rewrite never drops part of the document. The bounds match
-/// segment editing.
+/// Unsupported WebVTT constructs (NOTE, STYLE and REGION blocks) make the
+/// document non-editable instead of being discarded. The optional WebVTT
+/// magic-line suffix and header metadata (Kind, Language, X-TIMESTAMP-MAP,
+/// ...) are kept verbatim so a rewrite never drops part of the document. The
+/// bounds match segment editing.
 library;
 
 /// Longest subtitle source accepted for cue editing, in UTF-16 code units.
@@ -54,14 +54,19 @@ class SubtitleDocument {
     required this.format,
     required this.cues,
     this.header = const [],
+    this.headerSuffix = '',
   });
 
   final SubtitleFormat format;
   final List<SubtitleCue> cues;
 
-  /// WebVTT header metadata lines between `WEBVTT` and the first blank line,
-  /// preserved verbatim. Empty for SRT.
+  /// WebVTT header metadata lines between the magic line and the first blank
+  /// line, preserved verbatim. Empty for SRT.
   final List<String> header;
+
+  /// Exact optional suffix after `WEBVTT` on its magic line, including its
+  /// leading space or tab. Empty when the suffix is absent or for SRT.
+  final String headerSuffix;
 }
 
 final RegExp _timestampPattern = RegExp(
@@ -172,9 +177,17 @@ SubtitleDocument? parseSubtitleDocument(String source) {
       ? SubtitleFormat.webVtt
       : SubtitleFormat.srt;
   final header = <String>[];
+  var headerSuffix = '';
   var index = 0;
   if (format == SubtitleFormat.webVtt) {
-    if (lines.first.trimRight() != 'WEBVTT') return null;
+    final magicLine = lines.first;
+    if (!magicLine.startsWith('WEBVTT')) return null;
+    headerSuffix = magicLine.substring('WEBVTT'.length);
+    if (headerSuffix.isNotEmpty &&
+        !headerSuffix.startsWith(' ') &&
+        !headerSuffix.startsWith('\t')) {
+      return null;
+    }
     index = 1;
     while (index < lines.length && lines[index].trim().isNotEmpty) {
       header.add(lines[index]);
@@ -197,23 +210,31 @@ SubtitleDocument? parseSubtitleDocument(String source) {
     cues.add(cue);
   }
   if (cues.isEmpty) return null;
-  return SubtitleDocument(format: format, cues: cues, header: header);
+  return SubtitleDocument(
+    format: format,
+    cues: cues,
+    header: header,
+    headerSuffix: headerSuffix,
+  );
 }
 
 /// Writes [cues] as a subtitle document in [format].
 ///
-/// [header] carries WebVTT header metadata lines, written verbatim after the
-/// `WEBVTT` line. Cue text must not contain a blank line: a blank line
+/// [headerSuffix] carries the exact optional text after `WEBVTT` on the
+/// magic line, including its leading space or tab. [header] carries WebVTT
+/// metadata lines, written verbatim after that line. Cue text must not
+/// contain a blank line: a blank line
 /// separates cues. Use the cue-editing apply path, which removes them, when
 /// text comes from a multi-line field.
 String formatSubtitleDocument(
   SubtitleFormat format,
   List<SubtitleCue> cues, {
   List<String> header = const [],
+  String headerSuffix = '',
 }) {
   final buffer = StringBuffer();
   if (format == SubtitleFormat.webVtt) {
-    buffer.write('WEBVTT\n');
+    buffer.write('WEBVTT$headerSuffix\n');
     for (final line in header) {
       buffer.writeln(line);
     }

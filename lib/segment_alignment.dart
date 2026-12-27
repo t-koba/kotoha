@@ -86,5 +86,10 @@ String applySubtitleTranslation(SubtitleDocument source, List<String> texts) {
         texts[index].trim().replaceAll(RegExp(r'\n[ \t]*\n+'), '\n'),
       ),
   ];
-  return formatSubtitleDocument(source.format, cues, header: source.header);
+  return formatSubtitleDocument(
+    source.format,
+    cues,
+    header: source.header,
+    headerSuffix: source.headerSuffix,
+  );
 }

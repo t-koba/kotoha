@@ -13,7 +13,7 @@ const _srt =
     'World\r\n';
 
 const _webVtt =
-    'WEBVTT\n'
+    'WEBVTT - Kotoha fixture\n'
     'Kind: captions\n'
     'Language: ja\n'
     'X-TIMESTAMP-MAP=MPEGTS:900000,LOCAL:00:00:00.000\n'
@@ -50,11 +50,26 @@ void main() {
       expect(document.cues.first.end, const Duration(milliseconds: 2500));
       expect(document.cues.first.settings, 'align:start position:10%');
       expect(document.cues.last.text, 'World');
+      expect(document.headerSuffix, ' - Kotoha fixture');
       expect(document.header, [
         'Kind: captions',
         'Language: ja',
         'X-TIMESTAMP-MAP=MPEGTS:900000,LOCAL:00:00:00.000',
       ]);
+    });
+
+    test('preserves a tab-delimited WebVTT magic-line suffix', () {
+      const source = 'WEBVTT\tchapters\n\n00:01.000 --> 00:02.000\nTitle';
+      final document = parseSubtitleDocument(source)!;
+      expect(document.headerSuffix, '\tchapters');
+      final formatted = formatSubtitleDocument(
+        document.format,
+        document.cues,
+        header: document.header,
+        headerSuffix: document.headerSuffix,
+      );
+      expect(formatted.split('\n').first, 'WEBVTT\tchapters');
+      expect(parseSubtitleDocument(formatted)?.headerSuffix, '\tchapters');
     });
 
     test('rejects anything it cannot rewrite without losing text', () {
@@ -75,7 +90,7 @@ void main() {
       );
       expect(parseSubtitleDocument('WEBVTT\n\nNOTE a comment\n'), isNull);
       expect(
-        parseSubtitleDocument('WEBVTT - titled\n\n00:01.000 --> 00:02.000\nx'),
+        parseSubtitleDocument('WEBVTTtitled\n\n00:01.000 --> 00:02.000\nx'),
         isNull,
       );
     });
@@ -101,10 +116,12 @@ void main() {
           document.format,
           document.cues,
           header: document.header,
+          headerSuffix: document.headerSuffix,
         );
         final reparsed = parseSubtitleDocument(formatted)!;
         expect(reparsed.format, document.format);
         expect(reparsed.header, document.header);
+        expect(reparsed.headerSuffix, document.headerSuffix);
         expect(reparsed.cues, hasLength(document.cues.length));
         for (var index = 0; index < document.cues.length; index++) {
           expect(reparsed.cues[index].start, document.cues[index].start);
@@ -165,6 +182,7 @@ void main() {
       final result = parseSubtitleDocument(applied)!;
       expect(result.format, SubtitleFormat.webVtt);
       expect(result.header, source.header);
+      expect(result.headerSuffix, source.headerSuffix);
       expect(result.cues.first.identifier, 'intro');
       expect(result.cues.first.settings, 'align:start position:10%');
       expect(result.cues.first.start, source.cues.first.start);
