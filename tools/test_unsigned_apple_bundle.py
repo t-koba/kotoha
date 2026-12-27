@@ -182,6 +182,12 @@ class UnsignedAppleBundleTest(unittest.TestCase):
                 "- name:", 1
             )[0]
             self.assertIn("tools/check_unsigned_apple_bundle.py", step)
+        macos_build = workflow.split("- name: Build unsigned macOS app", 1)[1].split(
+            "- name:", 1
+        )[0]
+        self.assertIn("FLUTTER_XCODE_CODE_SIGNING_ALLOWED: 'YES'", macos_build)
+        self.assertIn("FLUTTER_XCODE_CODE_SIGNING_REQUIRED: 'YES'", macos_build)
+        self.assertIn("FLUTTER_XCODE_CODE_SIGN_IDENTITY: '-'", macos_build)
 
     def test_unexpected_errors_fail_closed_without_serializing_exception_text(self):
         for error, category in (

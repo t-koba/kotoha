@@ -1745,9 +1745,11 @@ jobs:
       - name: Build unsigned macOS app
         if: matrix.platform == 'macos'
         env:
-          # Keep the CI evidence bundle unsigned instead of creating signatures to strip later.
-          FLUTTER_XCODE_CODE_SIGNING_ALLOWED: 'NO'
-          FLUTTER_XCODE_CODE_SIGNING_REQUIRED: 'NO'
+          # Sign ad hoc at build time so embedded frameworks keep identity-free
+          # seals instead of the Flutter engine slice's upstream Developer ID.
+          FLUTTER_XCODE_CODE_SIGNING_ALLOWED: 'YES'
+          FLUTTER_XCODE_CODE_SIGNING_REQUIRED: 'YES'
+          FLUTTER_XCODE_CODE_SIGN_IDENTITY: '-'
         run: flutter build macos --release --no-pub
       - name: Package Android APK and record provenance
         if: matrix.platform == 'android'
