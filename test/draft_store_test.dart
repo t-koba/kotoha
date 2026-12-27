@@ -83,6 +83,20 @@ class _FaultyAead extends _TagAead {
   }
 }
 
+class _MigrationCommitFailingBackend extends MemoryDraftBackend {
+  bool failCommit = true;
+
+  @override
+  Future<void> writeAndCommit(String key, Uint8List bytes) async {
+    if (pending.containsKey(key)) {
+      throw const DraftFileStoreException(DraftFileFailure.savePending);
+    }
+    if (!failCommit) return super.writeAndCommit(key, bytes);
+    pending[key] = Uint8List.fromList(bytes);
+    throw const DraftFileStoreException(DraftFileFailure.commit);
+  }
+}
+
 class _FaultyBackend extends MemoryDraftBackend {
   _FaultyBackend(this.fault);
   final DraftReadbackFailure fault;
@@ -325,6 +339,43 @@ void main() {
       expect(backend.committed[name], isNot(sealed));
     },
   );
+
+  test('failed migration commit leaves a reviewed recovery revision', () async {
+    final failing = _MigrationCommitFailingBackend();
+    backend = failing;
+    final sealed = seedLegacy(2);
+    final legacyRevision = sha256.convert(sealed).toString();
+    final store = build();
+
+    final snapshot = (await store.load())!;
+    expect(snapshot.revision, legacyRevision);
+    expect(failing.committed[name], sealed);
+    final pendingRevision = (await store.pendingRevision())!;
+    expect(pendingRevision, isNot(legacyRevision));
+    expect(
+      (await store.inspectPending())?.draft.sourceText,
+      sample().sourceText,
+    );
+
+    failing.failCommit = false;
+    final resumedRevision = await store.resumePending(
+      pendingRevision: pendingRevision,
+      expectedRevision: legacyRevision,
+    );
+    expect(resumedRevision, pendingRevision);
+    expect((await store.load())?.revision, pendingRevision);
+    expect(await store.pendingRevision(), isNull);
+  });
+
+  test('migration readback uncertainty fails closed', () async {
+    final faulty = _FaultyBackend(DraftReadbackFailure.mismatch);
+    backend = faulty;
+    seedLegacy(2);
+
+    await expectLater(build().load(), throwsA(DraftReadbackFailure.mismatch));
+    expect(faulty.writes, 1);
+    expect(faulty.discards, 0);
+  });
 
   Future<void> expectRefused(
     DraftStore store,

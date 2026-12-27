@@ -155,12 +155,11 @@ class DraftOperations {
   /// format through the same verified transaction as [save], before this
   /// returns, and the returned revision identifies the rewritten bytes.
   /// Migration therefore requires the same external serialization as
-  /// [save]. It is opportunistic: if the rewrite fails, the authenticated
-  /// legacy bytes stay committed and readable, the legacy revision is
-  /// returned, and the next load retries. A rewrite that committed but
-  /// failed readback reports uncertainty the same way [save] does, except
-  /// the returned legacy revision makes the next save surface
-  /// [DraftConflict] for a reload instead of overwriting blindly.
+  /// [save]. It is opportunistic: a staging or commit failure leaves the
+  /// authenticated legacy bytes committed and readable, and returns their
+  /// revision. Any retained migration staging is resolved through the usual
+  /// recovery flow before a later load retries. Readback uncertainty and
+  /// conflicts propagate instead of returning a potentially stale revision.
   Future<DraftSnapshot?> load() async {
     final stored = await _stored(await fileStore.load());
     if (stored == null ||
@@ -175,7 +174,7 @@ class DraftOperations {
         expectedRevision: stored.revision,
       );
       return (draft: stored.draft, revision: revision);
-    } catch (_) {
+    } on DraftFileStoreException {
       return (draft: stored.draft, revision: stored.revision);
     }
   }

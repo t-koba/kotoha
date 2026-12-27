@@ -330,9 +330,12 @@ mixin _DraftPersistence on State<TextWorkspacePage> {
   /// Startup restore: load the committed draft and offer recovery for a
   /// pending revision. Fail-closed: on any error the workspace is left alone
   /// and staging is never discarded silently.
-  Future<void> _startDraftRestore() async {
-    final before = _workspaceDraft();
-    final mutationsBefore = _workspaceMutationCount;
+  Future<void> _startDraftRestore({
+    TextWorkspaceDraft? startingDraft,
+    int? startingMutationCount,
+  }) async {
+    final before = startingDraft ?? _workspaceDraft();
+    final mutationsBefore = startingMutationCount ?? _workspaceMutationCount;
     DraftSnapshot? committed;
     DraftSnapshot? pending;
     String? pendingId;
@@ -478,9 +481,20 @@ mixin _DraftPersistence on State<TextWorkspacePage> {
           );
           final snapshot = await store.load();
           if (snapshot == null) throw const DraftConflict();
+          final pendingAfterLoad = await store.pendingRevision();
           if (!mounted) return;
           if (changed()) {
             await _resolveStartupDraftConflict(snapshot);
+            return;
+          }
+          if (pendingAfterLoad != null) {
+            // A resumed legacy draft may have left a new staging revision
+            // when its current-format migration failed. Re-enter recovery
+            // with the original workspace baseline before applying anything.
+            await _startDraftRestore(
+              startingDraft: before,
+              startingMutationCount: mutationsBefore,
+            );
             return;
           }
           _applySavedDraft(snapshot.draft);
