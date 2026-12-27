@@ -6,6 +6,20 @@ This is a developer-only measurement protocol, not a product capability or a use
 
 The −3 chrF++ lower-bound comparison against the best released system remains useful evidence for comparing variants and setting expectations, but it is not F01 acceptance. Acceptance requires, for each documented direction, separate evidence that meaning is preserved and that any explicitly requested variety, script or register is followed; an aggregate alone does not decide it. Completion and pooled chrF++ show substantial reference overlap—30.22 for English → Japanese, 48.30 for English → Gujarati, 46.00 for English → Malayalam and 49.24 for Japanese → English—but they are not a separate meaning-preservation assessment. No human or semantic adequacy result is recorded here, so those four directions remain unavailable on quality grounds until a per-direction F01 meaning assessment is recorded; a small shortfall against a hosted system does not substitute for it. No explicitly requested variety, script or register was scored in these screens, so form suitability also remains unscored and untested forms stay unavailable. English → Kannada is unavailable because its pooled score is 1.65 and `kn` is omitted from the pinned model card's documented coverage. The ordinary product route also remains disabled until the separate deployment, package/consent, runtime/distribution, offline and platform gates pass; generated text must remain a reviewable, editable draft, with numbers, names, structure, omissions and additions checked before use.
 
+## Separate F01 meaning assessment (pending)
+
+Status: not performed. No direction in this screen is quality-accepted.
+
+When executed, the assessment must be separate from chrF++ and recorded per direction, domain, script, text-length band and explicitly requested form:
+
+- **Assessors and conditions:** record assessor language competence and qualifications, independence from the model/run, sample selection, denominator, adjudication and agreement. Unknown assessor suitability is not a result.
+- **Meaning categories:** for each segment, record only category codes such as meaning preserved, minor wording issue, major semantic change, omission, addition, number/name error, or fluency issue. Report counts and rates per direction and domain; an aggregate alone does not decide acceptance.
+- **Form:** score adherence to an explicitly requested variety, dialect/region, script or register separately. If no form was requested, form suitability is unscored; if the requested form is outside capability, record it unavailable.
+- **Decision rule:** fix, before assessment, what pattern of major semantic change or critical errors disqualifies reviewed-draft use. Do not derive that threshold from chrF++ after seeing results.
+- **Handling:** use licensed/pinned inputs only on the ephemeral evaluation runner. Retain IDs, category codes/counts, conditions and provenance only—never source text, references, context or generated translations—and assessors retain nothing.
+
+Until such a result is recorded, English → Japanese/Gujarati/Malayalam and Japanese → English remain unavailable on quality grounds; English → Kannada and untested forms also remain unavailable.
+
 ### English source (WMT24++)
 
 [Run 52001648866](https://github.com/t-koba/kotoha/actions/runs/52001648866) on `ae3b589ade403bad5b2f0ab04d2eeb42e007b943` completed **400/400** pinned examples with no incomplete examples or runner errors. Each direction has 100 examples, 25 from each of literary, news, social, and speech; all domain canaries were nonempty. The run uses the current chunker, which requires a following separator for ASCII punctuation cuts, with the context-derived generation budget (minimum 128 output tokens, eight per prompt token, clamped to model context); 128 is a floor, not the former fixed cap. This rerun on the current published head reproduced the pooled scores, differences, and lower bounds of the earlier complete run exactly at the precision shown below. It establishes complete sample coverage and automatic metric results, not human quality, device performance, or app-route acceptance.
