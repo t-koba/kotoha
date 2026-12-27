@@ -48,20 +48,34 @@ class F01ReportTest(unittest.TestCase):
              unassessed("en-ml", "inference_not_attempted")],
         ))
 
-    def test_rejects_missing_coverage_text_and_out_of_order_results(self):
+    def test_independent_failures_do_not_hide_later_directions(self):
+        validate_report(report(
+            [assessed("en-ja"), assessed("en-gu")],
+            [unassessed("ja-en", "inference_failed"),
+             unassessed("en-ml", "inference_failed")],
+        ))
+
+    def test_rejects_missing_coverage_text_and_invalid_stop_order(self):
         with self.assertRaises(ValueError):
             validate_report(report([assessed("en-ja")], []))
         with_text = report([assessed(direction_id) for direction_id in DIRECTIONS], [])
         with_text["directions"][0]["output"] = "unexpected generated text"
         with self.assertRaises(ValueError):
             validate_report(with_text)
-        out_of_order = report(
+        attempted_after_stop = report(
             [assessed("en-ja"), assessed("en-gu")],
             [unassessed("ja-en", "inference_failed"),
              unassessed("en-ml", "inference_not_attempted")],
         )
         with self.assertRaises(ValueError):
-            validate_report(out_of_order)
+            validate_report(attempted_after_stop)
+        missing_failure_before_stop = report(
+            [assessed("en-ja"), assessed("en-gu")],
+            [unassessed("ja-en", "inference_not_attempted"),
+             unassessed("en-ml", "inference_not_attempted")],
+        )
+        with self.assertRaises(ValueError):
+            validate_report(missing_failure_before_stop)
 
 
 if __name__ == "__main__":

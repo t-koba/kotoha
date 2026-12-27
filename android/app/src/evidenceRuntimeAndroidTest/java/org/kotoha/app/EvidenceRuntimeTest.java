@@ -1010,90 +1010,165 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
         return report;
     }
 
+    private static final class F01BatchFailure extends Exception {
+        final boolean cleanupConfirmed;
+
+        F01BatchFailure(Throwable cause, boolean cleanupConfirmed) {
+            super("PLaMo F01 direction failed", cause);
+            this.cleanupConfirmed = cleanupConfirmed;
+        }
+    }
+
+    private static boolean drainPlamoTerminal(
+            Object plugin, Method poll, long job) throws Throwable {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (System.nanoTime() < deadline) {
+            Object result = poll.invoke(plugin, job, 1000, 1024 * 1024);
+            if (result == null) continue;
+            JSONObject event;
+            try {
+                event = new JSONObject(new String((byte[]) result, StandardCharsets.UTF_8));
+            } catch (Exception malformedEvent) {
+                return false;
+            }
+            if ("job.terminal".equals(event.optString("kind"))) return true;
+        }
+        return false;
+    }
+
     private static String[] runPlamoBatch(
             Object plugin, Class<?> pluginClass, long engine,
             ModelPackageStore.RuntimeWeightLease lease, String manifestDigest,
             String modelId, String jobId, String runId, String[] sourceTexts,
             String[] sourceLanguages, String[] targetLanguages, int timeoutSeconds)
-            throws Throwable {
-        assertTrue(sourceTexts.length > 0);
-        assertEquals(sourceTexts.length, sourceLanguages.length);
-        assertEquals(sourceTexts.length, targetLanguages.length);
-        Method begin = method(pluginClass, "nativeBegin",
-                String.class, int.class, String.class, String.class,
-                String.class, long.class, String.class);
-        Method end = method(pluginClass, "nativeEnd", String.class, String.class);
-        Method submit = method(pluginClass, "nativeSubmit", long.class, byte[].class);
-        Method poll = method(pluginClass, "nativePollEvent",
-                long.class, int.class, int.class);
-        Method destroyJob = method(pluginClass, "nativeDestroyJob", long.class);
-        String reference = (String) begin.invoke(
-                plugin, jobId, lease.getDescriptor().getFd(), manifestDigest,
-                modelId, lease.getTermsDigest(),
-                lease.getWeightSize(), lease.getWeightSha256());
-        assertNotNull(reference);
-        long job = (Long) submit.invoke(plugin, engine, plamoBatchRequest(
-                jobId, runId, reference, sourceTexts, sourceLanguages,
-                targetLanguages));
-        assertTrue(job != 0);
-        String[] committedTexts = new String[sourceTexts.length];
-        boolean[] committed = new boolean[sourceTexts.length];
+            throws F01BatchFailure {
+        String reference = null;
+        long job = 0;
         boolean terminal = false;
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(timeoutSeconds);
-        while (!terminal) {
-            Object result = poll.invoke(plugin, job, 1000, 1024 * 1024);
-            if (result == null) {
-                assertTrue("PLaMo batch job did not finish within its deadline",
-                        System.nanoTime() < deadline);
-                continue;
-            }
-            JSONObject event;
-            try {
-                event = new JSONObject(new String((byte[]) result, StandardCharsets.UTF_8));
-            } catch (Exception malformedEvent) {
-                fail("invalid PLaMo event JSON");
-                return new String[0];
-            }
-            assertEquals(jobId, event.getString("job_id"));
-            String kind = event.getString("kind");
-            if ("segment.committed".equals(kind)) {
-                JSONObject payload = event.getJSONObject("payload");
-                String segmentId = payload.getString("segment_id");
-                int index = Integer.parseInt(segmentId.substring("segment-".length())) - 1;
-                assertTrue("unexpected PLaMo segment index",
-                        index >= 0 && index < sourceTexts.length);
-                assertFalse(committed[index]);
-                assertEquals(INPUT_SNAPSHOT, payload.getString("input_snapshot"));
-                assertEquals(sourceTexts[index], payload.getString("source_text"));
-                assertEquals(sourceLanguages[index],
-                        payload.getString("source_language"));
-                JSONObject output = payload.getJSONArray("outputs").getJSONObject(0);
-                assertEquals(targetLanguages[index], output.getString("language"));
-                assertEquals("translation-" + (index + 1),
-                        output.getString("result_ref"));
-                committedTexts[index] = output.getString("text");
-                committed[index] = true;
-            } else if ("job.terminal".equals(kind)) {
-                JSONObject payload = event.getJSONObject("payload");
-                assertEquals("succeeded", payload.getString("outcome"));
-                JSONArray refs = payload.getJSONArray("result_refs");
-                assertEquals(sourceTexts.length, refs.length());
-                for (int i = 0; i < sourceTexts.length; i++) {
-                    assertEquals("translation-" + (i + 1), refs.getString(i));
+        boolean cleanupConfirmed = true;
+        String[] committedTexts = new String[sourceTexts.length];
+        Throwable failure = null;
+        Method end = null;
+        Method destroyJob = null;
+        Method cancel = null;
+        Method poll = null;
+        try {
+            assertTrue(sourceTexts.length > 0);
+            assertEquals(sourceTexts.length, sourceLanguages.length);
+            assertEquals(sourceTexts.length, targetLanguages.length);
+            Method begin = method(pluginClass, "nativeBegin",
+                    String.class, int.class, String.class, String.class,
+                    String.class, long.class, String.class);
+            end = method(pluginClass, "nativeEnd", String.class, String.class);
+            Method submit = method(pluginClass, "nativeSubmit", long.class, byte[].class);
+            poll = method(pluginClass, "nativePollEvent",
+                    long.class, int.class, int.class);
+            destroyJob = method(pluginClass, "nativeDestroyJob", long.class);
+            cancel = method(pluginClass, "nativeCancel", long.class);
+            reference = (String) begin.invoke(
+                    plugin, jobId, lease.getDescriptor().getFd(), manifestDigest,
+                    modelId, lease.getTermsDigest(),
+                    lease.getWeightSize(), lease.getWeightSha256());
+            assertNotNull(reference);
+            job = (Long) submit.invoke(plugin, engine, plamoBatchRequest(
+                    jobId, runId, reference, sourceTexts, sourceLanguages,
+                    targetLanguages));
+            assertTrue(job != 0);
+            boolean[] committed = new boolean[sourceTexts.length];
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(timeoutSeconds);
+            while (!terminal) {
+                Object result = poll.invoke(plugin, job, 1000, 1024 * 1024);
+                if (result == null) {
+                    assertTrue("PLaMo batch job did not finish within its deadline",
+                            System.nanoTime() < deadline);
+                    continue;
                 }
-                terminal = true;
-            } else {
-                fail("unexpected PLaMo job event kind");
+                JSONObject event;
+                try {
+                    event = new JSONObject(new String((byte[]) result, StandardCharsets.UTF_8));
+                } catch (Exception malformedEvent) {
+                    fail("invalid PLaMo event JSON");
+                    return new String[0];
+                }
+                assertEquals(jobId, event.getString("job_id"));
+                String kind = event.getString("kind");
+                if ("segment.committed".equals(kind)) {
+                    JSONObject payload = event.getJSONObject("payload");
+                    String segmentId = payload.getString("segment_id");
+                    int index = Integer.parseInt(segmentId.substring("segment-".length())) - 1;
+                    assertTrue("unexpected PLaMo segment index",
+                            index >= 0 && index < sourceTexts.length);
+                    assertFalse(committed[index]);
+                    assertEquals(INPUT_SNAPSHOT, payload.getString("input_snapshot"));
+                    assertEquals(sourceTexts[index], payload.getString("source_text"));
+                    assertEquals(sourceLanguages[index],
+                            payload.getString("source_language"));
+                    JSONObject output = payload.getJSONArray("outputs").getJSONObject(0);
+                    assertEquals(targetLanguages[index], output.getString("language"));
+                    assertEquals("translation-" + (index + 1),
+                            output.getString("result_ref"));
+                    committedTexts[index] = output.getString("text");
+                    committed[index] = true;
+                } else if ("job.terminal".equals(kind)) {
+                    terminal = true;
+                    JSONObject payload = event.getJSONObject("payload");
+                    assertEquals("succeeded", payload.getString("outcome"));
+                    JSONArray refs = payload.getJSONArray("result_refs");
+                    assertEquals(sourceTexts.length, refs.length());
+                    for (int i = 0; i < sourceTexts.length; i++) {
+                        assertEquals("translation-" + (i + 1), refs.getString(i));
+                    }
+                } else {
+                    fail("unexpected PLaMo job event kind");
+                }
+            }
+            for (int i = 0; i < sourceTexts.length; i++) {
+                assertTrue("missing committed segment " + (i + 1), committed[i]);
+                assertNotNull(committedTexts[i]);
+                assertFalse("PLaMo output kept a control token",
+                        committedTexts[i].contains("<|plamo:"));
+            }
+        } catch (Throwable batchError) {
+            failure = batchError;
+        }
+
+        if (job != 0 && !terminal) {
+            try {
+                cancel.invoke(plugin, job);
+                terminal = drainPlamoTerminal(plugin, poll, job);
+                if (!terminal) throw new AssertionError("PLaMo job cleanup did not reach terminal state");
+            } catch (Throwable cleanupError) {
+                cleanupConfirmed = false;
+                if (failure == null) failure = cleanupError;
+                else failure.addSuppressed(cleanupError);
             }
         }
-        for (int i = 0; i < sourceTexts.length; i++) {
-            assertTrue("missing committed segment " + (i + 1), committed[i]);
-            assertNotNull(committedTexts[i]);
-            assertFalse("PLaMo output kept a control token",
-                    committedTexts[i].contains("<|plamo:"));
+        if (job != 0 && terminal) {
+            try {
+                int status = destroyJobWhenReady(plugin, destroyJob, job);
+                if (status != 0) throw new AssertionError("PLaMo job cleanup failed");
+            } catch (Throwable cleanupError) {
+                cleanupConfirmed = false;
+                if (failure == null) failure = cleanupError;
+                else failure.addSuppressed(cleanupError);
+            }
+        } else if (job != 0) {
+            cleanupConfirmed = false;
         }
-        assertEquals(0, destroyJobWhenReady(plugin, destroyJob, job));
-        assertEquals(Boolean.FALSE, end.invoke(plugin, jobId, reference));
+        if (reference != null && end != null) {
+            try {
+                Boolean released = (Boolean) end.invoke(plugin, jobId, reference);
+                Boolean expected = job == 0 ? Boolean.TRUE : Boolean.FALSE;
+                if (!expected.equals(released)) {
+                    throw new AssertionError("PLaMo asset cleanup failed");
+                }
+            } catch (Throwable cleanupError) {
+                cleanupConfirmed = false;
+                if (failure == null) failure = cleanupError;
+                else failure.addSuppressed(cleanupError);
+            }
+        }
+        if (failure != null) throw new F01BatchFailure(failure, cleanupConfirmed);
         return committedTexts;
     }
 
@@ -1142,6 +1217,24 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
         assertEquals("inference_not_attempted", partialRows.getJSONObject(1).getString("reason_code"));
         assertEquals("inference_not_attempted", partialRows.getJSONObject(2).getString("reason_code"));
         assertF01ReportContainsNoVectorText(vector, partial.toString());
+
+        Map<String, String[]> independentlyCompleted = new HashMap<>();
+        independentlyCompleted.put("en-ja", completeOutputs.get("en-ja"));
+        independentlyCompleted.put("en-gu", completeOutputs.get("en-gu"));
+        List<F01UnassessedDirection> independentlyFailed = new ArrayList<>();
+        independentlyFailed.add(new F01UnassessedDirection(
+                "ja-en", "ja", "en", "inference_failed"));
+        independentlyFailed.add(new F01UnassessedDirection(
+                "en-ml", "en", "ml", "inference_failed"));
+        JSONObject independent = buildF01Report(vector, independentlyCompleted,
+                independentlyFailed);
+        assertEquals(2, independent.getJSONArray("directions").length());
+        assertEquals("en-ja", independent.getJSONArray("directions")
+                .getJSONObject(0).getString("id"));
+        assertEquals("en-gu", independent.getJSONArray("directions")
+                .getJSONObject(1).getString("id"));
+        assertEquals(2, independent.getJSONArray("unassessed_directions").length());
+        assertF01ReportContainsNoVectorText(vector, independent.toString());
     }
 
     private void assertF01ReportContainsNoVectorText(F01Vector vector, String report) {
@@ -1221,8 +1314,27 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                                 "run-plamo-f01-" + direction.id, sources,
                                 sourceLanguages, targetLanguages, 480);
                         f01Outputs.put(direction.id, directionOutputs);
-                    } catch (Exception | AssertionError failure) {
-                        batchFailure = failure;
+                    } catch (F01BatchFailure failure) {
+                        Throwable directionFailure = failure.getCause() == null
+                                ? failure : failure.getCause();
+                        if (batchFailure == null) batchFailure = directionFailure;
+                        else batchFailure.addSuppressed(directionFailure);
+                        runtimeUnassessed.add(new F01UnassessedDirection(
+                                direction.id, direction.sourceLanguage,
+                                direction.targetLanguage, "inference_failed"));
+                        if (!failure.cleanupConfirmed) {
+                            for (int remaining = directionIndex + 1;
+                                    remaining < f01Vector.directions.size(); remaining++) {
+                                F01Direction notAttempted = f01Vector.directions.get(remaining);
+                                runtimeUnassessed.add(new F01UnassessedDirection(
+                                        notAttempted.id, notAttempted.sourceLanguage,
+                                        notAttempted.targetLanguage, "inference_not_attempted"));
+                            }
+                            break;
+                        }
+                    } catch (Throwable failure) {
+                        if (batchFailure == null) batchFailure = failure;
+                        else batchFailure.addSuppressed(failure);
                         runtimeUnassessed.add(new F01UnassessedDirection(
                                 direction.id, direction.sourceLanguage,
                                 direction.targetLanguage, "inference_failed"));

@@ -97,11 +97,31 @@ def validate_report(report: Any) -> None:
     assessed_ids = [direction["id"] for direction in assessed]
     unassessed_ids = [direction["id"] for direction in unassessed]
     expected = list(DIRECTIONS)
-    split = len(assessed_ids)
-    _check(assessed_ids == expected[:split] and unassessed_ids == expected[split:])
-    if unassessed:
-        reasons = [direction["reason_code"] for direction in unassessed]
-        _check(reasons[0] == "inference_failed" and all(reason == "inference_not_attempted" for reason in reasons[1:]))
+    _check(assessed_ids == [direction_id for direction_id in expected if direction_id in assessed_ids])
+    _check(unassessed_ids == [direction_id for direction_id in expected if direction_id in unassessed_ids])
+    _check(len(assessed_ids) + len(unassessed_ids) == len(expected))
+    _check(set(assessed_ids).isdisjoint(unassessed_ids))
+    _check(set(assessed_ids) | set(unassessed_ids) == set(expected))
+
+    assessed_by_id = {direction["id"]: direction for direction in assessed}
+    unassessed_by_id = {direction["id"]: direction for direction in unassessed}
+    failed = False
+    stopped = False
+    previous_failed = False
+    for direction_id in expected:
+        if direction_id in assessed_by_id:
+            _check(not stopped)
+            previous_failed = False
+            continue
+        reason = unassessed_by_id[direction_id]["reason_code"]
+        if reason == "inference_failed":
+            _check(not stopped)
+            failed = True
+            previous_failed = True
+        else:
+            _check(previous_failed or stopped)
+            stopped = True
+    _check(not unassessed or failed)
 
 
 def validate_file(path: str | Path) -> None:
