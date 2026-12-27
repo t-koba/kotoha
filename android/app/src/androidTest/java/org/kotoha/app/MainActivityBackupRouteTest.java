@@ -323,8 +323,39 @@ public final class MainActivityBackupRouteTest extends MainActivityTestBase {
     }
 
     private static boolean passphraseField(AccessibilityNodeInfo node) {
-        // The route test follows the field's user-facing accessible name;
-        // native resource identifiers are not part of the interaction contract.
-        return node.isEditable() && named(node, PASSPHRASE_FIELD_LABEL);
+        // The obscured dialog editable carries neither the semantics
+        // identifier nor the decoration label on itself (runs 52030378323
+        // and 52043807776); its ancestor subtree (the dialog content)
+        // carries the Passphrase label node, as in 5fa8bfe.
+        return node.isEditable()
+                && (field(node, "backup-passphrase-field")
+                        || named(node, PASSPHRASE_FIELD_LABEL)
+                        || ancestorSubtreeNamed(node, PASSPHRASE_FIELD_LABEL));
+    }
+
+    private static boolean subtreeNamed(AccessibilityNodeInfo node, String label) {
+        if (named(node, label)) return true;
+        for (int i = 0; i < node.getChildCount(); i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            boolean carries = child != null && subtreeNamed(child, label);
+            if (child != null) child.recycle();
+            if (carries) return true;
+        }
+        return false;
+    }
+
+    private static boolean ancestorSubtreeNamed(AccessibilityNodeInfo node, String label) {
+        AccessibilityNodeInfo parent = node.getParent();
+        while (parent != null) {
+            boolean carries = subtreeNamed(parent, label);
+            AccessibilityNodeInfo next = parent.getParent();
+            parent.recycle();
+            if (carries) {
+                if (next != null) next.recycle();
+                return true;
+            }
+            parent = next;
+        }
+        return false;
     }
 }
