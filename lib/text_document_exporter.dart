@@ -622,7 +622,7 @@ void _preserveMacAccess(File destination, File stagedFile) {
 void _replaceWindowsFile(File destination, File stagedFile) {
   // ReplaceFileW preserves the replaced file's DACL; MoveFileExW (File.rename)
   // does not. Flags=0 deliberately excludes IGNORE_MERGE_ERRORS and
-  // IGNORE_ACL_ERRORS. This native behavior still needs a Windows test run.
+  // IGNORE_ACL_ERRORS, so ACL merge failures remain fatal.
   final kernel32 = DynamicLibrary.open('kernel32.dll');
   final replaceFile = kernel32
       .lookupFunction<_ReplaceFileNative, _ReplaceFileDart>('ReplaceFileW');
