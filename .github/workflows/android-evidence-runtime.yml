@@ -451,73 +451,27 @@ jobs:
             -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true
       - name: Copy and validate text-free F01 assessment
         id: evidence-runtime-f01-report
-        if: ${{ inputs.run_plamo_inference && steps.evidence-runtime-plamo.outcome == 'success' }}
+        if: ${{ always() && inputs.run_plamo_inference }}
         env:
           KOTOHA_F01_REPORT: ${{ runner.temp }}/plamo-f01-results.json
+          KOTOHA_PLAMO_TEST_OUTCOME: ${{ steps.evidence-runtime-plamo.outcome }}
         shell: bash
         run: |
-          adb exec-out run-as org.kotoha.app cat files/plamo-f01-results.json > "$RUNNER_TEMP/plamo-f01-results.json"
-          python3 - <<'PYCODE'
-          import json
-          import os
-          import sys
-          from pathlib import Path
-
-          try:
-              path = Path(os.environ["KOTOHA_F01_REPORT"])
-              if path.stat().st_size > 65536:
-                  raise ValueError
-              report = json.loads(path.read_text(encoding="utf-8"))
-              if (set(report) != {"schema_version", "vector_id", "model_id", "model_sha256", "directions", "unassessed_directions"} or
-                      report["schema_version"] != 1 or report["vector_id"] != "f01-meaning-v2" or
-                      report["model_id"] != "plamo-3-translate-0.8b" or
-                      report["model_sha256"] != "70891ec70dc7ab4205745a38307867c2881b99239f20327927633abfe4bc9ec6"):
-                  raise ValueError
-              categories = {"quantity_unit": "quantity-unit", "date": "date", "proper_name": "proper-name",
-                            "negation": "negation", "agent_patient_roles": "roles", "condition": "condition",
-                            "comparison": "comparison", "prohibition": "prohibition"}
-              statuses = {"preserved", "reversed", "omitted_or_unmatched", "missing_output"}
-              expected = {"en-ja": ("en", "ja"), "ja-en": ("ja", "en")}
-              if len(report["directions"]) != 2 or len(report["unassessed_directions"]) != 2:
-                  raise ValueError
-              for direction in report["directions"]:
-                  pair = expected.get(direction["id"])
-                  if (pair != (direction["source_language"], direction["target_language"]) or
-                          set(direction) != {"id", "source_language", "target_language", "meaning_status", "form_status", "case_count", "preserved_count", "reversed_count", "incomplete_count", "cases"} or
-                          direction["form_status"] != "not_requested" or
-                          direction["case_count"] != 8 or len(direction["cases"]) != 8):
-                      raise ValueError
-                  for case in direction["cases"]:
-                      if (set(case) != {"id", "category", "meaning_status", "form_status"} or
-                              case["category"] not in categories or
-                              case["id"] != direction["id"] + "-" + categories[case["category"]] or
-                              case["meaning_status"] not in statuses or case["form_status"] != "not_requested"):
-                          raise ValueError
-                  if {case["category"] for case in direction["cases"]} != set(categories):
-                      raise ValueError
-                  counts = (direction["preserved_count"], direction["reversed_count"],
-                            direction["incomplete_count"])
-                  case_counts = (sum(case["meaning_status"] == "preserved" for case in direction["cases"]),
-                                 sum(case["meaning_status"] == "reversed" for case in direction["cases"]))
-                  if (any(type(count) is not int for count in counts) or
-                          counts != (case_counts[0], case_counts[1], 8 - case_counts[0] - case_counts[1]) or
-                          direction["meaning_status"] !=
-                          ("passed" if counts[0] == direction["case_count"] else "not_passed")):
-                      raise ValueError
-              unassessed = {"en-gu": ("en", "gu"), "en-ml": ("en", "ml")}
-              for direction in report["unassessed_directions"]:
-                  pair = unassessed.get(direction["id"])
-                  if (pair != (direction["source_language"], direction["target_language"]) or
-                          set(direction) != {"id", "source_language", "target_language", "meaning_status", "form_status", "reason_code"} or
-                          direction["meaning_status"] != "not_assessed" or direction["form_status"] != "not_requested" or
-                          direction["reason_code"] != "no_reliable_vector"):
-                      raise ValueError
-          except (OSError, ValueError, KeyError, TypeError):
-              sys.exit("F01 report is missing or not text-free")
-          PYCODE
+          echo "available=false" >> "$GITHUB_OUTPUT"
+          if ! adb shell run-as org.kotoha.app test -s files/plamo-f01-results.json; then
+            if [[ "$KOTOHA_PLAMO_TEST_OUTCOME" == "success" ]]; then
+              echo "F01 report is missing after successful inference" >&2
+              exit 1
+            fi
+            echo "F01 report is unavailable after failed inference" >&2
+            exit 0
+          fi
+          adb exec-out run-as org.kotoha.app cat files/plamo-f01-results.json > "$KOTOHA_F01_REPORT"
+          python3 tools/f01_report.py "$KOTOHA_F01_REPORT"
+          echo "available=true" >> "$GITHUB_OUTPUT"
       - name: Retain text-free F01 assessment
         id: evidence-runtime-f01-report-upload
-        if: ${{ inputs.run_plamo_inference && steps.evidence-runtime-f01-report.outcome == 'success' }}
+        if: ${{ inputs.run_plamo_inference && steps.evidence-runtime-f01-report.outputs.available == 'true' }}
         continue-on-error: true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

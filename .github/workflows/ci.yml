@@ -156,6 +156,7 @@ jobs:
         run: >-
           python3 -m unittest tools/test_ci_summary.py
           tools/test_android_ci_summary.py tools/test_android_instrumentation_summary.py
+          tools/test_f01_report.py
           tools/test_windows_ci_summary.py
           tools/test_apple_ci_summary.py tools/test_xctest_ci_summary.py
           tools/test_flutter_ci_summary.py
