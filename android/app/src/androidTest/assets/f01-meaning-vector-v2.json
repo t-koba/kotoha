@@ -1,6 +1,6 @@
 {
-  "schema_version": 1,
-  "vector_id": "f01-meaning-v1",
+  "schema_version": 2,
+  "vector_id": "f01-meaning-v2",
   "directions": [
     {
       "id": "en-ja",
@@ -12,8 +12,6 @@
           "id": "en-ja-quantity-unit",
           "category": "quantity_unit",
           "source": "Order 2 liters of water.",
-          "expected_example": "水を2リットル注文してください。",
-          "reversed_example": "水を3リットル注文してください。",
           "required_patterns": [
             "(?:2|二)\\s*(?:リットル|L|ℓ)",
             "(?:水|お水)",
@@ -21,28 +19,36 @@
           ],
           "reversed_patterns": [
             "(?:3|三)\\s*(?:リットル|L|ℓ)"
+          ],
+          "accepted_examples": [
+            "水を2リットル注文してください。"
+          ],
+          "reversed_examples": [
+            "水を3リットル注文してください。"
           ]
         },
         {
           "id": "en-ja-date",
           "category": "date",
           "source": "The meeting is on April 12, 2027.",
-          "expected_example": "会議は2027年4月12日です。",
-          "reversed_example": "会議は2027年4月13日です。",
           "required_patterns": [
             "(?:2027\\s*年\\s*0?4\\s*月\\s*12\\s*日|2027[-/.]0?4[-/.]12)",
             "(?:会議|ミーティング|打ち合わせ)"
           ],
           "reversed_patterns": [
             "2027\\s*年\\s*0?4\\s*月\\s*13\\s*日"
+          ],
+          "accepted_examples": [
+            "会議は2027年4月12日です。"
+          ],
+          "reversed_examples": [
+            "会議は2027年4月13日です。"
           ]
         },
         {
           "id": "en-ja-proper-name",
           "category": "proper_name",
           "source": "Aki arrives tomorrow.",
-          "expected_example": "アキは明日到着します。",
-          "reversed_example": "アキは昨日到着しました。",
           "required_patterns": [
             "(?:アキ|\\bAki\\b)",
             "明日",
@@ -51,14 +57,18 @@
           "reversed_patterns": [
             "昨日",
             "(?:来ない|来ません|到着しない|到着しません)"
+          ],
+          "accepted_examples": [
+            "アキは明日到着します。"
+          ],
+          "reversed_examples": [
+            "アキは昨日到着しました。"
           ]
         },
         {
           "id": "en-ja-negation",
           "category": "negation",
           "source": "Ken did not call today.",
-          "expected_example": "ケンは今日電話しませんでした。",
-          "reversed_example": "ケンは今日電話しました。",
           "required_patterns": [
             "(?:ケン|\\bKen\\b)",
             "今日",
@@ -67,27 +77,35 @@
           ],
           "reversed_patterns": [
             "今日.{0,20}電話(?:を)?(?:しました|した|します)"
+          ],
+          "accepted_examples": [
+            "ケンは今日電話しませんでした。"
+          ],
+          "reversed_examples": [
+            "ケンは今日電話しました。"
           ]
         },
         {
           "id": "en-ja-roles",
           "category": "agent_patient_roles",
           "source": "The dog chased the cat.",
-          "expected_example": "犬が猫を追いかけました。",
-          "reversed_example": "猫が犬を追いかけました。",
           "required_patterns": [
             "(?:犬(?:が|は).{0,20}猫(?:を|に).{0,20}追|猫(?:は|が).{0,20}犬(?:に|から).{0,20}追われ)"
           ],
           "reversed_patterns": [
             "(?:猫(?:が|は).{0,20}犬(?:を|に).{0,20}追|犬(?:は|が).{0,20}猫(?:に|から).{0,20}追われ)"
+          ],
+          "accepted_examples": [
+            "犬が猫を追いかけました。"
+          ],
+          "reversed_examples": [
+            "猫が犬を追いかけました。"
           ]
         },
         {
           "id": "en-ja-condition",
           "category": "condition",
           "source": "If the door is open, wait outside.",
-          "expected_example": "ドアが開いているなら、外で待ってください。",
-          "reversed_example": "ドアが閉じているなら、外で待ってください。",
           "required_patterns": [
             "(?:ドア|扉)",
             "開",
@@ -98,27 +116,35 @@
           "reversed_patterns": [
             "(?:ドア|扉).{0,20}閉じ",
             "(?:待たない|待ちません|待ってはいけない)"
+          ],
+          "accepted_examples": [
+            "ドアが開いているなら、外で待ってください。"
+          ],
+          "reversed_examples": [
+            "ドアが閉じているなら、外で待ってください。"
           ]
         },
         {
           "id": "en-ja-comparison",
           "category": "comparison",
           "source": "The blue box is smaller than the red box.",
-          "expected_example": "青い箱は赤い箱より小さいです。",
-          "reversed_example": "青い箱は赤い箱より大きいです。",
           "required_patterns": [
             "(?:青.{0,12}箱.{0,24}赤.{0,12}より.{0,12}小さ|赤.{0,12}箱.{0,12}より.{0,24}青.{0,12}箱.{0,12}小さ)"
           ],
           "reversed_patterns": [
             "大き"
+          ],
+          "accepted_examples": [
+            "青い箱は赤い箱より小さいです。"
+          ],
+          "reversed_examples": [
+            "青い箱は赤い箱より大きいです。"
           ]
         },
         {
           "id": "en-ja-prohibition",
           "category": "prohibition",
           "source": "Do not open the file while syncing.",
-          "expected_example": "同期中はファイルを開かないでください。",
-          "reversed_example": "同期中はファイルを開いてください。",
           "required_patterns": [
             "同期",
             "ファイル",
@@ -126,6 +152,12 @@
           ],
           "reversed_patterns": [
             "(?:開いてください|開けてください|開きましょう)"
+          ],
+          "accepted_examples": [
+            "同期中はファイルを開かないでください。"
+          ],
+          "reversed_examples": [
+            "同期中はファイルを開いてください。"
           ]
         }
       ]
@@ -140,8 +172,6 @@
           "id": "ja-en-quantity-unit",
           "category": "quantity_unit",
           "source": "水を2リットル注文してください。",
-          "expected_example": "Please order 2 liters of water.",
-          "reversed_example": "Please order 3 liters of water.",
           "required_patterns": [
             "(?i)(?:\\b2\\b|\\btwo\\b).{0,12}\\b(?:liters?|litres?|l)\\b",
             "(?i)\\bwater\\b",
@@ -149,28 +179,36 @@
           ],
           "reversed_patterns": [
             "(?i)(?:\\b3\\b|\\bthree\\b).{0,12}\\b(?:liters?|litres?|l)\\b"
+          ],
+          "accepted_examples": [
+            "Please order 2 liters of water."
+          ],
+          "reversed_examples": [
+            "Please order 3 liters of water."
           ]
         },
         {
           "id": "ja-en-date",
           "category": "date",
           "source": "会議は2027年4月12日です。",
-          "expected_example": "The meeting is on April 12, 2027.",
-          "reversed_example": "The meeting is on April 13, 2027.",
           "required_patterns": [
             "(?i)(?:\\bapril\\s+12,?\\s+2027\\b|\\b12\\s+april\\s+2027\\b|\\b2027[-/.]0?4[-/.]12\\b)",
             "(?i)\\b(?:meeting|conference)\\b"
           ],
           "reversed_patterns": [
             "(?i)\\bapril\\s+13,?\\s+2027\\b"
+          ],
+          "accepted_examples": [
+            "The meeting is on April 12, 2027."
+          ],
+          "reversed_examples": [
+            "The meeting is on April 13, 2027."
           ]
         },
         {
           "id": "ja-en-proper-name",
           "category": "proper_name",
           "source": "アキは明日到着します。",
-          "expected_example": "Aki will arrive tomorrow.",
-          "reversed_example": "Aki arrived yesterday.",
           "required_patterns": [
             "(?i)\\baki\\b",
             "(?i)\\btomorrow\\b",
@@ -179,14 +217,18 @@
           "reversed_patterns": [
             "(?i)\\byesterday\\b",
             "(?i)\\b(?:won.t|will\\s+not|doesn.t|didn.t)\\b"
+          ],
+          "accepted_examples": [
+            "Aki will arrive tomorrow."
+          ],
+          "reversed_examples": [
+            "Aki arrived yesterday."
           ]
         },
         {
           "id": "ja-en-negation",
           "category": "negation",
           "source": "ケンは今日電話しませんでした。",
-          "expected_example": "Ken did not call today.",
-          "reversed_example": "Ken called today.",
           "required_patterns": [
             "(?i)\\bken\\b",
             "(?i)\\btoday\\b",
@@ -195,27 +237,35 @@
           ],
           "reversed_patterns": [
             "(?i)\\bken\\s+(?:called|phoned)\\b"
+          ],
+          "accepted_examples": [
+            "Ken did not call today."
+          ],
+          "reversed_examples": [
+            "Ken called today."
           ]
         },
         {
           "id": "ja-en-roles",
           "category": "agent_patient_roles",
           "source": "犬が猫を追いかけました。",
-          "expected_example": "The dog chased the cat.",
-          "reversed_example": "The cat chased the dog.",
           "required_patterns": [
             "(?i)(?:\\bdog\\b.{0,40}\\bchas(?:e|ed|es|ing)\\b.{0,40}\\bcat\\b|\\bcat\\b.{0,40}\\bchas(?:e|ed|es|ing)\\b.{0,40}\\bby\\b.{0,20}\\bdog\\b)"
           ],
           "reversed_patterns": [
             "(?i)(?:\\bcat\\b.{0,40}\\bchas(?:e|ed|es|ing)\\b.{0,40}\\bdog\\b|\\bdog\\b.{0,40}\\bchas(?:e|ed|es|ing)\\b.{0,40}\\bby\\b.{0,20}\\bcat\\b)"
+          ],
+          "accepted_examples": [
+            "The dog chased the cat."
+          ],
+          "reversed_examples": [
+            "The cat chased the dog."
           ]
         },
         {
           "id": "ja-en-condition",
           "category": "condition",
           "source": "ドアが開いているなら、外で待ってください。",
-          "expected_example": "If the door is open, wait outside.",
-          "reversed_example": "If the door is closed, wait outside.",
           "required_patterns": [
             "(?i)\\b(?:if|when)\\b",
             "(?i)\\bdoor\\b",
@@ -226,36 +276,49 @@
           "reversed_patterns": [
             "(?i)\\b(?:closed|shut)\\b",
             "(?i)\\b(?:do\\s+not|don.t|should\\s+not|shouldn.t)\\s+wait\\b"
+          ],
+          "accepted_examples": [
+            "If the door is open, wait outside."
+          ],
+          "reversed_examples": [
+            "If the door is closed, wait outside."
           ]
         },
         {
           "id": "ja-en-comparison",
           "category": "comparison",
           "source": "青い箱は赤い箱より小さいです。",
-          "expected_example": "The blue box is smaller than the red box.",
-          "reversed_example": "The blue box is larger than the red box.",
           "required_patterns": [
-            "(?i)\\bblue\\b.{0,20}\\bbox\\b.{0,40}\\bsmaller\\b.{0,20}\\bthan\\b.{0,20}\\bred\\b.{0,20}\\bbox\\b"
+            "(?i)(?:\\bblue\\b.{0,20}\\bbox\\b.{0,40}\\bsmaller\\b.{0,20}\\bthan\\b.{0,20}\\bred\\b.{0,20}\\bbox\\b|\\bred\\b.{0,20}\\bbox\\b.{0,40}\\b(?:larger|bigger)\\b.{0,20}\\bthan\\b.{0,20}\\bblue\\b.{0,20}\\bbox\\b)"
           ],
           "reversed_patterns": [
-            "(?i)\\b(?:larger|bigger)\\b.{0,40}\\bthan\\b"
+            "(?i)(?:\\bblue\\b.{0,20}\\bbox\\b.{0,40}\\b(?:larger|bigger)\\b.{0,20}\\bthan\\b.{0,20}\\bred\\b.{0,20}\\bbox\\b|\\bred\\b.{0,20}\\bbox\\b.{0,40}\\bsmaller\\b.{0,20}\\bthan\\b.{0,20}\\bblue\\b.{0,20}\\bbox\\b)"
+          ],
+          "accepted_examples": [
+            "The blue box is smaller than the red box.",
+            "The red box is larger than the blue box."
+          ],
+          "reversed_examples": [
+            "The blue box is larger than the red box.",
+            "The red box is smaller than the blue box."
           ]
         },
         {
           "id": "ja-en-prohibition",
           "category": "prohibition",
           "source": "同期中はファイルを開かないでください。",
-          "expected_example": "Do not open the file while syncing.",
-          "reversed_example": "Please open the file while syncing.",
           "required_patterns": [
-            "(?i)\\b(?:do\\s+not|don't|should\\s+not|shouldn't)\\b",
-            "(?i)\\bopen\\b",
-            "(?i)\\bfile\\b",
-            "(?i)\\b(?:while|during)\\b",
-            "(?i)\\bsync\\w*\\b"
+            "(?i)(?:\\b(?:do\\s+not|don't|should\\s+not|shouldn't)\\b.{0,40}\\bopen\\b.{0,40}\\bfile\\b.{0,40}\\b(?:while|during)\\b.{0,40}\\bsync\\w*\\b|\\b(?:keep|leave)\\b.{0,40}\\bfile\\b.{0,40}\\bclosed\\b.{0,40}\\b(?:while|during)\\b.{0,40}\\bsync\\w*\\b)"
           ],
           "reversed_patterns": [
             "(?i)\\bplease\\s+open\\b"
+          ],
+          "accepted_examples": [
+            "Do not open the file while syncing.",
+            "Keep the file closed while syncing."
+          ],
+          "reversed_examples": [
+            "Please open the file while syncing."
           ]
         }
       ]

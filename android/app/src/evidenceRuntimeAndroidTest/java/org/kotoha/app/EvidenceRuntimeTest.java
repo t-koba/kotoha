@@ -685,20 +685,20 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
         final String id;
         final String category;
         final String source;
-        final String expectedExample;
-        final String reversedExample;
+        final List<String> acceptedExamples;
+        final List<String> reversedExamples;
         final List<Pattern> requiredPatterns;
         final List<Pattern> reversedPatterns;
 
         F01Case(
                 String id, String category, String source,
-                String expectedExample, String reversedExample,
+                List<String> acceptedExamples, List<String> reversedExamples,
                 List<Pattern> requiredPatterns, List<Pattern> reversedPatterns) {
             this.id = id;
             this.category = category;
             this.source = source;
-            this.expectedExample = expectedExample;
-            this.reversedExample = reversedExample;
+            this.acceptedExamples = acceptedExamples;
+            this.reversedExamples = reversedExamples;
             this.requiredPatterns = requiredPatterns;
             this.reversedPatterns = reversedPatterns;
         }
@@ -762,9 +762,23 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
         return Collections.unmodifiableList(result);
     }
 
+    private static List<String> f01Examples(JSONArray values) throws Exception {
+        List<String> result = new ArrayList<>();
+        Set<String> unique = new HashSet<>();
+        for (int i = 0; i < values.length(); i++) {
+            String example = values.getString(i);
+            if (example.trim().isEmpty() || !unique.add(example)) {
+                throw new IllegalArgumentException("invalid F01 example set");
+            }
+            result.add(example);
+        }
+        if (result.isEmpty()) throw new IllegalArgumentException("empty F01 example set");
+        return Collections.unmodifiableList(result);
+    }
+
     private static F01Vector readF01Vector(android.content.Context context) throws Exception {
         String encoded;
-        try (InputStream input = context.getAssets().open("f01-meaning-vector-v1.json");
+        try (InputStream input = context.getAssets().open("f01-meaning-vector-v2.json");
                 ByteArrayOutputStream output = new ByteArrayOutputStream()) {
             byte[] buffer = new byte[8192];
             int count;
@@ -774,11 +788,11 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
             encoded = new String(output.toByteArray(), StandardCharsets.UTF_8);
         }
         JSONObject root = new JSONObject(encoded);
-        if (root.getInt("schema_version") != 1) {
+        if (root.getInt("schema_version") != 2) {
             throw new IllegalArgumentException("unsupported F01 vector schema");
         }
         String vectorId = root.getString("vector_id");
-        if (!"f01-meaning-v1".equals(vectorId)) {
+        if (!"f01-meaning-v2".equals(vectorId)) {
             throw new IllegalArgumentException("unexpected F01 vector id");
         }
         List<F01Direction> directions = new ArrayList<>();
@@ -816,12 +830,19 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                 }
                 F01Case testCase = new F01Case(
                         id, category, item.getString("source"),
-                        item.getString("expected_example"), item.getString("reversed_example"),
+                        f01Examples(item.getJSONArray("accepted_examples")),
+                        f01Examples(item.getJSONArray("reversed_examples")),
                         f01Patterns(item.getJSONArray("required_patterns")),
                         f01Patterns(item.getJSONArray("reversed_patterns")));
-                if (!"preserved".equals(classifyF01(testCase, testCase.expectedExample)) ||
-                        !"reversed".equals(classifyF01(testCase, testCase.reversedExample))) {
-                    throw new IllegalArgumentException("invalid F01 vector fixture");
+                for (String example : testCase.acceptedExamples) {
+                    if (!"preserved".equals(classifyF01(testCase, example))) {
+                        throw new IllegalArgumentException("invalid F01 accepted example");
+                    }
+                }
+                for (String example : testCase.reversedExamples) {
+                    if (!"reversed".equals(classifyF01(testCase, example))) {
+                        throw new IllegalArgumentException("invalid F01 reversed example");
+                    }
                 }
                 cases.add(testCase);
             }
@@ -1026,18 +1047,20 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
 
     public void testF01RuleExamplesAreConsistent() throws Exception {
         F01Vector vector = readF01Vector(getInstrumentation().getContext());
-        assertEquals("f01-meaning-v1", vector.id);
+        assertEquals("f01-meaning-v2", vector.id);
         assertEquals(2, vector.directions.size());
         List<String> expectedOutputs = new ArrayList<>();
         for (F01Direction direction : vector.directions) {
             assertEquals("none", direction.formRequest);
             assertEquals(8, direction.cases.size());
             for (F01Case testCase : direction.cases) {
-                assertEquals(testCase.id, "preserved",
-                        classifyF01(testCase, testCase.expectedExample));
-                assertEquals(testCase.id, "reversed",
-                        classifyF01(testCase, testCase.reversedExample));
-                expectedOutputs.add(testCase.expectedExample);
+                for (String example : testCase.acceptedExamples) {
+                    assertEquals(testCase.id, "preserved", classifyF01(testCase, example));
+                }
+                for (String example : testCase.reversedExamples) {
+                    assertEquals(testCase.id, "reversed", classifyF01(testCase, example));
+                }
+                expectedOutputs.add(testCase.acceptedExamples.get(0));
             }
         }
         String report = buildF01Report(
@@ -1045,8 +1068,12 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
         for (F01Direction direction : vector.directions) {
             for (F01Case testCase : direction.cases) {
                 assertFalse(testCase.id, report.contains(testCase.source));
-                assertFalse(testCase.id, report.contains(testCase.expectedExample));
-                assertFalse(testCase.id, report.contains(testCase.reversedExample));
+                for (String example : testCase.acceptedExamples) {
+                    assertFalse(testCase.id, report.contains(example));
+                }
+                for (String example : testCase.reversedExamples) {
+                    assertFalse(testCase.id, report.contains(example));
+                }
             }
         }
     }

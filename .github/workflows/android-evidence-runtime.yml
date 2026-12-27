@@ -469,7 +469,7 @@ jobs:
                   raise ValueError
               report = json.loads(path.read_text(encoding="utf-8"))
               if (set(report) != {"schema_version", "vector_id", "model_id", "model_sha256", "directions", "unassessed_directions"} or
-                      report["schema_version"] != 1 or report["vector_id"] != "f01-meaning-v1" or
+                      report["schema_version"] != 1 or report["vector_id"] != "f01-meaning-v2" or
                       report["model_id"] != "plamo-3-translate-0.8b" or
                       report["model_sha256"] != "70891ec70dc7ab4205745a38307867c2881b99239f20327927633abfe4bc9ec6"):
                   raise ValueError
