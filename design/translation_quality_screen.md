@@ -23,6 +23,20 @@ The table shows chrF++ points from `plamo-quality-report-52001648866-1/plamo-qua
 
 Compare systems within a direction, not raw scores across scripts or datasets.
 
+## English-source document-context experiment
+
+[Run 52072502561](https://github.com/t-koba/kotoha/actions/runs/52072502561) on `8cebb775adaffdc08857bb1237efec2ae8714b6e` completed the three supported English-source directions, 100 selected examples each, with nonempty canaries and no incomplete examples or runner errors. It used the same pinned IDs, PLaMo model, scorer, released-system outputs, and bootstrap gate as the no-context baseline. The `previous` strategy passed only the immediate prior same-document source segment's final product chunk as source-only PFML3 context when an eligible predecessor existed; Kannada remained excluded.
+
+The paired comparison uses 10,000 stratified resamples, seed 42, and the unchanged −3-point lower-bound gate. Difference is PLaMo minus the best released system. The table compares it with the matched no-context baseline above; report and comparison artifacts contain only IDs, status/reason codes, metrics, and provenance, not source text, context, or generated translations. Report: 58,468 bytes, SHA-256 `d127ea881b87007d8607237e0c25ce314c4a070e9821ebca2e4f7c958d99e1f0`; comparison: 60,128 bytes, SHA-256 `82c3cbb163b28a45318fc861818a631e0efc3de87d8f81aab3e573882869bc4f`.
+
+| From English to | No-context difference | Context difference | Context lower bound | Gate |
+|---|---:|---:|---:|---|
+| Japanese | −4.56 | −4.64 | −9.50 | Fail |
+| Gujarati | −4.08 | −3.20 | −4.37 | Fail |
+| Malayalam | −6.47 | −5.53 | −6.94 | Fail |
+
+Gujarati and Malayalam point differences improved, while Japanese was slightly lower; none of the three context lower bounds reaches −3. The automatic screen therefore still supports no direction, and every product translation route remains disabled. This host experiment establishes neither human quality nor device performance or app-route acceptance.
+
 ## Japanese → English: independent WMT23 screen
 
 [Run 51914443240](https://github.com/t-koba/kotoha/actions/runs/51914443240) at `bdf9d4de9b95a3e8ca4ec6adae8323f821f59ec3` completed **100/100** examples (101 chunks, no retry splits or runner errors). In `plamo-quality-ja-en-51914443240-1/ja-en.json`, PLaMo scored **49.24** pooled versus **51.80** for GPT4-5shot, the best of 17 submissions. The difference was **−2.56**, with a one-sided 95% lower bound of **−4.25**. Domain scores were 48.75 (ad), 48.93 (ec), 46.26 (news), 52.05 (qa) and 50.82 (user_review). These are host results, not Android or human assessments.
