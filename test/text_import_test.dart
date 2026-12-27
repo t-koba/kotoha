@@ -156,6 +156,22 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<void> waitForPdfOrderReview(WidgetTester tester) async {
+    final dialog = field('pdf-reading-order-dialog');
+    final failure = find.textContaining(genericNotice);
+    for (var attempt = 0; attempt < 100; attempt++) {
+      await tester.pump(const Duration(milliseconds: 50));
+      if (dialog.evaluate().isNotEmpty) return;
+      if (failure.evaluate().isNotEmpty) {
+        fail('PDF import failed before presenting reading-order review.');
+      }
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+    }
+    fail('PDF import did not reach reading-order review.');
+  }
+
   _File textFile(String name, String text) {
     final bytes = utf8.encode(text);
     return _File(name, bytes.length, () async => bytes);
@@ -255,6 +271,7 @@ void main() {
         _File('two-column.pdf', bytes.length, () async => bytes);
 
     await import(tester);
+    await waitForPdfOrderReview(tester);
     expect(field('pdf-reading-order-dialog'), findsOneWidget);
     final moveUp = field(
       'pdf-page-0-region-${secondRegion.regionIndex}-move-up',
@@ -284,6 +301,7 @@ void main() {
         _File('two-column.pdf', bytes.length, () async => bytes);
 
     await import(tester);
+    await waitForPdfOrderReview(tester);
     expect(field('pdf-reading-order-dialog'), findsOneWidget);
     await tester.tap(field('pdf-reading-order-cancel'));
     await tester.pumpAndSettle();
