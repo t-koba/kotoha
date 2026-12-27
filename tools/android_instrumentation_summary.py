@@ -136,8 +136,8 @@ _EXISTING_CASES = {
     "org.kotoha.app.ModelPackageTest#testIndexedListUsesBoundedKeysetPagesAndDeletesRows": (
         "indexed-list-bounded-pages"
     ),
-    "org.kotoha.app.ModelPackageTest#testIndexMigrationAndJournalRecovery": (
-        "index-migration-journal-recovery"
+    "org.kotoha.app.ModelPackageTest#testIndexJournalRecovery": (
+        "index-journal-recovery"
     ),
     "org.kotoha.app.ModelPackageTest#testStorePackageRejectsInvalidRequestsBeforeOpeningProvider": (
         "store-package-invalid-requests"
@@ -163,14 +163,14 @@ _EXISTING_CASES = {
     "org.kotoha.app.ModelPackageTest#testRuntimeWeightLengthMismatchRefusesLease": (
         "runtime-weight-length-mismatch-refuses-lease"
     ),
-    "org.kotoha.app.ModelPackageTest#testCurrentReadsRejectLegacyMetadataAfterMigration": (
+    "org.kotoha.app.ModelPackageTest#testCurrentReadsRejectLegacyMetadata": (
         "model-reads-reject-legacy-metadata"
     ),
     "org.kotoha.app.ModelPackageTest#testUserLocalPackageNeedsNoSignatureAndIsLeasable": (
         "model-user-local-no-signature-leasable"
     ),
-    "org.kotoha.app.ModelPackageTest#testV1IndexAndMetadataMigrateToDeploymentSigned": (
-        "model-v1-migrate-to-deployment-signed"
+    "org.kotoha.app.ModelPackageTest#testLegacyStoreFormatsAreRefusedWithoutMutation": (
+        "legacy-store-formats-refused"
     ),
 }
 _PROTECTED_KEY_CASES = {
