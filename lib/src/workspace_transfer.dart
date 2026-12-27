@@ -83,13 +83,7 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
     }
   }
 
-  // Only the notice this screen owns is retired here: no SnackBar queue and
-  // no notice another caller showed is touched.
-  // NOTE: draft show previously cancelled its timer before checking mounted
-  // and left the old timer reference in the field until reassigned; the
-  // holder cancels-and-nulls first instead. Unobservable: the field is
-  // reassigned microseconds later and dispose cancels any live timer.
-  // tests; dispose still cancels any live timer.
+  // Only this screen's notice is retired; unrelated SnackBars are untouched.
   void _clearSourceImportNotice() => _sourceImportNotice.clear(
     _sourceImportNotice.generation,
     isMounted: () => mounted,
@@ -157,9 +151,6 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
       failureNotice: strings.exportFailureNotice,
     );
   }
-
-  // Every field, including empty bodies and language labels, so an edit guard
-  // never treats a language-only change as no change.
 
   Future<void> _restoreWorkspace() async {
     if (_modelActionsDisabled) return;
