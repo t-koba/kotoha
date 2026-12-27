@@ -276,6 +276,51 @@
   "replaceSourceQuestion": "現在の原文を読み込んだテキストで置き換えます。訳文は変更されません。",
   "cancelImport": "キャンセル",
   "replaceSource": "置き換える",
+  "pdfReadingOrderTitle": "PDFの読み順を確認",
+  "@pdfReadingOrderTitle": {
+    "description": "PDFのページに複数のテキスト領域がある場合に表示する確認画面のタイトル。"
+  },
+  "pdfReadingOrderDescription": "推定された順序は誤っている場合があります。原文の文言は変更せず、ページ内のテキスト領域を並べ替えられます。画像だけのページはOCRが必要な状態で保持します。",
+  "@pdfReadingOrderDescription": {
+    "description": "PDFの推定読順の制約と手動修正について説明する。"
+  },
+  "pdfReadingOrderPage": "{number}ページ",
+  "@pdfReadingOrderPage": {
+    "description": "PDF読み順の確認画面に表示するページ見出し。",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "pdfReadingOrderRegion": "{page}ページ、領域{region}",
+  "@pdfReadingOrderRegion": {
+    "description": "PDF読み順の確認画面で使うページと領域の識別表示。",
+    "placeholders": {
+      "page": {
+        "type": "int"
+      },
+      "region": {
+        "type": "int"
+      }
+    }
+  },
+  "pdfReadingOrderOcrNeeded": "テキスト層がありません。このページにはOCRが必要です。",
+  "@pdfReadingOrderOcrNeeded": {
+    "description": "スキャンまたは画像だけのPDFページに編集可能なテキスト領域がない理由を示す。"
+  },
+  "pdfReadingOrderMoveUp": "領域を上へ移動",
+  "@pdfReadingOrderMoveUp": {
+    "description": "PDFのテキスト領域を同じページ内で前へ移動する操作のアクセシブルなラベル。"
+  },
+  "pdfReadingOrderMoveDown": "領域を下へ移動",
+  "@pdfReadingOrderMoveDown": {
+    "description": "PDFのテキスト領域を同じページ内で後ろへ移動する操作のアクセシブルなラベル。"
+  },
+  "pdfReadingOrderUse": "この順序で読み込む",
+  "@pdfReadingOrderUse": {
+    "description": "修正したPDFのテキスト順序を読み込みに使うボタン。"
+  },
   "importFailureNotice": "読み込めませんでした。UTF-8の.txt、.md、.markdown、.srt、.vtt、.docx、.odt、.ods、.odp、.html、.htm、.epub、.pptx、.xlsx、.pdf、.json、.csv、.tsv、.xmlファイルを選択してください。",
   "importSourceTooLargeNotice": "このファイルは大きすぎて読み込めません。小さいUTF-8テキストドキュメントを選んでください。",
   "@importSourceTooLargeNotice": {

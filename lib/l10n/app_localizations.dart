@@ -632,6 +632,54 @@ abstract class AppLocalizations {
   /// **'置き換える'**
   String get replaceSource;
 
+  /// PDFのページに複数のテキスト領域がある場合に表示する確認画面のタイトル。
+  ///
+  /// In ja, this message translates to:
+  /// **'PDFの読み順を確認'**
+  String get pdfReadingOrderTitle;
+
+  /// PDFの推定読順の制約と手動修正について説明する。
+  ///
+  /// In ja, this message translates to:
+  /// **'推定された順序は誤っている場合があります。原文の文言は変更せず、ページ内のテキスト領域を並べ替えられます。画像だけのページはOCRが必要な状態で保持します。'**
+  String get pdfReadingOrderDescription;
+
+  /// PDF読み順の確認画面に表示するページ見出し。
+  ///
+  /// In ja, this message translates to:
+  /// **'{number}ページ'**
+  String pdfReadingOrderPage(int number);
+
+  /// PDF読み順の確認画面で使うページと領域の識別表示。
+  ///
+  /// In ja, this message translates to:
+  /// **'{page}ページ、領域{region}'**
+  String pdfReadingOrderRegion(int page, int region);
+
+  /// スキャンまたは画像だけのPDFページに編集可能なテキスト領域がない理由を示す。
+  ///
+  /// In ja, this message translates to:
+  /// **'テキスト層がありません。このページにはOCRが必要です。'**
+  String get pdfReadingOrderOcrNeeded;
+
+  /// PDFのテキスト領域を同じページ内で前へ移動する操作のアクセシブルなラベル。
+  ///
+  /// In ja, this message translates to:
+  /// **'領域を上へ移動'**
+  String get pdfReadingOrderMoveUp;
+
+  /// PDFのテキスト領域を同じページ内で後ろへ移動する操作のアクセシブルなラベル。
+  ///
+  /// In ja, this message translates to:
+  /// **'領域を下へ移動'**
+  String get pdfReadingOrderMoveDown;
+
+  /// 修正したPDFのテキスト順序を読み込みに使うボタン。
+  ///
+  /// In ja, this message translates to:
+  /// **'この順序で読み込む'**
+  String get pdfReadingOrderUse;
+
   /// No description provided for @importFailureNotice.
   ///
   /// In ja, this message translates to:
@@ -1358,7 +1406,7 @@ abstract class AppLocalizations {
   /// **'コードブロック'**
   String get documentReviewCodeBlock;
 
-  /// 原文のタブ区切り列が訳文に残っていないことを示す確認案内。
+  /// 原文のタブ文字が訳文に残っていないことを示す確認案内。
   ///
   /// In ja, this message translates to:
   /// **'タブ区切り'**

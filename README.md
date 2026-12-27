@@ -141,11 +141,14 @@ or `.odt` file contributes its body text, an `.html` file its page text, an
 notes, and an `.xlsx` or `.ods` spreadsheet its sheets, in document order.
 For supported structured formats, recognized headings, list items, table rows,
 links and paragraph breaks keep their document order.
-A `.pdf` contributes page text in the extractor's order, with each page
-introduced by a `# Page N` heading; images, annotations and form fields are not
-read. A page without extractable text (for example, a scan) keeps its page
-heading with a `(no text layer; OCR needed)` marker instead of being dropped;
-Kotoha does not perform OCR.
+A `.pdf` contributes text-layer paragraph blocks in the extractor's
+heuristic reading-order suggestion, with each page introduced by a `#
+Page N` heading. When a page has multiple blocks, an accessible review
+dialog lets you move text regions within that page; the extracted wording
+is unchanged. A page without text blocks keeps its heading with a `(no
+text layer; OCR needed)` marker instead of being dropped. Image-only
+content is not rendered or OCRed; annotations and form fields are not
+imported.
 
 - Import replaces only **Source text**, after the **Replace source text?**
   confirmation. Translations do not change.

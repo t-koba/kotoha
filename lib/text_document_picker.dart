@@ -97,6 +97,11 @@ Future<String> decodeSourceDocument(String name, Uint8List bytes) async {
   return utf8.decode(bytes, allowMalformed: false);
 }
 
+/// Extracts a PDF layout off the UI isolate so its inferred order can be
+/// reviewed before the text is applied to the workspace.
+Future<PdfDocumentLayout> decodePdfDocumentLayout(Uint8List bytes) =>
+    compute(pdfDocumentLayout, bytes);
+
 String _decodeHtml(Uint8List bytes) => htmlDocumentText(utf8.decode(bytes));
 
 Future<TextDocument?> pickTextDocument({

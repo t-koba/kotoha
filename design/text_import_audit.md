@@ -644,16 +644,21 @@ published packages.
   generic notice and draft preservation as the other formats. No package
   content is written to disk.
 - Source import also accepts `.pdf` within the same raw-byte bound. The pure
-  Dart `pdf_document` and `pdf_graphics` packages (the dart-pdf suite, Apache-2.0)
-  parse the file and extract each page's text in reading order; every page is
-  introduced by a `# Page N` heading so the extracted text can be compared with
-  the source, and a page without extractable text keeps its heading with a
-  `(no text layer; OCR needed)` marker instead of disappearing, so the page
-  correspondence stays visible. At most 500 pages and 4 MiB of extracted text
-  are read: a larger document fails closed rather than truncating. Images, annotations, form fields and scanned
-  page OCR are not read, and an encrypted document without its password fails
-  closed with the same generic notice and draft preservation as the other
-  formats. Nothing is rendered and no page image is produced.
+  Dart `pdf_document` and `pdf_graphics` packages (the dart-pdf suite,
+  Apache-2.0) use `PdfTextExtractor.reflowPage` to infer paragraph blocks and
+  keep their page-space bounds, page identity and page rotation during import.
+  This order is heuristic, not a reading-order contract supplied by PDF. When
+  any page has multiple text blocks, an accessible review dialog lets the user
+  move blocks within that page; only their order changes, not the extracted
+  block text. Confirmed text enters the existing workspace and text-export
+  path under `# Page N` headings; region bounds are not persisted in the flat
+  workspace. A page without text blocks retains its heading with a `(no text
+  layer; OCR needed)` marker. At most 500 pages and 4 MiB of extracted text
+  are read: a larger document fails closed rather than truncating. Image-only
+  content is not decoded, rendered or OCRed; annotations and form fields are
+  not imported. An encrypted document without its password fails closed with
+  the same generic notice and draft preservation as the other formats. No
+  page image is produced.
 - Source import also accepts `.json` within the same raw-byte bound. It is
   decoded as strict UTF-8 like the other text documents and is not parsed at
   import: when the text is valid JSON, the source workspace's **Structured JSON

@@ -276,6 +276,51 @@
   "replaceSourceQuestion": "The imported text will replace your current source text. Translations will not change.",
   "cancelImport": "Cancel",
   "replaceSource": "Replace",
+  "pdfReadingOrderTitle": "Review PDF reading order",
+  "@pdfReadingOrderTitle": {
+    "description": "Title of the review shown when a PDF page has multiple inferred text regions."
+  },
+  "pdfReadingOrderDescription": "The suggested order may be wrong. Move text regions within each page; their text is unchanged. Image-only pages remain marked as needing OCR.",
+  "@pdfReadingOrderDescription": {
+    "description": "Explains the limits and manual correction of inferred PDF text order."
+  },
+  "pdfReadingOrderPage": "Page {number}",
+  "@pdfReadingOrderPage": {
+    "description": "Heading for one PDF page in the reading-order review.",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "pdfReadingOrderRegion": "Page {page}, region {region}",
+  "@pdfReadingOrderRegion": {
+    "description": "Stable page and region identity in the PDF reading-order review.",
+    "placeholders": {
+      "page": {
+        "type": "int"
+      },
+      "region": {
+        "type": "int"
+      }
+    }
+  },
+  "pdfReadingOrderOcrNeeded": "No text layer; OCR is needed for this page.",
+  "@pdfReadingOrderOcrNeeded": {
+    "description": "Explains why a scanned or image-only PDF page has no editable text regions."
+  },
+  "pdfReadingOrderMoveUp": "Move region up",
+  "@pdfReadingOrderMoveUp": {
+    "description": "Accessible label for moving a PDF text region earlier within its page."
+  },
+  "pdfReadingOrderMoveDown": "Move region down",
+  "@pdfReadingOrderMoveDown": {
+    "description": "Accessible label for moving a PDF text region later within its page."
+  },
+  "pdfReadingOrderUse": "Use this order",
+  "@pdfReadingOrderUse": {
+    "description": "Confirms the corrected PDF text order for import."
+  },
   "importFailureNotice": "Could not import this document. Choose a UTF-8 .txt, .md, .markdown, .srt, .vtt, .docx, .odt, .ods, .odp, .html, .htm, .epub, .pptx, .xlsx, .pdf, .json, .csv, .tsv or .xml file.",
   "importSourceTooLargeNotice": "This file is too large to import. Choose a smaller UTF-8 text document.",
   "@importSourceTooLargeNotice": {

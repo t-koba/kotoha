@@ -4,51 +4,20 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kotoha/pdf_document.dart';
 
-// A minimal generator: one Helvetica font, one content stream per page.
-String _pdf(List<String> pages) {
-  final font = 3 + pages.length * 2;
-  final objects = <String>[
-    '<< /Type /Catalog /Pages 2 0 R >>',
-    '<< /Type /Pages /Kids [${[for (var i = 0; i < pages.length; i++) '${3 + i * 2} 0 R'].join(' ')}] /Count ${pages.length} >>',
-  ];
-  for (var i = 0; i < pages.length; i++) {
-    final page = 3 + i * 2;
-    objects.add(
-      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] '
-      '/Contents ${page + 1} 0 R '
-      '/Resources << /Font << /F1 $font 0 R >> >> >>',
-    );
-    final content = 'BT /F1 24 Tf 72 720 Td (${pages[i]}) Tj ET';
-    objects.add('<< /Length ${content.length} >>\nstream\n$content\nendstream');
-  }
-  objects.add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
-  final buffer = StringBuffer('%PDF-1.4\n');
-  final offsets = <int>[];
-  for (var i = 0; i < objects.length; i++) {
-    offsets.add(buffer.length);
-    buffer.write('${i + 1} 0 obj\n${objects[i]}\nendobj\n');
-  }
-  final xref = buffer.length;
-  buffer.write('xref\n0 ${objects.length + 1}\n0000000000 65535 f \n');
-  for (final offset in offsets) {
-    buffer.write('${offset.toString().padLeft(10, '0')} 00000 n \n');
-  }
-  buffer.write(
-    'trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\n'
-    'startxref\n$xref\n%%EOF\n',
-  );
-  return buffer.toString();
-}
+import 'support/pdf_fixtures.dart';
 
 Uint8List _bytes(String value) => Uint8List.fromList(utf8.encode(value));
 
 void main() {
   test('reads one page of text under a page heading', () {
-    expect(pdfDocumentText(_bytes(_pdf(['Hello PDF']))), '# Page 1\nHello PDF');
+    expect(
+      pdfDocumentText(pdfWithTextPages(['Hello PDF'])),
+      '# Page 1\nHello PDF',
+    );
   });
 
   test('keeps document page order and marks a page without text', () {
-    final text = pdfDocumentText(_bytes(_pdf(['First', '', 'Third'])));
+    final text = pdfDocumentText(pdfWithTextPages(['First', '', 'Third']));
     expect(text, contains('# Page 1\nFirst'));
     expect(text, contains('# Page 2 $pdfPageWithoutTextMarker'));
     expect(text, contains('# Page 3\nThird'));
@@ -56,12 +25,58 @@ void main() {
   });
 
   test('marks every page of a document with no text layer', () {
-    final text = pdfDocumentText(_bytes(_pdf(['', ''])));
+    final text = pdfDocumentText(pdfWithTextPages(['', '']));
     expect(
       text,
       '# Page 1 $pdfPageWithoutTextMarker\n\n'
       '# Page 2 $pdfPageWithoutTextMarker',
     );
+  });
+
+  test('retains two-column region identity and bounds when order changes', () {
+    final layout = pdfDocumentLayout(
+      pdfWithContents([
+        'BT /F1 12 Tf 72 720 Td (Left top) Tj 0 -18 Td (Left bottom) Tj ET\n'
+            'BT /F1 12 Tf 320 720 Td (Right top) Tj 0 -18 Td (Right bottom) Tj ET',
+      ]),
+    );
+    final page = layout.pages.single;
+    expect(layout.needsOrderReview, isTrue);
+    expect(page.regions.length, greaterThanOrEqualTo(2));
+    expect(page.regions.map((region) => region.bounds.left).toSet().length, 2);
+
+    final original = page.regions;
+    final moved = layout.reorderRegion(0, 0, 1);
+    final corrected = moved.pages.single.regions;
+    expect(corrected.map((region) => region.text), [
+      original[1].text,
+      original[0].text,
+      ...original.skip(2).map((r) => r.text),
+    ]);
+    expect(corrected.first.regionIndex, original[1].regionIndex);
+    expect(corrected.first.bounds.left, original[1].bounds.left);
+    expect(corrected.first.bounds.bottom, original[1].bounds.bottom);
+    expect(corrected.first.bounds.right, original[1].bounds.right);
+    expect(corrected.first.bounds.top, original[1].bounds.top);
+    expect(layout.text, contains(original.first.text));
+    expect(
+      moved.text.indexOf(original[1].text),
+      lessThan(moved.text.indexOf(original[0].text)),
+    );
+  });
+
+  test('keeps page rotation and region bounds from a rotated page', () {
+    final layout = pdfDocumentLayout(
+      pdfWithContents(
+        ['BT /F1 18 Tf 72 720 Td (Rotated page text) Tj ET'],
+        rotations: [90],
+      ),
+    );
+    final page = layout.pages.single;
+    expect(page.rotation, 90);
+    expect(page.regions.single.text, 'Rotated page text');
+    expect(page.regions.single.bounds.width, greaterThan(0));
+    expect(page.regions.single.bounds.height, greaterThan(0));
   });
 
   test('rejects bytes that are not a PDF', () {
@@ -73,14 +88,14 @@ void main() {
 
   test('rejects a document over the page bound', () {
     expect(
-      () => pdfDocumentText(_bytes(_pdf(['One', 'Two'])), maxPages: 1),
+      () => pdfDocumentText(pdfWithTextPages(['One', 'Two']), maxPages: 1),
       throwsA(isA<PdfDocumentException>()),
     );
   });
 
   test('rejects a document over the text bound', () {
     expect(
-      () => pdfDocumentText(_bytes(_pdf(['Hello PDF'])), maxLength: 3),
+      () => pdfDocumentText(pdfWithTextPages(['Hello PDF']), maxLength: 3),
       throwsA(isA<PdfDocumentException>()),
     );
   });

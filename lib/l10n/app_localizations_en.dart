@@ -323,6 +323,36 @@ class AppLocalizationsEn extends AppLocalizations {
   String get replaceSource => 'Replace';
 
   @override
+  String get pdfReadingOrderTitle => 'Review PDF reading order';
+
+  @override
+  String get pdfReadingOrderDescription =>
+      'The suggested order may be wrong. Move text regions within each page; their text is unchanged. Image-only pages remain marked as needing OCR.';
+
+  @override
+  String pdfReadingOrderPage(int number) {
+    return 'Page $number';
+  }
+
+  @override
+  String pdfReadingOrderRegion(int page, int region) {
+    return 'Page $page, region $region';
+  }
+
+  @override
+  String get pdfReadingOrderOcrNeeded =>
+      'No text layer; OCR is needed for this page.';
+
+  @override
+  String get pdfReadingOrderMoveUp => 'Move region up';
+
+  @override
+  String get pdfReadingOrderMoveDown => 'Move region down';
+
+  @override
+  String get pdfReadingOrderUse => 'Use this order';
+
+  @override
   String get importFailureNotice =>
       'Could not import this document. Choose a UTF-8 .txt, .md, .markdown, .srt, .vtt, .docx, .odt, .ods, .odp, .html, .htm, .epub, .pptx, .xlsx, .pdf, .json, .csv, .tsv or .xml file.';
 

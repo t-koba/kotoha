@@ -311,6 +311,35 @@ class AppLocalizationsJa extends AppLocalizations {
   String get replaceSource => '置き換える';
 
   @override
+  String get pdfReadingOrderTitle => 'PDFの読み順を確認';
+
+  @override
+  String get pdfReadingOrderDescription =>
+      '推定された順序は誤っている場合があります。原文の文言は変更せず、ページ内のテキスト領域を並べ替えられます。画像だけのページはOCRが必要な状態で保持します。';
+
+  @override
+  String pdfReadingOrderPage(int number) {
+    return '$numberページ';
+  }
+
+  @override
+  String pdfReadingOrderRegion(int page, int region) {
+    return '$pageページ、領域$region';
+  }
+
+  @override
+  String get pdfReadingOrderOcrNeeded => 'テキスト層がありません。このページにはOCRが必要です。';
+
+  @override
+  String get pdfReadingOrderMoveUp => '領域を上へ移動';
+
+  @override
+  String get pdfReadingOrderMoveDown => '領域を下へ移動';
+
+  @override
+  String get pdfReadingOrderUse => 'この順序で読み込む';
+
+  @override
   String get importFailureNotice =>
       '読み込めませんでした。UTF-8の.txt、.md、.markdown、.srt、.vtt、.docx、.odt、.ods、.odp、.html、.htm、.epub、.pptx、.xlsx、.pdf、.json、.csv、.tsv、.xmlファイルを選択してください。';
 

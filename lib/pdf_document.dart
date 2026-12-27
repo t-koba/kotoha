@@ -23,18 +23,113 @@ class PdfDocumentException extends FormatException {
 /// needs OCR; Kotoha adopts no OCR engine, so the state is only made visible.
 const pdfPageWithoutTextMarker = '(no text layer; OCR needed)';
 
-/// Extracts editable text from a PDF document.
+/// Page-space bounds in PDF points (origin at the page's bottom-left).
+final class PdfTextBounds {
+  const PdfTextBounds({
+    required this.left,
+    required this.bottom,
+    required this.right,
+    required this.top,
+  });
+
+  final double left;
+  final double bottom;
+  final double right;
+  final double top;
+
+  double get width => right - left;
+  double get height => top - bottom;
+}
+
+/// One text region inferred by the PDF extractor.
 ///
-/// Pages are read in document order, each page's text in the engine's reading
-/// order. Every page is introduced by a `# Page N` heading so the source can be
-/// compared with the translation; a page without extractable text keeps its
-/// heading and carries [pdfPageWithoutTextMarker] instead of being dropped.
-/// Images, annotations and form fields are not read.
+/// [regionIndex] identifies the region in the extractor's suggested order;
+/// reordering a page does not change that identity or its source bounds.
+final class PdfTextRegion {
+  const PdfTextRegion({
+    required this.regionIndex,
+    required this.bounds,
+    required this.text,
+  });
+
+  final int regionIndex;
+  final PdfTextBounds bounds;
+  final String text;
+}
+
+/// Text regions from one PDF page, with their page-space positions.
+final class PdfTextPage {
+  PdfTextPage({
+    required this.pageIndex,
+    required this.width,
+    required this.height,
+    required this.rotation,
+    required List<PdfTextRegion> regions,
+  }) : regions = List.unmodifiable(regions);
+
+  final int pageIndex;
+  final double width;
+  final double height;
+  final int rotation;
+  final List<PdfTextRegion> regions;
+
+  bool get needsOcr => regions.isEmpty;
+
+  PdfTextPage reorderRegions(int fromIndex, int toIndex) {
+    RangeError.checkValidIndex(fromIndex, regions, 'fromIndex');
+    RangeError.checkValidIndex(toIndex, regions, 'toIndex');
+    if (fromIndex == toIndex) return this;
+    final reordered = List<PdfTextRegion>.of(regions);
+    final region = reordered.removeAt(fromIndex);
+    reordered.insert(toIndex, region);
+    return PdfTextPage(
+      pageIndex: pageIndex,
+      width: width,
+      height: height,
+      rotation: rotation,
+      regions: reordered,
+    );
+  }
+
+  String get text => needsOcr
+      ? '# Page ${pageIndex + 1} $pdfPageWithoutTextMarker'
+      : '# Page ${pageIndex + 1}\n${regions.map((region) => region.text).join('\n\n')}';
+}
+
+/// Inferred text regions for a document, in page order.
+///
+/// The package's reflow is a suggestion: PDF files do not carry a universal
+/// reading-order contract. Moving a region changes only the order in [text],
+/// not its extracted wording, page identity, or bounds.
+final class PdfDocumentLayout {
+  PdfDocumentLayout({required List<PdfTextPage> pages})
+    : pages = List.unmodifiable(pages);
+
+  final List<PdfTextPage> pages;
+
+  bool get needsOrderReview => pages.any((page) => page.regions.length > 1);
+
+  PdfDocumentLayout reorderRegion(int pageIndex, int fromIndex, int toIndex) {
+    RangeError.checkValidIndex(pageIndex, pages, 'pageIndex');
+    final reordered = List<PdfTextPage>.of(pages);
+    reordered[pageIndex] = pages[pageIndex].reorderRegions(fromIndex, toIndex);
+    return PdfDocumentLayout(pages: reordered);
+  }
+
+  String get text => pages.map((page) => page.text).join('\n\n');
+}
+
+/// Extracts text blocks and their page positions from a PDF.
+///
+/// Pages are preserved in document order. Each page's blocks use the
+/// extractor's inferred paragraph order and retain page-space bounds for
+/// optional user correction. A page with no text blocks keeps its heading and
+/// carries [pdfPageWithoutTextMarker]. Images are not rendered or OCRed.
 ///
 /// Throws [PdfDocumentException] when [bytes] is not a readable PDF (an
 /// encrypted document without its password included), or when the document
 /// exceeds [maxPages] or [maxLength].
-String pdfDocumentText(
+PdfDocumentLayout pdfDocumentLayout(
   Uint8List bytes, {
   int maxPages = maxPdfPages,
   int maxLength = maxPdfTextLength,
@@ -44,21 +139,44 @@ String pdfDocumentText(
     if (document.pageCount > maxPages) {
       throw const PdfDocumentException('The PDF document has too many pages.');
     }
-    final pages = <String>[];
+    final pages = <PdfTextPage>[];
     var length = 0;
     for (var index = 0; index < document.pageCount; index++) {
-      final text = PdfTextExtractor.extract(document, index).text.trim();
-      length += text.length;
-      if (length > maxLength) {
-        throw const PdfDocumentException('The PDF document is too large.');
+      final page = document.page(index);
+      final box = page.cropBox;
+      final blocks = PdfTextExtractor.reflowPage(document, index).blocks;
+      final regions = <PdfTextRegion>[];
+      for (var regionIndex = 0; regionIndex < blocks.length; regionIndex++) {
+        final block = blocks[regionIndex];
+        if (block.text.trim().isEmpty) continue;
+        length += block.text.length;
+        if (length > maxLength) {
+          throw const PdfDocumentException('The PDF document is too large.');
+        }
+        regions.add(
+          PdfTextRegion(
+            regionIndex: regionIndex,
+            bounds: PdfTextBounds(
+              left: block.bounds.left,
+              bottom: block.bounds.bottom,
+              right: block.bounds.right,
+              top: block.bounds.top,
+            ),
+            text: block.text,
+          ),
+        );
       }
       pages.add(
-        text.isEmpty
-            ? '# Page ${index + 1} $pdfPageWithoutTextMarker'
-            : '# Page ${index + 1}\n$text',
+        PdfTextPage(
+          pageIndex: index,
+          width: box.width,
+          height: box.height,
+          rotation: page.rotation,
+          regions: regions,
+        ),
       );
     }
-    return pages.join('\n\n');
+    return PdfDocumentLayout(pages: pages);
   } on PdfDocumentException {
     rethrow;
   } on Object {
@@ -66,3 +184,12 @@ String pdfDocumentText(
     throw const PdfDocumentException('The PDF document could not be read.');
   }
 }
+
+/// Extracts editable text in the PDF extractor's suggested reading order.
+///
+/// Use [pdfDocumentLayout] when the user should be able to correct the order.
+String pdfDocumentText(
+  Uint8List bytes, {
+  int maxPages = maxPdfPages,
+  int maxLength = maxPdfTextLength,
+}) => pdfDocumentLayout(bytes, maxPages: maxPages, maxLength: maxLength).text;

@@ -9,10 +9,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kotoha/main.dart';
+import 'package:kotoha/pdf_document.dart';
 import 'package:kotoha/text_document_picker.dart';
 import 'package:kotoha/l10n/app_localizations.dart';
 import 'package:kotoha/l10n/app_localizations_en.dart';
 import 'package:kotoha/l10n/app_localizations_ja.dart';
+
+import 'support/pdf_fixtures.dart';
 
 class _Picker extends FileSelectorPlatform {
   Future<XFile?> Function() pick = () async => null;
@@ -235,6 +238,58 @@ void main() {
       decodeSourceDocument('broken.docx', Uint8List(4)),
       throwsFormatException,
     );
+  });
+
+  importTest('PDF import lets a user correct inferred region order', (
+    tester,
+  ) async {
+    await open(tester);
+    final bytes = pdfWithContents([
+      'BT /F1 12 Tf 72 720 Td (Left top) Tj 0 -18 Td (Left bottom) Tj ET\n'
+          'BT /F1 12 Tf 320 720 Td (Right top) Tj 0 -18 Td (Right bottom) Tj ET',
+    ]);
+    final inferred = pdfDocumentLayout(bytes);
+    expect(inferred.pages.single.regions.length, greaterThanOrEqualTo(2));
+    final secondRegion = inferred.pages.single.regions[1];
+    picker.pick = () async =>
+        _File('two-column.pdf', bytes.length, () async => bytes);
+
+    await import(tester);
+    expect(field('pdf-reading-order-dialog'), findsOneWidget);
+    final moveUp = field(
+      'pdf-page-0-region-${secondRegion.regionIndex}-move-up',
+    );
+    expect(tester.widget<IconButton>(moveUp).onPressed, isNotNull);
+    await tester.tap(moveUp);
+    await tester.pumpAndSettle();
+    await tester.tap(field('pdf-reading-order-use'));
+    await tester.pumpAndSettle();
+
+    expect(
+      controller(tester, 'source-text').text,
+      inferred.reorderRegion(0, 1, 0).text,
+    );
+    expect(controller(tester, 'source-text').text, isNot(inferred.text));
+  });
+
+  importTest('cancelling PDF order review leaves source text unchanged', (
+    tester,
+  ) async {
+    await open(tester, source: 'existing source');
+    final bytes = pdfWithContents([
+      'BT /F1 12 Tf 72 720 Td (Left top) Tj 0 -18 Td (Left bottom) Tj ET\n'
+          'BT /F1 12 Tf 320 720 Td (Right top) Tj 0 -18 Td (Right bottom) Tj ET',
+    ]);
+    picker.pick = () async =>
+        _File('two-column.pdf', bytes.length, () async => bytes);
+
+    await import(tester);
+    expect(field('pdf-reading-order-dialog'), findsOneWidget);
+    await tester.tap(field('pdf-reading-order-cancel'));
+    await tester.pumpAndSettle();
+
+    expect(controller(tester, 'source-text').text, 'existing source');
+    expect(field('pdf-reading-order-dialog'), findsNothing);
   });
 
   importTest('a retry leaves an unrelated notice visible', (tester) async {
