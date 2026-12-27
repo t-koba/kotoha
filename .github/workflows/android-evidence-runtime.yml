@@ -54,7 +54,9 @@ jobs:
   evidence-runtime:
     name: Build Android evidence runtime and run selected consumer tests
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # PLaMo modes need the full setup/import, inference, route-check and report budget.
+    # Keep ordinary evidence CI at 60 minutes and reserve 160 for these opt-in paths.
+    timeout-minutes: ${{ (inputs.run_plamo_inference || inputs.run_plamo_import_only) && 160 || 60 }}
     env:
       # Keep Gradle output bounded; failed invocations retain only fixed metadata.
       KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES: '4194304'
