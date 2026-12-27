@@ -117,8 +117,6 @@ jobs:
         run: python3 -m unittest tools/test_unsigned_apple_bundle.py
       - name: Test bounded iOS Simulator lifecycle logging
         run: python3 -m unittest tools/test_ios_lifecycle_log.py
-      - name: Test ad-hoc Apple signature cleanup
-        run: python3 -m unittest tools/test_strip_adhoc_apple_signatures.py
 
   flutter-tests:
     name: Flutter format, analysis, and tests
@@ -1810,9 +1808,7 @@ jobs:
           print(apps[0])
           PYTHON
           )"
-          # Flutter/Xcode may embed ad-hoc signatures without a publisher identity.
-          # Remove only codesign-confirmed ad-hoc signatures, then retain the strict gate.
-          python3 -m tools.strip_adhoc_apple_signatures "$app"
+          # Preserve identity-free ad-hoc seals, but reject any publisher identity.
           python3 tools/check_unsigned_apple_bundle.py "$app"
           executable="$(python3 - "$app/Info.plist" <<'PYTHON'
           import plistlib
@@ -1850,7 +1846,6 @@ jobs:
           )"
           # Preserve Apple-required ad-hoc seals, but reject any publisher identity.
           python3 tools/check_unsigned_apple_bundle.py "$app" \
-            --allow-adhoc-signatures \
             --diagnostics build/macos/unsigned-signature-verification.json
           executable="$(python3 - "$app/Contents/Info.plist" <<'PYTHON'
           import plistlib
@@ -1893,13 +1888,12 @@ jobs:
       - name: Retain macOS unsigned signature diagnostics
         if: >-
           ${{ always() && matrix.platform == 'macos' &&
-              hashFiles('build/macos/unsigned-signature-cleanup.json', 'build/macos/unsigned-signature-verification.json') != '' }}
+              hashFiles('build/macos/unsigned-signature-verification.json') != '' }}
         continue-on-error: true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ${{ env.ARTIFACT_NAME }}-signature-diagnostics
           path: |
-            build/macos/unsigned-signature-cleanup.json
             build/macos/unsigned-signature-verification.json
           if-no-files-found: error
           retention-days: ${{ fromJSON(env.ARTIFACT_RETENTION_DAYS) }}

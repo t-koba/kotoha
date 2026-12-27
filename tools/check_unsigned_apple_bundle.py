@@ -11,7 +11,6 @@ import os
 from pathlib import Path
 import subprocess
 import sys
-from typing import TypeVar
 
 CODE_SUFFIXES = {".app", ".framework", ".bundle", ".xpc", ".appex", ".dylib"}
 DETAIL_KEYS = (
@@ -27,12 +26,9 @@ DETAIL_KEYS = (
 class FailureCategory(Enum):
     INVALID_BUNDLE = "invalid_bundle"
     INSPECTION_FAILED = "inspection_failed"
-    UNEXPECTED_SIGNATURE = "unexpected_signature"
     NOT_EXPLICITLY_ADHOC = "not_explicitly_adhoc"
     TEAM_NOT_EXPLICITLY_ABSENT = "team_not_explicitly_absent"
     AUTHORITY_PRESENT = "authority_present"
-    REMOVAL_FAILED = "removal_failed"
-    SIGNATURE_REMAINS = "signature_remains"
     IO_ERROR = "io_error"
     UNEXPECTED_ERROR = "unexpected_error"
 
@@ -52,14 +48,10 @@ class SignatureFailure(ValueError):
         self.component_role = component_role
 
 
-CheckResult = TypeVar("CheckResult", int, None)
-MAX_REPORTED_COUNT = 2**31 - 1
-
-
 def run_with_diagnostics(
-    check: Callable[[Path], CheckResult], bundle: Path, destination: Path | None
-) -> CheckResult:
-    """Record only fixed codes, redacted rejection states, or a capped cleanup count."""
+    check: Callable[[Path], None], bundle: Path, destination: Path | None
+) -> None:
+    """Record only fixed codes and redacted rejection states."""
     if destination is None:
         return check(bundle)
 
@@ -80,8 +72,6 @@ def run_with_diagnostics(
         raise
     else:
         report = {"outcome": "success"}
-        if result is not None:
-            report["removed"] = min(max(result, 0), MAX_REPORTED_COUNT)
         return result
     finally:
         destination.write_text(json.dumps(report, sort_keys=True) + "\n", encoding="utf-8")
@@ -172,26 +162,33 @@ def safe_signature_states(details: dict[str, tuple[str, ...]]) -> dict[str, str]
     }
 
 
-def check_unsigned(bundle: Path, *, allow_adhoc_signatures: bool = False) -> None:
-    """Require unsigned code, optionally allowing only identity-free ad-hoc signatures."""
+def check_unsigned(bundle: Path) -> None:
+    """Require every code object to be unsigned or identity-free ad hoc."""
     validate_bundle(bundle)
     for code in code_objects(bundle):
         details = inspect_signature(code)
         if details is None:
             continue
         if (
-            allow_adhoc_signatures
-            and details.get("Signature") == ("adhoc",)
+            details.get("Signature") == ("adhoc",)
             and details.get("TeamIdentifier") == ("not set",)
             and not details.get("Authority")
         ):
             continue
         role = component_role(code)
         states = safe_signature_states(details)
+        if details.get("Signature") != ("adhoc",):
+            category = FailureCategory.NOT_EXPLICITLY_ADHOC
+            reason = "signature is not explicitly ad hoc"
+        elif details.get("TeamIdentifier") != ("not set",):
+            category = FailureCategory.TEAM_NOT_EXPLICITLY_ABSENT
+            reason = "team identity is not explicitly absent"
+        else:
+            category = FailureCategory.AUTHORITY_PRESENT
+            reason = "authority metadata is present"
         raise SignatureFailure(
-            FailureCategory.UNEXPECTED_SIGNATURE,
-            f"code signature is not unsigned or confirmed identity-free ad hoc "
-            f"(component_role={role})",
+            category,
+            f"{reason} (component_role={role})",
             signature_states=states,
             component_role=role,
         )
@@ -200,18 +197,11 @@ def check_unsigned(bundle: Path, *, allow_adhoc_signatures: bool = False) -> Non
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("bundle", type=Path)
-    parser.add_argument(
-        "--allow-adhoc-signatures",
-        action="store_true",
-        help="accept only explicit ad-hoc signatures with no authority or team identity",
-    )
     parser.add_argument("--diagnostics", type=Path, help="write a redacted JSON result")
     args = parser.parse_args()
-    def check(bundle: Path) -> None:
-        check_unsigned(bundle, allow_adhoc_signatures=args.allow_adhoc_signatures)
 
     try:
-        run_with_diagnostics(check, args.bundle, args.diagnostics)
+        run_with_diagnostics(check_unsigned, args.bundle, args.diagnostics)
     except (OSError, ValueError) as error:
         print(f"Unsigned Apple artifact check failed: {error}", file=sys.stderr)
         return 1

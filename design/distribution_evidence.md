@@ -27,16 +27,16 @@ gates below, those outputs remain CI evidence only.
 
 ## CI signature contract
 
-The iOS evidence check requires every code object to be unsigned. The macOS
-check preserves the bundle and accepts only code objects that are unsigned or
+Both Apple evidence checks preserve the bundle and accept only code objects
+that are unsigned or
 whose `codesign` metadata explicitly says `Signature=adhoc` and
 `TeamIdentifier=not set`, with no `Authority` field. Any publisher authority,
 team identity, other signature, ambiguous metadata, or inspection failure is a
 failure. Apple describes an ad-hoc signature as sealed without a signing
 identity ([Apple Developer Documentation](https://developer.apple.com/documentation/security/seccodesignatureflags/adhoc)). This check establishes only the absence of publisher identity, not package integrity, notarisation, installability, or normal launch.
-The macOS manifest's schema 8 `signing_status` is `unsigned_or_adhoc` and its
-`signing_identity` is `none`; the disclosure says that explicitly. CI does not
-remove ad-hoc signatures from the macOS bundle.
+The iOS and macOS manifests' schema 8 `signing_status` is `unsigned_or_adhoc`
+and their `signing_identity` is `none`; the disclosure says that explicitly.
+CI does not remove ad-hoc signatures from either Apple bundle.
 
 ## Exact tag, source, and artifact checks
 

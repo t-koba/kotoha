@@ -398,7 +398,7 @@ class ReleaseArtifactTests(unittest.TestCase):
                 })
                 self.assertEqual(
                     manifest["signing_status"],
-                    "unsigned_or_adhoc" if platform == "macos" else "unsigned",
+                    "unsigned_or_adhoc" if platform in {"ios", "macos"} else "unsigned",
                 )
                 self.assertEqual(manifest["notarization_status"], notarization)
                 self.assertEqual(manifest["installability_status"], "not_verified")
@@ -774,7 +774,7 @@ class ReleaseArtifactTests(unittest.TestCase):
             self.assertIn(executable, found)
             self.assertIn(framework, found)
 
-    def test_apple_bundle_check_accepts_only_unsigned_code(self):
+    def test_apple_bundle_check_accepts_unsigned_and_rejects_other_states(self):
         with tempfile.TemporaryDirectory() as temporary:
             app = Path(temporary) / "Kotoha.app"
             executable = app / "Contents" / "MacOS" / "Kotoha"
@@ -787,7 +787,7 @@ class ReleaseArtifactTests(unittest.TestCase):
 
             signed = subprocess.CompletedProcess([], 0)
             with mock.patch("tools.check_unsigned_apple_bundle.subprocess.run", return_value=signed):
-                with self.assertRaisesRegex(ValueError, "not unsigned or confirmed identity-free ad hoc"):
+                with self.assertRaisesRegex(ValueError, "signature is not explicitly ad hoc"):
                     check_unsigned(app)
 
             unknown = subprocess.CompletedProcess([], 1, stdout="codesign could not inspect code")

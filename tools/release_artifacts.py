@@ -51,8 +51,10 @@ DISCLOSURES = {
         "with a user-controlled key. This CI artifact is not a consumer release."
     ),
     "ios": (
-        "Unsigned iOS app bundle with no provisioning profile; device installation "
-        "and distribution are not verified. This CI artifact is not a consumer release."
+        "No publisher identity: iOS code may be unsigned or ad-hoc signed without "
+        "authority or team metadata, and the bundle has no provisioning profile; "
+        "device installation and distribution are not verified. This CI artifact "
+        "is not a consumer release."
     ),
     "macos": (
         "No publisher identity: macOS code may be unsigned or ad-hoc signed without "
@@ -584,7 +586,7 @@ def build_manifest(
             "validation_jobs": results,
             "artifact_retention_days": retention_days,
         },
-        "signing_status": "unsigned_or_adhoc" if platform == "macos" else "unsigned",
+        "signing_status": "unsigned_or_adhoc" if platform in {"ios", "macos"} else "unsigned",
         "signing_identity": "none",
         "notarization_status": notarization_status,
         "installability_status": "not_verified",

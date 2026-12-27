@@ -430,11 +430,12 @@ transfers; use a source/provider whose transfer behavior you trust. Details:
 - No Android release keystore, Apple publisher-signing or notarisation
   identity, or Windows code-signing certificate is available. This does not
   mean every validation build is literally unsigned: the Android CI debug APK
-  uses the standard debug-signing path, while macOS may carry an ad-hoc
-  signature. An Apple ad-hoc signature has no signing identity; neither it nor
-  Android debug signing establishes a publisher identity or notarisation.
-  macOS CI preserves ad-hoc signatures only when it can establish that there
-  is no authority or team identity, and the artifact manifest records
+  uses the standard debug-signing path, while Apple CI bundles may carry
+  ad-hoc signatures. An Apple ad-hoc signature has no signing identity;
+  neither it nor Android debug signing establishes a publisher identity or
+  notarisation. Apple CI preserves ad-hoc signatures only when it can
+  establish that there is no authority or team identity, and the artifact
+  manifest records
   `unsigned_or_adhoc` rather than claiming a fully unsigned app.
 - Before debug and unsigned release APK builds, CI checks the NDK revision
   selected by Flutter and its `ndk-build` executable. If needed, `sdkmanager`

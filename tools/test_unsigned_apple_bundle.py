@@ -22,15 +22,10 @@ class UnsignedAppleBundleTest(unittest.TestCase):
     def _codesign_result(returncode: int, stdout: str) -> subprocess.CompletedProcess:
         return subprocess.CompletedProcess(args=["codesign"], returncode=returncode, stdout=stdout)
 
-    def _assert_check(
-        self, category=None, component_role=None, *, allow_adhoc=False, signature_states=None
-    ):
+    def _assert_check(self, category=None, component_role=None, *, signature_states=None):
         diagnostics = self.bundle.parent / "verification.json"
         diagnostics.unlink(missing_ok=True)
-        argv = ["check", str(self.bundle)]
-        if allow_adhoc:
-            argv.append("--allow-adhoc-signatures")
-        argv.extend(["--diagnostics", str(diagnostics)])
+        argv = ["check", str(self.bundle), "--diagnostics", str(diagnostics)]
         with (
             patch.object(sys, "argv", argv),
             redirect_stderr(io.StringIO()) as stderr,
@@ -61,7 +56,7 @@ class UnsignedAppleBundleTest(unittest.TestCase):
         )
         unsigned = self._codesign_result(1, "code object is not signed at all")
         with patch("subprocess.run", side_effect=[adhoc, unsigned]) as run:
-            self._assert_check(allow_adhoc=True)
+            self._assert_check()
         self.assertEqual(run.call_count, 2)
         self.assertTrue(all("--display" in call.args[0] for call in run.call_args_list))
         self.assertFalse(any("--remove-signature" in call.args[0] for call in run.call_args_list))
@@ -70,21 +65,22 @@ class UnsignedAppleBundleTest(unittest.TestCase):
         invalid_states = (
             (
                 "Signature=adhoc\nTeamIdentifier=PRIVATE-TEAM-ID\n",
+                "team_not_explicitly_absent",
                 {"team_identity": "present", "authority_metadata": "unreported"},
             ),
             (
                 "Signature=adhoc\nTeamIdentifier=not set\nAuthority=Publisher\n",
+                "authority_present",
                 {"team_identity": "explicitly_absent", "authority_metadata": "present"},
             ),
         )
-        for metadata, states in invalid_states:
+        for metadata, category, states in invalid_states:
             with self.subTest(states=states), patch(
                 "subprocess.run", return_value=self._codesign_result(0, metadata)
             ):
                 self._assert_check(
-                    "unexpected_signature",
+                    category,
                     "app_bundle",
-                    allow_adhoc=True,
                     signature_states={
                         "signature_field": "adhoc",
                         "signature_size": "unreported",
@@ -102,19 +98,30 @@ class UnsignedAppleBundleTest(unittest.TestCase):
         }
         with patch("subprocess.run", return_value=adhoc_without_team_state):
             self._assert_check(
-                "unexpected_signature", "app_bundle", allow_adhoc=True, signature_states=states
+                "team_not_explicitly_absent", "app_bundle", signature_states=states
             )
 
-    def test_identity_free_adhoc_is_rejected_by_strict_default_policy(self):
-        adhoc = self._codesign_result(0, "Signature=adhoc\nTeamIdentifier=not set\n")
+    def test_non_adhoc_signature_is_rejected_without_leaking_metadata(self):
+        signed = self._codesign_result(
+            0,
+            "Identifier=org.example.App\nSignature=cms\nSignature size=1234\n"
+            "TeamIdentifier=PRIVATE-TEAM-ID\nAuthority=Developer ID Application: Example\n",
+        )
         states = {
-            "signature_field": "adhoc",
-            "signature_size": "unreported",
-            "team_identity": "explicitly_absent",
-            "authority_metadata": "unreported",
+            "signature_field": "other",
+            "signature_size": "reported",
+            "team_identity": "present",
+            "authority_metadata": "present",
         }
-        with patch("subprocess.run", return_value=adhoc):
-            self._assert_check("unexpected_signature", "app_bundle", signature_states=states)
+        with patch("subprocess.run", return_value=signed):
+            stderr = self._assert_check(
+                "not_explicitly_adhoc", "app_bundle", signature_states=states
+            )
+        self.assertIn(
+            "signature is not explicitly ad hoc (component_role=app_bundle)", stderr
+        )
+        self.assertNotIn("PRIVATE-TEAM-ID", stderr)
+        self.assertNotIn("Developer ID Application", stderr)
 
     def test_nested_signature_is_rejected_and_diagnostic_contains_no_metadata(self):
         unsigned = self._codesign_result(1, "code object is not signed at all")
@@ -136,11 +143,10 @@ class UnsignedAppleBundleTest(unittest.TestCase):
         }
         with patch("subprocess.run", side_effect=[unsigned, signed]):
             stderr = self._assert_check(
-                "unexpected_signature", "framework", allow_adhoc=True, signature_states=states
+                "team_not_explicitly_absent", "framework", signature_states=states
             )
         self.assertIn(
-            "code signature is not unsigned or confirmed identity-free ad hoc "
-            "(component_role=framework)",
+            "team identity is not explicitly absent (component_role=framework)",
             stderr,
         )
         self.assertNotIn("Runner.app", stderr)
@@ -164,6 +170,18 @@ class UnsignedAppleBundleTest(unittest.TestCase):
         with patch("subprocess.run") as run:
             self._assert_check("invalid_bundle")
         run.assert_not_called()
+
+    def test_ci_apple_packaging_uses_one_non_mutating_checker(self):
+        workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/ci.yml").read_text(
+            encoding="utf-8"
+        )
+        self.assertNotIn("strip_adhoc_apple_signatures", workflow)
+        self.assertNotIn("--allow-adhoc-signatures", workflow)
+        for platform in ("iOS", "macOS"):
+            step = workflow.split(f"- name: Package unsigned {platform} app", 1)[1].split(
+                "- name:", 1
+            )[0]
+            self.assertIn("tools/check_unsigned_apple_bundle.py", step)
 
     def test_unexpected_errors_fail_closed_without_serializing_exception_text(self):
         for error, category in (
