@@ -402,18 +402,26 @@ unsigned zip (12,516,219 bytes, SHA-256
 `vcs-read/c685df27e569447e91c430ac210a760b`). Neither manifest identity proves
 DEX/AOT format validity, loading, or runtime execution.
 
-The same run's macOS and iOS unsigned manifests (schema 7,
-`vcs-read/954ae98206df4b22a11f85def71779f8` and
-`vcs-read/fdc087ee490c490f9fb8dac8e3ef6be0`) record five code files each
-(App, Flutter, objective_c and sodium frameworks plus the executable) with
-streamed identities, the same five supplemental notice files, and
-unsigned disclosures: macOS zip 18,449,065 bytes, SHA-256
-`32f684a0392c4f4b65fa08ee63ab91f65f79c913a714921835e42b1b7c3a5047`, unsigned
-and not notarized with normal launch not verified; iOS zip 7,357,306 bytes,
-SHA-256 `511166609e960860bfd81f678600840d35fbac23a6519edfd454fd69696e490d`,
-with no provisioning profile. These remain unsigned CI
-evidence only; the consumer macOS release hold is unchanged and no
-platform-support or installability claim follows.
+The latest Apple unsigned CI artifacts are schema-8 manifests from run
+`52124821142`, attempt 1, on source SHA
+`fb0d58fa0ce270c70583bab862f82d224f112214`. The macOS manifest
+(`vcs-read/720c8a7292ff472eaf87723b61a18b05`) records a universal
+`x86_64 arm64` ZIP of 21,539,432 bytes with SHA-256
+`661283ed4840ea827b76895b4a3646f4c31246aee21cec196f8701f8e189dda5`;
+manifest, `SHA256SUMS` and disclosure agree (`vcs-read/78a9c749f9c940a99554d1bc746d3849`,
+`vcs-read/bfb9e1b7811941de9c7bc6998e4b8b9d`). It records
+`unsigned_or_adhoc`, no signing identity, no notarization, and
+`not_verified` installability with support and acceptance not established.
+The macOS debug/VoiceOver, both architecture-specific export-permission
+checks and unsigned artifact job passed on this SHA (`vcs-read/8cb890406f56461c9268f82139eef73e`); signature diagnostics reports success only for the identity-free check (`vcs-read/8814e0aa868b4ed5b95637555138e51e`). The iOS manifest
+(`vcs-read/33a39becf9234cc294260f324bbe6bf4`) records an arm64 ZIP of
+8,918,152 bytes with SHA-256
+`1b93d401b3bb8dc3d1bc1798dc4612212d32c71dfada6022b73aa1c7786010a0`; its
+checksum and disclosure agree (`vcs-read/6e8e901e81e84ae0b7201ecc0536f943`,
+`vcs-read/b3d474e43cb94e9690ef645937ff218b`), and it has no publisher identity
+or provisioning profile. Both artifacts remain CI evidence only; the consumer
+macOS release hold is unchanged, with no platform-support, installability or
+product-acceptance claim.
 
 License identification for the 49 Android runtime modules above (the
 run `49039707973` account, before hosted POM collection existed): Maven hosts
