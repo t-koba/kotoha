@@ -1,6 +1,11 @@
 name: PLaMo document-context quality experiment
 
 on:
+  # Register the manual dispatch without invoking the reusable quality job on push.
+  push:
+    branches: [mizu]
+    paths:
+      - .github/workflows/plamo-context-quality.yml
   workflow_dispatch:
     inputs:
       accept_terms_sha256:
@@ -17,6 +22,7 @@ permissions:
 
 jobs:
   context_quality:
+    if: github.event_name == 'workflow_dispatch'
     uses: ./.github/workflows/plamo-quality.yml
     with:
       accept_terms_sha256: ${{ inputs.accept_terms_sha256 }}

@@ -396,6 +396,16 @@ class PlamoQualityTests(unittest.TestCase):
         workflow = (Path(__file__).resolve().parents[2] /
                     '.github/workflows/plamo-context-quality.yml').read_text(
                         encoding='utf-8')
+        self.assertIn(
+            'push:\n    branches: [mizu]\n    paths:\n'
+            '      - .github/workflows/plamo-context-quality.yml\n'
+            '  workflow_dispatch:',
+            workflow,
+        )
+        self.assertIn(
+            "if: github.event_name == 'workflow_dispatch'",
+            workflow,
+        )
         self.assertIn('workflow_dispatch:', workflow)
         self.assertIn('direction: supported', workflow)
         self.assertIn('context_mode: previous', workflow)
