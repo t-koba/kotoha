@@ -242,6 +242,90 @@ void main() {
     ]);
   });
 
+  Map<String, Object> legacyPayload(int version) {
+    final value = sample().toJson()
+      ..['format_version'] = version
+      ..remove('glossary');
+    if (version == 1) {
+      value['translations'] = [
+        for (final card in sample().translations)
+          {'target_language': card.targetLanguage, 'text': card.text},
+      ];
+    }
+    return value;
+  }
+
+  Uint8List seedLegacy(int version) {
+    final sealed = build().envelope.seal(
+      key: key,
+      plaintext: Uint8List.fromList(
+        utf8.encode(jsonEncode(legacyPayload(version))),
+      ),
+    );
+    backend.committed[name] = sealed;
+    return sealed;
+  }
+
+  test('load migrates v1 and v2 drafts to the current format', () async {
+    for (final version in [1, 2]) {
+      final sealed = seedLegacy(version);
+      final legacyRevision = sha256.convert(sealed).toString();
+
+      final snapshot = (await build().load())!;
+      expect(snapshot.draft.sourceText, sample().sourceText);
+      expect(snapshot.draft.translations.map((card) => card.targetLanguage), [
+        'en',
+        'fr',
+      ]);
+      expect(snapshot.draft.translations.map((card) => card.text), [
+        'The moon is lovely.',
+        'La lune est belle.',
+      ]);
+      // v1 has no review state: nonempty text is flagged. v2 keeps the
+      // stored flags.
+      expect(snapshot.draft.translations.map((card) => card.needsReview), [
+        version == 1,
+        true,
+      ]);
+      expect(snapshot.draft.glossary, isEmpty);
+
+      expect(snapshot.revision, isNot(legacyRevision));
+      expect(backend.committed[name], isNot(sealed));
+      final stored = jsonDecode(
+        utf8.decode(
+          build().envelope.open(key: key, envelope: backend.committed[name]!),
+        ),
+      ) as Map<String, dynamic>;
+      expect(stored['format_version'], TextWorkspaceDraft.currentFormatVersion);
+      expect(stored['glossary'], isEmpty);
+
+      // Already current: a later load does not rewrite again.
+      final reloaded = (await build().load())!;
+      expect(reloaded.revision, snapshot.revision);
+      backend.committed.clear();
+    }
+  });
+
+  test(
+    'failed migration keeps the legacy draft readable and retries',
+    () async {
+      final sealed = seedLegacy(2);
+      final legacyRevision = sha256.convert(sealed).toString();
+      backend.saveError = StateError('synthetic write failure');
+
+      final snapshot = (await build().load())!;
+      expect(snapshot.draft.sourceText, sample().sourceText);
+      expect(snapshot.revision, legacyRevision);
+      expect(backend.committed[name], sealed);
+
+      backend.saveError = null;
+      final migrated = (await build().load())!;
+      expect(migrated.draft.sourceText, sample().sourceText);
+      expect(migrated.revision, isNot(legacyRevision));
+      expect(backend.committed[name], isNot(sealed));
+    },
+  );
+
   Future<void> expectRefused(
     DraftStore store,
     Matcher failure, [

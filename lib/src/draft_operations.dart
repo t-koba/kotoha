@@ -56,7 +56,7 @@ class DraftOperations {
     final Uint8List sealed;
     Uint8List? input;
     try {
-      _requireRevision(await load(), expectedRevision);
+      _requireRevision(await _stored(await fileStore.load()), expectedRevision);
       // Keep the comparison bytes private even if the provider mutates its input.
       input = Uint8List.fromList(captured);
       sealed = (await _seal(key: _key, plaintext: input)).asUnmodifiableView();
@@ -121,10 +121,7 @@ class DraftOperations {
     String pending, {
     required bool authenticate,
   }) async {
-    _requireRevision(
-      await _snapshot(await fileStore.readCommitted()),
-      committed,
-    );
+    _requireRevision(await _stored(await fileStore.readCommitted()), committed);
     final staged = await fileStore.inspectPending();
     if (staged == null) throw const DraftConflict();
     if (authenticate) await _decode(staged);
@@ -132,7 +129,10 @@ class DraftOperations {
     return staged;
   }
 
-  static void _requireRevision(DraftSnapshot? current, String? expected) {
+  static void _requireRevision(
+    ({TextWorkspaceDraft draft, String revision, int formatVersion})? current,
+    String? expected,
+  ) {
     if (current?.revision != expected) throw const DraftConflict();
   }
 
@@ -150,18 +150,59 @@ class DraftOperations {
 
   /// Returns null when nothing has been saved. Authentication, file and format
   /// failures propagate to the caller as the typed exceptions of the layers.
-  Future<DraftSnapshot?> load() async => _snapshot(await fileStore.load());
+  ///
+  /// A committed payload in an older format is migrated to the current
+  /// format through the same verified transaction as [save], before this
+  /// returns, and the returned revision identifies the rewritten bytes.
+  /// Migration therefore requires the same external serialization as
+  /// [save]. It is opportunistic: if the rewrite fails, the authenticated
+  /// legacy bytes stay committed and readable, the legacy revision is
+  /// returned, and the next load retries. A rewrite that committed but
+  /// failed readback reports uncertainty the same way [save] does, except
+  /// the returned legacy revision makes the next save surface
+  /// [DraftConflict] for a reload instead of overwriting blindly.
+  Future<DraftSnapshot?> load() async {
+    final stored = await _stored(await fileStore.load());
+    if (stored == null ||
+        stored.formatVersion >= TextWorkspaceDraft.currentFormatVersion) {
+      return stored == null
+          ? null
+          : (draft: stored.draft, revision: stored.revision);
+    }
+    try {
+      final revision = await save(
+        stored.draft,
+        expectedRevision: stored.revision,
+      );
+      return (draft: stored.draft, revision: revision);
+    } catch (_) {
+      return (draft: stored.draft, revision: stored.revision);
+    }
+  }
 
   /// Authenticate staging without resolving it. Its revision identifies only
   /// the pending bytes, not the committed revision required by [save].
-  Future<DraftSnapshot?> inspectPending() async =>
-      _snapshot(await fileStore.inspectPending());
+  /// Staging is never migrated here: it is not committed data, and a later
+  /// [load] after [resumePending] migrates it if it is legacy.
+  Future<DraftSnapshot?> inspectPending() async {
+    final stored = await _stored(await fileStore.inspectPending());
+    return stored == null
+        ? null
+        : (draft: stored.draft, revision: stored.revision);
+  }
 
-  Future<DraftSnapshot?> _snapshot(Uint8List? sealed) async => sealed == null
-      ? null
-      : (draft: await _decode(sealed), revision: _revision(sealed));
+  Future<({TextWorkspaceDraft draft, String revision, int formatVersion})?>
+  _stored(Uint8List? sealed) async {
+    if (sealed == null) return null;
+    final decoded = await _decode(sealed);
+    return (
+      draft: decoded.draft,
+      revision: _revision(sealed),
+      formatVersion: decoded.formatVersion,
+    );
+  }
 
-  Future<TextWorkspaceDraft> _decode(
+  Future<({TextWorkspaceDraft draft, int formatVersion})> _decode(
     Uint8List sealed, {
     Uint8List? expected,
   }) async {
@@ -170,7 +211,7 @@ class DraftOperations {
       if (expected != null && !_sameBytes(expected, plaintext)) {
         throw const DraftEnvelopeException('candidate payload mismatch');
       }
-      return decodeWorkspacePayload(plaintext);
+      return decodeWorkspacePayloadWithVersion(plaintext);
     } finally {
       plaintext.fillRange(0, plaintext.length, 0);
     }

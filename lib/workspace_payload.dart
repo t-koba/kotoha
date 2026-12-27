@@ -62,11 +62,25 @@ class _PayloadSink extends ByteConversionSink {
 }
 
 /// Borrows authenticated plaintext; the caller clears it even on failure.
-TextWorkspaceDraft decodeWorkspacePayload(Uint8List plaintext) {
+TextWorkspaceDraft decodeWorkspacePayload(Uint8List plaintext) =>
+    decodeWorkspacePayloadWithVersion(plaintext).draft;
+
+/// Like [decodeWorkspacePayload], but also reports the stored
+/// `format_version`. App-owned draft storage uses it to recognise legacy
+/// payloads it must rewrite in the current format; user-held files (portable
+/// backups, plaintext exports) keep older versions readable as interchange
+/// and are never rewritten in place.
+({TextWorkspaceDraft draft, int formatVersion})
+decodeWorkspacePayloadWithVersion(Uint8List plaintext) {
   try {
-    return TextWorkspaceDraft.fromJson(
-      decodeUniqueJson(utf8.decode(plaintext)),
-    );
+    final value = decodeUniqueJson(utf8.decode(plaintext));
+    final version = value is Map<String, dynamic>
+        ? value['format_version']
+        : null;
+    if (version is! int) {
+      throw const FormatException('Invalid draft payload.');
+    }
+    return (draft: TextWorkspaceDraft.fromJson(value), formatVersion: version);
   } on FormatException {
     throw const FormatException('Invalid draft payload.');
   }

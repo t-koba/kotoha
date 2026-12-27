@@ -472,7 +472,7 @@ mixin _DraftPersistence on State<TextWorkspacePage> {
       }
       try {
         if (choice == 'resume') {
-          final revision = await store.resumePending(
+          await store.resumePending(
             pendingRevision: pendingRevision,
             expectedRevision: committedSnapshot?.revision,
           );
@@ -485,7 +485,9 @@ mixin _DraftPersistence on State<TextWorkspacePage> {
           }
           _applySavedDraft(snapshot.draft);
           setState(() {
-            _draftRevision = revision;
+            // load() may have migrated a legacy resumed payload, so its
+            // revision — not resumePending's — identifies what is stored.
+            _draftRevision = snapshot.revision;
             _draftLoading = false;
           });
           _showDraftNotice(AppLocalizations.of(context)!.restoredDraftNotice);
