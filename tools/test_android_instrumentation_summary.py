@@ -252,14 +252,25 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
                 "if: ${{ inputs.run_plamo_inference || inputs.run_plamo_import_only }}",
                 block,
             )
-        for name in (
-            "Check PLaMo translation through the Android evidence consumer",
-            "Check PLaMo through the app translation route",
+        consumer = self._step_block(workflow, "evidence-runtime-plamo")
+        self.assertIn("if: ${{ inputs.run_plamo_inference }}", consumer)
+        route = self._step_block(workflow, "evidence-runtime-plamo-route")
+        route_condition = next(
+            (
+                line.strip()
+                for line in route.splitlines()
+                if line.strip().startswith("if:")
+            ),
+            "",
+        )
+        for required in (
+            "always()",
+            "!cancelled()",
+            "inputs.run_plamo_inference",
+            "steps.evidence-runtime-plamo-import.outcome == 'success'",
+            "steps.evidence-runtime-plamo-offline-before.outcome == 'success'",
         ):
-            start = workflow.index(f"name: {name}")
-            end = workflow.find("\n      - name:", start + 1)
-            block = workflow[start:] if end < 0 else workflow[start:end]
-            self.assertIn("if: ${{ inputs.run_plamo_inference }}", block)
+            self.assertIn(required, route_condition)
         for name in (
             "Check PLaMo selected-folder UI handoff without inference",
             "Check user-local PLaMo activation without inference",
