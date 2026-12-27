@@ -396,6 +396,7 @@ jobs:
           adb shell rm -rf /sdcard/Documents/KotohaFixture /data/local/tmp/kotoha-plamo
           adb shell run-as org.kotoha.app rm -rf files/plamo/LICENSE
           adb shell run-as org.kotoha.app rm -f files/plamo-f01-results.json
+          adb shell run-as org.kotoha.app rm -f files/plamo-workspace-metrics
           find "$KOTOHA_ANDROID_INSTRUMENTATION_RESULTS_DIR" -type f -name 'TEST-*.xml' -delete
       - name: Check user-local PLaMo activation without inference
         id: evidence-runtime-plamo-import-route
@@ -538,13 +539,14 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Require no default network before workspace translation
-        if: ${{ inputs.run_plamo_inference }}
+        id: evidence-runtime-plamo-offline-before
+        if: ${{ always() && !cancelled() && inputs.run_plamo_inference && steps.evidence-runtime-plamo-import.outcome == 'success' }}
         timeout-minutes: 1
         run: bash .github/scripts/check-emulator-offline.sh
       - name: Check PLaMo through the app translation route
         id: evidence-runtime-plamo-route
-        if: ${{ inputs.run_plamo_inference }}
-        timeout-minutes: 20
+        if: ${{ always() && !cancelled() && inputs.run_plamo_inference && steps.evidence-runtime-plamo-import.outcome == 'success' && steps.evidence-runtime-plamo-offline-before.outcome == 'success' }}
+        timeout-minutes: 50
         env:
           KOTOHA_GITHUB_RUN_ID: ${{ github.run_id }}
           KOTOHA_GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
@@ -559,19 +561,54 @@ jobs:
             -- flutter test --no-pub --no-uninstall -d "$ANDROID_SERIAL" \
               integration_test/plamo_translation_route_test.dart
       - name: Require no default network after workspace translation
-        if: ${{ inputs.run_plamo_inference }}
+        id: evidence-runtime-plamo-offline-after
+        if: ${{ always() && !cancelled() && inputs.run_plamo_inference && steps.evidence-runtime-plamo-offline-before.outcome == 'success' }}
         timeout-minutes: 1
         run: bash .github/scripts/check-emulator-offline.sh
-      - name: Read workspace peak RSS and tap-to-result latency
-        if: ${{ inputs.run_plamo_inference }}
+      - name: Read per-direction workspace metrics
+        id: evidence-runtime-plamo-workspace-metrics
+        if: ${{ always() && !cancelled() && inputs.run_plamo_inference && steps.evidence-runtime-plamo-route.outcome == 'success' && steps.evidence-runtime-plamo-offline-after.outcome == 'success' }}
         timeout-minutes: 1
+        env:
+          KOTOHA_METRICS_OUTPUT: ${{ runner.temp }}/plamo-workspace-metrics.csv
         shell: bash
         run: |
-          metrics=$(adb exec-out run-as org.kotoha.app cat files/plamo-workspace-metrics)
-          [[ $metrics =~ ^[1-9][0-9]*,[1-9][0-9]*,[1-9][0-9]*$ ]]
-          printf 'peak_before_bytes,peak_after_bytes,tap_to_result_ms\n%s\n' "$metrics" > "$RUNNER_TEMP/plamo-workspace-metrics.csv"
+          python3 - <<'PY'
+          import os
+          import subprocess
+          from pathlib import Path
+
+          raw = subprocess.check_output(
+              ['adb', 'exec-out', 'run-as', 'org.kotoha.app', 'cat',
+               'files/plamo-workspace-metrics'],
+              text=True,
+          )
+          rows = [line.split(',') for line in raw.splitlines() if line]
+          expected = {('en', 'ja'), ('ja', 'en')}
+          parsed = []
+          for row in rows:
+              if len(row) != 5 or tuple(row[:2]) not in expected:
+                  raise SystemExit('unexpected direction metrics')
+              try:
+                  before, after, latency = map(int, row[2:])
+              except ValueError as error:
+                  raise SystemExit('invalid numeric direction metrics') from error
+              if before <= 0 or after < before or latency < 0:
+                  raise SystemExit('invalid numeric direction metrics')
+              parsed.append((*row[:2], before, after, latency))
+          if {tuple(row[:2]) for row in parsed} != expected or len(parsed) != 2:
+              raise SystemExit('both independent route measurements are required')
+          parsed.sort()
+          output = Path(os.environ['KOTOHA_METRICS_OUTPUT'])
+          output.write_text(
+              'source_language,target_language,peak_before_bytes,'
+              'peak_after_bytes,tap_to_first_nonblank_ms\n'
+              + ''.join(','.join(map(str, row)) + '\n' for row in parsed),
+              encoding='utf-8',
+          )
+          PY
       - name: Retain workspace translation measurements
-        if: ${{ inputs.run_plamo_inference }}
+        if: ${{ always() && !cancelled() && inputs.run_plamo_inference && steps.evidence-runtime-plamo-workspace-metrics.outcome == 'success' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: android-plamo-workspace-${{ github.run_attempt }}

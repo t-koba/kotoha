@@ -9,106 +9,159 @@ import 'package:path_provider/path_provider.dart';
 
 import 'support/plamo_stored_package.dart';
 
+typedef _Direction = ({
+  String sourceLanguage,
+  String sourceText,
+  String targetLanguage,
+});
+
+const _directions = <_Direction>[
+  (sourceLanguage: 'en', sourceText: 'Hello, world.', targetLanguage: 'ja'),
+  (sourceLanguage: 'ja', sourceText: 'こんにちは。', targetLanguage: 'en'),
+];
+
+String? _storedManifestDigest;
+var _previousRouteCleanupConfirmed = true;
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('user-local PLaMo translates through the app route', (
-    WidgetTester tester,
-  ) async {
-    if (!Platform.isAndroid) fail('This evidence test requires Android.');
-
-    final storedIdentity = await uniqueStoredUserLocalPlamoIdentity();
-    final manifestDigest = storedIdentity.manifestDigest;
-    var routeSucceeded = false;
-    try {
-      await activateStoredPlamo(tester, storedIdentity);
-      await tester.enterText(
-        find.byKey(const ValueKey<String>('source-language')),
-        'en',
-      );
-      await tester.enterText(
-        find.byKey(const ValueKey<String>('source-text')),
-        'Hello, world.',
-      );
-      await tester.enterText(
-        find.byKey(const ValueKey<String>('target-language-0')),
-        'ja',
-      );
-      await tester.pumpAndSettle();
-
-      final outputFinder = find.byKey(
-        const ValueKey<String>('translation-text-0'),
-      );
-      await tester.ensureVisible(outputFinder);
-      final outputController = tester
-          .widget<TextField>(outputFinder)
-          .controller!;
-      final latency = Stopwatch();
-      final outputReady = Completer<String>();
-      void observeOutput() {
-        final value = outputController.text;
-        if (!outputReady.isCompleted && value.trim().isNotEmpty) {
-          latency.stop();
-          outputReady.complete(value);
-        }
+  for (final direction in _directions) {
+    testWidgets('user-local PLaMo ${direction.sourceLanguage} to '
+        '${direction.targetLanguage} app route', (tester) async {
+      if (!Platform.isAndroid) fail('This evidence test requires Android.');
+      if (!_previousRouteCleanupConfirmed) {
+        fail('A previous route did not confirm cleanup; refusing model work.');
       }
 
-      outputController.addListener(observeOutput);
+      final storedIdentity = await uniqueStoredUserLocalPlamoIdentity();
+      _storedManifestDigest = storedIdentity.manifestDigest;
       try {
-        final translateButton = find.byKey(
-          const ValueKey<String>('translate-on-device-0'),
-        );
-        await tester.ensureVisible(translateButton);
-        final button = tester.widget<IconButton>(translateButton);
-        if (button.onPressed == null) {
-          fail('The authorized workspace translate action is unavailable.');
-        }
-        final peakBefore = ProcessInfo.maxRss;
-        latency.start();
-        await tester.tap(translateButton);
-        await tester.pump();
-        final output = await tester.runAsync(
-          () => outputReady.future.timeout(const Duration(minutes: 10)),
-        );
-        if (output == null) fail('Workspace translation did not complete.');
-        final peakAfter = ProcessInfo.maxRss;
-        final hasJapaneseOutput =
-            output.trim().isNotEmpty &&
-            RegExp(r'[\u3040-\u30ff\u3400-\u9fff]').hasMatch(output);
-        if (!hasJapaneseOutput) {
-          fail('The workspace returned no Japanese text.');
-        }
-        await tester.pump();
-        await tester.ensureVisible(outputFinder);
-        await tester.enterText(outputFinder, 'edited translation');
-        await tester.pump();
-        if (outputController.text != 'edited translation') {
-          fail('The workspace translation result was not editable.');
-        }
-        // Process lifetime high-water marks, including Flutter and test code.
-        if (peakBefore <= 0 || peakAfter < peakBefore) {
-          fail('Android process peak RSS unavailable or inconsistent.');
-        }
-        final support = await getApplicationSupportDirectory();
-        await File('${support.path}/plamo-workspace-metrics').writeAsString(
-          '$peakBefore,$peakAfter,${latency.elapsedMilliseconds}',
-        );
+        await activateStoredPlamo(tester, storedIdentity);
+        await _translateDirection(tester, direction);
       } finally {
-        outputController.removeListener(observeOutput);
+        _previousRouteCleanupConfirmed = await _cancelActiveTranslationIfNeeded(
+          tester,
+        );
+        await tester.pumpWidget(const SizedBox.shrink());
+        if (!_previousRouteCleanupConfirmed) {
+          fail('The workspace did not confirm translation cleanup.');
+        }
       }
+    }, timeout: const Timeout(Duration(minutes: 25)));
+  }
 
-      routeSucceeded = true;
-    } finally {
-      await tester.pumpWidget(const SizedBox.shrink());
-      var deleted = false;
-      try {
-        deleted = await AndroidPackageReader.deleteStored(manifestDigest);
-      } catch (_) {
-        // Preserve the primary route failure; the CI emulator is disposable.
+  testWidgets(
+    'removes the temporary user-local PLaMo package after route checks',
+    (tester) async {
+      final manifestDigest = _storedManifestDigest;
+      if (manifestDigest == null) return;
+      if (!_previousRouteCleanupConfirmed) {
+        fail('The package remains because route cleanup was not confirmed.');
       }
-      if (routeSucceeded && !deleted) {
+      if (!await AndroidPackageReader.deleteStored(manifestDigest)) {
         fail('The temporary local test package was not removed.');
       }
+    },
+  );
+}
+
+Future<void> _translateDirection(
+  WidgetTester tester,
+  _Direction direction,
+) async {
+  final sourceLanguageFinder = find.byKey(
+    const ValueKey<String>('source-language'),
+  );
+  final sourceTextFinder = find.byKey(const ValueKey<String>('source-text'));
+  final targetLanguageFinder = find.byKey(
+    const ValueKey<String>('target-language-0'),
+  );
+  final outputFinder = find.byKey(const ValueKey<String>('translation-text-0'));
+  await tester.enterText(sourceLanguageFinder, direction.sourceLanguage);
+  await tester.enterText(sourceTextFinder, direction.sourceText);
+  await tester.enterText(targetLanguageFinder, direction.targetLanguage);
+  await tester.enterText(outputFinder, '');
+  await tester.pumpAndSettle();
+
+  await tester.ensureVisible(outputFinder);
+  final outputController = tester.widget<TextField>(outputFinder).controller!;
+  final latency = Stopwatch();
+  final outputReady = Completer<String>();
+  void observeOutput() {
+    final value = outputController.text;
+    if (!outputReady.isCompleted && value.trim().isNotEmpty) {
+      latency.stop();
+      outputReady.complete(value);
     }
-  });
+  }
+
+  outputController.addListener(observeOutput);
+  final peakBefore = ProcessInfo.maxRss;
+  try {
+    final translateButton = find.byKey(
+      const ValueKey<String>('translate-on-device-0'),
+    );
+    await tester.ensureVisible(translateButton);
+    if (tester.widget<IconButton>(translateButton).onPressed == null) {
+      fail('The authorized workspace translate action is unavailable.');
+    }
+    latency.start();
+    await tester.tap(translateButton);
+    await tester.pump();
+    final output = await tester.runAsync(
+      () => outputReady.future.timeout(const Duration(minutes: 10)),
+    );
+    if (output == null) fail('Workspace translation did not complete.');
+    final targetPattern = direction.targetLanguage == 'ja'
+        ? RegExp(r'[\u3040-\u30ff\u3400-\u9fff]')
+        : RegExp(r'[A-Za-z]{2}');
+    if (!targetPattern.hasMatch(output)) {
+      fail('The workspace returned no ${direction.targetLanguage} text.');
+    }
+    await tester.pump();
+    await tester.ensureVisible(outputFinder);
+    await tester.enterText(outputFinder, 'edited translation');
+    await tester.pump();
+    if (outputController.text != 'edited translation') {
+      fail('The workspace translation result was not editable.');
+    }
+
+    final peakAfter = ProcessInfo.maxRss;
+    if (peakBefore <= 0 || peakAfter < peakBefore) {
+      fail('Android process peak RSS unavailable or inconsistent.');
+    }
+    final support = await getApplicationSupportDirectory();
+    await File('${support.path}/plamo-workspace-metrics').writeAsString(
+      '${direction.sourceLanguage},${direction.targetLanguage},'
+      '$peakBefore,$peakAfter,${latency.elapsedMilliseconds}\n',
+      mode: FileMode.append,
+    );
+  } finally {
+    outputController.removeListener(observeOutput);
+  }
+}
+
+Future<bool> _cancelActiveTranslationIfNeeded(WidgetTester tester) async {
+  final translateButton = find.byKey(
+    const ValueKey<String>('translate-on-device-0'),
+  );
+  if (translateButton.evaluate().isEmpty) return true;
+
+  bool isTranslating() {
+    final icon = tester.widget<IconButton>(translateButton).icon;
+    return icon is Icon && icon.icon == Icons.stop;
+  }
+
+  if (!isTranslating()) return true;
+  await tester.tap(translateButton);
+  await tester.pump();
+  for (var second = 0; second < 600; second++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(seconds: 1)),
+    );
+    await tester.pump();
+    if (translateButton.evaluate().isEmpty || !isTranslating()) return true;
+  }
+  return false;
 }

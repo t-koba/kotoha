@@ -382,7 +382,7 @@ void main() {
         find.byKey(const ValueKey('model-binding-active')),
         findsOneWidget,
       );
-      await grantRuntimeUse(tester, 'en → ja');
+      await grantRuntimeUse(tester, 'en → ja, ja → en');
 
       expect(storeRequests, hasLength(1));
       final stored = storeRequests.single;

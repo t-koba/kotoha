@@ -46,9 +46,11 @@ typedef PromptPolicy =
       TranslationPrompting
     >;
 
-/// Opt-in only. Signed packages do not inherit the local model's admission.
+/// Evidence-only opt-in. The ordinary app root never receives this policy by default.
 final PromptPolicy userLocalPlamoPrompts = Map.unmodifiable({
   (ModelPackageProvenance.userLocal, userLocalPlamoManifestDigest, 'en', 'ja'):
+      const PlamoPrompting(),
+  (ModelPackageProvenance.userLocal, userLocalPlamoManifestDigest, 'ja', 'en'):
       const PlamoPrompting(),
 });
 

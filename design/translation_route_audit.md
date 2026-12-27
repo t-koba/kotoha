@@ -70,14 +70,16 @@ APK does not include the inference runtime.
 
 The following gates remain open before the production automatic-translation route can be enabled:
 
-- **Deployment:** the evidence integration selects `userLocalPlamoPrompts`.
-  It deploys only `en` → `ja`; declaring `ja` → `en` in the same package
-  does not enable the reverse. Preflight and dispatch require the exact
-  direction, user-local provenance and the digest of the
-  importer’s pinned declaration, not just `plamo-3-translate-0.8b`. A signed
-  namesake cannot inherit that policy. The ordinary workspace defaults to no
-  prompt policy. Do not opt in without the selected runtime and route evidence;
-  a policy entry alone neither loads a model nor authorizes its use.
+- **Deployment:** the evidence-only `userLocalPlamoPrompts` policy declares
+  `en` → `ja` and `ja` → `en`, keyed by exact direction, user-local
+  provenance and the importer’s pinned manifest digest. The ordinary app
+  root still defaults to no prompt policy, and ordinary Android builds omit
+  the native runtime. Separate emulator app-route cases exercise both
+  directions; a failed case does not suppress the next after confirmed
+  cleanup. This two-direction run is pending. A signed namesake
+  cannot inherit the policy; a policy entry alone neither loads a model nor
+  authorizes its use. Do not enable ordinary routing without the remaining
+  exact-direction product gates.
 - **User-facing package and consent:** verify selection through the OS picker,
   private copy and reactivation in the proposed deployment. Keep package
   terms, integrity, provenance and runtime authorization checks fail-closed.
@@ -155,14 +157,15 @@ The following gates remain open before the production automatic-translation rout
   for inline code, not a claim about the exact CityHash revision or surviving
   APK instructions. Extraction of `hash.cpp.o` alone would not establish either.
 - **Quality:** the [matched no-context WMT24++ screen](translation_quality_screen.md) completed all 400 examples in run `52001648866` (reproducing the earlier complete run at the precision shown); English to Japanese, Gujarati, Kannada and Malayalam each fell below the predeclared −3 comparative screen. The [document-context experiment](https://github.com/t-koba/kotoha/actions/runs/52072502561) completed 100 examples for each supported English-source direction; Japanese, Gujarati and Malayalam all remain below the same −3 lower-bound threshold. The independent WMT23 Japanese → English screen completed 100/100 examples in run `51914443240`; its lower bound of −4.25 also fell below −3. These are comparative/automatic results, not F01 route thresholds. The [latest text-free F01 vector-v3 report](translation_quality_screen.md#separate-f01-meaning-assessment-bounded-vector-screen-result), run `52159976891` on SHA `3b2fb064a5554c84bccac3e08f68dae66dc37da5`, records en→ja 7/8 preserved and ja→en 6/8 preserved with no reversed case; en→gu and en→ml inference both failed, leaving both directions unassessed. The report is complete but the real-model test failed; no cause is established. Finite-vector mismatches are limited automated findings, not confirmed errors or an all-cases admission threshold. Completed directions may proceed through exact-direction draft-route gates with findings disclosed; independent evidence of meaning loss keeps a direction unavailable. The per-direction route gates remain separate, and English → Kannada remains outside documented model coverage. These comparative measurements do not establish human quality or device performance.
-- **Device performance:** the opt-in inference workflow collects
-  `plamo-workspace-metrics.csv` from the debug workspace process using the
-  default generation budget. It records elapsed milliseconds from starting
-  the Translate tap to the first nonblank controller update, including model
-  verification and loading but excluding import, activation and final painting.
-  It also records process lifetime peak RSS in bytes before the tap and after
-  the result. The API 35 x86_64 emulator smoke translates “Hello, world.”
-  into Japanese. Before the Android evidence build explicitly selected `-O2`
+- **Device performance:** the opt-in app-route tests exercise English →
+  Japanese and Japanese → English using the default budget. The metrics file
+  records tap-to-first-nonblank latency by direction; the greater value is the
+  worst-direction smoke measurement. It also records process-lifetime peak RSS
+  before and after each route; these cumulative high-water marks do not isolate
+  model memory per direction. The two-direction run is pending. The retained
+  measurements below are earlier English → Japanese-only emulator runs, not
+  device-speed or memory claims. Before the Android evidence build
+  explicitly selected `-O2`
   for `ggml-cpu`, two runs at the default 2048/128/8 budget took
   [77,817 ms](https://github.com/t-koba/kotoha/actions/runs/51901387176) and
   [77,856 ms](https://github.com/t-koba/kotoha/actions/runs/51903588289).
