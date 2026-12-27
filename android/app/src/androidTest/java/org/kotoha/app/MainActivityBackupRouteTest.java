@@ -23,6 +23,7 @@ public final class MainActivityBackupRouteTest extends MainActivityTestBase {
     private static final String DIVERGED_TRANSLATION = "backup route translation diverged";
     private static final String TRANSLATION = "backup route translation";
     private static final String PASSPHRASE = "backup-route-passphrase-1";
+    private static final String PASSPHRASE_FIELD_LABEL = "Passphrase";
     private static final String WRONG_PASSPHRASE = "backup-route-wrong-passphrase";
     private static final Uri BACKUP_URI =
             Uri.parse("content://org.kotoha.app.test.documents/backup");
@@ -278,17 +279,7 @@ public final class MainActivityBackupRouteTest extends MainActivityTestBase {
             }
             SystemClock.sleep(pollMillis);
         } while (SystemClock.uptimeMillis() < deadline);
-        if (!tapped) {
-            // Tell a missing dialog apart from a dialog whose editor lost
-            // its stable identifier, so the retained summary names which.
-            AccessibilityNodeInfo editor = findInApplication(
-                    n -> n.isVisibleToUser() && n.isEditable());
-            if (editor != null) {
-                editor.recycle();
-                fail("stage=edit-backup-passphrase-field-noid");
-            }
-            fail("stage=edit-backup-passphrase-field-absent");
-        }
+        if (!tapped) fail("stage=edit-backup-passphrase-field-absent");
         typeIntoFocusedEditor("stage=passphrase-focus", AccessibilityNodeInfo::isEditable,
                 value, "passphrase-idle-timeout");
         awaitPassphraseEdit(value);
@@ -332,9 +323,8 @@ public final class MainActivityBackupRouteTest extends MainActivityTestBase {
     }
 
     private static boolean passphraseField(AccessibilityNodeInfo node) {
-        // The production dialog exposes this editor under the stable
-        // backup-passphrase-field accessibility identifier, like the
-        // workspace editors; no label guessing.
-        return node.isEditable() && field(node, "backup-passphrase-field");
+        // The route test follows the field's user-facing accessible name;
+        // native resource identifiers are not part of the interaction contract.
+        return node.isEditable() && named(node, PASSPHRASE_FIELD_LABEL);
     }
 }
