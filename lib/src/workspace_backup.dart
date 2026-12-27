@@ -3,7 +3,7 @@ part of '../main.dart';
 mixin _BackupInteractions on State<TextWorkspacePage> {
   bool get _modelActionsDisabled;
   set _importing(bool value);
-  void _applySavedDraft(TextWorkspaceDraft draft);
+  void _applyWorkspaceDraft(TextWorkspaceDraft draft);
   TextWorkspaceDraft? _nonEmptyWorkspaceDraft();
   Future<bool?> _confirmExportOverwrite();
   _RestoreGuard _beginGuardedRestore();
@@ -345,7 +345,7 @@ mixin _BackupInteractions on State<TextWorkspacePage> {
       )) {
         return;
       }
-      _applySavedDraft(restored);
+      _applyWorkspaceDraft(restored);
       if (!mounted || operation != _backupOperationGeneration) return;
       _showBackupNotice(strings.restoredBackupNotice, generation);
     } on TextDocumentTooLarge {

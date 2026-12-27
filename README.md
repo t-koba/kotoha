@@ -31,8 +31,11 @@
   **Save workspace** in development builds writes an authenticated encrypted
   draft through the platform protected-key store where one is selected and
   available (Windows DPAPI/CNG, Apple Keychain+CommonCrypto, Android
-  Keystore); the saved draft is restored at startup. Where no store is
-  available, saving is unavailable and fails closed. There is no plaintext
+  Keystore); the saved draft is restored at startup. If an existing saved
+  workspace finishes loading after editing begins, Kotoha asks whether to keep
+  current edits or use the saved workspace; the stored copy is not replaced
+  until an explicit save. Where no store is available, saving is unavailable and
+  fails closed. There is no plaintext
   draft persistence and no plaintext fallback.
 - **Encrypted portable backup** (passphrase, production profile
   `argon2id13-interactive-v1`) is a separate development-build route on
@@ -264,8 +267,9 @@ source field and every translation field.
   read failure, or edits during the pick leave drafts intact with a notice.
   If a glossary or segment editor is open when the file is ready, finish
   editing and retry the restore.
-  Restore replaces only the in-memory workspace and does not itself save.
-  The older v1 format is neither produced nor restorable.
+  Restore replaces only the in-memory workspace and does not itself save; a
+  different restored workspace remains unsaved and exit asks whether to save
+  it or discard it. The older v1 format is neither produced nor restorable.
 - Format and overwrite evidence:
   [Text-export audit](design/text_export_audit.md).
 

@@ -63,7 +63,7 @@ mixin _DraftPersistence on State<TextWorkspacePage> {
     markDirty: (update) => setState(update),
   );
 
-  void _applySavedDraft(TextWorkspaceDraft draft) {
+  void _applyWorkspaceDraft(TextWorkspaceDraft draft) {
     setState(() {
       _sourceLanguage.replaceText(draft.sourceLanguage);
       _replaceSourceDocument(draft.sourceText);
@@ -77,7 +77,72 @@ mixin _DraftPersistence on State<TextWorkspacePage> {
       _translations = draft.translations.map(_newTranslation).toList();
       _glossary = draft.glossary;
     });
-    _persistedDraft = _workspaceDraft();
+  }
+
+  /// Applies the exact snapshot known to be committed in the encrypted store.
+  void _applySavedDraft(TextWorkspaceDraft draft) {
+    _applyWorkspaceDraft(draft);
+    _persistedDraft = draft;
+  }
+
+  /// Resolves a startup load that completed after the user began editing.
+  /// The loaded snapshot and the live workspace remain distinct until the user
+  /// explicitly chooses which one to keep.
+  Future<void> _resolveStartupDraftConflict(DraftSnapshot committed) async {
+    final strings = AppLocalizations.of(context)!;
+    final guard = _beginGuardedRestore();
+    try {
+      final useSaved = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => PopScope(
+          canPop: false,
+          child: AlertDialog(
+            title: Text(strings.draftLoadConflictTitle),
+            content: Text(strings.draftLoadConflictQuestion),
+            actions: [
+              TextButton(
+                key: const ValueKey('draft-conflict-keep-current'),
+                onPressed: () => Navigator.pop(context, false),
+                child: Text(strings.draftLoadConflictKeepCurrent),
+              ),
+              TextButton(
+                key: const ValueKey('draft-conflict-use-saved'),
+                onPressed: () => Navigator.pop(context, true),
+                child: Text(strings.draftLoadConflictUseSaved),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (!mounted) return;
+      if (_guardedRestoreChanged(guard)) {
+        setState(() {
+          _persistedDraft = committed.draft;
+          _draftRevision = committed.revision;
+          _draftLoading = false;
+        });
+        _showDraftNotice(strings.restoreWorkspaceChangedNotice);
+        return;
+      }
+      if (useSaved == true) {
+        _applySavedDraft(committed.draft);
+        setState(() {
+          _draftRevision = committed.revision;
+          _draftLoading = false;
+        });
+        _showDraftNotice(strings.restoredDraftNotice);
+      } else {
+        setState(() {
+          _persistedDraft = committed.draft;
+          _draftRevision = committed.revision;
+          _draftLoading = false;
+        });
+        _showDraftNotice(strings.draftLoadConflictKeptNotice);
+      }
+    } finally {
+      _endGuardedRestore(guard);
+    }
   }
 
   // Dialog edits aren't in the workspace snapshot until the user applies
@@ -336,13 +401,15 @@ mixin _DraftPersistence on State<TextWorkspacePage> {
         _workspaceMutationCount != mutationsBefore ||
         !_sameWorkspaceDraft(_workspaceDraft(), before);
     if (changed()) {
-      setState(() {
-        _draftRevision = committed?.revision;
-        _draftLoading = false;
-      });
-      _showDraftNotice(
-        AppLocalizations.of(context)!.draftRecoveryFailureNotice,
-      );
+      final loaded = committed;
+      if (loaded == null) {
+        setState(() {
+          _draftRevision = null;
+          _draftLoading = false;
+        });
+      } else {
+        await _resolveStartupDraftConflict(loaded);
+      }
       return;
     }
     if (pendingId != null) {
@@ -350,10 +417,7 @@ mixin _DraftPersistence on State<TextWorkspacePage> {
       final pendingSnapshot = pending;
       final pendingEmptySnapshot = pendingEmpty;
       final pendingRevision = pendingId;
-      setState(() {
-        _draftRevision = committedSnapshot?.revision;
-        _draftLoading = false;
-      });
+      setState(() => _draftRevision = committedSnapshot?.revision);
       final choice = await showDialog<String>(
         context: context,
         barrierDismissible: true,
@@ -396,9 +460,14 @@ mixin _DraftPersistence on State<TextWorkspacePage> {
       );
       if (!mounted) return;
       if (changed()) {
-        _showDraftNotice(
-          AppLocalizations.of(context)!.draftRecoveryFailureNotice,
-        );
+        if (committedSnapshot != null) {
+          await _resolveStartupDraftConflict(committedSnapshot);
+        } else {
+          setState(() => _draftLoading = false);
+          _showDraftNotice(
+            AppLocalizations.of(context)!.draftRecoveryFailureNotice,
+          );
+        }
         return;
       }
       try {
@@ -411,14 +480,14 @@ mixin _DraftPersistence on State<TextWorkspacePage> {
           if (snapshot == null) throw const DraftConflict();
           if (!mounted) return;
           if (changed()) {
-            setState(() => _draftRevision = revision);
-            _showDraftNotice(
-              AppLocalizations.of(context)!.draftRecoveryFailureNotice,
-            );
+            await _resolveStartupDraftConflict(snapshot);
             return;
           }
           _applySavedDraft(snapshot.draft);
-          setState(() => _draftRevision = revision);
+          setState(() {
+            _draftRevision = revision;
+            _draftLoading = false;
+          });
           _showDraftNotice(AppLocalizations.of(context)!.restoredDraftNotice);
         } else if (choice == 'discard') {
           await store.discardPending(
@@ -427,52 +496,82 @@ mixin _DraftPersistence on State<TextWorkspacePage> {
           );
           if (!mounted) return;
           if (changed()) {
-            setState(() => _draftRevision = committedSnapshot?.revision);
-            _showDraftNotice(
-              AppLocalizations.of(context)!.draftRecoveryFailureNotice,
-            );
+            if (committedSnapshot != null) {
+              await _resolveStartupDraftConflict(committedSnapshot);
+            } else {
+              setState(() => _draftLoading = false);
+              _showDraftNotice(
+                AppLocalizations.of(context)!.draftRecoveryFailureNotice,
+              );
+            }
             return;
           }
           if (committedSnapshot != null) {
             _applySavedDraft(committedSnapshot.draft);
-            setState(() => _draftRevision = committedSnapshot.revision);
+            setState(() {
+              _draftRevision = committedSnapshot.revision;
+              _draftLoading = false;
+            });
             _showDraftNotice(AppLocalizations.of(context)!.restoredDraftNotice);
           } else {
             // Discarded empty staging with no committed draft; nothing to
             // apply. (Unreachable through the current dialog, which offers
             // Discard only alongside a committed draft.)
-            setState(() => _draftRevision = null);
+            setState(() {
+              _draftRevision = null;
+              _draftLoading = false;
+            });
           }
         } else if (choice == 'preserve') {
           await store.preservePending(pendingRevision: pendingRevision);
           if (!mounted) return;
           if (changed()) {
-            setState(() => _draftRevision = committedSnapshot?.revision);
-            _showDraftNotice(
-              AppLocalizations.of(context)!.draftRecoveryFailureNotice,
-            );
+            if (committedSnapshot != null) {
+              await _resolveStartupDraftConflict(committedSnapshot);
+            } else {
+              setState(() => _draftLoading = false);
+              _showDraftNotice(
+                AppLocalizations.of(context)!.draftRecoveryFailureNotice,
+              );
+            }
             return;
           }
           if (committedSnapshot != null) {
             _applySavedDraft(committedSnapshot.draft);
-            setState(() => _draftRevision = committedSnapshot.revision);
+            setState(() {
+              _draftRevision = committedSnapshot.revision;
+              _draftLoading = false;
+            });
             _showDraftNotice(AppLocalizations.of(context)!.restoredDraftNotice);
           } else {
-            setState(() => _draftRevision = null);
+            setState(() {
+              _draftRevision = null;
+              _draftLoading = false;
+            });
           }
         } else {
           // Dismissed: leave staging untouched for the next start, but
           // still restore any committed draft into the workspace.
           if (committedSnapshot != null) {
             _applySavedDraft(committedSnapshot.draft);
-            setState(() => _draftRevision = committedSnapshot.revision);
+            setState(() {
+              _draftRevision = committedSnapshot.revision;
+              _draftLoading = false;
+            });
           } else {
-            setState(() => _draftRevision = null);
+            setState(() {
+              _draftRevision = null;
+              _draftLoading = false;
+            });
           }
         }
       } catch (_) {
         if (!mounted) return;
-        setState(() => _draftRevision = committedSnapshot?.revision);
+        setState(() {
+          _draftRevision = committedSnapshot?.revision;
+          _persistedDraft = committedSnapshot?.draft;
+          _draftLoading = false;
+        });
         _showDraftNotice(
           AppLocalizations.of(context)!.draftRecoveryFailureNotice,
         );

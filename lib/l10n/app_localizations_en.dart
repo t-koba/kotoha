@@ -972,6 +972,24 @@ class AppLocalizationsEn extends AppLocalizations {
   String get discardWorkspace => 'Discard and exit';
 
   @override
+  String get draftLoadConflictTitle =>
+      'A saved workspace was found after you started editing';
+
+  @override
+  String get draftLoadConflictQuestion =>
+      'Keep your current edits, or replace them with the saved workspace? Keeping current edits leaves the saved copy unchanged until you save.';
+
+  @override
+  String get draftLoadConflictKeepCurrent => 'Keep current edits';
+
+  @override
+  String get draftLoadConflictUseSaved => 'Use saved workspace';
+
+  @override
+  String get draftLoadConflictKeptNotice =>
+      'Current edits kept. Save to replace the saved workspace.';
+
+  @override
   String get draftPendingTitle => 'Unfinished save found?';
 
   @override

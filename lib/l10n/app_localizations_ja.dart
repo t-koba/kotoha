@@ -931,6 +931,23 @@ class AppLocalizationsJa extends AppLocalizations {
   String get discardWorkspace => '破棄して終了';
 
   @override
+  String get draftLoadConflictTitle => '編集中の内容と保存済みの作業内容が見つかりました';
+
+  @override
+  String get draftLoadConflictQuestion =>
+      '現在の編集内容を保持しますか、それとも保存済みの作業内容で置き換えますか？現在の編集内容を保持した場合、保存するまでは保存済みの内容は変わりません。';
+
+  @override
+  String get draftLoadConflictKeepCurrent => '現在の編集内容を保持';
+
+  @override
+  String get draftLoadConflictUseSaved => '保存済みの作業内容を使う';
+
+  @override
+  String get draftLoadConflictKeptNotice =>
+      '現在の編集内容を保持しました。保存すると保存済みの内容を置き換えます。';
+
+  @override
   String get draftPendingTitle => '未完了の保存があります';
 
   @override

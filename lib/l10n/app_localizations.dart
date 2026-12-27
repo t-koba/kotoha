@@ -1658,6 +1658,36 @@ abstract class AppLocalizations {
   /// **'破棄して終了'**
   String get discardWorkspace;
 
+  /// Title of the dialog shown when startup draft loading completes after the user has edited the workspace.
+  ///
+  /// In ja, this message translates to:
+  /// **'編集中の内容と保存済みの作業内容が見つかりました'**
+  String get draftLoadConflictTitle;
+
+  /// Explains the two explicit choices when an asynchronously loaded draft conflicts with live edits.
+  ///
+  /// In ja, this message translates to:
+  /// **'現在の編集内容を保持しますか、それとも保存済みの作業内容で置き換えますか？現在の編集内容を保持した場合、保存するまでは保存済みの内容は変わりません。'**
+  String get draftLoadConflictQuestion;
+
+  /// Keeps live edits after startup draft loading finds a different saved workspace.
+  ///
+  /// In ja, this message translates to:
+  /// **'現在の編集内容を保持'**
+  String get draftLoadConflictKeepCurrent;
+
+  /// Replaces live edits with the committed workspace found during startup loading.
+  ///
+  /// In ja, this message translates to:
+  /// **'保存済みの作業内容を使う'**
+  String get draftLoadConflictUseSaved;
+
+  /// Notice after the user keeps live edits over a different committed workspace.
+  ///
+  /// In ja, this message translates to:
+  /// **'現在の編集内容を保持しました。保存すると保存済みの内容を置き換えます。'**
+  String get draftLoadConflictKeptNotice;
+
   /// 中断された保存の回復ダイアログのタイトル。
   ///
   /// In ja, this message translates to:

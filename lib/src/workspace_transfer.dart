@@ -221,7 +221,7 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
       }
 
       final target = editable ?? restored;
-      _applySavedDraft(target);
+      _applyWorkspaceDraft(target);
       if (!mounted) return;
       _showRestoreNotice(strings.restoredWorkspaceNotice, generation);
     } on UnsupportedTextDocument {

@@ -925,6 +925,26 @@
   "@discardWorkspace": {
     "description": "Button in the exit confirmation dialog that discards unsaved edits and exits."
   },
+  "draftLoadConflictTitle": "A saved workspace was found after you started editing",
+  "@draftLoadConflictTitle": {
+    "description": "Title of the dialog shown when startup draft loading completes after the user has edited the workspace."
+  },
+  "draftLoadConflictQuestion": "Keep your current edits, or replace them with the saved workspace? Keeping current edits leaves the saved copy unchanged until you save.",
+  "@draftLoadConflictQuestion": {
+    "description": "Explains the two explicit choices when an asynchronously loaded draft conflicts with live edits."
+  },
+  "draftLoadConflictKeepCurrent": "Keep current edits",
+  "@draftLoadConflictKeepCurrent": {
+    "description": "Keeps live edits after startup draft loading finds a different saved workspace."
+  },
+  "draftLoadConflictUseSaved": "Use saved workspace",
+  "@draftLoadConflictUseSaved": {
+    "description": "Replaces live edits with the committed workspace found during startup loading."
+  },
+  "draftLoadConflictKeptNotice": "Current edits kept. Save to replace the saved workspace.",
+  "@draftLoadConflictKeptNotice": {
+    "description": "Notice after the user keeps live edits over a different committed workspace."
+  },
   "draftPendingTitle": "Unfinished save found?",
   "@draftPendingTitle": {
     "description": "Title of the recovery dialog for an interrupted save."

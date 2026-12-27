@@ -1,9 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 import 'dart:io' show Platform;
 import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kotoha/draft_file_store.dart';
 import 'package:kotoha/draft_store.dart';
@@ -11,6 +14,7 @@ import 'package:kotoha/l10n/app_localizations_en.dart';
 import 'package:kotoha/main.dart';
 import 'package:kotoha/workspace.dart';
 import 'package:kotoha/workspace_draft_store.dart';
+import 'package:kotoha/workspace_export.dart';
 
 class _FakeDraftStore implements WorkspaceDraftStore {
   _FakeDraftStore({
@@ -51,12 +55,15 @@ class _FakeDraftStore implements WorkspaceDraftStore {
   TextWorkspaceDraft? lastSaved;
   String? lastExpectedRevision;
   int saveCalls = 0;
+  Completer<void>? loadGate;
   int resumeCalls = 0;
   int discardCalls = 0;
   int preserveCalls = 0;
 
   @override
   Future<DraftSnapshot?> load() async {
+    final gate = loadGate;
+    if (gate != null) await gate.future;
     if (loadError != null) throw loadError!;
     final draft = _committed;
     final revision = _committedRevision;
@@ -176,6 +183,18 @@ Future<void> _pumpWithStore(
   addTearDown(tester.view.resetDevicePixelRatio);
   await tester.pumpWidget(KotohaApp(draftStore: store));
   await tester.pumpAndSettle();
+}
+
+Future<void> _pumpWhileStoreLoadIsPending(
+  WidgetTester tester,
+  WorkspaceDraftStore store,
+) async {
+  tester.view.physicalSize = const Size(1200, 2000);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  await tester.pumpWidget(KotohaApp(draftStore: store));
+  await tester.pump();
 }
 
 void main() {
@@ -310,6 +329,82 @@ void main() {
       'world-committed',
     );
     expect(find.text(AppLocalizationsEn().restoredDraftNotice), findsOneWidget);
+  });
+
+  testWidgets('edits made during startup load require an explicit choice', (
+    tester,
+  ) async {
+    final store = _FakeDraftStore(
+      committed: _draft('stored-source', 'stored-translation'),
+    )..loadGate = Completer<void>();
+    await _pumpWhileStoreLoadIsPending(tester, store);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('source-text')),
+      'early-source-edit',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('translation-text-0')),
+      'early-translation-edit',
+    );
+    store.loadGate!.complete();
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text(AppLocalizationsEn().draftLoadConflictTitle),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('draft-conflict-keep-current')));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('source-text')))
+          .controller!
+          .text,
+      'early-source-edit',
+    );
+    expect(
+      find.text(AppLocalizationsEn().draftLoadConflictKeptNotice),
+      findsOneWidget,
+    );
+
+    await tester.ensureVisible(find.byKey(const ValueKey('save-workspace')));
+    await tester.tap(find.byKey(const ValueKey('save-workspace')));
+    await tester.pumpAndSettle();
+    expect(store.lastExpectedRevision, 'rev-committed');
+    expect(store.lastSaved?.sourceText, 'early-source-edit');
+    expect(store.lastSaved?.translations.single.text, 'early-translation-edit');
+  });
+
+  testWidgets('saved draft can replace edits made during startup load', (
+    tester,
+  ) async {
+    final store = _FakeDraftStore(
+      committed: _draft('stored-source', 'stored-translation'),
+    )..loadGate = Completer<void>();
+    await _pumpWhileStoreLoadIsPending(tester, store);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('source-text')),
+      'early-source-edit',
+    );
+    store.loadGate!.complete();
+    await tester.pumpAndSettle();
+    expect(
+      find.text(AppLocalizationsEn().draftLoadConflictTitle),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('draft-conflict-use-saved')));
+    await tester.pumpAndSettle();
+
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('source-text')))
+          .controller!
+          .text,
+      'stored-source',
+    );
+    expect(await tester.binding.handleRequestAppExit(), AppExitResponse.exit);
   });
 
   testWidgets('pending recovery resume path applies the pending draft', (
@@ -556,6 +651,68 @@ void main() {
       );
     },
   );
+
+  testWidgets('restored workspace stays unsaved until explicitly saved', (
+    tester,
+  ) async {
+    const importChannel = MethodChannel('org.kotoha/text_import');
+    final store = _FakeDraftStore(
+      committed: _draft('stored-before-restore', 'stored-translation'),
+    );
+    await _pumpWithStore(tester, store);
+    final imported = _draft('restored-source', 'restored-translation');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      importChannel,
+      (call) async => {
+        'name': 'workspace.txt',
+        'bytes': Uint8List.fromList(
+          utf8.encode(formatWorkspaceExport(imported)),
+        ),
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        importChannel,
+        null,
+      ),
+    );
+
+    await tester.ensureVisible(find.byKey(const ValueKey('restore-workspace')));
+    await tester.tap(find.byKey(const ValueKey('restore-workspace')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('restore-workspace-confirm')));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('source-text')))
+          .controller!
+          .text,
+      'restored-source',
+    );
+
+    final exiting = tester.binding.handleRequestAppExit();
+    await tester.pumpAndSettle();
+    expect(
+      find.text(AppLocalizationsEn().unsavedWorkspaceTitle),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('unsaved-workspace-save')));
+    await tester.pumpAndSettle();
+    expect(await exiting, AppExitResponse.exit);
+    expect(store.lastExpectedRevision, 'rev-committed');
+    expect(store.lastSaved?.sourceText, 'restored-source');
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    await _pumpWithStore(tester, store);
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('source-text')))
+          .controller!
+          .text,
+      'restored-source',
+    );
+  });
 
   testWidgets('back with unsaved edits asks before discarding', (tester) async {
     final store = _FakeDraftStore();
