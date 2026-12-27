@@ -922,7 +922,8 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                 throw new IllegalArgumentException("invalid F01 unassessed direction");
             }
         }
-        boolean failed = false;
+        boolean stopped = false;
+        boolean previousFailed = false;
         List<String> expectedUnassessedOrder = new ArrayList<>();
         for (F01Direction direction : vector.directions) {
             boolean hasOutput = outputsByDirection.containsKey(direction.id);
@@ -930,18 +931,26 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
             if (hasOutput == (reason != null)) {
                 throw new IllegalArgumentException("incomplete F01 direction result");
             }
-            if (!hasOutput) {
-                expectedUnassessedOrder.add(direction.id);
-                if (!failed) {
-                    if (!"inference_failed".equals(reason)) {
-                        throw new IllegalArgumentException("missing F01 failure reason");
-                    }
-                    failed = true;
-                } else if (!"inference_not_attempted".equals(reason)) {
-                    throw new IllegalArgumentException("invalid F01 unattempted direction");
+            if (hasOutput) {
+                if (stopped) {
+                    throw new IllegalArgumentException("F01 output followed an unattempted direction");
                 }
-            } else if (failed) {
-                throw new IllegalArgumentException("F01 output followed a failed batch");
+                previousFailed = false;
+                continue;
+            }
+
+            expectedUnassessedOrder.add(direction.id);
+            if ("inference_failed".equals(reason)) {
+                if (stopped) {
+                    throw new IllegalArgumentException("F01 failure followed an unattempted direction");
+                }
+                previousFailed = true;
+            } else if ("inference_not_attempted".equals(reason)) {
+                if (!previousFailed && !stopped) {
+                    throw new IllegalArgumentException("missing F01 failure before unattempted direction");
+                }
+                stopped = true;
+                previousFailed = false;
             }
         }
         List<String> actualUnassessedOrder = new ArrayList<>();
