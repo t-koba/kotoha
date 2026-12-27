@@ -177,6 +177,47 @@ void main() {
     },
   );
 
+  testWidgets(
+    'shows limited F01 findings only for pending assessed directions',
+    (tester) async {
+      Finder field(String key) => find.byKey(ValueKey(key));
+      await pumpWorkspace(tester);
+
+      await tester.enterText(field('source-language'), 'en');
+      await tester.enterText(field('source-text'), 'A source sentence.');
+      await tester.enterText(field('target-language-0'), 'ja');
+      await tester.enterText(field('translation-text-0'), '訳文');
+      expect(field('f01-review-hint-0'), findsNothing);
+
+      await tester.enterText(
+        field('source-text'),
+        'An edited source sentence.',
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('proper-name pattern'), findsOneWidget);
+      expect(
+        find.textContaining('does not establish an error'),
+        findsOneWidget,
+      );
+      await tester.tap(field('mark-reviewed-0'));
+      await tester.pumpAndSettle();
+      expect(field('f01-review-hint-0'), findsNothing);
+
+      await tester.enterText(field('source-language'), 'ja');
+      await tester.enterText(field('target-language-0'), 'en');
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('comparison and prohibition patterns'),
+        findsOneWidget,
+      );
+
+      await tester.enterText(field('source-language'), 'en');
+      await tester.enterText(field('target-language-0'), 'gu');
+      await tester.pumpAndSettle();
+      expect(field('f01-review-hint-0'), findsNothing);
+    },
+  );
+
   testWidgets('changing only the target language invalidates review approval', (
     tester,
   ) async {

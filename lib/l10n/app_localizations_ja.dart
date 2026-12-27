@@ -82,6 +82,14 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String get f01EnJaReviewNote =>
+      '限定的な評価の所見：英日テスト用例で固有名詞のパターンが照合できませんでした。名前を原文と照合してください。この所見はこの訳の誤りを示すものでも、全体品質を測るものでもありません。';
+
+  @override
+  String get f01JaEnReviewNote =>
+      '限定的な評価の所見：日英テスト用例で比較表現と禁止表現のパターンが照合できませんでした。原文と照合してください。この所見はこの訳の誤りを示すものでも、全体品質を測るものでもありません。';
+
+  @override
   String get segmentTranslationButton => '段落ごと';
 
   @override

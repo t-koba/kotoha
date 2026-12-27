@@ -42,6 +42,14 @@
       }
     }
   },
+  "f01EnJaReviewNote": "Limited evaluation finding: a proper-name pattern was unmatched in English→Japanese test examples. Check names against the source; this does not establish an error in this translation or measure overall quality.",
+  "@f01EnJaReviewNote": {
+    "description": "Direction-specific limited test finding shown beside an English-to-Japanese translation that still needs review; it is not a claim that this translation is wrong or a general quality score."
+  },
+  "f01JaEnReviewNote": "Limited evaluation finding: comparison and prohibition patterns were unmatched in Japanese→English test examples. Check them against the source; this does not establish an error in this translation or measure overall quality.",
+  "@f01JaEnReviewNote": {
+    "description": "Direction-specific limited test finding shown beside a Japanese-to-English translation that still needs review; it is not a claim that this translation is wrong or a general quality score."
+  },
   "segmentTranslationButton": "Segments",
   "segmentTranslationTitle": "Translate segment by segment",
   "segmentTranslationApply": "Apply segments",

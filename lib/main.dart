@@ -53,6 +53,7 @@ import 'model_package_android.dart';
 import 'model_registry.dart';
 import 'execution_plan.dart';
 import 'local_translation.dart';
+import 'src/translation_prompting.dart';
 import 'resource_controller.dart';
 import 'segment_alignment.dart';
 import 'subtitle_document.dart';

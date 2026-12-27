@@ -287,6 +287,16 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
                 final hint = _reviewHint(fields);
                 final missing = hint.missing;
                 final missingTerms = hint.missingTerms;
+                final f01ReviewNote = fields.needsReview
+                    ? switch ((
+                        PlamoPrompting.modelLanguageCode(_sourceLanguage.text),
+                        PlamoPrompting.modelLanguageCode(fields.languageText),
+                      )) {
+                        ('en', 'ja') => strings.f01EnJaReviewNote,
+                        ('ja', 'en') => strings.f01JaEnReviewNote,
+                        _ => null,
+                      }
+                    : null;
                 if (!fields.needsReview &&
                     missing.isEmpty &&
                     missingTerms.isEmpty) {
@@ -314,6 +324,14 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
                             child: Text(strings.markReviewed),
                           ),
                         ],
+                      ),
+                    if (f01ReviewNote != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          f01ReviewNote,
+                          key: ValueKey('f01-review-hint-$index'),
+                        ),
                       ),
                     if (missing.isNotEmpty)
                       _structureReviewHint(context, index, missing),

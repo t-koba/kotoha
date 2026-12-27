@@ -87,6 +87,14 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get f01EnJaReviewNote =>
+      'Limited evaluation finding: a proper-name pattern was unmatched in English→Japanese test examples. Check names against the source; this does not establish an error in this translation or measure overall quality.';
+
+  @override
+  String get f01JaEnReviewNote =>
+      'Limited evaluation finding: comparison and prohibition patterns were unmatched in Japanese→English test examples. Check them against the source; this does not establish an error in this translation or measure overall quality.';
+
+  @override
   String get segmentTranslationButton => 'Segments';
 
   @override

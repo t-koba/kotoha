@@ -224,6 +224,18 @@ abstract class AppLocalizations {
   /// **'{number}件目の訳文は要確認です'**
   String translationNeedsReview(int number);
 
+  /// 確認が必要な英日訳の横に表示する、方向別の限定的なテスト所見。この訳が誤りだという主張や全体品質スコアではない。
+  ///
+  /// In ja, this message translates to:
+  /// **'限定的な評価の所見：英日テスト用例で固有名詞のパターンが照合できませんでした。名前を原文と照合してください。この所見はこの訳の誤りを示すものでも、全体品質を測るものでもありません。'**
+  String get f01EnJaReviewNote;
+
+  /// 確認が必要な日英訳の横に表示する、方向別の限定的なテスト所見。この訳が誤りだという主張や全体品質スコアではない。
+  ///
+  /// In ja, this message translates to:
+  /// **'限定的な評価の所見：日英テスト用例で比較表現と禁止表現のパターンが照合できませんでした。原文と照合してください。この所見はこの訳の誤りを示すものでも、全体品質を測るものでもありません。'**
+  String get f01JaEnReviewNote;
+
   /// 原文の段落ごとに訳す編集画面を開くボタン。
   ///
   /// In ja, this message translates to:
