@@ -83,14 +83,15 @@ the dialog open so you can copy your edits without overwriting newer work.
 **Subtitle cues.** When the source is an SRT or WebVTT subtitle, the same
 **Segments** action edits one cue at a time, each field labelled with the
 cue's source timing and text. Applying keeps every source timing and writes
-the translation as a subtitle in the source format (WebVTT header
-metadata, identifiers and cue settings are preserved), so the card holds a translated subtitle ready to
-copy or export. A previous translation that parses as a subtitle with the same
-cue count is split back by cue; otherwise blank-line-separated text is tried,
-and unassignable text is kept in the first field as above. Only plain
-subtitle text is recognised: a WebVTT header title, NOTE, STYLE or REGION
-block leaves the source as ordinary text, and a malformed cue anywhere
-rejects the whole subtitle. Subtitle files are imported like any text
+the translation as a subtitle in the source format (the optional WebVTT
+magic-line suffix, header metadata, identifiers and cue settings are
+preserved), so the card holds a translated subtitle ready to copy or export.
+A previous translation that parses as a subtitle with the same cue count is
+split back by cue; otherwise blank-line-separated text is tried, and
+unassignable text is kept in the first field as above. Unsupported WebVTT
+NOTE, STYLE or REGION blocks leave the source as ordinary text, and a
+malformed cue anywhere rejects the whole subtitle. Subtitle files are imported
+like any text
 document (.srt and .vtt included) or pasted into the source field. Exporting a
 subtitle translation suggests `translation.srt` or `translation.vtt` to match
 the format.
