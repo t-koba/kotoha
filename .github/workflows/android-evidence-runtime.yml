@@ -471,7 +471,7 @@ jobs:
           echo "available=true" >> "$GITHUB_OUTPUT"
       - name: Retain text-free F01 assessment
         id: evidence-runtime-f01-report-upload
-        if: ${{ inputs.run_plamo_inference && steps.evidence-runtime-f01-report.outputs.available == 'true' }}
+        if: ${{ always() && inputs.run_plamo_inference && steps.evidence-runtime-f01-report.outputs.available == 'true' }}
         continue-on-error: true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

@@ -284,7 +284,11 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
         self.assertIn("if: ${{ always() && inputs.run_plamo_inference }}", f01_capture)
         f01_upload = self._step_block(workflow, "evidence-runtime-f01-report-upload")
         self.assertIn("android-plamo-f01-meaning-results-${{ github.run_attempt }}", f01_upload)
-        self.assertIn("steps.evidence-runtime-f01-report.outputs.available == 'true'", f01_upload)
+        self.assertIn(
+            "if: ${{ always() && inputs.run_plamo_inference && "
+            "steps.evidence-runtime-f01-report.outputs.available == 'true' }}",
+            f01_upload,
+        )
         self.assertIn("retention-days: 7", f01_upload)
         self.assertIn("adb shell run-as org.kotoha.app rm -f files/plamo-f01-results.json", workflow)
         self.assertIn(
