@@ -455,7 +455,7 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
     def test_failure_reports_only_exact_allowlisted_test_method_line(self):
         key = next(
             key for key in EXISTING_IDS
-            if key.endswith("#testIndexMigrationAndJournalRecovery")
+            if key.endswith("#testIndexJournalRecovery")
         )
         classname, name = _split_key(key)
         source_file = classname.rsplit(".", 1)[-1] + ".java"
@@ -601,7 +601,7 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
     def test_failure_line_rejects_untrusted_or_mismatched_frames(self):
         key = next(
             key for key in EXISTING_IDS
-            if key.endswith("#testIndexMigrationAndJournalRecovery")
+            if key.endswith("#testIndexJournalRecovery")
         )
         classname, name = _split_key(key)
         source_file = classname.rsplit(".", 1)[-1] + ".java"
