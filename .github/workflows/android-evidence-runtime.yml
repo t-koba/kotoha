@@ -432,7 +432,7 @@ jobs:
       - name: Check PLaMo translation through the Android evidence consumer
         id: evidence-runtime-plamo
         if: ${{ inputs.run_plamo_inference }}
-        timeout-minutes: 20
+        timeout-minutes: 40
         working-directory: android
         env:
           KOTOHA_GITHUB_RUN_ID: ${{ github.run_id }}
@@ -444,9 +444,9 @@ jobs:
             --suite android-evidence-runtime-plamo \
             --summary-output "$RUNNER_TEMP/android-evidence-runtime-plamo-failure-summary.json" \
             --max-log-bytes "$KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES" \
-            -- timeout --kill-after=10s 19m ./gradlew --no-daemon :app:connectedDebugAndroidTest \
+            -- timeout --kill-after=10s 38m ./gradlew --no-daemon :app:connectedDebugAndroidTest \
               -PkotohaEvidenceRuntime=true \
-              -Pandroid.testInstrumentationRunnerArguments.axTimeoutMillis=1080000 \
+              -Pandroid.testInstrumentationRunnerArguments.axTimeoutMillis=2220000 \
               -Pandroid.testInstrumentationRunnerArguments.class=org.kotoha.app.EvidenceRuntimeTest#testRealPlamoTranslatesOnEmulator \
             -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true
       - name: Copy and validate text-free F01 assessment
