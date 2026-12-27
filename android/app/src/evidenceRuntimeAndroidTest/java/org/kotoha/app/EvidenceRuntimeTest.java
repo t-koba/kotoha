@@ -3,20 +3,25 @@ package org.kotoha.app;
 import android.test.InstrumentationTestCase;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.nio.file.Files;
+import java.io.InputStream;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.regex.Pattern;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -32,8 +37,6 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
     private static final String PLAMO_MODEL_SHA256 =
             "70891ec70dc7ab4205745a38307867c2881b99239f20327927633abfe4bc9ec6";
     private static final long PLAMO_MODEL_SIZE = 573126848L;
-    private static final String HELLO_WORLD_JA =
-            "\u3053\u3093\u306b\u3061\u306f\u3001\u4e16\u754c\u3002";
 
     private interface NativeCall {
         Object run() throws Throwable;
@@ -678,12 +681,271 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                 + "<|plamo:msg|>";
     }
 
-    private static void assertPlamoBatchTranslation(
+    private static final class F01Case {
+        final String id;
+        final String category;
+        final String source;
+        final String expectedExample;
+        final String reversedExample;
+        final List<Pattern> requiredPatterns;
+        final List<Pattern> reversedPatterns;
+
+        F01Case(
+                String id, String category, String source,
+                String expectedExample, String reversedExample,
+                List<Pattern> requiredPatterns, List<Pattern> reversedPatterns) {
+            this.id = id;
+            this.category = category;
+            this.source = source;
+            this.expectedExample = expectedExample;
+            this.reversedExample = reversedExample;
+            this.requiredPatterns = requiredPatterns;
+            this.reversedPatterns = reversedPatterns;
+        }
+    }
+
+    private static final class F01Direction {
+        final String id;
+        final String sourceLanguage;
+        final String targetLanguage;
+        final String formRequest;
+        final List<F01Case> cases;
+
+        F01Direction(
+                String id, String sourceLanguage, String targetLanguage,
+                String formRequest, List<F01Case> cases) {
+            this.id = id;
+            this.sourceLanguage = sourceLanguage;
+            this.targetLanguage = targetLanguage;
+            this.formRequest = formRequest;
+            this.cases = cases;
+        }
+    }
+
+    private static final class F01UnassessedDirection {
+        final String id;
+        final String sourceLanguage;
+        final String targetLanguage;
+        final String reasonCode;
+
+        F01UnassessedDirection(
+                String id, String sourceLanguage, String targetLanguage,
+                String reasonCode) {
+            this.id = id;
+            this.sourceLanguage = sourceLanguage;
+            this.targetLanguage = targetLanguage;
+            this.reasonCode = reasonCode;
+        }
+    }
+
+    private static final class F01Vector {
+        final String id;
+        final List<F01Direction> directions;
+        final List<F01UnassessedDirection> unassessedDirections;
+
+        F01Vector(
+                String id, List<F01Direction> directions,
+                List<F01UnassessedDirection> unassessedDirections) {
+            this.id = id;
+            this.directions = directions;
+            this.unassessedDirections = unassessedDirections;
+        }
+    }
+
+    private static List<Pattern> f01Patterns(JSONArray values) throws Exception {
+        List<Pattern> result = new ArrayList<>();
+        for (int i = 0; i < values.length(); i++) {
+            result.add(Pattern.compile(
+                    values.getString(i), Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE));
+        }
+        if (result.isEmpty()) throw new IllegalArgumentException("empty F01 rule set");
+        return Collections.unmodifiableList(result);
+    }
+
+    private static F01Vector readF01Vector(android.content.Context context) throws Exception {
+        String encoded;
+        try (InputStream input = context.getAssets().open("f01-meaning-vector-v1.json");
+                ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = input.read(buffer)) != -1) {
+                output.write(buffer, 0, count);
+            }
+            encoded = new String(output.toByteArray(), StandardCharsets.UTF_8);
+        }
+        JSONObject root = new JSONObject(encoded);
+        if (root.getInt("schema_version") != 1) {
+            throw new IllegalArgumentException("unsupported F01 vector schema");
+        }
+        String vectorId = root.getString("vector_id");
+        if (!"f01-meaning-v1".equals(vectorId)) {
+            throw new IllegalArgumentException("unexpected F01 vector id");
+        }
+        List<F01Direction> directions = new ArrayList<>();
+        List<F01UnassessedDirection> unassessed = new ArrayList<>();
+        Set<String> ids = new HashSet<>();
+        Set<String> directionIds = new HashSet<>();
+        Set<String> expectedCategories = new HashSet<>();
+        Collections.addAll(expectedCategories, "quantity_unit", "date", "proper_name",
+                "negation", "agent_patient_roles", "condition", "comparison", "prohibition");
+        JSONArray directionRows = root.getJSONArray("directions");
+        for (int i = 0; i < directionRows.length(); i++) {
+            JSONObject row = directionRows.getJSONObject(i);
+            String directionId = row.getString("id");
+            String sourceLanguage = row.getString("source_language");
+            String targetLanguage = row.getString("target_language");
+            String formRequest = row.getString("form_request");
+            boolean enJa = "en-ja".equals(directionId) &&
+                    "en".equals(sourceLanguage) && "ja".equals(targetLanguage);
+            boolean jaEn = "ja-en".equals(directionId) &&
+                    "ja".equals(sourceLanguage) && "en".equals(targetLanguage);
+            if ((!enJa && !jaEn) || !directionIds.add(directionId) ||
+                    !"none".equals(formRequest)) {
+                throw new IllegalArgumentException("unexpected F01 assessed direction");
+            }
+            List<F01Case> cases = new ArrayList<>();
+            Set<String> categories = new HashSet<>();
+            JSONArray caseRows = row.getJSONArray("cases");
+            for (int j = 0; j < caseRows.length(); j++) {
+                JSONObject item = caseRows.getJSONObject(j);
+                String id = item.getString("id");
+                String category = item.getString("category");
+                if (!ids.add(id) || !categories.add(category) ||
+                        !id.startsWith(directionId + "-")) {
+                    throw new IllegalArgumentException("duplicate or invalid F01 case");
+                }
+                F01Case testCase = new F01Case(
+                        id, category, item.getString("source"),
+                        item.getString("expected_example"), item.getString("reversed_example"),
+                        f01Patterns(item.getJSONArray("required_patterns")),
+                        f01Patterns(item.getJSONArray("reversed_patterns")));
+                if (!"preserved".equals(classifyF01(testCase, testCase.expectedExample)) ||
+                        !"reversed".equals(classifyF01(testCase, testCase.reversedExample))) {
+                    throw new IllegalArgumentException("invalid F01 vector fixture");
+                }
+                cases.add(testCase);
+            }
+            if (cases.size() != 8 || !categories.equals(expectedCategories)) {
+                throw new IllegalArgumentException("incomplete F01 vector direction");
+            }
+            directions.add(new F01Direction(
+                    directionId, sourceLanguage, targetLanguage, formRequest,
+                    Collections.unmodifiableList(cases)));
+        }
+        JSONArray unassessedRows = root.getJSONArray("unassessed_directions");
+        Set<String> unassessedIds = new HashSet<>();
+        for (int i = 0; i < unassessedRows.length(); i++) {
+            JSONObject row = unassessedRows.getJSONObject(i);
+            String id = row.getString("id");
+            String sourceLanguage = row.getString("source_language");
+            String targetLanguage = row.getString("target_language");
+            String reasonCode = row.getString("reason_code");
+            boolean enGu = "en-gu".equals(id) && "en".equals(sourceLanguage) &&
+                    "gu".equals(targetLanguage);
+            boolean enMl = "en-ml".equals(id) && "en".equals(sourceLanguage) &&
+                    "ml".equals(targetLanguage);
+            if ((!enGu && !enMl) || !unassessedIds.add(id) ||
+                    !"no_reliable_vector".equals(reasonCode)) {
+                throw new IllegalArgumentException("unexpected F01 unassessed direction");
+            }
+            unassessed.add(new F01UnassessedDirection(
+                    id, sourceLanguage, targetLanguage, reasonCode));
+        }
+        Set<String> expectedDirectionIds = new HashSet<>();
+        Collections.addAll(expectedDirectionIds, "en-ja", "ja-en");
+        Set<String> expectedUnassessedIds = new HashSet<>();
+        Collections.addAll(expectedUnassessedIds, "en-gu", "en-ml");
+        if (!directionIds.equals(expectedDirectionIds) ||
+                !unassessedIds.equals(expectedUnassessedIds)) {
+            throw new IllegalArgumentException("unexpected F01 direction coverage");
+        }
+        return new F01Vector(
+                vectorId, Collections.unmodifiableList(directions),
+                Collections.unmodifiableList(unassessed));
+    }
+
+    private static String classifyF01(F01Case testCase, String output) {
+        String normalized = output == null ? "" : output.trim().replaceAll("\\s+", " ");
+        if (normalized.isEmpty()) return "missing_output";
+        for (Pattern pattern : testCase.reversedPatterns) {
+            if (pattern.matcher(normalized).find()) return "reversed";
+        }
+        for (Pattern pattern : testCase.requiredPatterns) {
+            if (!pattern.matcher(normalized).find()) return "omitted_or_unmatched";
+        }
+        return "preserved";
+    }
+
+    private static JSONObject buildF01Report(F01Vector vector, String[] outputs)
+            throws Exception {
+        int expectedCount = 0;
+        for (F01Direction direction : vector.directions) expectedCount += direction.cases.size();
+        if (outputs.length != expectedCount) {
+            throw new IllegalArgumentException("F01 output count does not match vector");
+        }
+        JSONObject report = new JSONObject();
+        report.put("schema_version", 1);
+        report.put("vector_id", vector.id);
+        report.put("model_id", "plamo-3-translate-0.8b");
+        report.put("model_sha256", PLAMO_MODEL_SHA256);
+        JSONArray directionRows = new JSONArray();
+        int outputIndex = 0;
+        for (F01Direction direction : vector.directions) {
+            JSONArray caseRows = new JSONArray();
+            int preserved = 0;
+            int reversed = 0;
+            int incomplete = 0;
+            for (F01Case testCase : direction.cases) {
+                String status = classifyF01(testCase, outputs[outputIndex++]);
+                if ("preserved".equals(status)) preserved++;
+                else if ("reversed".equals(status)) reversed++;
+                else incomplete++;
+                JSONObject caseResult = new JSONObject();
+                caseResult.put("id", testCase.id);
+                caseResult.put("category", testCase.category);
+                caseResult.put("meaning_status", status);
+                caseResult.put("form_status", "not_requested");
+                caseRows.put(caseResult);
+            }
+            JSONObject directionResult = new JSONObject();
+            directionResult.put("id", direction.id);
+            directionResult.put("source_language", direction.sourceLanguage);
+            directionResult.put("target_language", direction.targetLanguage);
+            directionResult.put("meaning_status",
+                    preserved == direction.cases.size() ? "passed" : "not_passed");
+            directionResult.put("form_status", "not_requested");
+            directionResult.put("case_count", direction.cases.size());
+            directionResult.put("preserved_count", preserved);
+            directionResult.put("reversed_count", reversed);
+            directionResult.put("incomplete_count", incomplete);
+            directionResult.put("cases", caseRows);
+            directionRows.put(directionResult);
+        }
+        JSONArray unassessedRows = new JSONArray();
+        for (F01UnassessedDirection direction : vector.unassessedDirections) {
+            JSONObject directionResult = new JSONObject();
+            directionResult.put("id", direction.id);
+            directionResult.put("source_language", direction.sourceLanguage);
+            directionResult.put("target_language", direction.targetLanguage);
+            directionResult.put("meaning_status", "not_assessed");
+            directionResult.put("form_status", "not_requested");
+            directionResult.put("reason_code", direction.reasonCode);
+            unassessedRows.put(directionResult);
+        }
+        report.put("directions", directionRows);
+        report.put("unassessed_directions", unassessedRows);
+        return report;
+    }
+
+    private static String[] runPlamoBatch(
             Object plugin, Class<?> pluginClass, long engine,
             ModelPackageStore.RuntimeWeightLease lease, String manifestDigest,
             String modelId, String jobId, String runId, String[] sourceTexts,
-            String[] sourceLanguages, String[] targetLanguages, String[] expected)
+            String[] sourceLanguages, String[] targetLanguages, int timeoutSeconds)
             throws Throwable {
+        assertTrue(sourceTexts.length > 0);
+        assertEquals(sourceTexts.length, sourceLanguages.length);
+        assertEquals(sourceTexts.length, targetLanguages.length);
         Method begin = method(pluginClass, "nativeBegin",
                 String.class, int.class, String.class, String.class,
                 String.class, long.class, String.class);
@@ -704,7 +966,7 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
         String[] committedTexts = new String[sourceTexts.length];
         boolean[] committed = new boolean[sourceTexts.length];
         boolean terminal = false;
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(480);
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(timeoutSeconds);
         while (!terminal) {
             Object result = poll.invoke(plugin, job, 1000, 1024 * 1024);
             if (result == null) {
@@ -712,15 +974,21 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                         System.nanoTime() < deadline);
                 continue;
             }
-            JSONObject event = new JSONObject(
-                    new String((byte[]) result, StandardCharsets.UTF_8));
+            JSONObject event;
+            try {
+                event = new JSONObject(new String((byte[]) result, StandardCharsets.UTF_8));
+            } catch (Exception malformedEvent) {
+                fail("invalid PLaMo event JSON");
+                return new String[0];
+            }
             assertEquals(jobId, event.getString("job_id"));
             String kind = event.getString("kind");
             if ("segment.committed".equals(kind)) {
                 JSONObject payload = event.getJSONObject("payload");
                 String segmentId = payload.getString("segment_id");
                 int index = Integer.parseInt(segmentId.substring("segment-".length())) - 1;
-                assertEquals("segment-" + (index + 1), segmentId);
+                assertTrue("unexpected PLaMo segment index",
+                        index >= 0 && index < sourceTexts.length);
                 assertFalse(committed[index]);
                 assertEquals(INPUT_SNAPSHOT, payload.getString("input_snapshot"));
                 assertEquals(sourceTexts[index], payload.getString("source_text"));
@@ -737,21 +1005,50 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                 assertEquals("succeeded", payload.getString("outcome"));
                 JSONArray refs = payload.getJSONArray("result_refs");
                 assertEquals(sourceTexts.length, refs.length());
-                assertEquals("translation-1", refs.getString(0));
-                assertEquals("translation-2", refs.getString(1));
+                for (int i = 0; i < sourceTexts.length; i++) {
+                    assertEquals("translation-" + (i + 1), refs.getString(i));
+                }
                 terminal = true;
             } else {
                 fail("unexpected PLaMo job event kind");
             }
         }
-        for (int i = 0; i < expected.length; i++) {
+        for (int i = 0; i < sourceTexts.length; i++) {
             assertTrue("missing committed segment " + (i + 1), committed[i]);
+            assertNotNull(committedTexts[i]);
             assertFalse("PLaMo output kept a control token",
                     committedTexts[i].contains("<|plamo:"));
-            assertEquals(expected[i], committedTexts[i].trim());
         }
         assertEquals(0, destroyJobWhenReady(plugin, destroyJob, job));
         assertEquals(Boolean.FALSE, end.invoke(plugin, jobId, reference));
+        return committedTexts;
+    }
+
+    public void testF01RuleExamplesAreConsistent() throws Exception {
+        F01Vector vector = readF01Vector(getInstrumentation().getContext());
+        assertEquals("f01-meaning-v1", vector.id);
+        assertEquals(2, vector.directions.size());
+        List<String> expectedOutputs = new ArrayList<>();
+        for (F01Direction direction : vector.directions) {
+            assertEquals("none", direction.formRequest);
+            assertEquals(8, direction.cases.size());
+            for (F01Case testCase : direction.cases) {
+                assertEquals(testCase.id, "preserved",
+                        classifyF01(testCase, testCase.expectedExample));
+                assertEquals(testCase.id, "reversed",
+                        classifyF01(testCase, testCase.reversedExample));
+                expectedOutputs.add(testCase.expectedExample);
+            }
+        }
+        String report = buildF01Report(
+                vector, expectedOutputs.toArray(new String[0])).toString();
+        for (F01Direction direction : vector.directions) {
+            for (F01Case testCase : direction.cases) {
+                assertFalse(testCase.id, report.contains(testCase.source));
+                assertFalse(testCase.id, report.contains(testCase.expectedExample));
+                assertFalse(testCase.id, report.contains(testCase.reversedExample));
+            }
+        }
     }
 
     /** Consume the actual picker copy, after removal of the source directory. */
@@ -793,13 +1090,30 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                         .getBytes(StandardCharsets.UTF_8);
                 engine = (Long) createEngine.invoke(plugin, runtime, descriptor);
                 assertTrue(engine != 0);
-                assertPlamoBatchTranslation(
-                        plugin, pluginClass, engine, lease, manifestDigest,
-                        modelId,
-                        "job-plamo-batch", "run-plamo-batch",
-                        new String[] {"Hello, world.", HELLO_WORLD_JA},
-                        new String[] {"en", "ja"}, new String[] {"ja", "en"},
-                        new String[] {HELLO_WORLD_JA, "Hello, world."});
+                F01Vector f01Vector = readF01Vector(getInstrumentation().getContext());
+                File f01Report = new File(context.getFilesDir(), "plamo-f01-results.json");
+                Files.deleteIfExists(f01Report.toPath());
+                List<String> f01Outputs = new ArrayList<>();
+                for (F01Direction direction : f01Vector.directions) {
+                    String[] sources = new String[direction.cases.size()];
+                    String[] sourceLanguages = new String[direction.cases.size()];
+                    String[] targetLanguages = new String[direction.cases.size()];
+                    for (int i = 0; i < direction.cases.size(); i++) {
+                        sources[i] = direction.cases.get(i).source;
+                        sourceLanguages[i] = direction.sourceLanguage;
+                        targetLanguages[i] = direction.targetLanguage;
+                    }
+                    String[] directionOutputs = runPlamoBatch(
+                            plugin, pluginClass, engine, lease, manifestDigest,
+                            modelId, "job-plamo-f01-" + direction.id,
+                            "run-plamo-f01-" + direction.id, sources,
+                            sourceLanguages, targetLanguages, 480);
+                    Collections.addAll(f01Outputs, directionOutputs);
+                }
+                JSONObject f01Summary = buildF01Report(
+                        f01Vector, f01Outputs.toArray(new String[0]));
+                Files.write(f01Report.toPath(),
+                        f01Summary.toString().getBytes(StandardCharsets.UTF_8));
                 assertEquals(0,
                         ((Integer) destroyEngine.invoke(plugin, engine)).intValue());
                 engine = 0;

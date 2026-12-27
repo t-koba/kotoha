@@ -168,7 +168,7 @@ class AndroidCiSummaryTests(unittest.TestCase):
             '    }',
             app_gradle,
         )
-        self.assertIn("Require the synthetic evidence runtime test to pass exactly once", workflow)
+        self.assertIn("Require synthetic evidence runtime tests to pass exactly once", workflow)
         self.assertIn("Require the PLaMo consumer test to pass exactly once", workflow)
 
     def test_instrumentation_preserves_commands_with_one_bounded_capture(self):

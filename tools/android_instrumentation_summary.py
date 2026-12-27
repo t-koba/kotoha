@@ -195,6 +195,9 @@ _EVIDENCE_RUNTIME_CASES = {
     "org.kotoha.app.EvidenceRuntimeTest#testNativeFailureAndCancellationTearDownBeforePackageLeaseRelease": (
         "evidence-runtime-native-failure-cancel-teardown-order"
     ),
+    "org.kotoha.app.EvidenceRuntimeTest#testF01RuleExamplesAreConsistent": (
+        "evidence-runtime-f01-rule-fixtures"
+    ),
 }
 # Real PLaMo inference is a separate suite and runs only after explicit license
 # authorization in the Android evidence workflow.

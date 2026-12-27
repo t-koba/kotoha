@@ -186,8 +186,11 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
             "org.kotoha.app.EvidenceRuntimeTest#testRealPlamoTranslatesOnEmulator"
         )
         plamo_slug = "evidence-runtime-plamo-real-model-translation"
+        f01_key = "org.kotoha.app.EvidenceRuntimeTest#testF01RuleExamplesAreConsistent"
+        f01_slug = "evidence-runtime-f01-rule-fixtures"
         self.assertNotIn(key, summary.SUITES["android-existing"])
         self.assertEqual(summary.SUITES["android-evidence-runtime"][key], slug)
+        self.assertEqual(summary.SUITES["android-evidence-runtime"][f01_key], f01_slug)
         self.assertNotIn(plamo_key, summary.SUITES["android-evidence-runtime"])
         self.assertEqual(
             summary.SUITES["android-evidence-runtime-plamo"][plamo_key], plamo_slug
@@ -274,6 +277,14 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
             "class=org.kotoha.app.EvidenceRuntimeTest#testRealPlamoTranslatesOnEmulator",
             workflow,
         )
+        f01_capture = self._step_block(workflow, "evidence-runtime-f01-report")
+        self.assertIn("adb exec-out run-as org.kotoha.app cat files/plamo-f01-results.json", f01_capture)
+        self.assertIn("F01 report is missing or not text-free", f01_capture)
+        self.assertIn("if: ${{ inputs.run_plamo_inference && steps.evidence-runtime-plamo.outcome == 'success' }}", f01_capture)
+        f01_upload = self._step_block(workflow, "evidence-runtime-f01-report-upload")
+        self.assertIn("android-plamo-f01-meaning-results-${{ github.run_attempt }}", f01_upload)
+        self.assertIn("retention-days: 7", f01_upload)
+        self.assertIn("adb shell run-as org.kotoha.app rm -f files/plamo-f01-results.json", workflow)
         self.assertIn(
             "integration_test/plamo_translation_route_test.dart", workflow
         )
@@ -349,7 +360,7 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
         self.assertIsNotNone(membership_match)
         self.assertEqual(membership_match.group(1), install_match.group(1))
         self.assertLess(
-            workflow.index("Require the synthetic evidence runtime test to pass exactly once"),
+            workflow.index("Require synthetic evidence runtime tests to pass exactly once"),
             workflow.index(reinstall),
         )
         self.assertLess(
@@ -835,7 +846,8 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
         evidence_methods = methods_for("EvidenceRuntimeTest", evidence_directory)
         expected["android-evidence-runtime"] = {
             key for key in evidence_methods if key.endswith(
-                "#testNativeFailureAndCancellationTearDownBeforePackageLeaseRelease"
+                ("#testNativeFailureAndCancellationTearDownBeforePackageLeaseRelease",
+                 "#testF01RuleExamplesAreConsistent")
             )
         }
         expected["android-evidence-runtime-plamo"] = {

@@ -222,7 +222,7 @@ jobs:
         run: ./gradlew --no-daemon :app:installDebug :app:installDebugAndroidTest -PkotohaEvidenceRuntime=true
       # Ordinary workflow calls exercise only synthetic bytes; explicit
       # PLaMo import-only and inference evidence remain separate opt-ins.
-      - name: Check evidence runtime synthetic native teardown on API-35 Android Emulator
+      - name: Check synthetic evidence runtime contracts on API-35 Android Emulator
         id: evidence-runtime-instrumentation
         timeout-minutes: 20
         working-directory: android
@@ -239,7 +239,7 @@ jobs:
             -- timeout --kill-after=10s 14m ./gradlew --no-daemon :app:connectedDebugAndroidTest \
               -PkotohaEvidenceRuntime=true \
               -Pandroid.testInstrumentationRunnerArguments.axTimeoutMillis=600000 \
-              -Pandroid.testInstrumentationRunnerArguments.class=org.kotoha.app.EvidenceRuntimeTest#testNativeFailureAndCancellationTearDownBeforePackageLeaseRelease
+              -Pandroid.testInstrumentationRunnerArguments.class=org.kotoha.app.EvidenceRuntimeTest#testNativeFailureAndCancellationTearDownBeforePackageLeaseRelease,org.kotoha.app.EvidenceRuntimeTest#testF01RuleExamplesAreConsistent
       - name: Write sanitized Android evidence runtime instrumentation outcomes
         id: evidence-runtime-instrumentation-summary
         if: ${{ always() && (steps.evidence-runtime-instrumentation.outcome == 'success' || steps.evidence-runtime-instrumentation.outcome == 'failure') }}
@@ -249,7 +249,7 @@ jobs:
           KOTOHA_GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
           KOTOHA_GITHUB_SHA: ${{ github.sha }}
         run: python3 -m tools.android_instrumentation_summary --suite android-evidence-runtime --results-dir "$KOTOHA_ANDROID_INSTRUMENTATION_RESULTS_DIR" --output "$RUNNER_TEMP/android-evidence-runtime-instrumentation-summary.json" --max-files 32 --max-file-bytes 524288 --max-total-bytes 2097152
-      - name: Require the synthetic evidence runtime test to pass exactly once
+      - name: Require synthetic evidence runtime tests to pass exactly once
         if: ${{ always() }}
         env:
           KOTOHA_EVIDENCE_SUMMARY: ${{ runner.temp }}/android-evidence-runtime-instrumentation-summary.json
@@ -268,8 +268,8 @@ jobs:
           except (OSError, ValueError):
               sys.exit("Evidence runtime instrumentation summary is unavailable")
           required = SUITES["android-evidence-runtime"]
-          if len(required) != 1:
-              sys.exit("Evidence runtime suite must name exactly one synthetic native test")
+          if len(required) != 2:
+              sys.exit("Evidence runtime suite must name exactly two synthetic tests")
           expected = [
               {"id": slug, "outcome": "passed"} for slug in sorted(required.values())
           ]
@@ -393,6 +393,7 @@ jobs:
         run: |
           adb shell rm -rf /sdcard/Documents/KotohaFixture /data/local/tmp/kotoha-plamo
           adb shell run-as org.kotoha.app rm -rf files/plamo/LICENSE
+          adb shell run-as org.kotoha.app rm -f files/plamo-f01-results.json
           find "$KOTOHA_ANDROID_INSTRUMENTATION_RESULTS_DIR" -type f -name 'TEST-*.xml' -delete
       - name: Check user-local PLaMo activation without inference
         id: evidence-runtime-plamo-import-route
@@ -443,11 +444,87 @@ jobs:
             --suite android-evidence-runtime-plamo \
             --summary-output "$RUNNER_TEMP/android-evidence-runtime-plamo-failure-summary.json" \
             --max-log-bytes "$KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES" \
-            -- timeout --kill-after=10s 14m ./gradlew --no-daemon :app:connectedDebugAndroidTest \
+            -- timeout --kill-after=10s 19m ./gradlew --no-daemon :app:connectedDebugAndroidTest \
               -PkotohaEvidenceRuntime=true \
-              -Pandroid.testInstrumentationRunnerArguments.axTimeoutMillis=600000 \
+              -Pandroid.testInstrumentationRunnerArguments.axTimeoutMillis=1080000 \
               -Pandroid.testInstrumentationRunnerArguments.class=org.kotoha.app.EvidenceRuntimeTest#testRealPlamoTranslatesOnEmulator \
             -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true
+      - name: Copy and validate text-free F01 assessment
+        id: evidence-runtime-f01-report
+        if: ${{ inputs.run_plamo_inference && steps.evidence-runtime-plamo.outcome == 'success' }}
+        env:
+          KOTOHA_F01_REPORT: ${{ runner.temp }}/plamo-f01-results.json
+        shell: bash
+        run: |
+          adb exec-out run-as org.kotoha.app cat files/plamo-f01-results.json > "$RUNNER_TEMP/plamo-f01-results.json"
+          python3 - <<'PYCODE'
+          import json
+          import os
+          import sys
+          from pathlib import Path
+
+          try:
+              path = Path(os.environ["KOTOHA_F01_REPORT"])
+              if path.stat().st_size > 65536:
+                  raise ValueError
+              report = json.loads(path.read_text(encoding="utf-8"))
+              if (set(report) != {"schema_version", "vector_id", "model_id", "model_sha256", "directions", "unassessed_directions"} or
+                      report["schema_version"] != 1 or report["vector_id"] != "f01-meaning-v1" or
+                      report["model_id"] != "plamo-3-translate-0.8b" or
+                      report["model_sha256"] != "70891ec70dc7ab4205745a38307867c2881b99239f20327927633abfe4bc9ec6"):
+                  raise ValueError
+              categories = {"quantity_unit": "quantity-unit", "date": "date", "proper_name": "proper-name",
+                            "negation": "negation", "agent_patient_roles": "roles", "condition": "condition",
+                            "comparison": "comparison", "prohibition": "prohibition"}
+              statuses = {"preserved", "reversed", "omitted_or_unmatched", "missing_output"}
+              expected = {"en-ja": ("en", "ja"), "ja-en": ("ja", "en")}
+              if len(report["directions"]) != 2 or len(report["unassessed_directions"]) != 2:
+                  raise ValueError
+              for direction in report["directions"]:
+                  pair = expected.get(direction["id"])
+                  if (pair != (direction["source_language"], direction["target_language"]) or
+                          set(direction) != {"id", "source_language", "target_language", "meaning_status", "form_status", "case_count", "preserved_count", "reversed_count", "incomplete_count", "cases"} or
+                          direction["form_status"] != "not_requested" or
+                          direction["case_count"] != 8 or len(direction["cases"]) != 8):
+                      raise ValueError
+                  for case in direction["cases"]:
+                      if (set(case) != {"id", "category", "meaning_status", "form_status"} or
+                              case["category"] not in categories or
+                              case["id"] != direction["id"] + "-" + categories[case["category"]] or
+                              case["meaning_status"] not in statuses or case["form_status"] != "not_requested"):
+                          raise ValueError
+                  if {case["category"] for case in direction["cases"]} != set(categories):
+                      raise ValueError
+                  counts = (direction["preserved_count"], direction["reversed_count"],
+                            direction["incomplete_count"])
+                  case_counts = (sum(case["meaning_status"] == "preserved" for case in direction["cases"]),
+                                 sum(case["meaning_status"] == "reversed" for case in direction["cases"]))
+                  if (any(type(count) is not int for count in counts) or
+                          counts != (case_counts[0], case_counts[1], 8 - case_counts[0] - case_counts[1]) or
+                          direction["meaning_status"] !=
+                          ("passed" if counts[0] == direction["case_count"] else "not_passed")):
+                      raise ValueError
+              unassessed = {"en-gu": ("en", "gu"), "en-ml": ("en", "ml")}
+              for direction in report["unassessed_directions"]:
+                  pair = unassessed.get(direction["id"])
+                  if (pair != (direction["source_language"], direction["target_language"]) or
+                          set(direction) != {"id", "source_language", "target_language", "meaning_status", "form_status", "reason_code"} or
+                          direction["meaning_status"] != "not_assessed" or direction["form_status"] != "not_requested" or
+                          direction["reason_code"] != "no_reliable_vector"):
+                      raise ValueError
+          except (OSError, ValueError, KeyError, TypeError):
+              sys.exit("F01 report is missing or not text-free")
+          PYCODE
+      - name: Retain text-free F01 assessment
+        id: evidence-runtime-f01-report-upload
+        if: ${{ inputs.run_plamo_inference && steps.evidence-runtime-f01-report.outcome == 'success' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: android-plamo-f01-meaning-results-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/plamo-f01-results.json
+          if-no-files-found: error
+          retention-days: 7
       - name: Write sanitized PLaMo consumer instrumentation outcomes
         id: evidence-runtime-plamo-summary
         if: ${{ always() && inputs.run_plamo_inference && (steps.evidence-runtime-plamo.outcome == 'success' || steps.evidence-runtime-plamo.outcome == 'failure') }}
@@ -581,7 +658,7 @@ jobs:
             "$RUNNER_TEMP/kotoha-plamo-user-local-manifest.json" \
             "$RUNNER_TEMP/kotoha-plamo-user-local-manifest.json.terms-digest"
           if [[ "${KOTOHA_EMULATOR_PID:-}" != '' ]]; then
-            adb shell run-as org.kotoha.app rm -rf files/plamo files/plamo-workspace-metrics no_backup/model-packages 2>/dev/null || true
+            adb shell run-as org.kotoha.app rm -rf files/plamo files/plamo-f01-results.json files/plamo-workspace-metrics no_backup/model-packages 2>/dev/null || true
             adb shell rm -rf /data/local/tmp/kotoha-plamo /sdcard/Documents/KotohaFixture 2>/dev/null || true
           fi
       - name: Stop Android Emulator
