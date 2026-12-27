@@ -76,8 +76,18 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(moveLastRegionUp, findsOneWidget);
+    final buttonFocus = find.descendant(
+      of: moveLastRegionUp,
+      matching: find.byType(Focus),
+    );
+    final focusNode =
+        (tester.state(buttonFocus.first) as dynamic).focusNode as FocusNode;
+    focusNode.requestFocus();
+    await tester.pump();
+    expect(focusNode.hasPrimaryFocus, isTrue);
     await tester.tap(moveLastRegionUp);
     await tester.pumpAndSettle();
+    expect(focusNode.hasPrimaryFocus, isTrue);
     final ocrNotice = find.text('No text layer; OCR is needed for this page.');
     await tester.scrollUntilVisible(
       ocrNotice,

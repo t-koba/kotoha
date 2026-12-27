@@ -40,6 +40,7 @@ class _PdfReadingOrderDialogState extends State<PdfReadingOrderDialog> {
             Expanded(
               child: ListView.builder(
                 itemCount: _itemCount,
+                findChildIndexCallback: _childIndexForKey,
                 itemBuilder: (context, index) =>
                     _itemAt(context, strings, index),
               ),
@@ -66,6 +67,23 @@ class _PdfReadingOrderDialogState extends State<PdfReadingOrderDialog> {
     0,
     (count, page) => count + 1 + (page.needsOcr ? 1 : page.regions.length),
   );
+
+  int? _childIndexForKey(Key key) {
+    if (key is! ValueKey<(int, int)>) return null;
+    final (pageIndex, regionIndex) = key.value;
+    var childIndex = 0;
+    for (final page in _layout.pages) {
+      if (page.pageIndex == pageIndex) {
+        if (page.needsOcr) return null;
+        final position = page.regions.indexWhere(
+          (region) => region.regionIndex == regionIndex,
+        );
+        return position < 0 ? null : childIndex + 1 + position;
+      }
+      childIndex += 1 + (page.needsOcr ? 1 : page.regions.length);
+    }
+    return null;
+  }
 
   Widget _itemAt(BuildContext context, AppLocalizations strings, int index) {
     for (final page in _layout.pages) {
@@ -109,7 +127,7 @@ class _PdfReadingOrderDialogState extends State<PdfReadingOrderDialog> {
   }) {
     final region = page.regions[position];
     return Card(
-      key: ValueKey('pdf-page-${page.pageIndex}-region-${region.regionIndex}'),
+      key: ValueKey<(int, int)>((page.pageIndex, region.regionIndex)),
       child: Row(
         children: [
           Expanded(
