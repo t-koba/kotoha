@@ -55,8 +55,9 @@ DISCLOSURES = {
         "and distribution are not verified. This CI artifact is not a consumer release."
     ),
     "macos": (
-        "Unsigned and not notarized macOS app bundle; normal launch and distribution "
-        "behavior are not verified. This CI artifact is not a consumer release."
+        "No publisher identity: macOS code may be unsigned or ad-hoc signed without "
+        "authority or team metadata. The app is not notarized; normal launch and "
+        "distribution behavior are not verified. This CI artifact is not a consumer release."
     ),
     "windows": (
         "Unsigned Windows app bundle with no publisher signature; installation and "
@@ -566,7 +567,7 @@ def build_manifest(
         raise ValueError("artifact architecture is missing or invalid")
     notarization_status = "not_notarized" if platform == "macos" else "not_applicable"
     return {
-        "schema_version": 7,
+        "schema_version": 8,
         "product": "Kotoha",
         "artifact_kind": "unsigned_ci_evidence_only",
         "source_ref": source_ref,
@@ -583,7 +584,7 @@ def build_manifest(
             "validation_jobs": results,
             "artifact_retention_days": retention_days,
         },
-        "signing_status": "unsigned",
+        "signing_status": "unsigned_or_adhoc" if platform == "macos" else "unsigned",
         "signing_identity": "none",
         "notarization_status": notarization_status,
         "installability_status": "not_verified",
@@ -612,7 +613,8 @@ def write_manifest_files(manifest: dict[str, object], artifact: Path, output_dir
     )
     (output_dir / "UNSIGNED-DISCLOSURE.txt").write_text(
         "Kotoha unsigned CI evidence artifact\n"
-        "Signature status: unsigned. This is not a consumer release or an acceptance result.\n"
+        f"Signature status: {manifest['signing_status']}; publisher identity: none. "
+        "This is not a consumer release or an acceptance result.\n"
         f"Source ref: {source_ref}\n"
         f"Source revision: {source_revision}\n"
         f"SHA-256: {sha256}\n"

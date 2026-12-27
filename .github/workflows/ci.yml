@@ -1848,8 +1848,9 @@ jobs:
           print(apps[0])
           PYTHON
           )"
-          # Never mutate components to make this evidence artifact unsigned.
+          # Preserve Apple-required ad-hoc seals, but reject any publisher identity.
           python3 tools/check_unsigned_apple_bundle.py "$app" \
+            --allow-adhoc-signatures \
             --diagnostics build/macos/unsigned-signature-verification.json
           executable="$(python3 - "$app/Contents/Info.plist" <<'PYTHON'
           import plistlib

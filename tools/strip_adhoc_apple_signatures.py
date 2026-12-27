@@ -16,34 +16,9 @@ from tools.check_unsigned_apple_bundle import (
     component_role,
     inspect_signature,
     run_with_diagnostics,
+    safe_signature_states,
     validate_bundle,
 )
-
-
-def _safe_signature_states(details: dict[str, tuple[str, ...]]) -> dict[str, str]:
-    """Report field states only; never expose publisher or team identity values."""
-    signature = details.get("Signature")
-    if signature == ("adhoc",):
-        signature_state = "adhoc"
-    elif signature:
-        signature_state = "other"
-    else:
-        signature_state = "unreported"
-
-    team_identifier = details.get("TeamIdentifier")
-    if team_identifier == ("not set",):
-        team_state = "explicitly_absent"
-    elif team_identifier:
-        team_state = "present"
-    else:
-        team_state = "unreported"
-
-    return {
-        "signature_field": signature_state,
-        "signature_size": "reported" if details.get("Signature size") else "unreported",
-        "team_identity": team_state,
-        "authority_metadata": "present" if details.get("Authority") else "unreported",
-    }
 
 
 def strip_adhoc_signatures(bundle: Path) -> int:
@@ -64,7 +39,7 @@ def strip_adhoc_signatures(bundle: Path) -> int:
         else:
             rejection = None
         if rejection is not None:
-            states = _safe_signature_states(details)
+            states = safe_signature_states(details)
             summary = ", ".join(f"{field}={state}" for field, state in states.items())
             category, reason = rejection
             raise SignatureFailure(

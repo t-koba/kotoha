@@ -44,6 +44,7 @@ class StripAdHocAppleSignaturesTest(unittest.TestCase):
         package_step = workflow[package_start:package_end]
         self.assertNotIn("tools.strip_adhoc_apple_signatures", package_step)
         self.assertIn("tools/check_unsigned_apple_bundle.py", package_step)
+        self.assertIn("--allow-adhoc-signatures", package_step)
 
     @staticmethod
     def _result(returncode: int, stdout: str) -> subprocess.CompletedProcess:
@@ -192,8 +193,18 @@ class StripAdHocAppleSignaturesTest(unittest.TestCase):
             ([self.adhoc, self.unsigned, removed, self.adhoc], "signature_remains", "app_bundle"),
             ([self.adhoc, self.unsigned, removed, self.unsigned, self.adhoc], "unexpected_signature", "app_bundle"),
         ):
+            states = None
+            if category == "unexpected_signature":
+                states = {
+                    "signature_field": "adhoc",
+                    "signature_size": "unreported",
+                    "team_identity": "explicitly_absent",
+                    "authority_metadata": "unreported",
+                }
             with self.subTest(category=category), patch("subprocess.run", side_effect=responses) as run:
-                self._assert_cleanup(category=category, component_role=role)
+                self._assert_cleanup(
+                    category=category, component_role=role, signature_states=states
+                )
                 self.assertEqual(run.call_count, len(responses))
 
     def test_reported_removal_count_is_bounded(self):

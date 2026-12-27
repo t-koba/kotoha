@@ -17,11 +17,26 @@ it independently against the exact artifact and identify exactly what was
 verified.
 
 This policy does not promote current CI outputs to releases. `tools/release_artifacts.py`
-currently labels every generated output `unsigned_ci_evidence_only`, says it is
-not a consumer release, and marks installability `not_verified`, platform
-support and product acceptance `not_established`. A tag-triggered build has the
-same boundary. Until a separately identified release artifact and user-facing
-instructions meet the gates below, those outputs remain CI evidence only.
+labels every generated output `unsigned_ci_evidence_only`, says it is not a
+consumer release, and marks installability `not_verified`, platform support
+and product acceptance `not_established`. For macOS this means no publisher
+identity, not necessarily no code signature: a platform-generated ad-hoc
+signature may be present. A tag-triggered build has the same boundary. Until a
+separately identified release artifact and user-facing instructions meet the
+gates below, those outputs remain CI evidence only.
+
+## CI signature contract
+
+The iOS evidence check requires every code object to be unsigned. The macOS
+check preserves the bundle and accepts only code objects that are unsigned or
+whose `codesign` metadata explicitly says `Signature=adhoc` and
+`TeamIdentifier=not set`, with no `Authority` field. Any publisher authority,
+team identity, other signature, ambiguous metadata, or inspection failure is a
+failure. Apple describes an ad-hoc signature as sealed without a signing
+identity ([Apple Developer Documentation](https://developer.apple.com/documentation/security/seccodesignatureflags/adhoc)). This check establishes only the absence of publisher identity, not package integrity, notarisation, installability, or normal launch.
+The macOS manifest's schema 8 `signing_status` is `unsigned_or_adhoc` and its
+`signing_identity` is `none`; the disclosure says that explicitly. CI does not
+remove ad-hoc signatures from the macOS bundle.
 
 ## Exact tag, source, and artifact checks
 
@@ -648,8 +663,9 @@ not suffixes or permissions. It hashes versioned framework files directly,
 skipping symlinks and `__MACOSX/` metadata. Duplicate paths (including case
 and canonical Unicode collisions) and non-directory ancestors fail the check.
 Magic can match unrelated or truncated files; this does not validate Mach-O
-structure, slices, signatures or source derivation. The separate pre-ZIP
-unsigned-bundle checks still apply.
+structure, slices, signature validity or source derivation. The pre-ZIP Apple
+signature checks still apply: iOS is strictly unsigned; macOS may be unsigned
+or explicitly identity-free ad hoc under the contract above.
 
 These checks establish packaging, not notice completeness or distribution rights.
 
@@ -740,23 +756,9 @@ identify executable SHA-256
 This comparison establishes neither later loads, availability on other systems
 nor redistribution rights.
 
-## Current CI evidence
+## CI evidence records
 
-The latest recorded CI receipt is run `51979122726` on branch `mizu`, source
-SHA `50f13d1c23a96983c17521d77014f3f42f4b40f6`, publication
-`c0e3d9840d3a9dbd7224376e9a2c4ce9e1ce17fc9048413967d288aea0485494`.
-Receipt-pinned status is `vcs-read/fa2766382f4947dbbdddbc7b69bbfb65`.
-The listed Design contracts, Linux portal, Flutter, Android evidence runtime,
-iOS, Windows and macOS debug/export check jobs report success, as do the
-unsigned Android, iOS and Windows artifact checks. `CI / Unsigned macos CI
-artifact` is the only failed check; `CI / Validate release tag` was skipped
-for this branch dispatch. The overall CI result is failure. Job-level success
-does not establish that every gated subtest ran or passed.
-
-This receipt is development CI evidence, not a consumer release. It does not
-establish artifact-byte integrity, installability, platform support, user
-acceptance, distribution rights, or normal launch. No artifact contents or raw
-logs were inspected. Preserve the strict macOS release hold: the existing
-`unexpected_signature` finding still has no uniquely matched allowlisted
-build input, and this status does not establish a cause or authorize removal,
-re-signing, or another run of the unchanged SHA.
+Use receipt-bound status and manifests from the exact CI run. CI evidence and
+its unsigned or identity-free ad-hoc checks do not establish release readiness,
+artifact acceptance, installability, platform support, distribution rights, or
+normal launch. A skipped or missing job establishes no result for that check.

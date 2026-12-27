@@ -363,7 +363,7 @@ class ReleaseArtifactTests(unittest.TestCase):
                     {package.name, "ci-artifact-manifest.json", "SHA256SUMS", "UNSIGNED-DISCLOSURE.txt"},
                 )
                 manifest = json.loads((output / "ci-artifact-manifest.json").read_text(encoding="utf-8"))
-                self.assertEqual(manifest["schema_version"], 7)
+                self.assertEqual(manifest["schema_version"], 8)
                 self.assertEqual(manifest["artifact_kind"], "unsigned_ci_evidence_only")
                 self.assertNotIn("tag", manifest)
                 self.assertEqual(manifest["source_ref"], source_ref)
@@ -396,7 +396,10 @@ class ReleaseArtifactTests(unittest.TestCase):
                     "run_url": f"https://github.com/{repository}/actions/runs/12345",
                     "artifact_retention_days": 90,
                 })
-                self.assertEqual(manifest["signing_status"], "unsigned")
+                self.assertEqual(
+                    manifest["signing_status"],
+                    "unsigned_or_adhoc" if platform == "macos" else "unsigned",
+                )
                 self.assertEqual(manifest["notarization_status"], notarization)
                 self.assertEqual(manifest["installability_status"], "not_verified")
                 self.assertEqual(manifest["platform_support_status"], "not_established")
@@ -404,6 +407,10 @@ class ReleaseArtifactTests(unittest.TestCase):
                 self.assertIn("not a consumer release", manifest["user_disclosure"])
                 disclosure = (output / "UNSIGNED-DISCLOSURE.txt").read_text(encoding="utf-8")
                 self.assertIn("not a consumer release or an acceptance result", disclosure)
+                self.assertIn(
+                    f"Signature status: {manifest['signing_status']}; publisher identity: none.",
+                    disclosure,
+                )
                 self.assertIn(f"Source ref: {source_ref}\n", disclosure)
                 self.assertEqual((output / "SHA256SUMS").read_text(), f"{sha256}  {package.name}\n")
 
@@ -780,7 +787,7 @@ class ReleaseArtifactTests(unittest.TestCase):
 
             signed = subprocess.CompletedProcess([], 0)
             with mock.patch("tools.check_unsigned_apple_bundle.subprocess.run", return_value=signed):
-                with self.assertRaisesRegex(ValueError, "unexpected code signature"):
+                with self.assertRaisesRegex(ValueError, "not unsigned or confirmed identity-free ad hoc"):
                     check_unsigned(app)
 
             unknown = subprocess.CompletedProcess([], 1, stdout="codesign could not inspect code")
