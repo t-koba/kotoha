@@ -778,7 +778,7 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
 
     private static F01Vector readF01Vector(android.content.Context context) throws Exception {
         String encoded;
-        try (InputStream input = context.getAssets().open("f01-meaning-vector-v2.json");
+        try (InputStream input = context.getAssets().open("f01-meaning-vector-v3.json");
                 ByteArrayOutputStream output = new ByteArrayOutputStream()) {
             byte[] buffer = new byte[8192];
             int count;
@@ -788,11 +788,11 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
             encoded = new String(output.toByteArray(), StandardCharsets.UTF_8);
         }
         JSONObject root = new JSONObject(encoded);
-        if (root.getInt("schema_version") != 2) {
+        if (root.getInt("schema_version") != 3) {
             throw new IllegalArgumentException("unsupported F01 vector schema");
         }
         String vectorId = root.getString("vector_id");
-        if (!"f01-meaning-v2".equals(vectorId)) {
+        if (!"f01-meaning-v3".equals(vectorId)) {
             throw new IllegalArgumentException("unexpected F01 vector id");
         }
         List<F01Direction> directions = new ArrayList<>();
@@ -813,7 +813,11 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                     "en".equals(sourceLanguage) && "ja".equals(targetLanguage);
             boolean jaEn = "ja-en".equals(directionId) &&
                     "ja".equals(sourceLanguage) && "en".equals(targetLanguage);
-            if ((!enJa && !jaEn) || !directionIds.add(directionId) ||
+            boolean enGu = "en-gu".equals(directionId) &&
+                    "en".equals(sourceLanguage) && "gu".equals(targetLanguage);
+            boolean enMl = "en-ml".equals(directionId) &&
+                    "en".equals(sourceLanguage) && "ml".equals(targetLanguage);
+            if ((!enJa && !jaEn && !enGu && !enMl) || !directionIds.add(directionId) ||
                     !"none".equals(formRequest)) {
                 throw new IllegalArgumentException("unexpected F01 assessed direction");
             }
@@ -873,9 +877,8 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                     id, sourceLanguage, targetLanguage, reasonCode));
         }
         Set<String> expectedDirectionIds = new HashSet<>();
-        Collections.addAll(expectedDirectionIds, "en-ja", "ja-en");
+        Collections.addAll(expectedDirectionIds, "en-ja", "ja-en", "en-gu", "en-ml");
         Set<String> expectedUnassessedIds = new HashSet<>();
-        Collections.addAll(expectedUnassessedIds, "en-gu", "en-ml");
         if (!directionIds.equals(expectedDirectionIds) ||
                 !unassessedIds.equals(expectedUnassessedIds)) {
             throw new IllegalArgumentException("unexpected F01 direction coverage");
@@ -1047,8 +1050,8 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
 
     public void testF01RuleExamplesAreConsistent() throws Exception {
         F01Vector vector = readF01Vector(getInstrumentation().getContext());
-        assertEquals("f01-meaning-v2", vector.id);
-        assertEquals(2, vector.directions.size());
+        assertEquals("f01-meaning-v3", vector.id);
+        assertEquals(4, vector.directions.size());
         List<String> expectedOutputs = new ArrayList<>();
         for (F01Direction direction : vector.directions) {
             assertEquals("none", direction.formRequest);
