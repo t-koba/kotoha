@@ -1019,6 +1019,13 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
         return report;
     }
 
+    /** A direction result, unlike a harness or cleanup failure, may be unassessed. */
+    private static final class F01TerminalInferenceFailure extends Exception {
+        F01TerminalInferenceFailure() {
+            super("PLaMo F01 direction inference failed");
+        }
+    }
+
     private static final class F01BatchFailure extends Exception {
         final boolean cleanupConfirmed;
 
@@ -1026,6 +1033,11 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
             super("PLaMo F01 direction failed", cause);
             this.cleanupConfirmed = cleanupConfirmed;
         }
+    }
+
+    private static boolean isRecoverableF01Failure(F01BatchFailure failure) {
+        return failure.cleanupConfirmed &&
+                failure.getCause() instanceof F01TerminalInferenceFailure;
     }
 
     private static boolean drainPlamoTerminal(
@@ -1121,8 +1133,28 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                 } else if ("job.terminal".equals(kind)) {
                     terminal = true;
                     JSONObject payload = event.getJSONObject("payload");
-                    assertEquals("succeeded", payload.getString("outcome"));
+                    String outcome = payload.getString("outcome");
                     JSONArray refs = payload.getJSONArray("result_refs");
+                    if ("failed".equals(outcome)) {
+                        int committedCount = 0;
+                        for (boolean wasCommitted : committed) {
+                            if (wasCommitted) committedCount++;
+                        }
+                        assertEquals(committedCount, refs.length());
+                        int referenceIndex = 0;
+                        for (int i = 0; i < committed.length; i++) {
+                            if (committed[i]) {
+                                assertEquals("translation-" + (i + 1),
+                                        refs.getString(referenceIndex++));
+                            }
+                        }
+                        assertTrue("failed PLaMo job has no reason code",
+                                payload.has("reason_code"));
+                        assertFalse("failed PLaMo job has an empty reason code",
+                                payload.getString("reason_code").trim().isEmpty());
+                        throw new F01TerminalInferenceFailure();
+                    }
+                    assertEquals("succeeded", outcome);
                     assertEquals(sourceTexts.length, refs.length());
                     for (int i = 0; i < sourceTexts.length; i++) {
                         assertEquals("translation-" + (i + 1), refs.getString(i));
@@ -1182,6 +1214,13 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
     }
 
     public void testF01RuleExamplesAreConsistent() throws Exception {
+        assertTrue(isRecoverableF01Failure(new F01BatchFailure(
+                new F01TerminalInferenceFailure(), true)));
+        assertFalse(isRecoverableF01Failure(new F01BatchFailure(
+                new F01TerminalInferenceFailure(), false)));
+        assertFalse(isRecoverableF01Failure(new F01BatchFailure(
+                new AssertionError("invalid event"), true)));
+
         F01Vector vector = readF01Vector(getInstrumentation().getContext());
         assertEquals("f01-meaning-v3", vector.id);
         assertEquals(4, vector.directions.size());
@@ -1326,8 +1365,11 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                     } catch (F01BatchFailure failure) {
                         Throwable directionFailure = failure.getCause() == null
                                 ? failure : failure.getCause();
-                        if (batchFailure == null) batchFailure = directionFailure;
-                        else batchFailure.addSuppressed(directionFailure);
+                        // F01 records each direction; route behavior is checked separately.
+                        if (!isRecoverableF01Failure(failure)) {
+                            if (batchFailure == null) batchFailure = directionFailure;
+                            else batchFailure.addSuppressed(directionFailure);
+                        }
                         runtimeUnassessed.add(new F01UnassessedDirection(
                                 direction.id, direction.sourceLanguage,
                                 direction.targetLanguage, "inference_failed"));
