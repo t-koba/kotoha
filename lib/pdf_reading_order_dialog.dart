@@ -38,35 +38,10 @@ class _PdfReadingOrderDialogState extends State<PdfReadingOrderDialog> {
             Text(strings.pdfReadingOrderDescription),
             const SizedBox(height: 12),
             Expanded(
-              child: ListView(
-                children: [
-                  for (final page in _layout.pages) ...[
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8, bottom: 4),
-                      child: Text(
-                        strings.pdfReadingOrderPage(page.pageIndex + 1),
-                        style: Theme.of(context).textTheme.titleSmall,
-                      ),
-                    ),
-                    if (page.needsOcr)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        child: Text(strings.pdfReadingOrderOcrNeeded),
-                      )
-                    else
-                      for (
-                        var position = 0;
-                        position < page.regions.length;
-                        position++
-                      )
-                        _regionCard(
-                          context,
-                          strings: strings,
-                          page: page,
-                          position: position,
-                        ),
-                  ],
-                ],
+              child: ListView.builder(
+                itemCount: _itemCount,
+                itemBuilder: (context, index) =>
+                    _itemAt(context, strings, index),
               ),
             ),
           ],
@@ -85,6 +60,45 @@ class _PdfReadingOrderDialogState extends State<PdfReadingOrderDialog> {
         ),
       ],
     );
+  }
+
+  int get _itemCount => _layout.pages.fold<int>(
+    0,
+    (count, page) => count + 1 + (page.needsOcr ? 1 : page.regions.length),
+  );
+
+  Widget _itemAt(BuildContext context, AppLocalizations strings, int index) {
+    for (final page in _layout.pages) {
+      if (index == 0) {
+        return Padding(
+          padding: const EdgeInsets.only(top: 8, bottom: 4),
+          child: Text(
+            strings.pdfReadingOrderPage(page.pageIndex + 1),
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+        );
+      }
+      index--;
+      if (page.needsOcr) {
+        if (index == 0) {
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Text(strings.pdfReadingOrderOcrNeeded),
+          );
+        }
+        index--;
+      } else if (index < page.regions.length) {
+        return _regionCard(
+          context,
+          strings: strings,
+          page: page,
+          position: index,
+        );
+      } else {
+        index -= page.regions.length;
+      }
+    }
+    throw StateError('PDF reading-order item index was not resolved');
   }
 
   Widget _regionCard(
