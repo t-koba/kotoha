@@ -462,7 +462,18 @@ class XCTestCiSummaryTests(unittest.TestCase):
         workflow = WORKFLOW.read_text(encoding="utf-8")
         steps = workflow.split("\n      - name: ")
         self.assertIn("tools/test_xctest_ci_summary.py", workflow)
-        self.assertEqual(workflow.count("-resultBundlePath"), 3)
+        self.assertEqual(workflow.count("-resultBundlePath"), 4)
+        voiceover = next(step for step in steps if "\n        id: macos-native-export-ui-test\n" in step)
+        retained_voiceover = next(
+            step for step in steps if "\n        id: macos-native-export-result-upload\n" in step
+        )
+        self.assertIn('result_bundle="$RUNNER_TEMP/macos-voiceover-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.xcresult"', voiceover)
+        self.assertIn('-resultBundlePath "$result_bundle"', voiceover)
+        self.assertIn(
+            "if: ${{ always() && steps.macos-native-export-ui-test.outcome == 'failure' }}",
+            retained_voiceover,
+        )
+        self.assertIn("retention-days: 7", retained_voiceover)
         self.assertEqual(workflow.count("TEST_RUNNER_KOTOHA_KEYCHAIN_CREATE_STATUS_PATH"), 1)
         self.assertEqual(workflow.count("--create-status-sidecar"), 1)
         for test_id, suite in (("ios-native-tests", "ios-native"),

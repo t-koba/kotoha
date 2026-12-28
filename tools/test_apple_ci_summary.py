@@ -175,13 +175,25 @@ class AppleCiSummaryTests(unittest.TestCase):
             r"|^      - name: Write sanitized macOS Keychain XCTest outcomes\n",
             job, flags=re.M, maxsplit=3,
         )
-        self.assertCountEqual(
-            re.findall(r"^        id: ([\w-]+)$", recorded, re.M),
-            STAGE_STEPS_MACOS.values(),
-        )
+        recorded_ids = re.findall(r"^        id: ([\w-]+)$", recorded, re.M)
+        result_upload_id = "macos-native-export-result-upload"
+        self.assertEqual(recorded_ids.count(result_upload_id), 1)
+        recorded_ids.remove(result_upload_id)
+        self.assertCountEqual(recorded_ids, STAGE_STEPS_MACOS.values())
         self.assertRegex(job, r"(?m)^    runs-on: xcode-27$")
         ui_test = _step_block_by_id(recorded, STAGE_STEPS_MACOS["native_export_ui_test"])
         self.assertNotRegex(ui_test, r"(?m)^        if:")
+        result_upload = _step_block_by_id(recorded, result_upload_id)
+        self.assertIn(
+            "if: ${{ always() && steps.macos-native-export-ui-test.outcome == 'failure' }}",
+            result_upload,
+        )
+        self.assertIn("macos-voiceover-xcresult-${{ github.run_attempt }}", result_upload)
+        self.assertIn(
+            "macos-voiceover-${{ github.run_id }}-${{ github.run_attempt }}.xcresult",
+            result_upload,
+        )
+        self.assertIn("retention-days: 7", result_upload)
         assert_summary_steps(
             self, "macos", STAGE_STEPS_MACOS, writer, uploader,
             'python3 tools/macos_ci_summary.py --output "$RUNNER_TEMP/macos-ci-stage-summary.json"',
