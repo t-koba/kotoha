@@ -177,8 +177,11 @@ class AppleCiSummaryTests(unittest.TestCase):
         )
         recorded_ids = re.findall(r"^        id: ([\w-]+)$", recorded, re.M)
         result_upload_id = "macos-native-export-result-upload"
-        self.assertEqual(recorded_ids.count(result_upload_id), 1)
-        recorded_ids.remove(result_upload_id)
+        attachment_export_id = "macos-native-export-attachments-export"
+        attachment_upload_id = "macos-native-export-attachments-upload"
+        for extra_id in (result_upload_id, attachment_export_id, attachment_upload_id):
+            self.assertEqual(recorded_ids.count(extra_id), 1)
+            recorded_ids.remove(extra_id)
         self.assertCountEqual(recorded_ids, STAGE_STEPS_MACOS.values())
         self.assertRegex(job, r"(?m)^    runs-on: xcode-27$")
         ui_test = _step_block_by_id(recorded, STAGE_STEPS_MACOS["native_export_ui_test"])
@@ -194,6 +197,27 @@ class AppleCiSummaryTests(unittest.TestCase):
             result_upload,
         )
         self.assertIn("retention-days: 7", result_upload)
+        attachment_export = _step_block_by_id(recorded, attachment_export_id)
+        self.assertIn(
+            "if: ${{ always() && steps.macos-native-export-ui-test.outcome == 'failure' }}",
+            attachment_export,
+        )
+        self.assertIn(
+            'xcrun xcresulttool export attachments --path "$bundle" --output-path "$raw_dir"',
+            attachment_export,
+        )
+        self.assertIn("XCTest accessibility hierarchy", attachment_export)
+        self.assertIn("XCTest application window", attachment_export)
+        self.assertIn("accessibility-hierarchy.txt", attachment_export)
+        self.assertIn("application-window.png", attachment_export)
+        self.assertNotIn("--only-failures", attachment_export)
+        attachment_upload = _step_block_by_id(recorded, attachment_upload_id)
+        self.assertIn(
+            "if: ${{ always() && steps.macos-native-export-attachments-export.outcome == 'success' }}",
+            attachment_upload,
+        )
+        self.assertIn("macos-voiceover-attachments-${{ github.run_attempt }}", attachment_upload)
+        self.assertIn("retention-days: 7", attachment_upload)
         assert_summary_steps(
             self, "macos", STAGE_STEPS_MACOS, writer, uploader,
             'python3 tools/macos_ci_summary.py --output "$RUNNER_TEMP/macos-ci-stage-summary.json"',
