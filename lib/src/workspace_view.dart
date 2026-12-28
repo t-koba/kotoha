@@ -188,6 +188,7 @@ mixin _WorkspaceView on State<TextWorkspacePage>
         return;
       }
     }
+    if (!mounted) return;
 
     final resourceHandle = _admitTranslationResourceJob();
     if (resourceHandle == null) {
