@@ -69,8 +69,10 @@ final class NativeExportPanelUITests: XCTestCase {
         XCTFail("Main application window has no usable frame")
         return
       }
+      // The scrollable body is centered in a max-width column; keep the
+      // wheel event inside it on wide CI windows.
       let scrollPoint = window.coordinate(
-        withNormalizedOffset: CGVector(dx: 0.03, dy: 0.80))
+        withNormalizedOffset: CGVector(dx: 0.50, dy: 0.80))
       // Leave time in XCTest's one-minute allowance for speech and panel checks.
       let revealDeadline = ProcessInfo.processInfo.systemUptime + min(panelTimeout, 8)
       for _ in 0..<3 {
