@@ -63,14 +63,11 @@ final class NativeExportPanelUITests: XCTestCase {
     XCTAssertTrue(window.waitForExistence(timeout: panelTimeout),
                   "Main application window was not exposed to XCUI")
     app.activate()
-    // Focus the native app window, then let VoiceOver itself move into the
-    // app before asking XCUI for Flutter semantics.
+    // Let VoiceOver traverse to the translation field itself. This confirms
+    // the spoken label and lets the accessibility service reveal it without a
+    // screen-coordinate guess about which scrollable owns a window gesture.
     window.click()
-    _ = try voiceOver.moveForward()
-
     let translation = "macOS panel probe"
-    // A lazy ListView can replace the field's native semantics node after
-    // scrolling, so re-resolve it after each bounded reveal event.
     func translationField() -> XCUIElement {
       app.descendants(matching: .any).matching(NSPredicate(
         format: "identifier == %@ AND (elementType == %d OR elementType == %d)",
@@ -78,43 +75,12 @@ final class NativeExportPanelUITests: XCTestCase {
         XCUIElement.ElementType.textField.rawValue,
         XCUIElement.ElementType.textView.rawValue)).firstMatch
     }
-    var field = translationField()
-    if !field.exists || !field.isHittable {
-      // Use bounded macOS scroll-wheel events rather than a drag that can
-      // select text, and stop without adding a second full panel timeout.
-      let frame = window.frame
-      guard !frame.isNull && frame.origin.x.isFinite && frame.origin.y.isFinite
-          && frame.width.isFinite && frame.height.isFinite
-          && frame.width > 0 && frame.height > 48 else {
-        XCTFail("Main application window has no usable frame")
-        return
-      }
-      // The scrollable body is centered in a max-width column; keep the
-      // wheel event inside it on wide CI windows.
-      let scrollPoint = window.coordinate(
-        withNormalizedOffset: CGVector(dx: 0.50, dy: 0.80))
-      // Leave time in XCTest's one-minute allowance for speech and panel checks.
-      let revealDeadline = ProcessInfo.processInfo.systemUptime + min(panelTimeout, 8)
-      for _ in 0..<3 {
-        field = translationField()
-        if field.exists && field.isHittable {
-          break
-        }
-        let remaining = revealDeadline - ProcessInfo.processInfo.systemUptime
-        if remaining <= 0 {
-          break
-        }
-        scrollPoint.scroll(byDeltaX: 0, deltaY: frame.height * 0.6)
-        field = translationField()
-        _ = field.waitForExistence(timeout: min(1.0, remaining))
-        field = translationField()
-      }
-    }
-    XCTAssertTrue(field.exists && field.isHittable,
-                  "Translation field is unavailable after bounded window scrolling")
     XCTAssertTrue(
       try voiceOverAnnounces(["Translation text 1"], service: voiceOver, maxSteps: 24),
       "VoiceOver did not reach the ordinary workspace translation field")
+    let field = translationField()
+    XCTAssertTrue(field.exists && field.isHittable,
+                  "VoiceOver focused the field but XCUI could not interact with it")
     field.click()
     field.typeText(translation)
 
