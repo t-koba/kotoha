@@ -232,7 +232,7 @@ of GCC, not per-object command attestation or proof for a future release link.
 
 The APK inventory identifies four builtins on both ABIs: `comparetf2.c.o`, `divti3.c.o`,
 `emutls.c.o` and `udivmodti4.c.o`. Arm64 also extracts `aarch64.c.o` and eight
-`outline_atomic_*.S.o` helpers (cas, ldadd and swp). The NDK base's
+`outline_atomic_*.S.o` helpers (cas, ldadd and swp). The pinned LLVM base's
 [build rules](https://github.com/llvm/llvm-project/blob/3b5e7c83a6e226d5bd7ed2e9b67449b64812074c/compiler-rt/lib/builtins/CMakeLists.txt#L560-L601)
 map these to the four same-named C files, `cpu_model/aarch64.c` and
 `aarch64/lse.S`. All six upstream base candidates carry Apache-2.0 WITH
@@ -252,10 +252,18 @@ includes both on Android. The later evidence APK inventory from
 `libclang_rt.builtins-aarch64-android.a` (archive SHA-256
 `9c94855d5c2e6db3797dc4b45fc4122927bd508944ac8ca4f4519c68a58f2ab1`).
 This makes the upstream-only candidate map incomplete for that link. The
-manifest and inventory do not attest the exact patched object bytes, map every
-patch or header to the link, or close the full dependency, notice and
-release-rights review; this remains evidence-only, not a distributable route.
-Two origins matter for binary delivery:
+same manifest lists a [compiler-rt getauxval patch](https://android.googlesource.com/toolchain/llvm_android/+/e727bfb014bd436f581a66a450c939a6983a1fc3/patches/cherry/cd634f57c10dedbe4f908889dece2c4460b702c9.patch)
+to `aarch64/sme-abi-init.c`; `sme-abi-init.c.o` is absent from the
+inventory's 13 named builtins extractions. It also lists [libc++ regex](https://android.googlesource.com/toolchain/llvm_android/+/e727bfb014bd436f581a66a450c939a6983a1fc3/patches/cherry/e9adcc488f96a9f2b8c4344f5e3c7ca6639b9562.patch)
+and [diagnostic](https://android.googlesource.com/toolchain/llvm_android/+/e727bfb014bd436f581a66a450c939a6983a1fc3/patches/cherry/f886dfed3ae6cf70827cedc8d8aefde6250a239b.patch)
+header patches to `libcxx/include/regex` and `libcxx/include/__config`, plus a
+[libc++abi CMake patch](https://android.googlesource.com/toolchain/llvm_android/+/e727bfb014bd436f581a66a450c939a6983a1fc3/patches/move-cxa-demangle-into-libcxxdemangle.patch)
+for an optional separate demangler. The inventory names `regex.cpp.o` from
+`libc++_static.a` and `cxa_demangle.cpp.o` from `libc++abi.a` as extracted, but
+does not map patched headers or build options to their object bytes. The manifest and inventory do
+not attest the exact patched object bytes or close the full dependency, notice
+and release-rights review; this remains evidence-only, not a distributable
+route. Two origins matter for binary delivery:
 
 - [udivmodti4.c](https://github.com/llvm/llvm-project/blob/3b5e7c83a6e226d5bd7ed2e9b67449b64812074c/compiler-rt/lib/builtins/udivmodti4.c#L19-L95)
   credits an adjusted libdivide fallback, used on Arm64 rather than the x86_64
