@@ -395,7 +395,7 @@ jobs:
         run: |
           adb shell rm -rf /sdcard/Documents/KotohaFixture /data/local/tmp/kotoha-plamo
           adb shell run-as org.kotoha.app rm -rf files/plamo/LICENSE
-          adb shell run-as org.kotoha.app rm -f files/plamo-f01-results.json
+          adb shell run-as org.kotoha.app rm -f files/plamo-f01-results.json files/plamo-f01-failure-status.json
           adb shell run-as org.kotoha.app rm -f files/plamo-workspace-metrics
           find "$KOTOHA_ANDROID_INSTRUMENTATION_RESULTS_DIR" -type f -name 'TEST-*.xml' -delete
       - name: Check user-local PLaMo activation without inference
@@ -480,6 +480,73 @@ jobs:
         with:
           name: android-plamo-f01-meaning-results-${{ github.run_attempt }}
           path: ${{ runner.temp }}/plamo-f01-results.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Copy and validate sanitized F01 failure status
+        id: evidence-runtime-f01-status
+        if: ${{ always() && inputs.run_plamo_inference }}
+        env:
+          KOTOHA_F01_STATUS: ${{ runner.temp }}/plamo-f01-failure-status.json
+        shell: bash
+        run: |
+          echo "available=false" >> "$GITHUB_OUTPUT"
+          if ! adb shell run-as org.kotoha.app test -s files/plamo-f01-failure-status.json; then
+            exit 0
+          fi
+          adb exec-out run-as org.kotoha.app cat files/plamo-f01-failure-status.json > "$KOTOHA_F01_STATUS"
+          python3 - <<'PYCODE'
+          import json
+          import os
+          import sys
+          from pathlib import Path
+
+          try:
+              status = json.loads(Path(os.environ["KOTOHA_F01_STATUS"]).read_text(encoding="utf-8"))
+          except (OSError, ValueError):
+              sys.exit("F01 failure status is unavailable or invalid")
+          if type(status) is not dict or set(status) != {"schema_version", "failures"}:
+              sys.exit("F01 failure status has unexpected fields")
+          if type(status["schema_version"]) is not int or status["schema_version"] != 1:
+              sys.exit("F01 failure status schema is unsupported")
+          failures = status["failures"]
+          directions = {"en-ja", "ja-en", "en-gu", "en-ml"}
+          categories = {
+              "native_terminal_failed", "cleanup_unconfirmed", "harness_or_protocol_failed"
+          }
+          cleanup_states = {"confirmed", "unconfirmed", "unknown"}
+          if type(failures) is not list or not 1 <= len(failures) <= 4:
+              sys.exit("F01 failure status count is invalid")
+          seen = set()
+          for failure in failures:
+              if type(failure) is not dict or set(failure) != {
+                  "direction_id", "failure_category", "cleanup_status"
+              }:
+                  sys.exit("F01 failure status row has unexpected fields")
+              direction = failure["direction_id"]
+              category = failure["failure_category"]
+              cleanup = failure["cleanup_status"]
+              if type(direction) is not str or direction not in directions or direction in seen:
+                  sys.exit("F01 failure status direction is invalid")
+              if type(category) is not str or category not in categories:
+                  sys.exit("F01 failure status category is invalid")
+              if type(cleanup) is not str or cleanup not in cleanup_states:
+                  sys.exit("F01 failure status cleanup state is invalid")
+              if category == "native_terminal_failed" and cleanup != "confirmed":
+                  sys.exit("recoverable native failure lacks confirmed cleanup")
+              if category == "cleanup_unconfirmed" and cleanup != "unconfirmed":
+                  sys.exit("cleanup failure status is inconsistent")
+              if category == "harness_or_protocol_failed" and cleanup == "unconfirmed":
+                  sys.exit("unconfirmed cleanup has an unsafe category")
+              seen.add(direction)
+          PYCODE
+          echo "available=true" >> "$GITHUB_OUTPUT"
+      - name: Retain sanitized F01 failure status
+        if: ${{ always() && inputs.run_plamo_inference && steps.evidence-runtime-f01-status.outputs.available == 'true' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: android-plamo-f01-failure-status-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/plamo-f01-failure-status.json
           if-no-files-found: error
           retention-days: 7
       - name: Write sanitized PLaMo consumer instrumentation outcomes
@@ -651,7 +718,7 @@ jobs:
             "$RUNNER_TEMP/kotoha-plamo-user-local-manifest.json" \
             "$RUNNER_TEMP/kotoha-plamo-user-local-manifest.json.terms-digest"
           if [[ "${KOTOHA_EMULATOR_PID:-}" != '' ]]; then
-            adb shell run-as org.kotoha.app rm -rf files/plamo files/plamo-f01-results.json files/plamo-workspace-metrics no_backup/model-packages 2>/dev/null || true
+            adb shell run-as org.kotoha.app rm -rf files/plamo files/plamo-f01-results.json files/plamo-f01-failure-status.json files/plamo-workspace-metrics no_backup/model-packages 2>/dev/null || true
             adb shell rm -rf /data/local/tmp/kotoha-plamo /sdcard/Documents/KotohaFixture 2>/dev/null || true
           fi
       - name: Stop Android Emulator

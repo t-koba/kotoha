@@ -9,6 +9,7 @@ import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -1040,6 +1041,48 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                 failure.getCause() instanceof F01TerminalInferenceFailure;
     }
 
+    private static final class F01FailureDiagnostic {
+        final String directionId;
+        final String failureCategory;
+        final String cleanupStatus;
+
+        F01FailureDiagnostic(String directionId, String failureCategory, String cleanupStatus) {
+            this.directionId = directionId;
+            this.failureCategory = failureCategory;
+            this.cleanupStatus = cleanupStatus;
+        }
+    }
+
+    private static F01FailureDiagnostic f01FailureDiagnostic(
+            String directionId, F01BatchFailure failure) {
+        String category;
+        if (!failure.cleanupConfirmed) {
+            category = "cleanup_unconfirmed";
+        } else if (isRecoverableF01Failure(failure)) {
+            category = "native_terminal_failed";
+        } else {
+            category = "harness_or_protocol_failed";
+        }
+        return new F01FailureDiagnostic(
+                directionId, category, failure.cleanupConfirmed ? "confirmed" : "unconfirmed");
+    }
+
+    private static JSONObject buildF01FailureStatus(
+            List<F01FailureDiagnostic> diagnostics) throws Exception {
+        JSONObject status = new JSONObject();
+        status.put("schema_version", 1);
+        JSONArray failures = new JSONArray();
+        for (F01FailureDiagnostic diagnostic : diagnostics) {
+            JSONObject failure = new JSONObject();
+            failure.put("direction_id", diagnostic.directionId);
+            failure.put("failure_category", diagnostic.failureCategory);
+            failure.put("cleanup_status", diagnostic.cleanupStatus);
+            failures.put(failure);
+        }
+        status.put("failures", failures);
+        return status;
+    }
+
     private static boolean drainPlamoTerminal(
             Object plugin, Method poll, long job) throws Throwable {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
@@ -1222,6 +1265,26 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                 new AssertionError("invalid event"), true)));
 
         F01Vector vector = readF01Vector(getInstrumentation().getContext());
+        JSONObject status = buildF01FailureStatus(Arrays.asList(
+                f01FailureDiagnostic("en-gu", new F01BatchFailure(
+                        new F01TerminalInferenceFailure(), true)),
+                f01FailureDiagnostic("en-ml", new F01BatchFailure(
+                        new AssertionError("unexpected payload marker"), true)),
+                f01FailureDiagnostic("ja-en", new F01BatchFailure(new AssertionError(), false))));
+        JSONArray diagnostics = status.getJSONArray("failures");
+        assertEquals(1, status.getInt("schema_version"));
+        assertEquals(3, diagnostics.length());
+        assertEquals(3, diagnostics.getJSONObject(0).length());
+        assertEquals("en-gu", diagnostics.getJSONObject(0).getString("direction_id"));
+        assertEquals("native_terminal_failed",
+                diagnostics.getJSONObject(0).getString("failure_category"));
+        assertEquals("confirmed", diagnostics.getJSONObject(0).getString("cleanup_status"));
+        assertEquals("harness_or_protocol_failed",
+                diagnostics.getJSONObject(1).getString("failure_category"));
+        assertEquals("cleanup_unconfirmed",
+                diagnostics.getJSONObject(2).getString("failure_category"));
+        assertF01ReportContainsNoVectorText(vector, status.toString());
+        assertFalse(status.toString().contains("unexpected payload marker"));
         assertEquals("f01-meaning-v3", vector.id);
         assertEquals(4, vector.directions.size());
         Map<String, String[]> completeOutputs = new HashMap<>();
@@ -1340,9 +1403,13 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                 assertTrue(engine != 0);
                 F01Vector f01Vector = readF01Vector(getInstrumentation().getContext());
                 File f01Report = new File(context.getFilesDir(), "plamo-f01-results.json");
+                File f01FailureStatus = new File(
+                        context.getFilesDir(), "plamo-f01-failure-status.json");
                 Files.deleteIfExists(f01Report.toPath());
+                Files.deleteIfExists(f01FailureStatus.toPath());
                 Map<String, String[]> f01Outputs = new HashMap<>();
                 List<F01UnassessedDirection> runtimeUnassessed = new ArrayList<>();
+                List<F01FailureDiagnostic> failureDiagnostics = new ArrayList<>();
                 Throwable batchFailure = null;
                 for (int directionIndex = 0;
                         directionIndex < f01Vector.directions.size(); directionIndex++) {
@@ -1363,6 +1430,7 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                                 sourceLanguages, targetLanguages, 480);
                         f01Outputs.put(direction.id, directionOutputs);
                     } catch (F01BatchFailure failure) {
+                        failureDiagnostics.add(f01FailureDiagnostic(direction.id, failure));
                         Throwable directionFailure = failure.getCause() == null
                                 ? failure : failure.getCause();
                         // F01 records each direction; route behavior is checked separately.
@@ -1384,6 +1452,8 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                             break;
                         }
                     } catch (Throwable failure) {
+                        failureDiagnostics.add(new F01FailureDiagnostic(
+                                direction.id, "harness_or_protocol_failed", "unknown"));
                         if (batchFailure == null) batchFailure = failure;
                         else batchFailure.addSuppressed(failure);
                         runtimeUnassessed.add(new F01UnassessedDirection(
@@ -1403,6 +1473,11 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                         f01Vector, f01Outputs, runtimeUnassessed);
                 Files.write(f01Report.toPath(),
                         f01Summary.toString().getBytes(StandardCharsets.UTF_8));
+                if (!failureDiagnostics.isEmpty()) {
+                    Files.write(f01FailureStatus.toPath(),
+                            buildF01FailureStatus(failureDiagnostics).toString()
+                                    .getBytes(StandardCharsets.UTF_8));
+                }
                 if (batchFailure != null) throw batchFailure;
                 assertEquals(0,
                         ((Integer) destroyEngine.invoke(plugin, engine)).intValue());
