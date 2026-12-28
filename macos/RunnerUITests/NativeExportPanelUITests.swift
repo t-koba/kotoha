@@ -43,14 +43,22 @@ final class NativeExportPanelUITests: XCTestCase {
     }
 
     let translation = "macOS panel probe"
-    let field = app.descendants(matching: .any).matching(NSPredicate(
-      format: "identifier == %@ AND (elementType == %d OR elementType == %d)",
-      "translation-text-0",
-      XCUIElement.ElementType.textField.rawValue,
-      XCUIElement.ElementType.textView.rawValue)).firstMatch
+    // Re-resolve the field after every drag: scrolling a lazy Flutter
+    // ListView can replace its native semantics node.
+    func translationField() -> XCUIElement {
+      app.descendants(matching: .any).matching(NSPredicate(
+        format: "identifier == %@ AND (elementType == %d OR elementType == %d)",
+        "translation-text-0",
+        XCUIElement.ElementType.textField.rawValue,
+        XCUIElement.ElementType.textView.rawValue)).firstMatch
+    }
+    var field = translationField()
     if !field.exists || !field.isHittable {
       // The Flutter ListView is not exposed as an XCUI ScrollView on macOS.
-      // Use one bounded window-coordinate drag to reveal the translation field.
+      // One window-coordinate drag was not enough on the hosted runner, and
+      // a drag starting over a text field selects text instead of scrolling.
+      // Drag upward from the left margin in a bounded loop until the lazy
+      // translation field is exposed and hittable.
       let frame = window.frame
       guard !frame.isNull && frame.origin.x.isFinite && frame.origin.y.isFinite
           && frame.width.isFinite && frame.height.isFinite
@@ -58,12 +66,19 @@ final class NativeExportPanelUITests: XCTestCase {
         XCTFail("Main application window has no usable frame")
         return
       }
-      let start = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85))
-      let end = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.20))
-      start.press(forDuration: 0.05, thenDragTo: end)
+      let start = window.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.80))
+      let end = window.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.25))
+      let revealDeadline = ProcessInfo.processInfo.systemUptime + panelTimeout
+      while ProcessInfo.processInfo.systemUptime < revealDeadline {
+        start.press(forDuration: 0.1, thenDragTo: end)
+        field = translationField()
+        if field.exists && field.isHittable {
+          break
+        }
+      }
     }
     XCTAssertTrue(field.waitForExistence(timeout: panelTimeout),
-                  "Translation field is unavailable after the window-coordinate scroll")
+                  "Translation field is unavailable after bounded window-coordinate scrolls")
     XCTAssertTrue(field.isHittable,
                   "Translation field is not hittable after the window-coordinate scroll")
     XCTAssertTrue(
