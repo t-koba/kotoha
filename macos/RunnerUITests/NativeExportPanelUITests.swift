@@ -18,6 +18,19 @@ final class NativeExportPanelUITests: XCTestCase {
   }
 
   override func tearDownWithError() throws {
+    if testRun?.hasSucceeded == false {
+      let hierarchy = XCTAttachment(string: app.debugDescription)
+      hierarchy.name = "XCTest accessibility hierarchy"
+      hierarchy.lifetime = .keepAlways
+      add(hierarchy)
+
+      if app.state != .notRunning {
+        let window = XCTAttachment(screenshot: app.screenshot())
+        window.name = "XCTest application window"
+        window.lifetime = .keepAlways
+        add(window)
+      }
+    }
     app.terminate()
   }
 

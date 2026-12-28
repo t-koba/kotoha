@@ -1031,15 +1031,26 @@ jobs:
         run: |
           set -euo pipefail
           # Xcode strips TEST_RUNNER_ when forwarding environment to the test process.
+          result_bundle="$RUNNER_TEMP/macos-voiceover-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.xcresult"
           TEST_RUNNER_KOTOHA_PANEL_TIMEOUT_SECONDS="$MACOS_PANEL_TIMEOUT_SECONDS" \
           xcodebuild test -workspace macos/Runner.xcworkspace -scheme Runner \
             -configuration Debug -sdk macosx \
+            -resultBundlePath "$result_bundle" \
             -destination "platform=macOS" -destination-timeout 60 \
             -only-testing:RunnerUITests/NativeExportPanelUITests/testNativeSavePanelIsAccessibleAndCancelPreservesDraft \
             -parallel-testing-enabled NO -test-timeouts-enabled YES \
             -default-test-execution-time-allowance "$MACOS_UI_TEST_TIMEOUT_SECONDS" \
             -maximum-test-execution-time-allowance "$MACOS_UI_TEST_TIMEOUT_SECONDS" \
             CODE_SIGN_IDENTITY="-"
+      - name: Retain failed macOS VoiceOver XCTest result bundle
+        id: macos-native-export-result-upload
+        if: ${{ always() && steps.macos-native-export-ui-test.outcome == 'failure' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: macos-voiceover-xcresult-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/macos-voiceover-${{ github.run_id }}-${{ github.run_attempt }}.xcresult
+          if-no-files-found: error
+          retention-days: 7
       # Keep Keychain coverage independent of the VoiceOver UI test.
       - name: Test macOS native Keychain
         id: macos-native-keychain-test
