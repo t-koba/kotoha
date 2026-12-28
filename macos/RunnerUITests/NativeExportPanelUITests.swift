@@ -22,19 +22,38 @@ final class NativeExportPanelUITests: XCTestCase {
   }
 
   @MainActor
+  private func attachFailureDiagnostics() {
+    let hierarchy = XCTAttachment(string: String(app.debugDescription.prefix(16_384)))
+    hierarchy.name = "XCTest accessibility hierarchy"
+    hierarchy.lifetime = .deleteOnSuccess
+    add(hierarchy)
+    let windowAttachment = XCTAttachment(screenshot: app.screenshot())
+    windowAttachment.name = "XCTest application window"
+    windowAttachment.lifetime = .deleteOnSuccess
+    add(windowAttachment)
+  }
+
+  @MainActor
   func testNativeSavePanelIsAccessibleAndCancelPreservesDraft() throws {
     guard #available(macOS 27.0, *) else {
       throw XCTSkip("XCUIVoiceOverService requires macOS 27")
     }
     let voiceOver = XCUIDevice.shared.voiceOverService
     let wasEnabled = voiceOver.isEnabled
-    defer {
+    // XCTest runs teardown blocks in reverse registration order: capture the
+    // failed UI before restoring VoiceOver, then terminate the app afterward.
+    addTeardownBlock {
       if voiceOver.isEnabled != wasEnabled {
         if wasEnabled {
           try? voiceOver.enable()
         } else {
           try? voiceOver.disable()
         }
+      }
+    }
+    addTeardownBlock {
+      if (self.testRun?.totalFailureCount ?? 0) > 0 {
+        self.attachFailureDiagnostics()
       }
     }
     // Launch with VoiceOver already enabled so Flutter can initialize its
@@ -50,16 +69,6 @@ final class NativeExportPanelUITests: XCTestCase {
     XCTAssertTrue(window.waitForExistence(timeout: panelTimeout),
                   "Main application window was not exposed to XCUI")
     app.activate()
-    // Capture bounded launch context before any potentially blocking service
-    // call. Delete it on success; keep it for assertion failures and timeouts.
-    let hierarchy = XCTAttachment(string: String(app.debugDescription.prefix(16_384)))
-    hierarchy.name = "XCTest accessibility hierarchy"
-    hierarchy.lifetime = .deleteOnSuccess
-    add(hierarchy)
-    let windowAttachment = XCTAttachment(screenshot: app.screenshot())
-    windowAttachment.name = "XCTest application window"
-    windowAttachment.lifetime = .deleteOnSuccess
-    add(windowAttachment)
     let translation = "macOS panel probe"
     func translationField() -> XCUIElement {
       app.descendants(matching: .any).matching(NSPredicate(
