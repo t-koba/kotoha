@@ -90,11 +90,15 @@ The following gates remain open before the production automatic-translation rout
   root still defaults to no prompt policy, and ordinary Android builds omit
   the native runtime. Separate emulator app-route cases exercise both
   directions; a failed case does not suppress the next after confirmed
-  cleanup. Run 52182645411 completed both opt-in emulator app-route cases;
-  its latest measurements appear under Device performance. A signed namesake
-  cannot inherit the policy; a policy entry alone neither loads a model nor
-  authorizes its use. Do not enable ordinary routing without the remaining
-  exact-direction product gates.
+  cleanup. In run 52182645411, user-local import, offline checks and both
+  opt-in app-route cases passed; the two route measurements appear under
+  Device performance. The overall inference workflow nevertheless failed its
+  separate native `EvidenceRuntimeTest#testRealPlamoTranslatesOnEmulator`
+  step. That failure is not a quality finding, and the app-route success is
+  only technical smoke; F01 disposition is reported separately. A signed
+  namesake cannot inherit the policy; a policy entry alone neither loads a
+  model nor authorizes its use. Do not enable ordinary routing without the
+  remaining exact-direction product gates.
 - **User-facing package and consent:** verify selection through the OS picker,
   private copy and reactivation in the proposed deployment. Keep package
   terms, integrity, provenance and runtime authorization checks fail-closed.
