@@ -30,7 +30,6 @@ STAGE_STEPS_MACOS = {
     "profile_editor": "macos-profile-editor",
     "validation_build": "validation-build",
     "native_export_compile": "macos-native-export-compile",
-    "voiceover_probe": "voiceover",
     "native_export_ui_test": "macos-native-export-ui-test",
     "native_cancel": "macos-native-cancel",
     "native_keychain_test": "macos-native-keychain-test",
@@ -110,13 +109,11 @@ class AppleCiSummaryTests(unittest.TestCase):
             "KOTOHA_MACOS_JOB_STATUS": "failure",
             "KOTOHA_MACOS_STAGE_VALIDATION_BUILD": "failure",
             "KOTOHA_MACOS_STAGE_DRAFT_STORAGE_TESTS": "success",
-            "KOTOHA_MACOS_STAGE_VOICEOVER_PROBE": "success",
             "KOTOHA_IOS_STAGE_CHECKOUT": "success",
         })
         self.assertEqual(summary["job_status_at_capture"], "failure")
         self.assertEqual(summary["stages"], dict.fromkeys(STAGE_STEPS_MACOS, "unknown") | {
             "validation_build": "failure", "draft_storage_tests": "success",
-            "voiceover_probe": "success",
         })
 
     def test_macos_permissions_wrapper_distinguishes_backup_failure(self):
@@ -182,6 +179,9 @@ class AppleCiSummaryTests(unittest.TestCase):
             re.findall(r"^        id: ([\w-]+)$", recorded, re.M),
             STAGE_STEPS_MACOS.values(),
         )
+        self.assertRegex(job, r"(?m)^    runs-on: xcode-27$")
+        ui_test = _step_block_by_id(recorded, STAGE_STEPS_MACOS["native_export_ui_test"])
+        self.assertNotRegex(ui_test, r"(?m)^        if:")
         assert_summary_steps(
             self, "macos", STAGE_STEPS_MACOS, writer, uploader,
             'python3 tools/macos_ci_summary.py --output "$RUNNER_TEMP/macos-ci-stage-summary.json"',

@@ -952,8 +952,8 @@ jobs:
           retention-days: 7
 
   macos:
-    name: macOS debug build and VoiceOver-gated native export UI test
-    runs-on: macos-latest
+    name: macOS debug build and VoiceOver native export UI test
+    runs-on: xcode-27
     needs: [design-contracts, flutter-tests]
     timeout-minutes: 45
     steps:
@@ -1022,30 +1022,12 @@ jobs:
             -only-testing:RunnerUITests/NativeExportPanelUITests/testNativeSavePanelIsAccessibleAndCancelPreservesDraft \
             -parallel-testing-enabled NO \
             CODE_SIGN_IDENTITY="-"
-      - name: Check hosted macOS VoiceOver state
-        id: voiceover
-        timeout-minutes: 1
-        run: |
-          set -euo pipefail
-          enabled=$(swift -e 'import AppKit; print(NSWorkspace.shared.isVoiceOverEnabled)')
-          case "$enabled" in
-            true) ;;
-            false)
-              echo '::warning::Full workspace XCUI route was not run because VoiceOver is disabled on the hosted macOS runner.'
-              ;;
-            *)
-              echo '::error::Unexpected VoiceOver state: expected true or false.'
-              exit 1
-              ;;
-          esac
-          printf 'enabled=%s\n' "$enabled" >> "$GITHUB_OUTPUT"
-      - name: Probe macOS native export panel through XCUI
+      - name: Exercise ordinary workspace export with VoiceOver through XCUI
         id: macos-native-export-ui-test
-        if: steps.voiceover.outputs.enabled == 'true'
         timeout-minutes: 5
         env:
           MACOS_PANEL_TIMEOUT_SECONDS: '15'
-          MACOS_UI_TEST_TIMEOUT_SECONDS: '30'
+          MACOS_UI_TEST_TIMEOUT_SECONDS: '60'
         run: |
           set -euo pipefail
           # Xcode strips TEST_RUNNER_ when forwarding environment to the test process.
@@ -1058,7 +1040,7 @@ jobs:
             -default-test-execution-time-allowance "$MACOS_UI_TEST_TIMEOUT_SECONDS" \
             -maximum-test-execution-time-allowance "$MACOS_UI_TEST_TIMEOUT_SECONDS" \
             CODE_SIGN_IDENTITY="-"
-      # Run even if the VoiceOver-dependent steps skip or fail.
+      # Keep Keychain coverage independent of the VoiceOver UI test.
       - name: Test macOS native Keychain
         id: macos-native-keychain-test
         if: ${{ !cancelled() && steps.validation-build.outcome == 'success' }}
@@ -1114,7 +1096,6 @@ jobs:
           KOTOHA_MACOS_STAGE_PROFILE_EDITOR: ${{ steps.macos-profile-editor.outcome }}
           KOTOHA_MACOS_STAGE_VALIDATION_BUILD: ${{ steps.validation-build.outcome }}
           KOTOHA_MACOS_STAGE_NATIVE_EXPORT_COMPILE: ${{ steps.macos-native-export-compile.outcome }}
-          KOTOHA_MACOS_STAGE_VOICEOVER_PROBE: ${{ steps.voiceover.outcome }}
           KOTOHA_MACOS_STAGE_NATIVE_EXPORT_UI_TEST: ${{ steps.macos-native-export-ui-test.outcome }}
           KOTOHA_MACOS_STAGE_NATIVE_CANCEL: ${{ steps.macos-native-cancel.outcome }}
           KOTOHA_MACOS_STAGE_NATIVE_KEYCHAIN_TEST: ${{ steps.macos-native-keychain-test.outcome }}

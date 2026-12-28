@@ -1,5 +1,4 @@
-import AppKit
-import ApplicationServices
+import Foundation
 import CoreGraphics
 import XCTest
 
@@ -22,127 +21,100 @@ final class NativeExportPanelUITests: XCTestCase {
     app.terminate()
   }
 
-  private func attemptVoiceOverFocus() {
-    app.activate()
-    // Request the standard VoiceOver focus/interact chords through XCUITest.
-    // Synthesized key delivery does not prove VoiceOver handled either chord.
-    app.typeKey(.F4, modifierFlags: [.control, .option, .shift, .function])
-    app.typeKey(.downArrow, modifierFlags: [.control, .option, .shift])
-  }
-
-  private func appAccessibilityDiagnostic() -> String {
-    let trusted = AXIsProcessTrusted()
-    let processes = NSRunningApplication.runningApplications(
-      withBundleIdentifier: "org.kotoha.app")
-    guard processes.count == 1, let process = processes.first else {
-      return "axClientTrusted=\(trusted) appProcessCount=\(processes.count) "
-        + "appEnhancedUIStatus=notQueried appEnhancedUI=unavailable "
-        + "axTimeoutStatus=notQueried"
+  @MainActor
+  func testNativeSavePanelIsAccessibleAndCancelPreservesDraft() throws {
+    guard #available(macOS 27.0, *) else {
+      throw XCTSkip("XCUIVoiceOverService requires macOS 27")
     }
-    let application = AXUIElementCreateApplication(process.processIdentifier)
-    let timeoutStatus = AXUIElementSetMessagingTimeout(application, 1.0)
-    var enhancedUI: CFTypeRef?
-    let queryStatus = AXUIElementCopyAttributeValue(
-      application, "AXEnhancedUserInterface" as CFString, &enhancedUI)
-    let value: String
-    if queryStatus == .success, let enabled = enhancedUI as? Bool {
-      value = enabled ? "true" : "false"
-    } else if queryStatus == .success {
-      value = "nonBoolean"
-    } else {
-      value = "unavailable"
-    }
-    return "axClientTrusted=\(trusted) appEnhancedUIStatus=\(queryStatus.rawValue) "
-      + "appEnhancedUI=\(value) axTimeoutStatus=\(timeoutStatus.rawValue)"
-  }
-
-  private func logAccessibilityDiagnostics(target: XCUIElement, stage: String) {
-    func describe(_ identifier: String, element: XCUIElement) -> String {
-      guard element.exists else { return "\(identifier){exists=false}" }
-      return "\(identifier){exists=true,type=\(element.elementType)," +
-        "hittable=\(element.isHittable),frame=\(element.frame)}"
-    }
-
-    let window = app.windows.firstMatch
-    let windowFrame = window.exists ? "\(window.frame)" : "unavailable"
-    let rawTarget = app.descendants(matching: .any)
-      .matching(identifier: "translation-text-0").firstMatch
-    let visibleFields = ["source-language", "source-text"].map { identifier in
-      let element = app.descendants(matching: .any).matching(identifier: identifier).firstMatch
-      return describe(identifier, element: element)
-    }
-    let interfaceLanguage = app.buttons["Interface language"]
-    // Deliberately omit element values: these diagnostics report only geometry,
-    // roles, counts, and accessibility availability, never draft contents.
-    print("KotohaAccessibilityDiagnostic stage=\(stage) " +
-          "appState=\(String(describing: app.state)) " +
-          "voiceOverEnabled=\(NSWorkspace.shared.isVoiceOverEnabled) " +
-          appAccessibilityDiagnostic() + " windowFrame=\(windowFrame) " +
-          "buttons=\(app.buttons.count) textFields=\(app.textFields.count) " +
-          "textViews=\(app.textViews.count) staticTexts=\(app.staticTexts.count) " +
-          "scrollViews=\(app.scrollViews.count) " +
-          describe("interface-language", element: interfaceLanguage) + " " +
-          describe("translation-text-0", element: rawTarget) + " " +
-          describe("translation-typed-query", element: target) + " " +
-          visibleFields.joined(separator: " "))
-  }
-
-  func testNativeSavePanelIsAccessibleAndCancelPreservesDraft() {
     app.launch()
+    let window = app.windows.firstMatch
+    XCTAssertTrue(window.waitForExistence(timeout: panelTimeout),
+                  "Main application window was not exposed to XCUI")
+
+    let voiceOver = XCUIDevice.shared.voiceOverService
+    let wasEnabled = voiceOver.isEnabled
+    defer {
+      if !wasEnabled {
+        try? voiceOver.disable()
+      }
+    }
+    if !wasEnabled {
+      try voiceOver.enable()
+    }
+
     let translation = "macOS panel probe"
     let field = app.descendants(matching: .any).matching(NSPredicate(
       format: "identifier == %@ AND (elementType == %d OR elementType == %d)",
       "translation-text-0",
       XCUIElement.ElementType.textField.rawValue,
       XCUIElement.ElementType.textView.rawValue)).firstMatch
-    logAccessibilityDiagnostics(target: field, stage: "before-scroll")
-    // The Flutter ListView is not exposed as an XCUI ScrollView on macOS.
-    // Target one measured drag at the native application window: XCTest's
-    // app.swipeUp() requires an application hit point that this host does not expose.
     if !field.exists || !field.isHittable {
-      let window = app.windows.firstMatch
-      guard window.waitForExistence(timeout: panelTimeout) else {
-        XCTFail("Main application window was not exposed to XCUI")
-        return
-      }
+      // The Flutter ListView is not exposed as an XCUI ScrollView on macOS.
+      // Use one bounded window-coordinate drag to reveal the translation field.
       let frame = window.frame
       guard !frame.isNull && frame.origin.x.isFinite && frame.origin.y.isFinite
           && frame.width.isFinite && frame.height.isFinite
           && frame.width > 0 && frame.height > 48 else {
-        XCTFail("Main application window has no usable frame: \(frame)")
+        XCTFail("Main application window has no usable frame")
         return
       }
       let start = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85))
       let end = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.20))
       start.press(forDuration: 0.05, thenDragTo: end)
-      attemptVoiceOverFocus()
     }
-    let fieldExists = field.waitForExistence(timeout: panelTimeout)
-    if !fieldExists || !field.isHittable {
-      logAccessibilityDiagnostics(target: field, stage: "after-window-drag-and-vo-chords")
-    }
+    XCTAssertTrue(field.waitForExistence(timeout: panelTimeout),
+                  "Translation field is unavailable after the window-coordinate scroll")
+    XCTAssertTrue(field.isHittable,
+                  "Translation field is not hittable after the window-coordinate scroll")
     XCTAssertTrue(
-      fieldExists,
-      "Translation field is unavailable after one window-coordinate scroll")
-    XCTAssertTrue(
-      field.isHittable,
-      "Translation field is not hittable after the window-coordinate scroll")
+      try voiceOverAnnounces(["Translation text 1"], service: voiceOver, maxSteps: 24),
+      "VoiceOver did not reach the ordinary workspace translation field")
     field.click()
     field.typeText(translation)
 
     let exportButton = app.buttons["Export translation 1"]
+    XCTAssertTrue(exportButton.waitForExistence(timeout: panelTimeout),
+                  "Export action is unavailable")
     XCTAssertTrue(
-      exportButton.waitForExistence(timeout: panelTimeout),
-      "Export action is unavailable")
+      try voiceOverAnnounces(["Export translation 1"], service: voiceOver, maxSteps: 24),
+      "VoiceOver did not reach the ordinary workspace export action")
     exportButton.click()
 
-    cancelNativeExport()
-
+    let savePanel = app.sheets.matching(identifier: "save-panel").firstMatch
+    XCTAssertTrue(savePanel.waitForExistence(timeout: panelTimeout),
+                  "Native save panel was not exposed to XCUI")
+    XCTAssertTrue(savePanel.buttons["Export"].waitForExistence(timeout: panelTimeout),
+                  "Native save panel Export button was not exposed to XCUI")
+    XCTAssertTrue(savePanel.buttons["CancelButton"].waitForExistence(timeout: panelTimeout),
+                  "Native save panel Cancel button was not exposed to XCUI")
     XCTAssertTrue(
-      field.waitForExistence(timeout: panelTimeout),
-      "Translation field disappeared after cancellation")
+      try voiceOverAnnounces(["Cancel", "Export"], service: voiceOver, maxSteps: 16),
+      "VoiceOver did not reach both native save-panel actions")
+
+    savePanel.buttons["CancelButton"].click()
+
+    XCTAssertTrue(field.waitForExistence(timeout: panelTimeout),
+                  "Translation field disappeared after cancellation")
     XCTAssertTrue((field.value as? String) == translation,
                   "Cancellation did not preserve the translation draft")
+  }
+
+  @MainActor
+  @available(macOS 27.0, *)
+  private func voiceOverAnnounces(
+    _ phrases: [String],
+    service: XCUIVoiceOverService,
+    maxSteps: Int
+  ) throws -> Bool {
+    var remaining = phrases
+    for _ in 0..<maxSteps {
+      let utterance = try service.moveForward().utterance
+      remaining.removeAll { utterance.localizedCaseInsensitiveContains($0) }
+      if remaining.isEmpty {
+        return true
+      }
+    }
+    return false
   }
 
   func testNativeCancelTransaction() throws {
