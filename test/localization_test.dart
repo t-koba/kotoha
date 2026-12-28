@@ -690,16 +690,9 @@ void main() {
           }
         }
 
-        await pressTab();
-        expectFocused(
-          find.byKey(const ValueKey('add-batch-document')),
-          'batch add document after add translation',
-        );
-        await pressShiftTab();
-        expectFocused(
-          find.bySemanticsLabel(addTranslation),
-          'add translation before batch add document',
-        );
+        // The ordinary app has no deployed translation route, so batch
+        // controls are absent from its keyboard traversal.
+        expect(find.byKey(const ValueKey('add-batch-document')), findsNothing);
 
         // The add action is operable from the keyboard, not only discoverable.
         await tester.sendKeyEvent(LogicalKeyboardKey.enter);
@@ -728,15 +721,11 @@ void main() {
           expected(find.bySemanticsIdentifier('translation-text-1')),
           expected(find.bySemanticsLabel(addTranslation)),
         ];
-        await pressTab();
-        expectFocused(
-          find.byKey(const ValueKey('add-batch-document')),
-          'batch add document after add translation with two cards',
-        );
+        expect(find.byKey(const ValueKey('add-batch-document')), findsNothing);
         await pressTab();
         expectFocused(
           twoCardOrder.first.finder,
-          'first control after adding a card',
+          'first control after second-card translation action',
         );
         for (var index = 1; index < twoCardOrder.length; index++) {
           final control = twoCardOrder[index];
