@@ -136,6 +136,12 @@ void main() {
           expect(imeData.label, contains(imeSetting));
           expect(imeData.flagsCollection.isToggled, Tristate.isFalse);
           final add = find.text(addLabel);
+          await tester.scrollUntilVisible(
+            add,
+            200,
+            scrollable: find.byType(Scrollable).first,
+            maxScrolls: 20,
+          );
           await Scrollable.ensureVisible(tester.element(add), alignment: 0.5);
           await tester.pumpAndSettle();
           expect(find.bySemanticsLabel(addLabel), findsOneWidget);
