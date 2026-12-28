@@ -672,20 +672,8 @@ public final class ModelPackageTest extends ActivityInstrumentationTestCase2<Mai
         provider.attachInfo(getInstrumentation().getTargetContext(), info);
         ContentResolver resolver = ContentResolver.wrap(provider);
 
-        ModelPackagePlugin plugin = new ModelPackagePlugin();
         CapturingActivity activity = new CapturingActivity();
-        activity.testResolver = resolver;
-        runTestOnUiThread(() -> plugin.onAttachedToActivity(binding(activity)));
-
-        Reply select = new Reply();
-        call(plugin, "selectDirectory", null, select);
-        Uri tree = DocumentsContract.buildTreeDocumentUri(AUTHORITY, "root");
-        Intent data =
-                new Intent().setData(tree).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        final int selectCode = activity.requestCode;
-        runTestOnUiThread(() -> plugin.onActivityResult(selectCode, Activity.RESULT_OK, data));
-        await(select);
-        assertEquals(Boolean.TRUE, select.value);
+        ModelPackagePlugin plugin = selectedPlugin(activity, resolver);
 
         Reply read = new Reply();
         Map<String, Object> args = new HashMap<>();
