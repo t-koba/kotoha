@@ -18,6 +18,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 @SuppressWarnings("deprecation")
 public final class PlamoImportFlowTest extends MainActivityTestBase {
     private static final String FOLDER = "KotohaFixture";
+    private static final long LONG_OPERATION_TIMEOUT_MILLIS = 600_000L;
     private static final String MODEL_SHA256 =
             "70891ec70dc7ab4205745a38307867c2881b99239f20327927633abfe4bc9ec6";
     private static final long ENGLISH_TERMS_SIZE = 14585L;
@@ -133,7 +134,8 @@ public final class PlamoImportFlowTest extends MainActivityTestBase {
                     n -> named(n, COPY_CONSENT_TITLE)).recycle();
             click("stage=copy-confirm", n -> named(n, COPY) && n.isEnabled());
             chooseFixture();
-            awaitLabel("stage=copy-success-not-seen", COPY_SUCCESS);
+            awaitLabel("stage=copy-success-not-seen", COPY_SUCCESS,
+                    LONG_OPERATION_TIMEOUT_MILLIS);
 
             // Recheck the external folder separately from private-copy activation.
             click("stage=verify-open", n -> named(n, VERIFY) && n.isEnabled());
@@ -142,7 +144,8 @@ public final class PlamoImportFlowTest extends MainActivityTestBase {
             click("stage=integrity-confirm",
                     n -> named(n, INTEGRITY_CONFIRM) && n.isEnabled());
             chooseFixture();
-            awaitLabel("stage=integrity-success-not-seen", INTEGRITY_SUCCESS);
+            awaitLabel("stage=integrity-success-not-seen", INTEGRITY_SUCCESS,
+                    LONG_OPERATION_TIMEOUT_MILLIS);
             reveal("stage=binding-active", n -> named(n, BINDING_ACTIVE)).recycle();
             // The ordinary entry point has no deployed prompt policy. The
             // configured workspace exercises the separate opt-in after restart.
@@ -201,8 +204,8 @@ public final class PlamoImportFlowTest extends MainActivityTestBase {
         }
     }
 
-    private void awaitLabel(String stage, String label) {
-        long deadline = SystemClock.uptimeMillis() + timeoutMillis;
+    private void awaitLabel(String stage, String label, long waitMillis) {
+        long deadline = SystemClock.uptimeMillis() + waitMillis;
         do {
             AccessibilityNodeInfo node = findInApplication(n -> named(n, label));
             if (node != null) {

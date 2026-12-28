@@ -354,6 +354,16 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
         self.assertEqual(workflow.count(preserve_store), 2)
         self.assertIn(preserve_store, import_block)
         self.assertIn(preserve_store, inference_block)
+        self.assertIn(
+            "-Pandroid.testInstrumentationRunnerArguments.axTimeoutMillis=60000",
+            import_block,
+        )
+        flow_test = (
+            root / "android/app/src/evidenceRuntimeAndroidTest/java/org/kotoha/app/"
+            "PlamoImportFlowTest.java"
+        ).read_text(encoding="utf-8")
+        self.assertIn("LONG_OPERATION_TIMEOUT_MILLIS = 600_000L", flow_test)
+        self.assertEqual(flow_test.count("LONG_OPERATION_TIMEOUT_MILLIS);"), 2)
         self.assertIn("Reject conflicting PLaMo evidence modes", workflow)
         reinstall = "Install PLaMo target app after synthetic instrumentation"
         reinstall_start = workflow.index(f"name: {reinstall}")
@@ -625,6 +635,32 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
         row = result["cases"][0]
         self.assertEqual(row["failure_stage"], "stage=passphrase-edit-length")
         self.assertNotIn(PRIVATE_MARKER, json.dumps(result))
+
+    def test_plamo_import_reports_only_exact_allowlisted_stage(self):
+        key = next(iter(summary.SUITES["android-evidence-runtime-plamo-import"]))
+        for description, expected in (
+            ("stage=picker-folder", "stage=picker-folder"),
+            ("stage=copy-success-not-seen", "stage=copy-success-not-seen"),
+            (f"stage={PRIVATE_MARKER.lower().replace('_', '-')}", None),
+            ("stage=picker-folder extra", None),
+        ):
+            with self.subTest(description=description):
+                failure = (
+                    '<failure message="synthetic">junit.framework.AssertionFailedError: '
+                    f'{description}\n\tat {PRIVATE_MARKER}</failure>'
+                )
+                self.write_xml(
+                    "TEST-plamo-stage.xml",
+                    f"<testsuite>{testcase(key, extra_children=failure)}</testsuite>",
+                )
+                result = self.capture(suite="android-evidence-runtime-plamo-import")
+                row = result["cases"][0]
+                if expected is None:
+                    self.assertNotIn("failure_stage", row)
+                else:
+                    self.assertEqual(row["failure_stage"], expected)
+                self.assertNotIn(PRIVATE_MARKER, json.dumps(result))
+                self.assertNotIn(PRIVATE_MESSAGE, json.dumps(result))
 
     def test_failure_line_rejects_untrusted_or_mismatched_frames(self):
         key = next(

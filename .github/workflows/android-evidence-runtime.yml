@@ -333,7 +333,7 @@ jobs:
             --max-log-bytes "$KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES" \
             -- timeout --kill-after=10s 20m ./gradlew --no-daemon :app:connectedDebugAndroidTest \
               -PkotohaEvidenceRuntime=true \
-              -Pandroid.testInstrumentationRunnerArguments.axTimeoutMillis=600000 \
+              -Pandroid.testInstrumentationRunnerArguments.axTimeoutMillis=60000 \
               -Pandroid.testInstrumentationRunnerArguments.class=org.kotoha.app.PlamoImportFlowTest#testSelectedFolderImportCopyAndFreshSelection \
             -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true
       - name: Write sanitized PLaMo import instrumentation outcomes

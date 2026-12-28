@@ -3,8 +3,9 @@
 Parses only Gradle instrumentation result XML (JUnit format) under a
 results directory and reports validated allowlisted test IDs, outcomes,
 counts, and (when present) the exact failing test method's bounded source
-line and allowlisted draft-save stage. Never emits failure messages, stack traces, arbitrary text, paths,
-source filenames, commands, raw logs, package contents, or test output.
+line and narrowly allowlisted failure stages. Never emits failure messages,
+stack traces, arbitrary text, paths, source filenames, commands, raw logs,
+package contents, or test output.
 """
 from __future__ import annotations
 
@@ -332,6 +333,21 @@ _DRAFT_SAVE_STAGE = re.compile(
 )
 
 
+_PLAMO_IMPORT_STAGE = re.compile(
+    r"(?:(?:junit\.framework\.AssertionFailedError|java\.lang\.AssertionError): )?"
+    r"(stage=(?:setup-(?:english|language-menu|save-available)"
+    r"|plamo-(?:english|japanese)-terms-(?:missing|size|sha256)"
+    r"|tree-(?:read-grant|not-persistable|no-write-grant)"
+    r"|import-local-plamo|picker-(?:folder|confirm)"
+    r"|terms-(?:title|package-id|user-local-provenance|verified-count"
+    r"|model-digest|english-digest|japanese-digest|english-text|japanese-text)"
+    r"|accept-terms|session-active"
+    r"|copy-(?:open|consent-title|confirm|success-not-seen)"
+    r"|verify-open|integrity-(?:consent-title|confirm|success-not-seen)"
+    r"|binding-active|runtime-unavailable|selection-count|unexpected-runtime-permission))"
+)
+
+
 def _parse_cases_in_document(
     raw: bytes,
     allowlist: Mapping[str, str],
@@ -396,16 +412,19 @@ def _parse_cases_in_document(
                 line = _failure_test_line(text, classname, name)
                 if line is not None:
                     item.setdefault("failure_test_line", line)
+                first_line = text.strip().partition("\n")[0]
                 if slug == "backup-export-restore-route":
-                    stage_tag = _BACKUP_ROUTE_STAGE.fullmatch(
-                        text.strip().partition("\n")[0]
-                    )
+                    stage_tag = _BACKUP_ROUTE_STAGE.fullmatch(first_line)
                     if stage_tag:
                         item.setdefault("failure_stage", stage_tag.group(1))
                 if slug == "draft-save-encrypted":
-                    stage = _DRAFT_SAVE_STAGE.fullmatch(text.strip().partition("\n")[0])
+                    stage = _DRAFT_SAVE_STAGE.fullmatch(first_line)
                     if stage:
                         item.setdefault("failure_stage", stage[1].replace(" ", "-").lower())
+                if slug == "evidence-runtime-plamo-selected-folder-import-flow":
+                    stage = _PLAMO_IMPORT_STAGE.fullmatch(first_line)
+                    if stage:
+                        item.setdefault("failure_stage", stage.group(1))
             elif child_tag == "skipped":
                 skipped = True
         if failed:
