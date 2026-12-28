@@ -4,40 +4,24 @@ This is a developer-only measurement protocol, not a product capability or a use
 
 ## F01 meaning screen and route policy
 
-The −3 chrF++ lower-bound comparison against released systems helps compare variants and set expectations, but it is not F01 acceptance. F01 requires separate evidence for meaning preservation and for any explicitly requested variety, script or register, per documented direction; an aggregate cannot decide either. The self-authored finite vector is a bounded diagnostic, not a general semantic evaluator or an automatic route threshold. A pattern mismatch is not a confirmed meaning error, and even a complete vector match cannot enable a route by itself.
+F01 evidence records meaning preservation and any explicitly requested variety, script or register per documented direction; an aggregate cannot decide either. The self-authored finite vector is a bounded diagnostic, not a general semantic evaluator or route threshold. A pattern mismatch is not a confirmed meaning error, and a complete match alone cannot enable a route. Schema 3 uses `assessment_status: assessed | not_assessed` to distinguish whether a direction was evaluated from its per-case outcomes; it has no direction-level pass/fail derived from all cases.
 
-The app-root prompting map remains empty and ordinary Android builds omit the native runtime. Product translation stays disabled while the independent deployment, package/consent, runtime/rights, offline/privacy, accessibility and platform gates are evaluated; this developer-only screen adds no product dependency.
+The latest completed text-free report is from opt-in Android run [52269451484](https://github.com/t-koba/kotoha/actions/runs/52269451484) on published SHA `9f7fd264e116d950f5e0c0eec1c17605a45b2e2d`, using vector `f01-meaning-v3` and the user-supplied PLaMo model `plamo-3-translate-0.8b` (SHA-256 `70891ec70dc7ab4205745a38307867c2881b99239f20327927633abfe4bc9ec6`). Its retained 2,701-byte report (SHA-256 `2a953126777d778fe685567831fe79f36b691d8eacd3d5de9485f77cc3220487`) uses the superseded schema 2; schema 3 removes its all-cases `passed`/`not_passed` summary. The table re-expresses those recorded case outcomes as assessment observations, not product verdicts.
 
-The latest exact input-free PLaMo run is opt-in Android run
-[52269451484](https://github.com/t-koba/kotoha/actions/runs/52269451484) on published SHA
-`9f7fd264e116d950f5e0c0eec1c17605a45b2e2d`. It used vector `f01-meaning-v3` and model
-`plamo-3-translate-0.8b` (SHA-256
-`70891ec70dc7ab4205745a38307867c2881b99239f20327927633abfe4bc9ec6`). Its validated text-free report
-artifact `android-plamo-f01-meaning-results-1/plamo-f01-results.json` is 2,701 bytes (SHA-256
-`2a953126777d778fe685567831fe79f36b691d8eacd3d5de9485f77cc3220487`), matching the prior v3 report
-from run [52213454004](https://github.com/t-koba/kotoha/actions/runs/52213454004).
-
-| Direction | Meaning screen | Preserved | Omitted / unmatched | Reversed | Form |
+| Direction | Assessment | Preserved | Omitted / unmatched | Reversed | Form |
 |---|---|---:|---:|---:|---|
-| English → Japanese | `not_passed` | 7/8 | 1 (proper name) | 0 | `not_requested` |
-| Japanese → English | `not_passed` | 6/8 | 2 (comparison, prohibition) | 0 | `not_requested` |
+| English → Japanese | `assessed` | 7/8 | 1 (proper name) | 0 | `not_requested` |
+| Japanese → English | `assessed` | 6/8 | 2 (comparison, prohibition) | 0 | `not_requested` |
 | English → Gujarati | `not_assessed` (`inference_failed`) | — | — | — | `not_requested` |
 | English → Malayalam | `not_assessed` (`inference_failed`) | — | — | — | `not_requested` |
 
-The report retains fixed case IDs, categories, result codes, counts, direction status and provenance, but no source text, references, context or generated translations. `omitted_or_unmatched` means a required authored pattern did not match; it does not establish a human-verified omission or broad semantic judgment. Completed-direction categories are limited review evidence, not a quality badge or admission threshold. No requested variety, dialect, script or register was assessed; English → Kannada is outside the model's documented coverage.
+The report retains fixed case IDs, categories, case result codes, counts, assessment state and provenance, but no source text, references, context or generated translations. `omitted_or_unmatched` means an authored pattern did not match; it does not establish a human-verified omission or broad semantic judgment. Direction-specific notes for the observed English → Japanese and Japanese → English categories appear beside drafts that need review; they ask users to check the relevant source details without claiming the current draft is wrong. No requested variety, dialect, script or register was assessed; English → Kannada is outside the model's documented coverage.
 
-The exact run ended in failure; its schema-3 failure-status artifact
-`android-plamo-f01-failure-status-1/plamo-f01-failure-status.json` is 385 bytes (SHA-256
-`d5db6d51b7b15167d1d2a8b0533cadfc728f032d0b5213fb71d935e491b10490`). It records
-`harness_or_protocol_failed` at `poll_deadline` for English → Gujarati and English → Malayalam,
-cleanup confirmed, with 4/8 segments committed for each. Both directions remain `not_assessed`;
-segment counts are progress diagnostics, not quality results, and no generated text is retained. The
-same run’s workspace metrics artifact `android-plamo-workspace-1/plamo-workspace-metrics.csv` is 159
-bytes (SHA-256 `840d976a0c214a93b125b2348441f97c6cc11e30a3ff7b9d730ce994a5e911c7`); it records
-23,445 ms for English → Japanese and 21,323 ms for Japanese → English to first nonblank output on a
-hosted emulator, not device-performance evidence.
+The run also produced a schema-3 failure-status artifact for English → Gujarati and English → Malayalam: both stopped at `poll_deadline`, cleanup was confirmed, and 4/8 segments were committed in each direction. Those counts are progress diagnostics, not meaning outcomes; both directions remain unassessed. A hosted-emulator time-to-first-output metric is not device-performance evidence.
 
-The superseded v2 report from run [52110573136](https://github.com/t-koba/kotoha/actions/runs/52110573136) on SHA `89583bf50c4fc235901e7cb9d44606c2fb4ca3e1` was 2,705 bytes (SHA-256 `260e8f2343489eb7e15da241c32651db33c5868ce88909eef1b5f220453f9ee3`). It had the same English → Japanese and Japanese → English pattern results, but no reliable Gujarati or Malayalam vectors; v3 is the current assessment. Vector v3 uses eight self-authored cases per direction for quantity/unit, date, name, negation, agent/patient roles, condition, comparison and prohibition, with independently authored positive and reversed patterns. Its comparison rules distinguish which box is larger, and its prohibition case includes the equivalent “keep the file closed while syncing” form. Each generated translation is held only in memory and classified as `preserved`, `reversed`, `omitted_or_unmatched` or `missing_output`. The screen can miss meaning changes outside its authored patterns. English → Gujarati and English → Malayalam remain `not_assessed` after inference failure, not assessed as failures; no direction's result replaces another direction's evidence or independent product gates. If independent evidence establishes material meaning loss, keep that direction unavailable with its reason. Valid reports remain seven-day artifacts; ordinary evidence CI remains at 60 minutes.
+The app-root prompting map remains empty and ordinary Android builds omit the native runtime. Product translation stays disabled while independent deployment, package/consent, runtime/rights, offline/privacy, accessibility and platform gates are evaluated. The comparative −3 chrF++ screen is useful for comparing variants and setting expectations, but is not F01 acceptance. Independent evidence of material meaning loss keeps the affected direction unavailable with its reason stated; the finite vector alone neither enables nor blocks a route.
+
+Vector v3 uses eight self-authored cases per direction for quantity/unit, date, name, negation, agent/patient roles, condition, comparison and prohibition, with independently authored positive and reversed patterns. Each generated translation is held only in memory and classified as `preserved`, `reversed`, `omitted_or_unmatched` or `missing_output`. The screen can miss meaning changes outside its authored patterns; no direction's result replaces another direction's evidence or independent product gates.
 
 ## English source (WMT24++)
 

@@ -44,7 +44,7 @@ def validate_report(report: Any) -> None:
     _check(
         _keys(report, {"schema_version", "vector_id", "model_id", "model_sha256", "directions", "unassessed_directions"})
         and type(report["schema_version"]) is int
-        and report["schema_version"] == 2
+        and report["schema_version"] == 3
         and report["vector_id"] == "f01-meaning-v3"
         and report["model_id"] == MODEL_ID
         and report["model_sha256"] == MODEL_SHA256
@@ -56,8 +56,9 @@ def validate_report(report: Any) -> None:
     unassessed = report["unassessed_directions"]
     for direction in assessed:
         _check(
-            _keys(direction, {"id", "source_language", "target_language", "meaning_status", "form_status", "case_count", "preserved_count", "reversed_count", "incomplete_count", "cases"})
+            _keys(direction, {"id", "source_language", "target_language", "assessment_status", "form_status", "case_count", "preserved_count", "reversed_count", "incomplete_count", "cases"})
             and direction["id"] in DIRECTIONS
+            and direction["assessment_status"] == "assessed"
             and (direction["source_language"], direction["target_language"]) == DIRECTIONS[direction["id"]]
             and direction["form_status"] == "not_requested"
             and type(direction["case_count"]) is int
@@ -82,15 +83,14 @@ def validate_report(report: Any) -> None:
         _check(
             all(type(count) is int for count in counts)
             and counts == (statuses.count("preserved"), statuses.count("reversed"), len(CATEGORIES) - statuses.count("preserved") - statuses.count("reversed"))
-            and direction["meaning_status"] == ("passed" if counts[0] == len(CATEGORIES) else "not_passed")
         )
 
     for direction in unassessed:
         _check(
-            _keys(direction, {"id", "source_language", "target_language", "meaning_status", "form_status", "reason_code"})
+            _keys(direction, {"id", "source_language", "target_language", "assessment_status", "form_status", "reason_code"})
             and direction["id"] in DIRECTIONS
+            and direction["assessment_status"] == "not_assessed"
             and (direction["source_language"], direction["target_language"]) == DIRECTIONS[direction["id"]]
-            and direction["meaning_status"] == "not_assessed"
             and direction["form_status"] == "not_requested"
             and direction["reason_code"] in {"inference_failed", "inference_not_attempted"}
         )

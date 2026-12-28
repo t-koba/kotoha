@@ -962,7 +962,7 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
             throw new IllegalArgumentException("F01 unassessed directions are out of order");
         }
         JSONObject report = new JSONObject();
-        report.put("schema_version", 2);
+        report.put("schema_version", 3);
         report.put("vector_id", vector.id);
         report.put("model_id", "plamo-3-translate-0.8b");
         report.put("model_sha256", PLAMO_MODEL_SHA256);
@@ -994,8 +994,7 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
             directionResult.put("id", direction.id);
             directionResult.put("source_language", direction.sourceLanguage);
             directionResult.put("target_language", direction.targetLanguage);
-            directionResult.put("meaning_status",
-                    preserved == direction.cases.size() ? "passed" : "not_passed");
+            directionResult.put("assessment_status", "assessed");
             directionResult.put("form_status", "not_requested");
             directionResult.put("case_count", direction.cases.size());
             directionResult.put("preserved_count", preserved);
@@ -1010,7 +1009,7 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
             directionResult.put("id", direction.id);
             directionResult.put("source_language", direction.sourceLanguage);
             directionResult.put("target_language", direction.targetLanguage);
-            directionResult.put("meaning_status", "not_assessed");
+            directionResult.put("assessment_status", "not_assessed");
             directionResult.put("form_status", "not_requested");
             directionResult.put("reason_code", direction.reasonCode);
             unassessedRows.put(directionResult);
@@ -1357,9 +1356,12 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
             completeOutputs.put(direction.id, outputs);
         }
         JSONObject complete = buildF01Report(vector, completeOutputs, Collections.emptyList());
-        assertEquals(2, complete.getInt("schema_version"));
+        assertEquals(3, complete.getInt("schema_version"));
         assertEquals(4, complete.getJSONArray("directions").length());
         assertEquals(0, complete.getJSONArray("unassessed_directions").length());
+        JSONObject completeDirection = complete.getJSONArray("directions").getJSONObject(0);
+        assertEquals("assessed", completeDirection.getString("assessment_status"));
+        assertFalse(completeDirection.has("meaning_status"));
         assertF01ReportContainsNoVectorText(vector, complete.toString());
 
         F01Direction completed = vector.directions.get(0);
@@ -1379,7 +1381,22 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
         assertEquals("inference_failed", partialRows.getJSONObject(0).getString("reason_code"));
         assertEquals("inference_not_attempted", partialRows.getJSONObject(1).getString("reason_code"));
         assertEquals("inference_not_attempted", partialRows.getJSONObject(2).getString("reason_code"));
+        assertEquals("not_assessed", partialRows.getJSONObject(0)
+                .getString("assessment_status"));
+        assertFalse(partialRows.getJSONObject(0).has("meaning_status"));
+
+        String[] oneIncompleteOutput = completeOutputs.get(completed.id).clone();
+        oneIncompleteOutput[0] = "";
+        Map<String, String[]> incompleteOutputs = new HashMap<>();
+        incompleteOutputs.put(completed.id, oneIncompleteOutput);
+        JSONObject incomplete = buildF01Report(vector, incompleteOutputs, partialUnassessed);
+        JSONObject incompleteDirection = incomplete.getJSONArray("directions").getJSONObject(0);
+        assertEquals("assessed", incompleteDirection.getString("assessment_status"));
+        assertEquals(7, incompleteDirection.getInt("preserved_count"));
+        assertEquals(1, incompleteDirection.getInt("incomplete_count"));
+        assertFalse(incompleteDirection.has("meaning_status"));
         assertF01ReportContainsNoVectorText(vector, partial.toString());
+        assertF01ReportContainsNoVectorText(vector, incomplete.toString());
 
         Map<String, String[]> independentlyCompleted = new HashMap<>();
         independentlyCompleted.put("en-ja", completeOutputs.get("en-ja"));
