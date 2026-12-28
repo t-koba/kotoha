@@ -235,9 +235,27 @@ The APK inventory identifies four builtins on both ABIs: `comparetf2.c.o`, `divt
 `outline_atomic_*.S.o` helpers (cas, ldadd and swp). The NDK base's
 [build rules](https://github.com/llvm/llvm-project/blob/3b5e7c83a6e226d5bd7ed2e9b67449b64812074c/compiler-rt/lib/builtins/CMakeLists.txt#L560-L601)
 map these to the four same-named C files, `cpu_model/aarch64.c` and
-`aarch64/lse.S`. All six carry Apache-2.0 WITH LLVM-exception. These are
-source candidates, not a reconstruction of the patched NDK or a claim that
-all extracted code survives linking. Two origins matter for binary delivery:
+`aarch64/lse.S`. All six upstream base candidates carry Apache-2.0 WITH
+LLVM-exception. These are source candidates, not a reconstruction of the
+patched NDK or a claim that all extracted code survives linking.
+
+The r28c prebuilt's [source manifest](https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+/refs/tags/ndk-r28c/clang-r530567e/clang_source_info.md)
+pins that LLVM base and lists the downstream patches from
+[`llvm_android`](https://android.googlesource.com/toolchain/llvm_android/+/e727bfb014bd436f581a66a450c939a6983a1fc3/).
+One listed [compiler-rt FMV patch](https://android.googlesource.com/toolchain/llvm_android/+/e727bfb014bd436f581a66a450c939a6983a1fc3/patches/cherry/933d6be8e8c4a81f6409f4daaf704e7f363c6508.patch)
+changes `cpu_model/aarch64/fmv/android.inc` and `hwcap.inc`; the pinned
+[upstream `aarch64.c`](https://github.com/llvm/llvm-project/blob/3b5e7c83a6e226d5bd7ed2e9b67449b64812074c/compiler-rt/lib/builtins/cpu_model/aarch64.c)
+includes both on Android. The later evidence APK inventory from
+[CI run 52304504176](https://github.com/t-koba/kotoha/actions/runs/52304504176)
+(source SHA `7d61f5ddb184d98a0bc906e8e01279b812107b3e`) records NDK
+`28.2.13676358` and extracts `aarch64.c.o` from
+`libclang_rt.builtins-aarch64-android.a` (archive SHA-256
+`9c94855d5c2e6db3797dc4b45fc4122927bd508944ac8ca4f4519c68a58f2ab1`).
+This makes the upstream-only candidate map incomplete for that link. The
+manifest and inventory do not attest the exact patched object bytes, map every
+patch or header to the link, or close the full dependency, notice and
+release-rights review; this remains evidence-only, not a distributable route.
+Two origins matter for binary delivery:
 
 - [udivmodti4.c](https://github.com/llvm/llvm-project/blob/3b5e7c83a6e226d5bd7ed2e9b67449b64812074c/compiler-rt/lib/builtins/udivmodti4.c#L19-L95)
   credits an adjusted libdivide fallback, used on Arm64 rather than the x86_64
