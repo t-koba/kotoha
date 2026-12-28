@@ -69,17 +69,22 @@ public final class MainActivityBackupRouteTest extends MainActivityTestBase {
             awaitAbsent("stage=restore-flag-absent-before-restore",
                     n -> named(n, "Translation 1 needs review"));
 
-            click("stage=restore-wrong-tap", n -> named(n, "Restore encrypted backup"));
+            openSeen.set(false);
+            click("stage=restore-wrong-tap",
+                    n -> named(n, "Restore encrypted backup") && n.isEnabled());
+            awaitMonitor("stage=restore-open-not-seen", openSeen);
             setPassphraseField(WRONG_PASSPHRASE);
             click("stage=restore-wrong-confirm", n -> named(n, "Continue"));
             awaitNotice("stage=restore-failure-not-seen", RESTORE_FAILURE_NOTICE);
-            assertTrue("stage=restore-open-not-seen", openSeen.get());
             // A rejected restore leaves the workspace untouched, flag included.
             assertField("translation-text-0", DIVERGED_TRANSLATION);
             awaitAbsent("stage=restore-flag-absent-before-restore",
                     n -> named(n, "Translation 1 needs review"));
 
-            click("stage=restore-tap", n -> named(n, "Restore encrypted backup"));
+            openSeen.set(false);
+            click("stage=restore-tap",
+                    n -> named(n, "Restore encrypted backup") && n.isEnabled());
+            awaitMonitor("stage=restore-open-not-seen", openSeen);
             setPassphraseField(PASSPHRASE);
             click("stage=restore-confirm", n -> named(n, "Continue"));
             confirmReplaceIfShown();
