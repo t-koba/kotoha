@@ -1505,7 +1505,8 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                         }
                     } catch (Throwable failure) {
                         failureDiagnostics.add(new F01FailureDiagnostic(
-                                direction.id, "harness_or_protocol_failed", "unknown", "harness"));
+                                direction.id, "harness_or_protocol_failed", "unknown", "harness",
+                                0, direction.cases.size()));
                         if (batchFailure == null) batchFailure = failure;
                         else batchFailure.addSuppressed(failure);
                         runtimeUnassessed.add(new F01UnassessedDirection(
