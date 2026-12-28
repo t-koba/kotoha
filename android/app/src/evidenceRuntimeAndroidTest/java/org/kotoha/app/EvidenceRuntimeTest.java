@@ -1029,10 +1029,12 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
 
     private static final class F01BatchFailure extends Exception {
         final boolean cleanupConfirmed;
+        final String failureStage;
 
-        F01BatchFailure(Throwable cause, boolean cleanupConfirmed) {
+        F01BatchFailure(Throwable cause, boolean cleanupConfirmed, String failureStage) {
             super("PLaMo F01 direction failed", cause);
             this.cleanupConfirmed = cleanupConfirmed;
+            this.failureStage = failureStage;
         }
     }
 
@@ -1045,11 +1047,14 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
         final String directionId;
         final String failureCategory;
         final String cleanupStatus;
+        final String failureStage;
 
-        F01FailureDiagnostic(String directionId, String failureCategory, String cleanupStatus) {
+        F01FailureDiagnostic(String directionId, String failureCategory,
+                String cleanupStatus, String failureStage) {
             this.directionId = directionId;
             this.failureCategory = failureCategory;
             this.cleanupStatus = cleanupStatus;
+            this.failureStage = failureStage;
         }
     }
 
@@ -1064,19 +1069,22 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
             category = "harness_or_protocol_failed";
         }
         return new F01FailureDiagnostic(
-                directionId, category, failure.cleanupConfirmed ? "confirmed" : "unconfirmed");
+                directionId, category,
+                failure.cleanupConfirmed ? "confirmed" : "unconfirmed",
+                isRecoverableF01Failure(failure) ? "native_terminal" : failure.failureStage);
     }
 
     private static JSONObject buildF01FailureStatus(
             List<F01FailureDiagnostic> diagnostics) throws Exception {
         JSONObject status = new JSONObject();
-        status.put("schema_version", 1);
+        status.put("schema_version", 2);
         JSONArray failures = new JSONArray();
         for (F01FailureDiagnostic diagnostic : diagnostics) {
             JSONObject failure = new JSONObject();
             failure.put("direction_id", diagnostic.directionId);
             failure.put("failure_category", diagnostic.failureCategory);
             failure.put("cleanup_status", diagnostic.cleanupStatus);
+            failure.put("failure_stage", diagnostic.failureStage);
             failures.put(failure);
         }
         status.put("failures", failures);
@@ -1112,6 +1120,7 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
         boolean cleanupConfirmed = true;
         String[] committedTexts = new String[sourceTexts.length];
         Throwable failure = null;
+        String failureStage = "setup";
         Method end = null;
         Method destroyJob = null;
         Method cancel = null;
@@ -1138,15 +1147,18 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                     jobId, runId, reference, sourceTexts, sourceLanguages,
                     targetLanguages));
             assertTrue(job != 0);
+            failureStage = "poll_deadline";
             boolean[] committed = new boolean[sourceTexts.length];
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(timeoutSeconds);
             while (!terminal) {
                 Object result = poll.invoke(plugin, job, 1000, 1024 * 1024);
                 if (result == null) {
+                    failureStage = "poll_deadline";
                     assertTrue("PLaMo batch job did not finish within its deadline",
                             System.nanoTime() < deadline);
                     continue;
                 }
+                failureStage = "event_shape";
                 JSONObject event;
                 try {
                     event = new JSONObject(new String((byte[]) result, StandardCharsets.UTF_8));
@@ -1206,6 +1218,7 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                     fail("unexpected PLaMo job event kind");
                 }
             }
+            failureStage = "output_text";
             for (int i = 0; i < sourceTexts.length; i++) {
                 assertTrue("missing committed segment " + (i + 1), committed[i]);
                 assertNotNull(committedTexts[i]);
@@ -1223,8 +1236,10 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                 if (!terminal) throw new AssertionError("PLaMo job cleanup did not reach terminal state");
             } catch (Throwable cleanupError) {
                 cleanupConfirmed = false;
-                if (failure == null) failure = cleanupError;
-                else failure.addSuppressed(cleanupError);
+                if (failure == null) {
+                    failure = cleanupError;
+                    failureStage = "cleanup";
+                } else failure.addSuppressed(cleanupError);
             }
         }
         if (job != 0 && terminal) {
@@ -1233,8 +1248,10 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                 if (status != 0) throw new AssertionError("PLaMo job cleanup failed");
             } catch (Throwable cleanupError) {
                 cleanupConfirmed = false;
-                if (failure == null) failure = cleanupError;
-                else failure.addSuppressed(cleanupError);
+                if (failure == null) {
+                    failure = cleanupError;
+                    failureStage = "cleanup";
+                } else failure.addSuppressed(cleanupError);
             }
         } else if (job != 0) {
             cleanupConfirmed = false;
@@ -1248,41 +1265,50 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                 }
             } catch (Throwable cleanupError) {
                 cleanupConfirmed = false;
-                if (failure == null) failure = cleanupError;
-                else failure.addSuppressed(cleanupError);
+                if (failure == null) {
+                    failure = cleanupError;
+                    failureStage = "cleanup";
+                } else failure.addSuppressed(cleanupError);
             }
         }
-        if (failure != null) throw new F01BatchFailure(failure, cleanupConfirmed);
+        if (failure != null) {
+            throw new F01BatchFailure(failure, cleanupConfirmed, failureStage);
+        }
         return committedTexts;
     }
 
     public void testF01RuleExamplesAreConsistent() throws Exception {
         assertTrue(isRecoverableF01Failure(new F01BatchFailure(
-                new F01TerminalInferenceFailure(), true)));
+                new F01TerminalInferenceFailure(), true, "native_terminal")));
         assertFalse(isRecoverableF01Failure(new F01BatchFailure(
-                new F01TerminalInferenceFailure(), false)));
+                new F01TerminalInferenceFailure(), false, "native_terminal")));
         assertFalse(isRecoverableF01Failure(new F01BatchFailure(
-                new AssertionError("invalid event"), true)));
+                new AssertionError("invalid event"), true, "event_shape")));
 
         F01Vector vector = readF01Vector(getInstrumentation().getContext());
         JSONObject status = buildF01FailureStatus(Arrays.asList(
                 f01FailureDiagnostic("en-gu", new F01BatchFailure(
-                        new F01TerminalInferenceFailure(), true)),
+                        new F01TerminalInferenceFailure(), true, "native_terminal")),
                 f01FailureDiagnostic("en-ml", new F01BatchFailure(
-                        new AssertionError("unexpected payload marker"), true)),
-                f01FailureDiagnostic("ja-en", new F01BatchFailure(new AssertionError(), false))));
+                        new AssertionError("unexpected payload marker"), true, "poll_deadline")),
+                f01FailureDiagnostic("ja-en", new F01BatchFailure(
+                        new AssertionError(), false, "cleanup"))));
         JSONArray diagnostics = status.getJSONArray("failures");
-        assertEquals(1, status.getInt("schema_version"));
+        assertEquals(2, status.getInt("schema_version"));
         assertEquals(3, diagnostics.length());
-        assertEquals(3, diagnostics.getJSONObject(0).length());
+        assertEquals(4, diagnostics.getJSONObject(0).length());
         assertEquals("en-gu", diagnostics.getJSONObject(0).getString("direction_id"));
         assertEquals("native_terminal_failed",
                 diagnostics.getJSONObject(0).getString("failure_category"));
         assertEquals("confirmed", diagnostics.getJSONObject(0).getString("cleanup_status"));
+        assertEquals("poll_deadline",
+                diagnostics.getJSONObject(1).getString("failure_stage"));
         assertEquals("harness_or_protocol_failed",
                 diagnostics.getJSONObject(1).getString("failure_category"));
         assertEquals("cleanup_unconfirmed",
                 diagnostics.getJSONObject(2).getString("failure_category"));
+        assertEquals("cleanup",
+                diagnostics.getJSONObject(2).getString("failure_stage"));
         assertF01ReportContainsNoVectorText(vector, status.toString());
         assertFalse(status.toString().contains("unexpected payload marker"));
         assertEquals("f01-meaning-v3", vector.id);
@@ -1453,7 +1479,7 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                         }
                     } catch (Throwable failure) {
                         failureDiagnostics.add(new F01FailureDiagnostic(
-                                direction.id, "harness_or_protocol_failed", "unknown"));
+                                direction.id, "harness_or_protocol_failed", "unknown", "harness"));
                         if (batchFailure == null) batchFailure = failure;
                         else batchFailure.addSuppressed(failure);
                         runtimeUnassessed.add(new F01UnassessedDirection(

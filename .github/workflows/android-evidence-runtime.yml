@@ -506,7 +506,7 @@ jobs:
               sys.exit("F01 failure status is unavailable or invalid")
           if type(status) is not dict or set(status) != {"schema_version", "failures"}:
               sys.exit("F01 failure status has unexpected fields")
-          if type(status["schema_version"]) is not int or status["schema_version"] != 1:
+          if type(status["schema_version"]) is not int or status["schema_version"] != 2:
               sys.exit("F01 failure status schema is unsupported")
           failures = status["failures"]
           directions = {"en-ja", "ja-en", "en-gu", "en-ml"}
@@ -514,25 +514,36 @@ jobs:
               "native_terminal_failed", "cleanup_unconfirmed", "harness_or_protocol_failed"
           }
           cleanup_states = {"confirmed", "unconfirmed", "unknown"}
+          stages = {
+              "setup", "poll_deadline", "event_shape", "output_text",
+              "cleanup", "harness", "native_terminal"
+          }
           if type(failures) is not list or not 1 <= len(failures) <= 4:
               sys.exit("F01 failure status count is invalid")
           seen = set()
           for failure in failures:
               if type(failure) is not dict or set(failure) != {
-                  "direction_id", "failure_category", "cleanup_status"
+                  "direction_id", "failure_category", "cleanup_status", "failure_stage"
               }:
                   sys.exit("F01 failure status row has unexpected fields")
               direction = failure["direction_id"]
               category = failure["failure_category"]
               cleanup = failure["cleanup_status"]
+              stage = failure["failure_stage"]
               if type(direction) is not str or direction not in directions or direction in seen:
                   sys.exit("F01 failure status direction is invalid")
               if type(category) is not str or category not in categories:
                   sys.exit("F01 failure status category is invalid")
               if type(cleanup) is not str or cleanup not in cleanup_states:
                   sys.exit("F01 failure status cleanup state is invalid")
+              if type(stage) is not str or stage not in stages:
+                  sys.exit("F01 failure status stage is invalid")
               if category == "native_terminal_failed" and cleanup != "confirmed":
                   sys.exit("recoverable native failure lacks confirmed cleanup")
+              if category == "native_terminal_failed" and stage != "native_terminal":
+                  sys.exit("recoverable native failure has the wrong stage")
+              if category == "harness_or_protocol_failed" and stage == "native_terminal":
+                  sys.exit("harness failure claims the native terminal stage")
               if category == "cleanup_unconfirmed" and cleanup != "unconfirmed":
                   sys.exit("cleanup failure status is inconsistent")
               if category == "harness_or_protocol_failed" and cleanup == "unconfirmed":
