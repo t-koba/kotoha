@@ -18,19 +18,6 @@ final class NativeExportPanelUITests: XCTestCase {
   }
 
   override func tearDownWithError() throws {
-    if testRun?.hasSucceeded == false {
-      let hierarchy = XCTAttachment(string: app.debugDescription)
-      hierarchy.name = "XCTest accessibility hierarchy"
-      hierarchy.lifetime = .keepAlways
-      add(hierarchy)
-
-      if app.state != .notRunning {
-        let window = XCTAttachment(screenshot: app.screenshot())
-        window.name = "XCTest application window"
-        window.lifetime = .keepAlways
-        add(window)
-      }
-    }
     app.terminate()
   }
 
@@ -63,10 +50,16 @@ final class NativeExportPanelUITests: XCTestCase {
     XCTAssertTrue(window.waitForExistence(timeout: panelTimeout),
                   "Main application window was not exposed to XCUI")
     app.activate()
-    // Let VoiceOver traverse to the translation field itself. This confirms
-    // the spoken label and lets the accessibility service reveal it without a
-    // screen-coordinate guess about which scrollable owns a window gesture.
-    window.click()
+    // Capture bounded launch context before any potentially blocking service
+    // call. Delete it on success; keep it for assertion failures and timeouts.
+    let hierarchy = XCTAttachment(string: String(app.debugDescription.prefix(16_384)))
+    hierarchy.name = "XCTest accessibility hierarchy"
+    hierarchy.lifetime = .deleteOnSuccess
+    add(hierarchy)
+    let windowAttachment = XCTAttachment(screenshot: app.screenshot())
+    windowAttachment.name = "XCTest application window"
+    windowAttachment.lifetime = .deleteOnSuccess
+    add(windowAttachment)
     let translation = "macOS panel probe"
     func translationField() -> XCUIElement {
       app.descendants(matching: .any).matching(NSPredicate(
