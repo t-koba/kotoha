@@ -178,8 +178,11 @@ class AppleCiSummaryTests(unittest.TestCase):
         recorded_ids = re.findall(r"^        id: ([\w-]+)$", recorded, re.M)
         result_upload_id = "macos-native-export-result-upload"
         attachment_export_id = "macos-native-export-attachments-export"
+        attachment_log_id = "macos-native-export-attachments-log"
         attachment_upload_id = "macos-native-export-attachments-upload"
-        for extra_id in (result_upload_id, attachment_export_id, attachment_upload_id):
+        for extra_id in (
+            result_upload_id, attachment_export_id, attachment_log_id, attachment_upload_id
+        ):
             self.assertEqual(recorded_ids.count(extra_id), 1)
             recorded_ids.remove(extra_id)
         self.assertCountEqual(recorded_ids, STAGE_STEPS_MACOS.values())
@@ -211,6 +214,15 @@ class AppleCiSummaryTests(unittest.TestCase):
             attachment_export,
         )
         self.assertNotIn("--only-failures", attachment_export)
+        attachment_log = _step_block_by_id(recorded, attachment_log_id)
+        self.assertIn(
+            "if: ${{ always() && steps.macos-native-export-attachments-export.outcome == 'success' }}",
+            attachment_log,
+        )
+        self.assertIn('"accessibility-hierarchy.txt"', attachment_log)
+        self.assertIn("limit = 32768", attachment_log)
+        self.assertIn('decode("utf-8", errors="ignore")', attachment_log)
+        self.assertIn('sys.stdout.write(f"| {line}\\n")', attachment_log)
         attachment_upload = _step_block_by_id(recorded, attachment_upload_id)
         self.assertIn(
             "if: ${{ always() && steps.macos-native-export-attachments-export.outcome == 'success' }}",

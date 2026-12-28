@@ -1064,6 +1064,28 @@ jobs:
           trap 'rm -rf -- "$raw_dir"' EXIT
           xcrun xcresulttool export attachments --path "$bundle" --output-path "$raw_dir"
           python3 tools/export_xctest_attachments.py "$raw_dir" "$attachments_dir"
+      - name: Log bounded macOS VoiceOver accessibility hierarchy
+        id: macos-native-export-attachments-log
+        if: ${{ always() && steps.macos-native-export-attachments-export.outcome == 'success' }}
+        env:
+          KOTOHA_VOICEOVER_ATTACHMENTS_DIR: ${{ runner.temp }}/macos-voiceover-attachments-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          python3 - <<'PYCODE'
+          import os
+          import sys
+          from pathlib import Path
+
+          path = Path(os.environ["KOTOHA_VOICEOVER_ATTACHMENTS_DIR"]) / "accessibility-hierarchy.txt"
+          data = path.read_bytes()
+          limit = 32768
+          excerpt = data[:limit].decode("utf-8", errors="ignore")
+          sys.stdout.write("::group::XCTest accessibility hierarchy (bounded)\n")
+          for line in excerpt.splitlines():
+              sys.stdout.write(f"| {line}\n")
+          if len(data) > limit:
+              sys.stdout.write(f"| [truncated after {limit} of {len(data)} bytes]\n")
+          sys.stdout.write("::endgroup::\n")
+          PYCODE
       - name: Retain extracted macOS VoiceOver failure attachments
         id: macos-native-export-attachments-upload
         if: ${{ always() && steps.macos-native-export-attachments-export.outcome == 'success' }}
