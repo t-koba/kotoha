@@ -355,6 +355,7 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
 
   Future<void> _importLocalPlamo() async {
     if (_actionsDisabled) return;
+    if (!await _confirmModelFileIntegrity() || !mounted) return;
     final importer = _modelTermsImporter;
     const reader = AndroidSelectedPackageReader();
     await _reviewSelectedModel(

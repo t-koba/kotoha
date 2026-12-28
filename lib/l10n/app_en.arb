@@ -695,7 +695,7 @@
   },
   "verifyModelFiles": "Verify model files",
   "modelIntegrityConsentTitle": "Stream and hash declared model files?",
-  "modelIntegrityConsent": "After you select the package folder again, Kotoha verifies the manifest and terms against this session’s review, then streams the declared model files in place to compute SHA-256 hashes. Manifest and terms text are read only for verification; model-file bytes are not copied into the app or stored. This does not grant translation permission. Matching hashes do not prove origin, authenticity, or licensing rights.",
+  "modelIntegrityConsent": "If you continue, Kotoha asks you to select a package folder, reads its manifest and terms, then streams the declared model files in place to compute SHA-256 hashes. For a package already reviewed in this session, Kotoha also verifies the manifest and terms against this session’s review. Model-file bytes are not copied into the app or stored. This does not grant translation permission. Matching hashes do not prove origin, authenticity, or licensing rights.",
   "modelIntegrityConfirm": "Stream and hash",
   "cancelModelCheck": "Cancel model verification",
   "cancelModelCopy": "Cancel model copy",
@@ -1285,7 +1285,7 @@
     }
   },
   "importLocalPlamo": "Import PLaMo from a local folder",
-  "modelLocalImportDescription": "For personal use, supply your own PLaMo folder. Kotoha checks these files before showing the terms:\n{files}",
+  "modelLocalImportDescription": "For personal use, supply your own PLaMo folder. Before displaying the terms, Kotoha asks permission to read and hash the model file:\n{files}",
   "@modelLocalImportDescription": {
     "placeholders": {
       "files": {

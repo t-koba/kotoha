@@ -325,8 +325,8 @@ void main() {
       ).readAsBytesSync();
 
       // The adjacent real-byte Android test exercises the native hash/copy
-      // path. This widget test drives the product selection, review, consent,
-      // runtime binding, and copy actions with the same exact declarations.
+      // path. This widget test checks explicit consent before any model-file
+      // read, then drives review, runtime binding, and copy with exact files.
       installFixture('temporary synthetic terms');
       package = {
         'model_manifest.json': manifestBytes,
@@ -342,13 +342,53 @@ void main() {
       requests.clear();
       verifyRequests.clear();
 
-      await tapVisible(
-        tester,
-        find.byKey(const ValueKey('import-local-plamo')),
+      final importButton = find.byKey(const ValueKey('import-local-plamo'));
+      final strings = AppLocalizationsEn();
+      await tapVisible(tester, importButton);
+      expect(
+        find.textContaining(
+          'Before displaying the terms, Kotoha asks permission to read and hash the model file',
+          findRichText: true,
+        ),
+        findsOneWidget,
       );
+      final consentDialog = find.byKey(
+        const ValueKey('model-integrity-consent-dialog'),
+      );
+      expect(consentDialog, findsOneWidget);
+      expect(find.byKey(const ValueKey('accept-model-terms')), findsNothing);
+      expect(
+        find.textContaining(
+          'streams the declared model files in place',
+          findRichText: true,
+        ),
+        findsOneWidget,
+      );
+      expect(methods, isEmpty);
+      expect(requests, isEmpty);
+      expect(verifyRequests, isEmpty);
+      expect(
+        find.descendant(
+          of: consentDialog,
+          matching: find.text(strings.modelFolderProviderNotice),
+        ),
+        findsOneWidget,
+      );
+
+      // Declining leaves the selection unopened and performs no package or
+      // model-file reads. The user can start again and explicitly confirm.
+      await tester.tap(find.byKey(const ValueKey('decline-model-integrity')));
+      await tester.pumpAndSettle();
+      expect(methods, isEmpty);
+      expect(requests, isEmpty);
+      expect(verifyRequests, isEmpty);
+      expect(find.byKey(const ValueKey('accept-model-terms')), findsNothing);
+
+      await tapVisible(tester, importButton);
+      expect(consentDialog, findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('confirm-model-integrity')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('accept-model-terms')), findsOneWidget);
-      final strings = AppLocalizationsEn();
       expect(find.text(strings.modelUserLocalProvenance), findsOneWidget);
       expect(find.text(strings.modelIntegrityOnly), findsNothing);
       expect(find.text(strings.modelLocalResourceLimitations), findsOneWidget);

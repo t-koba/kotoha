@@ -48,16 +48,22 @@ these exact files:
 | `LICENSE/en` | 14585 | `0a91796807d0f1641a0543f2ace9a973190d3acd71a6336251988af410d6c2f7` |
 | `LICENSE/ja` | 15669 | `835e967f5a744c4a337e474f9f23a4cb879a6ac442fcc3e3a557df07d561c68a` |
 
-Kotoha reads the two bounded license files from the temporary SAF selection,
-streams and hashes the large model file natively, then presents both exact
-license texts and the per-file digests for explicit acceptance. The selected
-model bytes never enter Dart. Acceptance binds the generated package
-manifest, model digest, and terms digest in volatile state. The persisted
-record is explicitly `user_local`, has no signature, and never fabricates a
-per-import attestation. Its publisher field is only the model's declared
-claim, not authenticated identity. Copy and stored review recheck the exact
-local declaration and terms through the shared package store; no catalogue,
-network transfer, model bundling, or general unsigned-package path is added.
+Before opening the folder picker, Kotoha asks for explicit consent to read
+and hash the model file. The dialog explains the manifest and terms reads,
+in-place SHA-256 hashing, no app copy or storage, provider-managed staging, and
+that this check does not authorize translation. Declining preserves any
+existing session binding and performs no folder selection or package reads.
+After confirmation, Kotoha reads the two bounded license files from the
+selected SAF tree, streams and hashes the large model file natively, then
+presents both exact license texts and the per-file digests for explicit terms
+acceptance. The selected model bytes never enter Dart. Acceptance binds the
+generated package manifest, model digest, and terms digest in volatile state.
+The persisted record is explicitly `user_local`, has no signature, and never
+fabricates a per-import attestation. Its publisher field is only the
+model's claim, not authenticated identity. Copy and stored review recheck the
+exact local declaration and terms through the shared package store; no
+catalogue, network transfer, model bundling, or general unsigned-package path
+is added.
 Kotoha presents its personal-use restriction at selection and review. This
 is not a legal determination, and import does not enable translation. The
 separate translation permission covers source text and glossary entries with

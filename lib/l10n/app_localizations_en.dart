@@ -761,7 +761,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get modelIntegrityConsent =>
-      'After you select the package folder again, Kotoha verifies the manifest and terms against this session’s review, then streams the declared model files in place to compute SHA-256 hashes. Manifest and terms text are read only for verification; model-file bytes are not copied into the app or stored. This does not grant translation permission. Matching hashes do not prove origin, authenticity, or licensing rights.';
+      'If you continue, Kotoha asks you to select a package folder, reads its manifest and terms, then streams the declared model files in place to compute SHA-256 hashes. For a package already reviewed in this session, Kotoha also verifies the manifest and terms against this session’s review. Model-file bytes are not copied into the app or stored. This does not grant translation permission. Matching hashes do not prove origin, authenticity, or licensing rights.';
 
   @override
   String get modelIntegrityConfirm => 'Stream and hash';
@@ -1254,7 +1254,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String modelLocalImportDescription(String files) {
-    return 'For personal use, supply your own PLaMo folder. Kotoha checks these files before showing the terms:\n$files';
+    return 'For personal use, supply your own PLaMo folder. Before displaying the terms, Kotoha asks permission to read and hash the model file:\n$files';
   }
 
   @override

@@ -226,7 +226,8 @@ class ModelTermsImport {
   }
 
   /// Verifies and explicitly accepts the pinned user-local PLaMo package.
-  /// The model bytes are streamed and hashed before terms acceptance; only the
+  /// Callers must obtain separate consent before invoking this method because
+  /// model bytes are streamed and hashed before terms acceptance. Only the
   /// bounded license texts enter Dart. A local record carries no signature.
   Future<EphemeralModelAuthorization?> runUserLocalPlamo(
     PackageReader reader,

@@ -1319,7 +1319,7 @@ abstract class AppLocalizations {
   /// No description provided for @modelIntegrityConsent.
   ///
   /// In ja, this message translates to:
-  /// **'パッケージのフォルダーをもう一度選択すると、ことははマニフェストと利用条件をこのセッションの確認内容と照合し、宣言されたモデルファイルをその場でストリーム読み取りしてSHA-256ハッシュを計算します。マニフェストと利用条件のテキストは検証のためだけに読み取り、保存しません。モデルファイルのバイト列はアプリにコピー・保存しません。この確認だけでは翻訳は許可されません。ハッシュの一致は出所・真正性・ライセンス上の権利を証明するものではありません。'**
+  /// **'続行すると、ことははパッケージフォルダーの選択を求め、マニフェストと利用条件を読み取り、宣言されたモデルファイルをその場でストリーミングしてSHA-256ハッシュを計算します。このセッションですでに確認したパッケージの場合は、マニフェストと利用条件をこのセッションの確認内容とも照合します。モデルファイルのバイト列はアプリにコピー・保存しません。この確認だけでは翻訳は許可されません。ハッシュが一致しても、出所・真正性・ライセンス上の権利を証明するものではありません。'**
   String get modelIntegrityConsent;
 
   /// No description provided for @modelIntegrityConfirm.
@@ -2147,7 +2147,7 @@ abstract class AppLocalizations {
   /// No description provided for @modelLocalImportDescription.
   ///
   /// In ja, this message translates to:
-  /// **'個人利用のためにご自身で用意した PLaMo のフォルダーを選択してください。規約の表示前に次のファイルを検証します。\n{files}'**
+  /// **'個人利用のため、ご自身で用意した PLaMo のフォルダーを選択してください。利用条件を表示する前に、ことははモデルファイルの読み取りとハッシュ化について同意を求めます。\n{files}'**
   String modelLocalImportDescription(String files);
 
   /// No description provided for @modelLocalFilesTitle.
