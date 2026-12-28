@@ -1030,11 +1030,16 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
     private static final class F01BatchFailure extends Exception {
         final boolean cleanupConfirmed;
         final String failureStage;
+        final int committedSegments;
+        final int totalSegments;
 
-        F01BatchFailure(Throwable cause, boolean cleanupConfirmed, String failureStage) {
+        F01BatchFailure(Throwable cause, boolean cleanupConfirmed, String failureStage,
+                int committedSegments, int totalSegments) {
             super("PLaMo F01 direction failed", cause);
             this.cleanupConfirmed = cleanupConfirmed;
             this.failureStage = failureStage;
+            this.committedSegments = committedSegments;
+            this.totalSegments = totalSegments;
         }
     }
 
@@ -1048,13 +1053,18 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
         final String failureCategory;
         final String cleanupStatus;
         final String failureStage;
+        final int committedSegments;
+        final int totalSegments;
 
         F01FailureDiagnostic(String directionId, String failureCategory,
-                String cleanupStatus, String failureStage) {
+                String cleanupStatus, String failureStage,
+                int committedSegments, int totalSegments) {
             this.directionId = directionId;
             this.failureCategory = failureCategory;
             this.cleanupStatus = cleanupStatus;
             this.failureStage = failureStage;
+            this.committedSegments = committedSegments;
+            this.totalSegments = totalSegments;
         }
     }
 
@@ -1071,13 +1081,14 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
         return new F01FailureDiagnostic(
                 directionId, category,
                 failure.cleanupConfirmed ? "confirmed" : "unconfirmed",
-                isRecoverableF01Failure(failure) ? "native_terminal" : failure.failureStage);
+                isRecoverableF01Failure(failure) ? "native_terminal" : failure.failureStage,
+                failure.committedSegments, failure.totalSegments);
     }
 
     private static JSONObject buildF01FailureStatus(
             List<F01FailureDiagnostic> diagnostics) throws Exception {
         JSONObject status = new JSONObject();
-        status.put("schema_version", 2);
+        status.put("schema_version", 3);
         JSONArray failures = new JSONArray();
         for (F01FailureDiagnostic diagnostic : diagnostics) {
             JSONObject failure = new JSONObject();
@@ -1085,6 +1096,8 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
             failure.put("failure_category", diagnostic.failureCategory);
             failure.put("cleanup_status", diagnostic.cleanupStatus);
             failure.put("failure_stage", diagnostic.failureStage);
+            failure.put("committed_segments", diagnostic.committedSegments);
+            failure.put("total_segments", diagnostic.totalSegments);
             failures.put(failure);
         }
         status.put("failures", failures);
@@ -1119,6 +1132,7 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
         boolean terminal = false;
         boolean cleanupConfirmed = true;
         String[] committedTexts = new String[sourceTexts.length];
+        boolean[] committed = new boolean[sourceTexts.length];
         Throwable failure = null;
         String failureStage = "setup";
         Method end = null;
@@ -1147,7 +1161,6 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                     jobId, runId, reference, sourceTexts, sourceLanguages,
                     targetLanguages));
             assertTrue(job != 0);
-            boolean[] committed = new boolean[sourceTexts.length];
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(timeoutSeconds);
             while (!terminal) {
                 failureStage = "event_poll";
@@ -1269,41 +1282,51 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
             }
         }
         if (failure != null) {
-            throw new F01BatchFailure(failure, cleanupConfirmed, failureStage);
+            int committedCount = 0;
+            for (boolean isCommitted : committed) {
+                if (isCommitted) committedCount++;
+            }
+            throw new F01BatchFailure(
+                    failure, cleanupConfirmed, failureStage, committedCount, committed.length);
         }
         return committedTexts;
     }
 
     public void testF01RuleExamplesAreConsistent() throws Exception {
         assertTrue(isRecoverableF01Failure(new F01BatchFailure(
-                new F01TerminalInferenceFailure(), true, "native_terminal")));
+                new F01TerminalInferenceFailure(), true, "native_terminal", 2, 8)));
         assertFalse(isRecoverableF01Failure(new F01BatchFailure(
-                new F01TerminalInferenceFailure(), false, "native_terminal")));
+                new F01TerminalInferenceFailure(), false, "native_terminal", 0, 8)));
         assertFalse(isRecoverableF01Failure(new F01BatchFailure(
-                new AssertionError("invalid event"), true, "event_shape")));
+                new AssertionError("invalid event"), true, "event_shape", 1, 8)));
 
         F01Vector vector = readF01Vector(getInstrumentation().getContext());
         JSONObject status = buildF01FailureStatus(Arrays.asList(
                 f01FailureDiagnostic("en-gu", new F01BatchFailure(
-                        new F01TerminalInferenceFailure(), true, "native_terminal")),
+                        new F01TerminalInferenceFailure(), true, "native_terminal", 2, 8)),
                 f01FailureDiagnostic("en-ml", new F01BatchFailure(
-                        new AssertionError("unexpected payload marker"), true, "poll_deadline")),
+                        new AssertionError("unexpected payload marker"), true,
+                        "poll_deadline", 3, 8)),
                 f01FailureDiagnostic("en-ja", new F01BatchFailure(
-                        new AssertionError("event poll failed"), true, "event_poll")),
+                        new AssertionError("event poll failed"), true, "event_poll", 0, 8)),
                 f01FailureDiagnostic("ja-en", new F01BatchFailure(
-                        new AssertionError(), false, "cleanup"))));
+                        new AssertionError(), false, "cleanup", 1, 8))));
         JSONArray diagnostics = status.getJSONArray("failures");
-        assertEquals(2, status.getInt("schema_version"));
+        assertEquals(3, status.getInt("schema_version"));
         assertEquals(4, diagnostics.length());
-        assertEquals(4, diagnostics.getJSONObject(0).length());
+        assertEquals(6, diagnostics.getJSONObject(0).length());
         assertEquals("en-gu", diagnostics.getJSONObject(0).getString("direction_id"));
         assertEquals("native_terminal_failed",
                 diagnostics.getJSONObject(0).getString("failure_category"));
         assertEquals("confirmed", diagnostics.getJSONObject(0).getString("cleanup_status"));
+        assertEquals(2, diagnostics.getJSONObject(0).getInt("committed_segments"));
+        assertEquals(8, diagnostics.getJSONObject(0).getInt("total_segments"));
         assertEquals("poll_deadline",
                 diagnostics.getJSONObject(1).getString("failure_stage"));
         assertEquals("harness_or_protocol_failed",
                 diagnostics.getJSONObject(1).getString("failure_category"));
+        assertEquals(3, diagnostics.getJSONObject(1).getInt("committed_segments"));
+        assertEquals(8, diagnostics.getJSONObject(1).getInt("total_segments"));
         assertEquals("harness_or_protocol_failed",
                 diagnostics.getJSONObject(2).getString("failure_category"));
         assertEquals("event_poll",

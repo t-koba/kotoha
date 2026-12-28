@@ -506,7 +506,7 @@ jobs:
               sys.exit("F01 failure status is unavailable or invalid")
           if type(status) is not dict or set(status) != {"schema_version", "failures"}:
               sys.exit("F01 failure status has unexpected fields")
-          if type(status["schema_version"]) is not int or status["schema_version"] != 2:
+          if type(status["schema_version"]) is not int or status["schema_version"] != 3:
               sys.exit("F01 failure status schema is unsupported")
           failures = status["failures"]
           directions = {"en-ja", "ja-en", "en-gu", "en-ml"}
@@ -523,13 +523,16 @@ jobs:
           seen = set()
           for failure in failures:
               if type(failure) is not dict or set(failure) != {
-                  "direction_id", "failure_category", "cleanup_status", "failure_stage"
+                  "direction_id", "failure_category", "cleanup_status", "failure_stage",
+                  "committed_segments", "total_segments"
               }:
                   sys.exit("F01 failure status row has unexpected fields")
               direction = failure["direction_id"]
               category = failure["failure_category"]
               cleanup = failure["cleanup_status"]
               stage = failure["failure_stage"]
+              committed = failure["committed_segments"]
+              total = failure["total_segments"]
               if type(direction) is not str or direction not in directions or direction in seen:
                   sys.exit("F01 failure status direction is invalid")
               if type(category) is not str or category not in categories:
@@ -538,6 +541,9 @@ jobs:
                   sys.exit("F01 failure status cleanup state is invalid")
               if type(stage) is not str or stage not in stages:
                   sys.exit("F01 failure status stage is invalid")
+              if (type(committed) is not int or type(total) is not int
+                      or total < 1 or committed < 0 or committed > total):
+                  sys.exit("F01 failure status segment counts are invalid")
               if category == "native_terminal_failed" and cleanup != "confirmed":
                   sys.exit("recoverable native failure lacks confirmed cleanup")
               if category == "native_terminal_failed" and stage != "native_terminal":
