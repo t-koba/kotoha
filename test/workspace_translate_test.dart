@@ -168,6 +168,47 @@ void main() {
     variant: const TargetPlatformVariant({TargetPlatform.android}),
   );
 
+  testWidgets('batch import is disabled while a card translation is active', (
+    tester,
+  ) async {
+    final gate = Completer<Object?>();
+    var dispatches = 0;
+    messenger.setMockMethodCallHandler(evidenceChannel, (_) {
+      dispatches++;
+      return gate.future;
+    });
+    final authorization = await acceptSyntheticModel();
+    final session = ModelSession()
+      ..authorization = authorization
+      ..registry.install(authorization)
+      ..registry.activate(authorization.manifestDigest);
+    session.grantRuntimeTranslationUse(DateTime.utc(2026, 1, 1));
+
+    await pumpWorkspace(tester, session: session);
+    await fillCard(tester);
+    final addBatch = find.byKey(const ValueKey('add-batch-document'));
+    await tester.scrollUntilVisible(
+      addBatch,
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(tester.widget<OutlinedButton>(addBatch).onPressed, isNotNull);
+
+    await tester.ensureVisible(translateButton());
+    await tester.tap(translateButton());
+    await tester.pump();
+    await tester.pump();
+    expect(dispatches, 1);
+    await tester.ensureVisible(addBatch);
+    expect(tester.widget<OutlinedButton>(addBatch).onPressed, isNull);
+
+    gate.complete([Uint8List.fromList(utf8.encode('translated output'))]);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(addBatch);
+    expect(tester.widget<OutlinedButton>(addBatch).onPressed, isNotNull);
+  }, variant: const TargetPlatformVariant({TargetPlatform.android}));
+
   for (final truncated in [false, true]) {
     testWidgets(
       truncated

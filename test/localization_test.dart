@@ -690,6 +690,17 @@ void main() {
           }
         }
 
+        await pressTab();
+        expectFocused(
+          find.byKey(const ValueKey('add-batch-document')),
+          'batch add document after add translation',
+        );
+        await pressShiftTab();
+        expectFocused(
+          find.bySemanticsLabel(addTranslation),
+          'add translation before batch add document',
+        );
+
         // The add action is operable from the keyboard, not only discoverable.
         await tester.sendKeyEvent(LogicalKeyboardKey.enter);
         await tester.pumpAndSettle();
@@ -717,6 +728,11 @@ void main() {
           expected(find.bySemanticsIdentifier('translation-text-1')),
           expected(find.bySemanticsLabel(addTranslation)),
         ];
+        await pressTab();
+        expectFocused(
+          find.byKey(const ValueKey('add-batch-document')),
+          'batch add document after add translation with two cards',
+        );
         await pressTab();
         expectFocused(
           twoCardOrder.first.finder,

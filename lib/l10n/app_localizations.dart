@@ -1040,6 +1040,114 @@ abstract class AppLocalizations {
   /// **'端末上での翻訳に失敗しました。'**
   String get translateOnDeviceFailed;
 
+  /// Heading for the in-memory text-document batch workflow.
+  ///
+  /// In ja, this message translates to:
+  /// **'資料の一括処理'**
+  String get batchTitle;
+
+  /// Static notice explaining the batch workflow settings and that it is memory-only.
+  ///
+  /// In ja, this message translates to:
+  /// **'一括処理の資料、進捗、出力はメモリ内だけに保持され、ワークスペースとは一緒に保存されません。資料は原文の言語、1件目の訳文の訳先言語、用語集を使って1件ずつ順番に翻訳されます。'**
+  String get batchNotice;
+
+  /// Button that imports one text document into the in-memory batch.
+  ///
+  /// In ja, this message translates to:
+  /// **'資料を追加'**
+  String get addBatchDocument;
+
+  /// Button that discards all batch documents, progress and outputs.
+  ///
+  /// In ja, this message translates to:
+  /// **'一括処理をクリア'**
+  String get clearBatch;
+
+  /// Button that starts sequential on-device translation of waiting batch documents.
+  ///
+  /// In ja, this message translates to:
+  /// **'一括処理を開始'**
+  String get startBatch;
+
+  /// Button that cancels the active batch document and preserves earlier completed outputs.
+  ///
+  /// In ja, this message translates to:
+  /// **'一括処理を停止'**
+  String get stopBatch;
+
+  /// Button that restarts the paused batch document after rechecking eligibility.
+  ///
+  /// In ja, this message translates to:
+  /// **'一括処理を再開'**
+  String get resumeBatch;
+
+  /// Batch progress count of completed documents.
+  ///
+  /// In ja, this message translates to:
+  /// **'{total}件中{completed}件完了'**
+  String batchProgress(int completed, int total);
+
+  /// Fixed label for a numbered batch document; no file name is shown.
+  ///
+  /// In ja, this message translates to:
+  /// **'資料 {number}'**
+  String batchDocumentNumber(int number);
+
+  /// Batch document status before translation starts.
+  ///
+  /// In ja, this message translates to:
+  /// **'待機中'**
+  String get batchStatusWaiting;
+
+  /// Batch document status while translation is running.
+  ///
+  /// In ja, this message translates to:
+  /// **'翻訳中'**
+  String get batchStatusTranslating;
+
+  /// Batch document status after translation completed.
+  ///
+  /// In ja, this message translates to:
+  /// **'完了'**
+  String get batchStatusCompleted;
+
+  /// Batch document status after cancellation or an interrupted run.
+  ///
+  /// In ja, this message translates to:
+  /// **'停止中'**
+  String get batchStatusStopped;
+
+  /// Batch document status after translation failed.
+  ///
+  /// In ja, this message translates to:
+  /// **'失敗'**
+  String get batchStatusFailed;
+
+  /// Review reminder shown above a completed batch output.
+  ///
+  /// In ja, this message translates to:
+  /// **'出力は要確認です'**
+  String get batchOutputNeedsReview;
+
+  /// Notice when a document decoded to empty text and was not added to the batch.
+  ///
+  /// In ja, this message translates to:
+  /// **'選択した資料は空です。'**
+  String get batchEmptyDocumentNotice;
+
+  /// Notice when batch resume is refused because the recorded settings or model identity changed.
+  ///
+  /// In ja, this message translates to:
+  /// **'原文の言語、訳先の言語、用語集、またはモデルが変わりました。一括処理を再開するには元に戻すか、一括処理をクリアしてやり直してください。'**
+  String get batchIdentityChangedNotice;
+
+  /// Notice confirming one completed batch output was exported.
+  ///
+  /// In ja, this message translates to:
+  /// **'資料の出力を書き出しました。'**
+  String get exportedBatchDocumentNotice;
+
   /// No description provided for @clearModelConsent.
   ///
   /// In ja, this message translates to:

@@ -163,6 +163,41 @@ imported.
 - Data flow and hosted-runner boundaries:
   [Text-import audit](design/text_import_audit.md).
 
+## Process documents in a batch
+
+When a development build configures an exact local translation route,
+**Document batch** appears below the translations and keeps an in-memory list
+of text documents for sequential on-device translation. The ordinary app root
+does not currently configure a production route, so these controls remain
+hidden there; the opt-in runtime flag alone does not enable them. This is a
+small batch workflow, not folder watching or background scheduling.
+
+- **Add document** uses the same import picker, validation, PDF reading-order
+  review and decoding as **Import text**, but appends the decoded text to the
+  batch without changing the source text or translations. Documents are shown
+  as numbered entries; file names and separate copies of the files are not
+  kept.
+- **Start batch** processes entries one at a time through the same on-device
+  translation route, model, session consent and resource controls as a card's
+  **Translate on device** action. Each document uses the current source
+  language, the first translation card's target language and the workspace
+  glossary. Progress and each completed output appear in the batch list.
+  Completed outputs are marked for review before export.
+- **Stop batch** cancels the active document and discards any partial output
+  from it; earlier completed outputs stay in memory. **Resume batch** restarts
+  that current document from the beginning after checking that the source
+  language, target language, glossary and model identity still match the
+  started batch and that the current route, session consent and resource
+  state are eligible. If they changed, resume is refused with a notice until
+  they are restored or the batch is cleared.
+- **Clear batch** discards the batch documents and completed outputs.
+- Batch documents, progress and generated outputs stay in memory only; they
+  are not saved with the workspace, backup or encrypted draft. On macOS and
+  Windows, each completed output offers **Export translation {N}** through the
+  same explicit export path (including overwrite and unreviewed-output
+  confirmations) as a single translation; mobile builds show outputs for
+  review without adding a save path.
+
 ## Navigate a long source: Document outline
 
 Typed or imported source text gets a local **Document outline** of headings,
@@ -252,8 +287,8 @@ source field and every translation field.
 
 | Action | Where | What it writes or reads |
 |---|---|---|
-| **Export translation {N}** | macOS, Windows only | Only that translation, as UTF-8 text, to a file you choose. |
-| **Export workspace** | macOS, Windows only | Source language, source text, and every translation and the glossary as one reversible **v4** document (LF endings). Mobile builds have no export action. |
+| **Export translation {N}** | macOS, Windows only | Only that translation (or the matching completed batch document output), as UTF-8 text, to a file you choose. |
+| **Export workspace** | macOS, Windows only | Source language, source text, and every translation and the glossary as one reversible **v4** document (LF endings). Mobile builds have no export action. Batch documents and outputs are not included. |
 | **Restore workspace** | All platforms | Reads only the current v4 export through the text picker (`.txt`, `.md`, `.markdown`) and replaces the in-memory source, translations and glossary. Older Kotoha exports are rejected; the file is left unchanged. |
 
 - Removing a translation while its save picker is open cancels that export.

@@ -557,6 +557,91 @@
   "translateOnDeviceUnavailable": "On-device translation is unavailable.",
   "modelReleaseFailed": "Kotoha could not release the translation model. Copy any unsaved work, then force stop Kotoha and reopen it before using models again.",
   "translateOnDeviceFailed": "On-device translation failed.",
+  "batchTitle": "Document batch",
+  "@batchTitle": {
+    "description": "Heading for the in-memory text-document batch workflow."
+  },
+  "batchNotice": "Batch documents, progress and outputs stay in memory only and are not saved with the workspace. Documents are translated one at a time using the source language, the first translation's target language and the glossary.",
+  "@batchNotice": {
+    "description": "Static notice explaining the batch workflow settings and that it is memory-only."
+  },
+  "addBatchDocument": "Add document",
+  "@addBatchDocument": {
+    "description": "Button that imports one text document into the in-memory batch."
+  },
+  "clearBatch": "Clear batch",
+  "@clearBatch": {
+    "description": "Button that discards all batch documents, progress and outputs."
+  },
+  "startBatch": "Start batch",
+  "@startBatch": {
+    "description": "Button that starts sequential on-device translation of waiting batch documents."
+  },
+  "stopBatch": "Stop batch",
+  "@stopBatch": {
+    "description": "Button that cancels the active batch document and preserves earlier completed outputs."
+  },
+  "resumeBatch": "Resume batch",
+  "@resumeBatch": {
+    "description": "Button that restarts the paused batch document after rechecking eligibility."
+  },
+  "batchProgress": "Completed {completed} of {total}",
+  "@batchProgress": {
+    "description": "Batch progress count of completed documents.",
+    "placeholders": {
+      "completed": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "batchDocumentNumber": "Document {number}",
+  "@batchDocumentNumber": {
+    "description": "Fixed label for a numbered batch document; no file name is shown.",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "batchStatusWaiting": "Waiting",
+  "@batchStatusWaiting": {
+    "description": "Batch document status before translation starts."
+  },
+  "batchStatusTranslating": "Translating",
+  "@batchStatusTranslating": {
+    "description": "Batch document status while translation is running."
+  },
+  "batchStatusCompleted": "Completed",
+  "@batchStatusCompleted": {
+    "description": "Batch document status after translation completed."
+  },
+  "batchStatusStopped": "Stopped",
+  "@batchStatusStopped": {
+    "description": "Batch document status after cancellation or an interrupted run."
+  },
+  "batchStatusFailed": "Failed",
+  "@batchStatusFailed": {
+    "description": "Batch document status after translation failed."
+  },
+  "batchOutputNeedsReview": "Output needs review",
+  "@batchOutputNeedsReview": {
+    "description": "Review reminder shown above a completed batch output."
+  },
+  "batchEmptyDocumentNotice": "The selected document is empty.",
+  "@batchEmptyDocumentNotice": {
+    "description": "Notice when a document decoded to empty text and was not added to the batch."
+  },
+  "batchIdentityChangedNotice": "Source language, target language, glossary or model changed. Restore them to resume this batch, or clear the batch to start again.",
+  "@batchIdentityChangedNotice": {
+    "description": "Notice when batch resume is refused because the recorded settings or model identity changed."
+  },
+  "exportedBatchDocumentNotice": "Document output exported.",
+  "@exportedBatchDocumentNotice": {
+    "description": "Notice confirming one completed batch output was exported."
+  },
   "clearModelConsent": "Clear session consent",
   "modelConsentCleared": "Session acceptance cleared. No approval is retained.",
   "modelReleaseFailure": "Temporary folder access could not be released. Session acceptance was cleared.",

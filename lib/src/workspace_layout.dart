@@ -10,11 +10,16 @@ class _ReviewHint {
 }
 
 mixin _WorkspaceLayout on State<TextWorkspacePage>
-    implements _FindReplaceInteractions, _DraftPersistence, _WorkspaceTransfer {
+    implements
+        _FindReplaceInteractions,
+        _DraftPersistence,
+        _WorkspaceTransfer,
+        _WorkspaceBatch {
   ValueNotifier<int> get _sourceGeneration;
   FocusNode get _addTranslationFocusNode;
   _RemovedTranslation? get _lastRemoval;
 
+  @override
   ModelSession get _modelSession;
   PlanRequest? _localTranslationRequest(_TranslationFields fields);
   bool _isTranslating(_TranslationFields fields);
@@ -128,6 +133,11 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
             ],
           ),
         child,
+        if (index >= _translations.length && _supportsBatchDocuments)
+          Padding(
+            padding: const EdgeInsets.only(top: 24),
+            child: _batchSection(context),
+          ),
       ],
     );
   }

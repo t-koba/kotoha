@@ -70,8 +70,10 @@ part 'src/workspace_backup.dart';
 part 'src/draft_persistence.dart';
 part 'src/stored_models_dialog.dart';
 part 'src/workspace_transfer.dart';
+part 'src/workspace_local_translation.dart';
 part 'src/workspace_layout.dart';
 part 'src/workspace_view.dart';
+part 'src/workspace_batch.dart';
 part 'src/workspace_lifecycle.dart';
 part 'src/glossary_panel.dart';
 part 'src/translation_segments_dialog.dart';
@@ -319,6 +321,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
         _WorkspaceTransfer,
         _WorkspaceLayout,
         _WorkspaceView,
+        _WorkspaceBatch,
         _WorkspaceLifecycle {
   @override
   late final _sourceLanguage = DraftController();

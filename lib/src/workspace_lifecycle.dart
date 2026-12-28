@@ -8,7 +8,8 @@ mixin _WorkspaceLifecycle on State<TextWorkspacePage>
         _DraftPersistence,
         _WorkspaceTransfer,
         _WorkspaceLayout,
-        _WorkspaceView {
+        _WorkspaceView,
+        _WorkspaceBatch {
   LifecycleResourceBridge get _lifecycleResourceBridge;
 
   // Window close and app quit ask before unsaved edits are dropped.
@@ -76,6 +77,7 @@ mixin _WorkspaceLifecycle on State<TextWorkspacePage>
     _sourceGeneration.dispose();
     _glossaryTerms.dispose();
     _translationJob?.cancel();
+    _disposeBatch();
     _modelSession.dispose();
     disposeFindReplace();
     _addTranslationFocusNode.dispose();

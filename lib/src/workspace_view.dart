@@ -6,7 +6,8 @@ mixin _WorkspaceView on State<TextWorkspacePage>
         _BackupInteractions,
         _DraftPersistence,
         _WorkspaceTransfer,
-        _WorkspaceLayout {
+        _WorkspaceLayout,
+        _WorkspaceBatch {
   FocusNode get _imePersonalizedLearningFocusNode;
   @override
   bool get _allowImePersonalizedLearning;
@@ -15,6 +16,7 @@ mixin _WorkspaceView on State<TextWorkspacePage>
   FocusScopeNode get _workspaceFocusNode;
   @override
   bool get _modelActionsDisabled;
+  @override
   ResourceController get _resourceController;
   @override
   ValueNotifier<int> get _sourceGeneration;
@@ -24,7 +26,10 @@ mixin _WorkspaceView on State<TextWorkspacePage>
   DraftController get _sourceLanguage;
   @override
   List<_TranslationFields> get _translations;
+  @override
+  bool get _cardTranslationActive => _translationJob != null;
 
+  @override
   final _glossaryTerms = ValueNotifier<List<GlossaryTerm>>(const []);
   @override
   List<GlossaryTerm> get _glossary => _glossaryTerms.value;
@@ -34,6 +39,7 @@ mixin _WorkspaceView on State<TextWorkspacePage>
   @override
   late final ModelSession _modelSession = widget.modelSession ?? ModelSession();
 
+  @override
   late final LocalTranslation _localTranslation = LocalTranslation(
     promptPolicy: widget.promptPolicy,
   );
@@ -60,10 +66,7 @@ mixin _WorkspaceView on State<TextWorkspacePage>
     if (existing != null && _snapshotMintedGeneration == generation) {
       return existing;
     }
-    final minted = List<String>.generate(
-      32,
-      (_) => _snapshotRandom.nextInt(256).toRadixString(16).padLeft(2, '0'),
-    ).join();
+    final minted = _newInputSnapshot(_snapshotRandom);
     _currentInputSnapshot = minted;
     _snapshotMintedGeneration = generation;
     return minted;
@@ -80,18 +83,16 @@ mixin _WorkspaceView on State<TextWorkspacePage>
     setState(() => _xmlValuesOpen = !_xmlValuesOpen);
   }
 
-  @override
-  PlanRequest? _localTranslationRequest(_TranslationFields fields) {
+  PlanRequest? _localPlanRequestFor({
+    required String sourceLanguage,
+    required String targetLanguage,
+  }) {
     final session = _modelSession;
     final authorization = session.authorization;
     if (authorization == null ||
         session.registry.activeId != authorization.manifestDigest ||
-        !appResumed ||
-        _translationJob != null ||
-        _modelActionsDisabled ||
-        _sourceText.text.trim().isEmpty ||
-        _sourceLanguage.text.isEmpty ||
-        fields.languageText.isEmpty) {
+        sourceLanguage.isEmpty ||
+        targetLanguage.isEmpty) {
       return null;
     }
     final PlanRequest request;
@@ -99,8 +100,8 @@ mixin _WorkspaceView on State<TextWorkspacePage>
       request = PlanRequest(
         inputType: 'text',
         outputType: 'translations',
-        sourceLanguage: _sourceLanguage.text,
-        targetLanguage: fields.languageText,
+        sourceLanguage: sourceLanguage,
+        targetLanguage: targetLanguage,
         storageBudgetBytes: authorization.capabilities.resources.storageBytes,
         hostBudgetBytes: resourceHostMemoryBudgetBytes,
         acceleratorBudgetBytes: resourceAcceleratorMemoryBudgetBytes,
@@ -119,6 +120,30 @@ mixin _WorkspaceView on State<TextWorkspacePage>
         ? request
         : null;
   }
+
+  @override
+  PlanRequest? _localTranslationRequest(_TranslationFields fields) {
+    if (_batchRunning ||
+        _modelActionsDisabled ||
+        !appResumed ||
+        _translationJob != null ||
+        _sourceText.text.trim().isEmpty) {
+      return null;
+    }
+    return _localPlanRequestFor(
+      sourceLanguage: _sourceLanguage.text,
+      targetLanguage: fields.languageText,
+    );
+  }
+
+  @override
+  PlanRequest? _batchTranslationRequest({
+    required String sourceLanguage,
+    required String targetLanguage,
+  }) => _localPlanRequestFor(
+    sourceLanguage: sourceLanguage,
+    targetLanguage: targetLanguage,
+  );
 
   @override
   Future<void> _translateOnDevice(_TranslationFields fields) async {
@@ -164,8 +189,13 @@ mixin _WorkspaceView on State<TextWorkspacePage>
       }
     }
 
-    final content = translationContent(_sourceText.text);
-    final input = TranslationBatchInput(translationChunkParts(content.current));
+    final resourceHandle = _admitTranslationResourceJob();
+    if (resourceHandle == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(strings.translateResourcesExhausted)),
+      );
+      return;
+    }
     final snapshotId = _inputSnapshotForDispatch();
 
     void cancelIfStale() {
@@ -194,68 +224,35 @@ mixin _WorkspaceView on State<TextWorkspacePage>
     String? result;
     setState(() {});
     try {
-      // Complete one bounded batch in source order. Only unusable output slots
-      // contribute children to the next round, sharing the same batch limits.
-      Future<List<String>> translateBatch(TranslationBatchInput pending) async {
-        // A submitted batch may finish, but a hidden workspace must not
-        // load another model for a retry or the rest of the source.
-        if (_resourceController.state == ResourceState.background) {
-          if (mounted && current()) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text(strings.translateInterrupted)),
-            );
+      final translated = await _translateLocalText(
+        translation: _localTranslation,
+        consents: _modelSession.consents,
+        registry: _modelSession.registry,
+        authorization: authorization,
+        request: request,
+        sourceText: _sourceText.text,
+        sourceLanguage: sourceLanguage,
+        targetLanguage: targetLanguage,
+        glossaryTerms: glossaryTerms,
+        inputSnapshot: snapshotId,
+        onActive: (operation) => active = operation,
+        isCancelled: () => cancelled,
+        beforeDispatch: () {
+          // A submitted batch may finish, but a hidden workspace must not
+          // load another model for a retry or the rest of the source.
+          if (_resourceController.state == ResourceState.background) {
+            if (mounted && current()) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text(strings.translateInterrupted)),
+              );
+            }
+            cancelled = true;
+            return false;
           }
-          cancelled = true;
-          return const [];
-        }
-        final batchJob = _localTranslation.translateBatch(
-          consents: _modelSession.consents,
-          registry: _modelSession.registry,
-          authorization: authorization,
-          request: request,
-          now: DateTime.now().toUtc(),
-          input: pending,
-          inputSnapshot: snapshotId,
-          glossary: glossaryTerms,
-        );
-        active = batchJob;
-        final outputs = await batchJob.result;
-        final parts = batchJob.chunks;
-        if (outputs.length != parts.length) {
-          throw StateError('Missing native translation output');
-        }
-        if (cancelled) return const [];
-        final retries = <TranslationChunk>[];
-        for (var i = 0; i < parts.length; i++) {
-          if (outputs[i] != null) continue;
-          final halves = halvedChunk(parts[i]);
-          if (halves == null) {
-            throw PlatformException(code: 'output_incomplete');
-          }
-          retries.addAll(halves);
-        }
-        final children = <String>[];
-        final retryInput = TranslationBatchInput(retries);
-        while (retryInput.hasNext) {
-          children.addAll(await translateBatch(retryInput));
-          if (cancelled) return const [];
-        }
-        var child = 0;
-        return [
-          for (var i = 0; i < parts.length; i++)
-            if (outputs[i] == null)
-              children[child++] + children[child++]
-            else
-              outputs[i]! + parts[i].separatorAfter,
-        ];
-      }
-
-      final buffer = StringBuffer(content.stringBefore);
-      while (input.hasNext) {
-        buffer.writeAll(await translateBatch(input));
-        if (cancelled) return;
-      }
-      if (current()) result = (buffer..write(content.stringAfter)).toString();
+          return !cancelled;
+        },
+      );
+      if (current() && translated != null) result = translated;
     } on PlatformException catch (error) {
       if (mounted && _modelSession.registry.releaseFailed) {
         _modelSession.revokeRuntimeTranslationUse();
@@ -264,13 +261,7 @@ mixin _WorkspaceView on State<TextWorkspacePage>
       } else if (mounted && !cancelled) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(switch (error.code) {
-              'request_too_large' => strings.translateOnDeviceTooLong,
-              'invalid_asset_reference' => strings.translateModelReadFailed,
-              'resource_exhausted' => strings.translateResourcesExhausted,
-              'output_incomplete' => strings.translateOutputIncomplete,
-              _ => strings.translateOnDeviceFailed,
-            }),
+            content: Text(_translationFailureNotice(strings, error.code)),
           ),
         );
       }
@@ -290,6 +281,11 @@ mixin _WorkspaceView on State<TextWorkspacePage>
       _translationJob = null;
       inputs.removeListener(cancelIfStale);
       _glossaryTerms.removeListener(checkGlossary);
+      try {
+        _resourceController.completeJob(resourceHandle);
+      } on ResourceException {
+        // The matching handle came from this controller's admission above.
+      }
       if (mounted) setState(() {});
     }
     if (result != null) {

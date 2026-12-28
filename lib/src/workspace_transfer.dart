@@ -6,6 +6,37 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
   set _importing(bool value);
   _TimedNotice get _sourceImportNotice;
 
+  /// Picks and decodes one source document through the shared import path.
+  /// Returns null when the picker or PDF review is cancelled.
+  Future<String?> _pickSourceDocumentText() async {
+    final file = await pickTextDocument(extensions: sourceImportExtensions);
+    if (!mounted || file == null) return null;
+    // The OS filter is advisory. Reject unsupported names before reading.
+    final name = file.name.toLowerCase();
+    if (!hasDocumentExtension(name, sourceImportExtensions)) {
+      throw const UnsupportedTextDocument();
+    }
+    // Desktop reads in place; mobile returns only in-memory bytes.
+    final bytes = await file.readAsBytes();
+    if (!mounted) return null;
+    if (name.endsWith('.pdf')) {
+      var layout = await decodePdfDocumentLayout(bytes);
+      if (!mounted) return null;
+      if (layout.needsOrderReview) {
+        final reviewed = await showDialog<PdfDocumentLayout>(
+          context: context,
+          builder: (context) => PdfReadingOrderDialog(layout: layout),
+        );
+        if (!mounted || reviewed == null) return null;
+        layout = reviewed;
+      }
+      return layout.text;
+    }
+    final text = await decodeSourceDocument(name, bytes);
+    if (!mounted) return null;
+    return text;
+  }
+
   Future<void> _importSource() async {
     if (_modelActionsDisabled) {
       return;
@@ -21,32 +52,8 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
 
     _sourceText.addListener(watchSource);
     try {
-      final file = await pickTextDocument(extensions: sourceImportExtensions);
-      if (!mounted || file == null) return;
-      // The OS filter is advisory. Reject unsupported names before reading.
-      final name = file.name.toLowerCase();
-      if (!hasDocumentExtension(name, sourceImportExtensions)) {
-        throw const UnsupportedTextDocument();
-      }
-      // Desktop reads in place; mobile returns only in-memory bytes.
-      final bytes = await file.readAsBytes();
-      final String text;
-      if (name.endsWith('.pdf')) {
-        var layout = await decodePdfDocumentLayout(bytes);
-        if (!mounted) return;
-        if (layout.needsOrderReview) {
-          final reviewed = await showDialog<PdfDocumentLayout>(
-            context: context,
-            builder: (context) => PdfReadingOrderDialog(layout: layout),
-          );
-          if (!mounted || reviewed == null) return;
-          layout = reviewed;
-        }
-        text = layout.text;
-      } else {
-        text = await decodeSourceDocument(name, bytes);
-      }
-      if (!mounted) return;
+      final text = await _pickSourceDocumentText();
+      if (!mounted || text == null) return;
       if (sourceChanged || _sourceText.text != snapshot) {
         _showSourceImportNotice(
           AppLocalizations.of(context)!.importSourceChangedNotice,

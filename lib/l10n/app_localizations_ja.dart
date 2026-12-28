@@ -583,6 +583,66 @@ class AppLocalizationsJa extends AppLocalizations {
   String get translateOnDeviceFailed => '端末上での翻訳に失敗しました。';
 
   @override
+  String get batchTitle => '資料の一括処理';
+
+  @override
+  String get batchNotice =>
+      '一括処理の資料、進捗、出力はメモリ内だけに保持され、ワークスペースとは一緒に保存されません。資料は原文の言語、1件目の訳文の訳先言語、用語集を使って1件ずつ順番に翻訳されます。';
+
+  @override
+  String get addBatchDocument => '資料を追加';
+
+  @override
+  String get clearBatch => '一括処理をクリア';
+
+  @override
+  String get startBatch => '一括処理を開始';
+
+  @override
+  String get stopBatch => '一括処理を停止';
+
+  @override
+  String get resumeBatch => '一括処理を再開';
+
+  @override
+  String batchProgress(int completed, int total) {
+    return '$total件中$completed件完了';
+  }
+
+  @override
+  String batchDocumentNumber(int number) {
+    return '資料 $number';
+  }
+
+  @override
+  String get batchStatusWaiting => '待機中';
+
+  @override
+  String get batchStatusTranslating => '翻訳中';
+
+  @override
+  String get batchStatusCompleted => '完了';
+
+  @override
+  String get batchStatusStopped => '停止中';
+
+  @override
+  String get batchStatusFailed => '失敗';
+
+  @override
+  String get batchOutputNeedsReview => '出力は要確認です';
+
+  @override
+  String get batchEmptyDocumentNotice => '選択した資料は空です。';
+
+  @override
+  String get batchIdentityChangedNotice =>
+      '原文の言語、訳先の言語、用語集、またはモデルが変わりました。一括処理を再開するには元に戻すか、一括処理をクリアしてやり直してください。';
+
+  @override
+  String get exportedBatchDocumentNotice => '資料の出力を書き出しました。';
+
+  @override
   String get clearModelConsent => 'セッションの同意を解除';
 
   @override

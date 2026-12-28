@@ -601,6 +601,66 @@ class AppLocalizationsEn extends AppLocalizations {
   String get translateOnDeviceFailed => 'On-device translation failed.';
 
   @override
+  String get batchTitle => 'Document batch';
+
+  @override
+  String get batchNotice =>
+      'Batch documents, progress and outputs stay in memory only and are not saved with the workspace. Documents are translated one at a time using the source language, the first translation\'s target language and the glossary.';
+
+  @override
+  String get addBatchDocument => 'Add document';
+
+  @override
+  String get clearBatch => 'Clear batch';
+
+  @override
+  String get startBatch => 'Start batch';
+
+  @override
+  String get stopBatch => 'Stop batch';
+
+  @override
+  String get resumeBatch => 'Resume batch';
+
+  @override
+  String batchProgress(int completed, int total) {
+    return 'Completed $completed of $total';
+  }
+
+  @override
+  String batchDocumentNumber(int number) {
+    return 'Document $number';
+  }
+
+  @override
+  String get batchStatusWaiting => 'Waiting';
+
+  @override
+  String get batchStatusTranslating => 'Translating';
+
+  @override
+  String get batchStatusCompleted => 'Completed';
+
+  @override
+  String get batchStatusStopped => 'Stopped';
+
+  @override
+  String get batchStatusFailed => 'Failed';
+
+  @override
+  String get batchOutputNeedsReview => 'Output needs review';
+
+  @override
+  String get batchEmptyDocumentNotice => 'The selected document is empty.';
+
+  @override
+  String get batchIdentityChangedNotice =>
+      'Source language, target language, glossary or model changed. Restore them to resume this batch, or clear the batch to start again.';
+
+  @override
+  String get exportedBatchDocumentNotice => 'Document output exported.';
+
+  @override
   String get clearModelConsent => 'Clear session consent';
 
   @override
