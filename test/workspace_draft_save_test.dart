@@ -175,7 +175,7 @@ Future<void> _pumpWithStore(
   WidgetTester tester,
   WorkspaceDraftStore? store,
 ) async {
-  tester.view.physicalSize = const Size(1200, 2000);
+  tester.view.physicalSize = const Size(1200, 2200);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -183,11 +183,17 @@ Future<void> _pumpWithStore(
   await tester.pumpAndSettle();
 }
 
+Future<void> _ensureSaveButtonVisible(WidgetTester tester) async {
+  final saveButton = find.byKey(const ValueKey('save-workspace'));
+  await tester.ensureVisible(saveButton);
+  await tester.pumpAndSettle();
+}
+
 Future<void> _pumpWhileStoreLoadIsPending(
   WidgetTester tester,
   WorkspaceDraftStore store,
 ) async {
-  tester.view.physicalSize = const Size(1200, 2000);
+  tester.view.physicalSize = const Size(1200, 2200);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -211,7 +217,7 @@ void main() {
     tester,
   ) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
-    tester.view.physicalSize = const Size(1200, 2000);
+    tester.view.physicalSize = const Size(1200, 2200);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -291,7 +297,7 @@ void main() {
       find.byKey(const ValueKey('translation-text-0')),
       'world-save',
     );
-    await tester.ensureVisible(find.byKey(const ValueKey('save-workspace')));
+    await _ensureSaveButtonVisible(tester);
     await tester.tap(find.byKey(const ValueKey('save-workspace')));
     await tester.pumpAndSettle();
     expect(store.saveCalls, 1);
@@ -366,7 +372,7 @@ void main() {
       findsOneWidget,
     );
 
-    await tester.ensureVisible(find.byKey(const ValueKey('save-workspace')));
+    await _ensureSaveButtonVisible(tester);
     await tester.tap(find.byKey(const ValueKey('save-workspace')));
     await tester.pumpAndSettle();
     expect(store.lastExpectedRevision, 'rev-committed');
@@ -756,7 +762,7 @@ void main() {
       'hello-guard',
     );
     // Saving clears the guard: the next back does not ask again.
-    await tester.ensureVisible(find.byKey(const ValueKey('save-workspace')));
+    await _ensureSaveButtonVisible(tester);
     await tester.tap(find.byKey(const ValueKey('save-workspace')));
     await tester.pumpAndSettle();
     await tester.binding.handlePopRoute();
