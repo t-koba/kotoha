@@ -8,7 +8,14 @@ The −3 chrF++ lower-bound comparison against released systems helps compare va
 
 The app-root prompting map remains empty and ordinary Android builds omit the native runtime. Product translation stays disabled while the independent deployment, package/consent, runtime/rights, offline/privacy, accessibility and platform gates are evaluated; this developer-only screen adds no product dependency.
 
-The latest completed text-free F01 assessment is opt-in Android run [52213454004](https://github.com/t-koba/kotoha/actions/runs/52213454004) on published SHA `3792efdce3bcf6a93a9f796406a920e4dedaaf30`. It used vector `f01-meaning-v3` and model `plamo-3-translate-0.8b` (SHA-256 `70891ec70dc7ab4205745a38307867c2881b99239f20327927633abfe4bc9ec6`); the 2,701-byte report has SHA-256 `2a953126777d778fe685567831fe79f36b691d8eacd3d5de9485f77cc3220487`.
+The latest exact input-free PLaMo run is opt-in Android run
+[52269451484](https://github.com/t-koba/kotoha/actions/runs/52269451484) on published SHA
+`9f7fd264e116d950f5e0c0eec1c17605a45b2e2d`. It used vector `f01-meaning-v3` and model
+`plamo-3-translate-0.8b` (SHA-256
+`70891ec70dc7ab4205745a38307867c2881b99239f20327927633abfe4bc9ec6`). Its validated text-free report
+artifact `android-plamo-f01-meaning-results-1/plamo-f01-results.json` is 2,701 bytes (SHA-256
+`2a953126777d778fe685567831fe79f36b691d8eacd3d5de9485f77cc3220487`), matching the prior v3 report
+from run [52213454004](https://github.com/t-koba/kotoha/actions/runs/52213454004).
 
 | Direction | Meaning screen | Preserved | Omitted / unmatched | Reversed | Form |
 |---|---|---:|---:|---:|---|
@@ -19,7 +26,16 @@ The latest completed text-free F01 assessment is opt-in Android run [52213454004
 
 The report retains fixed case IDs, categories, result codes, counts, direction status and provenance, but no source text, references, context or generated translations. `omitted_or_unmatched` means a required authored pattern did not match; it does not establish a human-verified omission or broad semantic judgment. Completed-direction categories are limited review evidence, not a quality badge or admission threshold. No requested variety, dialect, script or register was assessed; English → Kannada is outside the model's documented coverage.
 
-The separate schema-2 failure-status artifact (301 bytes; SHA-256 `3529d7e9392b480b1da97055f7044b18dfe6129d87bdd39c9f1376896b563fc3`) records `harness_or_protocol_failed` at `poll_deadline` for Gujarati and Malayalam with cleanup confirmed, but no committed segment counts. Current failure-status schema 3 adds only committed/total segment counts; those counts remain progress diagnostics and require an exact-run artifact before they can be relied on. No generated text is retained. The same run's app-route metrics file (159 bytes; SHA-256 `b6cd28faa9fdbd3d462ad1103dee6dccc13c89f1fbc386cdcb12c6e1d222ae51`) records 22,737 ms for English → Japanese and 21,423 ms for Japanese → English to first nonblank output on a hosted emulator, not device-performance evidence.
+The exact run ended in failure; its schema-3 failure-status artifact
+`android-plamo-f01-failure-status-1/plamo-f01-failure-status.json` is 385 bytes (SHA-256
+`d5db6d51b7b15167d1d2a8b0533cadfc728f032d0b5213fb71d935e491b10490`). It records
+`harness_or_protocol_failed` at `poll_deadline` for English → Gujarati and English → Malayalam,
+cleanup confirmed, with 4/8 segments committed for each. Both directions remain `not_assessed`;
+segment counts are progress diagnostics, not quality results, and no generated text is retained. The
+same run’s workspace metrics artifact `android-plamo-workspace-1/plamo-workspace-metrics.csv` is 159
+bytes (SHA-256 `840d976a0c214a93b125b2348441f97c6cc11e30a3ff7b9d730ce994a5e911c7`); it records
+23,445 ms for English → Japanese and 21,323 ms for Japanese → English to first nonblank output on a
+hosted emulator, not device-performance evidence.
 
 The superseded v2 report from run [52110573136](https://github.com/t-koba/kotoha/actions/runs/52110573136) on SHA `89583bf50c4fc235901e7cb9d44606c2fb4ca3e1` was 2,705 bytes (SHA-256 `260e8f2343489eb7e15da241c32651db33c5868ce88909eef1b5f220453f9ee3`). It had the same English → Japanese and Japanese → English pattern results, but no reliable Gujarati or Malayalam vectors; v3 is the current assessment. Vector v3 uses eight self-authored cases per direction for quantity/unit, date, name, negation, agent/patient roles, condition, comparison and prohibition, with independently authored positive and reversed patterns. Its comparison rules distinguish which box is larger, and its prohibition case includes the equivalent “keep the file closed while syncing” form. Each generated translation is held only in memory and classified as `preserved`, `reversed`, `omitted_or_unmatched` or `missing_output`. The screen can miss meaning changes outside its authored patterns. English → Gujarati and English → Malayalam remain `not_assessed` after inference failure, not assessed as failures; no direction's result replaces another direction's evidence or independent product gates. If independent evidence establishes material meaning loss, keep that direction unavailable with its reason. Valid reports remain seven-day artifacts; ordinary evidence CI remains at 60 minutes.
 
