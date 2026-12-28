@@ -37,20 +37,24 @@ final class NativeExportPanelUITests: XCTestCase {
         }
       }
     }
-    if !wasEnabled {
-      try voiceOver.enable()
+    // Flutter's macOS embedder starts with semantics disabled and enables them
+    // only when it receives VoiceOver's status-change notification. Start from
+    // a known disabled state, then enable VoiceOver after the engine is running.
+    if wasEnabled {
+      try voiceOver.disable()
     }
-    XCTAssertTrue(voiceOver.isEnabled, "VoiceOver did not enable before app launch")
 
     app.launch()
     let window = app.windows.firstMatch
     XCTAssertTrue(window.waitForExistence(timeout: panelTimeout),
                   "Main application window was not exposed to XCUI")
+    app.activate()
+    try voiceOver.enable()
+    XCTAssertTrue(voiceOver.isEnabled, "VoiceOver did not enable after app launch")
 
     let translation = "macOS panel probe"
-    // Flutter publishes the field through its semantics tree while VoiceOver
-    // is active. Keep VoiceOver on during discovery and reveal because a lazy
-    // ListView can replace the field's native semantics node after scrolling.
+    // A lazy ListView can replace the field's native semantics node after
+    // scrolling, so re-resolve it after each bounded reveal event.
     func translationField() -> XCUIElement {
       app.descendants(matching: .any).matching(NSPredicate(
         format: "identifier == %@ AND (elementType == %d OR elementType == %d)",
