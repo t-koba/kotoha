@@ -515,8 +515,8 @@ jobs:
           }
           cleanup_states = {"confirmed", "unconfirmed", "unknown"}
           stages = {
-              "setup", "poll_deadline", "event_shape", "output_text",
-              "cleanup", "harness", "native_terminal"
+              "setup", "event_poll", "poll_deadline", "event_shape",
+              "output_text", "cleanup", "harness", "native_terminal"
           }
           if type(failures) is not list or not 1 <= len(failures) <= 4:
               sys.exit("F01 failure status count is invalid")
@@ -546,6 +546,8 @@ jobs:
                   sys.exit("harness failure claims the native terminal stage")
               if category == "cleanup_unconfirmed" and cleanup != "unconfirmed":
                   sys.exit("cleanup failure status is inconsistent")
+              if category == "cleanup_unconfirmed" and stage != "cleanup":
+                  sys.exit("cleanup failure status has the wrong stage")
               if category == "harness_or_protocol_failed" and cleanup == "unconfirmed":
                   sys.exit("unconfirmed cleanup has an unsafe category")
               seen.add(direction)
