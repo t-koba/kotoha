@@ -281,6 +281,22 @@ void main() {
           find.textContaining('Translation stopped when'),
           truncated ? findsOneWidget : findsNothing,
         );
+        if (truncated) {
+          messenger.setMockMethodCallHandler(evidenceChannel, (call) async {
+            if (call.method == 'cancel') return true;
+            calls++;
+            final segments = call.arguments['segments'] as List;
+            return List.filled(
+              segments.length,
+              Uint8List.fromList(utf8.encode('resumed output')),
+            );
+          });
+          await tester.ensureVisible(translateButton());
+          await tester.tap(translateButton());
+          await tester.pumpAndSettle();
+          expect(calls, 2);
+          expect(field.controller!.text, 'resumed output');
+        }
       },
       variant: const TargetPlatformVariant({TargetPlatform.android}),
     );
