@@ -50,20 +50,19 @@ final class NativeExportPanelUITests: XCTestCase {
         }
       }
     }
-    // Flutter's macOS embedder starts with semantics disabled and enables them
-    // only when it receives VoiceOver's status-change notification. Start from
-    // a known disabled state, then enable VoiceOver after the engine is running.
+    // Launch with VoiceOver already enabled so Flutter can initialize its
+    // semantics state from the host accessibility service.
     if wasEnabled {
       try voiceOver.disable()
     }
+    try voiceOver.enable()
+    XCTAssertTrue(voiceOver.isEnabled, "VoiceOver did not enable before app launch")
 
     app.launch()
     let window = app.windows.firstMatch
     XCTAssertTrue(window.waitForExistence(timeout: panelTimeout),
                   "Main application window was not exposed to XCUI")
     app.activate()
-    try voiceOver.enable()
-    XCTAssertTrue(voiceOver.isEnabled, "VoiceOver did not enable after app launch")
     // Focus the native app window, then let VoiceOver itself move into the
     // app before asking XCUI for Flutter semantics.
     window.click()
