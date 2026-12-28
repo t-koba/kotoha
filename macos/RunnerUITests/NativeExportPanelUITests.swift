@@ -34,17 +34,22 @@ final class NativeExportPanelUITests: XCTestCase {
     let voiceOver = XCUIDevice.shared.voiceOverService
     let wasEnabled = voiceOver.isEnabled
     defer {
-      if !wasEnabled {
-        try? voiceOver.disable()
+      if voiceOver.isEnabled != wasEnabled {
+        if wasEnabled {
+          try? voiceOver.enable()
+        } else {
+          try? voiceOver.disable()
+        }
       }
     }
-    if !wasEnabled {
-      try voiceOver.enable()
+    if wasEnabled {
+      try voiceOver.disable()
     }
 
     let translation = "macOS panel probe"
-    // Re-resolve the field after every drag: scrolling a lazy Flutter
-    // ListView can replace its native semantics node.
+    // Re-resolve the field after each scroll: a lazy Flutter ListView can
+    // replace its native semantics node. Reveal while VoiceOver is disabled,
+    // then enable it for the observed focus and speech assertions.
     func translationField() -> XCUIElement {
       app.descendants(matching: .any).matching(NSPredicate(
         format: "identifier == %@ AND (elementType == %d OR elementType == %d)",
@@ -54,11 +59,9 @@ final class NativeExportPanelUITests: XCTestCase {
     }
     var field = translationField()
     if !field.exists || !field.isHittable {
-      // The Flutter ListView is not exposed as an XCUI ScrollView on macOS.
-      // One window-coordinate drag was not enough on the hosted runner, and
-      // a drag starting over a text field selects text instead of scrolling.
-      // Drag upward from the left margin in a bounded loop until the lazy
-      // translation field is exposed and hittable.
+      // Flutter's ListView is not exposed as an XCUI ScrollView here. Use
+      // bounded macOS scroll-wheel events rather than a drag that can select
+      // text, and stop without adding a second full panel timeout.
       let frame = window.frame
       guard !frame.isNull && frame.origin.x.isFinite && frame.origin.y.isFinite
           && frame.width.isFinite && frame.height.isFinite
@@ -66,21 +69,28 @@ final class NativeExportPanelUITests: XCTestCase {
         XCTFail("Main application window has no usable frame")
         return
       }
-      let start = window.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.80))
-      let end = window.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.25))
-      let revealDeadline = ProcessInfo.processInfo.systemUptime + panelTimeout
-      while ProcessInfo.processInfo.systemUptime < revealDeadline {
-        start.press(forDuration: 0.1, thenDragTo: end)
+      let scrollPoint = window.coordinate(
+        withNormalizedOffset: CGVector(dx: 0.03, dy: 0.80))
+      // Leave time in XCTest's one-minute allowance for speech and panel checks.
+      let revealDeadline = ProcessInfo.processInfo.systemUptime + min(panelTimeout, 8)
+      for _ in 0..<3 {
         field = translationField()
         if field.exists && field.isHittable {
           break
         }
+        let remaining = revealDeadline - ProcessInfo.processInfo.systemUptime
+        if remaining <= 0 {
+          break
+        }
+        scrollPoint.scroll(byDeltaX: 0, deltaY: frame.height * 0.6)
+        field = translationField()
+        _ = field.waitForExistence(timeout: min(1.0, remaining))
+        field = translationField()
       }
     }
-    XCTAssertTrue(field.waitForExistence(timeout: panelTimeout),
-                  "Translation field is unavailable after bounded window-coordinate scrolls")
-    XCTAssertTrue(field.isHittable,
-                  "Translation field is not hittable after the window-coordinate scroll")
+    XCTAssertTrue(field.exists && field.isHittable,
+                  "Translation field is unavailable after bounded window scrolling")
+    try voiceOver.enable()
     XCTAssertTrue(
       try voiceOverAnnounces(["Translation text 1"], service: voiceOver, maxSteps: 24),
       "VoiceOver did not reach the ordinary workspace translation field")
