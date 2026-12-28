@@ -475,6 +475,14 @@ void main() {
       final localImport = find.byKey(const ValueKey('import-local-plamo'));
       expect(localImport, findsOneWidget);
       await tapVisible(tester, localImport);
+      expect(
+        find.byKey(const ValueKey('model-integrity-consent-dialog')),
+        findsOneWidget,
+      );
+      expect(methods, isEmpty);
+      expect(requests, isEmpty);
+      await tester.tap(find.byKey(const ValueKey('confirm-model-integrity')));
+      await tester.pumpAndSettle();
 
       expect(methods, ['selectDirectory', 'readSelectedFile', 'release']);
       expect(requests, ['LICENSE/en']);
@@ -1218,7 +1226,7 @@ void main() {
     );
     expect(
       find.textContaining(
-        'model-file bytes are not copied into the app or stored',
+        'Model-file bytes are not copied into the app or stored',
         findRichText: true,
       ),
       findsOneWidget,
