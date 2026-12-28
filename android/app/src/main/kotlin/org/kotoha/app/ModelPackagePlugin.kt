@@ -171,8 +171,18 @@ class ModelPackagePlugin :
         }
     }
 
-    /** Bounded reads from an explicitly selected folder for a user-local import. */
-    private fun readSelectedFile(call: MethodCall, result: MethodChannel.Result) {
+    private class FileReadRequest(
+        val root: Uri,
+        val resolver: ContentResolver,
+        val path: String,
+        val maxBytes: Int,
+    )
+
+    private fun parseFileReadRequest(
+        call: MethodCall,
+        result: MethodChannel.Result,
+        errorMessage: String,
+    ): FileReadRequest? {
         val args = call.arguments as? Map<*, *>
         val path = args?.get("path") as? String ?: ""
         val maxBytes = args?.get("maxBytes") as? Int ?: 0
@@ -183,55 +193,55 @@ class ModelPackagePlugin :
             maxBytes !in 1..ModelPackageStore.MAX_REQUEST_BYTES ||
             !ModelPackageStore.isSafePath(path)
         ) {
-            result.error("invalid", "Invalid selected model-file read.", null)
-            return
+            result.error("invalid", errorMessage, null)
+            return null
         }
-        val resolver = activity.contentResolver
-        runOperation(result, "read_failed") { request ->
-            store.withSafStream(resolver, selectedRoot, path, request) { input ->
-                store.boundedBytes(input, maxBytes, request)
+        return FileReadRequest(selectedRoot, activity.contentResolver, path, maxBytes)
+    }
+
+    /** Bounded reads from an explicitly selected folder for a user-local import. */
+    private fun readSelectedFile(call: MethodCall, result: MethodChannel.Result) {
+        val file = parseFileReadRequest(
+            call,
+            result,
+            "Invalid selected model-file read.",
+        ) ?: return
+        runOperation(result, "read_failed") { operation ->
+            store.withSafStream(file.resolver, file.root, file.path, operation) { input ->
+                store.boundedBytes(input, file.maxBytes, operation)
             }
         }
     }
 
     private fun readFile(call: MethodCall, result: MethodChannel.Result) {
-        val args = call.arguments as? Map<*, *>
-        val path = args?.get("path") as? String ?: ""
-        val maxBytes = args?.get("maxBytes") as? Int ?: 0
-        val selectedRoot = root
-        val activity = binding?.activity
-        if (args?.keys != setOf("path", "maxBytes") ||
-            selectedRoot == null || activity == null ||
-            maxBytes !in 1..ModelPackageStore.MAX_REQUEST_BYTES ||
-            !ModelPackageStore.isSafePath(path)
-        ) {
-            result.error("invalid", "Invalid model-package read.", null)
-            return
-        }
-        val resolver = activity.contentResolver
-        runOperation(result, "read_failed") { request ->
+        val file = parseFileReadRequest(call, result, "Invalid model-package read.") ?: return
+        runOperation(result, "read_failed") { operation ->
             fun read(name: String, limit: Int) =
-                store.withSafStream(resolver, selectedRoot, name, request) { input ->
-                    store.boundedBytes(input, limit, request)
+                store.withSafStream(file.resolver, file.root, name, operation) { input ->
+                    store.boundedBytes(input, limit, operation)
                 }
-            if (path == ModelPackageStore.MANIFEST || path == ModelPackageStore.SIGNATURE) {
+            if (file.path == ModelPackageStore.MANIFEST ||
+                file.path == ModelPackageStore.SIGNATURE
+            ) {
                 read(
-                    path,
-                    if (path == ModelPackageStore.SIGNATURE) {
-                        minOf(maxBytes, ModelPackageStore.SIGNATURE_BYTES)
+                    file.path,
+                    if (file.path == ModelPackageStore.SIGNATURE) {
+                        minOf(file.maxBytes, ModelPackageStore.SIGNATURE_BYTES)
                     } else {
-                        maxBytes
+                        file.maxBytes
                     },
                 )
             } else {
                 // Terms are the only other bytes a SAF review can request.
-                val file = requireNotNull(
+                val entry = requireNotNull(
                     store.manifestFiles(
                         read(ModelPackageStore.MANIFEST, ModelPackageStore.MAX_REQUEST_BYTES),
-                    ).terms[path],
+                    ).terms[file.path],
                 )
-                require(file.size <= maxBytes)
-                read(path, file.size.toInt()).also { store.checkBytes(it, file.sha256, file.size) }
+                require(entry.size <= file.maxBytes)
+                read(file.path, entry.size.toInt()).also {
+                    store.checkBytes(it, entry.sha256, entry.size)
+                }
             }
         }
     }
