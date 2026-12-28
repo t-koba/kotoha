@@ -206,10 +206,10 @@ class AppleCiSummaryTests(unittest.TestCase):
             'xcrun xcresulttool export attachments --path "$bundle" --output-path "$raw_dir"',
             attachment_export,
         )
-        self.assertIn("XCTest accessibility hierarchy", attachment_export)
-        self.assertIn("XCTest application window", attachment_export)
-        self.assertIn("accessibility-hierarchy.txt", attachment_export)
-        self.assertIn("application-window.png", attachment_export)
+        self.assertIn(
+            'python3 tools/export_xctest_attachments.py "$raw_dir" "$attachments_dir"',
+            attachment_export,
+        )
         self.assertNotIn("--only-failures", attachment_export)
         attachment_upload = _step_block_by_id(recorded, attachment_upload_id)
         self.assertIn(

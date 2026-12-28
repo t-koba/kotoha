@@ -1063,53 +1063,7 @@ jobs:
           rm -rf -- "$raw_dir" "$attachments_dir"
           trap 'rm -rf -- "$raw_dir"' EXIT
           xcrun xcresulttool export attachments --path "$bundle" --output-path "$raw_dir"
-          python3 - "$raw_dir" "$attachments_dir" <<'PY'
-          import json
-          import sys
-          from pathlib import Path
-
-          raw_dir, output_dir = map(Path, sys.argv[1:])
-          expected = {
-              "XCTest accessibility hierarchy": "accessibility-hierarchy.txt",
-              "XCTest application window": "application-window.png",
-          }
-          manifest = json.loads((raw_dir / "manifest.json").read_text(encoding="utf-8"))
-          if not isinstance(manifest, list):
-              raise SystemExit("XCTest attachment manifest is unavailable")
-          found = set()
-          selected_test = None
-          for test in manifest:
-              if not isinstance(test, dict):
-                  raise SystemExit("XCTest attachment manifest is malformed")
-              attachments = test.get("attachments", [])
-              if not isinstance(attachments, list):
-                  raise SystemExit("XCTest attachment manifest is malformed")
-              for attachment in attachments:
-                  if not isinstance(attachment, dict):
-                      raise SystemExit("XCTest attachment record is malformed")
-                  name = attachment.get("suggestedHumanReadableName")
-                  if not isinstance(name, str) or name not in expected:
-                      continue
-                  test_id = test.get("testIdentifier")
-                  if (name in found or not isinstance(test_id, str) or not test_id
-                          or selected_test not in (None, test_id)):
-                      raise SystemExit("XCTest failure attachment is ambiguous")
-                  filename = attachment.get("exportedFileName")
-                  if not isinstance(filename, str) or not filename or Path(filename).name != filename:
-                      raise SystemExit("XCTest attachment filename is invalid")
-                  payload = (raw_dir / filename).read_bytes()
-                  output_name = expected[name]
-                  if name == "XCTest accessibility hierarchy":
-                      payload.decode("utf-8")
-                  elif not payload.startswith(b"\x89PNG\r\n\x1a\n"):
-                      raise SystemExit("XCTest application-window attachment is not PNG")
-                  output_dir.mkdir(parents=True, exist_ok=True)
-                  (output_dir / output_name).write_bytes(payload)
-                  found.add(name)
-                  selected_test = test_id
-          if found != set(expected):
-              raise SystemExit("Required XCTest failure attachments are missing")
-          PY
+          python3 tools/export_xctest_attachments.py "$raw_dir" "$attachments_dir"
       - name: Retain extracted macOS VoiceOver failure attachments
         id: macos-native-export-attachments-upload
         if: ${{ always() && steps.macos-native-export-attachments-export.outcome == 'success' }}
