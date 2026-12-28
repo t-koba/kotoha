@@ -2,7 +2,7 @@
 
 import hashlib
 import json
-from subprocess import CompletedProcess
+from shlex import quote
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -11,6 +11,7 @@ from pathlib import Path
 from zipfile import BadZipFile, ZipFile
 
 from tools.android_apk_inventory import build_inventory, main
+from tools.android_runtime_link import _selected_member_bytes
 from tools.release_artifacts import FLUTTER_ASSETS, tracked_notices
 
 SOURCE_SHA = "a" * 40
@@ -24,6 +25,80 @@ def _write_apk(path: Path, entries: dict[str, bytes]) -> None:
     with ZipFile(path, "w") as archive:
         for name, contents in entries.items():
             archive.writestr(name, contents)
+
+
+class SelectedArchiveMemberTests(unittest.TestCase):
+    def _archive_tool(
+        self, root: Path, members: list[str], member_body: str = 'exit 2',
+    ) -> Path:
+        tool = root / 'llvm-ar'
+        listing = ' '.join(quote(member) for member in members)
+        tool.write_text(
+            '#!/bin/sh\n'
+            'case "$1" in\n'
+            f't) printf "%s\\n" {listing} ;;\n'
+            f'p) {member_body} ;;\n'
+            '*) exit 2 ;;\n'
+            'esac\n',
+            encoding='utf-8',
+        )
+        tool.chmod(0o755)
+        return tool
+
+    def test_hashes_unique_members_and_marks_duplicate_names_ambiguous(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            archive_tool = self._archive_tool(
+                root,
+                ['unique.o', 'duplicate.o', 'duplicate.o'],
+                '[ "$3" = unique.o ] || exit 2; printf "%s" "exact object bytes"',
+            )
+            archive = root / 'runtime.a'
+            archive.write_bytes(b'archive')
+
+            records = _selected_member_bytes(
+                archive_tool, archive, ['duplicate.o', 'unique.o', 'unique.o'])
+
+            self.assertEqual(records, [
+                {
+                    'member': 'duplicate.o', 'status': 'duplicate_name',
+                    'archive_occurrences': 2,
+                },
+                {
+                    'member': 'unique.o', 'status': 'hashed',
+                    'size_bytes': len(b'exact object bytes'),
+                    'sha256': hashlib.sha256(b'exact object bytes').hexdigest(),
+                },
+            ])
+            self.assertNotIn(str(archive), json.dumps(records))
+            self.assertNotIn('exact object bytes', json.dumps(records))
+
+    def test_missing_selected_member_fails_closed(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            archive_tool = self._archive_tool(root, ['present.o'])
+            archive = root / 'runtime.a'
+            archive.write_bytes(b'archive')
+            with self.assertRaisesRegex(ValueError, 'selected NDK archive member is missing'):
+                _selected_member_bytes(archive_tool, archive, ['missing.o'])
+
+    def test_archive_index_and_member_output_are_bounded(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            archive = root / 'runtime.a'
+            archive.write_bytes(b'archive')
+
+            index_tool = self._archive_tool(root, ['unique.o'])
+            with patch('tools.android_runtime_link.MAX_ARCHIVE_INDEX_BYTES', 4):
+                with self.assertRaisesRegex(ValueError, 'cannot inspect NDK archive members'):
+                    _selected_member_bytes(index_tool, archive, ['unique.o'])
+
+            member_tool = self._archive_tool(
+                root, ['unique.o'], "while :; do printf '%s' 0123456789; done",
+            )
+            with patch('tools.android_runtime_link.MAX_ARCHIVE_MEMBER_BYTES', 4):
+                with self.assertRaisesRegex(ValueError, 'cannot read selected NDK archive member'):
+                    _selected_member_bytes(member_tool, archive, ['unique.o'])
 
 
 class AndroidApkInventoryTests(unittest.TestCase):
@@ -40,7 +115,7 @@ class AndroidApkInventoryTests(unittest.TestCase):
                 apk, source_sha=SOURCE_SHA, run_id="123", run_attempt="2",
                 notices={APK_LICENSE: NOTICES[APK_LICENSE]},
             )
-            self.assertEqual(report["schema_version"], 4)
+            self.assertEqual(report["schema_version"], 5)
             self.assertEqual(report["source_sha"], SOURCE_SHA)
             self.assertEqual(report["run_id"], "123")
             self.assertEqual(report["run_attempt"], "2")
@@ -112,6 +187,7 @@ class AndroidApkInventoryTests(unittest.TestCase):
             archive.write_bytes(b'archive')
             cc = ndk / 'clang'
             cc.write_bytes(b'compiler')
+            (ndk / 'llvm-ar').write_bytes(b'archive tool')
             map_path = build / 'kotoha-runtime.map.pending'
             private_section = '.text._ZN3private12secretSymbolEv'
             map_path.write_text(
@@ -130,7 +206,13 @@ class AndroidApkInventoryTests(unittest.TestCase):
                 encoding='utf-8')
             map_digest = hashlib.sha256(map_path.read_bytes()).hexdigest()
             elf = {'build_id': 'abcd', 'needed': ['libm.so']}
-            with patch('tools.android_runtime_link._elf', side_effect=[elf, elf]) as inspect:
+            member_bytes = [{
+                'member': 'regex.cpp.o', 'status': 'hashed', 'size_bytes': len(b'regex object'),
+                'sha256': hashlib.sha256(b'regex object').hexdigest(),
+            }]
+            with (patch('tools.android_runtime_link._elf', side_effect=[elf, elf]) as inspect,
+                  patch('tools.android_runtime_link._selected_member_bytes',
+                        return_value=member_bytes)):
                 _write_apk(apk, {f'lib/{abi.name}/{RUNTIME}': b'packaged'})
                 report = build_inventory(
                     apk, notices={}, source_sha=SOURCE_SHA, run_id='123', run_attempt='1',
@@ -138,7 +220,10 @@ class AndroidApkInventoryTests(unittest.TestCase):
                 link = report['native_libraries'][0]['link']
                 digest = hashlib.sha256(b'compiler').hexdigest()
                 self.assertEqual(link['configured_clang_sha256'], {'c': digest, 'cxx': digest})
+                self.assertEqual(
+                    link['configured_llvm_ar_sha256'], hashlib.sha256(b'archive tool').hexdigest())
                 self.assertEqual(link['needed'], ['libm.so'])
+                self.assertEqual(link['archives'][0]['selected_member_bytes'], member_bytes)
                 retained = link['retained_sections']
                 self.assertEqual(retained['schema_version'], 1)
                 self.assertEqual(retained['map']['sha256'], map_digest)

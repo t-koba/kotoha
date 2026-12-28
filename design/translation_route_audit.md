@@ -112,10 +112,13 @@ The following gates remain open before the production automatic-translation rout
   before creating the runtime, while the opt-in evidence target links llama.cpp
   plus Android system libraries. The Flutter app declares
   `assets/licenses/llama.cpp-MIT.txt` and registers the common MIT grant
-  with the ggml copyright and adaptation notices. The [link inventory](distribution_evidence.md)
-  includes `ops.cpp.o`, `llama-vocab.cpp.o` and `vec.cpp.o` on both ABIs.
-  Extraction does not establish which functions survive section collection.
-  Supply the notices regardless of pruning. Neither this evidence nor
+  with the ggml copyright and adaptation notices. The schema-5 [link inventory](distribution_evidence.md)
+  includes `ops.cpp.o`, `llama-vocab.cpp.o` and `vec.cpp.o` on both ABIs. It
+  records size and SHA-256 for selected NDK archive members with unique names,
+  marks duplicate names ambiguous, and keeps retained-section summaries
+  name-aggregated. These hashes do not establish source/header provenance or
+  which functions survive section collection. Supply the notices regardless
+  of pruning. Neither this evidence nor
   personal-use model authorization clears the whole runtime for distribution.
 - **Adaptations under MIT:** `ggml/src/ggml-cpu/ops.cpp:6316` credits
   [YaRN](https://github.com/jquesnelle/yarn/blob/995db5b575e75230b3384d658f8b944c9662f775/LICENSE);

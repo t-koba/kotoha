@@ -111,21 +111,25 @@ and closed until evidence is tied to the same release artifact:
   library only in the evidence APK. It is not a 16 KB device execution test.
   Both this inventory and the unsigned release manifest check that the APK
   contains exactly the committed `assets/licenses/` files, byte for byte.
-  `android-evidence-runtime-apk-inventory` schema 4 binds each packaged
+  `android-evidence-runtime-apk-inventory` schema 5 binds each packaged
   runtime to its CMake link output by matching GNU build ID and ordered ELF
   `DT_NEEDED` entries across stripping. It records NDK/compiler identities,
-  archive names, origins, hashes, LLD archive statistics and named extractions,
-  plus a per-ABI `retained_sections` summary derived from the validated link
-  map. The summary binds the map digest and size, and records contribution and
-  retained-byte totals for archive members. Input/output section identities
-  are domain-separated SHA-256 values; raw maps, section names, symbols, source
-  paths and binaries stay on the runner. Direct objects are not itemized, and
-  duplicate member names in an archive are combined. This is not per-object
-  invocation or source/header provenance, complete dependency closure, notice
-  applicability, distribution rights or release evidence. The standalone
-  engine probe is a different link.
+  the configured NDK `llvm-ar` digest, archive names/origins/digests, LLD
+  archive statistics and named extractions, plus a per-ABI `retained_sections`
+  summary derived from the validated link map. For selected NDK archive members,
+  schema 5 records byte size and SHA-256 only when the member name is unique;
+  duplicate names are marked ambiguous with their occurrence count and are not
+  attributed to one object. Retained-section summaries still aggregate by
+  name. The report binds the map digest and size and records contribution and
+  retained-byte totals. Input/output section identities are domain-separated
+  SHA-256 values; raw maps, section names, symbols, source paths and binaries
+  stay on the runner. Direct objects and project-build archive member bytes are
+  not itemized. These hashes do not establish source/header provenance, exact
+  per-object invocation, complete dependency closure, notice applicability,
+  distribution rights or release evidence. The standalone engine probe is a
+  different link.
 
-  The exact schema-4 artifact from CI run `51934737403`, attempt `1`, source
+  The historical schema-4 artifact from CI run `51934737403`, attempt `1`, source
   SHA `099881eba5309f3a98cddec3451d88f7d7a862fc`, is
   `android-evidence-runtime-apk-inventory-1/android-evidence-runtime-apk-inventory.json`.
   It reports `app-debug.apk` at 175,513,173 bytes with SHA-256

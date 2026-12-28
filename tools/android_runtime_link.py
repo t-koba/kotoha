@@ -1,11 +1,15 @@
 """Bind private LLD link evidence to a packaged Android ELF."""
-from collections import defaultdict
+from collections import Counter, defaultdict
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
+import selectors
 import subprocess
 import sys
+import tempfile
+import time
 
 from tools.engine_probe.android_linkage import parse_needed
 
@@ -14,6 +18,92 @@ def _sha256(path):
     with path.open('rb') as stream:
         return hashlib.file_digest(stream, 'sha256').hexdigest()
 
+
+# Bound archive indexes in memory; selected object bytes are streamed to a temporary file.
+MAX_ARCHIVE_INDEX_BYTES = 4 * 1024 * 1024
+MAX_ARCHIVE_MEMBER_BYTES = 128 * 1024 * 1024
+_NDK_MEMBER_NAME = re.compile(r'[\w.+-]+\.o\Z', re.ASCII)
+
+
+def _bounded_archiver_output(command: list[str], limit: int, sink=None):
+    process = subprocess.Popen(
+        command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+    )
+    assert process.stdout is not None
+    total = 0
+    captured = bytearray() if sink is None else None
+    deadline = time.monotonic() + 30
+    try:
+        with selectors.DefaultSelector() as selector:
+            selector.register(process.stdout, selectors.EVENT_READ)
+            while True:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0 or not selector.select(remaining):
+                    raise subprocess.TimeoutExpired(command, 30)
+                chunk = os.read(
+                    process.stdout.fileno(), min(64 * 1024, limit + 1 - total),
+                )
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > limit:
+                    raise ValueError('LLVM archive output exceeds its bound')
+                if sink is None:
+                    captured.extend(chunk)
+                else:
+                    sink.write(chunk)
+        if process.wait(timeout=max(0.001, deadline - time.monotonic())) != 0:
+            raise ValueError('LLVM archive tool failed')
+    except BaseException:
+        if process.poll() is None:
+            process.kill()
+        process.wait()
+        raise
+    finally:
+        process.stdout.close()
+    return bytes(captured) if captured is not None else total
+
+
+def _selected_member_bytes(archive_tool: Path, archive: Path, names: list[str]) -> list[dict]:
+    selected = sorted(set(names))
+    if not selected:
+        return []
+    if any(not _NDK_MEMBER_NAME.fullmatch(name) for name in selected):
+        raise ValueError('invalid NDK archive member name')
+    try:
+        listing = _bounded_archiver_output(
+            [str(archive_tool), 't', str(archive)], MAX_ARCHIVE_INDEX_BYTES,
+        )
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        raise ValueError('cannot inspect NDK archive members') from None
+    counts = Counter(listing.splitlines())
+    records = []
+    for name in selected:
+        occurrences = counts[name.encode('ascii')]
+        if occurrences == 0:
+            raise ValueError('selected NDK archive member is missing')
+        if occurrences > 1:
+            records.append({
+                'member': name, 'status': 'duplicate_name',
+                'archive_occurrences': occurrences,
+            })
+            continue
+        try:
+            with tempfile.TemporaryFile(mode='w+b') as output:
+                size = _bounded_archiver_output(
+                    [str(archive_tool), 'p', str(archive), name],
+                    MAX_ARCHIVE_MEMBER_BYTES, output,
+                )
+                if size <= 0:
+                    raise ValueError('selected NDK archive member has invalid size')
+                output.seek(0)
+                digest = hashlib.file_digest(output, 'sha256').hexdigest()
+        except (OSError, subprocess.TimeoutExpired, ValueError):
+            raise ValueError('cannot read selected NDK archive member') from None
+        records.append({
+            'member': name, 'status': 'hashed', 'size_bytes': size, 'sha256': digest,
+        })
+    return records
 
 def _section_id(kind: str, name: str) -> str:
     return hashlib.sha256(
@@ -40,7 +130,7 @@ def _rows(path, header):
             yield line.rstrip('\n').split('\t')
 
 
-def _archives(directory, cwd, ndk, project):
+def _archives(directory, cwd, ndk, project, archive_tool):
     members = defaultdict(list)
     for _, extracted, _ in _rows(directory / 'extractions', 'reference\textracted\tsymbol'):
         match = re.fullmatch(r'(.+\.a)\(([\w.+-]+\.o)\)', extracted, re.ASCII)
@@ -66,8 +156,14 @@ def _archives(directory, cwd, ndk, project):
             origin = 'project_build'
         else:
             raise ValueError('archive outside runtime build and NDK')
-        records.append({'origin': origin, 'archive': path.name, 'sha256': _sha256(path),
-                        'members': int(total), 'extracted': int(count), 'named_extractions': names})
+        archive_record = {
+            'origin': origin, 'archive': path.name, 'sha256': _sha256(path),
+            'members': int(total), 'extracted': int(count), 'named_extractions': names,
+        }
+        if origin == 'ndk':
+            archive_record['selected_member_bytes'] = _selected_member_bytes(
+                archive_tool, path, names)
+        records.append(archive_record)
     if members or not records:
         raise ValueError('unmatched or missing archive statistics')
     return records
@@ -179,9 +275,14 @@ def runtime_link(directory: Path, packaged: Path, map_max_bytes: int) -> dict:
     elf = _elf(packaged)
     if elf != _elf(linked):
         raise ValueError('packaged runtime does not match recorded link')
+    archive_tool = (cc.parent / 'llvm-ar').resolve(strict=True)
+    if not archive_tool.is_file() or not archive_tool.is_relative_to(ndk):
+        raise ValueError('LLVM archive tool outside Android NDK or not a file')
     revision, = re.findall(r'(?m)^Pkg\.Revision[ \t]*=[ \t]*([0-9.]+)[ \t]*$',
                            (ndk / 'source.properties').read_text(encoding='utf-8'))
     return {**elf, 'ndk_revision': revision,
             'configured_clang_sha256': {'c': drivers[cc], 'cxx': drivers[cxx]},
-            'archives': _archives(directory, cwd, ndk, Path(__file__).resolve().parents[1]),
+            'configured_llvm_ar_sha256': _sha256(archive_tool),
+            'archives': _archives(directory, cwd, ndk, Path(__file__).resolve().parents[1],
+                                  archive_tool),
             'retained_sections': _retained_sections(cwd, ndk, map_path, map_max_bytes)}
