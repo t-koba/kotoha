@@ -26,11 +26,6 @@ final class NativeExportPanelUITests: XCTestCase {
     guard #available(macOS 27.0, *) else {
       throw XCTSkip("XCUIVoiceOverService requires macOS 27")
     }
-    app.launch()
-    let window = app.windows.firstMatch
-    XCTAssertTrue(window.waitForExistence(timeout: panelTimeout),
-                  "Main application window was not exposed to XCUI")
-
     let voiceOver = XCUIDevice.shared.voiceOverService
     let wasEnabled = voiceOver.isEnabled
     defer {
@@ -45,6 +40,12 @@ final class NativeExportPanelUITests: XCTestCase {
     if !wasEnabled {
       try voiceOver.enable()
     }
+    XCTAssertTrue(voiceOver.isEnabled, "VoiceOver did not enable before app launch")
+
+    app.launch()
+    let window = app.windows.firstMatch
+    XCTAssertTrue(window.waitForExistence(timeout: panelTimeout),
+                  "Main application window was not exposed to XCUI")
 
     let translation = "macOS panel probe"
     // Flutter publishes the field through its semantics tree while VoiceOver
