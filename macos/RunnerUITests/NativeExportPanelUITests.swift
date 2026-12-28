@@ -51,6 +51,9 @@ final class NativeExportPanelUITests: XCTestCase {
     app.activate()
     try voiceOver.enable()
     XCTAssertTrue(voiceOver.isEnabled, "VoiceOver did not enable after app launch")
+    // Focus the native app window after VoiceOver is active so the Flutter
+    // macOS accessibility bridge can observe the focused-app transition.
+    window.click()
 
     let translation = "macOS panel probe"
     // A lazy ListView can replace the field's native semantics node after
