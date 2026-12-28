@@ -31,13 +31,14 @@
   **Save workspace** in development builds writes an authenticated encrypted
   draft through the platform protected-key store where one is selected and
   available (Windows DPAPI/CNG, Apple Keychain+CommonCrypto, Android
-  Keystore); the saved draft is restored at startup. A saved draft in an
-  older format is rewritten in the current format when it loads; if that
-  rewrite fails, the readable saved copy is kept and the rewrite is retried
-  at the next start. If an existing saved workspace finishes loading after
-  editing begins, Kotoha asks whether to keep current edits or use the saved
-  workspace; the stored copy's contents are not replaced until an explicit
-  save. Where no store is available, saving is unavailable and fails closed.
+  Keystore); the saved draft is restored at startup. Older Kotoha draft
+  formats are unsupported: this build leaves their stored bytes unchanged
+  and does not migrate them. Export an older draft from the build that created
+  it before switching. If a current-format saved workspace finishes loading
+  after editing begins, Kotoha asks whether to keep current edits or use the
+  saved workspace; the stored copy's contents are not replaced until an
+  explicit save. Where no store is available, saving is unavailable and fails
+  closed.
   There is no plaintext draft persistence and no plaintext fallback.
 - **Encrypted portable backup** (passphrase, production profile
   `argon2id13-interactive-v1`) is a separate development-build route on
