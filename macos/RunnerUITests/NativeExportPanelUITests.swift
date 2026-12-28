@@ -42,14 +42,14 @@ final class NativeExportPanelUITests: XCTestCase {
         }
       }
     }
-    if wasEnabled {
-      try voiceOver.disable()
+    if !wasEnabled {
+      try voiceOver.enable()
     }
 
     let translation = "macOS panel probe"
-    // Re-resolve the field after each scroll: a lazy Flutter ListView can
-    // replace its native semantics node. Reveal while VoiceOver is disabled,
-    // then enable it for the observed focus and speech assertions.
+    // Flutter publishes the field through its semantics tree while VoiceOver
+    // is active. Keep VoiceOver on during discovery and reveal because a lazy
+    // ListView can replace the field's native semantics node after scrolling.
     func translationField() -> XCUIElement {
       app.descendants(matching: .any).matching(NSPredicate(
         format: "identifier == %@ AND (elementType == %d OR elementType == %d)",
@@ -59,9 +59,8 @@ final class NativeExportPanelUITests: XCTestCase {
     }
     var field = translationField()
     if !field.exists || !field.isHittable {
-      // Flutter's ListView is not exposed as an XCUI ScrollView here. Use
-      // bounded macOS scroll-wheel events rather than a drag that can select
-      // text, and stop without adding a second full panel timeout.
+      // Use bounded macOS scroll-wheel events rather than a drag that can
+      // select text, and stop without adding a second full panel timeout.
       let frame = window.frame
       guard !frame.isNull && frame.origin.x.isFinite && frame.origin.y.isFinite
           && frame.width.isFinite && frame.height.isFinite
@@ -92,7 +91,6 @@ final class NativeExportPanelUITests: XCTestCase {
     }
     XCTAssertTrue(field.exists && field.isHittable,
                   "Translation field is unavailable after bounded window scrolling")
-    try voiceOver.enable()
     XCTAssertTrue(
       try voiceOverAnnounces(["Translation text 1"], service: voiceOver, maxSteps: 24),
       "VoiceOver did not reach the ordinary workspace translation field")
