@@ -76,24 +76,30 @@ API, not adoption or a quality/platform claim.
   image locations; the API documentation does not establish Kotoha accuracy,
   general reading order, layout fidelity, device performance, or memory use.
   The operator's policy makes this OS-managed capability eligible for
-  evaluation because Kotoha adds no model weights. The latest non-gating CI
-  probe (run `52611127775`, SHA
-  `55b46b190c7ea2285cafabccd97e01911156d9eb`) used an in-memory, one-line
-  synthetic image on macOS 27.0.1. Vision reported current/default revision 3
-  and supported revisions 1–3; the probe tested revisions 3 and 2. At both
-  tested revisions, `.fast` exactly matched `Kotoha OCR 123` and reported
-  `de-DE`, `en-US`, `es-ES`, `fr-FR`, `it-IT`, and `pt-BR`. `.accurate` failed
-  with `Foundation._GenericObjCError` code 0 at both revisions. Although the
-  language query ran first for each level, the earlier probe omitted the
-  supported-language list from failure records, so this run establishes that
-  list only for `.fast`. It did not record geometry or reading order. The
-  synthetic result is not product OCR quality, latency, file-lifecycle,
-  accessibility, iOS, or broader platform evidence; the `.accurate` failure
-  remains unresolved. The non-gating probe now queries every supported
-  revision, retains language lists on recognition failures, and reports
-  normalized boxes and a two-line synthetic reading-order comparison; these
-  expanded observations still require a subsequent exact macOS CI run. Vision
-  is still not an adopted Kotoha route.
+  evaluation because Kotoha adds no model weights.
+  The latest non-gating Vision probe ran in CI run `52619465998` on SHA
+  `107b20f0d4e2eb7b1e31c6f0f622845f29f7b1b4` (`vcs-read/48b5760072b442d48a019927a66bf6ee`).
+  The same macOS job failed on the separate native editor-name assertion; the
+  probe step itself completed and is the only evidence used here. On macOS
+  27.0.1, Vision reported current/default revision 3 and supported revisions
+  1–3; the probe tested all three. For every revision, `.fast` exactly matched
+  the two synthetic lines `Kotoha OCR 123` and `Layout sample 456`, returned
+  valid normalized lower-left boxes, and matched their synthetic reading
+  order. The `.fast` language lists were `[en-US]` at revision 1 and
+  `[de-DE, en-US, es-ES, fr-FR, it-IT, pt-BR]` at revisions 2 and 3.
+
+  `.accurate` failed on all three revisions with
+  `Foundation._GenericObjCError` code 0. Its language enumeration was `[en-US]`
+  at revision 1; `[de-DE, en-US, es-ES, fr-FR, it-IT, pt-BR, zh-Hans, zh-Hant]`
+  at revision 2; and `[ar-SA, ars-SA, cs-CZ, da-DK, de-DE, en-US, es-ES, fi-FI,
+  fr-FR, hi-IN, id-ID, it-IT, ja-JP, ko-KR, mr-IN, ms-MY, nb-NO, nl-NL, nn-NO,
+  no-NO, pl-PL, pt-BR, ro-RO, ru-RU, sv-SE, th-TH, tr-TR, uk-UA, vi-VT,
+  yue-Hans, yue-Hant, zh-Hans, zh-Hant]` at revision 3. These are API-reported
+  language enumerations, not successful recognition results; the accurate
+  request failed even where a language was listed. The synthetic fast result
+  does not establish recognition quality, a Japanese fast route, file/privacy
+  behavior, performance, or product OCR. Vision remains unadopted; all product
+  adoption gates below still apply.
 - [Android ML Kit Text Recognition v2](https://developers.google.com/ml-kit/vision/text-recognition/v2/android)
   offers bundled, statically linked recognizers for Latin, Chinese, Devanagari,
   Japanese and Korean scripts. Google reports about 4 MB added per script and
