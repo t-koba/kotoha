@@ -1114,6 +1114,13 @@ jobs:
             -default-test-execution-time-allowance 30 \
             -maximum-test-execution-time-allowance 30 \
             CODE_SIGN_IDENTITY="-"
+      # Non-gating synthetic probe; it evaluates the OS API, not a product route.
+      - name: Probe Apple Vision with synthetic text
+        id: macos-vision-probe
+        if: ${{ !cancelled() && steps.validation-build.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 5
+        run: swift tools/apple_vision_probe.swift
       - name: Exercise workspace export with native Cancel independently of VoiceOver
         id: macos-native-cancel
         timeout-minutes: 5

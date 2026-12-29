@@ -1,0 +1,93 @@
+import CoreGraphics
+import CoreText
+import Foundation
+import Vision
+
+// One synthetic current-host probe, not an OCR quality or product-route test.
+private let expectedText = "Kotoha OCR 123"
+
+private func syntheticTextImage() -> (CGImage, Data)? {
+  let width = 1200
+  let height = 320
+  let colorSpace = CGColorSpaceCreateDeviceRGB()
+  var pixels = Data(count: width * height * 4)
+  let image = pixels.withUnsafeMutableBytes { buffer -> CGImage? in
+    guard let address = buffer.baseAddress,
+      let context = CGContext(
+        data: address,
+        width: width,
+        height: height,
+        bitsPerComponent: 8,
+        bytesPerRow: width * 4,
+        space: colorSpace,
+        bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+      )
+    else { return nil }
+
+    context.setFillColor(CGColor(gray: 1, alpha: 1))
+    context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+    let font = CTFontCreateWithName("Helvetica-Bold" as CFString, 76, nil)
+    let attributes: [NSAttributedString.Key: Any] = [
+      NSAttributedString.Key(kCTFontAttributeName as String): font,
+      NSAttributedString.Key(kCTForegroundColorAttributeName as String): CGColor(gray: 0, alpha: 1),
+    ]
+    let line = CTLineCreateWithAttributedString(
+      NSAttributedString(string: expectedText, attributes: attributes)
+    )
+    context.textPosition = CGPoint(x: 48, y: 128)
+    CTLineDraw(line, context)
+    return context.makeImage()
+  }
+  guard let image else { return nil }
+  return (image, pixels)
+}
+
+private func report(_ status: String, _ details: [String: Any] = [:]) -> [String: Any] {
+  var result = details
+  result["status"] = status
+  result["os_version"] = ProcessInfo.processInfo.operatingSystemVersionString
+  return result
+}
+
+private func probe() -> [String: Any] {
+  let request = VNRecognizeTextRequest()
+  request.recognitionLevel = .accurate
+  request.usesLanguageCorrection = false
+
+  let languages: [String]
+  do { languages = try request.supportedRecognitionLanguages().sorted() }
+  catch {
+    let error = error as NSError
+    return report("language-query-failed", ["error_domain": error.domain, "error_code": error.code])
+  }
+  let english = languages.first(where: { $0.lowercased() == "en-us" })
+    ?? languages.first(where: { $0.lowercased().hasPrefix("en-") })
+    ?? languages.first(where: { $0.lowercased() == "en" })
+  guard let english else { return report("english-unavailable", ["supported_languages": languages]) }
+  guard let (image, pixels) = syntheticTextImage() else {
+    return report("synthetic-image-failed", ["supported_languages": languages])
+  }
+
+  request.recognitionLanguages = [english]
+  do {
+    try withExtendedLifetime(pixels) {
+      try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
+    }
+  } catch {
+    let error = error as NSError
+    return report("recognition-failed", ["language": english,
+      "error_domain": error.domain, "error_code": error.code])
+  }
+
+  let recognized = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
+  let normalized = recognized.joined(separator: " ").split(whereSeparator: { $0.isWhitespace })
+    .joined(separator: " ").lowercased()
+  let exactMatch = normalized.contains(expectedText.lowercased())
+  return report(exactMatch ? "matched" : (recognized.isEmpty ? "no-text" : "mismatch"),
+    ["recognition_level": "accurate", "language": english, "supported_languages": languages,
+      "expected_text": expectedText, "recognized_text": recognized, "exact_match": exactMatch])
+}
+
+let result = probe()
+let data = try? JSONSerialization.data(withJSONObject: result, options: [.sortedKeys])
+print(data.flatMap { String(data: $0, encoding: .utf8) } ?? "{\"status\":\"report-encoding-failed\"}")
