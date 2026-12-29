@@ -54,13 +54,14 @@ set without quantization, which is unmeasured.
 
 ## Platform OCR candidates (evidence only, not adopted)
 
-Native APIs may avoid adding an OCR model, but their coverage is platform-
-specific and is not yet a Kotoha route:
+Platform APIs may avoid Kotoha-managed OCR weights while still executing
+OS-provided recognition models; their coverage is platform-specific and they
+are not yet Kotoha routes:
 
-- [Apple Vision text recognition](https://developer.apple.com/documentation/vision/recognizing-text-in-images) states that Vision processing is on-device and supports offline use. Its `supportedRecognitionLanguages` API reports languages available for the OS version; that list and recognition quality must be measured on each supported target.
-- [Android ML Kit Text Recognition v2](https://developers.google.com/ml-kit/vision/text-recognition/v2/android) offers bundled, statically linked recognizers for Latin, Chinese, Devanagari, Japanese and Korean scripts. Google reports about 4 MB added per script and architecture for the bundled option, with non-Latin recognizers slower than Latin on most devices. This script list does not establish Kotoha language coverage, and the dependency's terms and distribution conditions still need review.
+- [Apple Vision text recognition](https://developer.apple.com/documentation/vision/recognizing-text-in-images) states that Vision runs on the user's device and supports offline use. Its fast recognition path uses a small machine-learning model; its accurate path uses a neural network. `VNRecognizeTextRequest` can report language identifiers supported by the request's recognition level and revision, so this is not a fixed Kotoha language-coverage list. Vision would avoid Kotoha bundling or downloading OCR weights, but it is not model-free: it relies on Apple-managed recognition models. Whether that system-provided inference fits the operator's sole-model decision remains unresolved; no Vision route is adopted.
+- [Android ML Kit Text Recognition v2](https://developers.google.com/ml-kit/vision/text-recognition/v2/android) offers bundled, statically linked recognizers for Latin, Chinese, Devanagari, Japanese and Korean scripts. Google reports about 4 MB added per script and architecture for the bundled option, with non-Latin recognizers slower than Latin on most devices. This script list does not establish Kotoha language coverage, and using the bundled option would add model assets and a dependency whose terms and distribution conditions still need review.
 
-These vendor descriptions establish neither Kotoha quality, offline behavior in its app lifecycle, reading order or layout fidelity, nor support for the F06/F07/F10 workflows. Before any adoption, map exact OS/API availability and language/script coverage to the workspace contract, close dependency and privacy requirements, and measure recognition, memory and latency on supported devices. No route is enabled by this screening.
+These vendor descriptions establish neither Kotoha quality, offline behavior in its app lifecycle, reading order or layout fidelity, nor support for the F06/F07/F10 workflows. Before any adoption, resolve the model-policy boundary, map exact OS/API availability and language/script coverage to the workspace contract, close dependency and privacy requirements, and measure recognition, memory and latency on supported devices. No route is enabled by this screening.
 
 ## Adoption gates
 
