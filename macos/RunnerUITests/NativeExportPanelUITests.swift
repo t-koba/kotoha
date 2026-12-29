@@ -86,6 +86,11 @@ final class NativeExportPanelUITests: XCTestCase {
                   "NSWorkspace did not observe VoiceOver enabled after the foreground transition")
     app.activate()
 
+    // Assert the initial field through real VoiceOver navigation before
+    // checking that XCUI can interact with its accessibility representation.
+    XCTAssertTrue(
+      try voiceOverAnnounces(["Source language"], service: voiceOver, maxSteps: 16),
+      "VoiceOver did not reach the initially visible source-language field")
     let readinessTimeout = min(panelTimeout, 5)
     let sourceLanguage = app.descendants(matching: .any).matching(NSPredicate(
       format: "identifier == %@", "source-language")).firstMatch
