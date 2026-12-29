@@ -285,11 +285,15 @@ route. Two origins matter for binary delivery:
   (FSF, GPLv3+ with GCC Runtime Library Exception 3.1). The LLVM header
   alone does not document separate permission for the port. For combined
   target code, the [exception](https://github.com/gcc-mirror/gcc/blob/33befddcb849235353dc263db1c7d07dc15c9faa/COPYING.RUNTIME)
-  permits independent modules under their own terms if **all** target code
-  comes from eligible compilation processes, including builds without any
-  GCC-based work as compiler tools. Verify the release link still uses
-  those prebuilts and an eligible toolchain for app and llama.cpp sources. Do not infer a grant to
-  redistribute runtime sources or compiler intermediates.
+  permits independent modules under their own terms only if **all** target
+  code comes from eligible compilation processes. It defines an eligible
+  process as using GCC (alone or with other GPL-compatible software), or as
+  proceeding without using any work based on GCC. The verified NDK Clang
+  recipe and archive identity do not establish how that second condition
+  applies to this GCC-derived source, or attest the exact future release link.
+  Keep this rights gate open; do not treat Clang-only tooling as sufficient
+  evidence, and do not infer a grant to redistribute runtime sources or
+  compiler intermediates.
 
 ## Decision
 
