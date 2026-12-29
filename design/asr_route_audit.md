@@ -228,7 +228,15 @@ quality measurement with this model.
   resource control, accessibility and failure behavior on the chosen target.
 - Measure quality on rights-cleared speech with declared language, noise and
   recording conditions, fixed decoding and normalization, and raw plus
-  versioned normalized metrics. For tonal or diacritic-sensitive orthographies,
+  versioned normalized metrics. Report per-speaker distributions and lower-tail
+  outcomes with cohort sizes alongside pooled scores; disaggregate reliable,
+  consented speaker-group labels when sample sizes support it, and mark smaller
+  cohorts exploratory. A 326-speaker, one-passage preprint reports Apple Speech
+  under default settings rather than an enforced offline mode (arXiv:2612.41478v1;
+  HTML fetch receipt `7e774737bd262df8c1be82ed5978ad4963f751df55bb18f94151f201b0bf97f2`,
+  SHA-256 `26759b83c7450529b28c972e5c1ba859758668df0d1098469dbf584db67d4161`);
+  it motivates disaggregated evaluation but establishes neither Kotoha route
+  quality nor on-device behavior. For tonal or diacritic-sensitive orthographies,
   keep distinction-preserving WER/CER primary and report tone-stripped scores
   only as separate diagnostics. FonBench (arXiv:
   [2612.04743v1](https://arxiv.org/html/2612.04743v1); HTML receipt
