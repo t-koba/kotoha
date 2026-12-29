@@ -109,7 +109,7 @@ def build_inventory(
     for rows in (native, licenses):
         rows.sort(key=lambda row: str(row["path"]))
     return {
-        "schema_version": 5,
+        "schema_version": 6,
         "evidence_only": True,
         "source_sha": source_sha,
         "run_id": run_id,
@@ -118,12 +118,12 @@ def build_inventory(
         "native_libraries": native,
         "license_assets": licenses,
         "limitations": (
-            "The report contains no APK/model bytes, test text, raw maps, section names, source paths or symbols; "
-            "section identities are domain-separated SHA-256 values. Selected NDK archive members have byte hashes "
-            "only when their names are unique; duplicate names are marked ambiguous, and retained-section summaries "
-            "still aggregate by name. Direct objects and project-build archive member bytes are not itemized. "
-            "This does not establish source/header provenance, complete dependency or notice closure, license "
-            "applicability, distribution rights, installability, product support, or release acceptance."
+            "The report contains no APK/model bytes, test text, raw maps, section names or symbols; section identities "
+            "are domain-separated SHA-256 values. Runtime source provenance contains only root-relative source/header "
+            "paths, byte hashes and compile-command hashes; raw commands and host paths are omitted. Selected NDK "
+            "archive members have byte hashes only when their names are unique; duplicate names are marked ambiguous, "
+            "and retained-section summaries still aggregate by name. This does not establish notice applicability, "
+            "distribution rights, installability, product support, or release acceptance."
         ),
     }
 

@@ -12,6 +12,7 @@ import tempfile
 import time
 
 from tools.engine_probe.android_linkage import parse_needed
+from tools.android_runtime_source_provenance import source_provenance
 
 
 def _sha256(path):
@@ -260,10 +261,13 @@ def _retained_sections(build: Path, ndk: Path, map_path: Path, max_bytes: int) -
 
 def runtime_link(directory: Path, packaged: Path, map_max_bytes: int) -> dict:
     inputs = (directory / 'inputs').read_text(encoding='utf-8').splitlines()
-    if len(inputs) != 6 or not all(Path(line).is_absolute() for line in inputs):
+    if len(inputs) != 7 or not all(Path(line).is_absolute() for line in inputs):
         raise ValueError('incomplete CMake runtime link record')
     cwd, ndk, linked, cc, cxx = (Path(line).resolve(strict=True) for line in inputs[:5])
     map_path = Path(inputs[5])
+    llama_source = Path(inputs[6]).resolve(strict=True)
+    if not llama_source.is_relative_to(cwd):
+        raise ValueError('pinned llama.cpp source is outside the runtime build')
     if map_path.is_symlink() or not map_path.is_file():
         raise ValueError('runtime linker map is missing or not a regular file')
     if isinstance(map_max_bytes, bool) or not isinstance(map_max_bytes, int) or map_max_bytes <= 0:
@@ -280,9 +284,12 @@ def runtime_link(directory: Path, packaged: Path, map_max_bytes: int) -> dict:
         raise ValueError('LLVM archive tool outside Android NDK or not a file')
     revision, = re.findall(r'(?m)^Pkg\.Revision[ \t]*=[ \t]*([0-9.]+)[ \t]*$',
                            (ndk / 'source.properties').read_text(encoding='utf-8'))
+    retained = _retained_sections(cwd, ndk, map_path, map_max_bytes)
+    root = Path(__file__).resolve().parents[1]
     return {**elf, 'ndk_revision': revision,
             'configured_clang_sha256': {'c': drivers[cc], 'cxx': drivers[cxx]},
             'configured_llvm_ar_sha256': _sha256(archive_tool),
-            'archives': _archives(directory, cwd, ndk, Path(__file__).resolve().parents[1],
-                                  archive_tool),
-            'retained_sections': _retained_sections(cwd, ndk, map_path, map_max_bytes)}
+            'archives': _archives(directory, cwd, ndk, root, archive_tool),
+            'retained_sections': retained,
+            'source_provenance': source_provenance(
+                cwd, directory, ndk, llama_source, root, map_max_bytes)}

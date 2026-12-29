@@ -114,9 +114,12 @@ and closed until evidence is tied to the same release artifact:
   The manifest lists the committed license assets, including the llama.cpp
   MIT notice, but the same run's Android POM report still marks
   `com.google.guava:listenablefuture:1.0` ambiguous and four Flutter engine
-  artifacts missing (`vcs-read/64e90f59874d4409afa2d9086c51ca44`). Those rows
-  do not resolve package membership, notice applicability, or distribution
-  rights. This exact APK has no release-specific manifest, verified install/
+  artifacts missing (`vcs-read/64e90f59874d4409afa2d9086c51ca44`). These are
+  Android/Flutter package-level metadata rows, not entries in the selected
+  native runtime's `DT_NEEDED` list; the Flutter engine libraries remain
+  separate packaged components. Neither the POM rows nor the ELF link record
+  settle their app-level notice and distribution review. This exact APK has no
+  release-specific manifest, verified install/
   launch, or matching user instructions; it cannot ship as a translation
   release. The opt-in workflow checks that the runtime `.so` exists for
   `arm64-v8a` and `x86_64`, then writes a deterministic, metadata-only
@@ -127,23 +130,28 @@ and closed until evidence is tied to the same release artifact:
   library only in the evidence APK. It is not a 16 KB device execution test.
   Both this inventory and the unsigned release manifest check that the APK
   contains exactly the committed `assets/licenses/` files, byte for byte.
-  `android-evidence-runtime-apk-inventory` schema 5 binds each packaged
+  `android-evidence-runtime-apk-inventory` schema 6 binds each packaged
   runtime to its CMake link output by matching GNU build ID and ordered ELF
   `DT_NEEDED` entries across stripping. It records NDK/compiler identities,
   the configured NDK `llvm-ar` digest, archive names/origins/digests, LLD
   archive statistics and named extractions, plus a per-ABI `retained_sections`
-  summary derived from the validated link map. For selected NDK archive members,
-  schema 5 records byte size and SHA-256 only when the member name is unique;
-  duplicate names are marked ambiguous with their occurrence count and are not
-  attributed to one object. Retained-section summaries still aggregate by
-  name. The report binds the map digest and size and records contribution and
-  retained-byte totals. Input/output section identities are domain-separated
-  SHA-256 values; raw maps, section names, symbols, source paths and binaries
-  stay on the runner. Direct objects and project-build archive member bytes are
-  not itemized. These hashes do not establish source/header provenance, exact
-  per-object invocation, complete dependency closure, notice applicability,
-  distribution rights or release evidence. The standalone engine probe is a
-  different link.
+  summary derived from the validated link map. For unique selected NDK archive
+  members it records byte size and SHA-256; duplicate names are marked
+  ambiguous. Retained-section summaries still aggregate by name, with the map
+  digest/size and contribution/retained-byte totals bound into the report.
+  Schema 6 also joins CMake's compile database and dependency files to each
+  direct Kotoha source and each project-build archive object selected by the
+  validated link map. It records root-relative Kotoha, pinned llama.cpp,
+  generated-build and NDK source/header identities with sizes and SHA-256,
+  selected object hashes, and compile-command hashes. The llama.cpp revision
+  and archive hash come from the pinned fixture manifest. Raw commands, host
+  paths, maps, section names, symbols and binaries stay on the runner. This
+  establishes compile-input provenance for project-built objects; it does not
+  map NDK prebuilt members back to their exact source/patch inputs or establish
+  notice applicability, complete dependency closure, distribution rights or
+  release evidence. The schema-5 artifact from CI run `52544107114` predates
+  this addition; a real schema-6 Android artifact is still pending CI. The
+  standalone engine probe is a different link.
 
   The historical schema-4 artifact from CI run `51934737403`, attempt `1`, source
   SHA `099881eba5309f3a98cddec3451d88f7d7a862fc`, is

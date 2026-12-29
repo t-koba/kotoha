@@ -5,6 +5,7 @@ option(KOTOHA_EVIDENCE_RUNTIME "Build the debug-only Android model consumer" OFF
 if(NOT KOTOHA_EVIDENCE_RUNTIME)
     return()
 endif()
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 if(NOT ANDROID OR NOT ANDROID_PLATFORM STREQUAL "android-35" OR
    NOT (ANDROID_ABI STREQUAL "arm64-v8a" OR ANDROID_ABI STREQUAL "x86_64") OR
    NOT ANDROID_STL STREQUAL "c++_static")
@@ -35,7 +36,15 @@ if(DEFINED ENV{KOTOHA_LINK_EVIDENCE})
         message(FATAL_ERROR "Android link evidence requires NDK Clang for C and C++")
     endif()
     file(GENERATE OUTPUT "${evidence}/inputs" CONTENT
-        "${CMAKE_BINARY_DIR}\n${ANDROID_NDK}\n$<TARGET_FILE:kotoha_android_runtime>\n${CMAKE_C_COMPILER}\n${CMAKE_CXX_COMPILER}\n${link_map}\n")
+        "${CMAKE_BINARY_DIR}\n${ANDROID_NDK}\n$<TARGET_FILE:kotoha_android_runtime>\n${CMAKE_C_COMPILER}\n${CMAKE_CXX_COMPILER}\n${link_map}\n${KOTOHA_LLAMA_SOURCE_DIR}\n")
+    get_target_property(runtime_sources kotoha_android_runtime SOURCES)
+    file(WRITE "${evidence}/direct-sources" "")
+    foreach(source IN LISTS runtime_sources)
+        if(NOT IS_ABSOLUTE "${source}")
+            get_filename_component(source "${source}" ABSOLUTE BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+        endif()
+        file(APPEND "${evidence}/direct-sources" "${source}\n")
+    endforeach()
     target_link_options(kotoha_android_runtime PRIVATE
         "-Wl,--print-archive-stats=${evidence}/archives"
         "-Wl,--why-extract=${evidence}/extractions"

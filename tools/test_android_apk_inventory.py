@@ -115,7 +115,7 @@ class AndroidApkInventoryTests(unittest.TestCase):
                 apk, source_sha=SOURCE_SHA, run_id="123", run_attempt="2",
                 notices={APK_LICENSE: NOTICES[APK_LICENSE]},
             )
-            self.assertEqual(report["schema_version"], 5)
+            self.assertEqual(report["schema_version"], 6)
             self.assertEqual(report["source_sha"], SOURCE_SHA)
             self.assertEqual(report["run_id"], "123")
             self.assertEqual(report["run_attempt"], "2")
@@ -195,8 +195,29 @@ class AndroidApkInventoryTests(unittest.TestCase):
                 f'  1000 1000 8 4 {archive}(regex.cpp.o):({private_section})\n',
                 encoding='utf-8',
             )
+            source_root = Path(__file__).resolve().parents[1]
+            direct_source = source_root / 'android/app/src/main/cpp/native_runtime_jni.cpp'
+            direct_object = build / 'CMakeFiles/kotoha_android_runtime.dir/native_runtime_jni.cpp.o'
+            direct_object.parent.mkdir(parents=True)
+            direct_object.write_bytes(b'native object')
+            header = source_root / 'android/app/src/main/cpp/kotoha_runtime_internal.h'
+            ndk_header = ndk / 'sysroot/include/android/log.h'
+            ndk_header.parent.mkdir(parents=True)
+            ndk_header.write_bytes(b'ndk header')
+            depfile = direct_object.with_suffix('.o.d')
+            depfile.write_text(
+                f'{direct_object}: {direct_source} {header} {ndk_header}\n', encoding='utf-8')
+            (build / 'compile_commands.json').write_text(json.dumps([{
+                'directory': str(build), 'file': str(direct_source),
+                'output': str(direct_object),
+                'command': f'clang++ -c {direct_source} -o {direct_object} -MF {depfile}',
+            }]), encoding='utf-8')
+            (evidence / 'direct-sources').write_text(f'{direct_source}\n', encoding='utf-8')
+            llama_source = build / '_deps/llama_cpp-src'
+            llama_source.mkdir(parents=True)
             (evidence / 'inputs').write_text(
-                f'{build}\n{ndk}\n{linked}\n{cc}\n{cc}\n{map_path}\n', encoding='utf-8')
+                f'{build}\n{ndk}\n{linked}\n{cc}\n{cc}\n{map_path}\n{llama_source}\n',
+                encoding='utf-8')
             (ndk / 'source.properties').write_text('Pkg.Revision = 28.2.13676358\n')
             (evidence / 'archives').write_text(
                 f'members\textracted\tarchive\n2\t1\t{archive}\n2\t0\t{archive}\n',
@@ -224,6 +245,17 @@ class AndroidApkInventoryTests(unittest.TestCase):
                     link['configured_llvm_ar_sha256'], hashlib.sha256(b'archive tool').hexdigest())
                 self.assertEqual(link['needed'], ['libm.so'])
                 self.assertEqual(link['archives'][0]['selected_member_bytes'], member_bytes)
+                provenance = link['source_provenance']
+                self.assertEqual(provenance['schema_version'], 1)
+                self.assertEqual(len(provenance['compile_units']), 1)
+                self.assertEqual(provenance['compile_units'][0]['source'], {
+                    'origin': 'kotoha', 'path': 'android/app/src/main/cpp/native_runtime_jni.cpp',
+                })
+                self.assertIn({
+                    'origin': 'ndk', 'path': 'sysroot/include/android/log.h',
+                    'size_bytes': len(b'ndk header'),
+                    'sha256': hashlib.sha256(b'ndk header').hexdigest(),
+                }, provenance['source_and_header_inputs'])
                 retained = link['retained_sections']
                 self.assertEqual(retained['schema_version'], 1)
                 self.assertEqual(retained['map']['sha256'], map_digest)

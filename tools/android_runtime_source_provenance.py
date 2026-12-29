@@ -1,0 +1,243 @@
+"""Build a sanitized source/header inventory for the selected Android runtime inputs."""
+import hashlib
+import json
+from pathlib import Path
+import re
+import shlex
+
+
+def _digest(path):
+    with path.open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
+def _identity(path, roots):
+    try:
+        path = path.resolve(strict=True)
+    except OSError:
+        raise ValueError('runtime source input is missing') from None
+    if not path.is_file():
+        raise ValueError('runtime source input is not a file')
+    for name, root in roots:
+        try:
+            relative = path.relative_to(root)
+        except ValueError:
+            continue
+        if not relative.parts:
+            raise ValueError('invalid runtime source path')
+        return {
+            'origin': name, 'path': relative.as_posix(),
+            'size_bytes': path.stat().st_size, 'sha256': _digest(path),
+        }
+    raise ValueError('runtime source input is outside pinned roots')
+
+
+def _arguments(entry):
+    arguments = entry.get('arguments')
+    if arguments is not None:
+        if type(arguments) is not list or any(type(value) is not str for value in arguments):
+            raise ValueError('invalid runtime compile arguments')
+        return arguments, json.dumps(arguments, separators=(',', ':')).encode()
+    command = entry.get('command')
+    if type(command) is not str:
+        raise ValueError('runtime compile command is missing')
+    try:
+        return shlex.split(command), command.encode('utf-8')
+    except ValueError:
+        raise ValueError('invalid runtime compile command') from None
+
+
+def _option(arguments, option):
+    for index, value in enumerate(arguments):
+        if value == option:
+            return arguments[index + 1] if index + 1 < len(arguments) else None
+        if value.startswith(option) and len(value) > len(option):
+            return value[len(option):]
+    return None
+
+
+def _depfile(path, directory, build, max_bytes):
+    try:
+        raw = path.read_bytes()
+        if len(raw) > max_bytes:
+            raise ValueError
+        text = raw.decode('utf-8').replace('\\\r\n', ' ').replace('\\\n', ' ')
+        _, separator, body = text.partition(':')
+        if not separator:
+            raise ValueError
+        tokens = shlex.split(body)
+        if not tokens:
+            raise ValueError
+        paths = []
+        for token in tokens:
+            candidate = Path(token)
+            if not candidate.is_absolute():
+                candidate = directory / candidate
+            candidate = candidate.resolve(strict=True)
+            paths.append(candidate)
+        return paths
+    except (OSError, UnicodeError, ValueError):
+        raise ValueError('invalid runtime compiler dependency file') from None
+
+
+def source_provenance(build, evidence, ndk, llama_source, source_root, max_bytes):
+    build = build.resolve(strict=True)
+    evidence = evidence.resolve(strict=True)
+    ndk = ndk.resolve(strict=True)
+    llama_source = llama_source.resolve(strict=True)
+    source_root = source_root.resolve(strict=True)
+    manifest = evidence / 'direct-sources'
+    database_path = build / 'compile_commands.json'
+    archive_path = build / 'validated-kotoha-runtime-link/kotoha-runtime.map.archives.json'
+    for path in (manifest, database_path, archive_path):
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > max_bytes:
+            raise ValueError('runtime source evidence is missing or too large')
+
+    direct = set()
+    try:
+        for raw in manifest.read_text(encoding='utf-8').splitlines():
+            path = Path(raw)
+            if not path.is_absolute():
+                raise ValueError
+            path = path.resolve(strict=True)
+            if not path.is_relative_to(source_root) or path in direct:
+                raise ValueError
+            direct.add(path)
+    except (OSError, UnicodeError, ValueError):
+        raise ValueError('invalid runtime direct-source manifest') from None
+    if not direct:
+        raise ValueError('runtime direct-source manifest is empty')
+
+    try:
+        database = json.loads(database_path.read_bytes())
+        archives = json.loads(archive_path.read_bytes())
+        if type(database) is not list or not isinstance(archives, dict) or archives.get('schema') != 2:
+            raise ValueError
+    except (OSError, ValueError):
+        raise ValueError('invalid runtime compilation evidence') from None
+
+    selected = {}
+    for archive in archives.get('archives', []):
+        if not isinstance(archive, dict) or archive.get('root') not in ('build', 'ndk'):
+            raise ValueError('invalid runtime archive evidence')
+        if archive['root'] != 'build':
+            continue
+        name, members = archive.get('path'), archive.get('members')
+        if type(name) is not str or type(members) is not list:
+            raise ValueError('invalid runtime project archive evidence')
+        for member in members:
+            if type(member) is not str:
+                raise ValueError('invalid runtime project object')
+            path = Path(member)
+            if not path.is_absolute():
+                path = build / path
+            try:
+                path = path.resolve(strict=True)
+            except OSError:
+                raise ValueError('selected runtime project object is missing') from None
+            if not path.is_relative_to(build) or path in selected:
+                raise ValueError('invalid or duplicate selected runtime project object')
+            selected[path] = Path(name).name
+
+    roots = [('llama.cpp', llama_source), ('generated', build), ('ndk', ndk), ('kotoha', source_root)]
+    by_source, by_object = {}, {}
+    for row in database:
+        if not isinstance(row, dict) or type(row.get('directory')) is not str or type(row.get('file')) is not str:
+            raise ValueError('invalid runtime compile database entry')
+        directory = Path(row['directory']).resolve(strict=True)
+        source = Path(row['file'])
+        if not source.is_absolute():
+            source = directory / source
+        try:
+            source = source.resolve(strict=True)
+        except OSError:
+            raise ValueError('runtime compile source is missing') from None
+
+        arguments, command_bytes = _arguments(row)
+        raw_output = row.get('output')
+        if type(raw_output) is not str:
+            raw_output = _option(arguments, '-o')
+        if type(raw_output) is not str:
+            if source in direct:
+                raise ValueError('direct runtime source has no object output')
+            continue
+        object_path = Path(raw_output)
+        if not object_path.is_absolute():
+            object_path = directory / object_path
+        object_path = object_path.resolve(strict=False)
+        if source not in direct and object_path not in selected:
+            continue
+        try:
+            object_path = object_path.resolve(strict=True)
+        except OSError:
+            raise ValueError('runtime compile object is missing') from None
+        if not object_path.is_relative_to(build) or not object_path.is_file():
+            raise ValueError('runtime compile object is outside the configured build')
+        raw_depfile = _option(arguments, '-MF')
+        if type(raw_depfile) is not str:
+            raise ValueError('runtime compile dependency output is missing')
+        depfile = Path(raw_depfile)
+        if not depfile.is_absolute():
+            depfile = directory / depfile
+        try:
+            depfile = depfile.resolve(strict=True)
+        except OSError:
+            raise ValueError('runtime compile dependency output is missing') from None
+        if not depfile.is_relative_to(build):
+            raise ValueError('runtime dependency output is outside the configured build')
+        item = {
+            'source': source, 'object': object_path, 'depfile': depfile,
+            'directory': directory, 'command_sha256': hashlib.sha256(command_bytes).hexdigest(),
+        }
+        if source in direct:
+            by_source.setdefault(source, []).append(item)
+        if object_path in selected:
+            by_object.setdefault(object_path, []).append(item)
+
+    units = [('direct', rows[0]) for source, rows in by_source.items() if len(rows) == 1]
+    if len(units) != len(direct):
+        raise ValueError('direct runtime compile command is missing or ambiguous')
+    for object_path, archive in selected.items():
+        rows = by_object.get(object_path, [])
+        if len(rows) != 1:
+            raise ValueError('selected project object compile command is missing or ambiguous')
+        units.append((archive, rows[0]))
+
+    inputs, compile_units = {}, []
+    for archive, item in units:
+        source = _identity(item['source'], roots)
+        inputs[(source['origin'], source['path'])] = source
+        for path in _depfile(item['depfile'], item['directory'], build, max_bytes):
+            record = _identity(path, roots)
+            inputs[(record['origin'], record['path'])] = record
+        compile_units.append({
+            'archive': archive, 'object': item['object'].relative_to(build).as_posix(),
+            'object_size_bytes': item['object'].stat().st_size,
+            'object_sha256': _digest(item['object']),
+            'source': {'origin': source['origin'], 'path': source['path']},
+            'compile_command_sha256': item['command_sha256'],
+        })
+
+    try:
+        fixture = json.loads((source_root / 'tools/engine_probe/fixtures.json').read_bytes())
+        pin = fixture['files'][0]
+        revision, archive_sha256 = pin['revision'], pin['sha256']
+        if (type(revision) is not str or not re.fullmatch(r'[0-9a-f]{40}', revision) or
+                type(archive_sha256) is not str or not re.fullmatch(r'[0-9a-f]{64}', archive_sha256)):
+            raise ValueError
+    except (OSError, KeyError, IndexError, TypeError, ValueError):
+        raise ValueError('invalid pinned llama.cpp source identity') from None
+
+    compile_units.sort(key=lambda row: (row['archive'], row['object']))
+    return {
+        'schema_version': 1,
+        'llama.cpp': {'revision': revision, 'archive_sha256': archive_sha256},
+        'compile_units': compile_units,
+        'source_and_header_inputs': sorted(inputs.values(), key=lambda row: (row['origin'], row['path'])),
+        'limitations': (
+            'This records direct Kotoha sources and every project archive object selected by the validated LLD map, '
+            'with source/header dependency hashes and compile-command hashes. NDK prebuilt members are separately '
+            'bound by package revision, archive hashes and selected-member hashes. This is provenance evidence, '
+            'not a license grant, notice decision or release authorization.'
+        ),
+    }
