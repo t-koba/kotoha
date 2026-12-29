@@ -109,6 +109,10 @@ public final class PlamoImportFlowTest extends MainActivityTestBase {
         try {
             click("stage=import-local-plamo",
                     n -> named(n, IMPORT_LABEL) && n.isEnabled());
+            reveal("stage=integrity-consent-title",
+                    n -> named(n, INTEGRITY_TITLE)).recycle();
+            click("stage=integrity-confirm",
+                    n -> named(n, INTEGRITY_CONFIRM) && n.isEnabled());
             chooseFixture(selections);
             reveal("stage=terms-title", n -> named(n, TERMS_TITLE)).recycle();
             reveal("stage=terms-package-id", n -> named(n, PACKAGE_ID)).recycle();
