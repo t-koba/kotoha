@@ -4,11 +4,12 @@ import Foundation
 import Vision
 
 // Synthetic, non-gating diagnostic only; revisions are not a product fallback.
-private let expectedText = "Kotoha OCR 123"
+private let expectedLines = ["Kotoha OCR 123", "Layout sample 456"]
+private let expectedText = expectedLines[0]
 
 private func syntheticTextImage() -> (CGImage, Data)? {
   let width = 1200
-  let height = 320
+  let height = 400
   let colorSpace = CGColorSpaceCreateDeviceRGB()
   var pixels = Data(count: width * height * 4)
   let image = pixels.withUnsafeMutableBytes { buffer -> CGImage? in
@@ -31,11 +32,13 @@ private func syntheticTextImage() -> (CGImage, Data)? {
       NSAttributedString.Key(kCTFontAttributeName as String): font,
       NSAttributedString.Key(kCTForegroundColorAttributeName as String): CGColor(gray: 0, alpha: 1),
     ]
-    let line = CTLineCreateWithAttributedString(
-      NSAttributedString(string: expectedText, attributes: attributes)
-    )
-    context.textPosition = CGPoint(x: 48, y: 128)
-    CTLineDraw(line, context)
+    for (index, text) in expectedLines.enumerated() {
+      let line = CTLineCreateWithAttributedString(
+        NSAttributedString(string: text, attributes: attributes)
+      )
+      context.textPosition = CGPoint(x: 48, y: index == 0 ? 252 : 88)
+      CTLineDraw(line, context)
+    }
     return context.makeImage()
   }
   guard let image else { return nil }
@@ -47,6 +50,10 @@ private func report(_ status: String, _ details: [String: Any] = [:]) -> [String
   result["status"] = status
   result["os_version"] = ProcessInfo.processInfo.operatingSystemVersionString
   return result
+}
+
+private func normalizedText(_ text: String) -> String {
+  text.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ").lowercased()
 }
 
 private func recognitionResult(
@@ -97,16 +104,36 @@ private func recognitionResult(
       "revision": revision,
       "status": "recognition-failed",
       "language": english,
+      "supported_languages": languages,
       "error_domain": error.domain,
       "error_code": error.code,
       "error_description": error.localizedDescription,
     ]
   }
 
-  let recognized = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
-  let normalized = recognized.joined(separator: " ").split(whereSeparator: { $0.isWhitespace })
-    .joined(separator: " ").lowercased()
-  let exactMatch = normalized.contains(expectedText.lowercased())
+  let observations = request.results ?? []
+  let recognized = observations.map { $0.topCandidates(1).first?.string ?? "" }
+  let normalizedRecognized = recognized.map(normalizedText)
+  let normalizedExpected = expectedLines.map(normalizedText)
+  let joinedText = normalizedRecognized.joined(separator: " ")
+  let exactMatch = joinedText.contains(normalizedText(expectedText))
+  let boxes: [[String: Any]] = observations.enumerated().map { index, observation in
+    let box = observation.boundingBox
+    return [
+      "index": index,
+      "text": recognized[index],
+      "normalized_bounding_box": [
+        Double(box.minX), Double(box.minY), Double(box.width), Double(box.height),
+      ],
+    ]
+  }
+  let normalizedBoundsValid = !observations.isEmpty &&
+    observations.allSatisfy { observation in
+      let box = observation.boundingBox
+      return box.minX >= 0 && box.minY >= 0 &&
+        box.maxX <= 1 && box.maxY <= 1
+    }
+
   return [
     "level": levelName,
     "revision": revision,
@@ -114,8 +141,13 @@ private func recognitionResult(
     "language": english,
     "supported_languages": languages,
     "expected_text": expectedText,
+    "expected_lines": expectedLines,
     "recognized_text": recognized,
     "exact_match": exactMatch,
+    "reading_order_matches_synthetic": normalizedRecognized == normalizedExpected,
+    "bounding_box_origin": "normalized-lower-left",
+    "normalized_bounding_boxes_valid": normalizedBoundsValid,
+    "observations": boxes,
   ]
 }
 
@@ -126,11 +158,7 @@ private func probe() -> [String: Any] {
   let supportedRevisions = VNRecognizeTextRequest.supportedRevisions.sorted()
   let currentRevision = VNRecognizeTextRequest.currentRevision
   let defaultRevision = VNRecognizeTextRequest.defaultRevision
-  var testedRevisions = [defaultRevision]
-  if let previousRevision = supportedRevisions.filter({ $0 < defaultRevision }).last {
-    testedRevisions.append(previousRevision)
-  }
-  let results = testedRevisions.flatMap { revision in
+  let results = supportedRevisions.flatMap { revision in
     ["accurate", "fast"].map {
       recognitionResult(
         levelName: $0,
@@ -144,7 +172,7 @@ private func probe() -> [String: Any] {
     "current_revision": currentRevision,
     "default_revision": defaultRevision,
     "supported_revisions": supportedRevisions,
-    "tested_revisions": testedRevisions,
+    "tested_revisions": supportedRevisions,
     "recognition_results": results,
   ])
 }
