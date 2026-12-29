@@ -76,8 +76,18 @@ API, not adoption or a quality/platform claim.
   image locations; the API documentation does not establish Kotoha accuracy,
   general reading order, layout fidelity, device performance, or memory use.
   The operator's policy makes this OS-managed capability eligible for
-  evaluation because Kotoha adds no model weights. Vision is still not an
-  adopted Kotoha route.
+  evaluation because Kotoha adds no model weights. A non-gating CI probe on
+  macOS 27.0.1 (run `52531592141`, SHA
+  `47c3ba8fa43c4a0057aab88db53e8675f86dfd4d`; output in
+  `vcs-read/2040430069e3418a84ee37bba0a84470`) used only an in-memory synthetic
+  image with the text `Kotoha OCR 123`. The `.accurate` request failed with
+  `Foundation._GenericObjCError` code 0 and returned no text. The `.fast`
+  request matched the exact synthetic text; its reported supported-language
+  list was `de-DE`, `en-US`, `es-ES`, `fr-FR`, `it-IT`, and `pt-BR`. This is one
+  simple synthetic result on one macOS runner, not product OCR quality, layout,
+  latency, file-lifecycle, accessibility, iOS, or broader platform evidence;
+  the `.accurate` failure is unresolved. Vision is still not an adopted Kotoha
+  route.
 - [Android ML Kit Text Recognition v2](https://developers.google.com/ml-kit/vision/text-recognition/v2/android)
   offers bundled, statically linked recognizers for Latin, Chinese, Devanagari,
   Japanese and Korean scripts. Google reports about 4 MB added per script and
