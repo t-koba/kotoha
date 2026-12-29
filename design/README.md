@@ -11,7 +11,7 @@ kotoha／ことはの製品要求、システム構造、データ・処理契�
 | [Translation-route audit](translation_route_audit.md) | Current manual text workspace, the unadopted PLaMo candidate, and its unmet route gates |
 | [PLaMo per-language quality screen](translation_quality_screen.md) | Pinned offline reference sample, native-runtime settings, per-language chrF++ reporting, and explicit license/run gates |
 | [ASR route audit](asr_route_audit.md) | sherpa-onnx evidence-only candidate and unmet build, model, lifecycle, resource, accessibility, and quality gates |
-| [Document OCR route audit](ocr_route_audit.md) | Stockmark-OCR screening, the current no-OCR boundary, and unmet on-device, terms and quality gates |
+| [Document OCR route audit](ocr_route_audit.md) | Stockmark-OCR screening, the Apple Vision policy boundary, and unmet platform, privacy and quality gates |
 | [Distribution evidence gates](distribution_evidence.md) | F38 / §22 release-evidence requirements and current fail-closed boundary |
 | [Resource-control audit](resource_control_audit.md) | F34 contract state and the measured, platform and artefact evidence still required for closure |
 | [Signed model catalogue audit](model_catalogue_audit.md) | TUF as a bounded metadata-framework candidate, current provenance gap, and the integration decisions required before support |
@@ -30,7 +30,7 @@ kotoha／ことはの製品要求、システム構造、データ・処理契�
 
 ## 設計の中心
 
-利用者の端末で、多言語の入力・認識・翻訳・編集・出力を組み合わせる。UI、処理エンジン、モデル、OS接続は能力契約で分離する。推論用モデルは利用者が許諾を確認して別途導入し、配布するコードは許諾型の依存方針に従って審査する。
+利用者の端末で、多言語の入力・認識・翻訳・編集・出力を組み合わせる。UI、処理エンジン、モデル、OS接続は能力契約で分離する。Kotoha管理の推論用モデルは利用者が許諾を確認して別途導入し、OS提供機能は重みを同梱・取得しない別能力として個別に審査する。配布するコードは許諾型の依存方針に従って審査する。
 
 UIの共通基盤はFlutter、処理との接続はC ABIとローカルIPCを採る。Linuxの埋込みホストは依存方針に合わせた実装・検証対象として設計する。
 

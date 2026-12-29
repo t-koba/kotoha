@@ -156,8 +156,9 @@ and closed until evidence is tied to the same release artifact:
   distribution rights. This is not release evidence.
 - Product capabilities and acceptance, including language routes, model/engine
   identity, and verified user outcomes. The current workspace is manual text
-  editing, not automatic translation; model assets remain separately
-  user-managed.
+  editing, not automatic translation; user-supplied model assets remain
+  separately managed, and OS-provided recognition remains an unadopted
+  per-platform candidate pending its own evidence.
 - Saved-format support, encrypted persistence, update/restore recovery,
   diagnostics, and release instructions. The current v4 export/restore path is
   in-memory; saved-storage, backup/restore, and update recovery are

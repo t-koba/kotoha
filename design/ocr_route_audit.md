@@ -2,11 +2,14 @@
 
 ## Current Kotoha state
 
-Kotoha has no adopted OCR or document-parsing route. The text workspace reads
-UTF-8 text and Markdown through the text importer, and the structured JSON
-panel edits string values of already-valid JSON. Image, camera, screen and PDF
-extraction (F06, F07, F09, F10) are defined in the design and acceptance
-matrix but are not delivered, and no OCR engine, model or runtime is a
+Kotoha has no Kotoha-owned OCR or document-parsing route. The text workspace
+reads UTF-8 text and Markdown through the text importer, and the structured
+JSON panel edits string values of already-valid JSON. On supported iOS devices,
+the system keyboard may offer Live Text camera input and insert recognized text
+as ordinary user input (see the [user guide](../README.md)); this does not give
+Kotoha an OCR API, image-region mapping, a reported language capability, or a
+correction workflow. Image, camera, screen and image-PDF extraction (F06, F07,
+F09, F10) are not delivered, and no OCR engine, model or runtime is a
 dependency.
 
 ## Model candidate: Stockmark-OCR (evidence only, not adopted)
@@ -52,31 +55,61 @@ provenance and any Qwen terms beyond the Apache-2.0 declaration need checking
 before acquisition. The bf16 artefact is far above a phone-friendly working
 set without quantization, which is unmeasured.
 
-## Platform OCR candidates (evidence only, not adopted)
+## Platform OCR candidates and policy boundary
 
-Platform APIs may avoid Kotoha-managed OCR weights while still executing
-OS-provided recognition models; their coverage is platform-specific and they
-are not yet Kotoha routes:
+Kotoha may evaluate OS-provided recognition separately from separately installed
+models. The sole approved model is a translation decision; it does not forbid an
+OS-managed recognizer. Kotoha still does not bundle, redistribute, or
+automatically acquire recognition weights. This permits evaluation of a system
+API, not adoption or a quality/platform claim.
 
-- [Apple Vision text recognition](https://developer.apple.com/documentation/vision/recognizing-text-in-images) states that Vision runs on the user's device and supports offline use. Its fast recognition path uses a small machine-learning model; its accurate path uses a neural network. `VNRecognizeTextRequest` can report language identifiers supported by the request's recognition level and revision, so this is not a fixed Kotoha language-coverage list. Vision would avoid Kotoha bundling or downloading OCR weights, but it is not model-free: it relies on Apple-managed recognition models. Whether that system-provided inference fits the operator's sole-model decision remains unresolved; no Vision route is adopted.
-- [Android ML Kit Text Recognition v2](https://developers.google.com/ml-kit/vision/text-recognition/v2/android) offers bundled, statically linked recognizers for Latin, Chinese, Devanagari, Japanese and Korean scripts. Google reports about 4 MB added per script and architecture for the bundled option, with non-Latin recognizers slower than Latin on most devices. This script list does not establish Kotoha language coverage, and using the bundled option would add model assets and a dependency whose terms and distribution conditions still need review.
+- [Apple Vision text recognition](https://developer.apple.com/documentation/vision/recognizing-text-in-images)
+  states that processing happens on the user's device and supports offline use.
+  Its fast path uses a small machine-learning model; its accurate path uses a
+  neural network. `VNRecognizeTextRequest` and `VNRecognizedTextObservation` are
+  available from iOS 13 and macOS 10.15; this app currently targets iOS 15 and
+  macOS 12. Language support depends on recognition level and request revision.
+  `recognitionLanguages` accepts ISO language codes in priority order, and the
+  request can report its supported language identifiers. The current
+  `supportedRecognitionLanguages()` API is available from iOS 15/macOS 12, so
+  it matches the present deployment targets. Results carry recognized text and
+  image locations; the API documentation does not establish Kotoha accuracy,
+  general reading order, layout fidelity, device performance, or memory use.
+  The operator's policy makes this OS-managed capability eligible for
+  evaluation because Kotoha adds no model weights. Vision is still not an
+  adopted Kotoha route.
+- [Android ML Kit Text Recognition v2](https://developers.google.com/ml-kit/vision/text-recognition/v2/android)
+  offers bundled, statically linked recognizers for Latin, Chinese, Devanagari,
+  Japanese and Korean scripts. Google reports about 4 MB added per script and
+  architecture, with non-Latin recognizers slower than Latin on most devices.
+  This bundled option ships recognizer weights in the application and is
+  excluded by the current distribution boundary. The script list does not
+  establish Kotoha language coverage. No unbundled or OS-managed Android route
+  has been assessed or adopted.
 
-These vendor descriptions establish neither Kotoha quality, offline behavior in its app lifecycle, reading order or layout fidelity, nor support for the F06/F07/F10 workflows. Before any adoption, resolve the model-policy boundary, map exact OS/API availability and language/script coverage to the workspace contract, close dependency and privacy requirements, and measure recognition, memory and latency on supported devices. No route is enabled by this screening.
+Vendor descriptions establish neither Kotoha quality nor the F06/F07/F10
+workflows. Vision's on-device/offline statement does not prove the app's full
+file lifecycle, privacy behavior, language coverage on supported OS versions,
+reading order, layout fidelity, or performance. No OCR route is enabled.
 
 ## Adoption gates
 
-- Establish an on-device runtime and quantization path with measured peak
-  memory, latency and thermal behaviour on target hardware; a GPU vLLM server
-  is not a route.
-- Pin the exact weights and source, verify their hashes, and close the licence
-  and notice inventory for the artefact, including base-model provenance.
-- Prove reading order, block classification and text fidelity on
-  rights-cleared Japanese pages with declared layouts (vertical/horizontal,
-  multi-column, spread, furigana, handwriting) against a fixed normalization.
-- Define how OCR text enters the workspace's existing source/translation
-  editing contract and how regions map back to the page without rewriting
-  user text.
+For a platform API, first establish the exact OS/API and runtime language
+capability matrix; show unsupported combinations honestly. Verify that selected
+image bytes are processed on-device, are not written or sent elsewhere, and
+are released on cancellation or failure. Measure recognition error by script,
+orientation and layout on self-authored or rights-cleared images; test text
+ordering, bounding-box correspondence and user correction separately. Measure
+latency, peak memory and sustained load on each claimed platform. Connect
+results only to an editable in-memory source workflow with accessible selection,
+progress, cancellation, error and correction states. A single-image OCR slice
+would not complete F06 image translation, F07 camera translation, or F10
+image-PDF reading.
 
-Until these gates are met, Stockmark-OCR remains a research candidate only:
-no model acquisition, engine adoption, quality or platform claim follows from
-this audit.
+For a separately installed OCR model such as Stockmark-OCR, additionally close
+the exact source/weight provenance and licence/notice inventory, establish a
+phone-capable on-device runtime and quantization path, and measure memory,
+latency and thermal behavior on the target hardware. The published GPU vLLM
+configuration is not an on-device route. Stockmark-OCR remains a research
+candidate: no weights are acquired, no engine is adopted, and no quality or
+platform claim follows from its publisher-run results.
