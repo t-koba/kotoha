@@ -129,7 +129,7 @@ void main() {
     },
   );
 
-  testWidgets('macOS field labels stay visible as separate accessible text', (
+  testWidgets('macOS visible field labels name editable semantics nodes', (
     tester,
   ) async {
     tester.binding.platformDispatcher.localesTestValue = [const Locale('en')];
@@ -138,14 +138,58 @@ void main() {
     await tester.pumpAndSettle();
     final semantics = tester.ensureSemantics();
     try {
-      // Flutter's macOS text-field bridge omits the wrapped label. The
-      // visible sibling label is therefore the accessible name users hear.
-      for (final label in const ['Source language', 'Source text']) {
-        expect(find.text(label), findsOneWidget);
-        expect(find.bySemanticsLabel(label), findsOneWidget);
+      const sourceText = 'こんにちは';
+      const translation = 'Hello there';
+      await tester.enterText(
+        find.byKey(const ValueKey('source-language')),
+        'ja',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('source-text')),
+        sourceText,
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('target-language-0')),
+        'en-US',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('translation-text-0')),
+        translation,
+      );
+      await tester.pump();
+
+      const fields = <String, String>{
+        'source-language': 'Source language',
+        'source-text': 'Source text',
+        'target-language-0': 'Target language 1',
+        'translation-text-0': 'Translation text 1',
+      };
+      for (final entry in fields.entries) {
+        // Labels remain visible, but their text is merged into the editable
+        // node rather than exposed as a second, unrelated accessibility item.
+        expect(find.text(entry.value), findsOneWidget);
+        expect(find.bySemanticsLabel(entry.value), findsOneWidget);
+        final nodes = find.semantics
+            .byPredicate((node) => node.identifier == entry.key)
+            .evaluate();
+        expect(nodes, hasLength(1));
+        final data = nodes.single.getSemanticsData();
+        expect(data.label, startsWith(entry.value));
+        expect(data.flagsCollection.isTextField, isTrue);
       }
-      expect(find.byKey(const ValueKey('source-language')), findsOneWidget);
-      expect(find.byKey(const ValueKey('source-text')), findsOneWidget);
+
+      final sourceNode = find.semantics
+          .byPredicate((node) => node.identifier == 'source-text')
+          .evaluate()
+          .single;
+      expect(sourceNode.value, sourceText);
+      expect(_onlyLocale(sourceNode).locale.toLanguageTag(), 'ja');
+      final translationNode = find.semantics
+          .byPredicate((node) => node.identifier == 'translation-text-0')
+          .evaluate()
+          .single;
+      expect(translationNode.value, translation);
+      expect(_onlyLocale(translationNode).locale.toLanguageTag(), 'en-US');
     } finally {
       semantics.dispose();
     }

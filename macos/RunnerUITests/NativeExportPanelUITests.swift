@@ -86,45 +86,40 @@ final class NativeExportPanelUITests: XCTestCase {
                   "NSWorkspace did not observe VoiceOver enabled after the foreground transition")
     app.activate()
 
-    // The macOS Flutter text-field bridge omits the Semantics label and
-    // identifier. Verify the visible adjacent label with real VoiceOver, then
-    // resolve its editable control by native role and position.
-    XCTAssertTrue(
-      try voiceOverAnnounces(["Source language"], service: voiceOver, maxSteps: 16),
-      "VoiceOver did not reach the initially visible source-language label")
+    // The visible label and editor are one merged semantics node. Verify
+    // VoiceOver announces the editable element's own accessible name, then
+    // resolve that editor by its native role and label rather than geometry.
     let readinessTimeout = min(panelTimeout, 5)
-    func fieldBelowLabel(_ label: String) -> XCUIElement? {
-      let labelElement = app.descendants(matching: .any).matching(NSPredicate(
-        format: "label == %@", label)).firstMatch
-      guard labelElement.waitForExistence(timeout: readinessTimeout) else {
+    func editableField(named label: String) -> XCUIElement? {
+      let field = app.descendants(matching: .any).matching(NSPredicate(
+        format: "(elementType == %d OR elementType == %d) AND label CONTAINS %@",
+        XCUIElement.ElementType.textField.rawValue,
+        XCUIElement.ElementType.textView.rawValue,
+        label)).firstMatch
+      guard field.waitForExistence(timeout: readinessTimeout), field.isHittable else {
         return nil
       }
-      let labelFrame = labelElement.frame
-      let fields = app.descendants(matching: .any).matching(NSPredicate(
-        format: "elementType == %d OR elementType == %d",
-        XCUIElement.ElementType.textField.rawValue,
-        XCUIElement.ElementType.textView.rawValue)).allElementsBoundByIndex
-      return fields.filter { field in
-        guard field.exists && field.isHittable else { return false }
-        let frame = field.frame
-        return frame.minY >= labelFrame.maxY - 1 &&
-          min(frame.maxX, labelFrame.maxX) > max(frame.minX, labelFrame.minX)
-      }.min { $0.frame.minY < $1.frame.minY }
+      return field
     }
-    guard let sourceLanguage = fieldBelowLabel("Source language") else {
-      XCTFail("The source-language label has no visible editable field below it")
+
+    guard let sourceLanguage = editableField(named: "Source language") else {
+      XCTFail("The native source-language editor has no accessible name")
       return
     }
-    XCTAssertTrue(sourceLanguage.isHittable,
-                  "Initial source-language field is not hittable")
+    XCTAssertTrue(sourceLanguage.label.localizedCaseInsensitiveContains("Source language"))
+    XCTAssertTrue(
+      try voiceOverAnnounces(["Source language"], service: voiceOver, maxSteps: 16),
+      "VoiceOver did not announce the editable source-language field name")
+
     let translation = "macOS panel probe"
     XCTAssertTrue(
       try voiceOverAnnounces(["Translation text 1"], service: voiceOver, maxSteps: 24),
-      "VoiceOver did not reach the ordinary workspace translation label")
-    guard let field = fieldBelowLabel("Translation text 1") else {
-      XCTFail("The translation label has no visible editable field below it")
+      "VoiceOver did not announce the editable translation field name")
+    guard let field = editableField(named: "Translation text 1") else {
+      XCTFail("The native translation editor has no accessible name")
       return
     }
+    XCTAssertTrue(field.label.localizedCaseInsensitiveContains("Translation text 1"))
     field.click()
     field.typeText(translation)
 

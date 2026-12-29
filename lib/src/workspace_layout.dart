@@ -519,27 +519,30 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
   bool get _usesMacOSExternalFieldLabels =>
       defaultTargetPlatform == TargetPlatform.macOS;
 
-  Widget _withFieldLabel(String label, Widget field) {
+  Widget _withFieldLabel(String label, String identifier, Widget field) {
     if (!_usesMacOSExternalFieldLabels) return field;
     return Builder(
-      builder: (context) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(left: 12, bottom: 4),
-            child: Semantics(
-              container: true,
-              label: label,
-              child: ExcludeSemantics(
-                child: Text(
-                  label,
-                  style: Theme.of(context).textTheme.bodySmall,
+      builder: (context) => MergeSemantics(
+        child: Semantics(
+          identifier: identifier,
+          label: label,
+          textField: true,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(left: 12, bottom: 4),
+                child: ExcludeSemantics(
+                  child: Text(
+                    label,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
                 ),
               ),
-            ),
+              field,
+            ],
           ),
-          field,
-        ],
+        ),
       ),
     );
   }
@@ -553,7 +556,7 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
     final field = ValueListenableBuilder<TextEditingValue>(
       valueListenable: controller,
       builder: (context, value, _) => Semantics(
-        identifier: key.value,
+        identifier: _usesMacOSExternalFieldLabels ? null : key.value,
         label: _usesMacOSExternalFieldLabels ? null : label,
         child: TextField(
           key: key,
@@ -574,7 +577,7 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
         ),
       ),
     );
-    return _withFieldLabel(label, field);
+    return _withFieldLabel(label, key.value, field);
   }
 
   Widget _manualTextField({
@@ -605,7 +608,7 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
                   ],
                 );
           return Semantics(
-            identifier: key.value,
+            identifier: _usesMacOSExternalFieldLabels ? null : key.value,
             label: _usesMacOSExternalFieldLabels ? null : label,
             attributedValue: attributedValue,
             child: TextField(
@@ -630,7 +633,7 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
           );
         },
       );
-      return _withFieldLabel(label, editor);
+      return _withFieldLabel(label, key.value, editor);
     }
 
     if (contentLanguage == null) return field(null);
