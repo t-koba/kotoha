@@ -59,16 +59,28 @@ class RuntimeSourceProvenanceTests(unittest.TestCase):
         ninja = root / 'ninja'
         ninja.write_bytes(b'ninja tool')
         (evidence / 'direct-sources').write_text(f'{direct}\n', encoding='utf-8')
+        archive = build / 'archives/libllama.a'
+        archive.parent.mkdir(parents=True)
+        archive.write_bytes(b'archive')
         archive_report = build / 'validated-kotoha-runtime-link/kotoha-runtime.map.archives.json'
         archive_report.parent.mkdir(parents=True)
         archive_report.write_text(json.dumps({
             'schema': 2,
-            'archives': [{'root': 'build', 'path': 'libllama.a',
-                          'members': ['CMakeFiles/llama.dir/llama.cpp.o']}],
+            'archives': [{'root': 'build', 'path': 'archives/libllama.a',
+                          'members': ['archives/llama.cpp.o']}],
         }), encoding='utf-8')
         return build, evidence, ndk, llama, source_root, ninja
 
-    def _ninja_output(self, ninja, build, targets):
+    def _ninja_output(self, ninja, build, tool, targets):
+        if tool == 'query':
+            target = targets[0]
+            return subprocess.CompletedProcess(
+                [], 0,
+                f'{target}:\n  input: CXX_STATIC_LIBRARY_LINKER__llama_Debug\n'
+                '    CMakeFiles/llama.dir/llama.cpp.o\n  outputs:\n'
+                '    libkotoha_android_runtime.so\n', '')
+        if tool != 'deps':
+            raise AssertionError(f'unexpected Ninja tool: {tool}')
         mapping = json.loads((build / 'ninja-deps.json').read_text(encoding='utf-8'))
         rows = []
         for target in targets:
@@ -88,10 +100,11 @@ class RuntimeSourceProvenanceTests(unittest.TestCase):
                        side_effect=self._ninja_output) as run:
                 report = source_provenance(
                     build, evidence, ndk, llama, source_root, ninja, 1024 * 1024)
-            self.assertEqual(
-                run.call_args.args[2],
-                ['CMakeFiles/kotoha_android_runtime.dir/direct.cpp.o',
-                 'CMakeFiles/llama.dir/llama.cpp.o'])
+            self.assertEqual(run.call_args_list[0].args[2:],
+                             ('query', ['archives/libllama.a']))
+            self.assertEqual(run.call_args_list[1].args[2:],
+                             ('deps', ['CMakeFiles/kotoha_android_runtime.dir/direct.cpp.o',
+                                       'CMakeFiles/llama.dir/llama.cpp.o']))
             self.assertEqual(
                 report['ninja_sha256'],
                 '77641a38cc7610e317e6c6d2225bdba6ddb388332425d65ee75fbdd591dc43d8')
@@ -99,12 +112,36 @@ class RuntimeSourceProvenanceTests(unittest.TestCase):
             self.assertEqual(len(report['compile_units']), 2)
             self.assertEqual(report['compile_units'][0]['archive'], 'direct')
             self.assertEqual(report['compile_units'][1]['archive'], 'libllama.a')
+            self.assertEqual(report['compile_units'][1]['object'],
+                             'CMakeFiles/llama.dir/llama.cpp.o')
             inputs = {(row['origin'], row['path']) for row in report['source_and_header_inputs']}
             self.assertIn(('kotoha', 'android/app/src/main/cpp/runtime.h'), inputs)
             self.assertIn(('llama.cpp', 'include/llama.h'), inputs)
             self.assertIn(('generated', 'generated/config.h'), inputs)
             self.assertIn(('ndk', 'sysroot/include/c++/header.h'), inputs)
             self.assertNotIn(str(root), json.dumps(report))
+
+    def test_rejects_ambiguous_regular_archive_member_basename(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            build, evidence, ndk, llama, source_root, ninja = self._fixture(root)
+
+            def ambiguous_output(ninja, build, tool, targets):
+                if tool != 'query':
+                    return self._ninja_output(ninja, build, tool, targets)
+                target = targets[0]
+                return subprocess.CompletedProcess(
+                    [], 0,
+                    f'{target}:\n  input: CXX_STATIC_LIBRARY_LINKER__llama_Debug\n'
+                    '    CMakeFiles/llama.dir/one/llama.cpp.o\n'
+                    '    CMakeFiles/llama.dir/two/llama.cpp.o\n'
+                    '  outputs:\n    libkotoha_android_runtime.so\n', '')
+
+            with patch('tools.android_runtime_source_provenance._run_ninja',
+                       side_effect=ambiguous_output):
+                with self.assertRaisesRegex(ValueError, 'missing or ambiguous in Ninja inputs'):
+                    source_provenance(
+                        build, evidence, ndk, llama, source_root, ninja, 1024 * 1024)
 
     def test_rejects_dependency_outside_pinned_roots(self):
         with tempfile.TemporaryDirectory() as temporary:

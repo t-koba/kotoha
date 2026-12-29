@@ -57,11 +57,109 @@ def _option(arguments, option):
     return None
 
 
-def _run_ninja(ninja, build, targets):
+def _run_ninja(ninja, build, tool, targets):
     return subprocess.run(
-        [str(ninja), '-C', str(build), '-t', 'deps', *targets],
+        [str(ninja), '-C', str(build), '-t', tool, *targets],
         capture_output=True, text=True, encoding='utf-8', timeout=60, check=False,
     )
+
+
+def _ninja_archive_objects(ninja, build, archive, max_bytes):
+    target = archive.relative_to(build).as_posix()
+    try:
+        result = _run_ninja(ninja, build, 'query', [target])
+        output_size = len(result.stdout.encode('utf-8'))
+    except (OSError, UnicodeError, subprocess.TimeoutExpired):
+        raise ValueError('cannot read runtime Ninja archive inputs') from None
+    if result.returncode or output_size > max_bytes:
+        raise ValueError('invalid runtime Ninja archive query')
+
+    lines = result.stdout.splitlines()
+    if (len(lines) < 3 or lines[0] != f'{target}:' or
+            not lines[1].startswith('  input: ')):
+        raise ValueError('invalid runtime Ninja archive query')
+    if not re.fullmatch(r'(?:C|CXX)_STATIC_LIBRARY_LINKER__\S+', lines[1][len('  input: '):]):
+        raise ValueError('unsupported runtime Ninja archive rule')
+
+    objects, phase, has_outputs = [], 'inputs', False
+    for line in lines[2:]:
+        if line == '  outputs:':
+            has_outputs = True
+            break
+        if line == '  validations:':
+            phase = 'validations'
+            continue
+        if phase != 'inputs':
+            continue
+        if not line.startswith('    '):
+            if line:
+                raise ValueError('invalid runtime Ninja archive query')
+            continue
+        raw_path = line[4:]
+        if raw_path.startswith(('|| ', '| ')):
+            continue
+        if not raw_path or raw_path != raw_path.strip():
+            raise ValueError('invalid runtime Ninja archive object')
+        path = Path(raw_path)
+        if not path.is_absolute():
+            path = build / path
+        path = path.resolve(strict=False)
+        if not path.is_relative_to(build) or path.suffix != '.o' or path in objects:
+            raise ValueError('invalid or duplicate runtime Ninja archive object')
+        objects.append(path)
+    if not has_outputs or not objects:
+        raise ValueError('runtime Ninja archive objects are missing')
+    return objects
+
+
+def _selected_project_objects(archives, build, ninja, max_bytes):
+    selected = {}
+    for archive in archives:
+        if not isinstance(archive, dict) or archive.get('root') not in ('build', 'ndk'):
+            raise ValueError('invalid runtime archive evidence')
+        if archive['root'] != 'build':
+            continue
+        name, members = archive.get('path'), archive.get('members')
+        if type(name) is not str or type(members) is not list or not members:
+            raise ValueError('invalid runtime project archive evidence')
+        archive_relative = Path(name)
+        if (archive_relative.is_absolute() or archive_relative.as_posix() != name or
+                archive_relative.suffix != '.a' or
+                any(part in ('', '.', '..') for part in archive_relative.parts)):
+            raise ValueError('invalid runtime project archive path')
+        archive_path = build / archive_relative
+        try:
+            archive_path = archive_path.resolve(strict=True)
+        except OSError:
+            raise ValueError('runtime project archive is missing') from None
+        if not archive_path.is_relative_to(build) or not archive_path.is_file():
+            raise ValueError('invalid runtime project archive path')
+
+        inputs = _ninja_archive_objects(ninja, build, archive_path, max_bytes)
+        by_path = {path.relative_to(build).as_posix(): path for path in inputs}
+        by_basename = {}
+        for path in inputs:
+            by_basename.setdefault(path.name, []).append(path)
+        for member in members:
+            if type(member) is not str:
+                raise ValueError('invalid runtime project object')
+            reference = Path(member)
+            if (reference.is_absolute() or reference.as_posix() != member or
+                    reference.suffix != '.o' or
+                    any(part in ('', '.', '..') for part in reference.parts)):
+                raise ValueError('invalid runtime project object')
+            path = by_path.get(reference.as_posix())
+            if path is None:
+                matches = by_basename.get(reference.name, [])
+                if len(matches) != 1:
+                    raise ValueError('selected runtime project object is missing or ambiguous in Ninja inputs')
+                path = matches[0]
+            if path in selected:
+                raise ValueError('invalid or duplicate selected runtime project object')
+            selected[path] = archive_relative.name
+    if not selected:
+        raise ValueError('runtime source evidence has no selected project archive objects')
+    return selected
 
 
 def _ninja_dependencies(ninja, build, objects, max_bytes):
@@ -69,10 +167,11 @@ def _ninja_dependencies(ninja, build, objects, max_bytes):
     if not targets or len(targets) != len(set(targets)):
         raise ValueError('invalid runtime Ninja object set')
     try:
-        result = _run_ninja(ninja, build, targets)
+        result = _run_ninja(ninja, build, 'deps', targets)
+        output_size = len(result.stdout.encode('utf-8'))
     except (OSError, UnicodeError, subprocess.TimeoutExpired):
         raise ValueError('cannot read runtime Ninja dependency records') from None
-    if result.returncode or len(result.stdout.encode('utf-8')) > max_bytes:
+    if result.returncode or output_size > max_bytes:
         raise ValueError('invalid runtime Ninja dependency records')
 
     dependencies, current = {}, None
@@ -139,28 +238,8 @@ def source_provenance(build, evidence, ndk, llama_source, source_root, ninja, ma
     except (OSError, ValueError):
         raise ValueError('invalid runtime compilation evidence') from None
 
-    selected = {}
-    for archive in archives.get('archives', []):
-        if not isinstance(archive, dict) or archive.get('root') not in ('build', 'ndk'):
-            raise ValueError('invalid runtime archive evidence')
-        if archive['root'] != 'build':
-            continue
-        name, members = archive.get('path'), archive.get('members')
-        if type(name) is not str or type(members) is not list:
-            raise ValueError('invalid runtime project archive evidence')
-        for member in members:
-            if type(member) is not str:
-                raise ValueError('invalid runtime project object')
-            path = Path(member)
-            if not path.is_absolute():
-                path = build / path
-            try:
-                path = path.resolve(strict=True)
-            except OSError:
-                raise ValueError('selected runtime project object is missing') from None
-            if not path.is_relative_to(build) or path in selected:
-                raise ValueError('invalid or duplicate selected runtime project object')
-            selected[path] = Path(name).name
+    selected = _selected_project_objects(
+        archives.get('archives', []), build, ninja, max_bytes)
 
     roots = [('llama.cpp', llama_source), ('generated', build), ('ndk', ndk), ('kotoha', source_root)]
     by_source, by_object = {}, {}
