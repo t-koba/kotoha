@@ -143,7 +143,7 @@ and closed until evidence is tied to the same release artifact:
   with public Git trees; SHA-256 remains the integrity digest, and a Git object
   match does not establish notice applicability or distribution rights.
 
-  The exact schema-6 artifact from CI run `52611127775` on published SHA
+  The earlier schema-6 artifact from CI run `52611127775` on published SHA
   `55b46b190c7ea2285cafabccd97e01911156d9eb` is
   `android-evidence-runtime-apk-inventory-1/android-evidence-runtime-apk-inventory.json`
   (`vcs-read/f4fa00412a4342c1865e5495a67d6b1a`). It binds the opt-in
@@ -164,22 +164,47 @@ and closed until evidence is tied to the same release artifact:
   and 51 patches (receipts `e4ec8707cd4b18431dffa5e1b6a800d3615f32f087bccb6f80da3052bbe3715b`,
   `876fbb212d5e85c6c89a4c9931d72724f7a7eb319411cb4b648c874ecaa46a27`,
   `53688c19d6c5747c3c6fca84f6e3c5a73321901aa57564d10c6e36aa6dfd48c7`).
-  In the schema-6 arm64 link inventory, three selected archives match exact
-  Gitiles file bytes: `libc++abi.a` (SHA-256 `da34de171d83e7e9fb0d7b99ce9b0ac88ce5368dd3b581efe13971ef6152edbe`,
-  Git blob `7d146fdfdb427347785c805254d0297f80a4f650`),
-  `libclang_rt.builtins-aarch64-android.a` (`9c94855d5c2e6db3797dc4b45fc4122927bd508944ac8ca4f4519c68a58f2ab1`,
-  blob `fade037a86c0244579a5ebbfc8af25f302c12f90`), and `libunwind.a`
-  (`cee1176cb585dbd90891470f8c40ae913922515edb225698d819290fc0132787`, blob
-  `add6a8647fa1c1c317a6e9c8004fd2d184ecc613`; measurements
-  `experiments/6145572caeb24ace95f0572e4366acc4`,
-  `experiments/d150bffaa514438382976595d38c4a03`,
-  `experiments/a000522f8db8446082a55d234cefb16b`). The larger
-  `libc++_static.a` archive SHA-256 is
-  `111648eb99781b8a734f3557aa1bd1efbd875af6b35b545eae1d89d75cd41b2a`; its
-  exact r28c blob id is `18e2722bbca26e745a811330fe958445520a9b0d`, but the
-  source fetch exceeds the response bound. The schema-6 artifact therefore
-  cannot prove that match; schema 7 adds the Git blob id for the next exact
-  Android evidence run to establish or refute it.
+  The exact schema-7 inventory from CI run `52627991676`, attempt `1`, on
+  published SHA `d716e73f489f36394508f163300214c18a74bc97` records
+  `app-debug.apk` (175,582,681 bytes; SHA-256
+  `1e6c961e9969781e8cb4b043de80595c4414b6ebc51a88c7ba00503e015d0495`). The
+  metadata-only report is 12,380,740 bytes with SHA-256
+  `be8d3bd240a41892c5c13787015453f47577d2a09a97290aba677e31a2d67468`;
+  the exact Android evidence-runtime check passed (`vcs-read/5b19a8ed6c1646e8aa96f271044c7e45`,
+  `vcs-read/4e3e083d52db40b3b9c4a07419eba615`,
+  `vcs-read/8ecda9d0ac4a441cae555d536dc47333`,
+  `vcs-read/34346b67882241de8a316e548c5e524e`,
+  `vcs-read/cfdc9bacbe2d4c9f8068a25d72a8f558`,
+  `vcs-read/0781dfb203a74733b839518b0793bffd`,
+  `vcs-read/b47a27c3d1d04a70aca3d637b13da060`). Its schema-7 Git blob IDs
+  match the corresponding exact NDK r28c Gitiles tree entries for all four
+  selected archives in both packaged ABIs:
+
+  | ABI | NDK archive | Archive SHA-256 | r28c Git blob |
+  | --- | --- | --- | --- |
+  | arm64-v8a | `libc++_static.a` | `111648eb99781b8a734f3557aa1bd1efbd875af6b35b545eae1d89d75cd41b2a` | `18e2722bbca26e745a811330fe958445520a9b0d` |
+  | arm64-v8a | `libc++abi.a` | `da34de171d83e7e9fb0d7b99ce9b0ac88ce5368dd3b581efe13971ef6152edbe` | `7d146fdfdb427347785c805254d0297f80a4f650` |
+  | arm64-v8a | `libclang_rt.builtins-aarch64-android.a` | `9c94855d5c2e6db3797dc4b45fc4122927bd508944ac8ca4f4519c68a58f2ab1` | `fade037a86c0244579a5ebbfc8af25f302c12f90` |
+  | arm64-v8a | `libunwind.a` | `cee1176cb585dbd90891470f8c40ae913922515edb225698d819290fc0132787` | `add6a8647fa1c1c317a6e9c8004fd2d184ecc613` |
+  | x86_64 | `libc++_static.a` | `893dc67b8c7eef4000af6e582421a14ea7e5fdec97249496005fc3a48f7d7099` | `b5416bc9c2e386d7f0c4561d8cca99d397cda14f` |
+  | x86_64 | `libc++abi.a` | `11ff6729a881f3d1a2e72c2a9c4bd2c096e02c5dfb3858d942405e0514b7b95c` | `dab6da029cdfac8c822954bd4be98e3dfcbcb896` |
+  | x86_64 | `libclang_rt.builtins-x86_64-android.a` | `82419d3e4735288342b2042c7418c3f49e352a721f43ce3966918a835580326a` | `b681ebb13e6c285dc6516496817c68bed2e410ba` |
+  | x86_64 | `libunwind.a` | `a1d9a8a7242c22c32c1ce57108f2c4f6687f4af5c0526b207e394f2099e8482a` | `8150ca0f28c986030276ba92bf1808c4691f73a9` |
+
+  The public tree entries use `aarch64` for APK ABI `arm64-v8a` and are under
+  `android_libc++/ndk/<arch>/lib`, `runtimes_ndk_cxx`, and
+  `runtimes_ndk_cxx/<arch>` (Gitiles tree receipts
+  `4cba9d4dda2a77cb78cd218875df16445fa1a50859324376c1123684d6048eb7`,
+  `cdde56ad7de7b6980915cd975df209c9e188ea9be75d727018da8d236bd3dfdf`,
+  `e48ff6054c6559020b25267c62b245c84922b15b3b755ce4d93bd452b7e99286`,
+  `42a5b6c8db88d6dd79f02c07a23365bd87ba8a9c2a3918358572982cb257e74d`,
+  `e7e75175f2e9d5dea42536436eb5efc4002645e7ed8a4318974605a12b03807f`). The
+  local Git blob IDs and upstream tree IDs now establish matching Git object
+  identities for all eight selected archives, including both `libc++_static.a`
+  files; they do not establish the
+  applicability or sufficiency of notices, complete dependency/runtime
+  closure, distribution rights, installability, product support, or release
+  acceptance.
 
   The earlier r28 package snapshot is version-mismatched: its `source.properties`
   says `28.0.13004108`, while the runtime inventory records NDK
@@ -191,7 +216,7 @@ and closed until evidence is tied to the same release artifact:
   `52f05d02dc1eda2c69bf1a9a63d61b640180fcf479f6852ad8726ce6d708a25c`); full
   component notice/permission applicability, dependency closure, distribution
   rights and release acceptance remain open.
-  The same schema-6 evidence-runtime artifact also records selected
+  The schema-7 evidence-runtime artifact also records selected
   `libc++_static.a` members and separate `libflutter.so` and `libdartjni.so`
   libraries. The [NDK C++ runtime
   guidance](https://developer.android.com/ndk/guides/cpp-support) cautions that
