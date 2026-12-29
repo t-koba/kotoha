@@ -18,7 +18,7 @@ public final class MainActivityDraftRestartTest extends MainActivityTestBase {
     private static final String TRANSLATION_1 = "restart probe second translation";
 
     public MainActivityDraftRestartTest() {
-        super(/* stageDiagnostics= */ false);
+        super(/* stageDiagnostics= */ true);
     }
 
     public void testSaveEncryptedDraft() throws TimeoutException {
