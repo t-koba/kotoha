@@ -59,6 +59,53 @@ These tests do not promise timestamps, file flags, extended attributes, resource
 
 ## Native UI test boundary
 
-The macOS debug job runs on GitHub's `xcode-27` image (macOS 27, Apple Silicon) because Apple's `XCUIVoiceOverService` is available to UI tests on macOS 27. The retained native hierarchy from run `52474382719` showed that Flutter's macOS bridge omitted the wrapped `Semantics` labels and identifiers from workspace `TextField` elements. Kotoha keeps each localized label visible immediately before its editor, and the macOS layout now merges that label with the editable field's semantics instead of exposing an unrelated static label. The widget-platform test checks that each labeled node remains a text field and that text values and locale hints survive the merge. The ordinary-workspace XCTest resolves editors by native role and their own accessibility labels, then checks VoiceOver announcements for the source-language and translation editors before typing the synthetic draft, opening the real `NSSavePanel`, checking its native actions, cancelling, and verifying draft retention. The exact `xcode-27` CI job for the merged-name change has not yet run, so the native bridge's export of the merged label remains unconfirmed until that job passes. XCTest's direct typing and button clicks exercise the route after focus checks; they do not prove that VoiceOver's activation gesture invokes those controls. The test does not exercise overwrite confirmation or establish how a user interprets the speech. Sources: [Apple `XCUIVoiceOverService`](https://developer.apple.com/documentation/xcuiautomation/xcuivoiceoverservice), [GitHub Xcode 27 runner image](https://github.blog/changelog/2026-10-16-xcode-27-runner-image-generally-available).
+The macOS debug job runs on GitHub's `xcode-27` image (macOS 27, Apple
+Silicon) because Apple's `XCUIVoiceOverService` is available to UI tests on
+macOS 27. Sources: [Apple `XCUIVoiceOverService`](https://developer.apple.com/documentation/xcuiautomation/xcuivoiceoverservice)
+and [GitHub's Xcode 27 runner image](https://github.blog/changelog/2026-10-16-xcode-27-runner-image-generally-available).
 
-The earlier macOS CI run `52213458270` on SHA `3792efdce3bcf6a93a9f796406a920e4dedaaf30` predates this route: its retained `macos-ci-stage-summary-1/macos-ci-stage-summary.json` records `native_export_ui_test=skipped` and `native_cancel=success`. That successful Cancel stage combines a test-only Flutter target (`integration_test/macos_export_panel_test.dart`) with XCUI: the Flutter target seeds a synthetic draft and invokes the workspace export callback with a recording writer; XCUI cancels the real native panel; then the Flutter target checks that no write or error occurred and the draft remains. It does not verify VoiceOver or accessibility in the ordinary workspace. The earlier result does not establish the new route; assess it from a CI run using the `xcode-27` workflow.
+Kotoha keeps each localized field label visible next to its editor. The
+Flutter widget test verifies the framework semantics node's label, identifier,
+editable role, value and content locale; that does not show that macOS exposes
+the name on its native text field. The exact `xcode-27` job in CI run
+`52627991676` on SHA `d716e73f489f36394508f163300214c18a74bc97` failed at the
+source-language editor lookup with “The native source-language editor has no
+accessible name” (`vcs-read/12a881757f534be29d3f2034e4837da2`,
+`vcs-read/d43d0fa64fc74864aa3329d5776589af`). Its retained accessibility
+hierarchy shows native `TextField` elements without labels (`vcs-read/254a7c98109c4124951dc46ee57a599f`,
+`vcs-read/886c68ebed164817912f65a9758374bd`). The failure happens before the
+VoiceOver utterance assertion, synthetic typing, native `NSSavePanel`, or the
+cancellation and draft-retention checks. The XCTest keeps those native role
+and field-name assertions for a future fix; none of those later steps passed
+together in this run.
+
+This matches Flutter's macOS text-field issue [#120779](https://github.com/flutter/flutter/issues/120779),
+which remains open and has a Flutter maintainer comment reporting that the
+label/hint still fail on Flutter 3.50.1, and [#197101](https://github.com/flutter/flutter/issues/197101),
+closed as a duplicate. The latter describes the macOS `FlutterTextPlatformNode`
+returning a hidden `FlutterTextField` without forwarding the semantic name and
+hint to native accessibility attributes. These are upstream reports, while
+Kotoha's exact CI run independently reproduces the missing native name
+(receipts `e97467dbde42b6683e8dcee66c234d2f59ac0d66df6fedde84b6853e5a186741`,
+`e3c403d722854d71c2363746d6c098b0a644e70ce2894bc55aaca3e5ae6aa080`,
+`10f4c8b6cde9c4fb7365a078df3beeb8434ca099059abf71428e7b10c4d30653`,
+`db7ab94576e8470b9cffa1c40526223d08bcd675caefd01b7329973d1a46693e`). A
+framework semantics-tree pass or adjacent visible label is not native editor
+accessibility. No supported app-level route has been established; do not add an
+engine fork or unmeasured native workaround. Keep the macOS editor-name gate
+open until a relevant Flutter macOS embedder fix is available and the exact
+native VoiceOver job passes.
+
+The earlier macOS CI run `52213458270` on SHA `3792efdce3bcf6a93a9f796406a920e4dedaaf30`
+predates this route: its retained `macos-ci-stage-summary-1/macos-ci-stage-summary.json`
+records `native_export_ui_test=skipped` and `native_cancel=success`. That
+successful Cancel stage combines a test-only Flutter target
+(`integration_test/macos_export_panel_test.dart`) with XCUI: the Flutter target
+seeds a synthetic draft and invokes the workspace export callback with a
+recording writer; XCUI cancels the real native panel; then the Flutter target
+checks that no write or error occurred and the draft remains. It does not
+verify VoiceOver or accessibility in the ordinary workspace. The earlier
+result does not establish the native editor name. XCTest's direct typing and
+button clicks, even after a future label fix, will not prove that VoiceOver's
+activation gesture invokes those controls; the test also does not exercise
+overwrite confirmation or establish how a user interprets the speech.

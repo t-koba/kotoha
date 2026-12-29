@@ -338,6 +338,11 @@ source field and every translation field.
 - Screen readers may speak source and translation text using platform voices.
   Kotoha attaches a language hint when it recognizes the matching language
   field as a locale tag; spoken output and available voices follow OS settings.
+- On macOS, the native accessibility tree currently omits the localized names
+  of the source-language, source-text, target-language and translation editors.
+  Visible labels do not establish that VoiceOver can identify the editors by
+  name; the native check fails before its later interactions. See the
+  [text-export audit](design/text_export_audit.md) for the measured boundary.
 - Task-switcher handling is platform-limited and partly unverified: on
   Android 13+ the app requests that the system not use its screenshot for the
   Recents representation; this setting has no public getter. On all Android
