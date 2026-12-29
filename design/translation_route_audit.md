@@ -118,8 +118,9 @@ The following gates remain open before the production automatic-translation rout
   with the ggml copyright and adaptation notices. The schema-6 [link inventory](distribution_evidence.md)
   includes `ops.cpp.o`, `llama-vocab.cpp.o` and `vec.cpp.o` on both ABIs. It
   records selected NDK member hashes when names are unique and binds project
-  object hashes to root-relative source/header inputs and compile-command
-  hashes. It still does not map NDK prebuilt members to their exact source or
+  object hashes to root-relative source/header inputs from Ninja's retained
+  dependency records, compile-database entry hashes, and the Ninja tool hash.
+  It still does not map NDK prebuilt members to their exact source or
   downstream patch inputs, or identify which functions survive section
   collection. Supply notices regardless of pruning. Neither this evidence nor
   personal-use model authorization clears the whole runtime for distribution;

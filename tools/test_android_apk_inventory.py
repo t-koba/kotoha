@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import subprocess
 from shlex import quote
 import tempfile
 import unittest
@@ -204,19 +205,17 @@ class AndroidApkInventoryTests(unittest.TestCase):
             ndk_header = ndk / 'sysroot/include/android/log.h'
             ndk_header.parent.mkdir(parents=True)
             ndk_header.write_bytes(b'ndk header')
-            depfile = direct_object.with_suffix('.o.d')
-            depfile.write_text(
-                f'{direct_object}: {direct_source} {header} {ndk_header}\n', encoding='utf-8')
             (build / 'compile_commands.json').write_text(json.dumps([{
                 'directory': str(build), 'file': str(direct_source),
-                'output': str(direct_object),
-                'command': f'clang++ -c {direct_source} -o {direct_object} -MF {depfile}',
+                'command': f'clang++ -c {direct_source} -o {direct_object}',
             }]), encoding='utf-8')
+            ninja = root / 'ninja'
+            ninja.write_bytes(b'ninja tool')
             (evidence / 'direct-sources').write_text(f'{direct_source}\n', encoding='utf-8')
             llama_source = build / '_deps/llama_cpp-src'
             llama_source.mkdir(parents=True)
             (evidence / 'inputs').write_text(
-                f'{build}\n{ndk}\n{linked}\n{cc}\n{cc}\n{map_path}\n{llama_source}\n',
+                f'{build}\n{ndk}\n{linked}\n{cc}\n{cc}\n{map_path}\n{llama_source}\n{ninja}\n',
                 encoding='utf-8')
             (ndk / 'source.properties').write_text('Pkg.Revision = 28.2.13676358\n')
             (evidence / 'archives').write_text(
@@ -231,9 +230,14 @@ class AndroidApkInventoryTests(unittest.TestCase):
                 'member': 'regex.cpp.o', 'status': 'hashed', 'size_bytes': len(b'regex object'),
                 'sha256': hashlib.sha256(b'regex object').hexdigest(),
             }]
+            deps_output = (
+                f'{direct_object.relative_to(build).as_posix()}: #deps 3, deps mtime 1 (VALID)\n'
+                f'    {direct_source}\n    {header}\n    {ndk_header}\n')
             with (patch('tools.android_runtime_link._elf', side_effect=[elf, elf]) as inspect,
                   patch('tools.android_runtime_link._selected_member_bytes',
-                        return_value=member_bytes)):
+                        return_value=member_bytes),
+                  patch('tools.android_runtime_source_provenance._run_ninja',
+                        return_value=subprocess.CompletedProcess([], 0, deps_output, ''))):
                 _write_apk(apk, {f'lib/{abi.name}/{RUNTIME}': b'packaged'})
                 report = build_inventory(
                     apk, notices={}, source_sha=SOURCE_SHA, run_id='123', run_attempt='1',

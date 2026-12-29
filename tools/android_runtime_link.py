@@ -261,11 +261,14 @@ def _retained_sections(build: Path, ndk: Path, map_path: Path, max_bytes: int) -
 
 def runtime_link(directory: Path, packaged: Path, map_max_bytes: int) -> dict:
     inputs = (directory / 'inputs').read_text(encoding='utf-8').splitlines()
-    if len(inputs) != 7 or not all(Path(line).is_absolute() for line in inputs):
+    if len(inputs) != 8 or not all(Path(line).is_absolute() for line in inputs):
         raise ValueError('incomplete CMake runtime link record')
     cwd, ndk, linked, cc, cxx = (Path(line).resolve(strict=True) for line in inputs[:5])
     map_path = Path(inputs[5])
     llama_source = Path(inputs[6]).resolve(strict=True)
+    ninja = Path(inputs[7]).resolve(strict=True)
+    if not ninja.is_file():
+        raise ValueError('runtime Ninja tool is missing')
     if not llama_source.is_relative_to(cwd):
         raise ValueError('pinned llama.cpp source is outside the runtime build')
     if map_path.is_symlink() or not map_path.is_file():
@@ -292,4 +295,4 @@ def runtime_link(directory: Path, packaged: Path, map_max_bytes: int) -> dict:
             'archives': _archives(directory, cwd, ndk, root, archive_tool),
             'retained_sections': retained,
             'source_provenance': source_provenance(
-                cwd, directory, ndk, llama_source, root, map_max_bytes)}
+                cwd, directory, ndk, llama_source, root, ninja, map_max_bytes)}

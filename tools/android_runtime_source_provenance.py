@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import re
 import shlex
+import subprocess
 
 
 def _digest(path):
@@ -56,36 +57,58 @@ def _option(arguments, option):
     return None
 
 
-def _depfile(path, directory, build, max_bytes):
+def _run_ninja(ninja, build, targets):
+    return subprocess.run(
+        [str(ninja), '-C', str(build), '-t', 'deps', *targets],
+        capture_output=True, text=True, encoding='utf-8', timeout=60, check=False,
+    )
+
+
+def _ninja_dependencies(ninja, build, objects, max_bytes):
+    targets = sorted(object_path.relative_to(build).as_posix() for object_path in objects)
+    if not targets or len(targets) != len(set(targets)):
+        raise ValueError('invalid runtime Ninja object set')
     try:
-        raw = path.read_bytes()
-        if len(raw) > max_bytes:
-            raise ValueError
-        text = raw.decode('utf-8').replace('\\\r\n', ' ').replace('\\\n', ' ')
-        _, separator, body = text.partition(':')
-        if not separator:
-            raise ValueError
-        tokens = shlex.split(body)
-        if not tokens:
-            raise ValueError
-        paths = []
-        for token in tokens:
-            candidate = Path(token)
-            if not candidate.is_absolute():
-                candidate = directory / candidate
-            candidate = candidate.resolve(strict=True)
-            paths.append(candidate)
-        return paths
-    except (OSError, UnicodeError, ValueError):
-        raise ValueError('invalid runtime compiler dependency file') from None
+        result = _run_ninja(ninja, build, targets)
+    except (OSError, UnicodeError, subprocess.TimeoutExpired):
+        raise ValueError('cannot read runtime Ninja dependency records') from None
+    if result.returncode or len(result.stdout.encode('utf-8')) > max_bytes:
+        raise ValueError('invalid runtime Ninja dependency records')
 
+    dependencies, current = {}, None
+    for line in result.stdout.splitlines():
+        if not line:
+            continue
+        if not line[0].isspace():
+            target, separator, status = line.partition(': #deps ')
+            if (not separator or not status.endswith('(VALID)') or
+                    target not in targets or target in dependencies):
+                raise ValueError('invalid runtime Ninja dependency records')
+            current = target
+            dependencies[current] = []
+            continue
+        if current is None:
+            raise ValueError('invalid runtime Ninja dependency records')
+        raw_path = line.strip()
+        if not raw_path:
+            raise ValueError('invalid runtime Ninja dependency records')
+        path = Path(raw_path)
+        if not path.is_absolute():
+            path = build / path
+        dependencies[current].append(path)
+    if set(dependencies) != set(targets):
+        raise ValueError('runtime Ninja dependency record is missing')
+    return dependencies
 
-def source_provenance(build, evidence, ndk, llama_source, source_root, max_bytes):
+def source_provenance(build, evidence, ndk, llama_source, source_root, ninja, max_bytes):
     build = build.resolve(strict=True)
     evidence = evidence.resolve(strict=True)
     ndk = ndk.resolve(strict=True)
     llama_source = llama_source.resolve(strict=True)
     source_root = source_root.resolve(strict=True)
+    ninja = ninja.resolve(strict=True)
+    if not ninja.is_file():
+        raise ValueError('runtime Ninja tool is not a file')
     manifest = evidence / 'direct-sources'
     database_path = build / 'compile_commands.json'
     archive_path = build / 'validated-kotoha-runtime-link/kotoha-runtime.map.archives.json'
@@ -173,21 +196,9 @@ def source_provenance(build, evidence, ndk, llama_source, source_root, max_bytes
             raise ValueError('runtime compile object is missing') from None
         if not object_path.is_relative_to(build) or not object_path.is_file():
             raise ValueError('runtime compile object is outside the configured build')
-        raw_depfile = _option(arguments, '-MF')
-        if type(raw_depfile) is not str:
-            raise ValueError('runtime compile dependency output is missing')
-        depfile = Path(raw_depfile)
-        if not depfile.is_absolute():
-            depfile = directory / depfile
-        try:
-            depfile = depfile.resolve(strict=True)
-        except OSError:
-            raise ValueError('runtime compile dependency output is missing') from None
-        if not depfile.is_relative_to(build):
-            raise ValueError('runtime dependency output is outside the configured build')
         item = {
-            'source': source, 'object': object_path, 'depfile': depfile,
-            'directory': directory, 'command_sha256': hashlib.sha256(command_bytes).hexdigest(),
+            'source': source, 'object': object_path,
+            'command_sha256': hashlib.sha256(command_bytes).hexdigest(),
         }
         if source in direct:
             by_source.setdefault(source, []).append(item)
@@ -203,11 +214,14 @@ def source_provenance(build, evidence, ndk, llama_source, source_root, max_bytes
             raise ValueError('selected project object compile command is missing or ambiguous')
         units.append((archive, rows[0]))
 
+    dependency_records = _ninja_dependencies(ninja, build,
+                                               [item['object'] for _, item in units], max_bytes)
     inputs, compile_units = {}, []
     for archive, item in units:
         source = _identity(item['source'], roots)
         inputs[(source['origin'], source['path'])] = source
-        for path in _depfile(item['depfile'], item['directory'], build, max_bytes):
+        target = item['object'].relative_to(build).as_posix()
+        for path in dependency_records[target]:
             record = _identity(path, roots)
             inputs[(record['origin'], record['path'])] = record
         compile_units.append({
@@ -232,11 +246,13 @@ def source_provenance(build, evidence, ndk, llama_source, source_root, max_bytes
     return {
         'schema_version': 1,
         'llama.cpp': {'revision': revision, 'archive_sha256': archive_sha256},
+        'ninja_sha256': _digest(ninja),
         'compile_units': compile_units,
         'source_and_header_inputs': sorted(inputs.values(), key=lambda row: (row['origin'], row['path'])),
         'limitations': (
             'This records direct Kotoha sources and every project archive object selected by the validated LLD map, '
-            'with source/header dependency hashes and compile-command hashes. NDK prebuilt members are separately '
+            'with source/header hashes from Ninja dependency records and compile_commands.json entry hashes. '
+            'NDK prebuilt members are separately '
             'bound by package revision, archive hashes and selected-member hashes. This is provenance evidence, '
             'not a license grant, notice decision or release authorization.'
         ),

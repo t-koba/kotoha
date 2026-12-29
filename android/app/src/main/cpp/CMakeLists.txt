@@ -35,8 +35,11 @@ if(DEFINED ENV{KOTOHA_LINK_EVIDENCE})
     if(NOT CMAKE_C_COMPILER_ID STREQUAL "Clang" OR NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
         message(FATAL_ERROR "Android link evidence requires NDK Clang for C and C++")
     endif()
-    file(GENERATE OUTPUT "${evidence}/inputs" CONTENT
-        "${CMAKE_BINARY_DIR}\n${ANDROID_NDK}\n$<TARGET_FILE:kotoha_android_runtime>\n${CMAKE_C_COMPILER}\n${CMAKE_CXX_COMPILER}\n${link_map}\n${KOTOHA_LLAMA_SOURCE_DIR}\n")
+    string(CONCAT link_inputs
+        "${CMAKE_BINARY_DIR}\n${ANDROID_NDK}\n"
+        "$<TARGET_FILE:kotoha_android_runtime>\n${CMAKE_C_COMPILER}\n${CMAKE_CXX_COMPILER}\n"
+        "${link_map}\n${KOTOHA_LLAMA_SOURCE_DIR}\n${CMAKE_MAKE_PROGRAM}\n")
+    file(GENERATE OUTPUT "${evidence}/inputs" CONTENT "${link_inputs}")
     get_target_property(runtime_sources kotoha_android_runtime SOURCES)
     file(WRITE "${evidence}/direct-sources" "")
     foreach(source IN LISTS runtime_sources)

@@ -1,7 +1,9 @@
 import json
+import subprocess
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from tools.android_runtime_source_provenance import source_provenance
 
@@ -42,20 +44,20 @@ class RuntimeSourceProvenanceTests(unittest.TestCase):
         llama_object.parent.mkdir(parents=True)
         direct_object.write_bytes(b'direct object')
         llama_object.write_bytes(b'llama object')
-        direct_depfile = direct_object.with_suffix('.o.d')
-        llama_depfile = llama_object.with_suffix('.o.d')
-        direct_depfile.write_text(
-            f'{direct_object}: {direct} ' + '\\' + '\n  ' +
-            f'{kotoha_header} {ndk_header}\n', encoding='utf-8')
-        llama_depfile.write_text(
-            f'{llama_object}: {llama_source} {llama_header} {generated_header} {ndk_header}\n',
-            encoding='utf-8')
         (build / 'compile_commands.json').write_text(json.dumps([
-            {'directory': str(build), 'file': str(direct), 'output': str(direct_object),
-             'command': f'clang++ -c {direct} -o {direct_object} -MF {direct_depfile}'},
-            {'directory': str(build), 'file': str(llama_source), 'output': str(llama_object),
-             'command': f'clang++ -c {llama_source} -o {llama_object} -MF {llama_depfile}'},
+            {'directory': str(build), 'file': str(direct),
+             'command': f'clang++ -c {direct} -o {direct_object}'},
+            {'directory': str(build), 'file': str(llama_source),
+             'command': f'clang++ -c {llama_source} -o {llama_object}'},
         ]), encoding='utf-8')
+        (build / 'ninja-deps.json').write_text(json.dumps({
+            'CMakeFiles/kotoha_android_runtime.dir/direct.cpp.o':
+                [str(direct), str(kotoha_header), str(ndk_header)],
+            'CMakeFiles/llama.dir/llama.cpp.o':
+                [str(llama_source), str(llama_header), str(generated_header), str(ndk_header)],
+        }), encoding='utf-8')
+        ninja = root / 'ninja'
+        ninja.write_bytes(b'ninja tool')
         (evidence / 'direct-sources').write_text(f'{direct}\n', encoding='utf-8')
         archive_report = build / 'validated-kotoha-runtime-link/kotoha-runtime.map.archives.json'
         archive_report.parent.mkdir(parents=True)
@@ -64,13 +66,35 @@ class RuntimeSourceProvenanceTests(unittest.TestCase):
             'archives': [{'root': 'build', 'path': 'libllama.a',
                           'members': ['CMakeFiles/llama.dir/llama.cpp.o']}],
         }), encoding='utf-8')
-        return build, evidence, ndk, llama, source_root, direct_depfile
+        return build, evidence, ndk, llama, source_root, ninja
+
+    def _ninja_output(self, ninja, build, targets):
+        mapping = json.loads((build / 'ninja-deps.json').read_text(encoding='utf-8'))
+        rows = []
+        for target in targets:
+            if target not in mapping:
+                continue
+            paths = mapping[target]
+            rows.append(f'{target}: #deps {len(paths)}, deps mtime 1 (VALID)')
+            rows.extend(f'    {path}' for path in paths)
+            rows.append('')
+        return subprocess.CompletedProcess([], 0, '\n'.join(rows), '')
 
     def test_records_direct_and_selected_project_compile_closure(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            build, evidence, ndk, llama, source_root, _ = self._fixture(root)
-            report = source_provenance(build, evidence, ndk, llama, source_root, 1024 * 1024)
+            build, evidence, ndk, llama, source_root, ninja = self._fixture(root)
+            with patch('tools.android_runtime_source_provenance._run_ninja',
+                       side_effect=self._ninja_output) as run:
+                report = source_provenance(
+                    build, evidence, ndk, llama, source_root, ninja, 1024 * 1024)
+            self.assertEqual(
+                run.call_args.args[2],
+                ['CMakeFiles/kotoha_android_runtime.dir/direct.cpp.o',
+                 'CMakeFiles/llama.dir/llama.cpp.o'])
+            self.assertEqual(
+                report['ninja_sha256'],
+                '77641a38cc7610e317e6c6d2225bdba6ddb388332425d65ee75fbdd591dc43d8')
             self.assertEqual(report['llama.cpp'], {'revision': 'a' * 40, 'archive_sha256': 'b' * 64})
             self.assertEqual(len(report['compile_units']), 2)
             self.assertEqual(report['compile_units'][0]['archive'], 'direct')
@@ -85,12 +109,45 @@ class RuntimeSourceProvenanceTests(unittest.TestCase):
     def test_rejects_dependency_outside_pinned_roots(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            build, evidence, ndk, llama, source_root, depfile = self._fixture(root)
+            build, evidence, ndk, llama, source_root, ninja = self._fixture(root)
             outside = root / 'untracked.h'
             outside.write_bytes(b'untracked')
-            depfile.write_text(depfile.read_text() + f'{outside}\n', encoding='utf-8')
-            with self.assertRaisesRegex(ValueError, 'outside pinned roots'):
-                source_provenance(build, evidence, ndk, llama, source_root, 1024 * 1024)
+            dependency_file = build / 'ninja-deps.json'
+            mapping = json.loads(dependency_file.read_text(encoding='utf-8'))
+            mapping['CMakeFiles/kotoha_android_runtime.dir/direct.cpp.o'].append(str(outside))
+            dependency_file.write_text(json.dumps(mapping), encoding='utf-8')
+            with patch('tools.android_runtime_source_provenance._run_ninja',
+                       side_effect=self._ninja_output):
+                with self.assertRaisesRegex(ValueError, 'outside pinned roots'):
+                    source_provenance(
+                        build, evidence, ndk, llama, source_root, ninja, 1024 * 1024)
+
+    def test_rejects_stale_ninja_dependency_record(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            build, evidence, ndk, llama, source_root, ninja = self._fixture(root)
+
+            def stale_output(*args):
+                result = self._ninja_output(*args)
+                return subprocess.CompletedProcess(
+                    [], 0, result.stdout.replace('(VALID)', '(STALE)'), '')
+
+            with patch('tools.android_runtime_source_provenance._run_ninja',
+                       side_effect=stale_output):
+                with self.assertRaisesRegex(ValueError, 'invalid runtime Ninja'):
+                    source_provenance(
+                        build, evidence, ndk, llama, source_root, ninja, 1024 * 1024)
+
+    def test_rejects_missing_ninja_dependency_record(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            build, evidence, ndk, llama, source_root, ninja = self._fixture(root)
+            (build / 'ninja-deps.json').write_text('{}', encoding='utf-8')
+            with patch('tools.android_runtime_source_provenance._run_ninja',
+                       side_effect=self._ninja_output):
+                with self.assertRaisesRegex(ValueError, 'record is missing'):
+                    source_provenance(
+                        build, evidence, ndk, llama, source_root, ninja, 1024 * 1024)
 
 
 if __name__ == '__main__':

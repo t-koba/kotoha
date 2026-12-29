@@ -139,11 +139,12 @@ and closed until evidence is tied to the same release artifact:
   members it records byte size and SHA-256; duplicate names are marked
   ambiguous. Retained-section summaries still aggregate by name, with the map
   digest/size and contribution/retained-byte totals bound into the report.
-  Schema 6 also joins CMake's compile database and dependency files to each
-  direct Kotoha source and each project-build archive object selected by the
-  validated link map. It records root-relative Kotoha, pinned llama.cpp,
-  generated-build and NDK source/header identities with sizes and SHA-256,
-  selected object hashes, and compile-command hashes. The llama.cpp revision
+  Schema 6 also joins CMake's compile database with Ninja's retained
+  dependency records for each direct Kotoha source and each project-build
+  archive object selected by the validated link map. It records root-relative
+  Kotoha, pinned llama.cpp, generated-build and NDK source/header identities
+  with sizes and SHA-256, selected object hashes, compile-database entry hashes,
+  and the Ninja tool hash. The llama.cpp revision
   and archive hash come from the pinned fixture manifest. Raw commands, host
   paths, maps, section names, symbols and binaries stay on the runner. This
   establishes compile-input provenance for project-built objects; it does not
