@@ -143,7 +143,9 @@ def _archives(directory, cwd, ndk, project, archive_tool):
         if symbol:
             symbols[match[1]][match[2]].add(symbol)
 
-    records, project_symbols = [], {}
+    records, project_extractions = [], {
+        'symbols': {}, 'counts': {}, 'complete_archives': set(),
+    }
     for total, count, raw in _rows(directory / 'archives', 'members\textracted\tarchive'):
         # LLD reports all extractions on the first occurrence of an archive.
         if not (count.isdecimal() and total.isdecimal()):
@@ -164,8 +166,12 @@ def _archives(directory, cwd, ndk, project, archive_tool):
                 archive_relative = path.relative_to(cwd).as_posix()
             except ValueError:
                 raise ValueError('project archive outside runtime build') from None
-            for name, extracted_symbols in selected_symbols.items():
-                project_symbols[(archive_relative, name)] = extracted_symbols
+            for name in sorted(set(names)):
+                key = (archive_relative, name)
+                project_extractions['symbols'][key] = set(selected_symbols.get(name, set()))
+                project_extractions['counts'][key] = names.count(name)
+            if len(names) == int(count):
+                project_extractions['complete_archives'].add(archive_relative)
         else:
             raise ValueError('archive outside runtime build and NDK')
         archive_record = {
@@ -178,7 +184,7 @@ def _archives(directory, cwd, ndk, project, archive_tool):
         records.append(archive_record)
     if members or symbols or not records:
         raise ValueError('unmatched or missing archive statistics')
-    return records, project_symbols
+    return records, project_extractions
 
 
 def _retained_sections(build: Path, ndk: Path, map_path: Path, max_bytes: int) -> dict:
@@ -303,7 +309,7 @@ def runtime_link(directory: Path, packaged: Path, map_max_bytes: int) -> dict:
                            (ndk / 'source.properties').read_text(encoding='utf-8'))
     retained = _retained_sections(cwd, ndk, map_path, map_max_bytes)
     root = Path(__file__).resolve().parents[1]
-    archive_records, extraction_symbols = _archives(directory, cwd, ndk, root, archive_tool)
+    archive_records, extraction_evidence = _archives(directory, cwd, ndk, root, archive_tool)
     return {**elf, 'ndk_revision': revision,
             'configured_clang_sha256': {'c': drivers[cc], 'cxx': drivers[cxx]},
             'configured_llvm_ar_sha256': _sha256(archive_tool),
@@ -312,4 +318,4 @@ def runtime_link(directory: Path, packaged: Path, map_max_bytes: int) -> dict:
             'retained_sections': retained,
             'source_provenance': source_provenance(
                 cwd, directory, ndk, llama_source, root, ninja, symbol_tool,
-                extraction_symbols, map_max_bytes)}
+                extraction_evidence, map_max_bytes)}

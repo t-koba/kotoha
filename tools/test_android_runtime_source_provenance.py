@@ -73,6 +73,16 @@ class RuntimeSourceProvenanceTests(unittest.TestCase):
         }), encoding='utf-8')
         return build, evidence, ndk, llama, source_root, ninja, symbol_tool
 
+    def _extraction_evidence(self, member=None, symbols=(), count=1, complete=True):
+        evidence = {'symbols': {}, 'counts': {}, 'complete_archives': set()}
+        if member is not None:
+            key = ('archives/libllama.a', member)
+            evidence['symbols'][key] = set(symbols)
+            evidence['counts'][key] = count
+            if complete:
+                evidence['complete_archives'].add(key[0])
+        return evidence
+
     def _ninja_output(self, ninja, build, tool, targets):
         if tool == 'query':
             target = targets[0]
@@ -101,7 +111,7 @@ class RuntimeSourceProvenanceTests(unittest.TestCase):
             with patch('tools.android_runtime_source_provenance._run_ninja',
                        side_effect=self._ninja_output) as run:
                 report = source_provenance(
-                    build, evidence, ndk, llama, source_root, ninja, symbol_tool, {}, 1024 * 1024)
+                    build, evidence, ndk, llama, source_root, ninja, symbol_tool, self._extraction_evidence(), 1024 * 1024)
             self.assertEqual(run.call_args_list[0].args[2:],
                              ('query', ['archives/libllama.a']))
             self.assertEqual(run.call_args_list[1].args[2:],
@@ -143,7 +153,7 @@ class RuntimeSourceProvenanceTests(unittest.TestCase):
                        side_effect=ambiguous_output):
                 with self.assertRaisesRegex(ValueError, 'missing or ambiguous in Ninja inputs') as error:
                     source_provenance(
-                        build, evidence, ndk, llama, source_root, ninja, symbol_tool, {}, 1024 * 1024)
+                        build, evidence, ndk, llama, source_root, ninja, symbol_tool, self._extraction_evidence(), 1024 * 1024)
             message = str(error.exception)
             self.assertIn('archive=archives/libllama.a', message)
             self.assertIn('member=archives/llama.cpp.o', message)
@@ -161,8 +171,8 @@ class RuntimeSourceProvenanceTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'missing or ambiguous in Ninja inputs'):
                     source_provenance(
                         build, evidence, ndk, llama, source_root, ninja, symbol_tool,
-                        {('archives/libllama.a', 'llama.cpp.o'): {'ambiguous_symbol'}},
-                        1024 * 1024)
+                        self._extraction_evidence(
+                            'llama.cpp.o', {'ambiguous_symbol'}), 1024 * 1024)
 
     def test_disambiguates_regular_archive_member_with_unique_extraction_symbol(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -204,8 +214,8 @@ class RuntimeSourceProvenanceTests(unittest.TestCase):
             symbol_tool.write_text(
                 '#!/bin/sh\n'
                 'case "$4" in\n'
-                '  */arch/arm/quants.c.o) printf "%s\n" arm_quant_symbol ;;\n'
-                '  */ggml-cpu/quants.c.o) printf "%s\n" core_quant_symbol ;;\n'
+                '  */arch/arm/quants.c.o) printf "%s\n" arm_quant_symbol shared_quant_symbol ;;\n'
+                '  */ggml-cpu/quants.c.o) printf "%s\n" core_quant_symbol shared_quant_symbol ;;\n'
                 '  *) exit 1 ;;\n'
                 'esac\n', encoding='utf-8')
             symbol_tool.chmod(0o755)
@@ -225,7 +235,21 @@ class RuntimeSourceProvenanceTests(unittest.TestCase):
                        side_effect=ambiguous_output) as run:
                 report = source_provenance(
                     build, evidence, ndk, llama, source_root, ninja, symbol_tool,
-                    {('archives/libllama.a', 'quants.c.o'): {'arm_quant_symbol'}}, 1024 * 1024)
+                    self._extraction_evidence(
+                        'quants.c.o', {'arm_quant_symbol'}),
+                    1024 * 1024)
+                all_report = source_provenance(
+                    build, evidence, ndk, llama, source_root, ninja, symbol_tool,
+                    self._extraction_evidence(
+                        'quants.c.o', {'shared_quant_symbol'}, count=2),
+                    1024 * 1024)
+                with self.assertRaisesRegex(
+                        ValueError, 'missing or ambiguous in Ninja inputs'):
+                    source_provenance(
+                        build, evidence, ndk, llama, source_root, ninja, symbol_tool,
+                        self._extraction_evidence(
+                            'quants.c.o', {'arm_quant_symbol'}, complete=False),
+                        1024 * 1024)
 
             compile_unit = next(row for row in report['compile_units'] if row['archive'] == 'libllama.a')
             self.assertEqual(compile_unit['object'], arm_object.relative_to(build).as_posix())
@@ -238,6 +262,19 @@ class RuntimeSourceProvenanceTests(unittest.TestCase):
             self.assertEqual(run.call_args_list[1].args[2:], (
                 'deps', ['CMakeFiles/kotoha_android_runtime.dir/direct.cpp.o',
                          arm_object.relative_to(build).as_posix()]))
+
+            selected_objects = {
+                row['object'] for row in all_report['compile_units']
+                if row['archive'] == 'libllama.a'
+            }
+            self.assertEqual(selected_objects, {
+                arm_object.relative_to(build).as_posix(),
+                core_object.relative_to(build).as_posix(),
+            })
+            all_inputs = {(row['origin'], row['path'])
+                          for row in all_report['source_and_header_inputs']}
+            self.assertIn(('llama.cpp', 'ggml-cpu/arch/arm/arm.h'), all_inputs)
+            self.assertIn(('llama.cpp', 'ggml-cpu/core.h'), all_inputs)
 
     def test_rejects_dependency_outside_pinned_roots(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -253,7 +290,7 @@ class RuntimeSourceProvenanceTests(unittest.TestCase):
                        side_effect=self._ninja_output):
                 with self.assertRaisesRegex(ValueError, 'outside pinned roots'):
                     source_provenance(
-                        build, evidence, ndk, llama, source_root, ninja, symbol_tool, {}, 1024 * 1024)
+                        build, evidence, ndk, llama, source_root, ninja, symbol_tool, self._extraction_evidence(), 1024 * 1024)
 
     def test_rejects_stale_ninja_dependency_record(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -269,7 +306,7 @@ class RuntimeSourceProvenanceTests(unittest.TestCase):
                        side_effect=stale_output):
                 with self.assertRaisesRegex(ValueError, 'invalid runtime Ninja'):
                     source_provenance(
-                        build, evidence, ndk, llama, source_root, ninja, symbol_tool, {}, 1024 * 1024)
+                        build, evidence, ndk, llama, source_root, ninja, symbol_tool, self._extraction_evidence(), 1024 * 1024)
 
     def test_rejects_missing_ninja_dependency_record(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -280,7 +317,7 @@ class RuntimeSourceProvenanceTests(unittest.TestCase):
                        side_effect=self._ninja_output):
                 with self.assertRaisesRegex(ValueError, 'record is missing'):
                     source_provenance(
-                        build, evidence, ndk, llama, source_root, ninja, symbol_tool, {}, 1024 * 1024)
+                        build, evidence, ndk, llama, source_root, ninja, symbol_tool, self._extraction_evidence(), 1024 * 1024)
 
 
 if __name__ == '__main__':

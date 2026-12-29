@@ -97,12 +97,26 @@ class SelectedArchiveMemberTests(unittest.TestCase):
                 'reference\textracted\tsymbol\n'
                 f'runtime.o\t{archive}(quants.c.o)\tarm_quant_symbol\n', encoding='utf-8')
 
-            records, symbols = _archives(evidence, build, ndk, root, root / 'unused-llvm-ar')
+            records, extraction_evidence = _archives(
+                evidence, build, ndk, root, root / 'unused-llvm-ar')
 
             self.assertEqual(records[0]['archive'], 'libggml-cpu.a')
-            self.assertEqual(symbols, {
-                ('_deps/llama/libggml-cpu.a', 'quants.c.o'): {'arm_quant_symbol'},
+            self.assertEqual(extraction_evidence, {
+                'symbols': {
+                    ('_deps/llama/libggml-cpu.a', 'quants.c.o'): {'arm_quant_symbol'},
+                },
+                'counts': {('_deps/llama/libggml-cpu.a', 'quants.c.o'): 1},
+                'complete_archives': {'_deps/llama/libggml-cpu.a'},
             })
+
+            (evidence / 'archives').write_text(
+                f'members\textracted\tarchive\n16\t2\t{archive}\n',
+                encoding='utf-8')
+            _, incomplete = _archives(evidence, build, ndk, root, root / 'unused-llvm-ar')
+            self.assertEqual(incomplete['counts'], {
+                ('_deps/llama/libggml-cpu.a', 'quants.c.o'): 1,
+            })
+            self.assertEqual(incomplete['complete_archives'], set())
 
     def test_archive_index_and_member_output_are_bounded(self):
         with tempfile.TemporaryDirectory() as temporary:

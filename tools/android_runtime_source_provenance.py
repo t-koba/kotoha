@@ -146,7 +146,28 @@ def _diagnostic_path(path):
     return value
 
 
-def _selected_project_objects(archives, build, ninja, symbol_tool, extraction_symbols, max_bytes):
+def _selected_project_objects(archives, build, ninja, symbol_tool, extraction_evidence, max_bytes):
+    if (type(extraction_evidence) is not dict or
+            set(extraction_evidence) != {'symbols', 'counts', 'complete_archives'} or
+            type(extraction_evidence['symbols']) is not dict or
+            type(extraction_evidence['counts']) is not dict or
+            type(extraction_evidence['complete_archives']) is not set or
+            any(type(path) is not str for path in extraction_evidence['complete_archives'])):
+        raise ValueError('invalid runtime LLD extraction evidence')
+    extraction_symbols = extraction_evidence['symbols']
+    extraction_counts = extraction_evidence['counts']
+    complete_archives = extraction_evidence['complete_archives']
+    if any(type(key) is not tuple or len(key) != 2 or
+           any(type(part) is not str for part in key) or
+           type(value) is not set or any(type(symbol) is not str for symbol in value)
+           for key, value in extraction_symbols.items()):
+        raise ValueError('invalid runtime LLD extraction evidence')
+    if any(type(key) is not tuple or len(key) != 2 or
+           any(type(part) is not str for part in key) or
+           type(value) is not int or value <= 0
+           for key, value in extraction_counts.items()):
+        raise ValueError('invalid runtime LLD extraction evidence')
+
     selected = {}
     object_symbols = {}
     for archive in archives:
@@ -191,12 +212,19 @@ def _selected_project_objects(archives, build, ninja, symbol_tool, extraction_sy
                     paths = matches
                 elif len(matches) > 1:
                     # Regular archives keep only basenames; require LLD's extracted symbol to identify each object.
-                    symbols = extraction_symbols.get((archive_relative.as_posix(), reference.name), set())
+                    key = (archive_relative.as_posix(), reference.name)
+                    symbols = extraction_symbols.get(key, set())
                     if type(symbols) is not set or any(type(symbol) is not str for symbol in symbols):
                         raise ValueError('invalid runtime LLD extraction symbols')
                     symbol_count = len(symbols)
-                    owners = {symbol: [] for symbol in symbols}
-                    if symbols:
+                    extraction_count = extraction_counts.get(key, 0)
+                    extraction_complete = archive_relative.as_posix() in complete_archives
+                    owner_counts = []
+                    if extraction_complete and extraction_count == len(matches):
+                        # Complete LLD reports prove every same-basename Ninja input was extracted.
+                        paths = sorted(matches)
+                    elif extraction_complete and 0 < extraction_count < len(matches) and symbols:
+                        owners = {symbol: [] for symbol in symbols}
                         for candidate in matches:
                             if candidate not in object_symbols:
                                 object_symbols[candidate] = _defined_symbols(
@@ -204,10 +232,14 @@ def _selected_project_objects(archives, build, ninja, symbol_tool, extraction_sy
                             for symbol in symbols:
                                 if symbol in object_symbols[candidate]:
                                     owners[symbol].append(candidate)
-                    if symbols and all(len(matches_for_symbol) == 1
-                                       for matches_for_symbol in owners.values()):
-                        paths = sorted({matches_for_symbol[0]
-                                        for matches_for_symbol in owners.values()})
+                        owner_counts = sorted(len(matches_for_symbol)
+                                              for matches_for_symbol in owners.values())
+                        if all(len(matches_for_symbol) == 1
+                               for matches_for_symbol in owners.values()):
+                            unique_owners = {matches_for_symbol[0]
+                                             for matches_for_symbol in owners.values()}
+                            if len(unique_owners) == extraction_count:
+                                paths = sorted(unique_owners)
 
                 if paths is None:
                     candidates = sorted(
@@ -222,6 +254,9 @@ def _selected_project_objects(archives, build, ninja, symbol_tool, extraction_sy
                         f'(archive={_diagnostic_path(archive_relative)}; '
                         f'member={_diagnostic_path(reference)}; inputs={len(inputs)}; '
                         f'basename_matches={len(matches)}; extraction_symbols={symbol_count}; '
+                        f'extracted_members={extraction_counts.get((archive_relative.as_posix(), reference.name), 0)}; '
+                        f'extraction_complete={str(archive_relative.as_posix() in complete_archives).lower()}; '
+                        f'symbol_owner_counts={",".join(map(str, owner_counts)) or "none"}; '
                         f'candidates={candidate_summary})'
                     )
             for path in paths:
@@ -271,7 +306,7 @@ def _ninja_dependencies(ninja, build, objects, max_bytes):
     return dependencies
 
 def source_provenance(build, evidence, ndk, llama_source, source_root, ninja, symbol_tool,
-                      extraction_symbols, max_bytes):
+                      extraction_evidence, max_bytes):
     build = build.resolve(strict=True)
     evidence = evidence.resolve(strict=True)
     ndk = ndk.resolve(strict=True)
@@ -313,10 +348,8 @@ def source_provenance(build, evidence, ndk, llama_source, source_root, ninja, sy
     except (OSError, ValueError):
         raise ValueError('invalid runtime compilation evidence') from None
 
-    if not isinstance(extraction_symbols, dict):
-        raise ValueError('invalid runtime LLD extraction symbols')
     selected = _selected_project_objects(
-        archives.get('archives', []), build, ninja, symbol_tool, extraction_symbols, max_bytes)
+        archives.get('archives', []), build, ninja, symbol_tool, extraction_evidence, max_bytes)
 
     roots = [('llama.cpp', llama_source), ('generated', build), ('ndk', ndk), ('kotoha', source_root)]
     by_source, by_object = {}, {}
