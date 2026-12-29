@@ -525,6 +525,7 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
     valueListenable: controller,
     builder: (context, value, _) => Semantics(
       identifier: key.value,
+      label: label,
       child: TextField(
         key: key,
         controller: controller,
@@ -535,7 +536,7 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
         minLines: 1,
         maxLines: 2,
         decoration: InputDecoration(
-          labelText: label,
+          label: ExcludeSemantics(child: Text(label)),
           hintText: hint,
           border: const OutlineInputBorder(),
         ),
@@ -571,6 +572,7 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
               );
         return Semantics(
           identifier: key.value,
+          label: label,
           attributedValue: attributedValue,
           child: TextField(
             key: key,
@@ -584,7 +586,7 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
             minLines: minLines,
             maxLines: maxLines,
             decoration: InputDecoration(
-              labelText: label,
+              label: ExcludeSemantics(child: Text(label)),
               alignLabelWithHint: true,
               border: const OutlineInputBorder(),
             ),

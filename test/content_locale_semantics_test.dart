@@ -83,6 +83,7 @@ void main() {
         final sourceNode = tester.getSemantics(
           find.bySemanticsIdentifier('source-text'),
         );
+        expect(sourceNode.label, 'Source text');
         expect(sourceNode.value, sourceText);
         expect(_onlyLocale(sourceNode).locale.toLanguageTag(), 'ja');
         expect(
@@ -93,6 +94,7 @@ void main() {
         final translationNode = tester.getSemantics(
           find.bySemanticsIdentifier('translation-text-0'),
         );
+        expect(translationNode.label, 'Translation text 1');
         expect(translationNode.value, translation);
         expect(_onlyLocale(translationNode).locale.toLanguageTag(), 'en-US');
 
@@ -100,6 +102,12 @@ void main() {
         expect(find.bySemanticsIdentifier('source-text'), findsOneWidget);
         expect(find.bySemanticsLabel('Translation text 1'), findsWidgets);
         expect(find.bySemanticsIdentifier('source-language'), findsOneWidget);
+        expect(
+          tester
+              .getSemantics(find.bySemanticsIdentifier('source-language'))
+              .label,
+          'Source language',
+        );
 
         // A free-form language value leaves the field unannotated.
         await tester.enterText(
