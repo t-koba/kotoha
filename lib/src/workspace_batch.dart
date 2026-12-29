@@ -17,6 +17,12 @@ final class _BatchDocument {
   final TextEditingController outputController = TextEditingController();
   _BatchDocumentStatus status = _BatchDocumentStatus.waiting;
   bool needsReview = false;
+  String? _generatedOutput;
+
+  bool get hasEditedOutput =>
+      status == _BatchDocumentStatus.completed &&
+      _generatedOutput != null &&
+      output != _generatedOutput;
 
   String get output => outputController.text;
 
@@ -85,6 +91,9 @@ mixin _WorkspaceBatch on State<TextWorkspacePage>
   bool _batchStopRequested = false;
 
   bool get _batchRunning => _running;
+
+  bool get _hasEditedBatchOutput =>
+      _batchDocuments.any((document) => document.hasEditedOutput);
 
   void _disposeBatchDocuments() {
     for (final document in _batchDocuments) {
@@ -475,6 +484,7 @@ mixin _WorkspaceBatch on State<TextWorkspacePage>
             break;
           }
           document.output = result;
+          document._generatedOutput = result;
           document.status = _BatchDocumentStatus.completed;
           document.needsReview = true;
           index++;

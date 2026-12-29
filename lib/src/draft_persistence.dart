@@ -10,6 +10,7 @@ mixin _DraftPersistence on State<TextWorkspacePage> {
   Object? get _selectedFindTarget;
   set _selectedFindTarget(Object? value);
   set _lastRemoval(_RemovedTranslation? value);
+  bool get _hasEditedBatchOutput;
   _TranslationFields _newTranslation([ManualTranslationDraft? draft]);
   void _replaceSourceDocument(String text);
   // Restore feedback lives in the workspace panel: one holder owns the
@@ -286,21 +287,36 @@ mixin _DraftPersistence on State<TextWorkspacePage> {
 
   /// Asks before unsaved edits are lost; true means the caller may leave.
   Future<bool> _confirmDiscardWorkspace() {
-    if (!_workspaceHasUnsavedChanges) return Future.value(true);
-    return _discardPrompt ??= _showDiscardPrompt().whenComplete(
-      () => _discardPrompt = null,
-    );
+    final hasWorkspaceChanges = _workspaceHasUnsavedChanges;
+    final hasBatchEdits = _hasEditedBatchOutput;
+    if (!hasWorkspaceChanges && !hasBatchEdits) return Future.value(true);
+    return _discardPrompt ??= _showDiscardPrompt(
+      hasWorkspaceChanges: hasWorkspaceChanges,
+      hasBatchEdits: hasBatchEdits,
+    ).whenComplete(() => _discardPrompt = null);
   }
 
-  Future<bool> _showDiscardPrompt() async {
+  Future<bool> _showDiscardPrompt({
+    required bool hasWorkspaceChanges,
+    required bool hasBatchEdits,
+  }) async {
     final strings = AppLocalizations.of(context)!;
-    // Saving is offered only where an encrypted store is available and idle.
-    final canSave = _draftStore != null && !_draftSaving && !_draftLoading;
+    // Saving the ordinary draft never saves memory-only batch output.
+    final canSave =
+        hasWorkspaceChanges &&
+        _draftStore != null &&
+        !_draftSaving &&
+        !_draftLoading;
+    final question = hasBatchEdits
+        ? hasWorkspaceChanges
+              ? '${strings.unsavedWorkspaceQuestion}\n\n${strings.batchOutputExitQuestion}'
+              : strings.batchOutputExitQuestion
+        : strings.unsavedWorkspaceQuestion;
     final choice = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(strings.unsavedWorkspaceTitle),
-        content: Text(strings.unsavedWorkspaceQuestion),
+        content: Text(question),
         actions: [
           TextButton(
             key: const ValueKey('unsaved-workspace-cancel'),
@@ -309,14 +325,34 @@ mixin _DraftPersistence on State<TextWorkspacePage> {
           ),
           if (canSave)
             TextButton(
-              key: const ValueKey('unsaved-workspace-save'),
+              key: ValueKey(
+                hasBatchEdits
+                    ? 'unsaved-workspace-save-and-discard-batch'
+                    : 'unsaved-workspace-save',
+              ),
               onPressed: () => Navigator.pop(context, 'save'),
-              child: Text(strings.saveAndExit),
+              child: Text(
+                hasBatchEdits
+                    ? strings.saveWorkspaceDiscardBatchExit
+                    : strings.saveAndExit,
+              ),
             ),
           TextButton(
-            key: const ValueKey('unsaved-workspace-discard'),
+            key: ValueKey(
+              hasBatchEdits
+                  ? hasWorkspaceChanges
+                        ? 'unsaved-workspace-discard-with-batch'
+                        : 'batch-discard-exit'
+                  : 'unsaved-workspace-discard',
+            ),
             onPressed: () => Navigator.pop(context, 'discard'),
-            child: Text(strings.discardWorkspace),
+            child: Text(
+              hasBatchEdits
+                  ? hasWorkspaceChanges
+                        ? strings.discardWorkspaceBatchExit
+                        : strings.discardBatchAndExit
+                  : strings.discardWorkspace,
+            ),
           ),
         ],
       ),

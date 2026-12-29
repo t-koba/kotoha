@@ -1079,6 +1079,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get restoredDraftNotice => 'Workspace restored from the saved draft.';
 
   @override
+  String get batchOutputExitQuestion =>
+      'Edited batch results are not part of the saved workspace and will be lost when you exit. Export them first if you want to keep them.';
+
+  @override
+  String get saveWorkspaceDiscardBatchExit =>
+      'Save workspace, discard batch edits and exit';
+
+  @override
+  String get discardWorkspaceBatchExit => 'Discard workspace and batch edits';
+
+  @override
+  String get discardBatchAndExit => 'Discard batch edits and exit';
+
+  @override
   String get unsavedWorkspaceTitle => 'Unsaved edits';
 
   @override

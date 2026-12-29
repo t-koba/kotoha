@@ -1038,6 +1038,19 @@ class AppLocalizationsJa extends AppLocalizations {
   String get restoredDraftNotice => '保存された下書きから作業内容を復元しました。';
 
   @override
+  String get batchOutputExitQuestion =>
+      '編集したバッチ結果は保存済みの作業内容には含まれず、終了すると失われます。残す場合は、先に書き出してください。';
+
+  @override
+  String get saveWorkspaceDiscardBatchExit => '作業内容を保存し、バッチ編集を破棄して終了';
+
+  @override
+  String get discardWorkspaceBatchExit => '作業内容とバッチ編集を破棄';
+
+  @override
+  String get discardBatchAndExit => 'バッチ編集を破棄して終了';
+
+  @override
   String get unsavedWorkspaceTitle => '未保存の編集があります';
 
   @override

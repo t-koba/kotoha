@@ -1,14 +1,19 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ui' show AppExitResponse;
 
 import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kotoha/draft_store.dart';
 import 'package:kotoha/l10n/app_localizations.dart';
-import 'package:kotoha/main.dart';
+import 'package:kotoha/l10n/app_localizations_en.dart';
 import 'package:kotoha/local_translation.dart';
+import 'package:kotoha/main.dart';
+import 'package:kotoha/workspace.dart';
+import 'package:kotoha/workspace_draft_store.dart';
 import 'package:kotoha/src/translation_prompting.dart';
 
 import 'support/synthetic_model_package.dart';
@@ -73,6 +78,58 @@ class _Writer {
   }
 }
 
+final class _MemoryWorkspaceDraftStore implements WorkspaceDraftStore {
+  _MemoryWorkspaceDraftStore(this._draft);
+
+  TextWorkspaceDraft _draft;
+  String _revision = 'saved-1';
+  TextWorkspaceDraft? lastSaved;
+  int saveCalls = 0;
+
+  @override
+  Future<DraftSnapshot?> load() async => (draft: _draft, revision: _revision);
+
+  @override
+  Future<DraftSnapshot?> inspectPending() async => null;
+
+  @override
+  Future<String?> pendingRevision() async => null;
+
+  @override
+  Future<bool> pendingIsEmpty() async => false;
+
+  @override
+  Future<String> save(
+    TextWorkspaceDraft draft, {
+    required String? expectedRevision,
+  }) async {
+    if (expectedRevision != _revision) {
+      throw StateError('Unexpected draft revision.');
+    }
+    saveCalls++;
+    _draft = draft;
+    lastSaved = draft;
+    _revision = 'saved-${saveCalls + 1}';
+    return _revision;
+  }
+
+  @override
+  Future<String> resumePending({
+    required String pendingRevision,
+    required String? expectedRevision,
+  }) async => throw StateError('No pending draft.');
+
+  @override
+  Future<void> discardPending({
+    required String pendingRevision,
+    required String? expectedRevision,
+  }) async => throw StateError('No pending draft.');
+
+  @override
+  Future<void> preservePending({required String pendingRevision}) async =>
+      throw StateError('No pending draft.');
+}
+
 final class _Call {
   _Call(this.sourceTexts, this.segments);
   final List<String> sourceTexts;
@@ -129,6 +186,7 @@ void main() {
   Future<({ModelSession session, _Writer writer})> pumpBatch(
     WidgetTester tester, {
     bool deployTranslationRoute = true,
+    WorkspaceDraftStore? draftStore,
   }) async {
     tester.view.physicalSize = const Size(1200, 2400);
     tester.view.devicePixelRatio = 1;
@@ -160,6 +218,7 @@ void main() {
           onLocaleChanged: (_) {},
           trustedModelManifestKeysJson: '',
           modelSession: session,
+          draftStore: draftStore,
           exportText: writer.write,
           promptPolicy: promptPolicy,
         ),
@@ -414,6 +473,81 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('batch-document-0')), findsNothing);
       expect(find.byKey(const ValueKey('batch-progress')), findsNothing);
+    },
+    variant: const TargetPlatformVariant({TargetPlatform.windows}),
+  );
+
+  testWidgets(
+    'edited batch output requires explicit discard even when the workspace is saved',
+    (tester) async {
+      final store = _MemoryWorkspaceDraftStore(
+        TextWorkspaceDraft(
+          sourceLanguage: 'de',
+          sourceText: '',
+          translations: [
+            ManualTranslationDraft(targetLanguage: 'ar', text: ''),
+          ],
+        ),
+      );
+      await pumpBatch(tester, draftStore: store);
+      await addDocument(tester, 'Hallo eins.');
+      await tapKey(tester, 'start-batch');
+      await waitFor(tester, () => calls.length == 1);
+      completeCall(calls.single, ['ERSTE']);
+      await waitFor(
+        tester,
+        () => find.text('Completed 1 of 1').evaluate().isNotEmpty,
+      );
+
+      final output = find.byKey(const ValueKey('batch-output-0'));
+      await tester.ensureVisible(output);
+      await tester.enterText(output, 'ERSTE corrected');
+      await tester.pumpAndSettle();
+      await tapKey(tester, 'batch-mark-reviewed-0');
+      expect(find.byKey(const ValueKey('batch-review-0')), findsNothing);
+
+      final cleanDraftExit = tester.binding.handleRequestAppExit();
+      await tester.pumpAndSettle();
+      expect(
+        find.text(AppLocalizationsEn().batchOutputExitQuestion),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('unsaved-workspace-save')),
+        findsNothing,
+      );
+      expect(find.byKey(const ValueKey('batch-discard-exit')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('unsaved-workspace-cancel')));
+      await tester.pumpAndSettle();
+      expect(await cleanDraftExit, AppExitResponse.cancel);
+      expect(
+        tester.widget<TextField>(output).controller!.text,
+        'ERSTE corrected',
+      );
+      expect(store.saveCalls, 0);
+
+      final source = find.byKey(const ValueKey('source-text'));
+      await tester.ensureVisible(source);
+      await tester.enterText(source, 'ordinary edit');
+      await tester.pumpAndSettle();
+      final dirtyDraftExit = tester.binding.handleRequestAppExit();
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining(AppLocalizationsEn().batchOutputExitQuestion),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('unsaved-workspace-save-and-discard-batch')),
+        findsOneWidget,
+      );
+      await tester.tap(
+        find.byKey(const ValueKey('unsaved-workspace-save-and-discard-batch')),
+      );
+      await tester.pumpAndSettle();
+      expect(await dirtyDraftExit, AppExitResponse.exit);
+      expect(store.saveCalls, 1);
+      expect(store.lastSaved?.sourceText, 'ordinary edit');
+      expect(store.lastSaved?.translations.single.text, '');
     },
     variant: const TargetPlatformVariant({TargetPlatform.windows}),
   );

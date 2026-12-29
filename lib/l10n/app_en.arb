@@ -1069,6 +1069,22 @@
   "@restoredDraftNotice": {
     "description": "Notice confirming the workspace was restored from the saved draft."
   },
+  "batchOutputExitQuestion": "Edited batch results are not part of the saved workspace and will be lost when you exit. Export them first if you want to keep them.",
+  "@batchOutputExitQuestion": {
+    "description": "Explains that edited batch results are memory-only and are not included when the ordinary workspace draft is saved."
+  },
+  "saveWorkspaceDiscardBatchExit": "Save workspace, discard batch edits and exit",
+  "@saveWorkspaceDiscardBatchExit": {
+    "description": "Exit action that saves ordinary workspace fields while explicitly discarding edited memory-only batch results."
+  },
+  "discardWorkspaceBatchExit": "Discard workspace and batch edits",
+  "@discardWorkspaceBatchExit": {
+    "description": "Exit action that discards both ordinary unsaved workspace edits and edited memory-only batch results."
+  },
+  "discardBatchAndExit": "Discard batch edits and exit",
+  "@discardBatchAndExit": {
+    "description": "Exit action that explicitly discards edited memory-only batch results when the ordinary workspace is saved."
+  },
   "unsavedWorkspaceTitle": "Unsaved edits",
   "@unsavedWorkspaceTitle": {
     "description": "Title of the confirmation dialog shown when exiting with unsaved edits."

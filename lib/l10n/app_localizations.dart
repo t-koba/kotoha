@@ -1838,6 +1838,30 @@ abstract class AppLocalizations {
   /// **'保存された下書きから作業内容を復元しました。'**
   String get restoredDraftNotice;
 
+  /// 編集したバッチ結果はメモリ内だけに保持され、通常の作業内容の下書きには含まれないことを説明する。
+  ///
+  /// In ja, this message translates to:
+  /// **'編集したバッチ結果は保存済みの作業内容には含まれず、終了すると失われます。残す場合は、先に書き出してください。'**
+  String get batchOutputExitQuestion;
+
+  /// 通常の作業内容を保存する一方、メモリ内だけのバッチ結果を明示的に破棄して終了する操作。
+  ///
+  /// In ja, this message translates to:
+  /// **'作業内容を保存し、バッチ編集を破棄して終了'**
+  String get saveWorkspaceDiscardBatchExit;
+
+  /// 通常の未保存編集とメモリ内だけのバッチ結果を両方破棄して終了する操作。
+  ///
+  /// In ja, this message translates to:
+  /// **'作業内容とバッチ編集を破棄'**
+  String get discardWorkspaceBatchExit;
+
+  /// 通常の作業内容は保存済みの場合に、メモリ内だけのバッチ結果を明示的に破棄して終了する操作。
+  ///
+  /// In ja, this message translates to:
+  /// **'バッチ編集を破棄して終了'**
+  String get discardBatchAndExit;
+
   /// 未保存の編集を残したまま終了しようとしたときの確認ダイアログのタイトル。
   ///
   /// In ja, this message translates to:

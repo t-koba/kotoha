@@ -1069,6 +1069,22 @@
   "@restoredDraftNotice": {
     "description": "保存された下書きから作業内容を復元したことを伝える案内。"
   },
+  "batchOutputExitQuestion": "編集したバッチ結果は保存済みの作業内容には含まれず、終了すると失われます。残す場合は、先に書き出してください。",
+  "@batchOutputExitQuestion": {
+    "description": "編集したバッチ結果はメモリ内だけに保持され、通常の作業内容の下書きには含まれないことを説明する。"
+  },
+  "saveWorkspaceDiscardBatchExit": "作業内容を保存し、バッチ編集を破棄して終了",
+  "@saveWorkspaceDiscardBatchExit": {
+    "description": "通常の作業内容を保存する一方、メモリ内だけのバッチ結果を明示的に破棄して終了する操作。"
+  },
+  "discardWorkspaceBatchExit": "作業内容とバッチ編集を破棄",
+  "@discardWorkspaceBatchExit": {
+    "description": "通常の未保存編集とメモリ内だけのバッチ結果を両方破棄して終了する操作。"
+  },
+  "discardBatchAndExit": "バッチ編集を破棄して終了",
+  "@discardBatchAndExit": {
+    "description": "通常の作業内容は保存済みの場合に、メモリ内だけのバッチ結果を明示的に破棄して終了する操作。"
+  },
   "unsavedWorkspaceTitle": "未保存の編集があります",
   "@unsavedWorkspaceTitle": {
     "description": "未保存の編集を残したまま終了しようとしたときの確認ダイアログのタイトル。"

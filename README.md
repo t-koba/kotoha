@@ -192,8 +192,10 @@ small batch workflow, not folder watching or background scheduling.
   they are restored or the batch is cleared.
 - **Clear batch** discards the batch documents and completed outputs.
 - Batch documents, progress and generated outputs stay in memory only; they
-  are not saved with the workspace, backup or encrypted draft. On macOS and
-  Windows, each completed output offers **Export translation {N}** through the
+  are not saved with the workspace, backup or encrypted draft. If you edit a
+  completed output, leaving asks you to confirm its loss; saving the ordinary
+  workspace does not save batch results. On macOS and Windows, each completed
+  output offers **Export translation {N}** through the
   same explicit export path (including overwrite and unreviewed-output
   confirmations) as a single translation; mobile builds show outputs for
   review without adding a save path.
