@@ -3,7 +3,7 @@ import CoreText
 import Foundation
 import Vision
 
-// One synthetic current-host probe, not an OCR quality or product-route test.
+// Synthetic, non-gating diagnostic only; revisions are not a product fallback.
 private let expectedText = "Kotoha OCR 123"
 
 private func syntheticTextImage() -> (CGImage, Data)? {
@@ -51,11 +51,13 @@ private func report(_ status: String, _ details: [String: Any] = [:]) -> [String
 
 private func recognitionResult(
   levelName: String,
+  revision: Int,
   image: CGImage,
   pixels: Data
 ) -> [String: Any] {
   let request = VNRecognizeTextRequest()
   request.recognitionLevel = levelName == "accurate" ? .accurate : .fast
+  request.revision = revision
   request.usesLanguageCorrection = false
 
   let languages: [String]
@@ -64,6 +66,7 @@ private func recognitionResult(
     let error = error as NSError
     return [
       "level": levelName,
+      "revision": revision,
       "status": "language-query-failed",
       "error_domain": error.domain,
       "error_code": error.code,
@@ -74,7 +77,12 @@ private func recognitionResult(
     ?? languages.first(where: { $0.lowercased().hasPrefix("en-") })
     ?? languages.first(where: { $0.lowercased() == "en" })
   guard let english else {
-    return ["level": levelName, "status": "english-unavailable", "supported_languages": languages]
+    return [
+      "level": levelName,
+      "revision": revision,
+      "status": "english-unavailable",
+      "supported_languages": languages,
+    ]
   }
 
   request.recognitionLanguages = [english]
@@ -86,6 +94,7 @@ private func recognitionResult(
     let error = error as NSError
     return [
       "level": levelName,
+      "revision": revision,
       "status": "recognition-failed",
       "language": english,
       "error_domain": error.domain,
@@ -100,6 +109,7 @@ private func recognitionResult(
   let exactMatch = normalized.contains(expectedText.lowercased())
   return [
     "level": levelName,
+    "revision": revision,
     "status": exactMatch ? "matched" : (recognized.isEmpty ? "no-text" : "mismatch"),
     "language": english,
     "supported_languages": languages,
@@ -113,10 +123,30 @@ private func probe() -> [String: Any] {
   guard let (image, pixels) = syntheticTextImage() else {
     return report("synthetic-image-failed")
   }
-  let results = ["accurate", "fast"].map {
-    recognitionResult(levelName: $0, image: image, pixels: pixels)
+  let supportedRevisions = VNRecognizeTextRequest.supportedRevisions.sorted()
+  let currentRevision = VNRecognizeTextRequest.currentRevision
+  let defaultRevision = VNRecognizeTextRequest.defaultRevision
+  var testedRevisions = [defaultRevision]
+  if let previousRevision = supportedRevisions.filter({ $0 < defaultRevision }).last {
+    testedRevisions.append(previousRevision)
   }
-  return report("probe-completed", ["recognition_results": results])
+  let results = testedRevisions.flatMap { revision in
+    ["accurate", "fast"].map {
+      recognitionResult(
+        levelName: $0,
+        revision: revision,
+        image: image,
+        pixels: pixels
+      )
+    }
+  }
+  return report("probe-completed", [
+    "current_revision": currentRevision,
+    "default_revision": defaultRevision,
+    "supported_revisions": supportedRevisions,
+    "tested_revisions": testedRevisions,
+    "recognition_results": results,
+  ])
 }
 
 let result = probe()
