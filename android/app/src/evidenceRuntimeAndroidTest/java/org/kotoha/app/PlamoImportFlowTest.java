@@ -164,44 +164,54 @@ public final class PlamoImportFlowTest extends MainActivityTestBase {
     }
 
     private void chooseFixture() {
-        assertTrue("stage=picker-folder", clickPickerButton("Use this folder", FOLDER));
-        assertTrue("stage=picker-confirm", clickPickerButton("Allow",
-                "Allow Kotoha to access files in " + FOLDER + "?"));
+        clickPickerButton("Use this folder", FOLDER, "picker-folder");
+        clickPickerButton("Allow", "Allow Kotoha to access files in " + FOLDER + "?",
+                "picker-confirm");
     }
 
     // Only act in the English AOSP picker, with the fixture identity and
     // button visible in the same active window. Never accept a fallback root.
-    private boolean clickPickerButton(String label, String expectedTitle) {
+    // Fail with fixed stages only; never emit picker labels or document names.
+    private void clickPickerButton(String label, String expectedTitle, String stage) {
         long deadline = SystemClock.uptimeMillis() + timeoutMillis;
+        boolean sawPickerWindow = false;
+        boolean sawExpectedTitle = false;
         do {
-            AccessibilityNodeInfo button = pickerButton(label, expectedTitle);
-            if (button != null) {
+            AccessibilityNodeInfo root = automation.getRootInActiveWindow();
+            if (root != null) {
                 try {
-                    return button.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+                    if ("com.android.documentsui".contentEquals(string(root.getPackageName()))) {
+                        sawPickerWindow = true;
+                        AccessibilityNodeInfo title = find(AccessibilityNodeInfo.obtain(root),
+                                n -> n.isVisibleToUser() && named(n, expectedTitle));
+                        if (title != null) {
+                            try {
+                                sawExpectedTitle = true;
+                            } finally {
+                                title.recycle();
+                            }
+                            AccessibilityNodeInfo button = find(AccessibilityNodeInfo.obtain(root),
+                                    n -> n.isVisibleToUser() && n.isEnabled() && n.isClickable()
+                                            && label.equalsIgnoreCase(string(n.getText())));
+                            if (button != null) {
+                                try {
+                                    if (button.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return;
+                                    fail("stage=" + stage + "-action");
+                                } finally {
+                                    button.recycle();
+                                }
+                            }
+                        }
+                    }
                 } finally {
-                    button.recycle();
+                    root.recycle();
                 }
             }
             SystemClock.sleep(pollMillis);
         } while (SystemClock.uptimeMillis() < deadline);
-        return false;
-    }
-
-    private AccessibilityNodeInfo pickerButton(String label, String expectedTitle) {
-        AccessibilityNodeInfo root = automation.getRootInActiveWindow();
-        if (root == null) return null;
-        try {
-            if (!"com.android.documentsui".contentEquals(string(root.getPackageName()))) return null;
-            AccessibilityNodeInfo title = find(AccessibilityNodeInfo.obtain(root),
-                    n -> n.isVisibleToUser() && named(n, expectedTitle));
-            if (title == null) return null;
-            title.recycle();
-            return find(AccessibilityNodeInfo.obtain(root),
-                    n -> n.isVisibleToUser() && n.isEnabled() && n.isClickable()
-                            && label.equalsIgnoreCase(string(n.getText())));
-        } finally {
-            root.recycle();
-        }
+        if (!sawPickerWindow) fail("stage=" + stage + "-window");
+        if (!sawExpectedTitle) fail("stage=" + stage + "-target");
+        fail("stage=" + stage + "-button");
     }
 
     private void awaitLabel(String stage, String label, long waitMillis) {

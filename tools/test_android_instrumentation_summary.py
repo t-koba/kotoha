@@ -640,6 +640,10 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
         key = next(iter(summary.SUITES["android-evidence-runtime-plamo-import"]))
         for description, expected in (
             ("stage=picker-folder", "stage=picker-folder"),
+            ("stage=picker-folder-window", "stage=picker-folder-window"),
+            ("stage=picker-folder-target", "stage=picker-folder-target"),
+            ("stage=picker-folder-button", "stage=picker-folder-button"),
+            ("stage=picker-folder-action", "stage=picker-folder-action"),
             ("stage=copy-success-not-seen", "stage=copy-success-not-seen"),
             (f"stage={PRIVATE_MARKER.lower().replace('_', '-')}", None),
             ("stage=picker-folder extra", None),
