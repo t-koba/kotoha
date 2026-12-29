@@ -1116,7 +1116,6 @@ jobs:
             CODE_SIGN_IDENTITY="-"
       # Non-gating synthetic probe; it evaluates the OS API, not a product route.
       - name: Probe Apple Vision with synthetic text
-        id: macos-vision-probe
         if: ${{ !cancelled() && steps.validation-build.outcome == 'success' }}
         continue-on-error: true
         timeout-minutes: 5
