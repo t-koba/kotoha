@@ -151,7 +151,17 @@ and closed until evidence is tied to the same release artifact:
   notice applicability, complete dependency closure, distribution rights or
   release evidence. The schema-5 artifact from CI run `52544107114` predates
   this addition; a real schema-6 Android artifact is still pending CI. The
-  standalone engine probe is a different link.
+  standalone engine probe is a different link. The evidence target also uses
+  NDK `c++_static`: schema-5 inventory from CI run `52544107114` records
+  selected `libc++_static.a` members in `libkotoha_android_runtime.so`, while
+  the same APK contains separate `libflutter.so` and `libdartjni.so` libraries
+  (`vcs-read/f7883cbef52f406faea864c26a047351`). The [NDK C++ runtime
+  guidance](https://developer.android.com/ndk/guides/cpp-support) cautions that
+  the static runtime is generally appropriate only when one shared library in
+  the app uses it. The current evidence does not establish other packaged
+  libraries' C++ runtime composition or whether C++ types/allocations cross
+  library boundaries; this remains an unresolved compatibility question, not
+  a demonstrated defect, license finding, or release authorization.
 
   The historical schema-4 artifact from CI run `51934737403`, attempt `1`, source
   SHA `099881eba5309f3a98cddec3451d88f7d7a862fc`, is
