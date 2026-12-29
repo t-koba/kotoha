@@ -280,20 +280,26 @@ route. Two origins matter for binary delivery:
   the notice condition excludes solely machine-executable object code. The
   tag documents the credited routine, not an exact revision named by LLVM.
 - [lse.S](https://github.com/llvm/llvm-project/blob/3b5e7c83a6e226d5bd7ed2e9b67449b64812074c/compiler-rt/lib/builtins/aarch64/lse.S)
-  is a [port](https://github.com/llvm/llvm-project/commit/a4ac434c47434d80bca54bab96f295ed4e972cc6)
-  of [libgcc code contributed by Linaro](https://github.com/gcc-mirror/gcc/blob/33befddcb849235353dc263db1c7d07dc15c9faa/libgcc/config/aarch64/lse.S)
-  (FSF, GPLv3+ with GCC Runtime Library Exception 3.1). The LLVM header
-  alone does not document separate permission for the port. For combined
-  target code, the [exception](https://github.com/gcc-mirror/gcc/blob/33befddcb849235353dc263db1c7d07dc15c9faa/COPYING.RUNTIME)
-  permits independent modules under their own terms only if **all** target
-  code comes from eligible compilation processes. It defines an eligible
-  process as using GCC (alone or with other GPL-compatible software), or as
-  proceeding without using any work based on GCC. The verified NDK Clang
-  recipe and archive identity do not establish how that second condition
-  applies to this GCC-derived source, or attest the exact future release link.
-  Keep this rights gate open; do not treat Clang-only tooling as sufficient
-  evidence, and do not infer a grant to redistribute runtime sources or
-  compiler intermediates.
+  is ported from [libgcc code contributed by Linaro](https://github.com/gcc-mirror/gcc/blob/33befddcb849235353dc263db1c7d07dc15c9faa/libgcc/config/aarch64/lse.S),
+  but the selected LLVM source is not left under an inferred GCC exception.
+  LLVM review [D91156](https://reviews.llvm.org/D91156?id=309028) records that
+  the port was paused for licensing clarification; on 2020-11-17, the original
+  GCC author `rth7680`, writing on behalf of Linaro, acknowledged the relicense.
+  The port was then committed as
+  [a4ac434](https://github.com/llvm/llvm-project/commit/a4ac434c47434d80bca54bab96f295ed4e972cc6).
+  Later, LLVM commit
+  [4bb2416](https://github.com/llvm/llvm-project/commit/4bb2416d42eb593c44bbeb765e1b8641a58f853c),
+  reviewed by Sebastian Pop and MaskRay, explicitly says the additional `_sync`
+  adaptation from Pop's GCC code was relicensed with permission for
+  compiler-rt. The exact NDK-pinned LLVM file bears the
+  `Apache-2.0 WITH LLVM-exception` header. This resolves the source-license
+  uncertainty for this selected `lse.S` version; it is not a generic grant for
+  other GCC-derived code.
+
+  The source evidence does not map exact NDK `outline_atomic_*.S.o` bytes to
+  that file, attest every patched object or a future release link, or close
+  the full runtime dependency and notice set. Keep those binary/closure gates
+  open; do not infer permission to redistribute compiler intermediates.
 
 ## Decision
 
