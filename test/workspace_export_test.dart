@@ -118,7 +118,11 @@ void main() {
     await tester.enterText(field('target-language-0'), 'en');
     await tester.enterText(field('translation-text-0'), 'Bonjour');
     final addTranslation = find.text('Add translation');
-    await tester.ensureVisible(addTranslation);
+    await tester.scrollUntilVisible(
+      addTranslation,
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.tap(addTranslation);
     await tester.pumpAndSettle();
     await tester.enterText(field('target-language-1'), 'fr');

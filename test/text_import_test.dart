@@ -406,7 +406,13 @@ void main() {
         await tester.enterText(field('source-language'), 'ja');
         await tester.enterText(field('target-language-0'), 'en');
         await tester.enterText(field('translation-text-0'), 'Manual one');
-        await tester.tap(find.text('Add translation'));
+        final addTranslation = find.text('Add translation');
+        await tester.scrollUntilVisible(
+          addTranslation,
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.tap(addTranslation);
         await tester.pumpAndSettle();
         await tester.enterText(field('target-language-1'), 'fr');
         await tester.enterText(field('translation-text-1'), 'Manual two');

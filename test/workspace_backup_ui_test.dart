@@ -156,7 +156,13 @@ Future<void> _fillWorkspace(WidgetTester tester) async {
     find.byKey(const ValueKey('translation-text-0')),
     'hello-en',
   );
-  await tester.tap(find.text('Add translation'));
+  final addTranslation = find.text('Add translation');
+  await tester.scrollUntilVisible(
+    addTranslation,
+    300,
+    scrollable: find.byType(Scrollable).first,
+  );
+  await tester.tap(addTranslation);
   await tester.pumpAndSettle();
   await tester.enterText(find.byKey(const ValueKey('target-language-1')), 'fr');
   await tester.enterText(
