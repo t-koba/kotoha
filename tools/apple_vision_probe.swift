@@ -49,23 +49,32 @@ private func report(_ status: String, _ details: [String: Any] = [:]) -> [String
   return result
 }
 
-private func probe() -> [String: Any] {
+private func recognitionResult(
+  levelName: String,
+  image: CGImage,
+  pixels: Data
+) -> [String: Any] {
   let request = VNRecognizeTextRequest()
-  request.recognitionLevel = .accurate
+  request.recognitionLevel = levelName == "accurate" ? .accurate : .fast
   request.usesLanguageCorrection = false
 
   let languages: [String]
   do { languages = try request.supportedRecognitionLanguages().sorted() }
   catch {
     let error = error as NSError
-    return report("language-query-failed", ["error_domain": error.domain, "error_code": error.code])
+    return [
+      "level": levelName,
+      "status": "language-query-failed",
+      "error_domain": error.domain,
+      "error_code": error.code,
+      "error_description": error.localizedDescription,
+    ]
   }
   let english = languages.first(where: { $0.lowercased() == "en-us" })
     ?? languages.first(where: { $0.lowercased().hasPrefix("en-") })
     ?? languages.first(where: { $0.lowercased() == "en" })
-  guard let english else { return report("english-unavailable", ["supported_languages": languages]) }
-  guard let (image, pixels) = syntheticTextImage() else {
-    return report("synthetic-image-failed", ["supported_languages": languages])
+  guard let english else {
+    return ["level": levelName, "status": "english-unavailable", "supported_languages": languages]
   }
 
   request.recognitionLanguages = [english]
@@ -75,17 +84,39 @@ private func probe() -> [String: Any] {
     }
   } catch {
     let error = error as NSError
-    return report("recognition-failed", ["language": english,
-      "error_domain": error.domain, "error_code": error.code])
+    return [
+      "level": levelName,
+      "status": "recognition-failed",
+      "language": english,
+      "error_domain": error.domain,
+      "error_code": error.code,
+      "error_description": error.localizedDescription,
+    ]
   }
 
   let recognized = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
   let normalized = recognized.joined(separator: " ").split(whereSeparator: { $0.isWhitespace })
     .joined(separator: " ").lowercased()
   let exactMatch = normalized.contains(expectedText.lowercased())
-  return report(exactMatch ? "matched" : (recognized.isEmpty ? "no-text" : "mismatch"),
-    ["recognition_level": "accurate", "language": english, "supported_languages": languages,
-      "expected_text": expectedText, "recognized_text": recognized, "exact_match": exactMatch])
+  return [
+    "level": levelName,
+    "status": exactMatch ? "matched" : (recognized.isEmpty ? "no-text" : "mismatch"),
+    "language": english,
+    "supported_languages": languages,
+    "expected_text": expectedText,
+    "recognized_text": recognized,
+    "exact_match": exactMatch,
+  ]
+}
+
+private func probe() -> [String: Any] {
+  guard let (image, pixels) = syntheticTextImage() else {
+    return report("synthetic-image-failed")
+  }
+  let results = ["accurate", "fast"].map {
+    recognitionResult(levelName: $0, image: image, pixels: pixels)
+  }
+  return report("probe-completed", ["recognition_results": results])
 }
 
 let result = probe()
