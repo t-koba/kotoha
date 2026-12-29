@@ -95,15 +95,31 @@ and closed until evidence is tied to the same release artifact:
   With `-PkotohaEvidenceRuntime=true`, Gradle disables every non-debug app
   variant before task creation and sets the APK minimum SDK to the native
   API 35 link target. Omit the property to build ordinary variants.
-  The unsigned CI APK manifest for source SHA
-  `91a719086a26ee10f35b122a0a187ff27be524cb` (run `51827491821`) records
-  `libapp.so`, `libdartjni.so`, `libflutter.so`, and `libsodium.so` for
-  `arm64-v8a`, `armeabi-v7a`, and `x86_64`, with no
-  `libkotoha_android_runtime.so` (`vcs-read/0a0be70641a048bba82a18ddfea99c37`;
-  APK SHA-256 `5e328e456c69dad7a69eaf2e327429cf2136c060a1ecd8cecf3481daafc3843c`).
-  That CI-only APK also lists the llama.cpp MIT notice asset but is not a
-  consumer release. The opt-in workflow checks that the runtime `.so` exists
-  for `arm64-v8a` and `x86_64`, then writes a deterministic, metadata-only
+  The exact ordinary Android APK under audit is from run `52524578382`, source
+  SHA `fa8224590f5a25525091b25e4eee593e0cfea8ba`. Its manifest
+  (`vcs-read/652f983690924be782b0f021e4bb178e`) binds
+  `kotoha-android-fa8224590f5a25525091b25e4eee593e0cfea8ba-attempt-1-unsigned.apk`,
+  63,299,125 bytes, SHA-256
+  `df143b20b51bae99493ff3e13fab2a0fbaeb7ecb4a66c55b85d70fdf4454bdd7`; the
+  separate `SHA256SUMS` agrees (`vcs-read/4516bb427ba24511861fb7b7e3dba3cc`).
+  It is explicitly `unsigned_ci_evidence_only`, unsigned with no signing
+  identity, not a consumer release, not install-verified, and has platform
+  support and product acceptance `not_established` (`vcs-read/ee57c29d01994bfe88739a36192bb666`).
+  The manifest enumerates `libapp.so`, `libdartjni.so`, `libflutter.so`, and
+  `libsodium.so` for `arm64-v8a`, `armeabi-v7a`, and `x86_64`, with no
+  `libkotoha_android_runtime.so`. This ordinary APK cannot deliver local
+  translation and is not an eligible translation-release candidate. The
+  opt-in `-PkotohaEvidenceRuntime=true` APK is a separate debug-only test
+  artifact, not a substitute.
+  The manifest lists the committed license assets, including the llama.cpp
+  MIT notice, but the same run's Android POM report still marks
+  `com.google.guava:listenablefuture:1.0` ambiguous and four Flutter engine
+  artifacts missing (`vcs-read/64e90f59874d4409afa2d9086c51ca44`). Those rows
+  do not resolve package membership, notice applicability, or distribution
+  rights. This exact APK has no release-specific manifest, verified install/
+  launch, or matching user instructions; it cannot ship as a translation
+  release. The opt-in workflow checks that the runtime `.so` exists for
+  `arm64-v8a` and `x86_64`, then writes a deterministic, metadata-only
   inventory bound to the APK digest, source SHA, and CI run/attempt.
   Both APK workflows run the same [16 KB alignment preflight](https://developer.android.com/guide/practices/page-sizes):
   check 64-bit ELF load alignment and RELRO boundaries, then check ZIP
