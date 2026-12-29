@@ -150,16 +150,36 @@ and closed until evidence is tied to the same release artifact:
   establishes compile-input provenance for project-built objects; it does not
   map NDK prebuilt members back to their exact source/patch inputs or establish
   notice applicability, complete dependency closure, distribution rights or
-  release evidence. The schema-5 artifact from CI run `52544107114` predates
-  this addition; a real schema-6 Android artifact is still pending CI. The
-  standalone engine probe is a different link. The fetched upstream Google
-  Gitiles `r28/NOTICE` snapshot has `Pkg.Revision = 28.0.13004108` in its
-  `source.properties`, not the runtime inventory's NDK `28.2.13676358`;
-  that notice is not an exact match for this artifact. The evidence target
-  also uses NDK `c++_static`: schema-5 inventory from CI run `52544107114`
-  records selected `libc++_static.a` members in `libkotoha_android_runtime.so`
-  and lists separate `libflutter.so` and `libdartjni.so` libraries in the APK
-  (`vcs-read/f7883cbef52f406faea864c26a047351`). The [NDK C++ runtime
+  release evidence. The exact schema-6 artifact from CI run `52611127775` on
+  published SHA `55b46b190c7ea2285cafabccd97e01911156d9eb` is
+  `android-evidence-runtime-apk-inventory-1/android-evidence-runtime-apk-inventory.json`
+  (`vcs-read/f4fa00412a4342c1865e5495a67d6b1a`). It binds the opt-in
+  `app-debug.apk` (175,582,681 bytes, SHA-256
+  `5f2a93bcb5a956f6d59b0d45b7a76fb09af9410f73cd96551bb1a126ca94021a`); the
+  metadata-only report is 12,379,022 bytes with SHA-256
+  `280ea59b5d4904ec528e59e1057c4ebade6a25b7992c6546c7f11c81fe942e64`.
+  Its `libggml-cpu.a` entry records 12 extracted of 16 members and retains two
+  `repack.cpp.o` and two `quants.c.o` names. Source provenance completed for
+  this build using the evidence-based selector: complete LLD extraction counts
+  or unique symbol ownership are required to resolve project-object basenames;
+  unresolved mappings fail closed. The report still marks duplicate NDK
+  member-byte identities ambiguous and aggregates retained sections by member
+  name. This narrows the project-object provenance gap but does not close NDK
+  source/patch attribution, notice applicability, dependency closure, release
+  rights or acceptance. The standalone engine probe is a different link. The
+  previously fetched upstream r28 package snapshot's
+  `source.properties` records `Pkg.Revision = 28.0.13004108`, not the runtime
+  inventory's NDK `28.2.13676358`; that snapshot is a version mismatch and
+  cannot establish applicable notices. The official [NDK r28c release](https://github.com/android/ndk/releases/tag/r28c)
+  identifies version `28.2.13676358`. Its source-tree root
+  [NOTICE](https://android.googlesource.com/platform/ndk/+/refs/tags/ndk-r28c/NOTICE)
+  is only the 577-byte AOSP Apache-2.0 boilerplate (fetch receipt
+  `04d6a818aa89244a3ee1145fa56fd0d613da70659eb8f038bde405f3e887b9b2`). That
+  root file does not map the selected packaged NDK archives to component
+  notices or source; notice applicability remains open.
+  The same schema-6 evidence-runtime artifact also records selected
+  `libc++_static.a` members and separate `libflutter.so` and `libdartjni.so`
+  libraries. The [NDK C++ runtime
   guidance](https://developer.android.com/ndk/guides/cpp-support) cautions that
   the static runtime is generally appropriate only when one shared library in
   the app uses it. The current evidence does not establish other packaged
