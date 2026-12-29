@@ -84,7 +84,7 @@ public final class MainActivityBackupRouteTest extends MainActivityTestBase {
             openSeen.set(false);
             click("stage=restore-tap",
                     n -> named(n, "Restore encrypted backup") && n.isEnabled());
-            awaitMonitor("stage=restore-open-not-seen", openSeen);
+            awaitRestoreOpen(openSeen);
             setPassphraseField(PASSPHRASE);
             click("stage=restore-confirm", n -> named(n, "Continue"));
             confirmReplaceIfShown();
@@ -146,6 +146,28 @@ public final class MainActivityBackupRouteTest extends MainActivityTestBase {
             SystemClock.sleep(pollMillis);
         } while (SystemClock.uptimeMillis() < deadline);
         fail(stage);
+    }
+
+    private void awaitRestoreOpen(AtomicBoolean seen) {
+        long deadline = SystemClock.uptimeMillis() + timeoutMillis;
+        boolean buttonVisible = false;
+        boolean buttonEnabled = false;
+        do {
+            if (seen.get()) return;
+            AccessibilityNodeInfo restore = findInApplication(
+                    n -> n.isVisibleToUser() && named(n, "Restore encrypted backup"));
+            buttonVisible = restore != null;
+            if (restore != null) {
+                buttonEnabled = restore.isEnabled();
+                restore.recycle();
+            }
+            SystemClock.sleep(pollMillis);
+        } while (SystemClock.uptimeMillis() < deadline);
+        if (seen.get()) return;
+        if (!buttonVisible) fail("stage=restore-reopen-button-not-visible");
+        fail(buttonEnabled
+                ? "stage=restore-reopen-button-still-enabled"
+                : "stage=restore-reopen-button-disabled-without-picker");
     }
 
     private void awaitAbsent(String stage, Predicate<AccessibilityNodeInfo> predicate) {
