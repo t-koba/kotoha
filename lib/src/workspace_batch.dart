@@ -92,6 +92,7 @@ mixin _WorkspaceBatch on State<TextWorkspacePage>
 
   bool get _batchRunning => _running;
 
+  @override
   bool get _hasEditedBatchOutput =>
       _batchDocuments.any((document) => document.hasEditedOutput);
 
