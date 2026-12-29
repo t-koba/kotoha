@@ -129,6 +129,28 @@ void main() {
     },
   );
 
+  testWidgets('macOS field labels stay visible as separate accessible text', (
+    tester,
+  ) async {
+    tester.binding.platformDispatcher.localesTestValue = [const Locale('en')];
+    addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
+    await tester.pumpWidget(const KotohaApp());
+    await tester.pumpAndSettle();
+    final semantics = tester.ensureSemantics();
+    try {
+      // Flutter's macOS text-field bridge omits the wrapped label. The
+      // visible sibling label is therefore the accessible name users hear.
+      for (final label in const ['Source language', 'Source text']) {
+        expect(find.text(label), findsOneWidget);
+        expect(find.bySemanticsLabel(label), findsOneWidget);
+      }
+      expect(find.byKey(const ValueKey('source-language')), findsOneWidget);
+      expect(find.byKey(const ValueKey('source-text')), findsOneWidget);
+    } finally {
+      semantics.dispose();
+    }
+  }, variant: const TargetPlatformVariant({TargetPlatform.macOS}));
+
   testWidgets(
     'paused shield hides the locale hint and resume restores the exact tag',
     (tester) async {

@@ -516,33 +516,66 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
     );
   }
 
+  bool get _usesMacOSExternalFieldLabels =>
+      defaultTargetPlatform == TargetPlatform.macOS;
+
+  Widget _withFieldLabel(String label, Widget field) {
+    if (!_usesMacOSExternalFieldLabels) return field;
+    return Builder(
+      builder: (context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(left: 12, bottom: 4),
+            child: Semantics(
+              container: true,
+              label: label,
+              child: ExcludeSemantics(
+                child: Text(
+                  label,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
+            ),
+          ),
+          field,
+        ],
+      ),
+    );
+  }
+
   Widget _languageField(
     TextEditingController controller,
     String label,
     String hint, {
     required ValueKey<String> key,
-  }) => ValueListenableBuilder<TextEditingValue>(
-    valueListenable: controller,
-    builder: (context, value, _) => Semantics(
-      identifier: key.value,
-      label: label,
-      child: TextField(
-        key: key,
-        controller: controller,
-        readOnly: !appResumed,
-        autofillHints: null,
-        enableIMEPersonalizedLearning: _allowImePersonalizedLearning,
-        textDirection: firstStrongDirection(value.text),
-        minLines: 1,
-        maxLines: 2,
-        decoration: InputDecoration(
-          label: ExcludeSemantics(child: Text(label)),
-          hintText: hint,
-          border: const OutlineInputBorder(),
+  }) {
+    final field = ValueListenableBuilder<TextEditingValue>(
+      valueListenable: controller,
+      builder: (context, value, _) => Semantics(
+        identifier: key.value,
+        label: _usesMacOSExternalFieldLabels ? null : label,
+        child: TextField(
+          key: key,
+          controller: controller,
+          readOnly: !appResumed,
+          autofillHints: null,
+          enableIMEPersonalizedLearning: _allowImePersonalizedLearning,
+          textDirection: firstStrongDirection(value.text),
+          minLines: 1,
+          maxLines: 2,
+          decoration: InputDecoration(
+            label: _usesMacOSExternalFieldLabels
+                ? null
+                : ExcludeSemantics(child: Text(label)),
+            hintText: hint,
+            border: const OutlineInputBorder(),
+          ),
         ),
       ),
-    ),
-  );
+    );
+    return _withFieldLabel(label, field);
+  }
 
   Widget _manualTextField({
     required ValueKey<String> key,
@@ -553,47 +586,53 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
     TextEditingController? contentLanguage,
     FocusNode? focusNode,
   }) {
-    Widget field(Locale? locale) => ValueListenableBuilder<TextEditingValue>(
-      valueListenable: controller,
-      builder: (context, value, _) {
-        // Attribute the exact value the field already exposes, so native
-        // accessibility reads of the text stay byte-identical; only the voice
-        // hint changes. Empty fields are left untouched.
-        final attributedValue = locale == null || value.text.isEmpty
-            ? null
-            : AttributedString(
-                value.text,
-                attributes: [
-                  LocaleStringAttribute(
-                    range: TextRange(start: 0, end: value.text.length),
-                    locale: locale,
-                  ),
-                ],
-              );
-        return Semantics(
-          identifier: key.value,
-          label: label,
-          attributedValue: attributedValue,
-          child: TextField(
-            key: key,
-            controller: controller,
-            focusNode: focusNode,
-            onChanged: (_) => _onDocumentChanged(),
-            readOnly: !appResumed,
-            autofillHints: null,
-            enableIMEPersonalizedLearning: _allowImePersonalizedLearning,
-            textDirection: firstStrongDirection(value.text),
-            minLines: minLines,
-            maxLines: maxLines,
-            decoration: InputDecoration(
-              label: ExcludeSemantics(child: Text(label)),
-              alignLabelWithHint: true,
-              border: const OutlineInputBorder(),
+    Widget field(Locale? locale) {
+      final editor = ValueListenableBuilder<TextEditingValue>(
+        valueListenable: controller,
+        builder: (context, value, _) {
+          // Attribute the exact value the field already exposes, so native
+          // accessibility reads of the text stay byte-identical; only the voice
+          // hint changes. Empty fields are left untouched.
+          final attributedValue = locale == null || value.text.isEmpty
+              ? null
+              : AttributedString(
+                  value.text,
+                  attributes: [
+                    LocaleStringAttribute(
+                      range: TextRange(start: 0, end: value.text.length),
+                      locale: locale,
+                    ),
+                  ],
+                );
+          return Semantics(
+            identifier: key.value,
+            label: _usesMacOSExternalFieldLabels ? null : label,
+            attributedValue: attributedValue,
+            child: TextField(
+              key: key,
+              controller: controller,
+              focusNode: focusNode,
+              onChanged: (_) => _onDocumentChanged(),
+              readOnly: !appResumed,
+              autofillHints: null,
+              enableIMEPersonalizedLearning: _allowImePersonalizedLearning,
+              textDirection: firstStrongDirection(value.text),
+              minLines: minLines,
+              maxLines: maxLines,
+              decoration: InputDecoration(
+                label: _usesMacOSExternalFieldLabels
+                    ? null
+                    : ExcludeSemantics(child: Text(label)),
+                alignLabelWithHint: true,
+                border: const OutlineInputBorder(),
+              ),
             ),
-          ),
-        );
-      },
-    );
+          );
+        },
+      );
+      return _withFieldLabel(label, editor);
+    }
+
     if (contentLanguage == null) return field(null);
     return ValueListenableBuilder<TextEditingValue>(
       valueListenable: contentLanguage,

@@ -86,32 +86,45 @@ final class NativeExportPanelUITests: XCTestCase {
                   "NSWorkspace did not observe VoiceOver enabled after the foreground transition")
     app.activate()
 
-    // Assert the initial field through real VoiceOver navigation before
-    // checking that XCUI can interact with its accessibility representation.
+    // The macOS Flutter text-field bridge omits the Semantics label and
+    // identifier. Verify the visible adjacent label with real VoiceOver, then
+    // resolve its editable control by native role and position.
     XCTAssertTrue(
       try voiceOverAnnounces(["Source language"], service: voiceOver, maxSteps: 16),
-      "VoiceOver did not reach the initially visible source-language field")
+      "VoiceOver did not reach the initially visible source-language label")
     let readinessTimeout = min(panelTimeout, 5)
-    let sourceLanguage = app.descendants(matching: .any).matching(NSPredicate(
-      format: "identifier == %@", "source-language")).firstMatch
-    XCTAssertTrue(sourceLanguage.waitForExistence(timeout: readinessTimeout),
-                  "Initial Flutter source-language field was not exposed to XCUI")
-    XCTAssertTrue(sourceLanguage.isHittable,
-                  "Initial Flutter source-language field exists but is not hittable")
-    let translation = "macOS panel probe"
-    func translationField() -> XCUIElement {
-      app.descendants(matching: .any).matching(NSPredicate(
-        format: "identifier == %@ AND (elementType == %d OR elementType == %d)",
-        "translation-text-0",
+    func fieldBelowLabel(_ label: String) -> XCUIElement? {
+      let labelElement = app.descendants(matching: .any).matching(NSPredicate(
+        format: "label == %@", label)).firstMatch
+      guard labelElement.waitForExistence(timeout: readinessTimeout) else {
+        return nil
+      }
+      let labelFrame = labelElement.frame
+      let fields = app.descendants(matching: .any).matching(NSPredicate(
+        format: "elementType == %d OR elementType == %d",
         XCUIElement.ElementType.textField.rawValue,
-        XCUIElement.ElementType.textView.rawValue)).firstMatch
+        XCUIElement.ElementType.textView.rawValue)).allElementsBoundByIndex
+      return fields.filter { field in
+        guard field.exists && field.isHittable else { return false }
+        let frame = field.frame
+        return frame.minY >= labelFrame.maxY - 1 &&
+          min(frame.maxX, labelFrame.maxX) > max(frame.minX, labelFrame.minX)
+      }.min { $0.frame.minY < $1.frame.minY }
     }
+    guard let sourceLanguage = fieldBelowLabel("Source language") else {
+      XCTFail("The source-language label has no visible editable field below it")
+      return
+    }
+    XCTAssertTrue(sourceLanguage.isHittable,
+                  "Initial source-language field is not hittable")
+    let translation = "macOS panel probe"
     XCTAssertTrue(
       try voiceOverAnnounces(["Translation text 1"], service: voiceOver, maxSteps: 24),
-      "VoiceOver did not reach the ordinary workspace translation field")
-    let field = translationField()
-    XCTAssertTrue(field.exists && field.isHittable,
-                  "VoiceOver focused the field but XCUI could not interact with it")
+      "VoiceOver did not reach the ordinary workspace translation label")
+    guard let field = fieldBelowLabel("Translation text 1") else {
+      XCTFail("The translation label has no visible editable field below it")
+      return
+    }
     field.click()
     field.typeText(translation)
 
