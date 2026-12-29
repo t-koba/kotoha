@@ -1,4 +1,5 @@
 import Foundation
+import AppKit
 import CoreGraphics
 import XCTest
 
@@ -69,6 +70,29 @@ final class NativeExportPanelUITests: XCTestCase {
     XCTAssertTrue(window.waitForExistence(timeout: panelTimeout),
                   "Main application window was not exposed to XCUI")
     app.activate()
+    print("VoiceOverHostState stage=foreground-before-refresh " +
+          "serviceEnabled=\(voiceOver.isEnabled) " +
+          "workspaceEnabled=\(NSWorkspace.shared.isVoiceOverEnabled)")
+    if voiceOver.isEnabled {
+      try voiceOver.disable()
+    }
+    try voiceOver.enable()
+    let serviceEnabled = voiceOver.isEnabled
+    let workspaceEnabled = NSWorkspace.shared.isVoiceOverEnabled
+    print("VoiceOverHostState stage=foreground-after-refresh " +
+          "serviceEnabled=\(serviceEnabled) workspaceEnabled=\(workspaceEnabled)")
+    XCTAssertTrue(serviceEnabled, "VoiceOver service stopped during foreground refresh")
+    XCTAssertTrue(workspaceEnabled,
+                  "NSWorkspace did not observe VoiceOver enabled after the foreground transition")
+    app.activate()
+
+    let readinessTimeout = min(panelTimeout, 5)
+    let sourceLanguage = app.descendants(matching: .any).matching(NSPredicate(
+      format: "identifier == %@", "source-language")).firstMatch
+    XCTAssertTrue(sourceLanguage.waitForExistence(timeout: readinessTimeout),
+                  "Initial Flutter source-language field was not exposed to XCUI")
+    XCTAssertTrue(sourceLanguage.isHittable,
+                  "Initial Flutter source-language field exists but is not hittable")
     let translation = "macOS panel probe"
     func translationField() -> XCUIElement {
       app.descendants(matching: .any).matching(NSPredicate(
