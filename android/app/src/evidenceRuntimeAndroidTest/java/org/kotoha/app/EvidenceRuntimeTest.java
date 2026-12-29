@@ -1072,6 +1072,8 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
         String category;
         if (!failure.cleanupConfirmed) {
             category = "cleanup_unconfirmed";
+        } else if ("poll_deadline".equals(failure.failureStage)) {
+            category = "deadline_exceeded";
         } else if (isRecoverableF01Failure(failure)) {
             category = "native_terminal_failed";
         } else {
@@ -1322,7 +1324,7 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
         assertEquals(8, diagnostics.getJSONObject(0).getInt("total_segments"));
         assertEquals("poll_deadline",
                 diagnostics.getJSONObject(1).getString("failure_stage"));
-        assertEquals("harness_or_protocol_failed",
+        assertEquals("deadline_exceeded",
                 diagnostics.getJSONObject(1).getString("failure_category"));
         assertEquals(3, diagnostics.getJSONObject(1).getInt("committed_segments"));
         assertEquals(8, diagnostics.getJSONObject(1).getInt("total_segments"));
