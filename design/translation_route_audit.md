@@ -252,13 +252,16 @@ pins that LLVM base and lists the downstream patches from
 One listed [compiler-rt FMV patch](https://android.googlesource.com/toolchain/llvm_android/+/e727bfb014bd436f581a66a450c939a6983a1fc3/patches/cherry/933d6be8e8c4a81f6409f4daaf704e7f363c6508.patch)
 changes `cpu_model/aarch64/fmv/android.inc` and `hwcap.inc`; the pinned
 [upstream `aarch64.c`](https://github.com/llvm/llvm-project/blob/3b5e7c83a6e226d5bd7ed2e9b67449b64812074c/compiler-rt/lib/builtins/cpu_model/aarch64.c)
-includes both on Android. The later evidence APK inventory from
-[CI run 52304504176](https://github.com/t-koba/kotoha/actions/runs/52304504176)
-(source SHA `7d61f5ddb184d98a0bc906e8e01279b812107b3e`) records NDK
-`28.2.13676358` and extracts `aarch64.c.o` from
-`libclang_rt.builtins-aarch64-android.a` (archive SHA-256
-`9c94855d5c2e6db3797dc4b45fc4122927bd508944ac8ca4f4519c68a58f2ab1`).
-This makes the upstream-only candidate map incomplete for that link. The
+includes both on Android. The Android evidence-runtime inventory from
+[CI run 52516108335](https://github.com/t-koba/kotoha/actions/runs/52516108335)
+on source SHA `661265081b8cf3ca114763d91f53e25d0a3c8af7` records NDK
+`28.2.13676358`, extracts `aarch64.c.o` and eight `outline_atomic_*.S.o`
+helpers from `libclang_rt.builtins-aarch64-android.a` (archive SHA-256
+`9c94855d5c2e6db3797dc4b45fc4122927bd508944ac8ca4f4519c68a58f2ab1`), and
+records unique-member hashes (`vcs-read/84615ce5b5ea4463a455f1e34ea58f78`).
+This confirms the helpers are selected in the evidence link, not their exact
+source-to-object identity or which sections survive; the APK is not a consumer
+release. The
 same manifest lists a [compiler-rt getauxval patch](https://android.googlesource.com/toolchain/llvm_android/+/e727bfb014bd436f581a66a450c939a6983a1fc3/patches/cherry/cd634f57c10dedbe4f908889dece2c4460b702c9.patch)
 to `aarch64/sme-abi-init.c`; `sme-abi-init.c.o` is absent from the
 inventory's 13 named builtins extractions. It also lists [libc++ regex](https://android.googlesource.com/toolchain/llvm_android/+/e727bfb014bd436f581a66a450c939a6983a1fc3/patches/cherry/e9adcc488f96a9f2b8c4344f5e3c7ca6639b9562.patch)
