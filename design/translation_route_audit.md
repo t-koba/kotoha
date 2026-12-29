@@ -90,13 +90,16 @@ The following gates remain open before the production automatic-translation rout
   root still defaults to no prompt policy, and ordinary Android builds omit
   the native runtime. Separate emulator app-route cases exercise both
   directions; a failed case does not suppress the next after confirmed
-  cleanup. In run 52182645411, user-local import, offline checks and both
-  opt-in app-route cases passed; the two route measurements appear under
-  Device performance. The overall inference workflow nevertheless failed its
-  separate native `EvidenceRuntimeTest#testRealPlamoTranslatesOnEmulator`
-  step. That failure is not a quality finding, and the app-route success is
-  only technical smoke; F01 disposition is reported separately. A signed
-  namesake cannot inherit the policy; a policy entry alone neither loads a
+  cleanup. In run [52450956147](https://github.com/t-koba/kotoha/actions/runs/52450956147)
+  on SHA `ae1c8f76a0d83b600effd112df70c8fd8b0cc5ce`, selected-folder import,
+  offline checks and both opt-in app-route cases passed; the two route
+  measurements appear under Device performance. The separate native
+  `EvidenceRuntimeTest#testRealPlamoTranslatesOnEmulator` failed. Its schema-3
+  F01 status records `poll_deadline` after 4/8 segments, with cleanup
+  confirmed, for English → Gujarati and English → Malayalam; both remain
+  unassessed. This is not a language-quality finding, and app-route success is
+  only technical smoke. A signed namesake cannot inherit the policy; a policy
+  entry alone neither loads a
   model nor authorizes its use. Do not enable ordinary routing without the
   remaining exact-direction product gates.
 - **User-facing package and consent:** verify selection through the OS picker,
