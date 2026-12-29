@@ -338,7 +338,7 @@ _PLAMO_IMPORT_STAGE = re.compile(
     r"(stage=(?:setup-(?:english|language-menu|save-available)"
     r"|plamo-(?:english|japanese)-terms-(?:missing|size|sha256)"
     r"|tree-(?:read-grant|not-persistable|no-write-grant)"
-    r"|import-local-plamo|picker-(?:folder|confirm)(?:-(?:window|target|button|action))?"
+    r"|import-local-plamo|picker-(?:folder|confirm)(?:-(?:window|target|button|action|launch))?"
     r"|terms-(?:title|package-id|user-local-provenance|verified-count"
     r"|model-digest|english-digest|japanese-digest|english-text|japanese-text)"
     r"|accept-terms|session-active"

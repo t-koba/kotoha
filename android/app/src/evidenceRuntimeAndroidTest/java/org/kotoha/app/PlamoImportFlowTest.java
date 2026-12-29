@@ -6,9 +6,11 @@ import android.content.Intent;
 import android.os.SystemClock;
 import android.provider.DocumentsContract;
 import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityWindowInfo;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -107,7 +109,7 @@ public final class PlamoImportFlowTest extends MainActivityTestBase {
         try {
             click("stage=import-local-plamo",
                     n -> named(n, IMPORT_LABEL) && n.isEnabled());
-            chooseFixture();
+            chooseFixture(selections);
             reveal("stage=terms-title", n -> named(n, TERMS_TITLE)).recycle();
             reveal("stage=terms-package-id", n -> named(n, PACKAGE_ID)).recycle();
             reveal("stage=terms-user-local-provenance",
@@ -133,7 +135,7 @@ public final class PlamoImportFlowTest extends MainActivityTestBase {
             reveal("stage=copy-consent-title",
                     n -> named(n, COPY_CONSENT_TITLE)).recycle();
             click("stage=copy-confirm", n -> named(n, COPY) && n.isEnabled());
-            chooseFixture();
+            chooseFixture(selections);
             awaitLabel("stage=copy-success-not-seen", COPY_SUCCESS,
                     LONG_OPERATION_TIMEOUT_MILLIS);
 
@@ -143,7 +145,7 @@ public final class PlamoImportFlowTest extends MainActivityTestBase {
                     n -> named(n, INTEGRITY_TITLE)).recycle();
             click("stage=integrity-confirm",
                     n -> named(n, INTEGRITY_CONFIRM) && n.isEnabled());
-            chooseFixture();
+            chooseFixture(selections);
             awaitLabel("stage=integrity-success-not-seen", INTEGRITY_SUCCESS,
                     LONG_OPERATION_TIMEOUT_MILLIS);
             reveal("stage=binding-active", n -> named(n, BINDING_ACTIVE)).recycle();
@@ -163,43 +165,44 @@ public final class PlamoImportFlowTest extends MainActivityTestBase {
         }
     }
 
-    private void chooseFixture() {
-        clickPickerButton("Use this folder", FOLDER, "picker-folder");
+    private void chooseFixture(AtomicInteger selections) {
+        int expectedSelection = selections.get() + 1;
+        clickPickerButton("Use this folder", FOLDER, "picker-folder", selections,
+                expectedSelection);
         clickPickerButton("Allow", "Allow Kotoha to access files in " + FOLDER + "?",
-                "picker-confirm");
+                "picker-confirm", selections, expectedSelection);
     }
 
     // Only act in the English AOSP picker, with the fixture identity and
     // button visible in the same active window. Never accept a fallback root.
     // Fail with fixed stages only; never emit picker labels or document names.
-    private void clickPickerButton(String label, String expectedTitle, String stage) {
+    private void clickPickerButton(String label, String expectedTitle, String stage,
+            AtomicInteger selections, int expectedSelection) {
         long deadline = SystemClock.uptimeMillis() + timeoutMillis;
         boolean sawPickerWindow = false;
         boolean sawExpectedTitle = false;
         do {
-            AccessibilityNodeInfo root = automation.getRootInActiveWindow();
+            AccessibilityNodeInfo root = activeDocumentsUiRoot();
             if (root != null) {
                 try {
-                    if ("com.android.documentsui".contentEquals(string(root.getPackageName()))) {
-                        sawPickerWindow = true;
-                        AccessibilityNodeInfo title = find(AccessibilityNodeInfo.obtain(root),
-                                n -> n.isVisibleToUser() && named(n, expectedTitle));
-                        if (title != null) {
+                    sawPickerWindow = true;
+                    AccessibilityNodeInfo title = find(AccessibilityNodeInfo.obtain(root),
+                            n -> n.isVisibleToUser() && named(n, expectedTitle));
+                    if (title != null) {
+                        try {
+                            sawExpectedTitle = true;
+                        } finally {
+                            title.recycle();
+                        }
+                        AccessibilityNodeInfo button = find(AccessibilityNodeInfo.obtain(root),
+                                n -> n.isVisibleToUser() && n.isEnabled() && n.isClickable()
+                                        && label.equalsIgnoreCase(string(n.getText())));
+                        if (button != null) {
                             try {
-                                sawExpectedTitle = true;
+                                if (button.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return;
+                                fail("stage=" + stage + "-action");
                             } finally {
-                                title.recycle();
-                            }
-                            AccessibilityNodeInfo button = find(AccessibilityNodeInfo.obtain(root),
-                                    n -> n.isVisibleToUser() && n.isEnabled() && n.isClickable()
-                                            && label.equalsIgnoreCase(string(n.getText())));
-                            if (button != null) {
-                                try {
-                                    if (button.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return;
-                                    fail("stage=" + stage + "-action");
-                                } finally {
-                                    button.recycle();
-                                }
+                                button.recycle();
                             }
                         }
                     }
@@ -209,9 +212,32 @@ public final class PlamoImportFlowTest extends MainActivityTestBase {
             }
             SystemClock.sleep(pollMillis);
         } while (SystemClock.uptimeMillis() < deadline);
-        if (!sawPickerWindow) fail("stage=" + stage + "-window");
+        if (!sawPickerWindow) {
+            if (selections.get() < expectedSelection) fail("stage=" + stage + "-launch");
+            fail("stage=" + stage + "-window");
+        }
         if (!sawExpectedTitle) fail("stage=" + stage + "-target");
         fail("stage=" + stage + "-button");
+    }
+
+    private AccessibilityNodeInfo activeDocumentsUiRoot() {
+        List<AccessibilityWindowInfo> windows = automation.getWindows();
+        try {
+            for (AccessibilityWindowInfo window : windows) {
+                if (window.getType() != AccessibilityWindowInfo.TYPE_APPLICATION || !window.isActive()) {
+                    continue;
+                }
+                AccessibilityNodeInfo root = window.getRoot();
+                if (root == null) continue;
+                if ("com.android.documentsui".contentEquals(string(root.getPackageName()))) {
+                    return root;
+                }
+                root.recycle();
+            }
+            return null;
+        } finally {
+            for (AccessibilityWindowInfo window : windows) window.recycle();
+        }
     }
 
     private void awaitLabel(String stage, String label, long waitMillis) {

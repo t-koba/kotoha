@@ -644,6 +644,7 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
             ("stage=picker-folder-target", "stage=picker-folder-target"),
             ("stage=picker-folder-button", "stage=picker-folder-button"),
             ("stage=picker-folder-action", "stage=picker-folder-action"),
+            ("stage=picker-folder-launch", "stage=picker-folder-launch"),
             ("stage=copy-success-not-seen", "stage=copy-success-not-seen"),
             (f"stage={PRIVATE_MARKER.lower().replace('_', '-')}", None),
             ("stage=picker-folder extra", None),
