@@ -103,6 +103,11 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
   func testImportChannelPresentsSystemPickerAndCancellationKeepsDraft() {
     // Real Dart -> implicit-engine channel -> active-scene UIKit presentation.
     // No fixture is selected here: provider read/scope paths are unit-tested separately.
+    addTeardownBlock { [self] in
+      if (self.testRun?.totalFailureCount ?? 0) > 0 {
+        self.retainFailureDiagnostics()
+      }
+    }
     let source = reveal("source-text")
     source.tap()
     app.typeText("unsaved source")
@@ -113,9 +118,21 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
     presentCancelAndAssertDraftPreserved("unsaved source", transaction: 2)
   }
 
-  // Bounded XCUI observations of app-side state only. TextImportPlugin emits
-  // separate fixed native lifecycle markers in debug builds. Neither path logs
-  // picker contents, accessibility trees, draft text or user data.
+  private func retainFailureDiagnostics() {
+    let hierarchy = XCTAttachment(string: String(app.debugDescription.prefix(16_384)))
+    hierarchy.name = "XCTest accessibility hierarchy"
+    hierarchy.lifetime = .deleteOnSuccess
+    add(hierarchy)
+
+    let window = XCTAttachment(screenshot: app.screenshot())
+    window.name = "XCTest application window"
+    window.lifetime = .deleteOnSuccess
+    add(window)
+  }
+
+  // Bounded XCUI observations remain scalar-only; TextImportPlugin emits
+  // separate fixed native lifecycle markers. The separate failure-only
+  // hierarchy/window attachments belong to this synthetic-data test.
   private func importDiagnostics(
     transaction: Int,
     attempt: Int? = nil,
