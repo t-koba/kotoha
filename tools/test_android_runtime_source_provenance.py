@@ -139,9 +139,17 @@ class RuntimeSourceProvenanceTests(unittest.TestCase):
 
             with patch('tools.android_runtime_source_provenance._run_ninja',
                        side_effect=ambiguous_output):
-                with self.assertRaisesRegex(ValueError, 'missing or ambiguous in Ninja inputs'):
+                with self.assertRaisesRegex(ValueError, 'missing or ambiguous in Ninja inputs') as error:
                     source_provenance(
                         build, evidence, ndk, llama, source_root, ninja, 1024 * 1024)
+            message = str(error.exception)
+            self.assertIn('archive=archives/libllama.a', message)
+            self.assertIn('member=archives/llama.cpp.o', message)
+            self.assertIn('inputs=2; basename_matches=2', message)
+            self.assertIn(
+                'candidates=CMakeFiles/llama.dir/one/llama.cpp.o,'
+                'CMakeFiles/llama.dir/two/llama.cpp.o', message)
+            self.assertNotIn(str(root), message)
 
     def test_rejects_dependency_outside_pinned_roots(self):
         with tempfile.TemporaryDirectory() as temporary:

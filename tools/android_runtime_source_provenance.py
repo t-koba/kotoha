@@ -112,6 +112,15 @@ def _ninja_archive_objects(ninja, build, archive, max_bytes):
     return objects
 
 
+def _diagnostic_path(path):
+    value = path.as_posix()
+    if (not value or value.startswith('/') or len(value) > 512 or
+            not re.fullmatch(r'[A-Za-z0-9_./+-]+', value) or
+            any(part in ('', '.', '..') for part in value.split('/'))):
+        return '<redacted>'
+    return value
+
+
 def _selected_project_objects(archives, build, ninja, max_bytes):
     selected = {}
     for archive in archives:
@@ -152,7 +161,19 @@ def _selected_project_objects(archives, build, ninja, max_bytes):
             if path is None:
                 matches = by_basename.get(reference.name, [])
                 if len(matches) != 1:
-                    raise ValueError('selected runtime project object is missing or ambiguous in Ninja inputs')
+                    candidates = sorted(
+                        _diagnostic_path(candidate.relative_to(build))
+                        for candidate in matches
+                    )
+                    candidate_summary = ','.join(candidates[:4]) or 'none'
+                    if len(candidates) > 4:
+                        candidate_summary += ',...'
+                    raise ValueError(
+                        'selected runtime project object is missing or ambiguous in Ninja inputs '
+                        f'(archive={_diagnostic_path(archive_relative)}; '
+                        f'member={_diagnostic_path(reference)}; inputs={len(inputs)}; '
+                        f'basename_matches={len(matches)}; candidates={candidate_summary})'
+                    )
                 path = matches[0]
             if path in selected:
                 raise ValueError('invalid or duplicate selected runtime project object')
