@@ -151,10 +151,13 @@ and closed until evidence is tied to the same release artifact:
   notice applicability, complete dependency closure, distribution rights or
   release evidence. The schema-5 artifact from CI run `52544107114` predates
   this addition; a real schema-6 Android artifact is still pending CI. The
-  standalone engine probe is a different link. The evidence target also uses
-  NDK `c++_static`: schema-5 inventory from CI run `52544107114` records
-  selected `libc++_static.a` members in `libkotoha_android_runtime.so`, while
-  the same APK contains separate `libflutter.so` and `libdartjni.so` libraries
+  standalone engine probe is a different link. The fetched upstream Google
+  Gitiles `r28/NOTICE` snapshot has `Pkg.Revision = 28.0.13004108` in its
+  `source.properties`, not the runtime inventory's NDK `28.2.13676358`;
+  that notice is not an exact match for this artifact. The evidence target
+  also uses NDK `c++_static`: schema-5 inventory from CI run `52544107114`
+  records selected `libc++_static.a` members in `libkotoha_android_runtime.so`
+  and lists separate `libflutter.so` and `libdartjni.so` libraries in the APK
   (`vcs-read/f7883cbef52f406faea864c26a047351`). The [NDK C++ runtime
   guidance](https://developer.android.com/ndk/guides/cpp-support) cautions that
   the static runtime is generally appropriate only when one shared library in
