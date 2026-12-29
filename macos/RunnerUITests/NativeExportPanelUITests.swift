@@ -150,8 +150,11 @@ final class NativeExportPanelUITests: XCTestCase {
     maxSteps: Int
   ) throws -> Bool {
     var remaining = phrases
+    var previousUtterance: String?
     for _ in 0..<maxSteps {
       let utterance = try service.moveForward().utterance
+      if let previousUtterance, utterance == previousUtterance { break }
+      previousUtterance = utterance
       remaining.removeAll { utterance.localizedCaseInsensitiveContains($0) }
       if remaining.isEmpty {
         return true
