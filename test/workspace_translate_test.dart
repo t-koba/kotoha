@@ -3,7 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/semantics.dart' show SemanticsAction, SemanticsFlag;
+import 'package:flutter/semantics.dart' show SemanticsAction;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kotoha/l10n/app_localizations.dart';
 import 'package:kotoha/main.dart';
@@ -91,9 +91,10 @@ void main() {
   }) {
     final data = tester.getSemantics(translateButton()).getSemanticsData();
     expect(data.tooltip, label);
-    expect(data.hasFlag(SemanticsFlag.isButton), isTrue);
-    expect(data.hasFlag(SemanticsFlag.hasEnabledState), isTrue);
-    expect(data.hasFlag(SemanticsFlag.isEnabled), enabled);
+    expect(data.flagsCollection.isButton, isTrue);
+    final enabledState = data.flagsCollection.isEnabled.toBoolOrNull();
+    expect(enabledState, isNotNull);
+    expect(enabledState, enabled);
     expect(data.hasAction(SemanticsAction.tap), enabled);
   }
 
