@@ -112,6 +112,31 @@ def _ninja_archive_objects(ninja, build, archive, max_bytes):
     return objects
 
 
+def _defined_symbols(symbol_tool, object_path, max_bytes):
+    try:
+        result = subprocess.run(
+            [str(symbol_tool), '--defined-only', '--extern-only', '--just-symbol-name',
+             str(object_path)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            timeout=60, check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        raise ValueError('cannot read runtime Ninja object symbols') from None
+    if result.returncode or len(result.stdout) > max_bytes:
+        raise ValueError('invalid runtime Ninja object symbol output')
+    try:
+        lines = result.stdout.decode('utf-8').splitlines()
+    except UnicodeError:
+        raise ValueError('invalid runtime Ninja object symbol output') from None
+    symbols = set()
+    for line in lines:
+        if not line:
+            continue
+        if line != line.strip() or any(character.isspace() for character in line):
+            raise ValueError('invalid runtime Ninja object symbol output')
+        symbols.add(line)
+    return symbols
+
+
 def _diagnostic_path(path):
     value = path.as_posix()
     if (not value or value.startswith('/') or len(value) > 512 or
@@ -121,8 +146,9 @@ def _diagnostic_path(path):
     return value
 
 
-def _selected_project_objects(archives, build, ninja, max_bytes):
+def _selected_project_objects(archives, build, ninja, symbol_tool, extraction_symbols, max_bytes):
     selected = {}
+    object_symbols = {}
     for archive in archives:
         if not isinstance(archive, dict) or archive.get('root') not in ('build', 'ndk'):
             raise ValueError('invalid runtime archive evidence')
@@ -157,10 +183,33 @@ def _selected_project_objects(archives, build, ninja, max_bytes):
                     reference.suffix != '.o' or
                     any(part in ('', '.', '..') for part in reference.parts)):
                 raise ValueError('invalid runtime project object')
-            path = by_path.get(reference.as_posix())
-            if path is None:
+            paths = [by_path[reference.as_posix()]] if reference.as_posix() in by_path else None
+            symbol_count = 0
+            if paths is None:
                 matches = by_basename.get(reference.name, [])
-                if len(matches) != 1:
+                if len(matches) == 1:
+                    paths = matches
+                elif len(matches) > 1:
+                    # Regular archives keep only basenames; require LLD's extracted symbol to identify each object.
+                    symbols = extraction_symbols.get((archive_relative.as_posix(), reference.name), set())
+                    if type(symbols) is not set or any(type(symbol) is not str for symbol in symbols):
+                        raise ValueError('invalid runtime LLD extraction symbols')
+                    symbol_count = len(symbols)
+                    owners = {symbol: [] for symbol in symbols}
+                    if symbols:
+                        for candidate in matches:
+                            if candidate not in object_symbols:
+                                object_symbols[candidate] = _defined_symbols(
+                                    symbol_tool, candidate, max_bytes)
+                            for symbol in symbols:
+                                if symbol in object_symbols[candidate]:
+                                    owners[symbol].append(candidate)
+                    if symbols and all(len(matches_for_symbol) == 1
+                                       for matches_for_symbol in owners.values()):
+                        paths = sorted({matches_for_symbol[0]
+                                        for matches_for_symbol in owners.values()})
+
+                if paths is None:
                     candidates = sorted(
                         _diagnostic_path(candidate.relative_to(build))
                         for candidate in matches
@@ -172,12 +221,13 @@ def _selected_project_objects(archives, build, ninja, max_bytes):
                         'selected runtime project object is missing or ambiguous in Ninja inputs '
                         f'(archive={_diagnostic_path(archive_relative)}; '
                         f'member={_diagnostic_path(reference)}; inputs={len(inputs)}; '
-                        f'basename_matches={len(matches)}; candidates={candidate_summary})'
+                        f'basename_matches={len(matches)}; extraction_symbols={symbol_count}; '
+                        f'candidates={candidate_summary})'
                     )
-                path = matches[0]
-            if path in selected:
-                raise ValueError('invalid or duplicate selected runtime project object')
-            selected[path] = archive_relative.name
+            for path in paths:
+                if path in selected:
+                    raise ValueError('invalid or duplicate selected runtime project object')
+                selected[path] = archive_relative.name
     if not selected:
         raise ValueError('runtime source evidence has no selected project archive objects')
     return selected
@@ -220,15 +270,19 @@ def _ninja_dependencies(ninja, build, objects, max_bytes):
         raise ValueError('runtime Ninja dependency record is missing')
     return dependencies
 
-def source_provenance(build, evidence, ndk, llama_source, source_root, ninja, max_bytes):
+def source_provenance(build, evidence, ndk, llama_source, source_root, ninja, symbol_tool,
+                      extraction_symbols, max_bytes):
     build = build.resolve(strict=True)
     evidence = evidence.resolve(strict=True)
     ndk = ndk.resolve(strict=True)
     llama_source = llama_source.resolve(strict=True)
     source_root = source_root.resolve(strict=True)
     ninja = ninja.resolve(strict=True)
+    symbol_tool = symbol_tool.resolve(strict=True)
     if not ninja.is_file():
         raise ValueError('runtime Ninja tool is not a file')
+    if not symbol_tool.is_file() or not symbol_tool.is_relative_to(ndk):
+        raise ValueError('runtime LLVM symbol tool is outside the pinned NDK')
     manifest = evidence / 'direct-sources'
     database_path = build / 'compile_commands.json'
     archive_path = build / 'validated-kotoha-runtime-link/kotoha-runtime.map.archives.json'
@@ -259,8 +313,10 @@ def source_provenance(build, evidence, ndk, llama_source, source_root, ninja, ma
     except (OSError, ValueError):
         raise ValueError('invalid runtime compilation evidence') from None
 
+    if not isinstance(extraction_symbols, dict):
+        raise ValueError('invalid runtime LLD extraction symbols')
     selected = _selected_project_objects(
-        archives.get('archives', []), build, ninja, max_bytes)
+        archives.get('archives', []), build, ninja, symbol_tool, extraction_symbols, max_bytes)
 
     roots = [('llama.cpp', llama_source), ('generated', build), ('ndk', ndk), ('kotoha', source_root)]
     by_source, by_object = {}, {}

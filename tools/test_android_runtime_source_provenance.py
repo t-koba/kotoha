@@ -58,6 +58,8 @@ class RuntimeSourceProvenanceTests(unittest.TestCase):
         }), encoding='utf-8')
         ninja = root / 'ninja'
         ninja.write_bytes(b'ninja tool')
+        symbol_tool = ndk / 'llvm-nm'
+        symbol_tool.write_bytes(b'nm tool')
         (evidence / 'direct-sources').write_text(f'{direct}\n', encoding='utf-8')
         archive = build / 'archives/libllama.a'
         archive.parent.mkdir(parents=True)
@@ -69,7 +71,7 @@ class RuntimeSourceProvenanceTests(unittest.TestCase):
             'archives': [{'root': 'build', 'path': 'archives/libllama.a',
                           'members': ['archives/llama.cpp.o']}],
         }), encoding='utf-8')
-        return build, evidence, ndk, llama, source_root, ninja
+        return build, evidence, ndk, llama, source_root, ninja, symbol_tool
 
     def _ninja_output(self, ninja, build, tool, targets):
         if tool == 'query':
@@ -95,11 +97,11 @@ class RuntimeSourceProvenanceTests(unittest.TestCase):
     def test_records_direct_and_selected_project_compile_closure(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            build, evidence, ndk, llama, source_root, ninja = self._fixture(root)
+            build, evidence, ndk, llama, source_root, ninja, symbol_tool = self._fixture(root)
             with patch('tools.android_runtime_source_provenance._run_ninja',
                        side_effect=self._ninja_output) as run:
                 report = source_provenance(
-                    build, evidence, ndk, llama, source_root, ninja, 1024 * 1024)
+                    build, evidence, ndk, llama, source_root, ninja, symbol_tool, {}, 1024 * 1024)
             self.assertEqual(run.call_args_list[0].args[2:],
                              ('query', ['archives/libllama.a']))
             self.assertEqual(run.call_args_list[1].args[2:],
@@ -124,7 +126,7 @@ class RuntimeSourceProvenanceTests(unittest.TestCase):
     def test_rejects_ambiguous_regular_archive_member_basename(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            build, evidence, ndk, llama, source_root, ninja = self._fixture(root)
+            build, evidence, ndk, llama, source_root, ninja, symbol_tool = self._fixture(root)
 
             def ambiguous_output(ninja, build, tool, targets):
                 if tool != 'query':
@@ -141,7 +143,7 @@ class RuntimeSourceProvenanceTests(unittest.TestCase):
                        side_effect=ambiguous_output):
                 with self.assertRaisesRegex(ValueError, 'missing or ambiguous in Ninja inputs') as error:
                     source_provenance(
-                        build, evidence, ndk, llama, source_root, ninja, 1024 * 1024)
+                        build, evidence, ndk, llama, source_root, ninja, symbol_tool, {}, 1024 * 1024)
             message = str(error.exception)
             self.assertIn('archive=archives/libllama.a', message)
             self.assertIn('member=archives/llama.cpp.o', message)
@@ -151,10 +153,96 @@ class RuntimeSourceProvenanceTests(unittest.TestCase):
                 'CMakeFiles/llama.dir/two/llama.cpp.o', message)
             self.assertNotIn(str(root), message)
 
+            symbol_tool.write_text(
+                '#!/bin/sh\nprintf "%s\n" ambiguous_symbol\n', encoding='utf-8')
+            symbol_tool.chmod(0o755)
+            with patch('tools.android_runtime_source_provenance._run_ninja',
+                       side_effect=ambiguous_output):
+                with self.assertRaisesRegex(ValueError, 'missing or ambiguous in Ninja inputs'):
+                    source_provenance(
+                        build, evidence, ndk, llama, source_root, ninja, symbol_tool,
+                        {('archives/libllama.a', 'llama.cpp.o'): {'ambiguous_symbol'}},
+                        1024 * 1024)
+
+    def test_disambiguates_regular_archive_member_with_unique_extraction_symbol(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            build, evidence, ndk, llama, source_root, ninja, symbol_tool = self._fixture(root)
+            arm_source = llama / 'ggml-cpu/arch/arm/quants.c'
+            core_source = llama / 'ggml-cpu/quants.c'
+            arm_header = llama / 'ggml-cpu/arch/arm/arm.h'
+            core_header = llama / 'ggml-cpu/core.h'
+            for path, contents in ((arm_source, b'arm source'), (core_source, b'core source'),
+                                   (arm_header, b'arm header'), (core_header, b'core header')):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(contents)
+
+            arm_object = build / 'CMakeFiles/llama.dir/ggml-cpu/arch/arm/quants.c.o'
+            core_object = build / 'CMakeFiles/llama.dir/ggml-cpu/quants.c.o'
+            for path, contents in ((arm_object, b'arm object'), (core_object, b'core object')):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(contents)
+            compile_database = json.loads((build / 'compile_commands.json').read_text())
+            compile_database.extend([
+                {'directory': str(build), 'file': str(arm_source),
+                 'command': f'clang -c {arm_source} -o {arm_object}'},
+                {'directory': str(build), 'file': str(core_source),
+                 'command': f'clang -c {core_source} -o {core_object}'},
+            ])
+            (build / 'compile_commands.json').write_text(json.dumps(compile_database))
+            dependencies = json.loads((build / 'ninja-deps.json').read_text())
+            dependencies[arm_object.relative_to(build).as_posix()] = [str(arm_source), str(arm_header)]
+            dependencies[core_object.relative_to(build).as_posix()] = [str(core_source), str(core_header)]
+            (build / 'ninja-deps.json').write_text(json.dumps(dependencies))
+
+            archive_report = build / 'validated-kotoha-runtime-link/kotoha-runtime.map.archives.json'
+            archive_report.write_text(json.dumps({
+                'schema': 2,
+                'archives': [{'root': 'build', 'path': 'archives/libllama.a',
+                              'members': ['archives/quants.c.o']}],
+            }))
+            symbol_tool.write_text(
+                '#!/bin/sh\n'
+                'case "$4" in\n'
+                '  */arch/arm/quants.c.o) printf "%s\n" arm_quant_symbol ;;\n'
+                '  */ggml-cpu/quants.c.o) printf "%s\n" core_quant_symbol ;;\n'
+                '  *) exit 1 ;;\n'
+                'esac\n', encoding='utf-8')
+            symbol_tool.chmod(0o755)
+
+            def ambiguous_output(_ninja, _build, tool, targets):
+                if tool == 'query':
+                    target = targets[0]
+                    return subprocess.CompletedProcess(
+                        [], 0,
+                        f'{target}:\n  input: CXX_STATIC_LIBRARY_LINKER__llama_Debug\n'
+                        '    CMakeFiles/llama.dir/ggml-cpu/arch/arm/quants.c.o\n'
+                        '    CMakeFiles/llama.dir/ggml-cpu/quants.c.o\n'
+                        '  outputs:\n    libkotoha_android_runtime.so\n', '')
+                return self._ninja_output(_ninja, _build, tool, targets)
+
+            with patch('tools.android_runtime_source_provenance._run_ninja',
+                       side_effect=ambiguous_output) as run:
+                report = source_provenance(
+                    build, evidence, ndk, llama, source_root, ninja, symbol_tool,
+                    {('archives/libllama.a', 'quants.c.o'): {'arm_quant_symbol'}}, 1024 * 1024)
+
+            compile_unit = next(row for row in report['compile_units'] if row['archive'] == 'libllama.a')
+            self.assertEqual(compile_unit['object'], arm_object.relative_to(build).as_posix())
+            inputs = {(row['origin'], row['path']) for row in report['source_and_header_inputs']}
+            self.assertIn(('llama.cpp', 'ggml-cpu/arch/arm/quants.c'), inputs)
+            self.assertIn(('llama.cpp', 'ggml-cpu/arch/arm/arm.h'), inputs)
+            self.assertNotIn(('llama.cpp', 'ggml-cpu/quants.c'), inputs)
+            self.assertNotIn(('llama.cpp', 'ggml-cpu/core.h'), inputs)
+            self.assertNotIn('arm_quant_symbol', json.dumps(report))
+            self.assertEqual(run.call_args_list[1].args[2:], (
+                'deps', ['CMakeFiles/kotoha_android_runtime.dir/direct.cpp.o',
+                         arm_object.relative_to(build).as_posix()]))
+
     def test_rejects_dependency_outside_pinned_roots(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            build, evidence, ndk, llama, source_root, ninja = self._fixture(root)
+            build, evidence, ndk, llama, source_root, ninja, symbol_tool = self._fixture(root)
             outside = root / 'untracked.h'
             outside.write_bytes(b'untracked')
             dependency_file = build / 'ninja-deps.json'
@@ -165,12 +253,12 @@ class RuntimeSourceProvenanceTests(unittest.TestCase):
                        side_effect=self._ninja_output):
                 with self.assertRaisesRegex(ValueError, 'outside pinned roots'):
                     source_provenance(
-                        build, evidence, ndk, llama, source_root, ninja, 1024 * 1024)
+                        build, evidence, ndk, llama, source_root, ninja, symbol_tool, {}, 1024 * 1024)
 
     def test_rejects_stale_ninja_dependency_record(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            build, evidence, ndk, llama, source_root, ninja = self._fixture(root)
+            build, evidence, ndk, llama, source_root, ninja, symbol_tool = self._fixture(root)
 
             def stale_output(*args):
                 result = self._ninja_output(*args)
@@ -181,18 +269,18 @@ class RuntimeSourceProvenanceTests(unittest.TestCase):
                        side_effect=stale_output):
                 with self.assertRaisesRegex(ValueError, 'invalid runtime Ninja'):
                     source_provenance(
-                        build, evidence, ndk, llama, source_root, ninja, 1024 * 1024)
+                        build, evidence, ndk, llama, source_root, ninja, symbol_tool, {}, 1024 * 1024)
 
     def test_rejects_missing_ninja_dependency_record(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            build, evidence, ndk, llama, source_root, ninja = self._fixture(root)
+            build, evidence, ndk, llama, source_root, ninja, symbol_tool = self._fixture(root)
             (build / 'ninja-deps.json').write_text('{}', encoding='utf-8')
             with patch('tools.android_runtime_source_provenance._run_ninja',
                        side_effect=self._ninja_output):
                 with self.assertRaisesRegex(ValueError, 'record is missing'):
                     source_provenance(
-                        build, evidence, ndk, llama, source_root, ninja, 1024 * 1024)
+                        build, evidence, ndk, llama, source_root, ninja, symbol_tool, {}, 1024 * 1024)
 
 
 if __name__ == '__main__':

@@ -12,7 +12,7 @@ from pathlib import Path
 from zipfile import BadZipFile, ZipFile
 
 from tools.android_apk_inventory import build_inventory, main
-from tools.android_runtime_link import _selected_member_bytes
+from tools.android_runtime_link import _archives, _selected_member_bytes
 from tools.release_artifacts import FLUTTER_ASSETS, tracked_notices
 
 SOURCE_SHA = "a" * 40
@@ -82,6 +82,27 @@ class SelectedArchiveMemberTests(unittest.TestCase):
             archive.write_bytes(b'archive')
             with self.assertRaisesRegex(ValueError, 'selected NDK archive member is missing'):
                 _selected_member_bytes(archive_tool, archive, ['missing.o'])
+
+    def test_projects_lld_extraction_symbols_to_build_relative_archive_members(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            build, ndk, evidence = root / 'build', root / 'ndk', root / 'evidence'
+            build.mkdir(); ndk.mkdir(); evidence.mkdir()
+            archive = build / '_deps/llama/libggml-cpu.a'
+            archive.parent.mkdir(parents=True)
+            archive.write_bytes(b'project archive')
+            (evidence / 'archives').write_text(
+                f'members\textracted\tarchive\n16\t1\t{archive}\n', encoding='utf-8')
+            (evidence / 'extractions').write_text(
+                'reference\textracted\tsymbol\n'
+                f'runtime.o\t{archive}(quants.c.o)\tarm_quant_symbol\n', encoding='utf-8')
+
+            records, symbols = _archives(evidence, build, ndk, root, root / 'unused-llvm-ar')
+
+            self.assertEqual(records[0]['archive'], 'libggml-cpu.a')
+            self.assertEqual(symbols, {
+                ('_deps/llama/libggml-cpu.a', 'quants.c.o'): {'arm_quant_symbol'},
+            })
 
     def test_archive_index_and_member_output_are_bounded(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -193,6 +214,7 @@ class AndroidApkInventoryTests(unittest.TestCase):
             cc = ndk / 'clang'
             cc.write_bytes(b'compiler')
             (ndk / 'llvm-ar').write_bytes(b'archive tool')
+            (ndk / 'llvm-nm').write_bytes(b'nm tool')
             map_path = build / 'kotoha-runtime.map.pending'
             private_section = '.text._ZN3private12secretSymbolEv'
             map_path.write_text(
@@ -280,6 +302,8 @@ class AndroidApkInventoryTests(unittest.TestCase):
                 self.assertEqual(link['configured_clang_sha256'], {'c': digest, 'cxx': digest})
                 self.assertEqual(
                     link['configured_llvm_ar_sha256'], hashlib.sha256(b'archive tool').hexdigest())
+                self.assertEqual(
+                    link['configured_llvm_nm_sha256'], hashlib.sha256(b'nm tool').hexdigest())
                 self.assertEqual(link['needed'], ['libm.so'])
                 ndk_archive = next(row for row in link['archives'] if row['archive'] == archive.name)
                 self.assertEqual(ndk_archive['selected_member_bytes'], member_bytes)

@@ -133,13 +133,17 @@ def _rows(path, header):
 
 def _archives(directory, cwd, ndk, project, archive_tool):
     members = defaultdict(list)
-    for _, extracted, _ in _rows(directory / 'extractions', 'reference\textracted\tsymbol'):
+    symbols = defaultdict(lambda: defaultdict(set))
+    for reference, extracted, symbol in _rows(
+            directory / 'extractions', 'reference\textracted\tsymbol'):
         match = re.fullmatch(r'(.+\.a)\(([\w.+-]+\.o)\)', extracted, re.ASCII)
-        if not match:
+        if not reference or not match:
             raise ValueError('invalid LLD archive extraction')
         members[match[1]].append(match[2])
+        if symbol:
+            symbols[match[1]][match[2]].add(symbol)
 
-    records = []
+    records, project_symbols = [], {}
     for total, count, raw in _rows(directory / 'archives', 'members\textracted\tarchive'):
         # LLD reports all extractions on the first occurrence of an archive.
         if not (count.isdecimal() and total.isdecimal()):
@@ -148,6 +152,7 @@ def _archives(directory, cwd, ndk, project, archive_tool):
             continue
         path = (cwd / raw).resolve(strict=True)
         names = sorted(members.pop(raw, []))
+        selected_symbols = symbols.pop(raw, {})
         if (not path.is_file() or not re.fullmatch(r'[\w.+-]+\.a', path.name, re.ASCII)
                 or not len(names) <= int(count) <= int(total) or int(count) <= 0):
             raise ValueError('invalid LLD archive statistics')
@@ -155,6 +160,12 @@ def _archives(directory, cwd, ndk, project, archive_tool):
             origin = 'ndk'
         elif path.is_relative_to(project):
             origin = 'project_build'
+            try:
+                archive_relative = path.relative_to(cwd).as_posix()
+            except ValueError:
+                raise ValueError('project archive outside runtime build') from None
+            for name, extracted_symbols in selected_symbols.items():
+                project_symbols[(archive_relative, name)] = extracted_symbols
         else:
             raise ValueError('archive outside runtime build and NDK')
         archive_record = {
@@ -165,9 +176,9 @@ def _archives(directory, cwd, ndk, project, archive_tool):
             archive_record['selected_member_bytes'] = _selected_member_bytes(
                 archive_tool, path, names)
         records.append(archive_record)
-    if members or not records:
+    if members or symbols or not records:
         raise ValueError('unmatched or missing archive statistics')
-    return records
+    return records, project_symbols
 
 
 def _retained_sections(build: Path, ndk: Path, map_path: Path, max_bytes: int) -> dict:
@@ -285,14 +296,20 @@ def runtime_link(directory: Path, packaged: Path, map_max_bytes: int) -> dict:
     archive_tool = (cc.parent / 'llvm-ar').resolve(strict=True)
     if not archive_tool.is_file() or not archive_tool.is_relative_to(ndk):
         raise ValueError('LLVM archive tool outside Android NDK or not a file')
+    symbol_tool = (cc.parent / 'llvm-nm').resolve(strict=True)
+    if not symbol_tool.is_file() or not symbol_tool.is_relative_to(ndk):
+        raise ValueError('LLVM symbol tool outside Android NDK or not a file')
     revision, = re.findall(r'(?m)^Pkg\.Revision[ \t]*=[ \t]*([0-9.]+)[ \t]*$',
                            (ndk / 'source.properties').read_text(encoding='utf-8'))
     retained = _retained_sections(cwd, ndk, map_path, map_max_bytes)
     root = Path(__file__).resolve().parents[1]
+    archive_records, extraction_symbols = _archives(directory, cwd, ndk, root, archive_tool)
     return {**elf, 'ndk_revision': revision,
             'configured_clang_sha256': {'c': drivers[cc], 'cxx': drivers[cxx]},
             'configured_llvm_ar_sha256': _sha256(archive_tool),
-            'archives': _archives(directory, cwd, ndk, root, archive_tool),
+            'configured_llvm_nm_sha256': _sha256(symbol_tool),
+            'archives': archive_records,
             'retained_sections': retained,
             'source_provenance': source_provenance(
-                cwd, directory, ndk, llama_source, root, ninja, map_max_bytes)}
+                cwd, directory, ndk, llama_source, root, ninja, symbol_tool,
+                extraction_symbols, map_max_bytes)}
