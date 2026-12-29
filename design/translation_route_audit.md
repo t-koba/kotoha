@@ -115,22 +115,21 @@ The following gates remain open before the production automatic-translation rout
   before creating the runtime, while the opt-in evidence target links llama.cpp
   plus Android system libraries. The Flutter app declares
   `assets/licenses/llama.cpp-MIT.txt` and registers the common MIT grant
-  with the ggml copyright and adaptation notices. The schema-6 [link inventory](distribution_evidence.md)
-  includes `ops.cpp.o`, `llama-vocab.cpp.o` and `vec.cpp.o` on both ABIs. It
-  records selected NDK member hashes when names are unique and binds project
-  object hashes to root-relative source/header inputs from Ninja's retained
-  dependency records, compile-database entry hashes, and the Ninja tool hash.
-  The exact schema-6 Android artifact was generated in CI run `52611127775`
-  on SHA `55b46b190c7ea2285cafabccd97e01911156d9eb` (see
-  [distribution evidence](distribution_evidence.md)). Three selected arm64
-  NDK archives match the exact r28c prebuilt bytes; the larger `libc++_static.a`
-  still needs a Git blob identity comparison. Schema 7 now records NDK-relative
-  archive paths and Git blob SHA-1 values for that comparison; its next exact
-  CI artifact has not yet been inspected. The component-source and patch route
-  is therefore narrowed, not closed; supply notices regardless of pruning.
-  Neither this evidence nor personal-use model authorization clears the whole
-  runtime for distribution, and the link inventory does not identify every
-  function that survives section collection.
+  with the ggml copyright and adaptation notices.
+  The schema-7 [link inventory](distribution_evidence.md) records NDK-relative
+  archive paths, archive digests, selected member hashes and Git blob SHA-1
+  identities, alongside Kotoha/llama project compile-input provenance. The
+  exact artifact from CI run `52627991676`, attempt `1`, on published SHA
+  `d716e73f489f36394508f163300214c18a74bc97` matches all four extracted NDK
+  runtime archives on both packaged ABIs to the exact r28c Gitiles tree
+  entries, including `libc++_static.a`; see its SHA-256/blob table in
+  [distribution evidence](distribution_evidence.md). This establishes
+  whole-archive source identity, not member-to-source/patch mapping or
+  per-function attribution of retained sections. Applicable notices,
+  complete runtime dependency closure, distribution rights and release
+  acceptance remain separate questions. Neither this evidence nor
+  personal-use model authorization clears the whole runtime for distribution;
+  notices still apply regardless of pruning.
 - **Adaptations under MIT:** `ggml/src/ggml-cpu/ops.cpp:6316` credits
   [YaRN](https://github.com/jquesnelle/yarn/blob/995db5b575e75230b3384d658f8b944c9662f775/LICENSE);
   `src/llama-vocab.cpp:249` credits [ggllm.cpp](https://github.com/cmp-nct/ggllm.cpp/blob/0dc65eb735f90f82143ead9dedb66e73fa25d114/LICENSE).
@@ -224,20 +223,22 @@ The following gates remain open before the production automatic-translation rout
 
 ## Android compiler-rt
 
-All four Arm64 NDK archives in the [API 35 APK inventory](https://github.com/t-koba/kotoha/actions/runs/51883957968)
-match the [official r28c prebuilts](https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+/refs/tags/ndk-r28c/clang-r530567e/):
+The exact schema-7 Android evidence inventory from CI run `52627991676` on
+published SHA `d716e73f489f36394508f163300214c18a74bc97` matches the four
+selected NDK archives for both packaged ABIs to the r28c prebuilts by Git
+blob identity; the exact digests and blob IDs are in the [distribution
+evidence](distribution_evidence.md). This confirms the source identity of each
+complete archive, including `libc++_static.a`; it does not map every extracted
+object to a patched source or identify every function surviving section
+collection in the packaged runtime.
 
-- Decoded `runtimes_ndk_cxx` builtins and unwind archives and
-  `android_libc++/ndk/aarch64/lib/libc++abi.a` match by SHA-256. All three
-  contain Android Clang 19.0.1 build 13624864 identifiers. The five selected
-  builtin C objects have that compiler comment; the eight assembly helpers
-  do not (`experiments/1b6387ca778548938f11938c855685c3`,
-  `d57f4d8c857047b3a1b778abd2e0ff79`, `6c3cb972f3b1430a9029daa0e3892390`,
-  `2b8faf939ed548579ac8bb66681d9f97`).
-- For `libc++_static.a`, the [Arm64 probe archive inventory](https://github.com/t-koba/kotoha/actions/runs/51885659766)
-  joins APK input SHA-256 `111648eb99781b8a734f3557aa1bd1efbd875af6b35b545eae1d89d75cd41b2a`
-  to upstream Git blob `18e2722bbca26e745a811330fe958445520a9b0d`. This
-  compares archives, not the two links' selected members.
+Earlier member inspection found Android Clang 19.0.1 build 13624864 identifiers
+in the selected builtins, unwind and `libc++abi.a` archive bytes. Five selected
+builtin C objects carried that compiler comment; eight assembly helpers did
+not (`experiments/1b6387ca778548938f11938c855685c3`,
+`d57f4d8c857047b3a1b778abd2e0ff79`, `6c3cb972f3b1430a9029daa0e3892390`,
+`2b8faf939ed548579ac8bb66681d9f97`). These comments are build clues, not
+per-object source or command attestation.
 
 Build 13624864's [runtime recipe](https://android.googlesource.com/toolchain/llvm_android/+/e727bfb014bd436f581a66a450c939a6983a1fc3/do_build.py#1139)
 uses the LLVM toolchain for builtins, unwind and device libc++/libc++abi;
@@ -260,31 +261,28 @@ pins that LLVM base and lists the downstream patches from
 One listed [compiler-rt FMV patch](https://android.googlesource.com/toolchain/llvm_android/+/e727bfb014bd436f581a66a450c939a6983a1fc3/patches/cherry/933d6be8e8c4a81f6409f4daaf704e7f363c6508.patch)
 changes `cpu_model/aarch64/fmv/android.inc` and `hwcap.inc`; the pinned
 [upstream `aarch64.c`](https://github.com/llvm/llvm-project/blob/3b5e7c83a6e226d5bd7ed2e9b67449b64812074c/compiler-rt/lib/builtins/cpu_model/aarch64.c)
-includes both on Android. The Android evidence-runtime inventory from
+includes both on Android. The earlier Android evidence-runtime inventory from
 [CI run 52516108335](https://github.com/t-koba/kotoha/actions/runs/52516108335)
 on source SHA `661265081b8cf3ca114763d91f53e25d0a3c8af7` records NDK
 `28.2.13676358`, extracts `aarch64.c.o` and eight `outline_atomic_*.S.o`
-helpers from `libclang_rt.builtins-aarch64-android.a` (archive SHA-256
-`9c94855d5c2e6db3797dc4b45fc4122927bd508944ac8ca4f4519c68a58f2ab1`), and
-records unique-member hashes (`vcs-read/84615ce5b5ea4463a455f1e34ea58f78`).
-Schema 6 adds Kotoha/llama project compile-input provenance and hashes NDK
-headers used by those project objects, but does not map these prebuilt NDK
-members to patched source inputs. This confirms the helpers are selected in
-the evidence link, not their source revision or which sections survive; the
-APK is not a consumer release. The
-same manifest lists a [compiler-rt getauxval patch](https://android.googlesource.com/toolchain/llvm_android/+/e727bfb014bd436f581a66a450c939a6983a1fc3/patches/cherry/cd634f57c10dedbe4f908889dece2c4460b702c9.patch)
-to `aarch64/sme-abi-init.c`; `sme-abi-init.c.o` is absent from the
+helpers from `libclang_rt.builtins-aarch64-android.a`, and records unique
+member hashes (`vcs-read/84615ce5b5ea4463a455f1e34ea58f78`). The current
+schema-7 inventory adds NDK-relative archive paths and matches each complete
+selected archive to an exact r28c Git blob (see [distribution evidence](distribution_evidence.md)).
+It does not map extracted prebuilt objects to their exact patched source/header
+inputs or downstream build options, or attribute every function in the final
+shared library; the APK is evidence-only, not a consumer release. The same
+manifest lists the compiler-rt getauxval patch to
+`aarch64/sme-abi-init.c`; `sme-abi-init.c.o` is absent from the earlier
 inventory's 13 named builtins extractions. It also lists [libc++ regex](https://android.googlesource.com/toolchain/llvm_android/+/e727bfb014bd436f581a66a450c939a6983a1fc3/patches/cherry/e9adcc488f96a9f2b8c4344f5e3c7ca6639b9562.patch)
 and [diagnostic](https://android.googlesource.com/toolchain/llvm_android/+/e727bfb014bd436f581a66a450c939a6983a1fc3/patches/cherry/f886dfed3ae6cf70827cedc8d8aefde6250a239b.patch)
 header patches to `libcxx/include/regex` and `libcxx/include/__config`, plus a
 [libc++abi CMake patch](https://android.googlesource.com/toolchain/llvm_android/+/e727bfb014bd436f581a66a450c939a6983a1fc3/patches/move-cxa-demangle-into-libcxxdemangle.patch)
-for an optional separate demangler. The inventory names `regex.cpp.o` from
-`libc++_static.a` and `cxa_demangle.cpp.o` from `libc++abi.a` as extracted, but
-does not map those NDK-built object bytes to their exact source/header inputs
-or downstream build options. The manifest and inventory do
-not attest the exact patched object bytes or close the full dependency, notice
-and release-rights review; this remains evidence-only, not a distributable
-route. Two origins matter for binary delivery:
+for an optional separate demangler. The inventory names `regex.cpp.o` from `libc++_static.a` and
+`cxa_demangle.cpp.o` from `libc++abi.a` as extracted. The schema-7 blob match
+attests their complete containing archives, not the exact patched source/header
+inputs or downstream build options. The full dependency, notice and
+release-rights review also remains open; this is not a distributable route. Two origins matter for binary delivery:
 
 - [udivmodti4.c](https://github.com/llvm/llvm-project/blob/3b5e7c83a6e226d5bd7ed2e9b67449b64812074c/compiler-rt/lib/builtins/udivmodti4.c#L19-L95)
   credits an adjusted libdivide fallback, used on Arm64 rather than the x86_64
@@ -310,9 +308,10 @@ route. Two origins matter for binary delivery:
   uncertainty for this selected `lse.S` version; it is not a generic grant for
   other GCC-derived code.
 
-  The source evidence does not map exact NDK `outline_atomic_*.S.o` bytes to
-  that file, attest every patched object or a future release link, or close
-  the full runtime dependency and notice set. Keep those binary/closure gates
+  The archive match does not map exact NDK `outline_atomic_*.S.o` object bytes
+  to that source file or downstream patches, attest every extracted
+  member-to-source mapping or a future release link, or close the full runtime
+  dependency and notice set. Keep those binary/closure gates
   open; do not infer permission to redistribute compiler intermediates.
 
 ## Decision
