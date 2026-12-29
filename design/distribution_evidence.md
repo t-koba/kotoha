@@ -130,53 +130,67 @@ and closed until evidence is tied to the same release artifact:
   library only in the evidence APK. It is not a 16 KB device execution test.
   Both this inventory and the unsigned release manifest check that the APK
   contains exactly the committed `assets/licenses/` files, byte for byte.
-  `android-evidence-runtime-apk-inventory` schema 6 binds each packaged
+  `android-evidence-runtime-apk-inventory` schema 7 binds each packaged
   runtime to its CMake link output by matching GNU build ID and ordered ELF
   `DT_NEEDED` entries across stripping. It records NDK/compiler identities,
-  the configured NDK `llvm-ar` digest, archive names/origins/digests, LLD
-  archive statistics and named extractions, plus a per-ABI `retained_sections`
-  summary derived from the validated link map. For unique selected NDK archive
-  members it records byte size and SHA-256; duplicate names are marked
-  ambiguous. Retained-section summaries still aggregate by name, with the map
-  digest/size and contribution/retained-byte totals bound into the report.
-  Schema 6 also joins CMake's compile database with Ninja's retained
-  dependency records for each direct Kotoha source and each project-build
-  archive object selected by the validated link map. It records root-relative
-  Kotoha, pinned llama.cpp, generated-build and NDK source/header identities
-  with sizes and SHA-256, selected object hashes, compile-database entry hashes,
-  and the Ninja tool hash. The llama.cpp revision
-  and archive hash come from the pinned fixture manifest. Raw commands, host
-  paths, maps, section names, symbols and binaries stay on the runner. This
-  establishes compile-input provenance for project-built objects; it does not
-  map NDK prebuilt members back to their exact source/patch inputs or establish
-  notice applicability, complete dependency closure, distribution rights or
-  release evidence. The exact schema-6 artifact from CI run `52611127775` on
-  published SHA `55b46b190c7ea2285cafabccd97e01911156d9eb` is
+  archive digests/extractions and per-ABI retained-section summaries. Unique
+  selected NDK archive members carry byte size and SHA-256; duplicate names
+  remain ambiguous. CMake/Ninja provenance records root-relative Kotoha, pinned
+  llama.cpp, generated-build and NDK source/header identities, selected project
+  object hashes, compile-entry hashes and the Ninja tool hash. Raw commands,
+  host paths, maps, sections, symbols and binaries stay on the runner. Schema 7
+  also records NDK-relative archive paths and Git blob SHA-1 IDs for comparison
+  with public Git trees; SHA-256 remains the integrity digest, and a Git object
+  match does not establish notice applicability or distribution rights.
+
+  The exact schema-6 artifact from CI run `52611127775` on published SHA
+  `55b46b190c7ea2285cafabccd97e01911156d9eb` is
   `android-evidence-runtime-apk-inventory-1/android-evidence-runtime-apk-inventory.json`
   (`vcs-read/f4fa00412a4342c1865e5495a67d6b1a`). It binds the opt-in
   `app-debug.apk` (175,582,681 bytes, SHA-256
   `5f2a93bcb5a956f6d59b0d45b7a76fb09af9410f73cd96551bb1a126ca94021a`); the
   metadata-only report is 12,379,022 bytes with SHA-256
   `280ea59b5d4904ec528e59e1057c4ebade6a25b7992c6546c7f11c81fe942e64`.
-  Its `libggml-cpu.a` entry records 12 extracted of 16 members and retains two
-  `repack.cpp.o` and two `quants.c.o` names. Source provenance completed for
-  this build using the evidence-based selector: complete LLD extraction counts
-  or unique symbol ownership are required to resolve project-object basenames;
-  unresolved mappings fail closed. The report still marks duplicate NDK
-  member-byte identities ambiguous and aggregates retained sections by member
-  name. This narrows the project-object provenance gap but does not close NDK
-  source/patch attribution, notice applicability, dependency closure, release
-  rights or acceptance. The standalone engine probe is a different link. The
-  previously fetched upstream r28 package snapshot's
-  `source.properties` records `Pkg.Revision = 28.0.13004108`, not the runtime
-  inventory's NDK `28.2.13676358`; that snapshot is a version mismatch and
-  cannot establish applicable notices. The official [NDK r28c release](https://github.com/android/ndk/releases/tag/r28c)
-  identifies version `28.2.13676358`. Its source-tree root
-  [NOTICE](https://android.googlesource.com/platform/ndk/+/refs/tags/ndk-r28c/NOTICE)
-  is only the 577-byte AOSP Apache-2.0 boilerplate (fetch receipt
-  `04d6a818aa89244a3ee1145fa56fd0d613da70659eb8f038bde405f3e887b9b2`). That
-  root file does not map the selected packaged NDK archives to component
-  notices or source; notice applicability remains open.
+  Its `libggml-cpu.a` entry records 12/16 members, including duplicate
+  `repack.cpp.o` and `quants.c.o` names. Project-object basenames were resolved
+  only by complete LLD extraction counts or unique symbol ownership; unresolved
+  mappings fail closed. The report still aggregates retained sections by name.
+
+  The exact NDK r28c [prebuilt tag](https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+/refs/tags/ndk-r28c/clang-r530567e/)
+  says LLVM 19.0.1 based on `r530567e`; its `BUILD_INFO` pins
+  `toolchain/llvm_android` `e727bfb014bd436f581a66a450c939a6983a1fc3` and
+  `toolchain/llvm-project` `97a699bf4812a18fb657c2779f5296a4ab2694d2`.
+  `clang_source_info.md` records base LLVM `3b5e7c83a6e226d5bd7ed2e9b67449b64812074c`
+  and 51 patches (receipts `e4ec8707cd4b18431dffa5e1b6a800d3615f32f087bccb6f80da3052bbe3715b`,
+  `876fbb212d5e85c6c89a4c9931d72724f7a7eb319411cb4b648c874ecaa46a27`,
+  `53688c19d6c5747c3c6fca84f6e3c5a73321901aa57564d10c6e36aa6dfd48c7`).
+  In the schema-6 arm64 link inventory, three selected archives match exact
+  Gitiles file bytes: `libc++abi.a` (SHA-256 `da34de171d83e7e9fb0d7b99ce9b0ac88ce5368dd3b581efe13971ef6152edbe`,
+  Git blob `7d146fdfdb427347785c805254d0297f80a4f650`),
+  `libclang_rt.builtins-aarch64-android.a` (`9c94855d5c2e6db3797dc4b45fc4122927bd508944ac8ca4f4519c68a58f2ab1`,
+  blob `fade037a86c0244579a5ebbfc8af25f302c12f90`), and `libunwind.a`
+  (`cee1176cb585dbd90891470f8c40ae913922515edb225698d819290fc0132787`, blob
+  `add6a8647fa1c1c317a6e9c8004fd2d184ecc613`; measurements
+  `experiments/6145572caeb24ace95f0572e4366acc4`,
+  `experiments/d150bffaa514438382976595d38c4a03`,
+  `experiments/a000522f8db8446082a55d234cefb16b`). The larger
+  `libc++_static.a` archive SHA-256 is
+  `111648eb99781b8a734f3557aa1bd1efbd875af6b35b545eae1d89d75cd41b2a`; its
+  exact r28c blob id is `18e2722bbca26e745a811330fe958445520a9b0d`, but the
+  source fetch exceeds the response bound. The schema-6 artifact therefore
+  cannot prove that match; schema 7 adds the Git blob id for the next exact
+  Android evidence run to establish or refute it.
+
+  The earlier r28 package snapshot is version-mismatched: its `source.properties`
+  says `28.0.13004108`, while the runtime inventory records NDK
+  `28.2.13676358`. The official [NDK r28c release](https://github.com/android/ndk/releases/tag/r28c)
+  identifies `28.2.13676358`; the source-tree root [NOTICE](https://android.googlesource.com/platform/ndk/+/refs/tags/ndk-r28c/NOTICE)
+  is 577-byte AOSP Apache boilerplate (receipt
+  `04d6a818aa89244a3ee1145fa56fd0d613da70659eb8f038bde405f3e887b9b2`). The
+  exact prebuilt `NOTICE` starts with Apache 2.0 and LLVM Exceptions (receipt
+  `52f05d02dc1eda2c69bf1a9a63d61b640180fcf479f6852ad8726ce6d708a25c`); full
+  component notice/permission applicability, dependency closure, distribution
+  rights and release acceptance remain open.
   The same schema-6 evidence-runtime artifact also records selected
   `libc++_static.a` members and separate `libflutter.so` and `libdartjni.so`
   libraries. The [NDK C++ runtime

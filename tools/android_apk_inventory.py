@@ -109,7 +109,7 @@ def build_inventory(
     for rows in (native, licenses):
         rows.sort(key=lambda row: str(row["path"]))
     return {
-        "schema_version": 6,
+        "schema_version": 7,
         "evidence_only": True,
         "source_sha": source_sha,
         "run_id": run_id,
@@ -122,7 +122,9 @@ def build_inventory(
             "are domain-separated SHA-256 values. Runtime source provenance contains only root-relative source/header "
             "paths, byte hashes and compile-command hashes; raw commands and host paths are omitted. Selected NDK "
             "archive members have byte hashes only when their names are unique; duplicate names are marked ambiguous, "
-            "and retained-section summaries still aggregate by name. This does not establish notice applicability, "
+            "and retained-section summaries still aggregate by name. NDK archive records also carry an NDK-relative "
+            "path and Git blob SHA-1 for comparison with public Git trees; SHA-256 remains the byte-integrity hash. "
+            "The Git object id is only a source cross-reference and does not establish notice applicability, "
             "distribution rights, installability, product support, or release acceptance."
         ),
     }

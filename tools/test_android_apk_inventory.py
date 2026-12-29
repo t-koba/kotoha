@@ -151,7 +151,7 @@ class AndroidApkInventoryTests(unittest.TestCase):
                 apk, source_sha=SOURCE_SHA, run_id="123", run_attempt="2",
                 notices={APK_LICENSE: NOTICES[APK_LICENSE]},
             )
-            self.assertEqual(report["schema_version"], 6)
+            self.assertEqual(report["schema_version"], 7)
             self.assertEqual(report["source_sha"], SOURCE_SHA)
             self.assertEqual(report["run_id"], "123")
             self.assertEqual(report["run_attempt"], "2")
@@ -321,6 +321,14 @@ class AndroidApkInventoryTests(unittest.TestCase):
                 self.assertEqual(link['needed'], ['libm.so'])
                 ndk_archive = next(row for row in link['archives'] if row['archive'] == archive.name)
                 self.assertEqual(ndk_archive['selected_member_bytes'], member_bytes)
+                self.assertEqual(ndk_archive['ndk_path'], 'toolchains/libc++_static.a')
+                self.assertEqual(
+                    ndk_archive['git_blob_sha1'],
+                    hashlib.sha1(b'blob 7\0archive', usedforsecurity=False).hexdigest())
+                project_record = next(
+                    row for row in link['archives'] if row['archive'] == project_archive.name)
+                self.assertNotIn('ndk_path', project_record)
+                self.assertNotIn('git_blob_sha1', project_record)
                 provenance = link['source_provenance']
                 self.assertEqual(provenance['schema_version'], 1)
                 self.assertEqual(len(provenance['compile_units']), 2)

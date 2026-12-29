@@ -20,6 +20,17 @@ def _sha256(path):
         return hashlib.file_digest(stream, 'sha256').hexdigest()
 
 
+def _git_blob_sha1(path):
+    # Gitiles uses this object id for cross-reference; archive integrity stays SHA-256.
+    digest = hashlib.sha1(usedforsecurity=False)
+    size = path.stat().st_size
+    digest.update(f'blob {size}\0'.encode('ascii'))
+    with path.open('rb') as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 # Bound archive indexes in memory; selected object bytes are streamed to a temporary file.
 MAX_ARCHIVE_INDEX_BYTES = 4 * 1024 * 1024
 MAX_ARCHIVE_MEMBER_BYTES = 128 * 1024 * 1024
@@ -179,8 +190,11 @@ def _archives(directory, cwd, ndk, project, archive_tool):
             'members': int(total), 'extracted': int(count), 'named_extractions': names,
         }
         if origin == 'ndk':
-            archive_record['selected_member_bytes'] = _selected_member_bytes(
-                archive_tool, path, names)
+            archive_record.update({
+                'ndk_path': path.relative_to(ndk).as_posix(),
+                'git_blob_sha1': _git_blob_sha1(path),
+                'selected_member_bytes': _selected_member_bytes(archive_tool, path, names),
+            })
         records.append(archive_record)
     if members or symbols or not records:
         raise ValueError('unmatched or missing archive statistics')
