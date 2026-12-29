@@ -514,17 +514,47 @@ class XCTestCiSummaryTests(unittest.TestCase):
             for step in (writer, cleanup, upload):
                 self.assertIn("continue-on-error: true", step)
 
-    def test_workflow_collects_ios_xcui_bundle_as_summary_only(self):
+    def test_workflow_retains_failure_only_ios_xcui_attachments(self):
         workflow = WORKFLOW.read_text(encoding="utf-8")
         steps = workflow.split("\n      - name: ")
         slug = "ios-xcui-xctest-summary"
         bundle = "ios-xcui-tests.xcresult"
-        runtime, writer, cleanup, upload = [next(step for step in steps if match in step) for match in (
-            "\n        id: ios-xcui-runtime\n", f"\n        id: {slug}\n",
-            f'rm -rf -- "${{RUNNER_TEMP:?}}/{bundle}"',
-            f"name: {slug}-${{{{ github.run_attempt }}}}",
-        )]
+        runtime, writer, attachment_export, attachment_upload, cleanup, summary_upload = [
+            next(step for step in steps if match in step)
+            for match in (
+                "\n        id: ios-xcui-runtime\n",
+                f"\n        id: {slug}\n",
+                "\n        id: ios-xcui-attachments-export\n",
+                "name: ios-xcui-attachments-${{ github.run_attempt }}",
+                f'rm -rf -- "${{RUNNER_TEMP:?}}/{bundle}"',
+                f"name: {slug}-${{{{ github.run_attempt }}}}",
+            )
+        ]
         self.assertIn(f'-resultBundlePath "$RUNNER_TEMP/{bundle}"', runtime)
+        self.assertIn(
+            "if: ${{ always() && steps.ios-xcui-runtime.outcome == 'failure' }}",
+            attachment_export,
+        )
+        self.assertIn(f'bundle="$RUNNER_TEMP/{bundle}"', attachment_export)
+        self.assertIn(
+            'xcrun xcresulttool export attachments --path "$bundle" --output-path "$raw_dir"',
+            attachment_export,
+        )
+        self.assertIn(
+            'python3 tools/export_xctest_attachments.py "$raw_dir" "$attachments_dir"',
+            attachment_export,
+        )
+        self.assertLess(steps.index(writer), steps.index(attachment_export))
+        self.assertLess(steps.index(attachment_export), steps.index(cleanup))
+        self.assertIn(
+            "if: ${{ always() && steps.ios-xcui-attachments-export.outcome == 'success' }}",
+            attachment_upload,
+        )
+        self.assertIn(
+            "ios-xcui-attachments-${{ github.run_attempt }}", attachment_upload
+        )
+        self.assertIn("retention-days: 7", attachment_upload)
+        self.assertNotIn(".xcresult", attachment_upload)
         self.assertIn(
             "        if: ${{ always() && steps.ios-xcui-checkout.outcome == 'success' }}",
             writer.splitlines(),
@@ -533,15 +563,16 @@ class XCTestCiSummaryTests(unittest.TestCase):
         self.assertIn(f'bundle="${{RUNNER_TEMP:?}}/{bundle}"', writer)
         self.assertIn("--timeout-seconds 15", writer)
         self.assertIn("--max-output-bytes 2097152", writer)
-        self.assertIn(f'trap \'rm -rf -- "$bundle" 2>/dev/null\' EXIT', writer)
+        self.assertNotIn("trap 'rm -rf -- \"$bundle\" 2>/dev/null' EXIT", writer)
+        self.assertIn(f'rm -rf -- "${{RUNNER_TEMP:?}}/{bundle}"', cleanup)
         self.assertIn(f'--output "$RUNNER_TEMP/{slug}.json"', writer)
         self.assertIn("if: ${{ always() }}", cleanup)
-        self.assertIn(f"always() && steps.{slug}.outcome == 'success'", upload)
-        self.assertIn(f"path: ${{{{ runner.temp }}}}/{slug}.json", upload)
-        self.assertIn("retention-days: 7", upload)
-        self.assertNotIn(".xcresult", upload)
+        self.assertIn(f"always() && steps.{slug}.outcome == 'success'", summary_upload)
+        self.assertIn(f"path: ${{{{ runner.temp }}}}/{slug}.json", summary_upload)
+        self.assertIn("retention-days: 7", summary_upload)
+        self.assertNotIn(".xcresult", summary_upload)
         self.assertNotIn("--create-status-sidecar", writer)
-        for step in (writer, cleanup, upload):
+        for step in (attachment_export, attachment_upload, writer, cleanup, summary_upload):
             self.assertIn("continue-on-error: true", step)
 
 

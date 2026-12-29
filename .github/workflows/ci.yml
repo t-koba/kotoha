@@ -851,10 +851,32 @@ jobs:
           KOTOHA_GITHUB_SHA: ${{ github.sha }}
         run: |
           bundle="${RUNNER_TEMP:?}/ios-xcui-tests.xcresult"
-          trap 'rm -rf -- "$bundle" 2>/dev/null' EXIT
           python3 -m tools.xctest_ci_summary --suite ios-xcui --bundle "$bundle" \
             --timeout-seconds 15 --max-output-bytes 2097152 \
             --output "$RUNNER_TEMP/ios-xcui-xctest-summary.json"
+      - name: Export failed iOS XCUI failure attachments
+        id: ios-xcui-attachments-export
+        if: ${{ always() && steps.ios-xcui-runtime.outcome == 'failure' }}
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          bundle="$RUNNER_TEMP/ios-xcui-tests.xcresult"
+          raw_dir="$RUNNER_TEMP/ios-xcui-attachments-export-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          attachments_dir="$RUNNER_TEMP/ios-xcui-attachments-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          rm -rf -- "$raw_dir" "$attachments_dir"
+          trap 'rm -rf -- "$raw_dir"' EXIT
+          xcrun xcresulttool export attachments --path "$bundle" --output-path "$raw_dir"
+          python3 tools/export_xctest_attachments.py "$raw_dir" "$attachments_dir"
+      - name: Retain extracted iOS XCUI failure attachments
+        if: ${{ always() && steps.ios-xcui-attachments-export.outcome == 'success' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ios-xcui-attachments-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ios-xcui-attachments-${{ github.run_id }}-${{ github.run_attempt }}
+          if-no-files-found: error
+          retention-days: 7
       - name: Clean up iOS XCUI XCTest result bundle
         if: ${{ always() }}
         continue-on-error: true
