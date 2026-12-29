@@ -178,20 +178,21 @@ The following gates remain open before the production automatic-translation rout
   with the identical MIT terms in `LLVM-runtimes.txt`. This is a precaution
   for inline code, not a claim about the exact CityHash revision or surviving
   APK instructions. Extraction of `hash.cpp.o` alone would not establish either.
-- **Quality:** the [matched no-context WMT24++ screen](translation_quality_screen.md) completed all 400 examples in run `52001648866` (reproducing the earlier complete run at the precision shown); English to Japanese, Gujarati, Kannada and Malayalam each fell below the predeclared −3 comparative screen. The [document-context experiment](https://github.com/t-koba/kotoha/actions/runs/52072502561) completed 100 examples for each supported English-source direction; Japanese, Gujarati and Malayalam all remain below the same −3 lower-bound threshold. The independent WMT23 Japanese → English screen completed 100/100 examples in run `51914443240`; its lower bound of −4.25 also fell below −3. These are comparative/automatic results, not F01 route thresholds. The current exact input-free F01 vector-v3 report is run `52269451484` on SHA `9f7fd264e116d950f5e0c0eec1c17605a45b2e2d`, matching the prior v3 direction results. Its schema-3 failure-status artifact records `poll_deadline` with cleanup confirmed for English → Gujarati and English → Malayalam, with 4/8 segments committed each. Both directions remain `not_assessed`; these counts are progress diagnostics, not quality results. See the [F01 screen](translation_quality_screen.md) for the measured outcomes and artifact details. Finite-vector mismatches are limited automated findings, not confirmed errors or an all-cases admission threshold. Completed directions remain subject to separate exact-direction route gates; independent evidence of meaning loss keeps a direction unavailable. English → Kannada remains outside documented model coverage. These comparative measurements do not establish human quality or device performance.
+- **Quality:** the [matched no-context WMT24++ screen](translation_quality_screen.md) completed all 400 examples in run `52001648866` (reproducing the earlier complete run at the precision shown); English to Japanese, Gujarati, Kannada and Malayalam each fell below the predeclared −3 comparative screen. The [document-context experiment](https://github.com/t-koba/kotoha/actions/runs/52072502561) completed 100 examples for each supported English-source direction; Japanese, Gujarati and Malayalam all remain below the same −3 lower-bound threshold. The independent WMT23 Japanese → English screen completed 100/100 examples in run `51914443240`; its lower bound of −4.25 also fell below −3. These are comparative/automatic results, not F01 route thresholds. The latest exact input-free F01 vector-v3 report is run `52450956147` on SHA `ae1c8f76a0d83b600effd112df70c8fd8b0cc5ce`, matching the prior v3 per-direction observations. Its schema-3 failure-status artifact records `poll_deadline`, confirmed cleanup and 4/8 committed segments for each of English → Gujarati and English → Malayalam; both directions remain `not_assessed`. These are progress diagnostics, not quality results, and the selected real-model consumer test failed on this run. See the [F01 screen](translation_quality_screen.md) for current outcomes and artifact details. Finite-vector mismatches are limited automated findings, not confirmed errors or an all-cases admission threshold. Completed directions remain subject to separate exact-direction route gates; independent evidence of meaning loss keeps a direction unavailable. English → Kannada remains outside documented model coverage. These comparative measurements do not establish human quality or device performance.
 - **Device performance:** the opt-in app-route tests exercise English →
   Japanese and Japanese → English using the default budget. The metrics file
   records tap-to-first-nonblank latency by direction; the greater value is the
   worst-direction smoke measurement. It also records process-lifetime peak RSS
   before and after each route; these cumulative high-water marks do not isolate
-  model memory per direction. Run 52182645411 on SHA `7458482abc242f8e2da68ee97a2d434c3f53d8f3` completed both cases. Its 159-byte
-  `android-plamo-workspace-1/plamo-workspace-metrics.csv` (SHA-256
-  `3fb5bf8d2dce76eb6076bd92fdb8d9da1cdea9ddc7f8c0af0a13a156d9796e39`) records
-  en→ja at 22,645 ms and ja→en at 21,239 ms tap-to-first-nonblank.
-  Process-lifetime peak RSS rose from 566,415,360 to 1,249,718,272 bytes for
-  en→ja and from 1,249,718,272 to 1,272,967,168 bytes for ja→en. These
+  model memory per direction. Run 52450956147 on SHA `ae1c8f76a0d83b600effd112df70c8fd8b0cc5ce` recorded both
+  direction rows in its 159-byte `android-plamo-workspace-1/plamo-workspace-metrics.csv`
+  (SHA-256 `4a49fc6011f05669d34c3b4a97bd9d9cde217cab63615252fa8a07d71536c508`):
+  en→ja at 22,178 ms and ja→en at 20,491 ms tap-to-first-nonblank.
+  Process-lifetime peak RSS rose from 561,393,664 to 1,253,744,640 bytes for
+  en→ja and from 1,253,744,640 to 1,272,229,888 bytes for ja→en. These
   cumulative high-water marks do not isolate model memory; this single hosted
-  API 35 emulator run is not a device-speed or memory claim. The retained
+  API 35 emulator run is not a device-speed or memory claim. Its separate F01
+  real-model consumer test failed on Gujarati and Malayalam poll deadlines. The retained
   measurements below are earlier English → Japanese-only emulator runs for
   historical comparison. Before the Android evidence build
   explicitly selected `-O2`
