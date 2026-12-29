@@ -172,7 +172,8 @@ class AndroidApkInventoryTests(unittest.TestCase):
                 )
 
     def test_runtime_link_records_retained_sections_without_private_names(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        source_root = Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory(dir=source_root) as temporary:
             root = Path(temporary)
             abi = root / 'arm64-v8a'
             build, ndk = abi / 'build', abi / 'ndk'
@@ -186,17 +187,21 @@ class AndroidApkInventoryTests(unittest.TestCase):
             archive = ndk / 'toolchains' / 'libc++_static.a'
             archive.parent.mkdir(parents=True)
             archive.write_bytes(b'archive')
+            project_archive = build / '_deps/llama/libllama.a'
+            project_archive.parent.mkdir(parents=True)
+            project_archive.write_bytes(b'project archive')
             cc = ndk / 'clang'
             cc.write_bytes(b'compiler')
             (ndk / 'llvm-ar').write_bytes(b'archive tool')
             map_path = build / 'kotoha-runtime.map.pending'
             private_section = '.text._ZN3private12secretSymbolEv'
             map_path.write_text(
-                f'  1000 1000 8 4 .text\n'
-                f'  1000 1000 8 4 {archive}(regex.cpp.o):({private_section})\n',
+                f'  1000 1000 32 4 .text\n'
+                f'  1000 1000 8 4 {archive}(regex.cpp.o):({private_section})\n'
+                f'  1010 1010 8 4 {project_archive}(../../CMakeFiles/llama.dir/llama.cpp.o):'
+                f'({private_section})\n',
                 encoding='utf-8',
             )
-            source_root = Path(__file__).resolve().parents[1]
             direct_source = source_root / 'android/app/src/main/cpp/native_runtime_jni.cpp'
             direct_object = build / 'CMakeFiles/kotoha_android_runtime.dir/native_runtime_jni.cpp.o'
             direct_object.parent.mkdir(parents=True)
@@ -205,24 +210,37 @@ class AndroidApkInventoryTests(unittest.TestCase):
             ndk_header = ndk / 'sysroot/include/android/log.h'
             ndk_header.parent.mkdir(parents=True)
             ndk_header.write_bytes(b'ndk header')
-            (build / 'compile_commands.json').write_text(json.dumps([{
-                'directory': str(build), 'file': str(direct_source),
-                'command': f'clang++ -c {direct_source} -o {direct_object}',
-            }]), encoding='utf-8')
+            llama_source = build / '_deps/llama_cpp-src'
+            llama_source_file = llama_source / 'src/llama.cpp'
+            llama_source_file.parent.mkdir(parents=True)
+            llama_source_file.write_bytes(b'llama source')
+            llama_header = llama_source / 'include/llama.h'
+            llama_header.parent.mkdir(parents=True)
+            llama_header.write_bytes(b'llama header')
+            llama_object = build / 'CMakeFiles/llama.dir/llama.cpp.o'
+            llama_object.parent.mkdir(parents=True)
+            llama_object.write_bytes(b'llama object')
+            (build / 'compile_commands.json').write_text(json.dumps([
+                {'directory': str(build), 'file': str(direct_source),
+                 'command': f'clang++ -c {direct_source} -o {direct_object}'},
+                {'directory': str(build), 'file': str(llama_source_file),
+                 'command': f'clang++ -c {llama_source_file} -o {llama_object}'},
+            ]), encoding='utf-8')
             ninja = root / 'ninja'
             ninja.write_bytes(b'ninja tool')
             (evidence / 'direct-sources').write_text(f'{direct_source}\n', encoding='utf-8')
-            llama_source = build / '_deps/llama_cpp-src'
-            llama_source.mkdir(parents=True)
             (evidence / 'inputs').write_text(
                 f'{build}\n{ndk}\n{linked}\n{cc}\n{cc}\n{map_path}\n{llama_source}\n{ninja}\n',
                 encoding='utf-8')
             (ndk / 'source.properties').write_text('Pkg.Revision = 28.2.13676358\n')
             (evidence / 'archives').write_text(
-                f'members\textracted\tarchive\n2\t1\t{archive}\n2\t0\t{archive}\n',
-                encoding='utf-8')
+                f'members\textracted\tarchive\n'
+                f'2\t1\t{archive}\n2\t0\t{archive}\n'
+                f'1\t1\t{project_archive}\n', encoding='utf-8')
             (evidence / 'extractions').write_text(
-                f'reference\textracted\tsymbol\nprivate.o\t{archive}(regex.cpp.o)\tprivateSymbol\n',
+                f'reference\textracted\tsymbol\n'
+                f'private.o\t{archive}(regex.cpp.o)\tprivateSymbol\n'
+                f'project.o\t{project_archive}(llama.cpp.o)\tprivateSymbol\n',
                 encoding='utf-8')
             map_digest = hashlib.sha256(map_path.read_bytes()).hexdigest()
             elf = {'build_id': 'abcd', 'needed': ['libm.so']}
@@ -232,12 +250,27 @@ class AndroidApkInventoryTests(unittest.TestCase):
             }]
             deps_output = (
                 f'{direct_object.relative_to(build).as_posix()}: #deps 3, deps mtime 1 (VALID)\n'
-                f'    {direct_source}\n    {header}\n    {ndk_header}\n')
+                f'    {direct_source}\n    {header}\n    {ndk_header}\n'
+                f'{llama_object.relative_to(build).as_posix()}: #deps 2, deps mtime 1 (VALID)\n'
+                f'    {llama_source_file}\n    {llama_header}\n')
+
+            def ninja_output(_ninja, _build, tool, targets):
+                if tool == 'query':
+                    target = targets[0]
+                    return subprocess.CompletedProcess(
+                        [], 0,
+                        f'{target}:\n  input: CXX_STATIC_LIBRARY_LINKER__llama_Debug\n'
+                        '    CMakeFiles/llama.dir/llama.cpp.o\n  outputs:\n'
+                        '    libkotoha_android_runtime.so\n', '')
+                if tool == 'deps':
+                    return subprocess.CompletedProcess([], 0, deps_output, '')
+                raise AssertionError(f'unexpected Ninja tool: {tool}')
+
             with (patch('tools.android_runtime_link._elf', side_effect=[elf, elf]) as inspect,
                   patch('tools.android_runtime_link._selected_member_bytes',
                         return_value=member_bytes),
                   patch('tools.android_runtime_source_provenance._run_ninja',
-                        return_value=subprocess.CompletedProcess([], 0, deps_output, ''))):
+                        side_effect=ninja_output) as ninja_run):
                 _write_apk(apk, {f'lib/{abi.name}/{RUNTIME}': b'packaged'})
                 report = build_inventory(
                     apk, notices={}, source_sha=SOURCE_SHA, run_id='123', run_attempt='1',
@@ -248,28 +281,46 @@ class AndroidApkInventoryTests(unittest.TestCase):
                 self.assertEqual(
                     link['configured_llvm_ar_sha256'], hashlib.sha256(b'archive tool').hexdigest())
                 self.assertEqual(link['needed'], ['libm.so'])
-                self.assertEqual(link['archives'][0]['selected_member_bytes'], member_bytes)
+                ndk_archive = next(row for row in link['archives'] if row['archive'] == archive.name)
+                self.assertEqual(ndk_archive['selected_member_bytes'], member_bytes)
                 provenance = link['source_provenance']
                 self.assertEqual(provenance['schema_version'], 1)
-                self.assertEqual(len(provenance['compile_units']), 1)
+                self.assertEqual(len(provenance['compile_units']), 2)
                 self.assertEqual(provenance['compile_units'][0]['source'], {
                     'origin': 'kotoha', 'path': 'android/app/src/main/cpp/native_runtime_jni.cpp',
                 })
+                self.assertEqual(provenance['compile_units'][1]['source'], {
+                    'origin': 'llama.cpp', 'path': 'src/llama.cpp',
+                })
+                self.assertEqual(ninja_run.call_args_list[0].args[2:],
+                                 ('query', ['_deps/llama/libllama.a']))
+                self.assertEqual(ninja_run.call_args_list[1].args[2:],
+                                 ('deps', [direct_object.relative_to(build).as_posix(),
+                                           llama_object.relative_to(build).as_posix()]))
                 self.assertIn({
                     'origin': 'ndk', 'path': 'sysroot/include/android/log.h',
                     'size_bytes': len(b'ndk header'),
                     'sha256': hashlib.sha256(b'ndk header').hexdigest(),
                 }, provenance['source_and_header_inputs'])
+                self.assertIn({'origin': 'llama.cpp', 'path': 'src/llama.cpp',
+                               'size_bytes': len(b'llama source'),
+                               'sha256': hashlib.sha256(b'llama source').hexdigest()},
+                              provenance['source_and_header_inputs'])
+                self.assertIn({'origin': 'llama.cpp', 'path': 'include/llama.h',
+                               'size_bytes': len(b'llama header'),
+                               'sha256': hashlib.sha256(b'llama header').hexdigest()},
+                              provenance['source_and_header_inputs'])
                 retained = link['retained_sections']
                 self.assertEqual(retained['schema_version'], 1)
                 self.assertEqual(retained['map']['sha256'], map_digest)
                 self.assertEqual(link['build_id'], elf['build_id'])
                 self.assertEqual(report['native_libraries'][0]['sha256'],
                                  hashlib.sha256(b'packaged').hexdigest())
-                self.assertEqual(retained['archive_count'], 1)
-                self.assertEqual(retained['member_count'], 1)
-                self.assertEqual(retained['contribution_count'], 1)
-                self.assertEqual(retained['archives'][0]['archive'], archive.name)
+                self.assertEqual(retained['archive_count'], 2)
+                self.assertEqual(retained['member_count'], 2)
+                self.assertEqual(retained['contribution_count'], 2)
+                self.assertEqual({row['archive'] for row in retained['archives']},
+                                 {archive.name, project_archive.name})
                 member = retained['archives'][0]['members'][0]
                 input_id = hashlib.sha256(
                     b'kotoha-android-runtime-section-v1\0input\0' +
