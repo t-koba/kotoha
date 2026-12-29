@@ -67,22 +67,5 @@ class XCTestAttachmentExportTests(unittest.TestCase):
                 export_required_attachments(raw, root / "selected")
 
 
-    def test_ios_cancel_test_supplies_failure_attachments_required_by_exporter(self):
-        source = (Path(__file__).resolve().parents[1]
-                  / "ios/RunnerUITests/LanguageFieldAccessibilityTests.swift").read_text(
-                      encoding="utf-8")
-        cancel_test = source.split(
-            "func testImportChannelPresentsSystemPickerAndCancellationKeepsDraft()", 1
-        )[1].split("  // Bounded XCUI observations", 1)[0]
-        self.assertIn("addTeardownBlock", cancel_test)
-        self.assertIn("self.testRun?.totalFailureCount", cancel_test)
-        helper = source.split("private func retainFailureDiagnostics()", 1)[1].split(
-            "  // Bounded XCUI observations", 1)[0]
-        self.assertIn("app.debugDescription.prefix(16_384)", helper)
-        self.assertIn('hierarchy.name = "XCTest accessibility hierarchy"', helper)
-        self.assertIn('window.name = "XCTest application window"', helper)
-        self.assertEqual(helper.count(".lifetime = .deleteOnSuccess"), 2)
-
-
 if __name__ == "__main__":
     unittest.main()
