@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/semantics.dart' show SemanticsAction, SemanticsFlag;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kotoha/l10n/app_localizations.dart';
 import 'package:kotoha/main.dart';
@@ -83,6 +84,19 @@ void main() {
   Finder translateButton() =>
       find.byKey(const ValueKey('translate-on-device-0'));
 
+  void expectTranslationActionSemantics(
+    WidgetTester tester, {
+    required String label,
+    required bool enabled,
+  }) {
+    final data = tester.getSemantics(translateButton()).getSemanticsData();
+    expect(data.tooltip, label);
+    expect(data.hasFlag(SemanticsFlag.isButton), isTrue);
+    expect(data.hasFlag(SemanticsFlag.hasEnabledState), isTrue);
+    expect(data.hasFlag(SemanticsFlag.isEnabled), enabled);
+    expect(data.hasAction(SemanticsAction.tap), enabled);
+  }
+
   testWidgets('translation replaces edits only after confirmation', (
     tester,
   ) async {
@@ -160,10 +174,21 @@ void main() {
         ..registry.activate(authorization.manifestDigest);
       session.grantRuntimeTranslationUse(DateTime.utc(2026, 1, 1));
 
-      await pumpWorkspace(tester, session: session, prompting: null);
-      await fillCard(tester);
+      final semantics = tester.ensureSemantics();
+      try {
+        await pumpWorkspace(tester, session: session, prompting: null);
+        await fillCard(tester);
+        await tester.ensureVisible(translateButton());
 
-      expect(tester.widget<IconButton>(translateButton()).onPressed, isNull);
+        expect(tester.widget<IconButton>(translateButton()).onPressed, isNull);
+        expectTranslationActionSemantics(
+          tester,
+          label: 'Translate on device',
+          enabled: false,
+        );
+      } finally {
+        semantics.dispose();
+      }
     },
     variant: const TargetPlatformVariant({TargetPlatform.android}),
   );
@@ -184,29 +209,50 @@ void main() {
       ..registry.activate(authorization.manifestDigest);
     session.grantRuntimeTranslationUse(DateTime.utc(2026, 1, 1));
 
-    await pumpWorkspace(tester, session: session);
-    await fillCard(tester);
-    final addBatch = find.byKey(const ValueKey('add-batch-document'));
-    await tester.scrollUntilVisible(
-      addBatch,
-      250,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.pumpAndSettle();
-    expect(tester.widget<OutlinedButton>(addBatch).onPressed, isNotNull);
+    final semantics = tester.ensureSemantics();
+    try {
+      await pumpWorkspace(tester, session: session);
+      await fillCard(tester);
+      final addBatch = find.byKey(const ValueKey('add-batch-document'));
+      await tester.scrollUntilVisible(
+        addBatch,
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(tester.widget<OutlinedButton>(addBatch).onPressed, isNotNull);
 
-    await tester.ensureVisible(translateButton());
-    await tester.tap(translateButton());
-    await tester.pump();
-    await tester.pump();
-    expect(dispatches, 1);
-    await tester.ensureVisible(addBatch);
-    expect(tester.widget<OutlinedButton>(addBatch).onPressed, isNull);
+      await tester.ensureVisible(translateButton());
+      expectTranslationActionSemantics(
+        tester,
+        label: 'Translate on device',
+        enabled: true,
+      );
+      await tester.tap(translateButton());
+      await tester.pump();
+      await tester.pump();
+      expect(dispatches, 1);
+      expectTranslationActionSemantics(
+        tester,
+        label: 'Cancel translation',
+        enabled: true,
+      );
+      await tester.ensureVisible(addBatch);
+      expect(tester.widget<OutlinedButton>(addBatch).onPressed, isNull);
 
-    gate.complete([Uint8List.fromList(utf8.encode('translated output'))]);
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(addBatch);
-    expect(tester.widget<OutlinedButton>(addBatch).onPressed, isNotNull);
+      gate.complete([Uint8List.fromList(utf8.encode('translated output'))]);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(addBatch);
+      expect(tester.widget<OutlinedButton>(addBatch).onPressed, isNotNull);
+      await tester.ensureVisible(translateButton());
+      expectTranslationActionSemantics(
+        tester,
+        label: 'Translate on device',
+        enabled: true,
+      );
+    } finally {
+      semantics.dispose();
+    }
   }, variant: const TargetPlatformVariant({TargetPlatform.android}));
 
   for (final truncated in [false, true]) {

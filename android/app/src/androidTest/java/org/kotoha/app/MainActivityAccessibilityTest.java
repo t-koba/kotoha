@@ -90,7 +90,8 @@ public final class MainActivityAccessibilityTest
 
     public void testEnglishLanguageFields() {
         checkLocale("English", "Source language", "Source text", "Target language 1",
-                "Copy translation 1", "Import text or Markdown", "Review model package terms");
+                "Copy translation 1", "Import text or Markdown", "Review model package terms",
+                "Translate on device");
     }
 
     public void testShellInjectedDeleteKeyClearsFocusedField() {
@@ -114,11 +115,12 @@ public final class MainActivityAccessibilityTest
     public void testJapaneseLanguageFields() {
         checkLocale("日本語", "原文の言語", "原文", "1件目の訳先の言語",
                 "1件目の訳文をコピー", "テキスト・Markdownを読み込む",
-                "モデルパッケージの利用条件を確認");
+                "モデルパッケージの利用条件を確認", "端末上で翻訳");
     }
 
     private void checkLocale(String locale, String source, String sourceText,
-            String target, String copy, String importSource, String reviewModelTerms) {
+            String target, String copy, String importSource, String reviewModelTerms,
+            String translateAction) {
         click("interface language menu", n -> named(n, "Interface language")
                 || named(n, "表示言語"));
         click(locale, n -> named(n, locale));
@@ -127,6 +129,19 @@ public final class MainActivityAccessibilityTest
         checkField("source-language", source, "source-text", sourceText,
                 importSource, reviewModelTerms);
         checkField("target-language-0", target, null, copy);
+        assertTranslationAction(translateAction);
+    }
+
+    private void assertTranslationAction(String label) {
+        AccessibilityNodeInfo node = await(label, n -> named(n, label));
+        try {
+            assertTrue("translation action visible: " + label, node.isVisibleToUser());
+            assertEquals("android.widget.Button", string(node.getClassName()));
+            assertFalse("translation action remains disabled until prompting is deployed",
+                    node.isEnabled());
+        } finally {
+            node.recycle();
+        }
     }
 
     private void checkField(String id, String label, String nextId, String nextLabel,
