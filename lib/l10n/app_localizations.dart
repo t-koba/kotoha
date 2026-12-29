@@ -1838,6 +1838,18 @@ abstract class AppLocalizations {
   /// **'保存された下書きから作業内容を復元しました。'**
   String get restoredDraftNotice;
 
+  /// Title of the confirmation shown before clearing edited, temporary batch results.
+  ///
+  /// In ja, this message translates to:
+  /// **'編集したバッチ結果をクリアしますか？'**
+  String get clearEditedBatchTitle;
+
+  /// Explains that clearing the batch discards edited results that are not part of the saved workspace.
+  ///
+  /// In ja, this message translates to:
+  /// **'編集したバッチ結果は一時的なデータです。クリアすると失われます。残す場合は、先に書き出してください。'**
+  String get clearEditedBatchQuestion;
+
   /// 編集したバッチ結果はメモリ内だけに保持され、通常の作業内容の下書きには含まれないことを説明する。
   ///
   /// In ja, this message translates to:

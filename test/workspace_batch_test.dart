@@ -471,11 +471,47 @@ void main() {
 
       await tapKey(tester, 'clear-batch');
       await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('clear-batch-confirm')), findsOneWidget);
+      expect(
+        find.text(AppLocalizationsEn().clearEditedBatchQuestion),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const ValueKey('clear-batch-cancel')));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(output).controller!.text,
+        'ERSTE corrected again',
+      );
+      expect(find.byKey(const ValueKey('batch-document-0')), findsOneWidget);
+
+      await tapKey(tester, 'clear-batch');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('clear-batch-confirm')));
+      await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('batch-document-0')), findsNothing);
       expect(find.byKey(const ValueKey('batch-progress')), findsNothing);
     },
     variant: const TargetPlatformVariant({TargetPlatform.windows}),
   );
+
+  testWidgets('clearing an unedited batch result needs no confirmation', (
+    tester,
+  ) async {
+    await pumpBatch(tester);
+    await addDocument(tester, 'Hallo eins.');
+    await tapKey(tester, 'start-batch');
+    await waitFor(tester, () => calls.length == 1);
+    completeCall(calls.single, ['ERSTE']);
+    await waitFor(
+      tester,
+      () => find.text('Completed 1 of 1').evaluate().isNotEmpty,
+    );
+
+    await tapKey(tester, 'clear-batch');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('clear-batch-confirm')), findsNothing);
+    expect(find.byKey(const ValueKey('batch-document-0')), findsNothing);
+  }, variant: const TargetPlatformVariant({TargetPlatform.windows}));
 
   testWidgets(
     'edited batch output requires explicit discard even when the workspace is saved',

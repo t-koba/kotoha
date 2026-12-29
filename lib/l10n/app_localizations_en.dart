@@ -1079,6 +1079,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get restoredDraftNotice => 'Workspace restored from the saved draft.';
 
   @override
+  String get clearEditedBatchTitle => 'Clear edited batch results?';
+
+  @override
+  String get clearEditedBatchQuestion =>
+      'Edited batch results are temporary and will be lost if you clear them. Export them first if you want to keep them.';
+
+  @override
   String get batchOutputExitQuestion =>
       'Edited batch results are not part of the saved workspace and will be lost when you exit. Export them first if you want to keep them.';
 

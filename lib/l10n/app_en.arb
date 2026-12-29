@@ -1069,6 +1069,14 @@
   "@restoredDraftNotice": {
     "description": "Notice confirming the workspace was restored from the saved draft."
   },
+  "clearEditedBatchTitle": "Clear edited batch results?",
+  "@clearEditedBatchTitle": {
+    "description": "Title of the confirmation shown before clearing edited, temporary batch results."
+  },
+  "clearEditedBatchQuestion": "Edited batch results are temporary and will be lost if you clear them. Export them first if you want to keep them.",
+  "@clearEditedBatchQuestion": {
+    "description": "Explains that clearing the batch discards edited results that are not part of the saved workspace."
+  },
   "batchOutputExitQuestion": "Edited batch results are not part of the saved workspace and will be lost when you exit. Export them first if you want to keep them.",
   "@batchOutputExitQuestion": {
     "description": "Explains that edited batch results are memory-only and are not included when the ordinary workspace draft is saved."

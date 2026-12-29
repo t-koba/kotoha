@@ -87,6 +87,7 @@ mixin _WorkspaceBatch on State<TextWorkspacePage>
   _BatchIdentity? _batchIdentity;
   int? _batchPausedIndex;
   AndroidEvidenceTranslationOperation? _batchOperation;
+  Future<bool>? _clearBatchPrompt;
   bool _running = false;
   bool _batchStopRequested = false;
 
@@ -173,8 +174,10 @@ mixin _WorkspaceBatch on State<TextWorkspacePage>
     }
   }
 
-  void _clearBatch() {
-    if (_running) return;
+  Future<void> _clearBatch() async {
+    if (_running || _batchDocuments.isEmpty) return;
+    if (_hasEditedBatchOutput && !await _confirmClearEditedBatch()) return;
+    if (!mounted || _running || _batchDocuments.isEmpty) return;
     _batchOperation?.cancel();
     _batchOperation = null;
     _clearBatchNotice();
@@ -184,6 +187,35 @@ mixin _WorkspaceBatch on State<TextWorkspacePage>
       _batchPausedIndex = null;
       _batchStopRequested = false;
     });
+  }
+
+  Future<bool> _confirmClearEditedBatch() =>
+      _clearBatchPrompt ??= _showClearEditedBatchPrompt().whenComplete(() {
+        _clearBatchPrompt = null;
+      });
+
+  Future<bool> _showClearEditedBatchPrompt() async {
+    final strings = AppLocalizations.of(context)!;
+    return await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: Text(strings.clearEditedBatchTitle),
+            content: Text(strings.clearEditedBatchQuestion),
+            actions: [
+              TextButton(
+                key: const ValueKey('clear-batch-cancel'),
+                onPressed: () => Navigator.pop(context, false),
+                child: Text(strings.cancelImport),
+              ),
+              TextButton(
+                key: const ValueKey('clear-batch-confirm'),
+                onPressed: () => Navigator.pop(context, true),
+                child: Text(strings.clearBatch),
+              ),
+            ],
+          ),
+        ) ??
+        false;
   }
 
   int? _firstIncompleteBatchIndex() {
