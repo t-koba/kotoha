@@ -544,7 +544,7 @@ class RunnerTests: XCTestCase {
       nil,
       "not a map",
       [:],
-      ["maxBytes": 8, "sourceLanguage": "en-US", "requestId": "audio-1"],
+      ["maxBytes": 0, "sourceLanguage": "en-US", "requestId": "audio-1"],
       ["maxBytes": 8, "sourceLanguage": 8, "requestId": "audio-1"],
       ["maxBytes": 8, "sourceLanguage": "en-US", "requestId": ""],
       ["maxBytes": 8, "sourceLanguage": "en-US", "requestId": String(repeating: "x", count: 65)],
