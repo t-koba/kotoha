@@ -117,11 +117,15 @@ API, not adoption or a quality/platform claim.
   recognition evidence, real-image quality, physical-device behavior, file or
   privacy lifecycle, performance, or product OCR. The differing macOS and iOS
   `.accurate` results are platform-specific observations, not a contradiction.
-  In both historical outputs, `recognized_text` listed both expected lines and
-  `reading_order_matches_synthetic` was true, but `exact_match` only checked
-  the first line. The shared probe now requires the complete normalized line
-  sequence before reporting `matched`; that correction has not run in CI yet.
-  Vision remains unadopted; all product adoption gates below still apply.
+  Earlier probe outputs only compared the first line for `exact_match`. The
+  shared probe now requires the complete normalized sequence; this correction
+  ran on iOS Simulator 26.2 in CI run `52704544425` on SHA
+  `a627721bd95c4bd1783278d11e13f2aa1dbd2536`, where all six synthetic English
+  revision/level cases matched both lines and returned valid boxes
+  (`vcs-read/81cd95eb68734c0595f3b4cff1e14d27`). This remains one generated
+  fixture on one simulator, not evidence of real-image quality, language
+  coverage or a product route. Vision remains unadopted; all product adoption
+  gates below still apply.
 - [Android ML Kit Text Recognition v2](https://developers.google.com/ml-kit/vision/text-recognition/v2/android)
   offers bundled, statically linked recognizers for Latin, Chinese, Devanagari,
   Japanese and Korean scripts. Google reports about 4 MB added per script and
