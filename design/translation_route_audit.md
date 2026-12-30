@@ -117,13 +117,20 @@ The following gates remain open before the production automatic-translation rout
   `assets/licenses/llama.cpp-MIT.txt` and registers the common MIT grant
   with the ggml copyright and adaptation notices.
   The schema-8 [link inventory generator](distribution_evidence.md) records
-  ordered direct `DT_NEEDED` names for every packaged `lib/<abi>/*.so` member; the
-  latest exact schema-7 APK inventory from run `52675669259` still contains
-  dependency data only for the Kotoha runtime, so complete per-DSO direct-
-  dependency evidence remains unestablished until the schema-8 artifact is
-  confirmed. The generator also records NDK-relative archive paths, archive
-  digests, selected member hashes and Git blob SHA-1 identities, alongside
-  Kotoha/llama project compile-input provenance. The historical exact artifact from CI run `52627991676`, attempt
+  ordered direct `DT_NEEDED` names and the ELF build ID when present for every
+  packaged `lib/<abi>/*.so` member. The exact schema-8 APK inventory from CI
+  run `52688885818`, attempt `1`, on published SHA
+  `d406efceea713615a2773f3f4cfd91e9d3014883` binds `app-debug.apk`
+  (175,582,681 bytes, SHA-256
+  `a6e95e97bd7064db5ef15b2aeeb6559c4ea21c33db606b8dcc2398902703b88c`);
+  its 12,382,510-byte report records schema 8, the source SHA and run ID
+  (`vcs-read/b5da4831029c41f7abcc8ea766f5aa73`,
+  `vcs-read/6c262d2f432b4bd5a3bac0971c347105`). This closes the prior
+  per-DSO direct-import inventory gap, but does not establish transitive
+  dependency closure or on-device resolution. The generator also records
+  NDK-relative archive paths and digests, selected member hashes and Git blob
+  SHA-1 identities, alongside Kotoha/llama project compile-input provenance.
+  The historical exact artifact from CI run `52627991676`, attempt
   `1`, on published SHA
   `d716e73f489f36394508f163300214c18a74bc97` matches all four extracted NDK
   runtime archives on both packaged ABIs to the exact r28c Gitiles tree

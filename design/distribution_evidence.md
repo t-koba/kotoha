@@ -159,14 +159,16 @@ and closed until evidence is tied to the same release artifact:
   `repack.cpp.o` and `quants.c.o` names. Project-object basenames were resolved
   only by complete LLD extraction counts or unique symbol ownership; unresolved
   mappings fail closed. The report still aggregates retained sections by name.
-  Schema 7 recorded the packaged Kotoha runtime's direct `DT_NEEDED` list but
-  did not record direct dependencies for the other packaged `.so` files. The
-  newer schema-7 APK inventory from CI run `52675669259` on SHA
-  `97b2db3e883f8b06fd8db2a26331338fdc97d27c` binds `app-debug.apk` (175,582,681
-  bytes, SHA-256 `7a98537d836d41cd8a4a1b63382351b55fa551611af42aa833289c78680e0f71`)
-  and has a 12,380,740-byte metadata report. It retains the same per-DSO gap;
-  schema 8 extends the generator, and the exact post-change APK inventory still
-  needs CI confirmation.
+  The exact schema-8 APK inventory from CI run `52688885818`, attempt `1`, on
+  published SHA `d406efceea713615a2773f3f4cfd91e9d3014883` binds
+  `app-debug.apk` (175,582,681 bytes, SHA-256
+  `a6e95e97bd7064db5ef15b2aeeb6559c4ea21c33db606b8dcc2398902703b88c`). Its
+  12,382,510-byte metadata report records schema 8, the source SHA and run ID
+  (`vcs-read/b5da4831029c41f7abcc8ea766f5aa73`,
+  `vcs-read/6c262d2f432b4bd5a3bac0971c347105`). It records ordered direct
+  ELF `DT_NEEDED` names and the build ID when present for each packaged
+  `lib/<abi>/*.so`, closing schema 7's per-DSO direct-import inventory gap.
+  This is not transitive dependency closure or proof of device resolution.
 
   The exact NDK r28c [prebuilt tag](https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+/refs/tags/ndk-r28c/clang-r530567e/)
   says LLVM 19.0.1 based on `r530567e`; its `BUILD_INFO` pins
