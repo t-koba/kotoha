@@ -33,16 +33,15 @@ the pinned model’s documented coverage.
 
 Ordinary published pushes keep `run_plamo_inference=false` and exercise only synthetic lifecycle coverage. The input-free workflow wrapper is dispatched explicitly with the pinned English-license digest, `run_plamo_inference=true`, and import-only disabled. Its native F01 run now measures only the two directions declared by the evidence route policy; schema 4 records other vector directions as `not_assessed` with `route_not_configured`, distinct from `inference_not_attempted` after a runtime failure, rather than requiring them as an all-direction gate. The separate Flutter app-route tests remain the end-to-end checks for those configured directions.
 
-The [API 35 evidence run](distribution_evidence.md) exercised English →
-Japanese before direction-specific policy was introduced. Instrumentation
-opened Android DocumentsUI at the staged folder, confirmed the selection and
-used the app’s review, private copy and verification flow. After removal of
-the source folder, the native batch opened that copy with the expected
-manifest and terms digests and checked the weight identity. The workspace
-reopened the same copy, accepted terms and granted translation permission
-separately, invoked the card action, required Japanese output, edited it and
-removed the package. This tests neither manual navigation nor third-party
-providers. Neither this run nor the Linux smoke measures language quality.
+Run `52822565343` also removed the selected source before the native consumer
+and workspace route tests reopened the app-private copy. The Flutter route tests
+used the evidence-only prompt policy, re-reviewed the stored package, required
+session terms acceptance and a separate runtime grant, checked target-language
+output, edited it, and removed the temporary package. The workflow required no
+active default network before and after workspace translation; that is not
+continuous traffic monitoring or proof that no connection was attempted. The
+results cover the debug evidence route and one AOSP provider, not ordinary
+product enablement, arbitrary providers, human quality or device performance.
 
 The card asks before starting a translation that would replace existing text.
 Declining leaves the draft alone. Changing the source, target or applicable
@@ -107,9 +106,23 @@ The following gates remain open before the production automatic-translation rout
   entry alone neither loads a
   model nor authorizes its use. Do not enable ordinary routing without the
   remaining exact-direction product gates.
-- **User-facing package and consent:** verify selection through the OS picker,
-  private copy and reactivation in the proposed deployment. Keep package
-  terms, integrity, provenance and runtime authorization checks fail-closed.
+- **User-facing package and consent:** the API 35 evidence run `52822565343`
+  on SHA `f74e5c0b25235e9c4749140b8a09de02ea828878` passed
+  `evidence-runtime-plamo-selected-folder-import-flow` once
+  (`vcs-read/5363fae20a304d4d94ad3bb531ad57b3`).
+  `PlamoImportFlowTest.testSelectedFolderImportCopyAndFreshSelection` exercised
+  the read-only, non-persistable AOSP DocumentsUI tree picker; an integrity
+  confirmation dialog before folder selection; terms, provenance and per-file digest review;
+  session acceptance; separate copy consent and fresh selection; app-private
+  copy; and a fresh selection for source-file verification. After source
+  removal, the Flutter app-route tests reopened the stored package, required
+  new terms acceptance and a separate session-only runtime grant, then
+  exercised the two configured directions. The import test confirms that its
+  default app root still reports translation unavailable and grants no runtime
+  permission. These results cover one debug API 35 evidence configuration and
+  provider, not the ordinary release deployment or other providers; keep the
+  production gate open and all package, integrity, provenance and runtime
+  authorization checks fail-closed.
 - **Native notices and route rights:** the selected source archive is pinned to
   `ggml-org/llama.cpp@22d68b8ac3be9f81121b52268de6a8d094dacc07` with SHA-256
   `b076a0dadd967e4aae2c33cfe3cbd4d73d1937182b52198ceceb7280d0dd2dc5`. Its
