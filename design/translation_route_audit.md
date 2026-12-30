@@ -263,11 +263,16 @@ says the source-info file covers the whole toolchain, not only Clang; a
 points to the pinned [`PATCHES.json`](https://android.googlesource.com/toolchain/llvm_android/+/e727bfb014bd436f581a66a450c939a6983a1fc3/patches/PATCHES.json)
 and source-manager instructions for reconstructing the patches. This resolves
 manifest scope for the LLVM runtime family, but not the exact per-object
-patched source/header inputs or build options; those remain open. One listed
-[compiler-rt FMV patch](https://android.googlesource.com/toolchain/llvm_android/+/e727bfb014bd436f581a66a450c939a6983a1fc3/patches/cherry/933d6be8e8c4a81f6409f4daaf704e7f363c6508.patch)
-changes `cpu_model/aarch64/fmv/android.inc` and `hwcap.inc`; the pinned
-[upstream `aarch64.c`](https://github.com/llvm/llvm-project/blob/3b5e7c83a6e226d5bd7ed2e9b67449b64812074c/compiler-rt/lib/builtins/cpu_model/aarch64.c)
-includes both on Android. The earlier Android evidence-runtime inventory from
+patched source/header inputs or build options; those remain open. The exact
+source-info lists 51 downstream patch links (`experiments/8071cabf281844fe80e7d651ce3779e2`).
+In the pinned LLVM base, `aarch64_SOURCES` includes `cpu_model/aarch64.c`; its
+Android branch includes `aarch64/hwcap.inc` and `aarch64/fmv/android.inc`.
+Applied [patch 933](https://android.googlesource.com/toolchain/llvm_android/+/e727bfb014bd436f581a66a450c939a6983a1fc3/patches/cherry/933d6be8e8c4a81f6409f4daaf704e7f363c6508.patch) has a six-file diff; its Android hunks change feature initialization in `fmv/android.inc` and add HWCAP2 definitions in `hwcap.inc` (`experiments/465c5f8d97bb4941b37457b6a32d98c3`,
+`1c7d7c2137704d049920ea6f5ab3fe8e`, `2f55d76f18dc485bbd6c54e3f9b55919`,
+`178d0536ddc64c01ab600e48745be2ca`).
+This is a source-level candidate for the extracted `aarch64.c.o`, not
+attestation of the exact NDK object bytes or compile flags. The earlier Android
+evidence-runtime inventory from
 [CI run 52516108335](https://github.com/t-koba/kotoha/actions/runs/52516108335)
 on source SHA `661265081b8cf3ca114763d91f53e25d0a3c8af7` records NDK
 `28.2.13676358`, extracts `aarch64.c.o` and eight `outline_atomic_*.S.o`
@@ -284,7 +289,10 @@ inventory's 13 named builtins extractions. It also lists [libc++ regex](https://
 and [diagnostic](https://android.googlesource.com/toolchain/llvm_android/+/e727bfb014bd436f581a66a450c939a6983a1fc3/patches/cherry/f886dfed3ae6cf70827cedc8d8aefde6250a239b.patch)
 header patches to `libcxx/include/regex` and `libcxx/include/__config`, plus a
 [libc++abi CMake patch](https://android.googlesource.com/toolchain/llvm_android/+/e727bfb014bd436f581a66a450c939a6983a1fc3/patches/move-cxa-demangle-into-libcxxdemangle.patch)
-for an optional separate demangler. The inventory names `regex.cpp.o` from `libc++_static.a` and
+for an optional separate demangler. That patch adds
+`LIBCXXABI_STATIC_DEMANGLE_LIBRARY`, default `OFF`; the NDK build's option
+value is not attested (`experiments/1331eef760e24be0950123088ebabdac`). The
+inventory names `regex.cpp.o` from `libc++_static.a` and
 `cxa_demangle.cpp.o` from `libc++abi.a` as extracted. The schema-7 blob match
 attests their complete containing archives, not the exact patched source/header
 inputs or downstream build options. The full dependency, notice and
