@@ -8,9 +8,13 @@ Vision's accurate text-recognition request at the current Vision revision. The
 user's current source-language code is passed only when it matches an
 API-reported language exactly or maps to one unique language by base code; no
 unreported language is guessed. Vision's top candidate for each observation is
-returned as plain text in the existing source editor. There is no image
-translation, region/crop editor, layout reconstruction, camera/live capture or
-image-PDF OCR, and no equivalent route on Android, macOS, Windows or web.
+returned as plain text in the existing source editor. ImageIO orientation
+metadata is validated and passed to Vision's [orientation-aware data
+initializer](https://developer.apple.com/documentation/vision/vnimagerequesthandler/init%28data%3Aorientation%3Aoptions%3A)).
+Absent metadata is upright; malformed values fail closed. No image
+translation, region/crop editor, or layout reconstruction is provided; camera,
+live capture, and image-PDF OCR are also out of scope. No equivalent route is
+enabled on Android, macOS, Windows or web.
 
 The existing source-replacement confirmation is used when the editor already
 contains text; translation text stays in place and may be marked for review

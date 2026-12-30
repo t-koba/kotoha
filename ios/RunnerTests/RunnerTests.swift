@@ -190,7 +190,9 @@ class RunnerTests: XCTestCase {
         )
       else { return nil }
       context.setFillColor(CGColor(gray: 1, alpha: 1))
-      context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+      context.fill(
+        CGRect(x: 0, y: 0, width: CGFloat(width), height: CGFloat(height))
+      )
       let baseFont = CTFontCreateWithName("Helvetica-Bold" as CFString, 76, nil)
       for (index, text) in lines.enumerated() {
         let value = text as CFString
@@ -223,6 +225,50 @@ class RunnerTests: XCTestCase {
     return output as Data
   }
 
+  private func rotatedExifImage(lines: [String]) throws -> Data {
+    let baseBytes = try syntheticImage(lines: lines)
+    guard let source = CGImageSourceCreateWithData(baseBytes as CFData, nil),
+      let base = CGImageSourceCreateImageAtIndex(source, 0, nil)
+    else { throw CocoaError(.fileReadCorruptFile) }
+    let width = base.height
+    let height = base.width
+    let colorSpace = CGColorSpaceCreateDeviceRGB()
+    var pixels = Data(count: width * height * 4)
+    guard let raw = pixels.withUnsafeMutableBytes({ buffer -> CGImage? in
+      guard let address = buffer.baseAddress,
+        let context = CGContext(
+          data: address,
+          width: width,
+          height: height,
+          bitsPerComponent: 8,
+          bytesPerRow: width * 4,
+          space: colorSpace,
+          bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+        )
+      else { return nil }
+      context.translateBy(x: CGFloat(width), y: 0)
+      context.rotate(by: .pi / 2)
+      context.draw(
+        base,
+        in: CGRect(
+          x: 0, y: 0, width: CGFloat(base.width), height: CGFloat(base.height)
+        )
+      )
+      return context.makeImage()
+    }) else { throw CocoaError(.fileWriteUnknown) }
+    let output = NSMutableData()
+    guard let destination = CGImageDestinationCreateWithData(
+      output, "public.jpeg" as CFString, 1, nil
+    ) else { throw CocoaError(.fileWriteUnknown) }
+    let properties: [CFString: Any] = [
+      kCGImagePropertyOrientation: CGImagePropertyOrientation.right.rawValue,
+      kCGImageDestinationLossyCompressionQuality: 1.0,
+    ]
+    CGImageDestinationAddImage(destination, raw, properties as CFDictionary)
+    guard CGImageDestinationFinalize(destination) else { throw CocoaError(.fileWriteUnknown) }
+    return output as Data
+  }
+
   func testImageTextReaderUsesRuntimeLanguageAndFailsClosed() throws {
     var reader = TextDocumentReader()
     let image = FileManager.default.temporaryDirectory
@@ -232,6 +278,25 @@ class RunnerTests: XCTestCase {
     defer { try? FileManager.default.removeItem(at: image) }
     XCTAssertEqual(
       try reader.readImageText(image, maxBytes: imageBytes.count, sourceLanguage: "en-US"),
+      "Kotoha OCR 123\nLayout sample 456"
+    )
+    let rotated = FileManager.default.temporaryDirectory
+      .appendingPathComponent(UUID().uuidString + ".jpg")
+    let rotatedBytes = try rotatedExifImage(
+      lines: ["Kotoha OCR 123", "Layout sample 456"]
+    )
+    guard let rotatedSource = CGImageSourceCreateWithData(rotatedBytes as CFData, nil),
+      let rotatedProperties = CGImageSourceCopyPropertiesAtIndex(rotatedSource, 0, nil)
+        as? [CFString: Any],
+      let storedOrientation = rotatedProperties[kCGImagePropertyOrientation] as? NSNumber
+    else { throw CocoaError(.fileReadCorruptFile) }
+    XCTAssertEqual(storedOrientation.intValue, Int(CGImagePropertyOrientation.right.rawValue))
+    try rotatedBytes.write(to: rotated)
+    defer { try? FileManager.default.removeItem(at: rotated) }
+    XCTAssertEqual(
+      try reader.readImageText(
+        rotated, maxBytes: rotatedBytes.count, sourceLanguage: "en-US"
+      ),
       "Kotoha OCR 123\nLayout sample 456"
     )
     XCTAssertThrowsError(

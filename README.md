@@ -153,8 +153,9 @@ imported.
 
 **Recognize text in image (iOS only).** Choose this action beneath **Import text**
 and select one still image. Kotoha uses Apple Vision's on-device text
-recognition and returns plain text to **Source text**; it does not translate or
-preserve image positions, columns or other layout. The current **Source
+recognition and returns plain text to **Source text**. Image orientation metadata
+is applied before recognition; the route does not translate or preserve image
+positions, columns or other layout. The current **Source
 language** is used only when the installed iOS Vision revision reports an exact
 or uniquely matching supported language. Edit the result in the source field
 like any other text. If the source text or language changes during recognition,

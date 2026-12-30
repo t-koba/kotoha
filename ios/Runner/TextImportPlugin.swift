@@ -118,6 +118,19 @@ struct TextDocumentReader {
       let height = properties[kCGImagePropertyPixelHeight] as? Int,
       width > 0, height > 0
     else { throw TextImportFailure.imageRecognitionFailed }
+    let orientation: CGImagePropertyOrientation
+    if let rawOrientation = properties[kCGImagePropertyOrientation] {
+      guard let number = rawOrientation as? NSNumber,
+        CFGetTypeID(number) != CFBooleanGetTypeID(),
+        !["f", "d"].contains(String(cString: number.objCType)),
+        let rawValue = UInt32(exactly: number.int64Value),
+        let value = CGImagePropertyOrientation(rawValue: rawValue) else {
+        throw TextImportFailure.imageRecognitionFailed
+      }
+      orientation = value
+    } else {
+      orientation = .up
+    }
     guard width <= maxImagePixels / height else {
       throw TextImportFailure.tooLarge
     }
@@ -148,7 +161,8 @@ struct TextDocumentReader {
     request.recognitionLanguages = [language]
 
     do {
-      try VNImageRequestHandler(data: bytes, options: [:]).perform([request])
+      try VNImageRequestHandler(data: bytes, orientation: orientation, options: [:])
+        .perform([request])
     } catch {
       throw TextImportFailure.imageRecognitionFailed
     }
