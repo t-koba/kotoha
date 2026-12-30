@@ -74,6 +74,18 @@ _EXISTING_CASES = {
     "org.kotoha.app.TextImportTest#testSupportedDocumentNamesAreAccepted": (
         "import-supported-document-names"
     ),
+    "org.kotoha.app.TextImportTest#testColdStartTextShareIsInMemoryAndOneShot": (
+        "text-share-cold-start-one-shot"
+    ),
+    "org.kotoha.app.TextImportTest#testWarmTextShareIgnoresFileAndMalformedIntents": (
+        "text-share-warm-malformed-no-file"
+    ),
+    "org.kotoha.app.TextImportTest#testOversizedSharedTextIsRejectedBeforeDart": (
+        "text-share-oversized-rejected"
+    ),
+    "org.kotoha.app.TextImportTest#testManifestAdvertisesPlainTextShareTarget": (
+        "text-share-manifest-target"
+    ),
     "org.kotoha.app.ModelPackageTest#testSafePathRejectsUnsafePathsAndCharacters": (
         "safe-path-unsafe-inputs"
     ),
