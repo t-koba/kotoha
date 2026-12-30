@@ -2,10 +2,46 @@
 
 ## Current Kotoha state
 
-Kotoha has no adopted speech-recognition route or sherpa-onnx dependency. The
-text workspace remains manual; audio, recognition and caption requirements are
-defined in the design and acceptance matrix, not delivered by this candidate
-audit.
+An iOS file-only speech-to-text route is implemented behind the deployment
+boolean `KotohaAudioTextEnabled`, which is false by default. The route is not
+available in the UI until exact-head iOS simulator CI establishes a successful
+on-device recognition path. When enabled, it accepts one selected audio file up
+to 16 MiB and five minutes, uses the source-language field to select a reported
+Speech locale, and returns only final plain text to the existing source editor.
+Speech authorization is required. If the locale is unavailable or the
+recognizer does not report on-device support, the operation fails closed. The
+request sets `requiresOnDeviceRecognition = true`; there is no network-
+recognition fallback, bundled model, or automatic model download.
+
+The native request retains scoped access to the selected file only while active
+and does not copy audio into Kotoha storage. A file provider may stage or
+download a selection under its own policy. Native cancellation, authorization
+failures, and late results must leave the draft unchanged. The route does not
+record microphone input and does not provide live capture, video, timestamps,
+speaker labels or layout. The on-device support property establishes
+capability, not recognition quality, universal locale coverage, or
+physical-device behavior. Full F17/F18 acceptance remains open.
+
+## Apple Speech file route
+
+The iOS adapter uses `SFSpeechURLRecognitionRequest` and requires a supported
+on-device recognizer before submission. The duration policy is deployed through
+`KotohaAudioTextMaxSeconds` (default 300); the byte limit is 16 MiB. Speech's
+locale list is matched exactly or by a unique base language, never by picking
+the first regional variant. Permission is requested only after the user chooses
+a file. Selected audio stays native; Dart receives only final text or a stable,
+path-free failure code. A matching request ID lets cancellation settle only the
+active request, and native task completion is ignored after cancellation or
+engine detachment.
+
+The API design is grounded in Apple's documentation for
+`SFSpeechURLRecognitionRequest` (fetch receipt
+`e70accf9531c0f8ce7d31cd85e9e82471c656eb3380a611322b44124aa5b627c`),
+`requiresOnDeviceRecognition` (`1f5c83750000c1846ee7520cf48740e733d57accebd5f687764308d50ddf2902`),
+and `supportsOnDeviceRecognition`
+(`039c8e94986119ce51bb8d808cccc78d50516230ab0bca721fb1ce71e241c897`). These
+references establish API availability and the opt-in on-device contract, not
+Kotoha's accuracy or a successful runtime on every device.
 
 ## Runtime binding candidate: sherpa-onnx (evidence only)
 
@@ -215,7 +251,7 @@ redistributed) and Common Voice 17 (CC0), while the weights are Apache-2.0;
 code and weight terms still need their own closure. Kotoha has no build, run or
 quality measurement with this model.
 
-## Adoption gates
+## Gates for future user-managed model routes
 
 - Pin and inspect the exact runtime binding, model/inference source, build
   graph, linked artefacts, ABI coverage, transitive dependency terms and

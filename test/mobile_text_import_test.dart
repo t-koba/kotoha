@@ -16,8 +16,13 @@ void main() {
       'This file is too large to import. Choose a smaller UTF-8 text document.';
   late Future<Object?> Function() reply;
   late Future<Object?> Function() imageReply;
+  late Future<Object?> Function() audioReply;
+  Future<void> Function()? onAudioCancel;
   var calls = 0;
   var imageCalls = 0;
+  var audioCalls = 0;
+  var audioCancelCalls = 0;
+  var audioFeatureEnabled = true;
   Map<String, Object> document(
     String text, {
     String name = 'sample.MaRkDoWn',
@@ -56,13 +61,35 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<void> importAudio(WidgetTester tester) async {
+    final button = field('import-source-audio-text');
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+  }
+
   setUp(() {
     calls = 0;
     imageCalls = 0;
+    audioCalls = 0;
+    audioCancelCalls = 0;
+    audioFeatureEnabled = true;
     reply = () async => null;
     imageReply = () async => null;
+    audioReply = () async => null;
+    onAudioCancel = null;
     binding.platformDispatcher.localesTestValue = [const Locale('en')];
-    binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) {
+    binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+      call,
+    ) async {
+      if (call.method == 'audioTextEnabled') {
+        expect(
+          defaultTargetPlatform,
+          isIn([TargetPlatform.android, TargetPlatform.iOS]),
+        );
+        return defaultTargetPlatform == TargetPlatform.iOS &&
+            audioFeatureEnabled;
+      }
       if (call.method == 'open') {
         expect(call.arguments, {'maxBytes': maxTextImportBytes});
         calls++;
@@ -76,6 +103,23 @@ void main() {
         });
         imageCalls++;
         return imageReply();
+      }
+      if (call.method == 'openAudioText') {
+        expect(defaultTargetPlatform, TargetPlatform.iOS);
+        expect(call.arguments, {
+          'maxBytes': maxAudioImportBytes,
+          'sourceLanguage': 'ja',
+          'requestId': startsWith('audio-'),
+        });
+        audioCalls++;
+        return audioReply();
+      }
+      if (call.method == 'cancelAudioText') {
+        expect(defaultTargetPlatform, TargetPlatform.iOS);
+        expect((call.arguments as Map)['requestId'], startsWith('audio-'));
+        audioCancelCalls++;
+        await onAudioCancel?.call();
+        return null;
       }
       fail('Unexpected text-import method ${call.method}');
     });
@@ -98,15 +142,29 @@ void main() {
       });
     }
 
-    mobileTest('shows image text recognition only on iOS', (tester) async {
+    mobileTest('shows image and audio recognition only on iOS', (tester) async {
       await open(tester);
-      expect(
-        field('import-source-image-text'),
-        platform == TargetPlatform.iOS ? findsOneWidget : findsNothing,
-      );
+      for (final key in [
+        'import-source-image-text',
+        'import-source-audio-text',
+      ]) {
+        expect(
+          field(key),
+          platform == TargetPlatform.iOS ? findsOneWidget : findsNothing,
+        );
+      }
     });
 
     if (platform == TargetPlatform.iOS) {
+      mobileTest('audio import stays hidden while deployment gate is off', (
+        tester,
+      ) async {
+        audioFeatureEnabled = false;
+        await open(tester);
+        expect(field('import-source-image-text'), findsOneWidget);
+        expect(field('import-source-audio-text'), findsNothing);
+      });
+
       mobileTest(
         'image text cancellation, failure and consent preserve drafts',
         (tester) async {
@@ -144,6 +202,80 @@ void main() {
           expect(imageCalls, 4);
         },
       );
+
+      mobileTest('audio cancellation, failure and consent preserve drafts', (
+        tester,
+      ) async {
+        await open(tester, source: 'keep');
+        await importAudio(tester);
+        preserved(tester, 'keep');
+        expect(audioCalls, 1);
+
+        audioReply = () async => throw PlatformException(
+          code: 'audio_on_device_unavailable',
+          message: '/private/path',
+        );
+        await importAudio(tester);
+        preserved(tester, 'keep');
+        expect(
+          find.textContaining('On-device speech recognition is unavailable'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('private'), findsNothing);
+
+        audioReply = () async => 'recognized audio text';
+        await importAudio(tester);
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+        preserved(tester, 'keep');
+
+        await importAudio(tester);
+        await tester.tap(find.text('Replace'));
+        await tester.pumpAndSettle();
+        preserved(tester, 'recognized audio text');
+        expect(audioCalls, 4);
+      });
+
+      mobileTest('audio cancel wins a late result and stops the import', (
+        tester,
+      ) async {
+        final selected = Completer<Object?>();
+        audioReply = () => selected.future;
+        onAudioCancel = () async {
+          if (!selected.isCompleted) selected.complete('late audio text');
+        };
+        await open(tester, source: 'keep');
+        await importAudio(tester);
+        expect(field('cancel-audio-text-import'), findsOneWidget);
+        await tester.tap(field('cancel-audio-text-import'));
+        await tester.pumpAndSettle();
+        preserved(tester, 'keep');
+        expect(audioCalls, 1);
+        expect(audioCancelCalls, 1);
+        expect(find.byType(AlertDialog), findsNothing);
+      });
+
+      mobileTest('language edits during audio recognition keep the draft', (
+        tester,
+      ) async {
+        final selected = Completer<Object?>();
+        audioReply = () => selected.future;
+        await open(tester, source: 'keep');
+        await importAudio(tester);
+        controller(tester, 'source-language').text = 'en';
+        selected.complete('stale recognized text');
+        await tester.pumpAndSettle();
+        expect(controller(tester, 'source-text').text, 'keep');
+        expect(controller(tester, 'source-language').text, 'en');
+        expect(controller(tester, 'target-language-0').text, 'en');
+        expect(controller(tester, 'translation-text-0').text, 'manual');
+        expect(
+          find.textContaining(
+            'The source text or language changed during transcription',
+          ),
+          findsOneWidget,
+        );
+      });
 
       mobileTest('language edits during image recognition keep the draft', (
         tester,

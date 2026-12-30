@@ -693,6 +693,23 @@ jobs:
           PROFILE_BYTES: ${{ inputs.profile_bytes }}
         run: |
           set -euo pipefail
+          # Grant only the native Speech permission needed by the selected-file
+          # on-device integration test; no microphone permission or recording.
+          SIMULATOR_ID="$(xcrun simctl list devices available --json | python3 -c '
+          import json, os, sys
+          data = json.load(sys.stdin)
+          target = os.environ["IOS_SIMULATOR_DEVICE"]
+          runtime = "iOS-" + os.environ["IOS_SIMULATOR_OS"].replace(".", "-")
+          matches = [device["udid"] for name, devices in data["devices"].items()
+                     if runtime in name for device in devices
+                     if device.get("name") == target and device.get("isAvailable")]
+          if len(matches) != 1:
+              raise SystemExit(f"expected one {target} {runtime} simulator, found {len(matches)}")
+          print(matches[0])
+          ')"
+          xcrun simctl boot "$SIMULATOR_ID" 2>/dev/null || true
+          xcrun simctl bootstatus "$SIMULATOR_ID" -b
+          xcrun simctl privacy "$SIMULATOR_ID" grant speech-recognition org.kotoha.app
           # The ad-hoc identity is for Simulator Keychain coverage, not distribution signing.
           # Xcode forwards TEST_RUNNER_* to XCTest with the prefix stripped.
           TEST_RUNNER_KOTOHA_IMPORT_PROFILE_BYTES="$PROFILE_BYTES" \

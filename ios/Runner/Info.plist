@@ -20,6 +20,14 @@
 	<!-- Deployment resource policy for decoded still-image recognition input. -->
 	<key>KotohaImageTextMaxPixels</key>
 	<integer>16000000</integer>
+	<!-- Keep audio transcription hidden until its exact-head runtime gate passes. -->
+	<key>KotohaAudioTextEnabled</key>
+	<false/>
+	<!-- Bound selected-audio transcription before submitting it to Speech. -->
+	<key>KotohaAudioTextMaxSeconds</key>
+	<integer>300</integer>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Kotoha transcribes audio you select with Apple's on-device speech recognition.</string>
 	<!-- Foreground-only by default; the native adapter allowlists supported policies. -->
 	<key>KotohaProtectedKeyAccessibility</key>
 	<string>whenUnlockedThisDeviceOnly</string>

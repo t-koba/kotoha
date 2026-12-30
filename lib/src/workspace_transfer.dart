@@ -6,14 +6,39 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
   set _importing(bool value);
   _TimedNotice get _sourceImportNotice;
 
+  int _audioTextRequestSequence = 0;
+  String? _activeAudioTextRequestId;
+  String? _cancelledAudioTextRequestId;
+  bool _audioTextImporting = false;
+  bool _audioTextFeatureEnabled = false;
+
+  Future<void> _loadAudioTextFeatureEnabled() async {
+    final enabled = await isAudioTextEnabled();
+    if (mounted) setState(() => _audioTextFeatureEnabled = enabled);
+  }
+
   /// Picks and decodes one source document through the shared import path.
   /// Returns null when the picker or PDF review is cancelled.
-  Future<String?> _pickSourceDocumentText({bool imageText = false}) async {
+  Future<String?> _pickSourceDocumentText({
+    bool imageText = false,
+    bool audioText = false,
+    String? audioRequestId,
+  }) async {
     if (imageText) {
       final text = await recognizeImageText(
         sourceLanguage: _sourceLanguage.text,
       );
       if (!mounted) return null;
+      return text;
+    }
+    if (audioText) {
+      final requestId = audioRequestId;
+      if (requestId == null) return null;
+      final text = await recognizeAudioText(
+        sourceLanguage: _sourceLanguage.text,
+        requestId: requestId,
+      );
+      if (!mounted || _cancelledAudioTextRequestId == requestId) return null;
       return text;
     }
     final file = await pickTextDocument(extensions: sourceImportExtensions);
@@ -48,12 +73,31 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
 
   Future<void> _importImageText() => _importSourceDocument(imageText: true);
 
-  Future<void> _importSourceDocument({required bool imageText}) async {
+  Future<void> _importAudioText() => _importSourceDocument(audioText: true);
+
+  Future<void> _cancelAudioTextImport() async {
+    final requestId = _activeAudioTextRequestId;
+    if (requestId == null) return;
+    _cancelledAudioTextRequestId = requestId;
+    await cancelAudioTextRecognition(requestId: requestId);
+  }
+
+  Future<void> _importSourceDocument({
+    bool imageText = false,
+    bool audioText = false,
+  }) async {
     if (_modelActionsDisabled) {
       return;
     }
     _clearSourceImportNotice();
-    setState(() => _importing = true);
+    final audioRequestId = audioText
+        ? 'audio-${++_audioTextRequestSequence}'
+        : null;
+    if (audioRequestId != null) _activeAudioTextRequestId = audioRequestId;
+    setState(() {
+      _importing = true;
+      _audioTextImporting = audioText;
+    });
     // Watch text edits, not selection/focus changes caused by the OS dialog.
     final snapshot = _sourceText.text;
     final sourceLanguageSnapshot = _sourceLanguage.text;
@@ -72,7 +116,7 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
     bool importChanged() =>
         sourceChanged ||
         _sourceText.text != snapshot ||
-        (imageText &&
+        ((imageText || audioText) &&
             (sourceLanguageChanged ||
                 _sourceLanguage.text != sourceLanguageSnapshot));
 
@@ -81,14 +125,22 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
       _showSourceImportNotice(
         imageText
             ? strings.imageTextChangedNotice
+            : audioText
+            ? strings.audioTextChangedNotice
             : strings.importSourceChangedNotice,
       );
     }
 
     _sourceText.addListener(watchSource);
-    if (imageText) _sourceLanguage.addListener(watchSourceLanguage);
+    if (imageText || audioText) {
+      _sourceLanguage.addListener(watchSourceLanguage);
+    }
     try {
-      final text = await _pickSourceDocumentText(imageText: imageText);
+      final text = await _pickSourceDocumentText(
+        imageText: imageText,
+        audioText: audioText,
+        audioRequestId: audioRequestId,
+      );
       if (!mounted || text == null) return;
       if (importChanged()) {
         showChangedNotice();
@@ -144,6 +196,42 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
           AppLocalizations.of(context)!.imageTextFailureNotice,
         );
       }
+    } on AudioRecognitionLanguageUnavailable {
+      if (mounted) {
+        _showSourceImportNotice(
+          AppLocalizations.of(context)!.audioTextLanguageUnavailableNotice,
+        );
+      }
+    } on AudioRecognitionUnavailable {
+      if (mounted) {
+        _showSourceImportNotice(
+          AppLocalizations.of(context)!.audioTextUnavailableNotice,
+        );
+      }
+    } on AudioSpeechPermissionDenied {
+      if (mounted) {
+        _showSourceImportNotice(
+          AppLocalizations.of(context)!.audioTextPermissionNotice,
+        );
+      }
+    } on AudioTextNotRecognized {
+      if (mounted) {
+        _showSourceImportNotice(
+          AppLocalizations.of(context)!.audioTextNoSpeechNotice,
+        );
+      }
+    } on AudioRecognitionFileTooLarge {
+      if (mounted) {
+        _showSourceImportNotice(
+          AppLocalizations.of(context)!.audioTextTooLargeNotice,
+        );
+      }
+    } on AudioRecognitionFailed {
+      if (mounted) {
+        _showSourceImportNotice(
+          AppLocalizations.of(context)!.audioTextFailureNotice,
+        );
+      }
     } on TextDocumentTooLarge {
       if (mounted) {
         _showSourceImportNotice(
@@ -158,8 +246,21 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
       }
     } finally {
       _sourceText.removeListener(watchSource);
-      if (imageText) _sourceLanguage.removeListener(watchSourceLanguage);
-      if (mounted) setState(() => _importing = false);
+      if (imageText || audioText) {
+        _sourceLanguage.removeListener(watchSourceLanguage);
+      }
+      if (_activeAudioTextRequestId == audioRequestId) {
+        _activeAudioTextRequestId = null;
+      }
+      if (_cancelledAudioTextRequestId == audioRequestId) {
+        _cancelledAudioTextRequestId = null;
+      }
+      if (mounted) {
+        setState(() {
+          _importing = false;
+          _audioTextImporting = false;
+        });
+      }
     }
   }
 

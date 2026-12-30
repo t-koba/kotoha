@@ -1,7 +1,9 @@
+import AVFoundation
 import CoreGraphics
 import CoreText
 import ImageIO
 import Darwin
+import Speech
 import Flutter
 import UIKit
 import XCTest
@@ -99,6 +101,117 @@ class RunnerTests: XCTestCase {
     var after = rusage()
     XCTAssertEqual(getrusage(RUSAGE_SELF, &after), 0)
     print("KotohaImportProfile native-read bytes=\(bytes.data.count) seconds=\(ProcessInfo.processInfo.systemUptime - start) peakBeforeBytes=\(before.ru_maxrss) peakAfterBytes=\(after.ru_maxrss) os=\(ProcessInfo.processInfo.operatingSystemVersionString)")
+  }
+
+  func testSpeechLanguageSelectionRequiresExactOrUniqueBaseMatch() {
+    XCTAssertEqual(
+      TextDocumentReader.matchingRecognitionLanguage(
+        "en-us", supportedLanguages: ["fr-FR", "en_US"]
+      ),
+      "en_US"
+    )
+    XCTAssertEqual(
+      TextDocumentReader.matchingRecognitionLanguage(
+        "en", supportedLanguages: ["en-US"]
+      ),
+      "en-US"
+    )
+    XCTAssertNil(
+      TextDocumentReader.matchingRecognitionLanguage(
+        "en", supportedLanguages: ["en-US", "en-GB"]
+      )
+    )
+    XCTAssertNil(
+      TextDocumentReader.matchingRecognitionLanguage("  ", supportedLanguages: ["en-US"])
+    )
+  }
+
+  func testAudioImportBoundsAndScopedAccessLifetime() throws {
+    let url = URL(fileURLWithPath: "/synthetic/audio.m4a")
+    var starts = 0
+    var stops = 0
+    var reader = TextDocumentReader()
+    reader.audioDurationLimit = { 10 }
+    reader.startScope = { _ in starts += 1; return true }
+    reader.stopScope = { _ in stops += 1 }
+    reader.coordinate = { selected, accessor in
+      XCTAssertEqual(selected, url)
+      accessor(selected)
+    }
+    reader.fileSize = { _ in 1024 }
+    reader.audioDuration = { _ in 5 }
+
+    let access = try reader.beginAudioAccess(url, maxBytes: 1024)
+    XCTAssertEqual(access.duration, 5)
+    XCTAssertEqual(starts, 1)
+    XCTAssertEqual(stops, 0, "The selected file remains scoped through recognition")
+    access.stop()
+    XCTAssertEqual(stops, 1)
+
+    reader.fileSize = { _ in 1025 }
+    XCTAssertThrowsError(try reader.beginAudioAccess(url, maxBytes: 1024))
+    XCTAssertEqual(starts, 2)
+    XCTAssertEqual(stops, 2, "A rejected file releases its scope immediately")
+
+    reader.fileSize = { _ in 1024 }
+    reader.audioDuration = { _ in 11 }
+    XCTAssertThrowsError(try reader.beginAudioAccess(url, maxBytes: 1024))
+    XCTAssertEqual(starts, 3)
+    XCTAssertEqual(stops, 3, "An over-duration file releases its scope immediately")
+  }
+
+  func testSpeechRequestFailsClosedAndReturnsFinalOnDeviceText() throws {
+    let url = URL(fileURLWithPath: "/synthetic/audio.m4a")
+    XCTAssertNil(TextImportPlugin.makeOnDeviceSpeechRequest(url: url, supported: false))
+    let request = try XCTUnwrap(
+      TextImportPlugin.makeOnDeviceSpeechRequest(url: url, supported: true)
+    )
+    XCTAssertTrue(request.requiresOnDeviceRecognition)
+    XCTAssertFalse(request.shouldReportPartialResults)
+  }
+
+  private func writeSilenceAudio(to url: URL, seconds: TimeInterval) throws {
+    let format = try XCTUnwrap(
+      AVAudioFormat(standardFormatWithSampleRate: 16_000, channels: 1)
+    )
+    let audioFile = try AVAudioFile(forWriting: url, settings: format.settings)
+    let frameCount = AVAudioFrameCount(seconds * format.sampleRate)
+    let buffer = try XCTUnwrap(
+      AVAudioPCMBuffer(pcmFormat: audioFile.processingFormat, frameCapacity: frameCount)
+    )
+    buffer.frameLength = frameCount
+    for channel in 0..<Int(audioFile.processingFormat.channelCount) {
+      guard let samples = buffer.floatChannelData?[channel] else {
+        XCTFail("Synthetic PCM format must expose float samples")
+        return
+      }
+      samples.initialize(repeating: 0, count: Int(frameCount))
+    }
+    try audioFile.write(from: buffer)
+  }
+
+  func testAudioReaderEnforcesRealFileDurationLimit() throws {
+    let url = FileManager.default.temporaryDirectory
+      .appendingPathComponent(UUID().uuidString + ".wav")
+    defer { try? FileManager.default.removeItem(at: url) }
+    try writeSilenceAudio(to: url, seconds: 2)
+
+    var reader = TextDocumentReader()
+    reader.audioDurationLimit = { 3 }
+    let access = try reader.beginAudioAccess(url, maxBytes: 16 * 1024 * 1024)
+    XCTAssertEqual(access.duration, 2, accuracy: 0.01)
+    access.stop()
+
+    reader.audioDurationLimit = { 1 }
+    XCTAssertThrowsError(
+      try reader.beginAudioAccess(url, maxBytes: 16 * 1024 * 1024)
+    ) { error in
+      guard let failure = error as? TextImportFailure,
+        case .audioTooLarge = failure else {
+        XCTFail("An over-duration file must be refused before Speech submission")
+        return
+      }
+    }
   }
 
   func testTextImportReaderScopeAndReadFailures() throws {
@@ -406,6 +519,185 @@ class RunnerTests: XCTestCase {
   }
 
   @MainActor
+  func testAudioTextRouteIsDisabledByDeploymentDefault() {
+    let plugin = TextImportPlugin()
+    XCTAssertFalse(plugin.reader.audioTextEnabled())
+    plugin.handle(
+      FlutterMethodCall(
+        methodName: "openAudioText",
+        arguments: [
+          "maxBytes": 1024,
+          "sourceLanguage": "en-US",
+          "requestId": "audio-disabled",
+        ]
+      )
+    ) { result in
+      XCTAssertEqual((result as? FlutterError)?.code, "audio_feature_disabled")
+    }
+    XCTAssertNil(plugin.picker)
+  }
+
+  @MainActor
+  func testAudioTextOpenRejectsInvalidArgumentsAndEmptyLanguage() {
+    let plugin = TextImportPlugin()
+    let invalid: [Any?] = [
+      nil,
+      "not a map",
+      [:],
+      ["maxBytes": 8, "sourceLanguage": "en-US", "requestId": "audio-1"],
+      ["maxBytes": 8, "sourceLanguage": 8, "requestId": "audio-1"],
+      ["maxBytes": 8, "sourceLanguage": "en-US", "requestId": ""],
+      ["maxBytes": 8, "sourceLanguage": "en-US", "requestId": String(repeating: "x", count: 65)],
+      ["maxBytes": true, "sourceLanguage": "en-US", "requestId": "audio-1"],
+    ]
+    for arguments in invalid {
+      var completions = 0
+      plugin.handle(
+        FlutterMethodCall(methodName: "openAudioText", arguments: arguments)
+      ) { result in
+        completions += 1
+        XCTAssertEqual((result as? FlutterError)?.code, "invalid_limit")
+      }
+      XCTAssertEqual(completions, 1)
+      XCTAssertNil(plugin.picker)
+    }
+
+    var completions = 0
+    plugin.handle(
+      FlutterMethodCall(
+        methodName: "openAudioText",
+        arguments: [
+          "maxBytes": 8,
+          "sourceLanguage": "  ",
+          "requestId": "audio-1",
+        ]
+      )
+    ) { result in
+      completions += 1
+      XCTAssertEqual(
+        (result as? FlutterError)?.code,
+        TextImportFailure.audioLanguageUnavailable.channelCode
+      )
+    }
+    XCTAssertEqual(completions, 1)
+    XCTAssertNil(plugin.picker)
+  }
+
+  @MainActor
+  private func writeSpeechSample(to url: URL, phrase: String) throws {
+    guard let voice = AVSpeechSynthesisVoice(language: "en-US") else {
+      throw XCTSkip("The simulator has no en-US synthesis voice")
+    }
+    let utterance = AVSpeechUtterance(string: phrase)
+    utterance.voice = voice
+    let synthesizer = AVSpeechSynthesizer()
+    let completed = expectation(description: "synthetic speech file")
+    var output: AVAudioFile?
+    var writeError: Error?
+    var didFinish = false
+    let lock = NSLock()
+    synthesizer.write(utterance) { audioBuffer in
+      guard let buffer = audioBuffer as? AVAudioPCMBuffer else { return }
+      if buffer.frameLength == 0 {
+        lock.lock()
+        if !didFinish {
+          didFinish = true
+          completed.fulfill()
+        }
+        lock.unlock()
+        return
+      }
+      guard !didFinish else { return }
+      do {
+        if output == nil {
+          output = try AVAudioFile(forWriting: url, settings: buffer.format.settings)
+        }
+        try output?.write(from: buffer)
+      } catch {
+        lock.lock()
+        if !didFinish {
+          didFinish = true
+          writeError = error
+          completed.fulfill()
+        }
+        lock.unlock()
+      }
+    }
+    wait(for: [completed], timeout: 30)
+    output = nil
+    if let writeError = writeError { throw writeError }
+    XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
+  }
+
+  @MainActor
+  func testSelectedAudioTranscriptionRunsOnDeviceWhenSimulatorSupportsIt() throws {
+    guard SFSpeechRecognizer.authorizationStatus() == .authorized else {
+      throw XCTSkip("Speech authorization is not granted on this simulator")
+    }
+    guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US")),
+      recognizer.isAvailable, recognizer.supportsOnDeviceRecognition else {
+      throw XCTSkip("The simulator does not report en-US on-device Speech support")
+    }
+    let locale = AVSpeechSynthesisVoice.speechVoices().first {
+      $0.language.caseInsensitiveCompare("en-US") == .orderedSame
+    }
+    guard locale != nil else {
+      throw XCTSkip("The simulator has no en-US speech voice")
+    }
+    let url = FileManager.default.temporaryDirectory
+      .appendingPathComponent(UUID().uuidString + ".wav")
+    defer { try? FileManager.default.removeItem(at: url) }
+    try writeSpeechSample(to: url, phrase: "Kotoha offline speech test")
+
+    let active = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+      TextImportPlugin.activePresenter() != nil
+    }, object: nil)
+    waitForPredicate(active, timeout: 10, context: "active presenter for audio import")
+    let presenter = try XCTUnwrap(TextImportPlugin.activePresenter())
+    let plugin = TextImportPlugin()
+    plugin.reader.audioTextEnabled = { true }
+    var presented: UIDocumentPickerViewController?
+    var presentationController: UIPresentationController?
+    plugin.presentPicker = { selectedPresenter, picker, completion in
+      XCTAssertTrue(selectedPresenter === presenter)
+      presented = picker
+      let controller = UIPresentationController(
+        presentedViewController: picker,
+        presenting: selectedPresenter
+      )
+      presentationController = controller
+      completion(controller)
+    }
+    plugin.pickerIsPresented = { $0 === presented }
+    plugin.dismissPicker = { _ in }
+    let completed = expectation(description: "on-device audio transcription")
+    var response: Any?
+    plugin.handle(
+      FlutterMethodCall(
+        methodName: "openAudioText",
+        arguments: [
+          "maxBytes": 16 * 1024 * 1024,
+          "sourceLanguage": "en-US",
+          "requestId": "speech-e2e",
+        ]
+      )
+    ) { value in
+      response = value
+      completed.fulfill()
+    }
+    let picker = try XCTUnwrap(plugin.picker)
+    plugin.documentPicker(picker, didPickDocumentsAt: [url])
+    wait(for: [completed], timeout: 120)
+    XCTAssertNil(presentationController?.delegate)
+    XCTAssertNil(plugin.picker)
+    XCTAssertFalse(response is FlutterError, "On-device Speech should return final text")
+    XCTAssertTrue(
+      (response as? String)?.localizedLowercase.contains("kotoha") == true,
+      "The final transcript should contain the generated phrase"
+    )
+  }
+
+  @MainActor
   func testTextImportImplicitRegistrationScenePickerAndDelegates() throws {
     let configured = ProcessInfo.processInfo.environment["KOTOHA_AX_TIMEOUT_SECONDS"] ?? "10"
     let timeout = try XCTUnwrap(Double(configured))
@@ -433,6 +725,7 @@ class RunnerTests: XCTestCase {
     reader.coordinate = { url, accessor in accessor(url) }
     reader.fileSize = { _ in 3 }
     reader.load = { _, _ in Data([65, 10, 66]) }
+    reader.audioTextEnabled = { true }
     plugin.reader = reader
     var simulatedPresentation: UIDocumentPickerViewController?
     var simulatedPresentationController: UIPresentationController?
@@ -500,6 +793,37 @@ class RunnerTests: XCTestCase {
       plugin.documentPickerWasCancelled(picker) // Late delegate callback is ignored.
       XCTAssertEqual(completions, 1)
     }
+
+    // Matching audio cancellation settles only the active channel request;
+    // a late/stale cancel cannot affect its replacement.
+    plugin.dismissPicker = { _ in }
+    let audioCompleted = expectation(description: "audio picker cancellation")
+    var audioCompletions = 0
+    plugin.handle(
+      FlutterMethodCall(
+        methodName: "openAudioText",
+        arguments: [
+          "maxBytes": 1024,
+          "sourceLanguage": "en-US",
+          "requestId": "audio-test-1",
+        ]
+      )
+    ) { value in
+      audioCompletions += 1
+      XCTAssertNil(value)
+      audioCompleted.fulfill()
+    }
+    let audioPicker = try XCTUnwrap(plugin.picker)
+    plugin.handle(
+      FlutterMethodCall(methodName: "cancelAudioText", arguments: ["requestId": "audio-test-0"])
+    ) { XCTAssertNil($0) }
+    XCTAssertTrue(plugin.picker === audioPicker, "A stale cancel must not stop a newer request")
+    plugin.handle(
+      FlutterMethodCall(methodName: "cancelAudioText", arguments: ["requestId": "audio-test-1"])
+    ) { XCTAssertNil($0) }
+    wait(for: [audioCompleted], timeout: timeout)
+    XCTAssertEqual(audioCompletions, 1)
+    XCTAssertNil(plugin.picker)
 
     // A separate plugin/registrar tests engine detach without breaking the hosted
     // engine's live import handler for later tests.

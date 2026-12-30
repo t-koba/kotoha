@@ -1,6 +1,8 @@
 import CoreFoundation
+import AVFoundation
 import Flutter
 import ImageIO
+import Speech
 import UIKit
 import UniformTypeIdentifiers
 import Vision
@@ -13,6 +15,12 @@ enum TextImportFailure: Error {
   case imageLanguageUnavailable
   case noTextRecognized
   case imageRecognitionFailed
+  case audioTooLarge
+  case audioLanguageUnavailable
+  case audioOnDeviceUnavailable
+  case speechPermissionDenied
+  case audioNoSpeech
+  case audioRecognitionFailed
 
   var channelCode: String {
     switch self {
@@ -21,6 +29,12 @@ enum TextImportFailure: Error {
     case .imageLanguageUnavailable: return "image_language_unavailable"
     case .noTextRecognized: return "no_text_recognized"
     case .imageRecognitionFailed: return "image_recognition_failed"
+    case .audioTooLarge: return "audio_too_large"
+    case .audioLanguageUnavailable: return "audio_language_unavailable"
+    case .audioOnDeviceUnavailable: return "audio_on_device_unavailable"
+    case .speechPermissionDenied: return "speech_permission_denied"
+    case .audioNoSpeech: return "audio_no_speech"
+    case .audioRecognitionFailed: return "audio_recognition_failed"
     }
   }
 }
@@ -40,6 +54,29 @@ struct TextDocumentReader {
       !["f", "d"].contains(String(cString: number.objCType)),
       let value = number as? Int, value > 0 else { return nil }
     return value
+  }
+
+  var audioTextEnabled: () -> Bool = {
+    guard let number = Bundle(for: TextImportPlugin.self)
+      .object(forInfoDictionaryKey: "KotohaAudioTextEnabled") as? NSNumber,
+      CFGetTypeID(number) == CFBooleanGetTypeID() else { return false }
+    return number.boolValue
+  }
+  var audioDurationLimit: () -> TimeInterval? = {
+    guard let number = Bundle(for: TextImportPlugin.self)
+      .object(forInfoDictionaryKey: "KotohaAudioTextMaxSeconds") as? NSNumber,
+      CFGetTypeID(number) != CFBooleanGetTypeID(),
+      !["f", "d"].contains(String(cString: number.objCType)),
+      let value = number as? Int, value > 0 else { return nil }
+    return TimeInterval(value)
+  }
+  var audioDuration: (URL) throws -> TimeInterval = { url in
+    let file = try AVAudioFile(forReading: url)
+    let duration = Double(file.length) / file.processingFormat.sampleRate
+    guard duration.isFinite, duration > 0 else {
+      throw TextImportFailure.audioNoSpeech
+    }
+    return duration
   }
 
   var startScope: (URL) -> Bool = { $0.startAccessingSecurityScopedResource() }
@@ -95,6 +132,61 @@ struct TextDocumentReader {
     return bytes
   }
 
+  static func matchingRecognitionLanguage(
+    _ sourceLanguage: String,
+    supportedLanguages: [String]
+  ) -> String? {
+    let requested = sourceLanguage.trimmingCharacters(in: .whitespacesAndNewlines)
+      .replacingOccurrences(of: "_", with: "-")
+    guard !requested.isEmpty else { return nil }
+    let supported = supportedLanguages.sorted()
+    if let exact = supported.first(where: {
+      $0.replacingOccurrences(of: "_", with: "-")
+        .caseInsensitiveCompare(requested) == .orderedSame
+    }) { return exact }
+    let base = requested.split(separator: "-").first.map(String.init) ?? ""
+    let matches = supported.filter {
+      let candidateBase = $0.replacingOccurrences(of: "_", with: "-")
+        .split(separator: "-").first.map(String.init) ?? ""
+      return !base.isEmpty && candidateBase.caseInsensitiveCompare(base) == .orderedSame
+    }
+    return matches.count == 1 ? matches.first : nil
+  }
+
+  func beginAudioAccess(
+    _ url: URL,
+    maxBytes: Int
+  ) throws -> (stop: () -> Void, duration: TimeInterval) {
+    guard (1...Self.maxReadBytes).contains(maxBytes),
+      let durationLimit = audioDurationLimit() else {
+      throw TextImportFailure.audioRecognitionFailed
+    }
+    let scoped = startScope(url)
+    do {
+      var duration: TimeInterval?
+      var readError: Error?
+      try coordinate(url) { readableURL in
+        do {
+          let size = try fileSize(readableURL)
+          guard (1...maxBytes).contains(size) else {
+            throw TextImportFailure.audioTooLarge
+          }
+          duration = try audioDuration(readableURL)
+          guard let duration = duration, duration <= durationLimit else {
+            throw TextImportFailure.audioTooLarge
+          }
+        } catch { readError = error }
+      }
+      if let readError = readError { throw readError }
+      guard let duration = duration else { throw TextImportFailure.audioRecognitionFailed }
+      let stop = { if scoped { self.stopScope(url) } }
+      return (stop, duration)
+    } catch {
+      if scoped { stopScope(url) }
+      throw error
+    }
+  }
+
   func read(_ url: URL, maxBytes: Int = TextDocumentReader.maxReadBytes) throws -> [String: Any] {
     let bytes = try loadBounded(url, maxBytes: maxBytes) { candidate in
       let name = candidate.lastPathComponent
@@ -145,17 +237,9 @@ struct TextDocumentReader {
     } catch {
       throw TextImportFailure.imageRecognitionFailed
     }
-    let requested = sourceLanguage.trimmingCharacters(in: .whitespacesAndNewlines)
-      .replacingOccurrences(of: "_", with: "-")
-    let exact = supportedLanguages.first {
-      $0.caseInsensitiveCompare(requested) == .orderedSame
-    }
-    let base = requested.split(separator: "-").first.map(String.init) ?? ""
-    let baseMatches = supportedLanguages.filter {
-      let supportedBase = $0.split(separator: "-").first.map(String.init) ?? ""
-      return !base.isEmpty && supportedBase.caseInsensitiveCompare(base) == .orderedSame
-    }
-    guard let language = exact ?? (baseMatches.count == 1 ? baseMatches.first : nil) else {
+    guard let language = Self.matchingRecognitionLanguage(
+      sourceLanguage, supportedLanguages: supportedLanguages
+    ) else {
       throw TextImportFailure.imageLanguageUnavailable
     }
     request.recognitionLanguages = [language]
@@ -198,6 +282,7 @@ final class TextImportPlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate,
   private enum RequestKind {
     case textOpen
     case imageTextOpen
+    case audioTextOpen
     case backupOpen
     case backupCreate
   }
@@ -208,16 +293,21 @@ final class TextImportPlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate,
     let suggestedName: String?
     let tempURL: URL?
     let sourceLanguage: String?
+    let requestId: String?
     var result: FlutterResult?
     var reading = false
+    var speechTask: SFSpeechRecognitionTask?
+    var stopAudioAccess: (() -> Void)?
     init(_ result: @escaping FlutterResult, kind: RequestKind, maxBytes: Int,
-         suggestedName: String? = nil, tempURL: URL? = nil, sourceLanguage: String? = nil) {
+         suggestedName: String? = nil, tempURL: URL? = nil, sourceLanguage: String? = nil,
+         requestId: String? = nil) {
       self.result = result
       self.kind = kind
       self.maxBytes = maxBytes
       self.suggestedName = suggestedName
       self.tempURL = tempURL
       self.sourceLanguage = sourceLanguage
+      self.requestId = requestId
     }
   }
   private var attached = true
@@ -264,10 +354,24 @@ final class TextImportPlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate,
     return presenter
   }
 
-  static func makePicker(presenter: UIViewController, imageOnly: Bool = false) -> UIDocumentPickerViewController {
+  private enum PickerContent {
+    case data
+    case image
+    case audio
+  }
+
+  private static func makePicker(
+    presenter: UIViewController,
+    content: PickerContent = .data
+  ) -> UIDocumentPickerViewController {
     // Filters are advisory. Text accepts data so a provider's unknown Markdown
-    // UTI is not excluded; image recognition asks for the OS image type.
-    let contentTypes: [UTType] = imageOnly ? [.image] : [.data]
+    // UTI is not excluded; image and audio routes request their OS media types.
+    let contentTypes: [UTType]
+    switch content {
+    case .data: contentTypes = [.data]
+    case .image: contentTypes = [.image]
+    case .audio: contentTypes = [.audio]
+    }
     let picker = UIDocumentPickerViewController(forOpeningContentTypes: contentTypes, asCopy: false)
     picker.allowsMultipleSelection = false
     picker.modalPresentationStyle = .formSheet
@@ -306,6 +410,9 @@ final class TextImportPlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate,
     switch call.method {
     case "open": openText(call, result: result)
     case "openImageText": openImageText(call, result: result)
+    case "openAudioText": openAudioText(call, result: result)
+    case "cancelAudioText": cancelAudioText(call, result: result)
+    case "audioTextEnabled": result(reader.audioTextEnabled())
     case "openBackup": openBackup(call, result: result)
     case "createBackup": createBackup(call, result: result)
     default: result(FlutterMethodNotImplemented); return
@@ -335,6 +442,42 @@ final class TextImportPlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate,
                       sourceLanguage: sourceLanguage, result: result)
   }
 
+  private func openAudioText(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    guard let arguments = call.arguments as? [String: Any],
+      let maxBytes = Self.validatedMaxBytes(arguments),
+      let sourceLanguage = arguments["sourceLanguage"] as? String,
+      sourceLanguage.utf8.count <= 64,
+      let requestId = arguments["requestId"] as? String,
+      !requestId.isEmpty, requestId.utf8.count <= 64,
+      requestId.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }) else {
+      logDiagnostic(.requestRejectedInvalidLimit)
+      result(Self.failure("invalid_limit")); return
+    }
+    guard !sourceLanguage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+      result(Self.failure(TextImportFailure.audioLanguageUnavailable.channelCode)); return
+    }
+    guard reader.audioTextEnabled() else {
+      result(Self.failure("audio_feature_disabled")); return
+    }
+    presentOpenPicker(kind: .audioTextOpen, maxBytes: maxBytes,
+                      sourceLanguage: sourceLanguage, requestId: requestId, result: result)
+  }
+
+  private func cancelAudioText(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    guard let requestId = (call.arguments as? [String: Any])?["requestId"] as? String,
+      !requestId.isEmpty, requestId.utf8.count <= 64 else {
+      result(Self.failure("invalid_limit")); return
+    }
+    guard let request = pending, request.kind == .audioTextOpen,
+      request.requestId == requestId else {
+      result(nil); return
+    }
+    let presented = picker
+    finish(request, value: nil)
+    if let presented = presented { dismissPicker(presented) }
+    result(nil)
+  }
+
   private func openBackup(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
     guard let maxBytes = Self.validatedMaxBytes(call.arguments) else {
       logDiagnostic(.requestRejectedInvalidLimit)
@@ -344,7 +487,7 @@ final class TextImportPlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate,
   }
 
   private func presentOpenPicker(kind: RequestKind, maxBytes: Int,
-                                 sourceLanguage: String? = nil,
+                                 sourceLanguage: String? = nil, requestId: String? = nil,
                                  result: @escaping FlutterResult) {
     guard attached else {
       logDiagnostic(.requestRejectedDetached)
@@ -359,10 +502,12 @@ final class TextImportPlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate,
       result(FlutterError(code: "unavailable", message: "No active scene.", details: nil)); return
     }
     let request = Request(result, kind: kind, maxBytes: maxBytes,
-                          sourceLanguage: sourceLanguage)
+                          sourceLanguage: sourceLanguage, requestId: requestId)
     pending = request
     logDiagnostic(.requestAccepted)
-    let picker = Self.makePicker(presenter: presenter, imageOnly: kind == .imageTextOpen)
+    let content: PickerContent = kind == .imageTextOpen ? .image :
+      (kind == .audioTextOpen ? .audio : .data)
+    let picker = Self.makePicker(presenter: presenter, content: content)
     self.picker = picker
     picker.delegate = self
     present(picker, request: request, presenter: presenter)
@@ -471,6 +616,10 @@ final class TextImportPlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate,
       return
     }
     request.reading = true
+    if request.kind == .audioTextOpen {
+      startAudioTextRecognition(url, request: request)
+      return
+    }
     let reader = self.reader
     let kind = request.kind
     DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -485,6 +634,8 @@ final class TextImportPlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate,
           }
           value = try reader.readImageText(url, maxBytes: request.maxBytes,
                                            sourceLanguage: sourceLanguage)
+        case .audioTextOpen:
+          value = Self.failure(TextImportFailure.audioRecognitionFailed.channelCode)
         case .backupOpen:
           value = try reader.readBackup(url, maxBytes: request.maxBytes)
         case .backupCreate:
@@ -501,6 +652,108 @@ final class TextImportPlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate,
     }
   }
 
+  private func startAudioTextRecognition(_ url: URL, request: Request) {
+    guard let sourceLanguage = request.sourceLanguage else {
+      finish(request, value: Self.failure(TextImportFailure.audioLanguageUnavailable.channelCode))
+      return
+    }
+    let supported = SFSpeechRecognizer.supportedLocales().map(\.identifier)
+    guard let language = TextDocumentReader.matchingRecognitionLanguage(
+      sourceLanguage, supportedLanguages: supported
+    ), let recognizer = SFSpeechRecognizer(locale: Locale(identifier: language)) else {
+      finish(request, value: Self.failure(TextImportFailure.audioLanguageUnavailable.channelCode))
+      return
+    }
+    guard recognizer.isAvailable, recognizer.supportsOnDeviceRecognition else {
+      finish(request, value: Self.failure(TextImportFailure.audioOnDeviceUnavailable.channelCode))
+      return
+    }
+    SFSpeechRecognizer.requestAuthorization { [weak self, weak request] status in
+      DispatchQueue.main.async {
+        guard let self = self, let request = request, self.pending === request else { return }
+        guard status == .authorized else {
+          self.finish(request, value: Self.failure(TextImportFailure.speechPermissionDenied.channelCode))
+          return
+        }
+        guard recognizer.isAvailable, recognizer.supportsOnDeviceRecognition else {
+          self.finish(request, value: Self.failure(TextImportFailure.audioOnDeviceUnavailable.channelCode))
+          return
+        }
+        let reader = self.reader
+        let maxBytes = request.maxBytes
+        DispatchQueue.global(qos: .userInitiated).async { [weak self, weak request] in
+          do {
+            let access = try reader.beginAudioAccess(url, maxBytes: maxBytes)
+            DispatchQueue.main.async {
+              guard let self = self, let request = request, self.pending === request else {
+                access.stop()
+                return
+              }
+              guard recognizer.isAvailable, recognizer.supportsOnDeviceRecognition else {
+                access.stop()
+                self.finish(request, value: Self.failure(TextImportFailure.audioOnDeviceUnavailable.channelCode))
+                return
+              }
+              guard recognizer.isAvailable,
+                let speechRequest = Self.makeOnDeviceSpeechRequest(
+                  url: url, supported: recognizer.supportsOnDeviceRecognition
+                ) else {
+                access.stop()
+                self.finish(request, value: Self.failure(TextImportFailure.audioOnDeviceUnavailable.channelCode))
+                return
+              }
+              request.stopAudioAccess = access.stop
+              let task = recognizer.recognitionTask(with: speechRequest) { [weak self, weak request] result, error in
+                DispatchQueue.main.async {
+                  guard let self = self, let request = request, self.pending === request else { return }
+                  if error != nil {
+                    self.finish(request, value: Self.failure(TextImportFailure.audioRecognitionFailed.channelCode))
+                    return
+                  }
+                  guard let result = result, result.isFinal else { return }
+                  request.speechTask = nil
+                  let text = result.bestTranscription.formattedString
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                  if text.isEmpty {
+                    self.finish(request, value: Self.failure(TextImportFailure.audioNoSpeech.channelCode))
+                  } else {
+                    self.finish(request, value: text)
+                  }
+                }
+              }
+              if self.pending === request {
+                request.speechTask = task
+              } else {
+                task.cancel()
+              }
+            }
+          } catch let error as TextImportFailure {
+            DispatchQueue.main.async {
+              guard let self = self, let request = request, self.pending === request else { return }
+              self.finish(request, value: Self.failure(error.channelCode))
+            }
+          } catch {
+            DispatchQueue.main.async {
+              guard let self = self, let request = request, self.pending === request else { return }
+              self.finish(request, value: Self.failure(TextImportFailure.audioRecognitionFailed.channelCode))
+            }
+          }
+        }
+      }
+    }
+  }
+
+  static func makeOnDeviceSpeechRequest(
+    url: URL,
+    supported: Bool
+  ) -> SFSpeechURLRecognitionRequest? {
+    guard supported else { return nil }
+    let request = SFSpeechURLRecognitionRequest(url: url)
+    request.requiresOnDeviceRecognition = true
+    request.shouldReportPartialResults = false
+    return request
+  }
+
   private static func failure(_ code: String) -> FlutterError {
     FlutterError(code: code, message: "Could not import this document.", details: nil)
   }
@@ -508,6 +761,10 @@ final class TextImportPlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate,
   private func finish(_ request: Request, value: Any?) {
     guard pending === request else { return }
     pending = nil
+    request.speechTask?.cancel()
+    request.speechTask = nil
+    request.stopAudioAccess?()
+    request.stopAudioAccess = nil
     picker?.delegate = nil
     activePresentationController?.delegate = nil
     activePresentationController = nil

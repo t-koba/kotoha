@@ -18,6 +18,7 @@ mixin _WorkspaceLifecycle on State<TextWorkspacePage>
   @override
   void initState() {
     super.initState();
+    unawaited(_loadAudioTextFeatureEnabled());
     // Controller changes include imports and replacements, but selection and
     // composing range updates alone do not invalidate translations.
     for (final controller in [_sourceText, _sourceLanguage]) {

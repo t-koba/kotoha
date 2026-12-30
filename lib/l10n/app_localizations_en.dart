@@ -396,6 +396,40 @@ class AppLocalizationsEn extends AppLocalizations {
       'The source text or source language changed during recognition. Your edits were kept; try again.';
 
   @override
+  String get audioTextImportButton => 'Transcribe audio';
+
+  @override
+  String get audioTextCancelButton => 'Cancel transcription';
+
+  @override
+  String get audioTextLanguageUnavailableNotice =>
+      'This source-language code is not available for speech recognition on this iPhone.';
+
+  @override
+  String get audioTextUnavailableNotice =>
+      'On-device speech recognition is unavailable for this language. Kotoha will not use network recognition.';
+
+  @override
+  String get audioTextPermissionNotice =>
+      'Speech Recognition permission is required to transcribe selected audio. Your draft was not changed.';
+
+  @override
+  String get audioTextNoSpeechNotice =>
+      'No speech was recognized. Your draft was not changed.';
+
+  @override
+  String get audioTextTooLargeNotice =>
+      'Choose an audio file no larger than 16 MiB and no longer than 5 minutes.';
+
+  @override
+  String get audioTextFailureNotice =>
+      'Audio transcription failed. Your draft was not changed.';
+
+  @override
+  String get audioTextChangedNotice =>
+      'The source text or language changed during transcription. Your edits were kept; try again.';
+
+  @override
   String get reviewModelTerms => 'Review model package terms';
 
   @override

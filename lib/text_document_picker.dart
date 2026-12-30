@@ -22,6 +22,7 @@ const _mobileImport = MethodChannel('org.kotoha/text_import');
 // not a measured editor-safe size: decoded documents and images use more memory
 // than their bytes, and the 16 MiB profile failure cause is unconfirmed.
 const maxTextImportBytes = 8 * 1024 * 1024;
+const maxAudioImportBytes = 16 * 1024 * 1024;
 
 class TextDocument {
   const TextDocument(this.name, this.readAsBytes);
@@ -59,6 +60,34 @@ class ImageRecognitionFileTooLarge extends FormatException {
 
 class ImageRecognitionFailed extends FormatException {
   const ImageRecognitionFailed() : super('Image text recognition failed.');
+}
+
+class AudioRecognitionLanguageUnavailable extends FormatException {
+  const AudioRecognitionLanguageUnavailable()
+    : super('Source language is unavailable for audio recognition.');
+}
+
+class AudioRecognitionUnavailable extends FormatException {
+  const AudioRecognitionUnavailable()
+    : super('On-device speech recognition is unavailable.');
+}
+
+class AudioSpeechPermissionDenied extends FormatException {
+  const AudioSpeechPermissionDenied()
+    : super('Speech recognition permission is required.');
+}
+
+class AudioTextNotRecognized extends FormatException {
+  const AudioTextNotRecognized() : super('No speech was recognized.');
+}
+
+class AudioRecognitionFileTooLarge extends FormatException {
+  const AudioRecognitionFileTooLarge()
+    : super('Audio exceeds the import size or duration limit.');
+}
+
+class AudioRecognitionFailed extends FormatException {
+  const AudioRecognitionFailed() : super('Audio transcription failed.');
 }
 
 /// File-name extensions a source import accepts.
@@ -124,6 +153,74 @@ Future<String?> recognizeImageText({required String sourceLanguage}) async {
       default:
         throw const ImageRecognitionFailed();
     }
+  }
+}
+
+/// Whether deployment configuration has enabled the native audio route.
+/// Runtime language/on-device support is checked again after file selection.
+Future<bool> isAudioTextEnabled() async {
+  if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return false;
+  try {
+    return await _mobileImport.invokeMethod<bool>('audioTextEnabled') ?? false;
+  } on MissingPluginException {
+    return false;
+  } on PlatformException {
+    return false;
+  }
+}
+
+/// Opens one user-selected iOS audio file and returns final plain text only.
+/// The native adapter holds scoped access only through bounded local recognition;
+/// it requires Apple's on-device recognizer and never falls back to network.
+Future<String?> recognizeAudioText({
+  required String sourceLanguage,
+  required String requestId,
+}) async {
+  if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) {
+    throw UnsupportedError(
+      'On-device audio transcription is only available on iOS.',
+    );
+  }
+  try {
+    final text = await _mobileImport.invokeMethod<String?>('openAudioText', {
+      'maxBytes': maxAudioImportBytes,
+      'sourceLanguage': sourceLanguage,
+      'requestId': requestId,
+    });
+    if (text != null && text.trim().isEmpty) {
+      throw const AudioTextNotRecognized();
+    }
+    return text;
+  } on MissingPluginException {
+    throw const AudioRecognitionFailed();
+  } on PlatformException catch (error) {
+    switch (error.code) {
+      case 'audio_too_large':
+        throw const AudioRecognitionFileTooLarge();
+      case 'audio_language_unavailable':
+        throw const AudioRecognitionLanguageUnavailable();
+      case 'audio_on_device_unavailable':
+        throw const AudioRecognitionUnavailable();
+      case 'speech_permission_denied':
+        throw const AudioSpeechPermissionDenied();
+      case 'audio_no_speech':
+        throw const AudioTextNotRecognized();
+      default:
+        throw const AudioRecognitionFailed();
+    }
+  }
+}
+
+/// Cancels only the matching native audio request; late controls cannot cancel
+/// a newer request after the previous operation has completed.
+Future<void> cancelAudioTextRecognition({required String requestId}) async {
+  if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return;
+  try {
+    await _mobileImport.invokeMethod<void>('cancelAudioText', {
+      'requestId': requestId,
+    });
+  } on MissingPluginException {
+    // The corresponding open call reports the missing native adapter.
   }
 }
 

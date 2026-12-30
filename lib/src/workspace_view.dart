@@ -464,6 +464,31 @@ mixin _WorkspaceView on State<TextWorkspacePage>
                             ),
                           ),
                         ],
+                        if (!kIsWeb &&
+                            defaultTargetPlatform == TargetPlatform.iOS &&
+                            _audioTextFeatureEnabled) ...[
+                          const SizedBox(height: 8),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: OutlinedButton.icon(
+                              key: const ValueKey('import-source-audio-text'),
+                              onPressed: _modelActionsDisabled
+                                  ? null
+                                  : _importAudioText,
+                              icon: const Icon(Icons.audio_file_outlined),
+                              label: Text(strings.audioTextImportButton),
+                            ),
+                          ),
+                          if (_audioTextImporting)
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: TextButton(
+                                key: const ValueKey('cancel-audio-text-import'),
+                                onPressed: _cancelAudioTextImport,
+                                child: Text(strings.audioTextCancelButton),
+                              ),
+                            ),
+                        ],
                         if (_sourceImportNotice.message != null)
                           _NoticeBanner(
                             message: _sourceImportNotice.message!,
