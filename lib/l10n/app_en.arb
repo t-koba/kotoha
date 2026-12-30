@@ -332,7 +332,7 @@
     "description": "Confirms the corrected PDF text order for import."
   },
   "importFailureNotice": "Could not import this document. Choose a UTF-8 .txt, .md, .markdown, .srt, .vtt, .docx, .odt, .ods, .odp, .html, .htm, .epub, .pptx, .xlsx, .pdf, .json, .csv, .tsv or .xml file.",
-  "importSourceTooLargeNotice": "This file is too large to import. Choose a smaller UTF-8 text document.",
+  "importSourceTooLargeNotice": "This source is too large to import. Choose a smaller UTF-8 text input.",
   "@importSourceTooLargeNotice": {
     "description": "Notice shown when an imported text document exceeds the document size limit."
   },

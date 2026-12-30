@@ -13,12 +13,14 @@ void main() {
   const channel = MethodChannel('org.kotoha/text_import');
   const genericNotice = 'Could not import this document.';
   const tooLargeNotice =
-      'This file is too large to import. Choose a smaller UTF-8 text document.';
+      'This source is too large to import. Choose a smaller UTF-8 text input.';
   late Future<Object?> Function() reply;
   late Future<Object?> Function() imageReply;
   late Future<Object?> Function() audioReply;
+  late Future<Object?> Function() sharedTextReply;
   Future<void> Function()? onAudioCancel;
   var calls = 0;
+  var sharedTextCalls = 0;
   var imageCalls = 0;
   var audioCalls = 0;
   var audioCancelCalls = 0;
@@ -47,6 +49,24 @@ void main() {
     expect(controller(tester, 'translation-text-0').text, 'manual');
   }
 
+  Future<void> startWorkspace(WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(1200, 2200));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(const KotohaApp());
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> notifySharedText(WidgetTester tester) async {
+    unawaited(
+      tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+        channel.name,
+        channel.codec.encodeMethodCall(const MethodCall('sharedTextAvailable')),
+        (_) {},
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
   Future<void> import(WidgetTester tester) async {
     final button = field('import-source');
     await tester.ensureVisible(button);
@@ -73,10 +93,12 @@ void main() {
     imageCalls = 0;
     audioCalls = 0;
     audioCancelCalls = 0;
+    sharedTextCalls = 0;
     audioFeatureEnabled = true;
     reply = () async => null;
     imageReply = () async => null;
     audioReply = () async => null;
+    sharedTextReply = () async => null;
     onAudioCancel = null;
     binding.platformDispatcher.localesTestValue = [const Locale('en')];
     binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
@@ -89,6 +111,11 @@ void main() {
         );
         return defaultTargetPlatform == TargetPlatform.iOS &&
             audioFeatureEnabled;
+      }
+      if (call.method == 'takeSharedText') {
+        expect(defaultTargetPlatform, TargetPlatform.android);
+        sharedTextCalls++;
+        return sharedTextReply();
       }
       if (call.method == 'open') {
         expect(call.arguments, {'maxBytes': maxTextImportBytes});
@@ -298,6 +325,54 @@ void main() {
       });
     }
 
+    if (platform == TargetPlatform.android) {
+      mobileTest('consumes a cold-start plain-text share once', (tester) async {
+        sharedTextReply = () async => {'text': 'shared source'};
+        await startWorkspace(tester);
+        expect(controller(tester, 'source-text').text, 'shared source');
+        expect(sharedTextCalls, 1);
+        await tester.pump();
+        expect(sharedTextCalls, 1);
+      });
+
+      mobileTest('warm share uses replacement consent and preserves edits', (
+        tester,
+      ) async {
+        await startWorkspace(tester);
+        await tester.enterText(field('source-text'), 'keep');
+        await tester.enterText(field('source-language'), 'ja');
+        await tester.enterText(field('target-language-0'), 'en');
+        await tester.enterText(field('translation-text-0'), 'manual');
+        await tester.pumpAndSettle();
+        sharedTextReply = () async => {'text': 'shared source'};
+        await notifySharedText(tester);
+        expect(sharedTextCalls, 2);
+        expect(find.byType(AlertDialog), findsOneWidget);
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+        preserved(tester, 'keep');
+        expect(sharedTextCalls, 2);
+
+        sharedTextReply = () async => {'text': 'accepted shared source'};
+        await notifySharedText(tester);
+        expect(find.byType(AlertDialog), findsOneWidget);
+        await tester.tap(find.text('Replace'));
+        await tester.pumpAndSettle();
+        preserved(tester, 'accepted shared source');
+        expect(sharedTextCalls, 3);
+      });
+
+      mobileTest('oversized shared text leaves the source unchanged', (
+        tester,
+      ) async {
+        await open(tester, source: 'keep');
+        sharedTextReply = () async => {'error': 'too_large'};
+        await notifySharedText(tester);
+        preserved(tester, 'keep');
+        expect(find.textContaining(tooLargeNotice), findsOneWidget);
+      });
+    }
+
     mobileTest(
       'channel cancellation then BOM import; lifecycle preserves drafts',
       (tester) async {
@@ -393,7 +468,7 @@ void main() {
       await import(tester);
       preserved(tester, 'keep');
       expect(
-        find.text('このファイルは大きすぎて読み込めません。小さいUTF-8テキストドキュメントを選んでください。'),
+        find.text('この入力は大きすぎて読み込めません。小さいUTF-8テキストを選んでください。'),
         findsOneWidget,
       );
       expect(find.byType(AlertDialog), findsNothing);

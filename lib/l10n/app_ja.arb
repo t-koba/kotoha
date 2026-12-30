@@ -332,7 +332,7 @@
     "description": "修正したPDFのテキスト順序を読み込みに使うボタン。"
   },
   "importFailureNotice": "読み込めませんでした。UTF-8の.txt、.md、.markdown、.srt、.vtt、.docx、.odt、.ods、.odp、.html、.htm、.epub、.pptx、.xlsx、.pdf、.json、.csv、.tsv、.xmlファイルを選択してください。",
-  "importSourceTooLargeNotice": "このファイルは大きすぎて読み込めません。小さいUTF-8テキストドキュメントを選んでください。",
+  "importSourceTooLargeNotice": "この入力は大きすぎて読み込めません。小さいUTF-8テキストを選んでください。",
   "@importSourceTooLargeNotice": {
     "description": "読み込むテキストがサイズ上限を超えたときの案内。"
   },

@@ -3,6 +3,7 @@ part of '../main.dart';
 mixin _WorkspaceTransfer on State<TextWorkspacePage>
     implements _DraftPersistence {
   bool get _modelActionsDisabled;
+  bool get _importing;
   set _importing(bool value);
   _TimedNotice get _sourceImportNotice;
 
@@ -11,6 +12,9 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
   String? _cancelledAudioTextRequestId;
   bool _audioTextImporting = false;
   bool _audioTextFeatureEnabled = false;
+  bool _receivingSharedText = false;
+  bool _sharedTextDeliveryPending = false;
+  bool _sharedTextReady = false;
 
   Future<void> _loadAudioTextFeatureEnabled() async {
     final enabled = await isAudioTextEnabled();
@@ -85,6 +89,7 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
   Future<void> _importSourceDocument({
     bool imageText = false,
     bool audioText = false,
+    String? sharedText,
   }) async {
     if (_modelActionsDisabled) {
       return;
@@ -136,11 +141,13 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
       _sourceLanguage.addListener(watchSourceLanguage);
     }
     try {
-      final text = await _pickSourceDocumentText(
-        imageText: imageText,
-        audioText: audioText,
-        audioRequestId: audioRequestId,
-      );
+      final text =
+          sharedText ??
+          await _pickSourceDocumentText(
+            imageText: imageText,
+            audioText: audioText,
+            audioRequestId: audioRequestId,
+          );
       if (!mounted || text == null) return;
       if (importChanged()) {
         showChangedNotice();
@@ -260,6 +267,53 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
           _importing = false;
           _audioTextImporting = false;
         });
+        if (_sharedTextDeliveryPending && !_receivingSharedText) {
+          _sharedTextDeliveryPending = false;
+          unawaited(_consumeSharedText());
+        }
+      }
+    }
+  }
+
+  Future<void> _enableSharedTextAfterRestore(Future<void> restore) async {
+    await restore;
+    if (!mounted) return;
+    _sharedTextReady = true;
+    await _consumeSharedText();
+  }
+
+  Future<void> _consumeSharedText() async {
+    if (!_sharedTextReady || _importing || _receivingSharedText) {
+      _sharedTextDeliveryPending = true;
+      return;
+    }
+    _receivingSharedText = true;
+    try {
+      do {
+        _sharedTextDeliveryPending = false;
+        try {
+          final text = await takeSharedText();
+          if (!mounted) return;
+          if (text != null) await _importSourceDocument(sharedText: text);
+        } on TextDocumentTooLarge {
+          if (mounted) {
+            _showSourceImportNotice(
+              AppLocalizations.of(context)!.importSourceTooLargeNotice,
+            );
+          }
+        } on Exception {
+          if (mounted) {
+            _showSourceImportNotice(
+              AppLocalizations.of(context)!.importFailureNotice,
+            );
+          }
+        }
+      } while (_sharedTextDeliveryPending && mounted && !_importing);
+    } finally {
+      _receivingSharedText = false;
+      if (_sharedTextDeliveryPending && mounted && !_importing) {
+        _sharedTextDeliveryPending = false;
+        unawaited(_consumeSharedText());
       }
     }
   }

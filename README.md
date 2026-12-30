@@ -53,7 +53,9 @@
 ## Write a translation
 
 1. In the **Text workspace**, fill in **Source language** (for example `ja`) and
-   type or paste into **Source text**.
+   type or paste into **Source text**. On Android, you can also choose Kotoha
+   from another app’s Share menu for plain text; if the source already has
+   content, Kotoha asks before replacing it. Sharing never starts translation.
 2. Choose **Add translation**, fill in **Target language** (for example `en`),
    and type into **Translation text**.
 3. Use **Copy translation {N}** to copy one translation to the OS clipboard, or

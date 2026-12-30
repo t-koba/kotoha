@@ -356,7 +356,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get importSourceTooLargeNotice =>
-      'このファイルは大きすぎて読み込めません。小さいUTF-8テキストドキュメントを選んでください。';
+      'この入力は大きすぎて読み込めません。小さいUTF-8テキストを選んでください。';
 
   @override
   String get importSourceChangedNotice =>

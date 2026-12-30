@@ -369,7 +369,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get importSourceTooLargeNotice =>
-      'This file is too large to import. Choose a smaller UTF-8 text document.';
+      'This source is too large to import. Choose a smaller UTF-8 text input.';
 
   @override
   String get importSourceChangedNotice =>

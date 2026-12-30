@@ -13,6 +13,7 @@ import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.PluginRegistry.ActivityResultListener
+import io.flutter.plugin.common.PluginRegistry.NewIntentListener
 import java.io.ByteArrayOutputStream
 import java.util.Locale
 
@@ -25,7 +26,7 @@ private enum class Kind { OPEN_TEXT, OPEN_BACKUP, CREATE_BACKUP }
 
 /** One-shot, read-in-place import. No paths, copies, persisted grants or recovery state. */
 class TextImportPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandler,
-    ActivityResultListener {
+    ActivityResultListener, NewIntentListener {
     private var channel: MethodChannel? = null
     private var binding: ActivityPluginBinding? = null
     private class Request(
@@ -39,6 +40,9 @@ class TextImportPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallH
         var reading = false
     }
     private var pending: Request? = null
+    private data class SharedTextDelivery(val text: String? = null, val error: String? = null)
+    private var sharedTextDelivery: SharedTextDelivery? = null
+    private var capturedInitialIntent = false
     private val main = Handler(Looper.getMainLooper())
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
@@ -48,7 +52,7 @@ class TextImportPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallH
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
-        detachActivity()
+        detachActivity(preserveShare = false)
         channel?.setMethodCallHandler(null)
         channel = null
     }
@@ -56,16 +60,60 @@ class TextImportPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallH
     override fun onAttachedToActivity(binding: ActivityPluginBinding) {
         this.binding = binding
         binding.addActivityResultListener(this)
+        binding.addOnNewIntentListener(this)
+        if (!capturedInitialIntent) {
+            capturedInitialIntent = true
+            acceptShareIntent(binding.activity.intent)
+        }
     }
     override fun onReattachedToActivityForConfigChanges(binding: ActivityPluginBinding) =
         onAttachedToActivity(binding)
-    override fun onDetachedFromActivityForConfigChanges() = detachActivity()
-    override fun onDetachedFromActivity() = detachActivity()
+    override fun onDetachedFromActivityForConfigChanges() = detachActivity(preserveShare = true)
+    override fun onDetachedFromActivity() = detachActivity(preserveShare = false)
 
-    private fun detachActivity() {
+    private fun detachActivity(preserveShare: Boolean) {
         binding?.removeActivityResultListener(this)
+        binding?.removeOnNewIntentListener(this)
         binding = null
         pending?.let { finish(it, error = "detached", preserveLateResult = !it.reading) }
+        if (!preserveShare) {
+            sharedTextDelivery = null
+            capturedInitialIntent = false
+        }
+    }
+
+    override fun onNewIntent(intent: Intent): Boolean {
+        acceptShareIntent(intent)
+        return false
+    }
+
+    private fun acceptShareIntent(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_SEND || intent.type != "text/plain") return
+        val text = try {
+            intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+        } catch (_: Exception) {
+            null
+        } ?: return
+        if (text.isEmpty()) return
+        sharedTextDelivery = if (text.toByteArray(Charsets.UTF_8).size > MAX_SHARED_TEXT_BYTES) {
+            SharedTextDelivery(error = "too_large")
+        } else {
+            SharedTextDelivery(text = text)
+        }
+        channel?.invokeMethod("sharedTextAvailable", null)
+    }
+
+    private fun takeSharedText(result: MethodChannel.Result) {
+        val delivery = sharedTextDelivery
+        sharedTextDelivery = null
+        if (delivery == null) {
+            result.success(null)
+            return
+        }
+        val value = hashMapOf<String, Any>()
+        delivery.text?.let { value["text"] = it }
+        delivery.error?.let { value["error"] = it }
+        result.success(value)
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
@@ -73,6 +121,7 @@ class TextImportPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallH
             "open" -> open(call, result, Kind.OPEN_TEXT)
             "openBackup" -> open(call, result, Kind.OPEN_BACKUP)
             "createBackup" -> create(call, result)
+            "takeSharedText" -> takeSharedText(result)
             else -> result.notImplemented()
         }
     }
@@ -199,6 +248,7 @@ class TextImportPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallH
     companion object {
         // Native ceiling also permits the opt-in direct-reader CI profile.
         private const val MAX_READ_BYTES = 16 * 1024 * 1024
+        private const val MAX_SHARED_TEXT_BYTES = 8 * 1024 * 1024
         private const val BUFFER_BYTES = 8192
 
         private fun queryDisplayName(resolver: ContentResolver, uri: Uri): String {

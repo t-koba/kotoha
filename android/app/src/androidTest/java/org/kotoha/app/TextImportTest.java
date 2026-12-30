@@ -48,6 +48,18 @@ public final class TextImportTest extends ActivityInstrumentationTestCase2<MainA
                 new Class<?>[] {ActivityPluginBinding.class},
                 (proxy, method, args) -> "getActivity".equals(method.getName()) ? activity : null);
     }
+    private Reply takeSharedText(TextImportPlugin plugin) throws Exception {
+        Reply reply = new Reply();
+        runTestOnUiThread(() -> plugin.onMethodCall(new MethodCall("takeSharedText", null), reply));
+        await(reply);
+        return reply;
+    }
+
+    private static Intent shareText(String text) {
+        return new Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_TEXT, text);
+    }
+
     private void await(Reply reply) throws Exception {
         // Reuse the configured native-test wait budget, not an import runtime deadline.
         android.os.Bundle args = ((android.test.InstrumentationTestRunner) getInstrumentation()).getArguments();
@@ -372,4 +384,57 @@ public final class TextImportTest extends ActivityInstrumentationTestCase2<MainA
         assertEquals(Boolean.FALSE, model.value);
         runTestOnUiThread(modelPlugin::onDetachedFromActivity);
     }
+    public void testColdStartTextShareIsInMemoryAndOneShot() throws Exception {
+        CapturingActivity activity = new CapturingActivity();
+        activity.setIntent(shareText("selected text"));
+        TextImportPlugin fresh = new TextImportPlugin();
+        fresh.onAttachedToActivity(binding(activity));
+        Reply first = takeSharedText(fresh);
+        assertNull(first.error);
+        assertEquals(Collections.singletonMap("text", "selected text"), first.value);
+        assertNull(takeSharedText(fresh).value);
+        fresh.onDetachedFromActivity();
+    }
+
+    public void testWarmTextShareIgnoresFileAndMalformedIntents() throws Exception {
+        TextImportPlugin active = plugin();
+        runTestOnUiThread(() -> active.onNewIntent(shareText("new text")));
+        Reply shared = takeSharedText(active);
+        assertNull(shared.error);
+        assertEquals(Collections.singletonMap("text", "new text"), shared.value);
+        assertNull(takeSharedText(active).value);
+
+        Intent withAttachment = shareText("text only")
+                .putExtra(Intent.EXTRA_STREAM, uri("ok"));
+        runTestOnUiThread(() -> active.onNewIntent(withAttachment));
+        assertEquals(Collections.singletonMap("text", "text only"), takeSharedText(active).value);
+
+        Intent nonText = new Intent(Intent.ACTION_SEND).setType("application/pdf")
+                .putExtra(Intent.EXTRA_STREAM, uri("ok"));
+        runTestOnUiThread(() -> active.onNewIntent(nonText));
+        assertNull(takeSharedText(active).value);
+
+        Intent missing = new Intent(Intent.ACTION_SEND).setType("text/plain");
+        runTestOnUiThread(() -> active.onNewIntent(missing));
+        assertNull(takeSharedText(active).value);
+    }
+
+    public void testOversizedSharedTextIsRejectedBeforeDart() throws Exception {
+        TextImportPlugin active = plugin();
+        char[] chars = new char[8 * 1024 * 1024 + 1];
+        Arrays.fill(chars, 'x');
+        Intent share = shareText(new String(chars));
+        runTestOnUiThread(() -> active.onNewIntent(share));
+        Reply tooLarge = takeSharedText(active);
+        assertEquals("too_large", ((Map<?, ?>) tooLarge.value).get("error"));
+    }
+
+    public void testManifestAdvertisesPlainTextShareTarget() throws Exception {
+        Intent share = shareText("selected text").setPackage(getActivity().getPackageName());
+        android.content.pm.ResolveInfo resolved = getActivity().getPackageManager()
+                .resolveActivity(share, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY);
+        assertNotNull("Share target resolves from Android manifest", resolved);
+        assertEquals(MainActivity.class.getName(), resolved.activityInfo.name);
+    }
+
 }

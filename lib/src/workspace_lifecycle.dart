@@ -34,7 +34,9 @@ mixin _WorkspaceLifecycle on State<TextWorkspacePage>
     _exitListener = AppLifecycleListener(onExitRequested: _onExitRequested);
     initBackup();
     _logAccessibilityState('init');
-    unawaited(_startDraftRestore());
+    final draftRestore = _startDraftRestore();
+    setSharedTextDeliveryHandler(_consumeSharedText);
+    unawaited(_enableSharedTextAfterRestore(draftRestore));
   }
 
   @override
@@ -68,6 +70,7 @@ mixin _WorkspaceLifecycle on State<TextWorkspacePage>
 
   @override
   void dispose() {
+    setSharedTextDeliveryHandler(null);
     _exitListener.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _sourceImportNotice.dispose();

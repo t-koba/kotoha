@@ -24,6 +24,44 @@ const _mobileImport = MethodChannel('org.kotoha/text_import');
 const maxTextImportBytes = 8 * 1024 * 1024;
 const maxAudioImportBytes = 16 * 1024 * 1024;
 
+/// Installs the one-shot Android share-intent notification handler.
+/// The native adapter retains only an in-memory payload until [takeSharedText].
+void setSharedTextDeliveryHandler(Future<void> Function()? handler) {
+  if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+  _mobileImport.setMethodCallHandler(
+    handler == null
+        ? null
+        : (call) async {
+            if (call.method != 'sharedTextAvailable') {
+              throw MissingPluginException('Unknown text-import callback.');
+            }
+            await handler();
+          },
+  );
+}
+
+/// Consumes one Android plain-text share, if one is pending.
+Future<String?> takeSharedText() async {
+  if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return null;
+  try {
+    final value = await _mobileImport.invokeMapMethod<String, Object?>(
+      'takeSharedText',
+    );
+    if (value == null) return null;
+    if (value['error'] == 'too_large') throw const TextDocumentTooLarge();
+    final text = value['text'];
+    if (text is! String || text.isEmpty) return null;
+    if (utf8.encode(text).length > maxTextImportBytes) {
+      throw const TextDocumentTooLarge();
+    }
+    return text;
+  } on MissingPluginException {
+    return null;
+  } on PlatformException {
+    throw const FormatException('Shared text import failed.');
+  }
+}
+
 class TextDocument {
   const TextDocument(this.name, this.readAsBytes);
 
