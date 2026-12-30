@@ -470,6 +470,15 @@ class XCTestCiSummaryTests(unittest.TestCase):
             '-resultBundlePath "$RUNNER_TEMP/ios-vision-probe.xcresult"', ios_vision_probe,
         )
         self.assertIn("-only-testing:RunnerTests/AppleVisionProbeTests", ios_vision_probe)
+        macos_vision_probe = next(
+            step for step in steps if step.startswith("Probe Apple Vision with synthetic text\n")
+        )
+        self.assertIn("continue-on-error: true", macos_vision_probe)
+        self.assertIn('probe="$RUNNER_TEMP/apple-vision-probe"', macos_vision_probe)
+        self.assertIn(
+            'swiftc -parse-as-library -o "$probe" tools/apple_vision_probe.swift tools/apple_vision_probe_main.swift',
+            macos_vision_probe,
+        )
         voiceover = next(step for step in steps if "\n        id: macos-native-export-ui-test\n" in step)
         retained_voiceover = next(
             step for step in steps if "\n        id: macos-native-export-result-upload\n" in step

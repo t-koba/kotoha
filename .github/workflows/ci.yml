@@ -1163,7 +1163,12 @@ jobs:
         if: ${{ !cancelled() && steps.validation-build.outcome == 'success' }}
         continue-on-error: true
         timeout-minutes: 5
-        run: swift -DAPPLE_VISION_PROBE_EXECUTABLE tools/apple_vision_probe.swift
+        run: |
+          set -euo pipefail
+          probe="$RUNNER_TEMP/apple-vision-probe"
+          trap 'rm -f "$probe"' EXIT
+          swiftc -parse-as-library -o "$probe" tools/apple_vision_probe.swift tools/apple_vision_probe_main.swift
+          "$probe"
       - name: Exercise workspace export with native Cancel independently of VoiceOver
         id: macos-native-cancel
         if: ${{ !cancelled() && steps.validation-build.outcome == 'success' }}
