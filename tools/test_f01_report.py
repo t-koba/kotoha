@@ -38,7 +38,7 @@ def unassessed(direction_id, reason):
 
 
 def report(directions, unassessed_directions):
-    return {"schema_version": 3, "vector_id": "f01-meaning-v3", "model_id": MODEL_ID,
+    return {"schema_version": 4, "vector_id": "f01-meaning-v3", "model_id": MODEL_ID,
             "model_sha256": MODEL_SHA256, "directions": directions,
             "unassessed_directions": unassessed_directions}
 
@@ -51,6 +51,11 @@ class F01ReportTest(unittest.TestCase):
             [unassessed("ja-en", "inference_failed"),
              unassessed("en-gu", "inference_not_attempted"),
              unassessed("en-ml", "inference_not_attempted")],
+        ))
+        validate_report(report(
+            [assessed("en-ja"), assessed("ja-en")],
+            [unassessed("en-gu", "route_not_configured"),
+             unassessed("en-ml", "route_not_configured")],
         ))
 
     def test_case_outcomes_do_not_create_a_direction_verdict(self):
@@ -77,7 +82,7 @@ class F01ReportTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_report(with_text)
         legacy = report([assessed(direction_id) for direction_id in DIRECTIONS], [])
-        legacy["schema_version"] = 2
+        legacy["schema_version"] = 3
         with self.assertRaises(ValueError):
             validate_report(legacy)
         attempted_after_stop = report(

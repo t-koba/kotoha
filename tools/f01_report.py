@@ -44,7 +44,7 @@ def validate_report(report: Any) -> None:
     _check(
         _keys(report, {"schema_version", "vector_id", "model_id", "model_sha256", "directions", "unassessed_directions"})
         and type(report["schema_version"]) is int
-        and report["schema_version"] == 3
+        and report["schema_version"] == 4
         and report["vector_id"] == "f01-meaning-v3"
         and report["model_id"] == MODEL_ID
         and report["model_sha256"] == MODEL_SHA256
@@ -92,7 +92,7 @@ def validate_report(report: Any) -> None:
             and direction["assessment_status"] == "not_assessed"
             and (direction["source_language"], direction["target_language"]) == DIRECTIONS[direction["id"]]
             and direction["form_status"] == "not_requested"
-            and direction["reason_code"] in {"inference_failed", "inference_not_attempted"}
+            and direction["reason_code"] in {"inference_failed", "inference_not_attempted", "route_not_configured"}
         )
     assessed_ids = [direction["id"] for direction in assessed]
     unassessed_ids = [direction["id"] for direction in unassessed]
@@ -118,10 +118,14 @@ def validate_report(report: Any) -> None:
             _check(not stopped)
             failed = True
             previous_failed = True
-        else:
+        elif reason == "inference_not_attempted":
             _check(previous_failed or stopped)
             stopped = True
-    _check(not unassessed or failed)
+        # route_not_configured is a policy exclusion, not a failed direction.
+    only_route_exclusions = bool(unassessed) and all(
+        direction["reason_code"] == "route_not_configured" for direction in unassessed
+    )
+    _check(not unassessed or failed or only_route_exclusions)
 
 
 def validate_file(path: str | Path) -> None:

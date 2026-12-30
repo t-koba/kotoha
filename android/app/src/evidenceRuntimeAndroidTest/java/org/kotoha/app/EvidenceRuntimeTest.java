@@ -919,12 +919,14 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
             if (!expectedIds.contains(direction.id) ||
                     reasons.put(direction.id, direction.reasonCode) != null ||
                     (!"inference_failed".equals(direction.reasonCode) &&
-                            !"inference_not_attempted".equals(direction.reasonCode))) {
+                            !"inference_not_attempted".equals(direction.reasonCode) &&
+                            !"route_not_configured".equals(direction.reasonCode))) {
                 throw new IllegalArgumentException("invalid F01 unassessed direction");
             }
         }
         boolean stopped = false;
         boolean previousFailed = false;
+        boolean failed = false;
         List<String> expectedUnassessedOrder = new ArrayList<>();
         for (F01Direction direction : vector.directions) {
             boolean hasOutput = outputsByDirection.containsKey(direction.id);
@@ -941,11 +943,13 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
             }
 
             expectedUnassessedOrder.add(direction.id);
+            // Route exclusions do not stop attempts in later configured directions.
             if ("inference_failed".equals(reason)) {
                 if (stopped) {
                     throw new IllegalArgumentException("F01 failure followed an unattempted direction");
                 }
                 previousFailed = true;
+                failed = true;
             } else if ("inference_not_attempted".equals(reason)) {
                 if (!previousFailed && !stopped) {
                     throw new IllegalArgumentException("missing F01 failure before unattempted direction");
@@ -961,8 +965,18 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
         if (!actualUnassessedOrder.equals(expectedUnassessedOrder)) {
             throw new IllegalArgumentException("F01 unassessed directions are out of order");
         }
+        boolean onlyRouteExclusions = !unassessed.isEmpty();
+        for (F01UnassessedDirection direction : unassessed) {
+            if (!"route_not_configured".equals(direction.reasonCode)) {
+                onlyRouteExclusions = false;
+            }
+        }
+        if (!unassessed.isEmpty() && !failed && !onlyRouteExclusions) {
+            throw new IllegalArgumentException(
+                    "F01 unassessed directions require failure or policy exclusion");
+        }
         JSONObject report = new JSONObject();
-        report.put("schema_version", 3);
+        report.put("schema_version", 4);
         report.put("vector_id", vector.id);
         report.put("model_id", "plamo-3-translate-0.8b");
         report.put("model_sha256", PLAMO_MODEL_SHA256);
@@ -1367,7 +1381,7 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
             completeOutputs.put(direction.id, outputs);
         }
         JSONObject complete = buildF01Report(vector, completeOutputs, Collections.emptyList());
-        assertEquals(3, complete.getInt("schema_version"));
+        assertEquals(4, complete.getInt("schema_version"));
         assertEquals(4, complete.getJSONArray("directions").length());
         assertEquals(0, complete.getJSONArray("unassessed_directions").length());
         JSONObject completeDirection = complete.getJSONArray("directions").getJSONObject(0);
@@ -1395,6 +1409,26 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
         assertEquals("not_assessed", partialRows.getJSONObject(0)
                 .getString("assessment_status"));
         assertFalse(partialRows.getJSONObject(0).has("meaning_status"));
+
+        List<F01UnassessedDirection> routeExcluded = new ArrayList<>();
+        Map<String, String[]> routeOutputs = new HashMap<>();
+        for (F01Direction direction : vector.directions) {
+            if (isConfiguredPlamoRouteDirection(direction.id)) {
+                routeOutputs.put(direction.id, completeOutputs.get(direction.id));
+            } else {
+                routeExcluded.add(new F01UnassessedDirection(
+                        direction.id, direction.sourceLanguage, direction.targetLanguage,
+                        "route_not_configured"));
+            }
+        }
+        JSONObject routePolicy = buildF01Report(vector, routeOutputs, routeExcluded);
+        assertEquals(2, routePolicy.getJSONArray("directions").length());
+        JSONArray excludedRows = routePolicy.getJSONArray("unassessed_directions");
+        assertEquals(2, excludedRows.length());
+        assertEquals("route_not_configured",
+                excludedRows.getJSONObject(0).getString("reason_code"));
+        assertEquals("route_not_configured",
+                excludedRows.getJSONObject(1).getString("reason_code"));
 
         String[] oneIncompleteOutput = completeOutputs.get(completed.id).clone();
         oneIncompleteOutput[0] = "";
@@ -1497,7 +1531,7 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                     if (!isConfiguredPlamoRouteDirection(direction.id)) {
                         runtimeUnassessed.add(new F01UnassessedDirection(
                                 direction.id, direction.sourceLanguage,
-                                direction.targetLanguage, "inference_not_attempted"));
+                                direction.targetLanguage, "route_not_configured"));
                         continue;
                     }
                     String[] sources = new String[direction.cases.size()];
