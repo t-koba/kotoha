@@ -620,11 +620,16 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
     XCTAssertTrue(paste.waitForExistence(timeout: timeout))
     paste.tap()
     assertField(id, label: label, value: "العربية")
+    assertKeyboardFocus(id)
 
-    // No re-tap through the RTL-to-LTR edit: delete the known RTL value, then type
-    // Latin. The exact final value checks input focus survived both direction rebuilds.
+    // Keep the RTL clear and LTR insertion as separate keyboard transactions.
+    // The field rebuilds when direction changes; check the empty LTR state and
+    // retained focus before typing, without retapping to mask a focus loss.
     // This is input-focus evidence, not VoiceOver/accessibility focus.
-    app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "العربية".count) + "Latin")
+    app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "العربية".count))
+    assertField(id, label: label, value: "")
+    assertKeyboardFocus(id)
+    app.typeText("Latin")
     assertField(id, label: label, value: "Latin")
     // Tap the next native field and verify it receives keyboard input. Flutter widget
     // tests separately cover keyboard traversal order; iPhone XCUI has no Tab key API.
