@@ -3,6 +3,11 @@
 ## Current product state
 
 Kotoha ships a manual text workspace: users enter or import text, edit separate translation fields, and copy or export content. The Android translation adapter remains an opt-in evidence prototype. The operator has selected PLaMo 3 Translate 0.8B Q4_K_M for personal use, but the app root opts out of local prompting and ordinary Android builds omit the native runtime; user-facing automatic translation is not enabled. The evidence adapter carries an explicit, deployment-configurable generation budget on each job (defaults 2048/128/8); this does not establish model support or enable the production route. See the Android evidence generation budget in the README for overrides.
+Generated output is applied only to the workspace's in-memory translation field.
+It is not written to the encrypted draft store until the user explicitly
+chooses Save or Save and exit. The synthetic-output widget test in
+`test/workspace_translate_test.dart` checks this UI boundary; it does not
+establish native-runtime logging or persistence behavior.
 
 ## Selected personal-use model: PLaMo 3 Translate 0.8B
 
