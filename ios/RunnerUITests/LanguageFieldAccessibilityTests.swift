@@ -634,7 +634,7 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
     // even though the software keyboard is present. Tap the actual visible key so
     // this transition follows the same input path as a user pressing Backspace.
     for _ in "العربية" {
-      let deleteKey = app.keys[XCUIKeyboardKey.delete.rawValue]
+      let deleteKey = app.keys.matching(identifier: "delete").firstMatch
       XCTAssertTrue(deleteKey.waitForExistence(timeout: timeout),
                     "Software keyboard Delete key must exist while editing \(id)")
       XCTAssertTrue(deleteKey.isHittable,
