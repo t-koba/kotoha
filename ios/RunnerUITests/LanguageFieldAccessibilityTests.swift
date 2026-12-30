@@ -213,10 +213,23 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
       guard requestExists, importButton.exists, importButton.isEnabled, importButton.isHittable else { break }
     }
     guard let cancel = presented else {
+      // Recent Files pickers expose an out-of-process browsing root in the
+      // host-app tree. These scalar observations distinguish a missing
+      // presentation from an XCUI scope/label mismatch; they never satisfy the
+      // real Cancel, dismissal, or exact-draft assertions above.
+      let filesBrowser = app.otherElements.matching(NSPredicate(
+        format: "identifier BEGINSWITH %@", "DOC.browsingRoot Source:")).firstMatch
+      let filesCancel = filesBrowser.descendants(matching: .button).matching(
+        NSPredicate(format: "label == %@", "Cancel")).firstMatch
+      let documentsAppState = XCUIApplication(bundleIdentifier: "com.apple.DocumentsApp").state.rawValue
+      let filesState = "filesRoot=\(filesBrowser.exists), "
+        + "filesCancel=\(filesCancel.exists), "
+        + "filesCancelHittable=\(filesCancel.exists && filesCancel.isHittable), "
+        + "documentsAppState=\(documentsAppState)"
       XCTFail("System document picker must be presented; "
         + importDiagnostics(transaction: transaction, attempt: lastAttempt, request: request,
                             presentation: presentation, cancelLookup: cancelLookup,
-                            signals: signals))
+                            signals: signals) + ", " + filesState)
       return
     }
     XCTAssertTrue(cancel.exists && cancel.isHittable,
