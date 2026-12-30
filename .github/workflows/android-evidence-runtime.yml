@@ -516,7 +516,8 @@ jobs:
           failures = status["failures"]
           directions = {"en-ja", "ja-en", "en-gu", "en-ml"}
           categories = {
-              "native_terminal_failed", "cleanup_unconfirmed", "harness_or_protocol_failed"
+              "native_terminal_failed", "cleanup_unconfirmed", "deadline_exceeded",
+              "harness_or_protocol_failed"
           }
           cleanup_states = {"confirmed", "unconfirmed", "unknown"}
           stages = {
@@ -553,6 +554,10 @@ jobs:
                   sys.exit("recoverable native failure lacks confirmed cleanup")
               if category == "native_terminal_failed" and stage != "native_terminal":
                   sys.exit("recoverable native failure has the wrong stage")
+              if category == "deadline_exceeded" and cleanup != "confirmed":
+                  sys.exit("deadline failure lacks confirmed cleanup")
+              if category == "deadline_exceeded" and stage != "poll_deadline":
+                  sys.exit("deadline failure has the wrong stage")
               if category == "harness_or_protocol_failed" and stage == "native_terminal":
                   sys.exit("harness failure claims the native terminal stage")
               if category == "cleanup_unconfirmed" and cleanup != "unconfirmed":
