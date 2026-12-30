@@ -256,9 +256,15 @@ LLVM-exception. These are source candidates, not a reconstruction of the
 patched NDK or a claim that all extracted code survives linking.
 
 The r28c prebuilt's [source manifest](https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+/refs/tags/ndk-r28c/clang-r530567e/clang_source_info.md)
-pins that LLVM base and lists the downstream patches from
-[`llvm_android`](https://android.googlesource.com/toolchain/llvm_android/+/e727bfb014bd436f581a66a450c939a6983a1fc3/).
-One listed [compiler-rt FMV patch](https://android.googlesource.com/toolchain/llvm_android/+/e727bfb014bd436f581a66a450c939a6983a1fc3/patches/cherry/933d6be8e8c4a81f6409f4daaf704e7f363c6508.patch)
+pins that LLVM base and lists the downstream patches. An Android NDK
+[issue clarification](https://github.com/android/ndk/issues/1894#issuecomment-1583219147)
+says the source-info file covers the whole toolchain, not only Clang; a
+[follow-up](https://github.com/android/ndk/issues/1894#issuecomment-1583217184)
+points to the pinned [`PATCHES.json`](https://android.googlesource.com/toolchain/llvm_android/+/e727bfb014bd436f581a66a450c939a6983a1fc3/patches/PATCHES.json)
+and source-manager instructions for reconstructing the patches. This resolves
+manifest scope for the LLVM runtime family, but not the exact per-object
+patched source/header inputs or build options; those remain open. One listed
+[compiler-rt FMV patch](https://android.googlesource.com/toolchain/llvm_android/+/e727bfb014bd436f581a66a450c939a6983a1fc3/patches/cherry/933d6be8e8c4a81f6409f4daaf704e7f363c6508.patch)
 changes `cpu_model/aarch64/fmv/android.inc` and `hwcap.inc`; the pinned
 [upstream `aarch64.c`](https://github.com/llvm/llvm-project/blob/3b5e7c83a6e226d5bd7ed2e9b67449b64812074c/compiler-rt/lib/builtins/cpu_model/aarch64.c)
 includes both on Android. The earlier Android evidence-runtime inventory from
