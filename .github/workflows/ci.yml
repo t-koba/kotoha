@@ -1041,14 +1041,13 @@ jobs:
           xcodebuild build-for-testing -workspace macos/Runner.xcworkspace -scheme Runner \
             -configuration Debug -sdk macosx \
             -destination "platform=macOS" -destination-timeout 60 \
-            -only-testing:RunnerUITests/NativeExportPanelUITests/testNativeSavePanelIsAccessibleAndCancelPreservesDraft \
+            -only-testing:RunnerUITests/NativeExportPanelUITests/testVoiceOverSourceLanguageEditorName \
             -parallel-testing-enabled NO \
             CODE_SIGN_IDENTITY="-"
-      # Keep the upstream editor-name probe visible without gating independent
-      # native export, cancellation or Keychain checks below.
-      - name: Diagnose VoiceOver editor names and export through XCUI (non-gating)
+      # The scoped XCTest expectations classify only the known empty editor
+      # name; unrelated assertions remain blocking and diagnostic artifacts persist.
+      - name: Diagnose the macOS VoiceOver editor name with strict expectations
         id: macos-native-export-ui-test
-        continue-on-error: true
         timeout-minutes: 5
         env:
           MACOS_PANEL_TIMEOUT_SECONDS: '15'
@@ -1062,23 +1061,23 @@ jobs:
             -configuration Debug -sdk macosx \
             -resultBundlePath "$result_bundle" \
             -destination "platform=macOS" -destination-timeout 60 \
-            -only-testing:RunnerUITests/NativeExportPanelUITests/testNativeSavePanelIsAccessibleAndCancelPreservesDraft \
+            -only-testing:RunnerUITests/NativeExportPanelUITests/testVoiceOverSourceLanguageEditorName \
             -parallel-testing-enabled NO -test-timeouts-enabled YES \
             -default-test-execution-time-allowance "$MACOS_UI_TEST_TIMEOUT_SECONDS" \
             -maximum-test-execution-time-allowance "$MACOS_UI_TEST_TIMEOUT_SECONDS" \
             CODE_SIGN_IDENTITY="-"
-      - name: Retain failed macOS VoiceOver XCTest result bundle
+      - name: Retain macOS VoiceOver XCTest result bundle
         id: macos-native-export-result-upload
-        if: ${{ always() && steps.macos-native-export-ui-test.outcome == 'failure' }}
+        if: ${{ always() && (steps.macos-native-export-ui-test.outcome == 'success' || steps.macos-native-export-ui-test.outcome == 'failure') }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: macos-voiceover-xcresult-${{ github.run_attempt }}
           path: ${{ runner.temp }}/macos-voiceover-${{ github.run_id }}-${{ github.run_attempt }}.xcresult
           if-no-files-found: error
           retention-days: 7
-      - name: Export failed macOS VoiceOver attachments for inspection
+      - name: Export macOS VoiceOver diagnostic attachments for inspection
         id: macos-native-export-attachments-export
-        if: ${{ always() && steps.macos-native-export-ui-test.outcome == 'failure' }}
+        if: ${{ always() && (steps.macos-native-export-ui-test.outcome == 'success' || steps.macos-native-export-ui-test.outcome == 'failure') }}
         timeout-minutes: 5
         run: |
           set -euo pipefail
