@@ -1047,6 +1047,11 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                 failure.getCause() instanceof F01TerminalInferenceFailure;
     }
 
+    /** The evidence-only route policy; the remaining F01 directions are diagnostics. */
+    private static boolean isConfiguredPlamoRouteDirection(String directionId) {
+        return "en-ja".equals(directionId) || "ja-en".equals(directionId);
+    }
+
     private static final class F01FailureDiagnostic {
         final String directionId;
         final String failureCategory;
@@ -1294,6 +1299,10 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
     }
 
     public void testF01RuleExamplesAreConsistent() throws Exception {
+        assertTrue(isConfiguredPlamoRouteDirection("en-ja"));
+        assertTrue(isConfiguredPlamoRouteDirection("ja-en"));
+        assertFalse(isConfiguredPlamoRouteDirection("en-gu"));
+        assertFalse(isConfiguredPlamoRouteDirection("en-ml"));
         assertTrue(isRecoverableF01Failure(new F01BatchFailure(
                 new F01TerminalInferenceFailure(), true, "native_terminal", 2, 8)));
         assertFalse(isRecoverableF01Failure(new F01BatchFailure(
@@ -1485,6 +1494,12 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                 for (int directionIndex = 0;
                         directionIndex < f01Vector.directions.size(); directionIndex++) {
                     F01Direction direction = f01Vector.directions.get(directionIndex);
+                    if (!isConfiguredPlamoRouteDirection(direction.id)) {
+                        runtimeUnassessed.add(new F01UnassessedDirection(
+                                direction.id, direction.sourceLanguage,
+                                direction.targetLanguage, "inference_not_attempted"));
+                        continue;
+                    }
                     String[] sources = new String[direction.cases.size()];
                     String[] sourceLanguages = new String[direction.cases.size()];
                     String[] targetLanguages = new String[direction.cases.size()];
@@ -1504,8 +1519,10 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                         failureDiagnostics.add(f01FailureDiagnostic(direction.id, failure));
                         Throwable directionFailure = failure.getCause() == null
                                 ? failure : failure.getCause();
-                        // F01 records each direction; route behavior is checked separately.
-                        if (!isRecoverableF01Failure(failure)) {
+                        // A failed configured route blocks inference evidence even when
+                        // cleanup succeeds; non-route F01 directions were not attempted.
+                        if (isConfiguredPlamoRouteDirection(direction.id) ||
+                                !isRecoverableF01Failure(failure)) {
                             if (batchFailure == null) batchFailure = directionFailure;
                             else batchFailure.addSuppressed(directionFailure);
                         }

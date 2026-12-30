@@ -31,7 +31,7 @@ the pinned model’s documented coverage.
 
 ## Evidence and remaining gates
 
-Ordinary published pushes keep `run_plamo_inference=false` and exercise only synthetic lifecycle coverage. The input-free workflow wrapper is dispatched explicitly with the pinned English-license digest, `run_plamo_inference=true`, and import-only disabled.
+Ordinary published pushes keep `run_plamo_inference=false` and exercise only synthetic lifecycle coverage. The input-free workflow wrapper is dispatched explicitly with the pinned English-license digest, `run_plamo_inference=true`, and import-only disabled. Its native F01 run now measures only the two directions declared by the evidence route policy; other vector directions are recorded `not_assessed` with `inference_not_attempted`, rather than required as an all-direction gate. The separate Flutter app-route tests remain the end-to-end checks for those configured directions.
 
 The [API 35 evidence run](distribution_evidence.md) exercised English →
 Japanese before direction-specific policy was introduced. Instrumentation
