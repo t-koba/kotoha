@@ -3,10 +3,19 @@ import CoreText
 import Foundation
 import Vision
 
-// Synthetic, non-gating diagnostic only; revisions are not a product fallback.
-private let expectedLines = ["Kotoha OCR 123", "Layout sample 456"]
+// Self-authored, non-gating fixtures. Revisions are diagnostics, not fallbacks.
+private struct Fixture {
+  let language: String
+  let lines: [String]
+}
 
-private func syntheticTextImage() -> (CGImage, Data)? {
+private let fixtures = [
+  Fixture(language: "en-US", lines: ["Kotoha OCR 123", "Layout sample 456"]),
+  Fixture(language: "ja-JP", lines: ["こんにちは 123", "日本語テスト 456"]),
+  Fixture(language: "ar-SA", lines: ["مرحبا 123", "لغة عربية 456"]),
+]
+
+private func syntheticTextImage(lines: [String]) -> (CGImage, Data)? {
   let width = 1200
   let height = 400
   let colorSpace = CGColorSpaceCreateDeviceRGB()
@@ -26,12 +35,18 @@ private func syntheticTextImage() -> (CGImage, Data)? {
 
     context.setFillColor(CGColor(gray: 1, alpha: 1))
     context.fill(CGRect(x: 0, y: 0, width: width, height: height))
-    let font = CTFontCreateWithName("Helvetica-Bold" as CFString, 76, nil)
-    let attributes: [NSAttributedString.Key: Any] = [
-      NSAttributedString.Key(kCTFontAttributeName as String): font,
-      NSAttributedString.Key(kCTForegroundColorAttributeName as String): CGColor(gray: 0, alpha: 1),
-    ]
-    for (index, text) in expectedLines.enumerated() {
+    let baseFont = CTFontCreateWithName("Helvetica-Bold" as CFString, 76, nil)
+    for (index, text) in lines.enumerated() {
+      let cfText = text as CFString
+      let font = CTFontCreateForString(
+        baseFont,
+        cfText,
+        CFRange(location: 0, length: CFStringGetLength(cfText))
+      )
+      let attributes: [NSAttributedString.Key: Any] = [
+        NSAttributedString.Key(kCTFontAttributeName as String): font,
+        NSAttributedString.Key(kCTForegroundColorAttributeName as String): CGColor(gray: 0, alpha: 1),
+      ]
       let line = CTLineCreateWithAttributedString(
         NSAttributedString(string: text, attributes: attributes)
       )
@@ -57,6 +72,7 @@ private func normalizedText(_ text: String) -> String {
 
 @available(iOS 15.0, macOS 12.0, *)
 private func recognitionResult(
+  fixture: Fixture,
   levelName: String,
   revision: Int,
   image: CGImage,
@@ -72,6 +88,7 @@ private func recognitionResult(
   catch {
     let error = error as NSError
     return [
+      "fixture_language": fixture.language,
       "level": levelName,
       "revision": revision,
       "status": "language-query-failed",
@@ -80,19 +97,19 @@ private func recognitionResult(
       "error_description": error.localizedDescription,
     ]
   }
-  let english = languages.first(where: { $0.lowercased() == "en-us" })
-    ?? languages.first(where: { $0.lowercased().hasPrefix("en-") })
-    ?? languages.first(where: { $0.lowercased() == "en" })
-  guard let english else {
+  guard let language = languages.first(where: {
+    $0.caseInsensitiveCompare(fixture.language) == .orderedSame
+  }) else {
     return [
+      "fixture_language": fixture.language,
       "level": levelName,
       "revision": revision,
-      "status": "english-unavailable",
+      "status": "language-unavailable",
       "supported_languages": languages,
     ]
   }
 
-  request.recognitionLanguages = [english]
+  request.recognitionLanguages = [language]
   do {
     try withExtendedLifetime(pixels) {
       try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
@@ -100,10 +117,11 @@ private func recognitionResult(
   } catch {
     let error = error as NSError
     return [
+      "fixture_language": fixture.language,
       "level": levelName,
       "revision": revision,
       "status": "recognition-failed",
-      "language": english,
+      "language": language,
       "supported_languages": languages,
       "error_domain": error.domain,
       "error_code": error.code,
@@ -114,7 +132,7 @@ private func recognitionResult(
   let observations = request.results ?? []
   let recognized = observations.map { $0.topCandidates(1).first?.string ?? "" }
   let normalizedRecognized = recognized.map(normalizedText)
-  let normalizedExpected = expectedLines.map(normalizedText)
+  let normalizedExpected = fixture.lines.map(normalizedText)
   let exactMatch = normalizedRecognized == normalizedExpected
   let boxes: [[String: Any]] = observations.enumerated().map { index, observation in
     let box = observation.boundingBox
@@ -134,13 +152,14 @@ private func recognitionResult(
     }
 
   return [
+    "fixture_language": fixture.language,
     "level": levelName,
     "revision": revision,
     "status": exactMatch ? "matched" : (recognized.isEmpty ? "no-text" : "mismatch"),
-    "language": english,
+    "language": language,
     "supported_languages": languages,
-    "expected_text": expectedLines.joined(separator: " "),
-    "expected_lines": expectedLines,
+    "expected_text": fixture.lines.joined(separator: " "),
+    "expected_lines": fixture.lines,
     "recognized_text": recognized,
     "exact_match": exactMatch,
     "reading_order_matches_synthetic": exactMatch,
@@ -152,25 +171,29 @@ private func recognitionResult(
 
 @available(iOS 15.0, macOS 12.0, *)
 private func probe() -> [String: Any] {
-  guard let (image, pixels) = syntheticTextImage() else {
-    return report("synthetic-image-failed")
-  }
   let supportedRevisions = VNRecognizeTextRequest.supportedRevisions.sorted()
   let currentRevision = VNRecognizeTextRequest.currentRevision
   let defaultRevision = VNRecognizeTextRequest.defaultRevision
-  let results = supportedRevisions.flatMap { revision in
-    ["accurate", "fast"].map {
-      recognitionResult(
-        levelName: $0,
-        revision: revision,
-        image: image,
-        pixels: pixels
-      )
+  let results = fixtures.flatMap { fixture -> [[String: Any]] in
+    guard let (image, pixels) = syntheticTextImage(lines: fixture.lines) else {
+      return [["fixture_language": fixture.language, "status": "synthetic-image-failed"]]
+    }
+    return supportedRevisions.flatMap { revision in
+      ["accurate", "fast"].map {
+        recognitionResult(
+          fixture: fixture,
+          levelName: $0,
+          revision: revision,
+          image: image,
+          pixels: pixels
+        )
+      }
     }
   }
   return report("probe-completed", [
     "current_revision": currentRevision,
     "default_revision": defaultRevision,
+    "fixture_languages": fixtures.map(\.language),
     "supported_revisions": supportedRevisions,
     "tested_revisions": supportedRevisions,
     "recognition_results": results,
