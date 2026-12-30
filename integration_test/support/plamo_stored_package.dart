@@ -5,6 +5,7 @@ import 'package:kotoha/local_translation.dart';
 import 'package:kotoha/main.dart';
 import 'package:kotoha/model_package_android.dart';
 import 'package:kotoha/model_terms_import.dart';
+import 'package:kotoha/workspace_draft_store.dart';
 
 Future<ModelPackageIdentity> uniqueStoredUserLocalPlamoIdentity() async {
   var count = 0;
@@ -35,8 +36,9 @@ Future<ModelPackageIdentity> uniqueStoredUserLocalPlamoIdentity() async {
 /// a user without the original folder. Opt into the pinned local policy.
 Future<void> activateStoredPlamo(
   WidgetTester tester,
-  ModelPackageIdentity package,
-) async {
+  ModelPackageIdentity package, {
+  WorkspaceDraftStore? draftStore,
+}) async {
   final session = ModelSession();
   await tester.pumpWidget(
     MaterialApp(
@@ -47,6 +49,7 @@ Future<void> activateStoredPlamo(
         onLocaleChanged: (_) {},
         trustedModelManifestKeysJson: '[]',
         modelSession: session,
+        draftStore: draftStore,
         promptPolicy: userLocalPlamoPrompts,
       ),
     ),

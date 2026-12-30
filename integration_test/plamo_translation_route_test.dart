@@ -4,7 +4,10 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:kotoha/draft_store.dart' show DraftSnapshot;
 import 'package:kotoha/model_package_android.dart';
+import 'package:kotoha/workspace.dart' show TextWorkspaceDraft;
+import 'package:kotoha/workspace_draft_store.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'support/plamo_stored_package.dart';
@@ -23,6 +26,47 @@ const _directions = <_Direction>[
 String? _storedManifestDigest;
 var _previousRouteCleanupConfirmed = true;
 
+final class _RecordingWorkspaceDraftStore implements WorkspaceDraftStore {
+  int saveCalls = 0;
+
+  @override
+  Future<DraftSnapshot?> load() async => null;
+
+  @override
+  Future<DraftSnapshot?> inspectPending() async => null;
+
+  @override
+  Future<String?> pendingRevision() async => null;
+
+  @override
+  Future<bool> pendingIsEmpty() async => false;
+
+  @override
+  Future<String> save(
+    TextWorkspaceDraft draft, {
+    required String? expectedRevision,
+  }) async {
+    saveCalls++;
+    return 'revision-$saveCalls';
+  }
+
+  @override
+  Future<String> resumePending({
+    required String pendingRevision,
+    required String? expectedRevision,
+  }) => throw StateError('unexpected pending draft');
+
+  @override
+  Future<void> discardPending({
+    required String pendingRevision,
+    required String? expectedRevision,
+  }) => throw StateError('unexpected pending draft');
+
+  @override
+  Future<void> preservePending({required String pendingRevision}) =>
+      throw StateError('unexpected pending draft');
+}
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
@@ -35,10 +79,21 @@ void main() {
       }
 
       final storedIdentity = await uniqueStoredUserLocalPlamoIdentity();
+      final draftStore = _RecordingWorkspaceDraftStore();
       _storedManifestDigest = storedIdentity.manifestDigest;
       try {
-        await activateStoredPlamo(tester, storedIdentity);
+        await activateStoredPlamo(
+          tester,
+          storedIdentity,
+          draftStore: draftStore,
+        );
         await _translateDirection(tester, direction);
+        expect(
+          draftStore.saveCalls,
+          0,
+          reason:
+              'Translation output stays unsaved until the user chooses Save.',
+        );
       } finally {
         _previousRouteCleanupConfirmed = await _cancelActiveTranslationIfNeeded(
           tester,
