@@ -64,7 +64,6 @@ public final class MainActivityBackupRouteTest extends MainActivityTestBase {
             // reviewed does, so the pre-restore flag differs from the
             // exported snapshot.
             setField("translation-text-0", TRANSLATION, DIVERGED_TRANSLATION);
-            reveal("end of cards", n -> named(n, "Add translation")).recycle();
             click("stage=restore-mark-reviewed", n -> named(n, "Mark reviewed"));
             awaitAbsent("stage=restore-flag-absent-before-restore",
                     n -> named(n, "Translation 1 needs review"));
