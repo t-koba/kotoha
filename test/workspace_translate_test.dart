@@ -5,11 +5,57 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/semantics.dart' show SemanticsAction;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kotoha/draft_store.dart' show DraftSnapshot;
 import 'package:kotoha/l10n/app_localizations.dart';
 import 'package:kotoha/main.dart';
 import 'package:kotoha/src/translation_prompting.dart';
+import 'package:kotoha/workspace.dart' show TextWorkspaceDraft;
+import 'package:kotoha/workspace_draft_store.dart';
 
 import 'support/synthetic_model_package.dart';
+
+class _CountingWorkspaceDraftStore implements WorkspaceDraftStore {
+  int saveCalls = 0;
+  TextWorkspaceDraft? savedDraft;
+
+  @override
+  Future<DraftSnapshot?> load() async => null;
+
+  @override
+  Future<DraftSnapshot?> inspectPending() async => null;
+
+  @override
+  Future<String?> pendingRevision() async => null;
+
+  @override
+  Future<bool> pendingIsEmpty() async => false;
+
+  @override
+  Future<String> save(
+    TextWorkspaceDraft draft, {
+    required String? expectedRevision,
+  }) async {
+    saveCalls++;
+    savedDraft = draft;
+    return 'revision-$saveCalls';
+  }
+
+  @override
+  Future<String> resumePending({
+    required String pendingRevision,
+    required String? expectedRevision,
+  }) => throw StateError('unexpected pending draft');
+
+  @override
+  Future<void> discardPending({
+    required String pendingRevision,
+    required String? expectedRevision,
+  }) => throw StateError('unexpected pending draft');
+
+  @override
+  Future<void> preservePending({required String pendingRevision}) =>
+      throw StateError('unexpected pending draft');
+}
 
 void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
@@ -46,6 +92,7 @@ void main() {
     WidgetTester tester, {
     required ModelSession session,
     TranslationPrompting? prompting = const PlamoPrompting(),
+    WorkspaceDraftStore? draftStore,
   }) async {
     final package = session.authorization;
     await tester.pumpWidget(
@@ -57,6 +104,7 @@ void main() {
           onLocaleChanged: (_) {},
           trustedModelManifestKeysJson: '',
           modelSession: session,
+          draftStore: draftStore,
           promptPolicy: {
             if (prompting != null && package != null)
               (package.provenance, package.manifestDigest, 'de', 'ar'):
@@ -163,6 +211,38 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('incomplete or invalid text'), findsOneWidget);
     expect(field.controller!.text, 'translated output');
+  }, variant: const TargetPlatformVariant({TargetPlatform.android}));
+
+  testWidgets('translation stays unsaved until the user saves the workspace', (
+    tester,
+  ) async {
+    final store = _CountingWorkspaceDraftStore();
+    final authorization = await acceptSyntheticModel();
+    final session = ModelSession()
+      ..authorization = authorization
+      ..registry.install(authorization)
+      ..registry.activate(authorization.manifestDigest);
+    session.grantRuntimeTranslationUse(DateTime.utc(2026, 1, 1));
+
+    await pumpWorkspace(tester, session: session, draftStore: store);
+    await fillCard(tester);
+    await tester.ensureVisible(translateButton());
+    await tester.tap(translateButton());
+    await tester.pumpAndSettle();
+
+    final field = tester.widget<TextField>(
+      find.byKey(const ValueKey('translation-text-0')),
+    );
+    expect(field.controller!.text, 'translated output');
+    expect(store.saveCalls, 0);
+
+    final saveButton = find.byKey(const ValueKey('save-workspace'));
+    await tester.ensureVisible(saveButton);
+    await tester.pumpAndSettle();
+    await tester.tap(saveButton);
+    await tester.pumpAndSettle();
+    expect(store.saveCalls, 1);
+    expect(store.savedDraft?.translations.single.text, 'translated output');
   }, variant: const TargetPlatformVariant({TargetPlatform.android}));
 
   testWidgets(
