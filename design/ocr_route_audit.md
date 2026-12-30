@@ -77,18 +77,17 @@ API, not adoption or a quality/platform claim.
   general reading order, layout fidelity, device performance, or memory use.
   The operator's policy makes this OS-managed capability eligible for
   evaluation because Kotoha adds no model weights.
-  The latest non-gating Vision probe ran in CI run `52619465998` on SHA
+  A non-gating macOS Vision probe ran in CI run `52619465998` on SHA
   `107b20f0d4e2eb7b1e31c6f0f622845f29f7b1b4` (`vcs-read/48b5760072b442d48a019927a66bf6ee`).
-  The same macOS job failed on the separate native editor-name assertion; the
-  probe step itself completed and is the only evidence used here. On macOS
-  27.0.1, Vision reported current/default revision 3 and supported revisions
-  1–3; the probe tested all three. For every revision, `.fast` exactly matched
-  the two synthetic lines `Kotoha OCR 123` and `Layout sample 456`, returned
-  valid normalized lower-left boxes, and matched their synthetic reading
-  order. The `.fast` language lists were `[en-US]` at revision 1 and
-  `[de-DE, en-US, es-ES, fr-FR, it-IT, pt-BR]` at revisions 2 and 3.
+  On macOS 27.0.1, Vision reported current/default revision 3 and supported
+  revisions 1–3; the probe tested all three. For every revision, `.fast`
+  returned both synthetic lines `Kotoha OCR 123` and `Layout sample 456` in
+  the expected order with valid normalized lower-left boxes. The `.fast`
+  language lists were `[en-US]` at
+  revision 1 and `[de-DE, en-US, es-ES, fr-FR, it-IT, pt-BR]` at revisions 2
+  and 3.
 
-  `.accurate` failed on all three revisions with
+  `.accurate` failed on all three macOS revisions with
   `Foundation._GenericObjCError` code 0. Its language enumeration was `[en-US]`
   at revision 1; `[de-DE, en-US, es-ES, fr-FR, it-IT, pt-BR, zh-Hans, zh-Hant]`
   at revision 2; and `[ar-SA, ars-SA, cs-CZ, da-DK, de-DE, en-US, es-ES, fi-FI,
@@ -96,13 +95,33 @@ API, not adoption or a quality/platform claim.
   no-NO, pl-PL, pt-BR, ro-RO, ru-RU, sv-SE, th-TH, tr-TR, uk-UA, vi-VT,
   yue-Hans, yue-Hant, zh-Hans, zh-Hant]` at revision 3. These are API-reported
   language enumerations, not successful recognition results; the accurate
-  request failed even where a language was listed. The synthetic fast result
-  does not establish recognition quality, a Japanese fast route, file/privacy
-  behavior, performance, or product OCR. Vision remains unadopted; all product
-  adoption gates below still apply.
-  The same synthetic probe is wired as a separate non-gating XCTest on iOS
-  Simulator 26.2. That platform has no runtime result yet; no iOS recognition
-  behavior is claimed until the next CI run reports it.
+  request failed even where a language was listed. A later macOS accessibility
+  run, CI `52675669259`, recorded `nativeLabelPresent=false` and
+  `announcementPresent=unavailable` for the separate source-editor probe
+  (`vcs-read/f293a86dd6d84a11a085f0f8aebd5acb`); this is neither a positive nor
+  a negative VoiceOver announcement result. The expected failure keeps that
+  known naming limitation visible without claiming VoiceOver support.
+
+  The same Vision probe ran as a separate non-gating XCTest on iOS Simulator
+  26.2 in CI run `52675669259` on SHA
+  `97b2db3e883f8b06fd8db2a26331338fdc97d27c` (`vcs-read/d15b559fdb9f42d8874173468928a209`,
+  `vcs-read/cba04e9db9c74655a41f0981df9c1c0f`). It reported current/default
+  revision 3 and tested revisions 1–3. For all six `.fast`/`.accurate`
+  combinations, the raw `recognized_text` array listed both generated English
+  lines in order with valid normalized lower-left boxes. Revision 1
+  reported `[en-US]` for both levels; revision 2 `.fast` reported six
+  languages and `.accurate` additionally reported `zh-Hans` and `zh-Hant`;
+  revision 3 `.fast` reported six languages while `.accurate` reported 30,
+  including `ja-JP`, `ar-SA` and `zh-Hans`/`zh-Hant`. These are reported
+  language identifiers and one synthetic English fixture, not Japanese/Arabic
+  recognition evidence, real-image quality, physical-device behavior, file or
+  privacy lifecycle, performance, or product OCR. The differing macOS and iOS
+  `.accurate` results are platform-specific observations, not a contradiction.
+  In both historical outputs, `recognized_text` listed both expected lines and
+  `reading_order_matches_synthetic` was true, but `exact_match` only checked
+  the first line. The shared probe now requires the complete normalized line
+  sequence before reporting `matched`; that correction has not run in CI yet.
+  Vision remains unadopted; all product adoption gates below still apply.
 - [Android ML Kit Text Recognition v2](https://developers.google.com/ml-kit/vision/text-recognition/v2/android)
   offers bundled, statically linked recognizers for Latin, Chinese, Devanagari,
   Japanese and Korean scripts. Google reports about 4 MB added per script and

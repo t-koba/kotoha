@@ -5,7 +5,6 @@ import Vision
 
 // Synthetic, non-gating diagnostic only; revisions are not a product fallback.
 private let expectedLines = ["Kotoha OCR 123", "Layout sample 456"]
-private let expectedText = expectedLines[0]
 
 private func syntheticTextImage() -> (CGImage, Data)? {
   let width = 1200
@@ -116,8 +115,7 @@ private func recognitionResult(
   let recognized = observations.map { $0.topCandidates(1).first?.string ?? "" }
   let normalizedRecognized = recognized.map(normalizedText)
   let normalizedExpected = expectedLines.map(normalizedText)
-  let joinedText = normalizedRecognized.joined(separator: " ")
-  let exactMatch = joinedText.contains(normalizedText(expectedText))
+  let exactMatch = normalizedRecognized == normalizedExpected
   let boxes: [[String: Any]] = observations.enumerated().map { index, observation in
     let box = observation.boundingBox
     return [
@@ -141,11 +139,11 @@ private func recognitionResult(
     "status": exactMatch ? "matched" : (recognized.isEmpty ? "no-text" : "mismatch"),
     "language": english,
     "supported_languages": languages,
-    "expected_text": expectedText,
+    "expected_text": expectedLines.joined(separator: " "),
     "expected_lines": expectedLines,
     "recognized_text": recognized,
     "exact_match": exactMatch,
-    "reading_order_matches_synthetic": normalizedRecognized == normalizedExpected,
+    "reading_order_matches_synthetic": exactMatch,
     "bounding_box_origin": "normalized-lower-left",
     "normalized_bounding_boxes_valid": normalizedBoundsValid,
     "observations": boxes,
