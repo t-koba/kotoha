@@ -223,12 +223,25 @@ and closed until evidence is tied to the same release artifact:
   The schema-7 evidence-runtime artifact also records selected
   `libc++_static.a` members and separate `libflutter.so` and `libdartjni.so`
   libraries. The [NDK C++ runtime
-  guidance](https://developer.android.com/ndk/guides/cpp-support) cautions that
-  the static runtime is generally appropriate only when one shared library in
-  the app uses it. The current evidence does not establish other packaged
-  libraries' C++ runtime composition or whether C++ types/allocations cross
-  library boundaries; this remains an unresolved compatibility question, not
-  a demonstrated defect, license finding, or release authorization.
+  guidance](https://developer.android.com/ndk/guides/cpp-support) advises a
+  shared runtime for apps with multiple shared libraries. The Android
+  evidence-runtime CI log identifies Flutter 3.47.9 (`vcs-read/afa71dfff8674ad8a860f6a3dbae0c33`).
+  That source tag defines a libc++ source set, sets `_LIBCPP_ABI_NAMESPACE` to
+  `__fl`, and hides libc++abi symbols ([configuration](https://github.com/flutter/flutter/blob/3.47.9/engine/src/flutter/build/secondary/flutter/third_party/libcxx/config/__config_site),
+  [libc++ target](https://github.com/flutter/flutter/blob/3.47.9/engine/src/flutter/build/secondary/flutter/third_party/libcxx/BUILD.gn),
+  [libc++abi target](https://github.com/flutter/flutter/blob/3.47.9/engine/src/flutter/build/secondary/flutter/third_party/libcxxabi/BUILD.gn);
+  receipts `92bbe058f3b6ead60ff3504386f98608f29db9f1c21fcd4dd960af4d71a7e42b`,
+  `ec5ee70ea453fa88af9caff1d14247ffaba108b3a8c97edad95cadc842208c4c`,
+  `267fa3620a5c4f8ef1c8b5f2ac326c66d0c395fde417031b49f5c89a42faa178`). This
+  is source-level evidence of an engine-owned namespaced libc++ configuration,
+  not direct proof of the exact stripped `libflutter.so` symbols. The same CI
+  log resolves `jni` 1.1.2; its CMake target builds `libdartjni.so` from C-only
+  sources and declares `LANGUAGES C` ([source](https://github.com/dart-lang/native/blob/jni-v1.1.2/pkgs/jni/src/CMakeLists.txt),
+  receipt `4ab61f96a0ae4b32b1b43f0c499497ef007398bd7e7c06dae65fe10a67b1dd56`).
+  The Vulkan validation layer's runtime composition and cross-library C++
+  ownership remain unestablished. The package-level static-runtime
+  compatibility question therefore remains unresolved, not a demonstrated
+  defect, license finding, or release authorization.
 
   The historical schema-4 artifact from CI run `51934737403`, attempt `1`, source
   SHA `099881eba5309f3a98cddec3451d88f7d7a862fc`, is
