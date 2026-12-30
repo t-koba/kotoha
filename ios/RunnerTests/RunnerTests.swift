@@ -649,3 +649,16 @@ class RunnerTests: XCTestCase {
     }
   }
 }
+
+final class AppleVisionProbeTests: XCTestCase {
+  func testSyntheticTextRecognition() {
+    guard #available(iOS 15.0, *) else {
+      print("KotohaAppleVisionProbe {\"status\":\"api-unavailable\"}")
+      return
+    }
+    let result = AppleVisionProbe.run()
+    let data = try? JSONSerialization.data(withJSONObject: result, options: [.sortedKeys])
+    print("KotohaAppleVisionProbe " +
+      (data.flatMap { String(data: $0, encoding: .utf8) } ?? "{\"status\":\"report-encoding-failed\"}"))
+  }
+}

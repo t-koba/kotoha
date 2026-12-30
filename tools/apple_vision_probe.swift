@@ -56,6 +56,7 @@ private func normalizedText(_ text: String) -> String {
   text.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ").lowercased()
 }
 
+@available(iOS 15.0, macOS 12.0, *)
 private func recognitionResult(
   levelName: String,
   revision: Int,
@@ -151,6 +152,7 @@ private func recognitionResult(
   ]
 }
 
+@available(iOS 15.0, macOS 12.0, *)
 private func probe() -> [String: Any] {
   guard let (image, pixels) = syntheticTextImage() else {
     return report("synthetic-image-failed")
@@ -177,6 +179,17 @@ private func probe() -> [String: Any] {
   ])
 }
 
-let result = probe()
-let data = try? JSONSerialization.data(withJSONObject: result, options: [.sortedKeys])
-print(data.flatMap { String(data: $0, encoding: .utf8) } ?? "{\"status\":\"report-encoding-failed\"}")
+enum AppleVisionProbe {
+  @available(iOS 15.0, macOS 12.0, *)
+  static func run() -> [String: Any] { probe() }
+}
+
+#if APPLE_VISION_PROBE_EXECUTABLE
+if #available(macOS 12.0, *) {
+  let result = AppleVisionProbe.run()
+  let data = try? JSONSerialization.data(withJSONObject: result, options: [.sortedKeys])
+  print(data.flatMap { String(data: $0, encoding: .utf8) } ?? "{\"status\":\"report-encoding-failed\"}")
+} else {
+  print("{\"status\":\"api-unavailable\"}")
+}
+#endif

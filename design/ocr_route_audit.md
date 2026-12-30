@@ -100,6 +100,9 @@ API, not adoption or a quality/platform claim.
   does not establish recognition quality, a Japanese fast route, file/privacy
   behavior, performance, or product OCR. Vision remains unadopted; all product
   adoption gates below still apply.
+  The same synthetic probe is wired as a separate non-gating XCTest on iOS
+  Simulator 26.2. That platform has no runtime result yet; no iOS recognition
+  behavior is claimed until the next CI run reports it.
 - [Android ML Kit Text Recognition v2](https://developers.google.com/ml-kit/vision/text-recognition/v2/android)
   offers bundled, statically linked recognizers for Latin, Chinese, Devanagari,
   Japanese and Korean scripts. Google reports about 4 MB added per script and

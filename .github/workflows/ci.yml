@@ -707,6 +707,26 @@ jobs:
             -default-test-execution-time-allowance "$IOS_TEST_TIMEOUT_SECONDS" \
             -maximum-test-execution-time-allowance "$IOS_TEST_TIMEOUT_SECONDS" \
             KOTOHA_AX_TIMEOUT_SECONDS="$IOS_AX_TIMEOUT_SECONDS" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY="-"
+      # Non-gating synthetic probe; it evaluates the OS API, not a product route.
+      - name: Probe Apple Vision with synthetic text on iOS Simulator
+        if: ${{ !cancelled() && steps.ios-debug-build.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          IOS_SIMULATOR_OS: '26.2'
+          IOS_SIMULATOR_DEVICE: iPhone 17
+        run: |
+          set -euo pipefail
+          xcodebuild test -workspace ios/Runner.xcworkspace -scheme Runner \
+            -configuration Debug -sdk iphonesimulator \
+            -resultBundlePath "$RUNNER_TEMP/ios-vision-probe.xcresult" \
+            -destination "platform=iOS Simulator,OS=$IOS_SIMULATOR_OS,name=$IOS_SIMULATOR_DEVICE" \
+            -destination-timeout 60 \
+            -only-testing:RunnerTests/AppleVisionProbeTests \
+            -parallel-testing-enabled NO -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance 120 \
+            -maximum-test-execution-time-allowance 120 \
+            CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY="-"
       - name: Write sanitized iOS CI stage summary
         if: ${{ always() && steps.ios-checkout.outcome == 'success' }}
         continue-on-error: true
@@ -1143,7 +1163,7 @@ jobs:
         if: ${{ !cancelled() && steps.validation-build.outcome == 'success' }}
         continue-on-error: true
         timeout-minutes: 5
-        run: swift tools/apple_vision_probe.swift
+        run: swift -DAPPLE_VISION_PROBE_EXECUTABLE tools/apple_vision_probe.swift
       - name: Exercise workspace export with native Cancel independently of VoiceOver
         id: macos-native-cancel
         if: ${{ !cancelled() && steps.validation-build.outcome == 'success' }}
