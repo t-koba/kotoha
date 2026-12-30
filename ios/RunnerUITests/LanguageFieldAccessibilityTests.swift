@@ -70,6 +70,9 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
   }
 
   override func tearDownWithError() throws {
+    if (testRun?.totalFailureCount ?? 0) > 0 {
+      retainFailureDiagnostics()
+    }
     UIPasteboard.general.items = [] // Only synthetic test text was placed here.
     app.terminate()
   }
@@ -103,11 +106,6 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
   func testImportChannelPresentsSystemPickerAndCancellationKeepsDraft() {
     // Real Dart -> implicit-engine channel -> active-scene UIKit presentation.
     // No fixture is selected here: provider read/scope paths are unit-tested separately.
-    addTeardownBlock { [self] in
-      if (self.testRun?.totalFailureCount ?? 0) > 0 {
-        self.retainFailureDiagnostics()
-      }
-    }
     let source = reveal("source-text")
     source.tap()
     app.typeText("unsaved source")
