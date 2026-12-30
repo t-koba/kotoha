@@ -630,7 +630,17 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
     // The field rebuilds when direction changes; check the empty LTR state and
     // retained focus before typing, without retapping to mask a focus loss.
     // This is input-focus evidence, not VoiceOver/accessibility focus.
-    app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "العربية".count))
+    // XCTest's synthesized DEL batch can leave the focused native field unchanged
+    // even though the software keyboard is present. Tap the actual visible key so
+    // this transition follows the same input path as a user pressing Backspace.
+    for _ in "العربية" {
+      let deleteKey = app.keys[XCUIKeyboardKey.delete.rawValue]
+      XCTAssertTrue(deleteKey.waitForExistence(timeout: timeout),
+                    "Software keyboard Delete key must exist while editing \(id)")
+      XCTAssertTrue(deleteKey.isHittable,
+                    "Software keyboard Delete key must be hittable while editing \(id)")
+      deleteKey.tap()
+    }
     assertField(id, label: label, value: "")
     assertKeyboardFocus(id)
     app.typeText("Latin")
