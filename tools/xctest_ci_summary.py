@@ -37,18 +37,32 @@ _XCUI_CASES = {
     "LanguageFieldAccessibilityTests/testJapaneseTargetLanguageField()": "japanese-target-language-field",
     "LanguageFieldAccessibilityTests/testImportChannelPresentsSystemPickerAndCancellationKeepsDraft()": "import-channel-system-picker-cancellation-keeps-draft",
 }
+_IOS_NATIVE_RUNNER_CASES = {
+    "RunnerTests/testPrivacyCoverIsIdempotentAndLeavesContentAttached()": "privacy-cover",
+    "RunnerTests/testOptInNativeReadMemoryProfile()": "native-read-memory-profile",
+    "RunnerTests/testSpeechLanguageSelectionRequiresExactOrUniqueBaseMatch()": "speech-language-selection",
+    "RunnerTests/testAudioImportBoundsAndScopedAccessLifetime()": "audio-import-bounds-and-scope",
+    "RunnerTests/testSpeechRequestFailsClosedAndReturnsFinalOnDeviceText()": "speech-request-on-device",
+    "RunnerTests/testAudioReaderEnforcesRealFileDurationLimit()": "audio-duration-limit",
+    "RunnerTests/testTextImportReaderScopeAndReadFailures()": "import-scope-and-read-failures",
+    "RunnerTests/testTextImportReaderEnforcesSizeBeforeAndDuringRead()": "import-size-enforcement",
+    "RunnerTests/testImageTextReaderUsesRuntimeLanguageAndFailsClosed()": "image-reader-runtime-language",
+    "RunnerTests/testTextImportOpenRejectsMissingOrInvalidLimit()": "import-invalid-limit",
+    "RunnerTests/testImageTextOpenRejectsInvalidArgumentsAndEmptyLanguage()": "image-open-invalid-arguments",
+    "RunnerTests/testAudioTextRouteIsDisabledByDeploymentDefault()": "audio-route-disabled-by-default",
+    "RunnerTests/testAudioTextOpenRejectsInvalidArgumentsAndEmptyLanguage()": "audio-open-invalid-arguments",
+    "RunnerTests/testSelectedAudioTranscriptionRunsOnDeviceWhenSimulatorSupportsIt()": "audio-transcription-on-device",
+    "RunnerTests/testTextImportImplicitRegistrationScenePickerAndDelegates()": "import-scene-picker",
+    "RunnerTests/testTextImportPresentationFailureClearsPendingAndDelegates()": "import-presentation-failure",
+    "RunnerTests/testBackupReaderAcceptsAnyNameAndEnforcesMaxBytes()": "backup-reader-bounds",
+    "RunnerTests/testBackupOpenRejectsMissingOrInvalidLimit()": "backup-open-invalid-limit",
+    "RunnerTests/testBackupOpenPickedFixtureAndCancel()": "backup-open-picker-cancel",
+    "RunnerTests/testBackupCreatePickedAndCancelRemoveTempFile()": "backup-create-picker-cancel",
+    "RunnerTests/testBackupCreateRejectsInvalidArguments()": "backup-create-invalid-arguments",
+}
 SUITES = {
     "ios-xcui": _XCUI_CASES,
-    "ios-native": {
-        "RunnerTests/testPrivacyCoverIsIdempotentAndLeavesContentAttached()": "privacy-cover",
-        "RunnerTests/testOptInNativeReadMemoryProfile()": "native-read-memory-profile",
-        "RunnerTests/testTextImportReaderScopeAndReadFailures()": "import-scope-and-read-failures",
-        "RunnerTests/testTextImportReaderEnforcesSizeBeforeAndDuringRead()": "import-size-enforcement",
-        "RunnerTests/testTextImportOpenRejectsMissingOrInvalidLimit()": "import-invalid-limit",
-        "RunnerTests/testTextImportImplicitRegistrationScenePickerAndDelegates()": "import-scene-picker",
-        "RunnerTests/testTextImportPresentationFailureClearsPendingAndDelegates()": "import-presentation-failure",
-        **_KEYCHAIN_CASES,
-    },
+    "ios-native": {**_IOS_NATIVE_RUNNER_CASES, **_KEYCHAIN_CASES},
     "macos-keychain": _KEYCHAIN_CASES,
 }
 OUTCOMES = {

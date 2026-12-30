@@ -14,6 +14,35 @@ from tools.test_ci_summary import VALID_ENV, WORKFLOW
 PRIVATE_MARKER = "SYNTHETIC_PATH_SENTINEL"
 PRIVATE_MESSAGE = "Synthetic failure payload"
 PRIVACY_ID = "RunnerTests/testPrivacyCoverIsIdempotentAndLeavesContentAttached()"
+RUNNER_CASES = {
+    PRIVACY_ID: "privacy-cover",
+    "RunnerTests/testOptInNativeReadMemoryProfile()": "native-read-memory-profile",
+    "RunnerTests/testSpeechLanguageSelectionRequiresExactOrUniqueBaseMatch()": "speech-language-selection",
+    "RunnerTests/testAudioImportBoundsAndScopedAccessLifetime()": "audio-import-bounds-and-scope",
+    "RunnerTests/testSpeechRequestFailsClosedAndReturnsFinalOnDeviceText()": "speech-request-on-device",
+    "RunnerTests/testAudioReaderEnforcesRealFileDurationLimit()": "audio-duration-limit",
+    "RunnerTests/testTextImportReaderScopeAndReadFailures()": "import-scope-and-read-failures",
+    "RunnerTests/testTextImportReaderEnforcesSizeBeforeAndDuringRead()": "import-size-enforcement",
+    "RunnerTests/testImageTextReaderUsesRuntimeLanguageAndFailsClosed()": "image-reader-runtime-language",
+    "RunnerTests/testTextImportOpenRejectsMissingOrInvalidLimit()": "import-invalid-limit",
+    "RunnerTests/testImageTextOpenRejectsInvalidArgumentsAndEmptyLanguage()": "image-open-invalid-arguments",
+    "RunnerTests/testAudioTextRouteIsDisabledByDeploymentDefault()": "audio-route-disabled-by-default",
+    "RunnerTests/testAudioTextOpenRejectsInvalidArgumentsAndEmptyLanguage()": "audio-open-invalid-arguments",
+    "RunnerTests/testSelectedAudioTranscriptionRunsOnDeviceWhenSimulatorSupportsIt()": "audio-transcription-on-device",
+    "RunnerTests/testTextImportImplicitRegistrationScenePickerAndDelegates()": "import-scene-picker",
+    "RunnerTests/testTextImportPresentationFailureClearsPendingAndDelegates()": "import-presentation-failure",
+    "RunnerTests/testBackupReaderAcceptsAnyNameAndEnforcesMaxBytes()": "backup-reader-bounds",
+    "RunnerTests/testBackupOpenRejectsMissingOrInvalidLimit()": "backup-open-invalid-limit",
+    "RunnerTests/testBackupOpenPickedFixtureAndCancel()": "backup-open-picker-cancel",
+    "RunnerTests/testBackupCreatePickedAndCancelRemoveTempFile()": "backup-create-picker-cancel",
+    "RunnerTests/testBackupCreateRejectsInvalidArguments()": "backup-create-invalid-arguments",
+}
+RUNNER_RESULTS = {
+    PRIVACY_ID: "Failed",
+    "RunnerTests/testOptInNativeReadMemoryProfile()": "Skipped",
+    "RunnerTests/testTextImportReaderScopeAndReadFailures()": "Expected Failure",
+    "RunnerTests/testSelectedAudioTranscriptionRunsOnDeviceWhenSimulatorSupportsIt()": "Skipped",
+}
 KEYCHAIN_ID = "DraftKeychainTests/testCreateOnlyItemRoundTrip()"
 UNEXPECTED_ID = "DraftKeychainTests/testUnexpectedKeychainResultsUseFixedErrors()"
 CREATE_ID = "DraftKeychainTests/testCreateItem()"
@@ -84,11 +113,11 @@ class XCTestCiSummaryTests(unittest.TestCase):
         )
         self.tool.chmod(0o700)
 
-    def run_writer(self, suite, *options, **metadata):
+    def run_writer(self, suite, *options, max_output_bytes=4096, **metadata):
         return subprocess.run(
             [sys.executable, "-B", "-m", "tools.xctest_ci_summary", "--suite", suite,
              "--bundle", str(self.bundle), "--output", str(self.output),
-             "--timeout-seconds", "2", "--max-output-bytes", "4096", *options],
+             "--timeout-seconds", "2", "--max-output-bytes", str(max_output_bytes), *options],
             env=os.environ | VALID_ENV | self.tool_env | metadata, capture_output=True, timeout=5,
         )
 
@@ -115,41 +144,45 @@ class XCTestCiSummaryTests(unittest.TestCase):
         self.assertEqual(result, expected)
 
     def test_ios_cli_emits_only_fixed_ids_and_outcomes(self):
+        expected_allowlist = {
+            **RUNNER_CASES,
+            KEYCHAIN_ID: ROUND_TRIP["id"],
+            UNEXPECTED_ID: UNEXPECTED["id"],
+            **OPERATION_CASES,
+        }
+        self.assertEqual(summary.SUITES["ios-native"], expected_allowlist)
         fixture = tree(
-            case(PRIVACY_ID, "Failed", duration="0.01s", details=PRIVATE_MARKER, children=[
+            case(PRIVACY_ID, RUNNER_RESULTS[PRIVACY_ID], duration="0.01s", details=PRIVATE_MARKER, children=[
                 node("Failure Message", name=f"{PRIVATE_MESSAGE} {PRIVATE_MARKER}", children=[
                     node("Source Code Reference", name=PRIVATE_MARKER, nodeIdentifier=PRIVATE_MARKER),
                     node("Attachment", name=PRIVATE_MARKER),
                 ]),
                 node("Runtime Warning"),
             ]),
-            case("RunnerTests/testOptInNativeReadMemoryProfile()", "Skipped"),
-            case("RunnerTests/testTextImportReaderScopeAndReadFailures()", "Expected Failure"),
-            case("RunnerTests/testTextImportReaderEnforcesSizeBeforeAndDuringRead()"),
-            case("RunnerTests/testTextImportOpenRejectsMissingOrInvalidLimit()"),
-            case("RunnerTests/testTextImportImplicitRegistrationScenePickerAndDelegates()"),
-            case("RunnerTests/testTextImportPresentationFailureClearsPendingAndDelegates()"),
+            *(
+                case(identifier, RUNNER_RESULTS.get(identifier, "Passed"))
+                for identifier in RUNNER_CASES
+                if identifier != PRIVACY_ID
+            ),
             case(), case(UNEXPECTED_ID), *(case(identifier) for identifier in OPERATION_CASES),
         )
         self.fake_tool(f"print({json.dumps(fixture)!r})\nprint({PRIVATE_MARKER!r}, file=sys.stderr)")
         sidecar = self.tmp / "sidecar.json"
         sidecar.write_text(json.dumps(CREATE_STATUS), encoding="utf-8")
-        proc = self.run_writer("ios-native", "--create-status-sidecar", str(sidecar))
+        proc = self.run_writer("ios-native", "--create-status-sidecar", str(sidecar), max_output_bytes=16384)
         self.assertEqual((proc.returncode, proc.stdout, proc.stderr), (0, b"", b""))
+        expected_outcomes = {
+            slug: RUNNER_RESULTS.get(identifier, "Passed").replace(" ", "_").lower()
+            for identifier, slug in RUNNER_CASES.items()
+        }
+        expected_outcomes.update({slug: "passed" for slug in OPERATION_CASES.values()})
+        expected_outcomes.update({ROUND_TRIP["id"]: ROUND_TRIP["outcome"], UNEXPECTED["id"]: UNEXPECTED["outcome"]})
         self.assertEqual(json.loads(self.output.read_bytes()), {
             "schema_version": 5, "run_id": 123456, "attempt": 2, "sha": "a" * 40,
             "suite": "ios-native", "availability": "available", "reason": None,
             "cases": [
-                {"id": "import-invalid-limit", "outcome": "passed"},
-                {"id": "import-presentation-failure", "outcome": "passed"},
-                {"id": "import-scene-picker", "outcome": "passed"},
-                {"id": "import-scope-and-read-failures", "outcome": "expected_failure"},
-                {"id": "import-size-enforcement", "outcome": "passed"},
-                ROUND_TRIP,
-                *({"id": slug, "outcome": "passed"} for slug in OPERATION_CASES.values()),
-                UNEXPECTED,
-                {"id": "native-read-memory-profile", "outcome": "skipped"},
-                {"id": "privacy-cover", "outcome": "failed"},
+                {"id": slug, "outcome": outcome}
+                for slug, outcome in sorted(expected_outcomes.items())
             ],
         })
 
