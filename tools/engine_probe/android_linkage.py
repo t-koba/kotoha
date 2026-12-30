@@ -53,7 +53,7 @@ def parse_readelf(raw, max_bytes):
     }
 
 
-def parse_needed(text):
+def parse_needed(text, *, allow_empty=False):
     if text.count('Dynamic section at offset') != 1:
         raise ValueError('readelf dynamic section is missing or ambiguous')
     needed_lines = [line for line in text.splitlines()
@@ -67,7 +67,7 @@ def parse_needed(text):
         if len(name) > 255 or name in needed:
             raise ValueError('readelf needed-library identity is duplicate or too long')
         needed.append(name)
-    if not needed:
+    if not needed and not allow_empty:
         raise ValueError('readelf has no needed-library evidence')
     return needed
 

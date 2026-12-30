@@ -13,7 +13,7 @@ from tempfile import NamedTemporaryFile
 from pathlib import Path
 from zipfile import BadZipFile, ZipFile
 
-from tools.android_runtime_link import runtime_link
+from tools import android_runtime_link
 from tools.release_artifacts import FLUTTER_ASSETS, notice_identity, tracked_notices
 from tools.check_android_runtime_library import RUNTIME_LIBRARY
 
@@ -89,14 +89,14 @@ def build_inventory(
                     raise ValueError(f"unexpected Android notice: {name}")
                 with archive.open(info) as member:
                     record = {"path": name, **notice_identity(member, notices[name], "android", name)}
-            elif parts[2] == RUNTIME_LIBRARY and link_evidence is not None:
+            else:
                 with NamedTemporaryFile() as copy:
                     record = _member(archive, info, copy)
                     copy.flush()
-                    record["link"] = runtime_link(
-                        link_evidence / parts[1], Path(copy.name), link_map_max_bytes)
-            else:
-                record = _member(archive, info)
+                    record["elf"] = android_runtime_link.inspect_elf(Path(copy.name))
+                    if parts[2] == RUNTIME_LIBRARY and link_evidence is not None:
+                        record["link"] = android_runtime_link.runtime_link(
+                            link_evidence / parts[1], record["elf"], link_map_max_bytes)
             target.append(record)
 
     missing = notices.keys() - seen
@@ -109,7 +109,7 @@ def build_inventory(
     for rows in (native, licenses):
         rows.sort(key=lambda row: str(row["path"]))
     return {
-        "schema_version": 7,
+        "schema_version": 8,
         "evidence_only": True,
         "source_sha": source_sha,
         "run_id": run_id,
@@ -118,7 +118,9 @@ def build_inventory(
         "native_libraries": native,
         "license_assets": licenses,
         "limitations": (
-            "The report contains no APK/model bytes, test text, raw maps, section names or symbols; section identities "
+            "The report contains no APK/model bytes, test text, raw readelf output, maps, section names or symbols; "
+            "each packaged `lib/<abi>/*.so` member records its ELF build ID when present and ordered direct DT_NEEDED names. "
+            "This is not transitive dependency closure or device-runtime resolution evidence. Section identities "
             "are domain-separated SHA-256 values. Runtime source provenance contains only root-relative source/header "
             "paths, byte hashes and compile-command hashes; raw commands and host paths are omitted. Selected NDK "
             "archive members have byte hashes only when their names are unique; duplicate names are marked ambiguous, "

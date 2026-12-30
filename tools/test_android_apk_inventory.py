@@ -12,7 +12,7 @@ from pathlib import Path
 from zipfile import BadZipFile, ZipFile
 
 from tools.android_apk_inventory import build_inventory, main
-from tools.android_runtime_link import _archives, _selected_member_bytes
+from tools.android_runtime_link import _archives, _selected_member_bytes, inspect_elf
 from tools.release_artifacts import FLUTTER_ASSETS, tracked_notices
 
 SOURCE_SHA = "a" * 40
@@ -137,7 +137,39 @@ class SelectedArchiveMemberTests(unittest.TestCase):
                     _selected_member_bytes(member_tool, archive, ['unique.o'])
 
 
+class PackagedElfMetadataTests(unittest.TestCase):
+    def test_records_ordered_needed_names_and_allows_empty_dependencies(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / 'library.so'
+            path.write_bytes(b'fixture')
+            cases = [
+                (
+                    b'Dynamic section at offset 0x100 contains 2 entries:\n'
+                    b' 0x0000000000000001 (NEEDED) Shared library: [libc.so]\n'
+                    b' 0x0000000000000001 (NEEDED) Shared library: [libm.so]\n'
+                    b'Build ID: abcd\n',
+                    {'build_id': 'abcd', 'dt_needed': ['libc.so', 'libm.so']},
+                ),
+                (
+                    b'Dynamic section at offset 0x100 contains 1 entry:\n',
+                    {'build_id': None, 'dt_needed': []},
+                ),
+            ]
+            for output, expected in cases:
+                with self.subTest(expected=expected):
+                    completed = subprocess.CompletedProcess([], 0, output, b'')
+                    with patch('tools.android_runtime_link.subprocess.run',
+                               return_value=completed):
+                        self.assertEqual(inspect_elf(path), expected)
+
+
 class AndroidApkInventoryTests(unittest.TestCase):
+    def setUp(self):
+        self.elf = {'build_id': 'abcd', 'dt_needed': ['libc.so']}
+        patcher = patch('tools.android_runtime_link.inspect_elf', return_value=self.elf)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_inventory_hashes_selected_members_but_not_other_payloads(self):
         with tempfile.TemporaryDirectory() as temporary:
             apk = Path(temporary) / "app-debug.apk"
@@ -151,7 +183,7 @@ class AndroidApkInventoryTests(unittest.TestCase):
                 apk, source_sha=SOURCE_SHA, run_id="123", run_attempt="2",
                 notices={APK_LICENSE: NOTICES[APK_LICENSE]},
             )
-            self.assertEqual(report["schema_version"], 7)
+            self.assertEqual(report["schema_version"], 8)
             self.assertEqual(report["source_sha"], SOURCE_SHA)
             self.assertEqual(report["run_id"], "123")
             self.assertEqual(report["run_attempt"], "2")
@@ -166,6 +198,10 @@ class AndroidApkInventoryTests(unittest.TestCase):
             self.assertEqual(
                 report["native_libraries"][0]["sha256"],
                 hashlib.sha256(b"arm runtime").hexdigest(),
+            )
+            self.assertEqual(
+                [row['elf'] for row in report['native_libraries']],
+                [self.elf, self.elf],
             )
             self.assertEqual(
                 [row["path"] for row in report["license_assets"]], [APK_LICENSE]
@@ -279,7 +315,7 @@ class AndroidApkInventoryTests(unittest.TestCase):
                 f'project.o\t{project_archive}(llama.cpp.o)\tprivateSymbol\n',
                 encoding='utf-8')
             map_digest = hashlib.sha256(map_path.read_bytes()).hexdigest()
-            elf = {'build_id': 'abcd', 'needed': ['libm.so']}
+            elf = {'build_id': 'abcd', 'dt_needed': ['libm.so']}
             member_bytes = [{
                 'member': 'regex.cpp.o', 'status': 'hashed', 'size_bytes': len(b'regex object'),
                 'sha256': hashlib.sha256(b'regex object').hexdigest(),
@@ -302,7 +338,7 @@ class AndroidApkInventoryTests(unittest.TestCase):
                     return subprocess.CompletedProcess([], 0, deps_output, '')
                 raise AssertionError(f'unexpected Ninja tool: {tool}')
 
-            with (patch('tools.android_runtime_link._elf', side_effect=[elf, elf]) as inspect,
+            with (patch('tools.android_runtime_link.inspect_elf', side_effect=[elf, elf]) as inspect,
                   patch('tools.android_runtime_link._selected_member_bytes',
                         return_value=member_bytes),
                   patch('tools.android_runtime_source_provenance._run_ninja',
@@ -318,7 +354,7 @@ class AndroidApkInventoryTests(unittest.TestCase):
                     link['configured_llvm_ar_sha256'], hashlib.sha256(b'archive tool').hexdigest())
                 self.assertEqual(
                     link['configured_llvm_nm_sha256'], hashlib.sha256(b'nm tool').hexdigest())
-                self.assertEqual(link['needed'], ['libm.so'])
+                self.assertEqual(report['native_libraries'][0]['elf'], elf)
                 ndk_archive = next(row for row in link['archives'] if row['archive'] == archive.name)
                 self.assertEqual(ndk_archive['selected_member_bytes'], member_bytes)
                 self.assertEqual(ndk_archive['ndk_path'], 'toolchains/libc++_static.a')
@@ -359,7 +395,6 @@ class AndroidApkInventoryTests(unittest.TestCase):
                 retained = link['retained_sections']
                 self.assertEqual(retained['schema_version'], 1)
                 self.assertEqual(retained['map']['sha256'], map_digest)
-                self.assertEqual(link['build_id'], elf['build_id'])
                 self.assertEqual(report['native_libraries'][0]['sha256'],
                                  hashlib.sha256(b'packaged').hexdigest())
                 self.assertEqual(retained['archive_count'], 2)
@@ -385,7 +420,7 @@ class AndroidApkInventoryTests(unittest.TestCase):
 
                 _write_apk(apk, {f'lib/{abi.name}/{RUNTIME}': b'packaged'})
                 map_path.write_text('map still present for mismatch check\n', encoding='utf-8')
-                inspect.side_effect = [elf, {'build_id': 'abce', 'needed': ['libm.so']}]
+                inspect.side_effect = [elf, {'build_id': 'abce', 'dt_needed': ['libm.so']}]
                 with self.assertRaisesRegex(ValueError, 'does not match'):
                     build_inventory(
                         apk, notices={}, source_sha=SOURCE_SHA, run_id='123', run_attempt='1',

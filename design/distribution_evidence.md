@@ -130,18 +130,22 @@ and closed until evidence is tied to the same release artifact:
   library only in the evidence APK. It is not a 16 KB device execution test.
   Both this inventory and the unsigned release manifest check that the APK
   contains exactly the committed `assets/licenses/` files, byte for byte.
-  `android-evidence-runtime-apk-inventory` schema 7 binds each packaged
-  runtime to its CMake link output by matching GNU build ID and ordered ELF
-  `DT_NEEDED` entries across stripping. It records NDK/compiler identities,
-  archive digests/extractions and per-ABI retained-section summaries. Unique
-  selected NDK archive members carry byte size and SHA-256; duplicate names
-  remain ambiguous. CMake/Ninja provenance records root-relative Kotoha, pinned
-  llama.cpp, generated-build and NDK source/header identities, selected project
-  object hashes, compile-entry hashes and the Ninja tool hash. Raw commands,
-  host paths, maps, sections, symbols and binaries stay on the runner. Schema 7
-  also records NDK-relative archive paths and Git blob SHA-1 IDs for comparison
-  with public Git trees; SHA-256 remains the integrity digest, and a Git object
-  match does not establish notice applicability or distribution rights.
+  `android-evidence-runtime-apk-inventory` schema 8 records each packaged
+  `lib/<abi>/*.so` member's ordered direct ELF `DT_NEEDED` names and build ID
+  when present. The Kotoha runtime additionally matches its build ID and dependency
+  list to the CMake link output across stripping. This is direct-import
+  evidence only, not transitive dependency closure or proof that a name resolves
+  to a packaged or system library on a device. The inventory also records
+  NDK/compiler identities, archive digests/extractions and per-ABI
+  retained-section summaries. Unique selected NDK archive members carry byte
+  size and SHA-256; duplicate names remain ambiguous. CMake/Ninja provenance
+  records root-relative Kotoha, pinned llama.cpp, generated-build and NDK
+  source/header identities, selected project object hashes, compile-entry
+  hashes and the Ninja tool hash. Raw readelf output, commands, host paths, maps, sections, symbols and binaries
+  stay on the runner. Schema 8 also records NDK-relative
+  archive paths and Git blob SHA-1 IDs for comparison with public Git trees;
+  SHA-256 remains the integrity digest, and a Git object match does not
+  establish notice applicability or distribution rights.
 
   The earlier schema-6 artifact from CI run `52611127775` on published SHA
   `55b46b190c7ea2285cafabccd97e01911156d9eb` is
@@ -155,6 +159,14 @@ and closed until evidence is tied to the same release artifact:
   `repack.cpp.o` and `quants.c.o` names. Project-object basenames were resolved
   only by complete LLD extraction counts or unique symbol ownership; unresolved
   mappings fail closed. The report still aggregates retained sections by name.
+  Schema 7 recorded the packaged Kotoha runtime's direct `DT_NEEDED` list but
+  did not record direct dependencies for the other packaged `.so` files. The
+  newer schema-7 APK inventory from CI run `52675669259` on SHA
+  `97b2db3e883f8b06fd8db2a26331338fdc97d27c` binds `app-debug.apk` (175,582,681
+  bytes, SHA-256 `7a98537d836d41cd8a4a1b63382351b55fa551611af42aa833289c78680e0f71`)
+  and has a 12,380,740-byte metadata report. It retains the same per-DSO gap;
+  schema 8 extends the generator, and the exact post-change APK inventory still
+  needs CI confirmation.
 
   The exact NDK r28c [prebuilt tag](https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+/refs/tags/ndk-r28c/clang-r530567e/)
   says LLVM 19.0.1 based on `r530567e`; its `BUILD_INFO` pins

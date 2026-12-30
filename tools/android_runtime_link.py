@@ -1,4 +1,4 @@
-"""Bind private LLD link evidence to a packaged Android ELF."""
+"""Record packaged Android ELF imports and bind the Kotoha runtime link."""
 from collections import Counter, defaultdict
 import hashlib
 import json
@@ -124,14 +124,26 @@ def _section_id(kind: str, name: str) -> str:
     ).hexdigest()
 
 
-def _elf(path):
-    result = subprocess.run(['readelf', '-Wdn', path], capture_output=True)
+def inspect_elf(path: Path) -> dict:
+    try:
+        result = subprocess.run(
+            ['readelf', '-Wdn', str(path)], capture_output=True, timeout=30,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        raise ValueError('cannot inspect packaged ELF') from None
     if result.returncode:
-        raise ValueError('cannot inspect runtime ELF')
+        raise ValueError('cannot inspect packaged ELF')
     ids = re.findall(rb'Build ID: ([0-9a-f]+)\b', result.stdout)
-    if len(ids) != 1:
-        raise ValueError('missing or ambiguous runtime build ID')
-    return {'build_id': ids[0].decode(), 'needed': parse_needed(result.stdout.decode())}
+    if len(ids) > 1:
+        raise ValueError('ambiguous packaged ELF build ID')
+    try:
+        needed = parse_needed(result.stdout.decode('utf-8'), allow_empty=True)
+    except (UnicodeError, ValueError):
+        raise ValueError('cannot inspect packaged ELF dependencies') from None
+    return {
+        'build_id': ids[0].decode('ascii') if ids else None,
+        'dt_needed': needed,
+    }
 
 
 def _rows(path, header):
@@ -290,7 +302,7 @@ def _retained_sections(build: Path, ndk: Path, map_path: Path, max_bytes: int) -
     }
 
 
-def runtime_link(directory: Path, packaged: Path, map_max_bytes: int) -> dict:
+def runtime_link(directory: Path, packaged_elf: dict, map_max_bytes: int) -> dict:
     inputs = (directory / 'inputs').read_text(encoding='utf-8').splitlines()
     if len(inputs) != 8 or not all(Path(line).is_absolute() for line in inputs):
         raise ValueError('incomplete CMake runtime link record')
@@ -310,8 +322,10 @@ def runtime_link(directory: Path, packaged: Path, map_max_bytes: int) -> dict:
         raise ValueError('compiler outside Android NDK or not a file')
     # clang++ normally resolves to the same driver as clang.
     drivers = {path: _sha256(path) for path in {cc, cxx}}
-    elf = _elf(packaged)
-    if elf != _elf(linked):
+    if (not isinstance(packaged_elf, dict) or
+            not re.fullmatch(r'[0-9a-f]+', str(packaged_elf.get('build_id')))):
+        raise ValueError('missing or ambiguous runtime build ID')
+    if packaged_elf != inspect_elf(linked):
         raise ValueError('packaged runtime does not match recorded link')
     archive_tool = (cc.parent / 'llvm-ar').resolve(strict=True)
     if not archive_tool.is_file() or not archive_tool.is_relative_to(ndk):
@@ -324,7 +338,7 @@ def runtime_link(directory: Path, packaged: Path, map_max_bytes: int) -> dict:
     retained = _retained_sections(cwd, ndk, map_path, map_max_bytes)
     root = Path(__file__).resolve().parents[1]
     archive_records, extraction_evidence = _archives(directory, cwd, ndk, root, archive_tool)
-    return {**elf, 'ndk_revision': revision,
+    return {'ndk_revision': revision,
             'configured_clang_sha256': {'c': drivers[cc], 'cxx': drivers[cxx]},
             'configured_llvm_ar_sha256': _sha256(archive_tool),
             'configured_llvm_nm_sha256': _sha256(symbol_tool),

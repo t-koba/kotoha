@@ -116,10 +116,15 @@ The following gates remain open before the production automatic-translation rout
   plus Android system libraries. The Flutter app declares
   `assets/licenses/llama.cpp-MIT.txt` and registers the common MIT grant
   with the ggml copyright and adaptation notices.
-  The schema-7 [link inventory](distribution_evidence.md) records NDK-relative
-  archive paths, archive digests, selected member hashes and Git blob SHA-1
-  identities, alongside Kotoha/llama project compile-input provenance. The
-  exact artifact from CI run `52627991676`, attempt `1`, on published SHA
+  The schema-8 [link inventory generator](distribution_evidence.md) records
+  ordered direct `DT_NEEDED` names for every packaged `lib/<abi>/*.so` member; the
+  latest exact schema-7 APK inventory from run `52675669259` still contains
+  dependency data only for the Kotoha runtime, so complete per-DSO direct-
+  dependency evidence remains unestablished until the schema-8 artifact is
+  confirmed. The generator also records NDK-relative archive paths, archive
+  digests, selected member hashes and Git blob SHA-1 identities, alongside
+  Kotoha/llama project compile-input provenance. The historical exact artifact from CI run `52627991676`, attempt
+  `1`, on published SHA
   `d716e73f489f36394508f163300214c18a74bc97` matches all four extracted NDK
   runtime archives on both packaged ABIs to the exact r28c Gitiles tree
   entries, including `libc++_static.a`; see its SHA-256/blob table in
