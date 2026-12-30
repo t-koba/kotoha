@@ -104,8 +104,11 @@ final class NativeExportPanelUITests: XCTestCase {
     let missingName = sourceLanguage.label.isEmpty
     let announcesName = try voiceOverAnnounces(
       ["Source language"], service: voiceOver, maxSteps: 16)
+    let announcementStatus = announcesName.map { value in
+      value ? "present" : "absent"
+    } ?? "unavailable"
     print("VoiceOverSourceEditor nativeLabelPresent=\(!missingName) " +
-          "announcementPresent=\(announcesName)")
+          "announcementPresent=\(announcementStatus)")
     if missingName {
       // Expected failures pass the XCTest case, so retain the evidence
       // explicitly rather than relying on failure-only teardown attachments.
@@ -119,12 +122,14 @@ final class NativeExportPanelUITests: XCTestCase {
       XCTAssertFalse(missingName,
                      "The native source-language editor has no accessible name")
     }
-    XCTExpectFailure(
-      "<https://github.com/flutter/flutter/issues/120779> VoiceOver announcement for an unlabeled editor",
-      strict: true
-    ) {
-      XCTAssertFalse(missingName && !announcesName,
-                     "VoiceOver did not announce the unlabeled source-language editor")
+    if let announcesName {
+      XCTExpectFailure(
+        "<https://github.com/flutter/flutter/issues/120779> VoiceOver announcement for an unlabeled editor",
+        strict: true
+      ) {
+        XCTAssertFalse(missingName && !announcesName,
+                       "VoiceOver did not announce the unlabeled source-language editor")
+      }
     }
   }
 
@@ -134,11 +139,22 @@ final class NativeExportPanelUITests: XCTestCase {
     _ phrases: [String],
     service: XCUIVoiceOverService,
     maxSteps: Int
-  ) throws -> Bool {
+  ) throws -> Bool? {
     var remaining = phrases
     var previousUtterance: String?
     for _ in 0..<maxSteps {
-      let utterance = try service.moveForward().utterance
+      let utterance: String
+      do {
+        utterance = try service.moveForward().utterance
+      } catch {
+        let failure = error as NSError
+        if failure.domain == "com.apple.xctest.voiceoverservice" && failure.code == 3 {
+          // The host reports VoiceOver enabled but has no speech backend. Preserve
+          // the editor-name result while recording speech as unavailable, not false.
+          return nil
+        }
+        throw error
+      }
       if let previousUtterance, utterance == previousUtterance { break }
       previousUtterance = utterance
       remaining.removeAll { utterance.localizedCaseInsensitiveContains($0) }
