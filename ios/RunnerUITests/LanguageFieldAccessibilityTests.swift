@@ -626,6 +626,14 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
     assertField(id, label: label, value: "العربية")
     assertKeyboardFocus(id)
 
+    // A first-use iOS keyboard swipe-typing tutorial can cover the Delete key.
+    // Dismiss its system Continue button when present; keep the key assertion below.
+    let keyboardIntroductionContinue = app.buttons["Continue"]
+    if keyboardIntroductionContinue.waitForExistence(timeout: 1)
+      && keyboardIntroductionContinue.isHittable {
+      keyboardIntroductionContinue.tap()
+    }
+
     // Keep the RTL clear and LTR insertion as separate keyboard transactions.
     // The field rebuilds when direction changes; check the empty LTR state and
     // retained focus before typing, without retapping to mask a focus loss.
