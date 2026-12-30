@@ -8,7 +8,14 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
 
   /// Picks and decodes one source document through the shared import path.
   /// Returns null when the picker or PDF review is cancelled.
-  Future<String?> _pickSourceDocumentText() async {
+  Future<String?> _pickSourceDocumentText({bool imageText = false}) async {
+    if (imageText) {
+      final text = await recognizeImageText(
+        sourceLanguage: _sourceLanguage.text,
+      );
+      if (!mounted) return null;
+      return text;
+    }
     final file = await pickTextDocument(extensions: sourceImportExtensions);
     if (!mounted || file == null) return null;
     // The OS filter is advisory. Reject unsupported names before reading.
@@ -37,7 +44,11 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
     return text;
   }
 
-  Future<void> _importSource() async {
+  Future<void> _importSource() => _importSourceDocument(imageText: false);
+
+  Future<void> _importImageText() => _importSourceDocument(imageText: true);
+
+  Future<void> _importSourceDocument({required bool imageText}) async {
     if (_modelActionsDisabled) {
       return;
     }
@@ -45,19 +56,42 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
     setState(() => _importing = true);
     // Watch text edits, not selection/focus changes caused by the OS dialog.
     final snapshot = _sourceText.text;
+    final sourceLanguageSnapshot = _sourceLanguage.text;
     var sourceChanged = false;
+    var sourceLanguageChanged = false;
     void watchSource() {
       if (_sourceText.text != snapshot) sourceChanged = true;
     }
 
+    void watchSourceLanguage() {
+      if (_sourceLanguage.text != sourceLanguageSnapshot) {
+        sourceLanguageChanged = true;
+      }
+    }
+
+    bool importChanged() =>
+        sourceChanged ||
+        _sourceText.text != snapshot ||
+        (imageText &&
+            (sourceLanguageChanged ||
+                _sourceLanguage.text != sourceLanguageSnapshot));
+
+    void showChangedNotice() {
+      final strings = AppLocalizations.of(context)!;
+      _showSourceImportNotice(
+        imageText
+            ? strings.imageTextChangedNotice
+            : strings.importSourceChangedNotice,
+      );
+    }
+
     _sourceText.addListener(watchSource);
+    if (imageText) _sourceLanguage.addListener(watchSourceLanguage);
     try {
-      final text = await _pickSourceDocumentText();
+      final text = await _pickSourceDocumentText(imageText: imageText);
       if (!mounted || text == null) return;
-      if (sourceChanged || _sourceText.text != snapshot) {
-        _showSourceImportNotice(
-          AppLocalizations.of(context)!.importSourceChangedNotice,
-        );
+      if (importChanged()) {
+        showChangedNotice();
         return;
       }
       if (snapshot.isNotEmpty) {
@@ -81,13 +115,35 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
         );
         if (!mounted || replace != true) return;
       }
-      if (sourceChanged || _sourceText.text != snapshot) {
-        _showSourceImportNotice(
-          AppLocalizations.of(context)!.importSourceChangedNotice,
-        );
+      if (importChanged()) {
+        showChangedNotice();
         return;
       }
       setState(() => _replaceSourceDocument(text));
+    } on ImageRecognitionLanguageUnavailable {
+      if (mounted) {
+        _showSourceImportNotice(
+          AppLocalizations.of(context)!.imageTextLanguageUnavailableNotice,
+        );
+      }
+    } on ImageTextNotRecognized {
+      if (mounted) {
+        _showSourceImportNotice(
+          AppLocalizations.of(context)!.imageTextNoTextNotice,
+        );
+      }
+    } on ImageRecognitionFileTooLarge {
+      if (mounted) {
+        _showSourceImportNotice(
+          AppLocalizations.of(context)!.imageTextTooLargeNotice,
+        );
+      }
+    } on ImageRecognitionFailed {
+      if (mounted) {
+        _showSourceImportNotice(
+          AppLocalizations.of(context)!.imageTextFailureNotice,
+        );
+      }
     } on TextDocumentTooLarge {
       if (mounted) {
         _showSourceImportNotice(
@@ -102,6 +158,7 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
       }
     } finally {
       _sourceText.removeListener(watchSource);
+      if (imageText) _sourceLanguage.removeListener(watchSourceLanguage);
       if (mounted) setState(() => _importing = false);
     }
   }

@@ -1,18 +1,26 @@
 import CoreFoundation
 import Flutter
+import ImageIO
 import UIKit
 import UniformTypeIdentifiers
+import Vision
 
 // Typed adapter failures let Dart restore distinguish a wrong file type or an
 // oversized document; the channel message stays generic and path-free.
 enum TextImportFailure: Error {
   case unsupportedType
   case tooLarge
+  case imageLanguageUnavailable
+  case noTextRecognized
+  case imageRecognitionFailed
 
   var channelCode: String {
     switch self {
     case .unsupportedType: return "unsupported_type"
     case .tooLarge: return "too_large"
+    case .imageLanguageUnavailable: return "image_language_unavailable"
+    case .noTextRecognized: return "no_text_recognized"
+    case .imageRecognitionFailed: return "image_recognition_failed"
     }
   }
 }
@@ -20,8 +28,19 @@ enum TextImportFailure: Error {
 // Injectable system operations let tests distinguish balanced scope ownership
 // from synthetic local-file reads (which do not prove provider scope behavior).
 struct TextDocumentReader {
-  // Native ceiling also permits the opt-in direct-reader CI profile.
+  // Native byte ceiling also permits the opt-in direct-reader CI profile.
   static let maxReadBytes = 16 * 1024 * 1024
+
+  // The deployment owns this resource policy in Info.plist. A missing,
+  // fractional or malformed value fails closed before reading image bytes.
+  var imagePixelLimit: () -> Int? = {
+    guard let number = Bundle(for: TextImportPlugin.self)
+      .object(forInfoDictionaryKey: "KotohaImageTextMaxPixels") as? NSNumber,
+      CFGetTypeID(number) != CFBooleanGetTypeID(),
+      !["f", "d"].contains(String(cString: number.objCType)),
+      let value = number as? Int, value > 0 else { return nil }
+    return value
+  }
 
   var startScope: (URL) -> Bool = { $0.startAccessingSecurityScopedResource() }
   var stopScope: (URL) -> Void = { $0.stopAccessingSecurityScopedResource() }
@@ -86,6 +105,59 @@ struct TextDocumentReader {
     return ["name": url.lastPathComponent, "bytes": FlutterStandardTypedData(bytes: bytes)]
   }
 
+  func readImageText(_ url: URL, maxBytes: Int = TextDocumentReader.maxReadBytes,
+                     sourceLanguage: String) throws -> String {
+    guard let maxImagePixels = imagePixelLimit() else {
+      throw TextImportFailure.imageRecognitionFailed
+    }
+    let bytes = try loadBounded(url, maxBytes: maxBytes)
+    guard let imageSource = CGImageSourceCreateWithData(bytes as CFData, nil),
+      let properties = CGImageSourceCopyPropertiesAtIndex(imageSource, 0, nil)
+        as? [CFString: Any],
+      let width = properties[kCGImagePropertyPixelWidth] as? Int,
+      let height = properties[kCGImagePropertyPixelHeight] as? Int,
+      width > 0, height > 0
+    else { throw TextImportFailure.imageRecognitionFailed }
+    guard width <= maxImagePixels / height else {
+      throw TextImportFailure.tooLarge
+    }
+    let request = VNRecognizeTextRequest()
+    request.recognitionLevel = .accurate
+    request.revision = VNRecognizeTextRequest.currentRevision
+    request.usesLanguageCorrection = false
+
+    let supportedLanguages: [String]
+    do {
+      supportedLanguages = try request.supportedRecognitionLanguages().sorted()
+    } catch {
+      throw TextImportFailure.imageRecognitionFailed
+    }
+    let requested = sourceLanguage.trimmingCharacters(in: .whitespacesAndNewlines)
+      .replacingOccurrences(of: "_", with: "-")
+    let exact = supportedLanguages.first {
+      $0.caseInsensitiveCompare(requested) == .orderedSame
+    }
+    let base = requested.split(separator: "-").first.map(String.init) ?? ""
+    let baseMatches = supportedLanguages.filter {
+      let supportedBase = $0.split(separator: "-").first.map(String.init) ?? ""
+      return !base.isEmpty && supportedBase.caseInsensitiveCompare(base) == .orderedSame
+    }
+    guard let language = exact ?? (baseMatches.count == 1 ? baseMatches.first : nil) else {
+      throw TextImportFailure.imageLanguageUnavailable
+    }
+    request.recognitionLanguages = [language]
+
+    do {
+      try VNImageRequestHandler(data: bytes, options: [:]).perform([request])
+    } catch {
+      throw TextImportFailure.imageRecognitionFailed
+    }
+    let lines = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
+      .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    guard !lines.isEmpty else { throw TextImportFailure.noTextRecognized }
+    return lines.joined(separator: "\n")
+  }
+
   // Backup restore accepts any file name; only the byte bound is enforced.
   func readBackup(_ url: URL, maxBytes: Int = TextDocumentReader.maxReadBytes) throws -> [String: Any] {
     let bytes = try loadBounded(url, maxBytes: maxBytes)
@@ -111,6 +183,7 @@ final class TextImportPlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate,
 
   private enum RequestKind {
     case textOpen
+    case imageTextOpen
     case backupOpen
     case backupCreate
   }
@@ -120,15 +193,17 @@ final class TextImportPlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate,
     let maxBytes: Int
     let suggestedName: String?
     let tempURL: URL?
+    let sourceLanguage: String?
     var result: FlutterResult?
     var reading = false
     init(_ result: @escaping FlutterResult, kind: RequestKind, maxBytes: Int,
-         suggestedName: String? = nil, tempURL: URL? = nil) {
+         suggestedName: String? = nil, tempURL: URL? = nil, sourceLanguage: String? = nil) {
       self.result = result
       self.kind = kind
       self.maxBytes = maxBytes
       self.suggestedName = suggestedName
       self.tempURL = tempURL
+      self.sourceLanguage = sourceLanguage
     }
   }
   private var attached = true
@@ -175,10 +250,11 @@ final class TextImportPlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate,
     return presenter
   }
 
-  static func makePicker(presenter: UIViewController) -> UIDocumentPickerViewController {
-    // Filters are advisory. Accept data so a provider's unknown Markdown UTI is
-    // not excluded; validate the selected extension before loading bytes.
-    let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.data], asCopy: false)
+  static func makePicker(presenter: UIViewController, imageOnly: Bool = false) -> UIDocumentPickerViewController {
+    // Filters are advisory. Text accepts data so a provider's unknown Markdown
+    // UTI is not excluded; image recognition asks for the OS image type.
+    let contentTypes: [UTType] = imageOnly ? [.image] : [.data]
+    let picker = UIDocumentPickerViewController(forOpeningContentTypes: contentTypes, asCopy: false)
     picker.allowsMultipleSelection = false
     picker.modalPresentationStyle = .formSheet
     if let popover = picker.popoverPresentationController {
@@ -215,6 +291,7 @@ final class TextImportPlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate,
   func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
     switch call.method {
     case "open": openText(call, result: result)
+    case "openImageText": openImageText(call, result: result)
     case "openBackup": openBackup(call, result: result)
     case "createBackup": createBackup(call, result: result)
     default: result(FlutterMethodNotImplemented); return
@@ -229,6 +306,21 @@ final class TextImportPlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate,
     presentOpenPicker(kind: .textOpen, maxBytes: maxBytes, result: result)
   }
 
+  private func openImageText(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    guard let arguments = call.arguments as? [String: Any],
+      let maxBytes = Self.validatedMaxBytes(arguments),
+      let sourceLanguage = arguments["sourceLanguage"] as? String,
+      sourceLanguage.utf8.count <= 64 else {
+      logDiagnostic(.requestRejectedInvalidLimit)
+      result(Self.failure("invalid_limit")); return
+    }
+    guard !sourceLanguage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+      result(Self.failure(TextImportFailure.imageLanguageUnavailable.channelCode)); return
+    }
+    presentOpenPicker(kind: .imageTextOpen, maxBytes: maxBytes,
+                      sourceLanguage: sourceLanguage, result: result)
+  }
+
   private func openBackup(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
     guard let maxBytes = Self.validatedMaxBytes(call.arguments) else {
       logDiagnostic(.requestRejectedInvalidLimit)
@@ -237,7 +329,9 @@ final class TextImportPlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate,
     presentOpenPicker(kind: .backupOpen, maxBytes: maxBytes, result: result)
   }
 
-  private func presentOpenPicker(kind: RequestKind, maxBytes: Int, result: @escaping FlutterResult) {
+  private func presentOpenPicker(kind: RequestKind, maxBytes: Int,
+                                 sourceLanguage: String? = nil,
+                                 result: @escaping FlutterResult) {
     guard attached else {
       logDiagnostic(.requestRejectedDetached)
       result(Self.failure("detached")); return
@@ -250,10 +344,11 @@ final class TextImportPlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate,
       logDiagnostic(.requestRejectedNoActiveScene)
       result(FlutterError(code: "unavailable", message: "No active scene.", details: nil)); return
     }
-    let request = Request(result, kind: kind, maxBytes: maxBytes)
+    let request = Request(result, kind: kind, maxBytes: maxBytes,
+                          sourceLanguage: sourceLanguage)
     pending = request
     logDiagnostic(.requestAccepted)
-    let picker = Self.makePicker(presenter: presenter)
+    let picker = Self.makePicker(presenter: presenter, imageOnly: kind == .imageTextOpen)
     self.picker = picker
     picker.delegate = self
     present(picker, request: request, presenter: presenter)
@@ -370,6 +465,12 @@ final class TextImportPlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate,
         switch kind {
         case .textOpen:
           value = try reader.read(url, maxBytes: request.maxBytes)
+        case .imageTextOpen:
+          guard let sourceLanguage = request.sourceLanguage else {
+            throw TextImportFailure.imageLanguageUnavailable
+          }
+          value = try reader.readImageText(url, maxBytes: request.maxBytes,
+                                           sourceLanguage: sourceLanguage)
         case .backupOpen:
           value = try reader.readBackup(url, maxBytes: request.maxBytes)
         case .backupCreate:

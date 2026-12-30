@@ -449,6 +449,21 @@ mixin _WorkspaceView on State<TextWorkspacePage>
                               label: Text(strings.importSource),
                             ),
                           ),
+                        if (!kIsWeb &&
+                            defaultTargetPlatform == TargetPlatform.iOS) ...[
+                          const SizedBox(height: 8),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: OutlinedButton.icon(
+                              key: const ValueKey('import-source-image-text'),
+                              onPressed: _modelActionsDisabled
+                                  ? null
+                                  : _importImageText,
+                              icon: const Icon(Icons.image_search_outlined),
+                              label: Text(strings.imageTextImportButton),
+                            ),
+                          ),
+                        ],
                         if (_sourceImportNotice.message != null)
                           _NoticeBanner(
                             message: _sourceImportNotice.message!,

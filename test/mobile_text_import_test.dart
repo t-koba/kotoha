@@ -15,7 +15,9 @@ void main() {
   const tooLargeNotice =
       'This file is too large to import. Choose a smaller UTF-8 text document.';
   late Future<Object?> Function() reply;
+  late Future<Object?> Function() imageReply;
   var calls = 0;
+  var imageCalls = 0;
   Map<String, Object> document(
     String text, {
     String name = 'sample.MaRkDoWn',
@@ -47,15 +49,35 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<void> importImage(WidgetTester tester) async {
+    final button = field('import-source-image-text');
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+  }
+
   setUp(() {
     calls = 0;
+    imageCalls = 0;
     reply = () async => null;
+    imageReply = () async => null;
     binding.platformDispatcher.localesTestValue = [const Locale('en')];
     binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) {
-      expect(call.method, 'open');
-      expect(call.arguments, {'maxBytes': maxTextImportBytes});
-      calls++;
-      return reply();
+      if (call.method == 'open') {
+        expect(call.arguments, {'maxBytes': maxTextImportBytes});
+        calls++;
+        return reply();
+      }
+      if (call.method == 'openImageText') {
+        expect(defaultTargetPlatform, TargetPlatform.iOS);
+        expect(call.arguments, {
+          'maxBytes': maxTextImportBytes,
+          'sourceLanguage': 'ja',
+        });
+        imageCalls++;
+        return imageReply();
+      }
+      fail('Unexpected text-import method ${call.method}');
     });
   });
   tearDown(() {
@@ -73,6 +95,74 @@ void main() {
         } finally {
           debugDefaultTargetPlatformOverride = null;
         }
+      });
+    }
+
+    mobileTest('shows image text recognition only on iOS', (tester) async {
+      await open(tester);
+      expect(
+        field('import-source-image-text'),
+        platform == TargetPlatform.iOS ? findsOneWidget : findsNothing,
+      );
+    });
+
+    if (platform == TargetPlatform.iOS) {
+      mobileTest(
+        'image text cancellation, failure and consent preserve drafts',
+        (tester) async {
+          await open(tester, source: 'keep');
+          await importImage(tester);
+          preserved(tester, 'keep');
+          expect(imageCalls, 1);
+          expect(find.byType(AlertDialog), findsNothing);
+          expect(find.byType(SnackBar), findsNothing);
+
+          imageReply = () async => throw PlatformException(
+            code: 'image_language_unavailable',
+            message: 'private/path',
+          );
+          await importImage(tester);
+          preserved(tester, 'keep');
+          expect(
+            find.textContaining(
+              'Image text recognition does not support this source-language code',
+            ),
+            findsOneWidget,
+          );
+          expect(find.textContaining('private'), findsNothing);
+
+          imageReply = () async => 'recognized image text';
+          await importImage(tester);
+          await tester.tap(find.text('Cancel'));
+          await tester.pumpAndSettle();
+          preserved(tester, 'keep');
+
+          await importImage(tester);
+          await tester.tap(find.text('Replace'));
+          await tester.pumpAndSettle();
+          preserved(tester, 'recognized image text');
+          expect(imageCalls, 4);
+        },
+      );
+
+      mobileTest('language edits during image recognition keep the draft', (
+        tester,
+      ) async {
+        final selected = Completer<Object?>();
+        imageReply = () => selected.future;
+        await open(tester, source: 'keep');
+        await importImage(tester);
+        controller(tester, 'source-language').text = 'en';
+        selected.complete('stale recognized text');
+        await tester.pumpAndSettle();
+        expect(controller(tester, 'source-text').text, 'keep');
+        expect(controller(tester, 'source-language').text, 'en');
+        expect(controller(tester, 'target-language-0').text, 'en');
+        expect(controller(tester, 'translation-text-0').text, 'manual');
+        expect(
+          find.textContaining('The source text or source language changed'),
+          findsOneWidget,
+        );
       });
     }
 

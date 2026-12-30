@@ -151,14 +151,32 @@ text layer; OCR needed)` marker instead of being dropped. Image-only
 content is not rendered or OCRed; annotations and form fields are not
 imported.
 
-- Import replaces only **Source text**, after the **Replace source text?**
-  confirmation. Translations do not change.
-- The file is decoded into the in-memory draft. Kotoha keeps no separate saved
-  copy of the picked file (this does not change the explicit encrypted
-  **Save workspace** behaviour above), but
-  the **OS or provider may download or stage the file** outside the app.
-- Oversized files, unsupported types, or read failures leave the current draft
-  intact and show a notice. Cancelling the system picker leaves the draft
+**Recognize text in image (iOS only).** Choose this action beneath **Import text**
+and select one still image. Kotoha uses Apple Vision's on-device text
+recognition and returns plain text to **Source text**; it does not translate or
+preserve image positions, columns or other layout. The current **Source
+language** is used only when the installed iOS Vision revision reports an exact
+or uniquely matching supported language. Edit the result in the source field
+like any other text. If the source text or language changes during recognition,
+Kotoha discards the result. Replacing existing source text uses the same
+confirmation as document import; translation text is retained, though a changed
+source may mark it for review. This route does not cover Android, desktop, web,
+camera/live capture or image-only PDFs. The default build limits an image to 8 MiB
+and 16 megapixels; a deployment can set the pixel budget in its iOS
+`Info.plist`. Kotoha does not save the image bytes, but the system file
+provider may stage or download a selected file outside the app. Canceling the
+picker, unsupported language, no recognized text, an oversized image or a
+recognition failure leaves the draft unchanged.
+
+- Document import replaces only **Source text**, after the **Replace source
+  text?** confirmation. Translation text is retained; a changed source may
+  mark it for review.
+- The document is decoded into the in-memory draft. Kotoha keeps no separate
+  saved copy of the picked file (this does not change the explicit encrypted
+  **Save workspace** behaviour above), but the **OS or provider may download
+  or stage the file** outside the app.
+- Oversized documents, unsupported types or read failures leave the current
+  draft intact and show a notice. Cancelling the system picker leaves the draft
   unchanged and shows no cancellation notice.
 - Data flow and hosted-runner boundaries:
   [Text-import audit](design/text_import_audit.md).
@@ -374,9 +392,11 @@ source field and every translation field.
 - Android and iOS text-selection toolbars may offer Share. Android may also
   offer text-processing actions from installed apps; iOS may offer Look Up and
   Search Web. Choosing an action sends selected text outside Kotoha. Supported
-  iOS devices may also offer Live Text camera input: iOS performs OCR and
-  inserts the result into the field. This is an OS feature, not Kotoha OCR. An
-  Android text-processing app may return text that replaces the selection.
+  iOS devices may also offer Live Text camera input from the keyboard; iOS
+  performs that OCR as an OS feature. Kotoha separately provides the
+  user-selected still-image text-recognition action described above; neither
+  path translates images. An Android text-processing app may return text that
+  replaces the selection.
   Kotoha does not control the recipient or service.
 - Copy, cut, and export move text to the clipboard or files the OS and other
   apps can see. The OS or clipboard manager controls clipboard retention;

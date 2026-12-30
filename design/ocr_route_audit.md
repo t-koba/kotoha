@@ -2,15 +2,35 @@
 
 ## Current Kotoha state
 
-Kotoha has no Kotoha-owned OCR or document-parsing route. The text workspace
-reads UTF-8 text and Markdown through the text importer, and the structured
-JSON panel edits string values of already-valid JSON. On supported iOS devices,
-the system keyboard may offer Live Text camera input and insert recognized text
-as ordinary user input (see the [user guide](../README.md)); this does not give
-Kotoha an OCR API, image-region mapping, a reported language capability, or a
-correction workflow. Image, camera, screen and image-PDF extraction (F06, F07,
-F09, F10) are not delivered, and no OCR engine, model or runtime is a
-dependency.
+Kotoha provides a narrow iOS-only, user-selected still-image-to-editable-text
+route. **Recognize text in image** uses the system image picker and Apple
+Vision's accurate text-recognition request at the current Vision revision. The
+user's current source-language code is passed only when it matches an
+API-reported language exactly or maps to one unique language by base code; no
+unreported language is guessed. Vision's top candidate for each observation is
+returned as plain text in the existing source editor. There is no image
+translation, region/crop editor, layout reconstruction, camera/live capture or
+image-PDF OCR, and no equivalent route on Android, macOS, Windows or web.
+
+The existing source-replacement confirmation is used when the editor already
+contains text; translation text stays in place and may be marked for review
+when the source changes. If source text or source language changes while
+recognition runs, the result is discarded. Picker cancellation, unsupported
+language, no text, oversize input and recognition failure leave the draft
+unchanged. The selected file is read into bounded memory: the route applies the
+existing 8 MiB compressed-byte limit and reads the deployment's
+`KotohaImageTextMaxPixels` policy from iOS `Info.plist` before ImageIO metadata;
+the default is 16 million pixels, and a missing or invalid policy fails closed.
+Kotoha does not write the input image or recognized text to a separate file or
+send them through an app network route;
+a system file provider may still stage or download the selected file.
+
+This is an intentionally small plain-text import, not a claim of general OCR
+quality or multilingual coverage. Vision's reported support is checked at
+runtime, and unsupported codes are visible to users; the code does not infer
+that a listed language is accurate for real images. The app does not bundle or
+automatically acquire recognition weights. PLaMo's translation decision is
+separate and unchanged.
 
 ## Model candidate: Stockmark-OCR (evidence only, not adopted)
 
@@ -126,7 +146,11 @@ API, not adoption or a quality/platform claim.
   file lifecycle, performance, or a usable multilingual product route. The
   older iOS English-only result above is superseded for this fixture matrix;
   the historical macOS probe remains a separate English-only observation.
-  Vision remains unadopted; all product adoption gates below still apply.
+  The iOS still-image route described above is now implemented with the
+  accurate/current-revision request. This synthetic probe remains diagnostic
+  only: it does not establish real-image quality, supported product languages,
+  physical-device behavior, privacy lifecycle or performance. It does not
+  justify Android OCR or any broader image/document workflow.
 - [Android ML Kit Text Recognition v2](https://developers.google.com/ml-kit/vision/text-recognition/v2/android)
   offers bundled, statically linked recognizers for Latin, Chinese, Devanagari,
   Japanese and Korean scripts. Google reports about 4 MB added per script and
@@ -139,23 +163,34 @@ API, not adoption or a quality/platform claim.
 Vendor descriptions establish neither Kotoha quality nor the F06/F07/F10
 workflows. Vision's on-device/offline statement does not prove the app's full
 file lifecycle, privacy behavior, language coverage on supported OS versions,
-reading order, layout fidelity, or performance. No OCR route is enabled.
+reading order, layout fidelity or performance. Only the narrow iOS
+still-image-to-plain-text route above is enabled; broader OCR and image
+translation remain out of scope.
 
 ## Adoption gates
 
-For a platform API, first establish the exact OS/API and runtime language
-capability matrix; show unsupported combinations honestly. Verify that selected
-image bytes are processed on-device, are not written or sent elsewhere, and
-are released on cancellation or failure. Measure recognition error by script,
-orientation and layout on self-authored or rights-cleared images; test text
-ordering, bounding-box correspondence and user correction separately. Measure
-latency, peak memory and sustained load on each claimed platform. Connect
-results only to an editable in-memory source workflow with accessible selection,
-progress, cancellation, error and correction states. The standalone acceptance
-under evaluation is recognition-only: a user-selected still image yields text
-in the existing editable source workspace without requiring translation. This
-slice is independently gated and would not complete F06 image translation, F07
-camera translation, or F10 image-PDF reading.
+The standalone acceptance is a user-selected still image yielding editable
+plain text in the existing source workspace without requiring translation. The
+iOS route now connects that path through the system picker, runtime language
+reporting, bounded in-memory input, typed error states and the existing
+replacement confirmation. Source text or language changes during recognition
+prevent stale text from being applied. The route still has no intermediate
+region/layout correction; users edit the returned text in the source field.
+It does not complete F06 image translation, F07 camera translation or F10
+image-PDF reading.
+
+Remaining product evidence is deliberately narrow: rights-cleared or
+self-authored real-image samples across any additional scripts/layouts Kotoha
+might claim, reading-order and text-error review, plus latency and peak-memory
+measurements on the actual devices and OS versions Kotoha might support. The
+prior synthetic English Vision probe establishes only a small API check. The
+new native XCTest fixture is pending iOS CI; neither establishes those
+properties. The configured
+raster ceiling bounds input area but does not measure Vision's peak memory.
+File bytes are held in memory by Kotoha's adapter, but a system provider's
+staging/download behavior is outside that adapter's control. Until further
+evidence changes scope, keep claims at the iOS-only, user-selected,
+plain-text-recognition boundary and expose unsupported languages honestly.
 
 For a separately installed OCR model such as Stockmark-OCR, additionally close
 the exact source/weight provenance and licence/notice inventory, establish a

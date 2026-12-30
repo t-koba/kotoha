@@ -1,3 +1,6 @@
+import CoreGraphics
+import CoreText
+import ImageIO
 import Darwin
 import Flutter
 import UIKit
@@ -169,6 +172,118 @@ class RunnerTests: XCTestCase {
     XCTAssertThrowsError(try reader.read(url, maxBytes: maxBytes))
   }
 
+  private func syntheticImage(lines: [String]) throws -> Data {
+    let width = 1200
+    let height = 400
+    let colorSpace = CGColorSpaceCreateDeviceRGB()
+    var pixels = Data(count: width * height * 4)
+    guard let image = pixels.withUnsafeMutableBytes({ buffer -> CGImage? in
+      guard let address = buffer.baseAddress,
+        let context = CGContext(
+          data: address,
+          width: width,
+          height: height,
+          bitsPerComponent: 8,
+          bytesPerRow: width * 4,
+          space: colorSpace,
+          bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+        )
+      else { return nil }
+      context.setFillColor(CGColor(gray: 1, alpha: 1))
+      context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+      let baseFont = CTFontCreateWithName("Helvetica-Bold" as CFString, 76, nil)
+      for (index, text) in lines.enumerated() {
+        let value = text as CFString
+        let font = CTFontCreateForString(
+          baseFont,
+          value,
+          CFRange(location: 0, length: CFStringGetLength(value))
+        )
+        let attributes: [NSAttributedString.Key: Any] = [
+          NSAttributedString.Key(kCTFontAttributeName as String): font,
+          NSAttributedString.Key(kCTForegroundColorAttributeName as String):
+            CGColor(gray: 0, alpha: 1),
+        ]
+        let line = CTLineCreateWithAttributedString(
+          NSAttributedString(string: text, attributes: attributes)
+        )
+        context.textPosition = CGPoint(x: 48, y: index == 0 ? 252 : 88)
+        CTLineDraw(line, context)
+      }
+      return context.makeImage()
+    }) else {
+      throw CocoaError(.fileWriteUnknown)
+    }
+    let output = NSMutableData()
+    guard let destination = CGImageDestinationCreateWithData(
+      output, "public.png" as CFString, 1, nil
+    ) else { throw CocoaError(.fileWriteUnknown) }
+    CGImageDestinationAddImage(destination, image, nil)
+    guard CGImageDestinationFinalize(destination) else { throw CocoaError(.fileWriteUnknown) }
+    return output as Data
+  }
+
+  func testImageTextReaderUsesRuntimeLanguageAndFailsClosed() throws {
+    var reader = TextDocumentReader()
+    let image = FileManager.default.temporaryDirectory
+      .appendingPathComponent(UUID().uuidString + ".png")
+    let imageBytes = try syntheticImage(lines: ["Kotoha OCR 123", "Layout sample 456"])
+    try imageBytes.write(to: image)
+    defer { try? FileManager.default.removeItem(at: image) }
+    XCTAssertEqual(
+      try reader.readImageText(image, maxBytes: imageBytes.count, sourceLanguage: "en-US"),
+      "Kotoha OCR 123\nLayout sample 456"
+    )
+    XCTAssertThrowsError(
+      try reader.readImageText(image, maxBytes: imageBytes.count, sourceLanguage: "zz")
+    ) { error in
+      guard let failure = error as? TextImportFailure,
+        case .imageLanguageUnavailable = failure else {
+        XCTFail("Unsupported source language must fail closed")
+        return
+      }
+    }
+    var boundedReader = TextDocumentReader()
+    boundedReader.imagePixelLimit = { 400_000 }
+    XCTAssertThrowsError(
+      try boundedReader.readImageText(
+        image, maxBytes: imageBytes.count, sourceLanguage: "en-US"
+      )
+    ) { error in
+      guard let failure = error as? TextImportFailure, case .tooLarge = failure else {
+        XCTFail("The configured raster budget must be enforced before recognition")
+        return
+      }
+    }
+    boundedReader.imagePixelLimit = { nil }
+    XCTAssertThrowsError(
+      try boundedReader.readImageText(
+        image, maxBytes: imageBytes.count, sourceLanguage: "en-US"
+      )
+    ) { error in
+      guard let failure = error as? TextImportFailure,
+        case .imageRecognitionFailed = failure else {
+        XCTFail("Missing raster policy must fail closed")
+        return
+      }
+    }
+
+    let blank = FileManager.default.temporaryDirectory
+      .appendingPathComponent(UUID().uuidString + ".png")
+    let blankBytes = try syntheticImage(lines: [])
+    try blankBytes.write(to: blank)
+    defer { try? FileManager.default.removeItem(at: blank) }
+    XCTAssertThrowsError(
+      try reader.readImageText(blank, maxBytes: blankBytes.count, sourceLanguage: "en-US")
+    ) { error in
+      guard let failure = error as? TextImportFailure,
+        case .noTextRecognized = failure else {
+        XCTFail("No text must not become an empty source replacement")
+        return
+      }
+    }
+  }
+
   @MainActor
   func testTextImportOpenRejectsMissingOrInvalidLimit() {
     let plugin = TextImportPlugin()
@@ -183,6 +298,46 @@ class RunnerTests: XCTestCase {
       XCTAssertEqual(completions, 1)
       XCTAssertNil(plugin.picker)
     }
+  }
+
+  @MainActor
+  func testImageTextOpenRejectsInvalidArgumentsAndEmptyLanguage() {
+    let plugin = TextImportPlugin()
+    let invalid: [Any?] = [
+      nil,
+      "not a map",
+      [:],
+      ["maxBytes": 8],
+      ["maxBytes": 8, "sourceLanguage": 8],
+      ["maxBytes": 8, "sourceLanguage": String(repeating: "x", count: 65)],
+    ]
+    for arguments in invalid {
+      var completions = 0
+      plugin.handle(
+        FlutterMethodCall(methodName: "openImageText", arguments: arguments)
+      ) { result in
+        completions += 1
+        XCTAssertEqual((result as? FlutterError)?.code, "invalid_limit")
+      }
+      XCTAssertEqual(completions, 1)
+      XCTAssertNil(plugin.picker)
+    }
+
+    var completions = 0
+    plugin.handle(
+      FlutterMethodCall(
+        methodName: "openImageText",
+        arguments: ["maxBytes": 8, "sourceLanguage": "  "]
+      )
+    ) { result in
+      completions += 1
+      XCTAssertEqual(
+        (result as? FlutterError)?.code,
+        TextImportFailure.imageLanguageUnavailable.channelCode
+      )
+    }
+    XCTAssertEqual(completions, 1)
+    XCTAssertNil(plugin.picker)
   }
 
   @MainActor

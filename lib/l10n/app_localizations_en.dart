@@ -318,6 +318,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get importSource => 'Import text';
 
   @override
+  String get imageTextImportButton => 'Recognize text in image';
+
+  @override
   String get replaceSourceTitle => 'Replace source text?';
 
   @override
@@ -371,6 +374,26 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get importSourceChangedNotice =>
       'Source text changed during import. Your edits were kept; import again to retry.';
+
+  @override
+  String get imageTextLanguageUnavailableNotice =>
+      'Image text recognition does not support this source-language code on this iOS version.';
+
+  @override
+  String get imageTextNoTextNotice =>
+      'No text was recognized. Your draft was not changed.';
+
+  @override
+  String get imageTextFailureNotice =>
+      'Image text recognition failed. Your draft was not changed.';
+
+  @override
+  String get imageTextTooLargeNotice =>
+      'This image is too large to recognize. Choose a smaller image.';
+
+  @override
+  String get imageTextChangedNotice =>
+      'The source text or source language changed during recognition. Your edits were kept; try again.';
 
   @override
   String get reviewModelTerms => 'Review model package terms';

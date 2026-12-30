@@ -17,6 +17,9 @@
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
 	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<!-- Deployment resource policy for decoded still-image recognition input. -->
+	<key>KotohaImageTextMaxPixels</key>
+	<integer>16000000</integer>
 	<!-- Foreground-only by default; the native adapter allowlists supported policies. -->
 	<key>KotohaProtectedKeyAccessibility</key>
 	<string>whenUnlockedThisDeviceOnly</string>

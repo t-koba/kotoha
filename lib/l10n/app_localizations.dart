@@ -620,6 +620,12 @@ abstract class AppLocalizations {
   /// **'テキストを読み込む'**
   String get importSource;
 
+  /// iOSのシステムファイル選択画面で選んだ画像から文字を認識し、編集可能なテキストとして読み込む。
+  ///
+  /// In ja, this message translates to:
+  /// **'画像の文字を認識'**
+  String get imageTextImportButton;
+
   /// No description provided for @replaceSourceTitle.
   ///
   /// In ja, this message translates to:
@@ -709,6 +715,36 @@ abstract class AppLocalizations {
   /// In ja, this message translates to:
   /// **'読み込み中に原文が変更されました。編集内容は保持されています。再度読み込んでください。'**
   String get importSourceChangedNotice;
+
+  /// インストール済みiOS Visionの対応言語として選択したコードが報告されなかったときの案内。作業内容は変更しない。
+  ///
+  /// In ja, this message translates to:
+  /// **'このiOSバージョンの画像認識では、この原文言語コードを利用できません。'**
+  String get imageTextLanguageUnavailableNotice;
+
+  /// 端末内の画像認識で文字が返らなかったときの案内。
+  ///
+  /// In ja, this message translates to:
+  /// **'文字を認識できませんでした。作業内容は変更されていません。'**
+  String get imageTextNoTextNotice;
+
+  /// Notice shown when on-device image recognition cannot process a selected image; the draft is unchanged.
+  ///
+  /// In ja, this message translates to:
+  /// **'画像の文字を認識できませんでした。作業内容は変更されていません。'**
+  String get imageTextFailureNotice;
+
+  /// 選択した画像が既存の原文ファイル容量上限を超えたときの案内。
+  ///
+  /// In ja, this message translates to:
+  /// **'この画像は大きすぎて認識できません。小さい画像を選んでください。'**
+  String get imageTextTooLargeNotice;
+
+  /// 画像認識中に原文またはその言語を編集したため、認識テキストを反映しなかったときの案内。
+  ///
+  /// In ja, this message translates to:
+  /// **'認識中に原文または原文言語が変更されました。編集内容は保持されています。もう一度お試しください。'**
+  String get imageTextChangedNotice;
 
   /// No description provided for @reviewModelTerms.
   ///
@@ -1838,13 +1874,13 @@ abstract class AppLocalizations {
   /// **'保存された下書きから作業内容を復元しました。'**
   String get restoredDraftNotice;
 
-  /// Title of the confirmation shown before clearing edited, temporary batch results.
+  /// 編集した一時的なバッチ結果をクリアする前に表示する確認ダイアログのタイトル。
   ///
   /// In ja, this message translates to:
   /// **'編集したバッチ結果をクリアしますか？'**
   String get clearEditedBatchTitle;
 
-  /// Explains that clearing the batch discards edited results that are not part of the saved workspace.
+  /// バッチをクリアすると、保存済みの作業内容に含まれない編集済みの結果が破棄されることを説明する。
   ///
   /// In ja, this message translates to:
   /// **'編集したバッチ結果は一時的なデータです。クリアすると失われます。残す場合は、先に書き出してください。'**

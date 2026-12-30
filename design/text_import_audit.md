@@ -136,11 +136,13 @@ Source evidence: commit/tag, README, architecture, `.flutter-version`,
 list.
 Flutter's generic embedder C API and Linux GTK `FlView` are distinct.
 
-Kotoha has no Linux picker registered or exposed in the UI. `lib/main.dart`
-shows the import action only on macOS, Windows, Android, and iOS. The picker
-routes Android/iOS through Kotoha's `org.kotoha/text_import` channel and routes
-other targets through `FileSelectorPlatform.openFile`; `pubspec.yaml` declares
-only the macOS and Windows selector implementations plus their shared interface.
+Kotoha has no Linux picker registered or exposed in the UI. The document
+import action is available on macOS, Windows, Android and iOS; a separate
+image-to-text action is iOS-only. Text and image requests use Kotoha's
+`org.kotoha/text_import` channel on Android/iOS, with the native image route
+using `openImageText`; other document-import targets use
+`FileSelectorPlatform.openFile`. `pubspec.yaml` declares only the macOS and
+Windows selector implementations plus their shared interface.
 A future Linux UI would therefore need a Linux implementation registered for
 that platform interface, not just an embedder. Kotoha's explicit export action
 is also limited to macOS/Windows.

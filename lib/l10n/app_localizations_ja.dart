@@ -307,6 +307,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get importSource => 'テキストを読み込む';
 
   @override
+  String get imageTextImportButton => '画像の文字を認識';
+
+  @override
   String get replaceSourceTitle => '原文を置き換えますか？';
 
   @override
@@ -358,6 +361,23 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get importSourceChangedNotice =>
       '読み込み中に原文が変更されました。編集内容は保持されています。再度読み込んでください。';
+
+  @override
+  String get imageTextLanguageUnavailableNotice =>
+      'このiOSバージョンの画像認識では、この原文言語コードを利用できません。';
+
+  @override
+  String get imageTextNoTextNotice => '文字を認識できませんでした。作業内容は変更されていません。';
+
+  @override
+  String get imageTextFailureNotice => '画像の文字を認識できませんでした。作業内容は変更されていません。';
+
+  @override
+  String get imageTextTooLargeNotice => 'この画像は大きすぎて認識できません。小さい画像を選んでください。';
+
+  @override
+  String get imageTextChangedNotice =>
+      '認識中に原文または原文言語が変更されました。編集内容は保持されています。もう一度お試しください。';
 
   @override
   String get reviewModelTerms => 'モデルパッケージの利用条件を確認';

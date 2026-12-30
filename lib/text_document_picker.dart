@@ -18,10 +18,9 @@ import 'package:flutter/services.dart';
 
 const _mobileImport = MethodChannel('org.kotoha/text_import');
 
-// Bound raw import I/O so oversized input is rejected before decode and the
-// draft stays intact. This is not a measured editor-safe size: the full widget
-// path can use far more memory than the decoded bytes, and the 16 MiB profile
-// failure cause is unconfirmed (see design/text_import_audit.md).
+// Bound raw source-file I/O before decode and keep the draft intact. This is
+// not a measured editor-safe size: decoded documents and images use more memory
+// than their bytes, and the 16 MiB profile failure cause is unconfirmed.
 const maxTextImportBytes = 8 * 1024 * 1024;
 
 class TextDocument {
@@ -41,6 +40,25 @@ class TextDocumentTooLarge extends FormatException {
 // this type lets restore distinguish a wrong file type from a malformed workspace document.
 class UnsupportedTextDocument extends FormatException {
   const UnsupportedTextDocument() : super('Unsupported text document.');
+}
+
+class ImageRecognitionLanguageUnavailable extends FormatException {
+  const ImageRecognitionLanguageUnavailable()
+    : super('Source language is unavailable for image recognition.');
+}
+
+class ImageTextNotRecognized extends FormatException {
+  const ImageTextNotRecognized()
+    : super('No text was recognized in the image.');
+}
+
+class ImageRecognitionFileTooLarge extends FormatException {
+  const ImageRecognitionFileTooLarge()
+    : super('Image exceeds the import size limit.');
+}
+
+class ImageRecognitionFailed extends FormatException {
+  const ImageRecognitionFailed() : super('Image text recognition failed.');
 }
 
 /// File-name extensions a source import accepts.
@@ -73,6 +91,40 @@ const workspaceDocumentExtensions = ['txt', 'md', 'markdown'];
 bool hasDocumentExtension(String name, List<String> extensions) {
   final lower = name.toLowerCase();
   return extensions.any((extension) => lower.endsWith('.$extension'));
+}
+
+/// Opens one user-selected iOS image and returns recognized plain text only.
+/// The native adapter reads image bytes in memory and applies Vision locally;
+/// this channel never returns or retains the selected path or image bytes.
+Future<String?> recognizeImageText({required String sourceLanguage}) async {
+  if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) {
+    throw UnsupportedError(
+      'On-device image recognition is only available on iOS.',
+    );
+  }
+  try {
+    final text = await _mobileImport.invokeMethod<String?>('openImageText', {
+      'maxBytes': maxTextImportBytes,
+      'sourceLanguage': sourceLanguage,
+    });
+    if (text != null && text.trim().isEmpty) {
+      throw const ImageTextNotRecognized();
+    }
+    return text;
+  } on MissingPluginException {
+    throw const ImageRecognitionFailed();
+  } on PlatformException catch (error) {
+    switch (error.code) {
+      case 'too_large':
+        throw const ImageRecognitionFileTooLarge();
+      case 'image_language_unavailable':
+        throw const ImageRecognitionLanguageUnavailable();
+      case 'no_text_recognized':
+        throw const ImageTextNotRecognized();
+      default:
+        throw const ImageRecognitionFailed();
+    }
+  }
 }
 
 /// Decodes a picked source document into editable text.
