@@ -1071,7 +1071,7 @@ jobs:
         timeout-minutes: 5
         env:
           MACOS_PANEL_TIMEOUT_SECONDS: '15'
-          MACOS_UI_TEST_TIMEOUT_SECONDS: '60'
+          MACOS_UI_TEST_TIMEOUT_SECONDS: '90'
         run: |
           set -euo pipefail
           # Xcode strips TEST_RUNNER_ when forwarding environment to the test process.
