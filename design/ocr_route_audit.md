@@ -124,9 +124,11 @@ orientation and layout on self-authored or rights-cleared images; test text
 ordering, bounding-box correspondence and user correction separately. Measure
 latency, peak memory and sustained load on each claimed platform. Connect
 results only to an editable in-memory source workflow with accessible selection,
-progress, cancellation, error and correction states. A single-image OCR slice
-would not complete F06 image translation, F07 camera translation, or F10
-image-PDF reading.
+progress, cancellation, error and correction states. The standalone acceptance
+under evaluation is recognition-only: a user-selected still image yields text
+in the existing editable source workspace without requiring translation. This
+slice is independently gated and would not complete F06 image translation, F07
+camera translation, or F10 image-PDF reading.
 
 For a separately installed OCR model such as Stockmark-OCR, additionally close
 the exact source/weight provenance and licence/notice inventory, establish a
