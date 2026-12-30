@@ -67,6 +67,18 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  void setModelBusy(WidgetTester tester, bool busy) {
+    final panel = tester
+        .widgetList<Widget>(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget.runtimeType.toString() == '_ModelManagementPanel',
+          ),
+        )
+        .single;
+    (panel as dynamic).onBusyChanged(busy);
+  }
+
   Future<void> import(WidgetTester tester) async {
     final button = field('import-source');
     await tester.ensureVisible(button);
@@ -360,6 +372,74 @@ void main() {
         await tester.pumpAndSettle();
         preserved(tester, 'accepted shared source');
         expect(sharedTextCalls, 3);
+      });
+
+      mobileTest('retains a share until model management is idle', (
+        tester,
+      ) async {
+        await startWorkspace(tester);
+        await tester.enterText(field('source-text'), 'keep');
+        await tester.enterText(field('source-language'), 'ja');
+        await tester.enterText(field('target-language-0'), 'en');
+        await tester.enterText(field('translation-text-0'), 'manual');
+        await tester.pumpAndSettle();
+        sharedTextReply = () async => {'text': 'shared source'};
+
+        setModelBusy(tester, true);
+        await tester.pump();
+        await notifySharedText(tester);
+        expect(sharedTextCalls, 1);
+        preserved(tester, 'keep');
+        expect(find.byType(AlertDialog), findsNothing);
+
+        setModelBusy(tester, false);
+        await tester.pumpAndSettle();
+        expect(sharedTextCalls, 2);
+        expect(find.byType(AlertDialog), findsOneWidget);
+        await tester.tap(find.text('Replace'));
+        await tester.pumpAndSettle();
+        preserved(tester, 'shared source');
+        expect(sharedTextCalls, 2);
+      });
+
+      mobileTest('defers a share if model work starts during handoff', (
+        tester,
+      ) async {
+        await startWorkspace(tester);
+        await tester.enterText(field('source-text'), 'keep');
+        await tester.enterText(field('source-language'), 'ja');
+        await tester.enterText(field('target-language-0'), 'en');
+        await tester.enterText(field('translation-text-0'), 'manual');
+        await tester.pumpAndSettle();
+        final selected = Completer<Object?>();
+        sharedTextReply = () => selected.future;
+        unawaited(
+          tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+            channel.name,
+            channel.codec.encodeMethodCall(
+              const MethodCall('sharedTextAvailable'),
+            ),
+            (_) {},
+          ),
+        );
+        await tester.pump();
+        expect(sharedTextCalls, 2);
+
+        setModelBusy(tester, true);
+        await tester.pump();
+        selected.complete({'text': 'shared source'});
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsNothing);
+        preserved(tester, 'keep');
+        expect(sharedTextCalls, 2);
+
+        setModelBusy(tester, false);
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsOneWidget);
+        expect(sharedTextCalls, 2);
+        await tester.tap(find.text('Replace'));
+        await tester.pumpAndSettle();
+        preserved(tester, 'shared source');
       });
 
       mobileTest('oversized shared text leaves the source unchanged', (

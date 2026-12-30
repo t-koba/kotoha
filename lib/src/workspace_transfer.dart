@@ -3,7 +3,6 @@ part of '../main.dart';
 mixin _WorkspaceTransfer on State<TextWorkspacePage>
     implements _DraftPersistence {
   bool get _modelActionsDisabled;
-  bool get _importing;
   set _importing(bool value);
   _TimedNotice get _sourceImportNotice;
 
@@ -15,6 +14,7 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
   bool _receivingSharedText = false;
   bool _sharedTextDeliveryPending = false;
   bool _sharedTextReady = false;
+  String? _deferredSharedText;
 
   Future<void> _loadAudioTextFeatureEnabled() async {
     final enabled = await isAudioTextEnabled();
@@ -267,7 +267,9 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
           _importing = false;
           _audioTextImporting = false;
         });
-        if (_sharedTextDeliveryPending && !_receivingSharedText) {
+        if (_sharedTextDeliveryPending &&
+            !_receivingSharedText &&
+            !_modelActionsDisabled) {
           _sharedTextDeliveryPending = false;
           unawaited(_consumeSharedText());
         }
@@ -283,18 +285,24 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
   }
 
   Future<void> _consumeSharedText() async {
-    if (!_sharedTextReady || _importing || _receivingSharedText) {
+    if (!_sharedTextReady || _modelActionsDisabled || _receivingSharedText) {
       _sharedTextDeliveryPending = true;
       return;
     }
     _receivingSharedText = true;
     try {
       do {
-        _sharedTextDeliveryPending = false;
+        if (_deferredSharedText == null) _sharedTextDeliveryPending = false;
         try {
-          final text = await takeSharedText();
+          final text = _deferredSharedText ?? await takeSharedText();
+          _deferredSharedText = null;
           if (!mounted) return;
-          if (text != null) await _importSourceDocument(sharedText: text);
+          if (text != null && _modelActionsDisabled) {
+            _deferredSharedText = text;
+            _sharedTextDeliveryPending = true;
+          } else if (text != null) {
+            await _importSourceDocument(sharedText: text);
+          }
         } on TextDocumentTooLarge {
           if (mounted) {
             _showSourceImportNotice(
@@ -308,10 +316,10 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
             );
           }
         }
-      } while (_sharedTextDeliveryPending && mounted && !_importing);
+      } while (_sharedTextDeliveryPending && mounted && !_modelActionsDisabled);
     } finally {
       _receivingSharedText = false;
-      if (_sharedTextDeliveryPending && mounted && !_importing) {
+      if (_sharedTextDeliveryPending && mounted && !_modelActionsDisabled) {
         _sharedTextDeliveryPending = false;
         unawaited(_consumeSharedText());
       }
