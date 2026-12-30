@@ -1115,12 +1115,21 @@ jobs:
           KOTOHA_VOICEOVER_ATTACHMENTS_DIR: ${{ runner.temp }}/macos-voiceover-attachments-${{ github.run_id }}-${{ github.run_attempt }}
         run: |
           python3 - <<'PYCODE'
+          import json
           import os
           import sys
           from pathlib import Path
 
-          path = Path(os.environ["KOTOHA_VOICEOVER_ATTACHMENTS_DIR"]) / "accessibility-hierarchy.txt"
-          data = path.read_bytes()
+          directory = Path(os.environ["KOTOHA_VOICEOVER_ATTACHMENTS_DIR"])
+          index = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
+          test_id = "NativeExportPanelUITests/testVoiceOverSourceLanguageEditorName()"
+          matches = [test for test in index["tests"] if test.get("test_identifier") == test_id]
+          if len(matches) != 1:
+              raise SystemExit("VoiceOver editor-name failure hierarchy is unavailable")
+          relative = Path(matches[0]["accessibility_hierarchy"])
+          if relative.is_absolute() or ".." in relative.parts:
+              raise SystemExit("VoiceOver failure hierarchy path is invalid")
+          data = (directory / relative).read_bytes()
           limit = 32768
           excerpt = data[:limit].decode("utf-8", errors="ignore")
           sys.stdout.write("::group::XCTest accessibility hierarchy (bounded)\n")

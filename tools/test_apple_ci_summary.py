@@ -220,7 +220,9 @@ class AppleCiSummaryTests(unittest.TestCase):
             "if: ${{ always() && steps.macos-native-export-attachments-export.outcome == 'success' }}",
             attachment_log,
         )
-        self.assertIn('"accessibility-hierarchy.txt"', attachment_log)
+        self.assertIn('"manifest.json"', attachment_log)
+        self.assertIn("NativeExportPanelUITests/testVoiceOverSourceLanguageEditorName()", attachment_log)
+        self.assertIn('["accessibility_hierarchy"]', attachment_log)
         self.assertIn("limit = 32768", attachment_log)
         self.assertIn('decode("utf-8", errors="ignore")', attachment_log)
         self.assertIn('sys.stdout.write(f"| {line}\\n")', attachment_log)

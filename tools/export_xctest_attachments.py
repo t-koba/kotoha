@@ -29,8 +29,7 @@ def export_required_attachments(raw_dir: Path, output_dir: Path) -> None:
     if not isinstance(manifest, list):
         raise ValueError("XCTest attachment manifest is unavailable")
 
-    payloads: dict[str, bytes] = {}
-    selected_test: str | None = None
+    cases: dict[str, dict[str, bytes]] = {}
     for test in manifest:
         if not isinstance(test, dict):
             raise ValueError("XCTest attachment manifest is malformed")
@@ -44,9 +43,11 @@ def export_required_attachments(raw_dir: Path, output_dir: Path) -> None:
             if kind is None:
                 continue
             test_id = test.get("testIdentifier")
-            if (kind in payloads or not isinstance(test_id, str) or not test_id.strip()
-                    or selected_test not in (None, test_id)):
-                raise ValueError("XCTest failure attachment is ambiguous")
+            if not isinstance(test_id, str) or not test_id.strip():
+                raise ValueError("XCTest attachment test identifier is invalid")
+            payloads = cases.setdefault(test_id, {})
+            if kind in payloads:
+                raise ValueError("Duplicate XCTest failure attachment")
             filename = attachment.get("exportedFileName")
             if not isinstance(filename, str) or not filename or Path(filename).name != filename:
                 raise ValueError("XCTest attachment filename is invalid")
@@ -56,13 +57,32 @@ def export_required_attachments(raw_dir: Path, output_dir: Path) -> None:
             elif not payload.startswith(b"\x89PNG\r\n\x1a\n"):
                 raise ValueError("XCTest application-window attachment is not PNG")
             payloads[kind] = payload
-            selected_test = test_id
 
-    if set(payloads) != set(EXPECTED):
+    if not cases:
         raise ValueError("Required XCTest failure attachments are missing")
+    if any(set(payloads) != set(EXPECTED) for payloads in cases.values()):
+        raise ValueError("Required XCTest failure attachment pair is incomplete")
+
     output_dir.mkdir(parents=True, exist_ok=True)
-    for kind, (filename, _) in EXPECTED.items():
-        (output_dir / filename).write_bytes(payloads[kind])
+    tests = []
+    for index, test_id in enumerate(sorted(cases), start=1):
+        directory = f"test-{index:04d}"
+        case_dir = output_dir / directory
+        case_dir.mkdir()
+        record = {"test_identifier": test_id}
+        for kind, (filename, _) in EXPECTED.items():
+            (case_dir / filename).write_bytes(cases[test_id][kind])
+            record[
+                "accessibility_hierarchy"
+                if kind == "XCTest accessibility hierarchy"
+                else "application_window"
+            ] = f"{directory}/{filename}"
+        tests.append(record)
+    index = {"schema_version": 1, "tests": tests}
+    (output_dir / "manifest.json").write_text(
+        json.dumps(index, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n",
+        encoding="utf-8",
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
