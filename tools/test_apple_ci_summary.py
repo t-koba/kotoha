@@ -189,9 +189,10 @@ class AppleCiSummaryTests(unittest.TestCase):
         self.assertRegex(job, r"(?m)^    runs-on: xcode-27$")
         ui_test = _step_block_by_id(recorded, STAGE_STEPS_MACOS["native_export_ui_test"])
         self.assertNotRegex(ui_test, r"(?m)^        if:")
+        self.assertNotIn("continue-on-error:", ui_test)
         result_upload = _step_block_by_id(recorded, result_upload_id)
         self.assertIn(
-            "if: ${{ always() && steps.macos-native-export-ui-test.outcome == 'failure' }}",
+            "if: ${{ always() && (steps.macos-native-export-ui-test.outcome == 'success' || steps.macos-native-export-ui-test.outcome == 'failure') }}",
             result_upload,
         )
         self.assertIn("macos-voiceover-xcresult-${{ github.run_attempt }}", result_upload)
@@ -202,7 +203,7 @@ class AppleCiSummaryTests(unittest.TestCase):
         self.assertIn("retention-days: 7", result_upload)
         attachment_export = _step_block_by_id(recorded, attachment_export_id)
         self.assertIn(
-            "if: ${{ always() && steps.macos-native-export-ui-test.outcome == 'failure' }}",
+            "if: ${{ always() && (steps.macos-native-export-ui-test.outcome == 'success' || steps.macos-native-export-ui-test.outcome == 'failure') }}",
             attachment_export,
         )
         self.assertIn(

@@ -470,7 +470,7 @@ class XCTestCiSummaryTests(unittest.TestCase):
         self.assertIn('result_bundle="$RUNNER_TEMP/macos-voiceover-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.xcresult"', voiceover)
         self.assertIn('-resultBundlePath "$result_bundle"', voiceover)
         self.assertIn(
-            "if: ${{ always() && steps.macos-native-export-ui-test.outcome == 'failure' }}",
+            "if: ${{ always() && (steps.macos-native-export-ui-test.outcome == 'success' || steps.macos-native-export-ui-test.outcome == 'failure') }}",
             retained_voiceover,
         )
         self.assertIn("retention-days: 7", retained_voiceover)
