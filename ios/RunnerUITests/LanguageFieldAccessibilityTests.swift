@@ -583,7 +583,11 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
   private func matchesField(_ current: XCUIElement, label: String, expected: String) -> Bool {
     guard current.exists, current.isEnabled,
           let actual = current.value as? String else { return false }
-    return current.label == label && actual == expected
+    // An empty field may append its example placeholder to the native label.
+    // Keep the populated label exact; allow only the stable base label prefix while empty.
+    let labelMatches = current.label == label ||
+      (expected.isEmpty && current.label.hasPrefix(label))
+    return labelMatches && actual == expected
   }
 
   // Locale/scroll rebuilds can replace a target field's native node between
