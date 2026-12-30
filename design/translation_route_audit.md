@@ -270,19 +270,26 @@ Android branch includes `aarch64/hwcap.inc` and `aarch64/fmv/android.inc`.
 Applied [patch 933](https://android.googlesource.com/toolchain/llvm_android/+/e727bfb014bd436f581a66a450c939a6983a1fc3/patches/cherry/933d6be8e8c4a81f6409f4daaf704e7f363c6508.patch) has a six-file diff; its Android hunks change feature initialization in `fmv/android.inc` and add HWCAP2 definitions in `hwcap.inc` (`experiments/465c5f8d97bb4941b37457b6a32d98c3`,
 `1c7d7c2137704d049920ea6f5ab3fe8e`, `2f55d76f18dc485bbd6c54e3f9b55919`,
 `178d0536ddc64c01ab600e48745be2ca`).
-This is a source-level candidate for the extracted `aarch64.c.o`, not
-attestation of the exact NDK object bytes or compile flags. The earlier Android
-evidence-runtime inventory from
-[CI run 52516108335](https://github.com/t-koba/kotoha/actions/runs/52516108335)
-on source SHA `661265081b8cf3ca114763d91f53e25d0a3c8af7` records NDK
-`28.2.13676358`, extracts `aarch64.c.o` and eight `outline_atomic_*.S.o`
-helpers from `libclang_rt.builtins-aarch64-android.a`, and records unique
-member hashes (`vcs-read/84615ce5b5ea4463a455f1e34ea58f78`). The current
-schema-7 inventory adds NDK-relative archive paths and matches each complete
-selected archive to an exact r28c Git blob (see [distribution evidence](distribution_evidence.md)).
-It does not map extracted prebuilt objects to their exact patched source/header
-inputs or downstream build options, or attribute every function in the final
-shared library; the APK is evidence-only, not a consumer release. The same
+This is a source-level candidate, not attestation of the exact NDK object
+inputs or compile flags. The exact API 35 arm64 membership-only probe (run
+`52663394546`, published SHA `39a0480656564d2ded17d973ea355d925a71d4bd`)
+binds `libclang_rt.builtins-aarch64-android.a` to its NDK-relative package path
+and archive SHA-256 `9c94855d5c2e6db3797dc4b45fc4122927bd508944ac8ca4f4519c68a58f2ab1`.
+Its member-debug report binds `aarch64.c.o` to 6,256 bytes and SHA-256
+`84a4fb6ce9f96bb65d15cacc58b9486d5121a6faa4865a7334baef8ee2d842e9`, but
+records zero DWARF compile units, line tables, and line-table MD5s
+(`vcs-read/68104c9dbd1b4509a00e2a975d930b03`). The same run's pinned NDK
+patch manifest records patch 933 as 12,960 bytes, SHA-256
+`67b6df44c2b7c3d766815c1af4615c1ab03622da850d37cc61440d5195111156`, with
+six changed paths including the Android `fmv/android.inc` and `hwcap.inc`
+inputs. That manifest is explicitly metadata-only; its changed paths do not
+prove patch application (`vcs-read/b4ba9b5fb6b946e0ae51f4414375e26c`). The
+available package artifacts therefore establish archive/member and patch
+identities, but not that those exact post-patch inputs or any specific
+compiler options produced the member. The probe's compiler-read records concern
+its own build, not the NDK's prebuilt archive. Exact source/options attribution
+and the separate runtime dependency, notice, and distribution-rights closure
+remain unresolved; the evidence APK is not a consumer release. The same
 manifest lists the compiler-rt getauxval patch to
 `aarch64/sme-abi-init.c`; `sme-abi-init.c.o` is absent from the earlier
 inventory's 13 named builtins extractions. It also lists [libc++ regex](https://android.googlesource.com/toolchain/llvm_android/+/e727bfb014bd436f581a66a450c939a6983a1fc3/patches/cherry/e9adcc488f96a9f2b8c4344f5e3c7ca6639b9562.patch)
