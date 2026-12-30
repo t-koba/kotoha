@@ -102,30 +102,31 @@ API, not adoption or a quality/platform claim.
   a negative VoiceOver announcement result. The expected failure keeps that
   known naming limitation visible without claiming VoiceOver support.
 
-  The same Vision probe ran as a separate non-gating XCTest on iOS Simulator
-  26.2 in CI run `52675669259` on SHA
-  `97b2db3e883f8b06fd8db2a26331338fdc97d27c` (`vcs-read/d15b559fdb9f42d8874173468928a209`,
-  `vcs-read/cba04e9db9c74655a41f0981df9c1c0f`). It reported current/default
-  revision 3 and tested revisions 1–3. For all six `.fast`/`.accurate`
-  combinations, the raw `recognized_text` array listed both generated English
-  lines in order with valid normalized lower-left boxes. Revision 1
-  reported `[en-US]` for both levels; revision 2 `.fast` reported six
-  languages and `.accurate` additionally reported `zh-Hans` and `zh-Hant`;
-  revision 3 `.fast` reported six languages while `.accurate` reported 30,
-  including `ja-JP`, `ar-SA` and `zh-Hans`/`zh-Hant`. These are reported
-  language identifiers and one synthetic English fixture, not Japanese/Arabic
-  recognition evidence, real-image quality, physical-device behavior, file or
-  privacy lifecycle, performance, or product OCR. The differing macOS and iOS
-  `.accurate` results are platform-specific observations, not a contradiction.
-  Earlier probe outputs only compared the first line for `exact_match`. The
-  shared probe now requires the complete normalized sequence; this correction
-  ran on iOS Simulator 26.2 in CI run `52704544425` on SHA
-  `a627721bd95c4bd1783278d11e13f2aa1dbd2536`, where all six synthetic English
-  revision/level cases matched both lines and returned valid boxes
-  (`vcs-read/81cd95eb68734c0595f3b4cff1e14d27`). This remains one generated
-  fixture on one simulator, not evidence of real-image quality, language
-  coverage or a product route. Vision remains unadopted; all product adoption
-  gates below still apply.
+  The latest exact non-gating probe ran as an iOS Simulator XCTest in CI run
+  `52724200427` on SHA `299d4beafbd6716b7f1b8d5305e0b0f3c32a9ff5`
+  (`vcs-read/5579bac6f7a744b1825234ae986c9380`,
+  `vcs-read/d0a4c3c7fbd248f18726749f6639bf7a`; XCTest success:
+  `vcs-read/5138be8fad9f4d199f114877df7d5077`). On iOS Simulator 26.2,
+  Vision reported current/default revision 3 and supported/tested revisions
+  1–3. The one self-authored two-line fixture per script is rendered text, not
+  a photograph or a layout/rotation stress test.
+
+  All six English `.fast`/`.accurate` revision combinations returned both
+  expected lines in order with valid normalized lower-left boxes. For Japanese,
+  revisions 1 and 2 reported `ja-JP` unavailable at both levels. Revision 3
+  `.accurate` listed `ja-JP` and returned `こんにちは123` plus the exact second
+  line `日本語テスト 456`; the expected first line was `こんにちは 123`, so the
+  full-line comparison correctly reports a mismatch although boxes are valid.
+  Revision 3 `.fast` did not list `ja-JP`. For Arabic, revisions 1 and 2
+  reported `ar-SA` unavailable at both levels; revision 3 `.accurate` listed
+  `ar-SA` and returned both expected lines in order with valid boxes, while
+  revision 3 `.fast` did not list `ar-SA`. These API-reported identifiers and
+  outcomes are limited to this Simulator OS and these generated fixtures. They
+  do not establish real-image quality, physical-device behavior, privacy or
+  file lifecycle, performance, or a usable multilingual product route. The
+  older iOS English-only result above is superseded for this fixture matrix;
+  the historical macOS probe remains a separate English-only observation.
+  Vision remains unadopted; all product adoption gates below still apply.
 - [Android ML Kit Text Recognition v2](https://developers.google.com/ml-kit/vision/text-recognition/v2/android)
   offers bundled, statically linked recognizers for Latin, Chinese, Devanagari,
   Japanese and Korean scripts. Google reports about 4 MB added per script and
