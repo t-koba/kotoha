@@ -462,7 +462,14 @@ class XCTestCiSummaryTests(unittest.TestCase):
         workflow = WORKFLOW.read_text(encoding="utf-8")
         steps = workflow.split("\n      - name: ")
         self.assertIn("tools/test_xctest_ci_summary.py", workflow)
-        self.assertEqual(workflow.count("-resultBundlePath"), 4)
+        ios_vision_probe = next(
+            step for step in steps if "Probe Apple Vision with synthetic text on iOS Simulator" in step
+        )
+        self.assertIn("continue-on-error: true", ios_vision_probe)
+        self.assertIn(
+            '-resultBundlePath "$RUNNER_TEMP/ios-vision-probe.xcresult"', ios_vision_probe,
+        )
+        self.assertIn("-only-testing:RunnerTests/AppleVisionProbeTests", ios_vision_probe)
         voiceover = next(step for step in steps if "\n        id: macos-native-export-ui-test\n" in step)
         retained_voiceover = next(
             step for step in steps if "\n        id: macos-native-export-result-upload\n" in step
