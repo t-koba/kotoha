@@ -213,9 +213,13 @@ and closed until evidence is tied to the same release artifact:
   is 577-byte AOSP Apache boilerplate (receipt
   `04d6a818aa89244a3ee1145fa56fd0d613da70659eb8f038bde405f3e887b9b2`). The
   exact prebuilt `NOTICE` starts with Apache 2.0 and LLVM Exceptions (receipt
-  `52f05d02dc1eda2c69bf1a9a63d61b640180fcf479f6852ad8726ce6d708a25c`); full
-  component notice/permission applicability, dependency closure, distribution
-  rights and release acceptance remain open.
+  `52f05d02dc1eda2c69bf1a9a63d61b640180fcf479f6852ad8726ce6d708a25c`); it also
+  explicitly describes `compiler_rt` as dual-licensed under the University of
+  Illinois/NCSA BSD-like and MIT terms (`vcs-read/f82b7be22b504047b5360e97fd8e87ef`,
+  with the bounded capture listed by `vcs-read/a7c7f518cf4447638a716bfed6b305bb`).
+  This is package-level notice text, not a source/terms mapping for selected
+  archive members. Component notice applicability, dependency closure,
+  distribution rights and release acceptance remain open.
   The schema-7 evidence-runtime artifact also records selected
   `libc++_static.a` members and separate `libflutter.so` and `libdartjni.so`
   libraries. The [NDK C++ runtime
