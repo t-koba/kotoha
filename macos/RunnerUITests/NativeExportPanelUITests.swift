@@ -102,13 +102,15 @@ final class NativeExportPanelUITests: XCTestCase {
                   "Source-language editor was not hittable")
 
     let missingName = sourceLanguage.label.isEmpty
-    let announcesName = try voiceOverAnnounces(
-      ["Source language"], service: voiceOver, maxSteps: 16)
-    let announcementStatus = announcesName.map { value in
+    // This unscoped scan is diagnostic only: a neighboring element may speak
+    // the phrase without naming this editor.
+    let sourceLanguagePhraseInTraversal = try voiceOverForwardTraversalContains(
+      "Source language", service: voiceOver, maxSteps: 16)
+    let traversalStatus = sourceLanguagePhraseInTraversal.map { value in
       value ? "present" : "absent"
     } ?? "unavailable"
     print("VoiceOverSourceEditor nativeLabelPresent=\(!missingName) " +
-          "announcementPresent=\(announcementStatus)")
+          "sourceLanguagePhraseInForwardTraversal=\(traversalStatus)")
     if missingName {
       // Expected failures pass the XCTest case, so retain the evidence
       // explicitly rather than relying on failure-only teardown attachments.
@@ -122,25 +124,15 @@ final class NativeExportPanelUITests: XCTestCase {
       XCTAssertFalse(missingName,
                      "The native source-language editor has no accessible name")
     }
-    if let announcesName {
-      XCTExpectFailure(
-        "<https://github.com/flutter/flutter/issues/120779> VoiceOver announcement for an unlabeled editor",
-        strict: true
-      ) {
-        XCTAssertFalse(missingName && !announcesName,
-                       "VoiceOver did not announce the unlabeled source-language editor")
-      }
-    }
   }
 
   @MainActor
   @available(macOS 27.0, *)
-  private func voiceOverAnnounces(
-    _ phrases: [String],
+  private func voiceOverForwardTraversalContains(
+    _ phrase: String,
     service: XCUIVoiceOverService,
     maxSteps: Int
   ) throws -> Bool? {
-    var remaining = phrases
     var previousUtterance: String?
     for _ in 0..<maxSteps {
       let utterance: String
@@ -157,8 +149,7 @@ final class NativeExportPanelUITests: XCTestCase {
       }
       if let previousUtterance, utterance == previousUtterance { break }
       previousUtterance = utterance
-      remaining.removeAll { utterance.localizedCaseInsensitiveContains($0) }
-      if remaining.isEmpty {
+      if utterance.localizedCaseInsensitiveContains(phrase) {
         return true
       }
     }
