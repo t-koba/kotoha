@@ -654,15 +654,19 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
     // XCTest's synthesized DEL batch can leave the focused native field unchanged
     // even though the software keyboard is present. Tap the actual visible key so
     // this transition follows the same input path as a user pressing Backspace.
-    for _ in "العربية" {
+    var expectedAfterDelete = "العربية"
+    for _ in expectedAfterDelete {
       let deleteKey = app.keys.matching(identifier: "delete").firstMatch
       XCTAssertTrue(deleteKey.waitForExistence(timeout: timeout),
                     "Software keyboard Delete key must exist while editing \(id)")
       XCTAssertTrue(deleteKey.isHittable,
                     "Software keyboard Delete key must be hittable while editing \(id)")
       deleteKey.tap()
+      expectedAfterDelete.removeLast()
+      // Observe each value change before the next tap, so a missing transition
+      // is attributed to the exact key instead of only the final empty state.
+      assertField(id, label: label, value: expectedAfterDelete)
     }
-    assertField(id, label: label, value: "")
     assertKeyboardFocus(id)
     app.typeText("Latin")
     assertField(id, label: label, value: "Latin")
