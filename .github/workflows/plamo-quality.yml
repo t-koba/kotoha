@@ -265,7 +265,7 @@ jobs:
 
       - name: Upload text-free Japanese to English comparison
         if: always() && matrix.direction == 'ja-en'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: plamo-quality-ja-en-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/ja-en.json
@@ -311,7 +311,7 @@ jobs:
 
       - name: Upload text-free shard evidence
         if: always() && matrix.direction != 'ja-en'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: plamo-quality-shards-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.direction }}-${{ matrix.start }}
           path: ${{ runner.temp }}/plamo-quality-shards/
@@ -384,7 +384,7 @@ jobs:
 
       - name: Upload aggregate report (no sample text or translations)
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: plamo-quality-report-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/plamo-quality-report.json
@@ -402,7 +402,7 @@ jobs:
             --directions "$DIRECTION_INPUT" --context-mode "$CONTEXT_MODE"
 
       - name: Upload text-free paired screen
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: plamo-quality-comparison-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/comparison.json

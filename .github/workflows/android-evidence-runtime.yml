@@ -118,7 +118,7 @@ jobs:
       - name: Retain structured Android evidence build failure summary
         if: ${{ always() && steps.evidence-build.outcome == 'failure' }}
         continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-evidence-runtime-failure-summary-${{ github.run_attempt }}
           path: ${{ runner.temp }}/android-evidence-runtime-failure-summary.json
@@ -142,7 +142,7 @@ jobs:
       - name: Retain metadata-only Android evidence APK inventory
         if: ${{ always() && steps.evidence-apk-inventory.outcome == 'success' }}
         continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-evidence-runtime-apk-inventory-${{ github.run_attempt }}
           path: ${{ runner.temp }}/android-evidence-runtime-apk-inventory.json
@@ -380,7 +380,7 @@ jobs:
       - name: Retain sanitized PLaMo import failure summary
         if: ${{ always() && (inputs.run_plamo_inference || inputs.run_plamo_import_only) && steps.evidence-runtime-plamo-import.outcome == 'failure' }}
         continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-evidence-runtime-plamo-import-failure-summary-${{ github.run_attempt }}
           path: ${{ runner.temp }}/android-evidence-runtime-plamo-import-failure-summary.json
@@ -389,7 +389,7 @@ jobs:
       - name: Retain sanitized PLaMo import outcomes
         if: ${{ always() && (inputs.run_plamo_inference || inputs.run_plamo_import_only) && steps.evidence-runtime-plamo-import-summary.outcome == 'success' }}
         continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-evidence-runtime-plamo-import-instrumentation-summary-${{ github.run_attempt }}
           path: ${{ runner.temp }}/android-evidence-runtime-plamo-import-instrumentation-summary.json
@@ -426,7 +426,7 @@ jobs:
       - name: Retain sanitized PLaMo import-only app-route failure summary
         if: ${{ always() && inputs.run_plamo_import_only && steps.evidence-runtime-plamo-import-route.outcome == 'failure' }}
         continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-evidence-runtime-plamo-import-route-failure-summary-${{ github.run_attempt }}
           path: ${{ runner.temp }}/android-evidence-runtime-plamo-import-route-failure-summary.json
@@ -481,7 +481,7 @@ jobs:
         id: evidence-runtime-f01-report-upload
         if: ${{ always() && inputs.run_plamo_inference && steps.evidence-runtime-f01-report.outputs.available == 'true' }}
         continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-plamo-f01-meaning-results-${{ github.run_attempt }}
           path: ${{ runner.temp }}/plamo-f01-results.json
@@ -572,7 +572,7 @@ jobs:
       - name: Retain sanitized F01 failure status
         if: ${{ always() && inputs.run_plamo_inference && steps.evidence-runtime-f01-status.outputs.available == 'true' }}
         continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-plamo-f01-failure-status-${{ github.run_attempt }}
           path: ${{ runner.temp }}/plamo-f01-failure-status.json
@@ -619,7 +619,7 @@ jobs:
       - name: Retain sanitized PLaMo consumer failure summary
         if: ${{ always() && inputs.run_plamo_inference && steps.evidence-runtime-plamo.outcome == 'failure' }}
         continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-evidence-runtime-plamo-failure-summary-${{ github.run_attempt }}
           path: ${{ runner.temp }}/android-evidence-runtime-plamo-failure-summary.json
@@ -628,7 +628,7 @@ jobs:
       - name: Retain sanitized PLaMo consumer outcomes
         if: ${{ always() && inputs.run_plamo_inference && steps.evidence-runtime-plamo-summary.outcome == 'success' }}
         continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-evidence-runtime-plamo-instrumentation-summary-${{ github.run_attempt }}
           path: ${{ runner.temp }}/android-evidence-runtime-plamo-instrumentation-summary.json
@@ -705,7 +705,7 @@ jobs:
           PY
       - name: Retain workspace translation measurements
         if: ${{ always() && !cancelled() && inputs.run_plamo_inference && steps.evidence-runtime-plamo-workspace-metrics.outcome == 'success' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-plamo-workspace-${{ github.run_attempt }}
           path: ${{ runner.temp }}/plamo-workspace-metrics.csv
@@ -714,7 +714,7 @@ jobs:
       - name: Retain sanitized PLaMo app-route failure summary
         if: ${{ always() && inputs.run_plamo_inference && steps.evidence-runtime-plamo-route.outcome == 'failure' }}
         continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-evidence-runtime-plamo-route-failure-summary-${{ github.run_attempt }}
           path: ${{ runner.temp }}/android-evidence-runtime-plamo-route-failure-summary.json
@@ -724,7 +724,7 @@ jobs:
         id: evidence-runtime-instrumentation-failure-summary-upload
         if: ${{ always() && steps.evidence-runtime-instrumentation.outcome == 'failure' }}
         continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-evidence-runtime-instrumentation-failure-summary-${{ github.run_attempt }}
           path: ${{ runner.temp }}/android-evidence-runtime-instrumentation-failure-summary.json
@@ -734,7 +734,7 @@ jobs:
         id: evidence-runtime-instrumentation-summary-upload
         if: ${{ always() && steps.evidence-runtime-instrumentation-summary.outcome == 'success' }}
         continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-evidence-runtime-instrumentation-summary-${{ github.run_attempt }}
           path: ${{ runner.temp }}/android-evidence-runtime-instrumentation-summary.json

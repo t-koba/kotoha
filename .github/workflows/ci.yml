@@ -203,7 +203,7 @@ jobs:
         id: flutter-ci-stage-summary-upload
         if: ${{ always() && steps.flutter-checkout.outcome == 'success' }}
         continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: flutter-ci-stage-summary-${{ github.run_attempt }}
           path: ${{ runner.temp }}/flutter-ci-stage-summary.json
@@ -289,7 +289,7 @@ jobs:
       - name: Retain structured Android build failure summary
         if: ${{ always() && steps.android-build.outcome == 'failure' && steps.android-build.outputs.diagnostic-root != '' }}
         continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-build-failure-summary-${{ github.run_attempt }}
           path: ${{ steps.android-build.outputs.diagnostic-root }}/failure.json
@@ -401,7 +401,7 @@ jobs:
         id: android-existing-instrumentation-failure-summary-upload
         if: ${{ always() && steps.android-existing-instrumentation.outcome == 'failure' }}
         continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-existing-instrumentation-failure-summary-${{ github.run_attempt }}
           path: ${{ runner.temp }}/android-existing-instrumentation-failure-summary.json
@@ -443,7 +443,7 @@ jobs:
         id: android-draft-restore-instrumentation-failure-summary-upload
         if: ${{ always() && steps.android-draft-restore-test.outcome == 'failure' }}
         continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-draft-restore-instrumentation-failure-summary-${{ github.run_attempt }}
           path: ${{ runner.temp }}/android-draft-restore-instrumentation-failure-summary.json
@@ -482,7 +482,7 @@ jobs:
         id: android-protected-key-instrumentation-failure-summary-upload
         if: ${{ always() && steps.android-protected-key-test.outcome == 'failure' }}
         continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-protected-key-instrumentation-failure-summary-${{ github.run_attempt }}
           path: ${{ runner.temp }}/android-protected-key-instrumentation-failure-summary.json
@@ -524,7 +524,7 @@ jobs:
         id: android-draft-cipher-instrumentation-failure-summary-upload
         if: ${{ always() && steps.android-draft-cipher-test.outcome == 'failure' }}
         continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-draft-cipher-native-jce-instrumentation-failure-summary-${{ github.run_attempt }}
           path: ${{ runner.temp }}/android-draft-cipher-native-jce-instrumentation-failure-summary.json
@@ -605,7 +605,7 @@ jobs:
       - name: Retain sanitized Android CI stage summary
         if: ${{ always() && steps.android-checkout.outcome == 'success' }}
         continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-ci-stage-summary-${{ github.run_attempt }}
           path: ${{ runner.temp }}/android-ci-stage-summary.json
@@ -614,7 +614,7 @@ jobs:
       - name: Retain sanitized Android existing instrumentation outcomes
         if: ${{ always() && steps.android-existing-instrumentation-summary.outcome == 'success' }}
         continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-existing-instrumentation-summary-${{ github.run_attempt }}
           path: ${{ runner.temp }}/android-existing-instrumentation-summary.json
@@ -623,7 +623,7 @@ jobs:
       - name: Retain sanitized Android protected-key instrumentation outcomes
         if: ${{ always() && steps.android-protected-key-instrumentation-summary.outcome == 'success' }}
         continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-protected-key-instrumentation-summary-${{ github.run_attempt }}
           path: ${{ runner.temp }}/android-protected-key-instrumentation-summary.json
@@ -632,7 +632,7 @@ jobs:
       - name: Retain sanitized Android draft restore instrumentation outcomes
         if: ${{ always() && steps.android-draft-restore-instrumentation-summary.outcome == 'success' }}
         continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-draft-restore-instrumentation-summary-${{ github.run_attempt }}
           path: ${{ runner.temp }}/android-draft-restore-instrumentation-summary.json
@@ -641,7 +641,7 @@ jobs:
       - name: Retain sanitized Android draft-cipher native JCE instrumentation outcomes
         if: ${{ always() && steps.android-draft-cipher-instrumentation-summary.outcome == 'success' }}
         continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-draft-cipher-native-jce-instrumentation-summary-${{ github.run_attempt }}
           path: ${{ runner.temp }}/android-draft-cipher-native-jce-instrumentation-summary.json
@@ -766,7 +766,7 @@ jobs:
       - name: Retain sanitized iOS CI stage summary
         if: ${{ always() && steps.ios-checkout.outcome == 'success' }}
         continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ios-ci-stage-summary-${{ github.run_attempt }}
           path: ${{ runner.temp }}/ios-ci-stage-summary.json
@@ -793,7 +793,7 @@ jobs:
       - name: Retain sanitized iOS native XCTest outcomes
         if: ${{ always() && steps.ios-native-xctest-summary.outcome == 'success' }}
         continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ios-native-xctest-summary-${{ github.run_attempt }}
           path: ${{ runner.temp }}/ios-native-xctest-summary.json
@@ -878,7 +878,7 @@ jobs:
       - name: Retain sanitized iOS XCUI CI stage summary
         if: ${{ always() && steps.ios-xcui-checkout.outcome == 'success' }}
         continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ios-xcui-ci-stage-summary-${{ github.run_attempt }}
           path: ${{ runner.temp }}/ios-xcui-ci-stage-summary.json
@@ -914,7 +914,7 @@ jobs:
       - name: Retain extracted iOS XCUI failure attachments
         if: ${{ always() && steps.ios-xcui-attachments-export.outcome == 'success' }}
         continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ios-xcui-attachments-${{ github.run_attempt }}
           path: ${{ runner.temp }}/ios-xcui-attachments-${{ github.run_id }}-${{ github.run_attempt }}
@@ -927,7 +927,7 @@ jobs:
       - name: Retain sanitized iOS XCUI XCTest outcomes
         if: ${{ always() && steps.ios-xcui-xctest-summary.outcome == 'success' }}
         continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ios-xcui-xctest-summary-${{ github.run_attempt }}
           path: ${{ runner.temp }}/ios-xcui-xctest-summary.json
@@ -936,7 +936,7 @@ jobs:
       - name: Retain allowlisted iOS XCUI lifecycle signals
         if: ${{ always() && steps.ios-xcui-checkout.outcome == 'success' }}
         continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ios-xcui-lifecycle-summary-${{ github.run_attempt }}
           path: ${{ runner.temp }}/ios-xcui-lifecycle-summary.json
@@ -1009,7 +1009,7 @@ jobs:
       - name: Retain sanitized macOS permissions CI stage summary
         if: ${{ always() && steps.macos-permissions-checkout.outcome == 'success' }}
         continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: macos-permissions-ci-stage-summary-${{ matrix.arch }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/macos-permissions-ci-stage-summary-${{ matrix.arch }}.json
@@ -1112,7 +1112,7 @@ jobs:
       - name: Retain macOS VoiceOver XCTest result bundle
         id: macos-native-export-result-upload
         if: ${{ always() && (steps.macos-native-export-ui-test.outcome == 'success' || steps.macos-native-export-ui-test.outcome == 'failure') }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: macos-voiceover-xcresult-${{ github.run_attempt }}
           path: ${{ runner.temp }}/macos-voiceover-${{ github.run_id }}-${{ github.run_attempt }}.xcresult
@@ -1165,7 +1165,7 @@ jobs:
       - name: Retain extracted macOS VoiceOver failure attachments
         id: macos-native-export-attachments-upload
         if: ${{ always() && steps.macos-native-export-attachments-export.outcome == 'success' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: macos-voiceover-attachments-${{ github.run_attempt }}
           path: ${{ runner.temp }}/macos-voiceover-attachments-${{ github.run_id }}-${{ github.run_attempt }}
@@ -1246,7 +1246,7 @@ jobs:
       - name: Retain sanitized macOS CI stage summary
         if: ${{ always() && steps.macos-checkout.outcome == 'success' }}
         continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: macos-ci-stage-summary-${{ github.run_attempt }}
           path: ${{ runner.temp }}/macos-ci-stage-summary.json
@@ -1276,7 +1276,7 @@ jobs:
       - name: Retain sanitized macOS Keychain XCTest outcomes
         if: ${{ always() && steps.macos-keychain-xctest-summary.outcome == 'success' }}
         continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: macos-keychain-xctest-summary-${{ github.run_attempt }}
           path: ${{ runner.temp }}/macos-keychain-xctest-summary.json
@@ -1371,7 +1371,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Retain sanitized Release runner import summary
         id: windows-import-upload
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-release-import-summary
           path: windows-release-import-summary.json
@@ -1396,7 +1396,7 @@ jobs:
           if ($captureExit -ne 0) { exit $captureExit }
       - name: Retain sanitized Release runtime provider evidence
         id: windows-runtime-provider-upload
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-release-runtime-providers
           path: |
@@ -1427,7 +1427,7 @@ jobs:
       - name: Transfer probed Windows ZIP for unsigned evidence
         id: windows-transfer
         if: steps.windows-package.outcome == 'success'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-unsigned-ci-transfer-${{ github.run_attempt }}
           path: ${{ runner.temp }}/unsigned-ci-only.zip
@@ -1467,7 +1467,7 @@ jobs:
       - name: Retain sanitized Windows CI stage summary
         if: ${{ always() && steps.windows-checkout.outcome == 'success' }}
         continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-ci-stage-summary-${{ github.run_attempt }}
           path: ${{ runner.temp }}/windows-ci-stage-summary.json
@@ -2017,7 +2017,7 @@ jobs:
           ${{ always() && matrix.platform == 'macos' &&
               hashFiles('build/macos/unsigned-signature-verification.json') != '' }}
         continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ env.ARTIFACT_NAME }}-signature-diagnostics
           path: |
@@ -2025,7 +2025,7 @@ jobs:
           if-no-files-found: error
           retention-days: ${{ fromJSON(env.ARTIFACT_RETENTION_DAYS) }}
       - name: Retain unsigned CI evidence artifact
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ env.ARTIFACT_NAME }}
           path: ${{ runner.temp }}/kotoha-unsigned-ci/${{ matrix.platform }}/*

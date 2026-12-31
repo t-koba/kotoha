@@ -199,7 +199,7 @@ jobs:
       - name: Retain Windows probe summaries and selected metadata
         id: probe-upload
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-x64-engine-probe
           path: |
@@ -288,7 +288,7 @@ jobs:
       - name: Retain sanitized Windows probe stage summary
         if: ${{ always() && steps.stage-summary.outcome == 'success' }}
         continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-x64-engine-probe-stage-summary-${{ github.run_attempt }}
           path: ${{ runner.temp }}/windows-x64-engine-probe-stage-summary.json
@@ -297,7 +297,7 @@ jobs:
       - name: Retain sanitized Windows validation testcase summary
         if: always() && steps.validation.outputs.summary_written == 'true'
         continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-x64-engine-probe-validation-summary-${{ github.run_attempt }}
           path: ${{ runner.temp }}/windows-x64-engine-probe-validation-summary.json
@@ -407,7 +407,7 @@ jobs:
         run: bash tools/engine_probe/android_ci.sh
       - name: Retain Android probe summaries and selected metadata
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-api35-x86_64-engine-probe
           # The NDK evidence directories have dedicated bounded capture writers.
@@ -514,7 +514,7 @@ jobs:
       - name: Retain sanitized Android probe stage summary
         if: ${{ always() && steps.stage-summary.outcome == 'success' }}
         continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-api35-x86_64-engine-probe-stage-summary-${{ github.run_attempt }}
           path: ${{ runner.temp }}/android-api35-x86_64-engine-probe-stage-summary.json
@@ -592,7 +592,7 @@ jobs:
         run: bash tools/engine_probe/android_ci.sh
       - name: Retain Android probe summaries and selected metadata
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-api35-arm64-v8a-membership-probe
           # The NDK evidence directories have dedicated bounded capture writers.
@@ -699,7 +699,7 @@ jobs:
       - name: Retain sanitized Android probe stage summary
         if: ${{ always() && steps.stage-summary.outcome == 'success' }}
         continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-api35-arm64-v8a-membership-probe-stage-summary-${{ github.run_attempt }}
           path: ${{ runner.temp }}/android-api35-arm64-v8a-membership-probe-stage-summary.json
