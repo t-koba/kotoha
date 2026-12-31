@@ -800,10 +800,11 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # This job builds its own app; Flutter test failures must not suppress picker evidence.
   ios-xcui-runtime:
     name: iOS language-field XCUI runtime
     runs-on: macos-latest
-    needs: [design-contracts, flutter-tests]
+    needs: [design-contracts]
     timeout-minutes: 45
     steps:
       - name: Check out source
