@@ -22,6 +22,7 @@ mixin _WorkspaceView on State<TextWorkspacePage>
   ValueNotifier<int> get _sourceGeneration;
   @override
   DraftController get _sourceText;
+  @override
   PdfDocumentLayout? get _sourcePdfLayout;
   @override
   DraftController get _sourceLanguage;

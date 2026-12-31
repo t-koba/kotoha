@@ -2,8 +2,7 @@ part of '../main.dart';
 
 mixin _WorkspaceTransfer on State<TextWorkspacePage>
     implements _DraftPersistence {
-  @override
-  PdfDocumentLayout? _sourcePdfLayout;
+  set _sourcePdfLayout(PdfDocumentLayout? value);
 
   bool get _modelActionsDisabled;
   set _importing(bool value);

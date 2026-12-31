@@ -362,6 +362,8 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
   @override
   late final _sourceText = DraftController();
   @override
+  PdfDocumentLayout? _sourcePdfLayout;
+  @override
   final FocusNode _addTranslationFocusNode = FocusNode();
   @override
   final FocusNode _sourceTextFocusNode = FocusNode();
