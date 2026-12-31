@@ -336,13 +336,19 @@ _BACKUP_ROUTE_STAGE = re.compile(
 )
 
 
+_DRAFT_SAVE_FIELD = (
+    r"(?:source-language|source-text|target-language-[01]|"
+    r"translation-text-[01])"
+)
 _DRAFT_SAVE_STAGE = re.compile(
     r"(?:(?:junit\.framework\.AssertionFailedError|java\.lang\.AssertionError): )?"
-    r"(?:Visible accessibility state unavailable: )?"
-    r"((?:source-language|source-text|target-language-[01]|translation-text-[01])"
-    r"(?: focus| edit(?:-(?:absent|empty|other|noid))?)?"
-    r"|interface language menu|English|save available|add translation|first review flag"
-    r"|end of cards|unexpected second review flag|save workspace|save result|save failure notice)"
+    rf"(?:stage=(setup-(?:english|language-menu|save-available)"
+    rf"|(?:assert|focus|set)-{_DRAFT_SAVE_FIELD}"
+    rf"|edit-{_DRAFT_SAVE_FIELD}-(?:absent|empty|other|noid))"
+    r"|(?:Visible accessibility state unavailable: )?"
+    r"(target-language-1|translation-text-1|interface language menu|English|save available"
+    r"|add translation|first review flag|end of cards|unexpected second review flag"
+    r"|save workspace|save result|save failure notice))"
 )
 
 
@@ -433,7 +439,8 @@ def _parse_cases_in_document(
                 if slug == "draft-save-encrypted":
                     stage = _DRAFT_SAVE_STAGE.fullmatch(first_line)
                     if stage:
-                        item.setdefault("failure_stage", stage[1].replace(" ", "-").lower())
+                        label = stage[1] or stage[2]
+                        item.setdefault("failure_stage", label.replace(" ", "-").lower())
                 if slug == "evidence-runtime-plamo-selected-folder-import-flow":
                     stage = _PLAMO_IMPORT_STAGE.fullmatch(first_line)
                     if stage:
