@@ -96,8 +96,7 @@ class _File extends XFile {
 void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
   const genericNotice = 'Could not import this document.';
-  const tooLargeNotice =
-      'This file is too large to import. Choose a smaller UTF-8 text document.';
+  final tooLargeNotice = AppLocalizationsEn().importSourceTooLargeNotice;
   late FileSelectorPlatform original;
   late _Picker picker;
 
