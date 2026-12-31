@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kotoha/android_local_translation.dart';
 import 'package:kotoha/l10n/app_localizations.dart';
 import 'package:kotoha/local_translation.dart';
 import 'package:kotoha/main.dart';
@@ -39,6 +40,10 @@ Future<void> activateStoredPlamo(
   ModelPackageIdentity package, {
   WorkspaceDraftStore? draftStore,
 }) async {
+  final runtimeSupported = await AndroidLocalTranslation.isSupported();
+  if (!runtimeSupported) {
+    throw StateError('The API-35 64-bit translation runtime is unavailable.');
+  }
   final session = ModelSession();
   await tester.pumpWidget(
     MaterialApp(
@@ -50,7 +55,11 @@ Future<void> activateStoredPlamo(
         trustedModelManifestKeysJson: '[]',
         modelSession: session,
         draftStore: draftStore,
-        promptPolicy: appPromptPolicyForPlatform(isWeb: false, isAndroid: true),
+        promptPolicy: appPromptPolicyForPlatform(
+          isWeb: false,
+          isAndroid: true,
+          androidLocalTranslationSupported: runtimeSupported,
+        ),
       ),
     ),
   );

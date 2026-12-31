@@ -91,11 +91,12 @@ and closed until evidence is tied to the same release artifact:
   users supply it locally and Kotoha does not bundle or redistribute its weights.
   The current Android app profile offers only that exact user-local package for
   English ↔ Japanese; inference is local and uses no remote translation service.
-  Every Android variant builds the native runtime, requires
-  API 35+, and is filtered to arm64-v8a/x86_64; the evidence-only instrumentation
-  source set remains separately selected for its CI tests. This product
-  configuration does not establish complete dependency closure or release
-  distribution rights.
+  The default app keeps `flutter.minSdkVersion` and the manual-workspace ABIs.
+  Its API-35 native translation runtime is built only for `arm64-v8a` and
+  `x86_64`; a native capability probe gates both the app policy and job entry
+  point, so the manual workspace remains installable where translation is not
+  supported. This product configuration does not establish complete dependency
+  closure or release distribution rights.
   The exact ordinary Android APK below is a historical pre-profile artifact
   from run `52524578382`, source
   SHA `fa8224590f5a25525091b25e4eee593e0cfea8ba`. Its manifest
@@ -124,12 +125,15 @@ and closed until evidence is tied to the same release artifact:
   settle their app-level notice and distribution review. This exact APK has no
   release-specific manifest, verified install/
   launch, or matching user instructions; it cannot ship as a translation
-  release. The prior evidence workflow checked that the runtime `.so` existed
-  for `arm64-v8a` and `x86_64`, then wrote a deterministic, metadata-only
-  inventory bound to that APK digest, source SHA, and CI run/attempt. Current
-  Android debug and unsigned-release CI checks require the runtime in ordinary
-  build outputs as well; new exact-artifact evidence must be bound to the
-  updated source before any release claim.
+  release. The evidence workflow checked that the runtime `.so` existed for
+  `arm64-v8a` and `x86_64`, then wrote a deterministic, metadata-only inventory
+  bound to
+  that APK digest, source SHA, and CI run/attempt. Current Android debug and
+  unsigned-release checks require those exact runtime ABIs, a manifest minSdk
+  below API 35, and the retained ARMv7 Flutter library for manual-workspace
+  installability. They establish packaged configuration, not a physical-device
+  installation or broader translation support claim. New exact-artifact evidence
+  must be bound to the updated source before any release claim.
   Both APK workflows run the same [16 KB alignment preflight](https://developer.android.com/guide/practices/page-sizes):
   check 64-bit ELF load alignment and RELRO boundaries, then check ZIP
   alignment with SDK `zipalign -c -P 16 4`. It is not a 16 KB device execution

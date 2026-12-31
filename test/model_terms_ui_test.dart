@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kotoha/android_local_translation.dart';
 import 'package:kotoha/editor_config.dart';
 import 'package:kotoha/l10n/app_localizations.dart';
 import 'package:kotoha/l10n/app_localizations_en.dart';
@@ -21,29 +22,78 @@ void main() {
 
   const channel = MethodChannel('org.kotoha/model_package');
 
-  test('Android root deploys only the pinned user-local PLaMo directions', () {
-    final android = appPromptPolicyForPlatform(isWeb: false, isAndroid: true);
-    expect(android, equals(userLocalPlamoPrompts));
-    expect(
-      android.keys,
-      unorderedEquals([
-        (
-          ModelPackageProvenance.userLocal,
-          userLocalPlamoManifestDigest,
-          'en',
-          'ja',
+  test(
+    'Android root exposes PLaMo only when the native route is supported',
+    () {
+      expect(
+        appPromptPolicyForPlatform(isWeb: false, isAndroid: true),
+        isEmpty,
+      );
+      final android = appPromptPolicyForPlatform(
+        isWeb: false,
+        isAndroid: true,
+        androidLocalTranslationSupported: true,
+      );
+      expect(android, equals(userLocalPlamoPrompts));
+      expect(
+        android.keys,
+        unorderedEquals([
+          (
+            ModelPackageProvenance.userLocal,
+            userLocalPlamoManifestDigest,
+            'en',
+            'ja',
+          ),
+          (
+            ModelPackageProvenance.userLocal,
+            userLocalPlamoManifestDigest,
+            'ja',
+            'en',
+          ),
+        ]),
+      );
+      expect(
+        appPromptPolicyForPlatform(isWeb: false, isAndroid: false),
+        isEmpty,
+      );
+      expect(
+        appPromptPolicyForPlatform(
+          isWeb: true,
+          isAndroid: true,
+          androidLocalTranslationSupported: true,
         ),
-        (
-          ModelPackageProvenance.userLocal,
-          userLocalPlamoManifestDigest,
-          'ja',
-          'en',
-        ),
-      ]),
-    );
-    expect(appPromptPolicyForPlatform(isWeb: false, isAndroid: false), isEmpty);
-    expect(appPromptPolicyForPlatform(isWeb: true, isAndroid: true), isEmpty);
-  });
+        isEmpty,
+      );
+    },
+  );
+
+  test(
+    'native translation capability probe accepts only literal true',
+    () async {
+      const runtimeChannel = MethodChannel(
+        'org.kotoha/local_translation_runtime',
+      );
+      Future<void> check(Object? response, bool expected) async {
+        binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          runtimeChannel,
+          (call) async => call.method == 'isSupported' ? response : null,
+        );
+        expect(await AndroidLocalTranslation.isSupported(), expected);
+      }
+
+      try {
+        await check(true, true);
+        await check(false, false);
+        await check('true', false);
+        await check(null, false);
+      } finally {
+        binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          runtimeChannel,
+          null,
+        );
+      }
+    },
+  );
 
   late Map<String, Uint8List> package;
   late List<String> requests;

@@ -2,7 +2,22 @@
 
 ## Current product state
 
-Kotoha keeps the manual text workspace and provides a narrow Android local-translation route on API 35+ for arm64-v8a and x86_64. The app root configures only the exact user-local PLaMo 3 Translate 0.8B Q4_K_M package for English → Japanese and Japanese → English, and Android builds include the native runtime. The user supplies the model; Kotoha does not bundle or download it, and inference uses no remote translation service. A user must review the package terms and separately grant runtime consent for each session. Generated text stays in memory, starts pending review, and is written to the encrypted draft store only after an explicit save. Other platforms, ABIs, models and directions remain unavailable; this profile makes no general quality or consumer-device performance claim. Each job has a configurable generation budget (defaults 2048/128/8); see the Android local generation budget in the README.
+Kotoha keeps the manual Android text workspace at `flutter.minSdkVersion` and
+retains the manual-workspace ABIs. The local translation runtime is built and
+packaged only for API 35 `arm64-v8a` and `x86_64`; a native capability probe
+exposes the translation policy and accepts native jobs only for API 35+ 64-bit
+processes on those ABIs. Other Android devices keep manual editing, import and
+export but have no local translation action. On supported devices, the app root
+configures only the exact user-local PLaMo 3 Translate 0.8B Q4_K_M package for
+English → Japanese and Japanese → English. The user supplies the model; Kotoha
+does not bundle or download it, and inference uses no remote translation
+service. A user must review the package terms and separately grant runtime
+consent for each session. Generated text stays in memory, starts pending review,
+and is written to the encrypted draft store only after an explicit save. Other
+platforms, models and directions remain unavailable; this profile makes no
+general quality or consumer-device performance claim. Each job has a
+configurable generation budget (defaults 2048/128/8); see the Android local
+generation budget in the README.
 Generated output is applied only to the workspace's in-memory translation field.
 It is not written to the encrypted draft store until the user explicitly
 chooses Save or Save and exit. The synthetic-output widget test and the
@@ -97,17 +112,23 @@ loopback. The shared CMake configuration disables the llama.cpp server,
 common utilities and GGML RPC backend. Separately, unsigned Android release
 CI checks the packaged manifest with `apkanalyzer` and rejects `INTERNET`,
 including requests merged from libraries. This checks the app's own
-permission, not the behavior of external document providers. Android builds now include the inference runtime; exact release-artifact
+permission, not the behavior of external document providers. The Android app
+keeps Flutter's minSdk and manual-workspace ABIs; CMake builds the inference
+runtime only for API 35 `arm64-v8a` and `x86_64`, and the native API/ABI probe
+registers it only on matching 64-bit processes. Exact release-artifact
 membership, transitive platform resolution and distribution closure remain
 separate checks.
 
-The constrained Android route is enabled. The following evidence and release gates remain open:
+On eligible Android devices, the constrained route is enabled. The following
+evidence and release gates remain open:
 
 - **Deployment:** `userLocalPlamoPrompts` declares `en` → `ja` and `ja` → `en`,
   keyed by exact direction, user-local provenance and the importer’s pinned
-  manifest digest. The Android app root supplies this policy and all Android
-  variants include the native runtime; Gradle restricts the profile to API 35+
-  and arm64-v8a/x86_64. No other model or direction is configured. Separate
+  manifest digest. The Android app root supplies this policy only after the
+  native capability probe confirms API 35+ and a 64-bit `arm64-v8a` or
+  `x86_64` process. The default app retains Flutter's minSdk and manual ABIs;
+  CMake skips the translation runtime on other ABIs. No other model or
+  direction is configured. Separate
   emulator app-route cases exercise both directions; a failed case does not suppress the next after confirmed
   cleanup. In run [52450956147](https://github.com/t-koba/kotoha/actions/runs/52450956147)
   on SHA `ae1c8f76a0d83b600effd112df70c8fd8b0cc5ce`, selected-folder import,
@@ -135,7 +156,8 @@ The constrained Android route is enabled. The following evidence and release gat
   exercised the two configured directions. At that historical source revision the app root had no deployment prompt
   policy; the import test still confirmed that package import alone did not
   grant runtime permission. The current root policy is covered separately by
-  the Android platform-policy contract test. These results cover one API 35
+  the Android platform-policy contract test, which requires native route support
+  before exposing it. These results cover one API 35
   emulator configuration and provider, not an exact release install or other
   providers; package, integrity, provenance and runtime-authorization checks
   remain fail-closed.
@@ -145,8 +167,10 @@ The constrained Android route is enabled. The following evidence and release gat
   exact upstream top-level `LICENSE` is MIT (fetch receipt
   `9be39e6debd78777cad228b853a0ca47b371ce9257c7937d2132c9b0d7de51f1`).
   Kotoha’s CMake path pins that archive and disables non-CPU acceleration,
-  OpenMP, BLAS, and other optional backends; the supported Android build links
-  llama.cpp plus Android system libraries in every app variant. The Flutter app declares
+  OpenMP, BLAS, and other optional backends; the API-35 runtime build links
+  llama.cpp plus Android system libraries only for `arm64-v8a` and `x86_64`.
+  Other Android ABIs retain the manual workspace without this runtime. The
+  Flutter app declares
   `assets/licenses/llama.cpp-MIT.txt` and registers the common MIT grant
   with the ggml copyright and adaptation notices.
   The schema-8 [link inventory generator](distribution_evidence.md) records
@@ -421,14 +445,16 @@ release-rights review also remains open; this is not a distributable route. Two 
 
 ## Decision
 
-Keep the manual workspace and the limited Android local route. Supported
-Android builds (API 35+, arm64-v8a/x86_64) package the native runtime and the
-app root offers only user-supplied PLaMo for English ↔ Japanese, with per-session
+Keep the manual workspace and the limited Android local route. The app retains
+Flutter's minSdk and manual-workspace ABIs, while the native runtime is built
+only for API 35 `arm64-v8a` and `x86_64`; the API/64-bit-ABI probe gates both
+plugin registration and the app's translation policy. On supported devices the
+app offers only user-supplied PLaMo for English ↔ Japanese, with per-session
 terms review and separate runtime consent. Generated output remains in memory
 until explicit save and requires user review. The model is not bundled or
 redistributed. Existing import, consent and app-route evidence covers one API
 35 emulator and AOSP provider; it does not establish broad device performance,
-provider behavior or release installability.
+provider behavior or physical-device installation.
 
 F01 remains a finite, direction-specific diagnostic, not a quality verdict or
 all-cases threshold. Its observations support review warnings but do not make a

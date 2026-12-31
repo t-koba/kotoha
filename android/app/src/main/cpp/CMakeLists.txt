@@ -2,10 +2,21 @@ cmake_minimum_required(VERSION 3.24)
 project(kotoha_android_runtime LANGUAGES C CXX)
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
-if(NOT ANDROID OR NOT ANDROID_PLATFORM STREQUAL "android-35" OR
-   NOT (ANDROID_ABI STREQUAL "arm64-v8a" OR ANDROID_ABI STREQUAL "x86_64") OR
-   NOT ANDROID_STL STREQUAL "c++_static")
-    message(FATAL_ERROR "Kotoha Android local translation requires API 35, x86_64/arm64-v8a and c++_static")
+if(NOT ANDROID)
+    message(FATAL_ERROR "Kotoha Android local translation requires Android")
+endif()
+
+if(NOT (ANDROID_ABI STREQUAL "arm64-v8a" OR ANDROID_ABI STREQUAL "x86_64"))
+    message(STATUS "Skipping the API 35 local translation runtime for unsupported ABI ${ANDROID_ABI}")
+    return()
+endif()
+
+if(NOT ANDROID_STL STREQUAL "c++_static")
+    message(FATAL_ERROR "Kotoha Android local translation requires c++_static")
+endif()
+
+if(NOT ANDROID_PLATFORM STREQUAL "android-35")
+    message(FATAL_ERROR "Kotoha Android local translation requires API 35")
 endif()
 
 get_filename_component(REPOSITORY_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../../../.." ABSOLUTE)

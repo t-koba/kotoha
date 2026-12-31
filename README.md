@@ -10,18 +10,20 @@
 ## Read this first
 
 - **Manual workspace and limited Android local translation.** Enter a source
-  text, add target languages, and type translations yourself, or use
-  **Translate on device** on supported Android builds (API 35+, arm64-v8a or
-  x86_64). That route uses only the exact user-supplied PLaMo 3 Translate 0.8B
-  Q4_K_M package and English ↔ Japanese directions. Review the package terms
-  and grant separate runtime consent for each session; inference runs on-device
-  without a remote translation service, and Kotoha never bundles or downloads
-  the model. Other models, directions, Android APIs and ABIs, and
-  non-Android platforms have no local translation route. Generated text stays
-  in memory and starts pending review; check it against the source before
-  explicitly saving. Kotoha makes no general translation-quality claim. The
-  route retries truncated passages in smaller pieces and leaves the card
-  unchanged if translation cannot finish. See
+  text, add target languages, and type translations yourself. Manual editing,
+  import and export remain installable at the app's existing Android minimum
+  API level, including 32-bit ARM devices. **Translate on device** appears only
+  when the native runtime reports API 35+ and a 64-bit `arm64-v8a` or `x86_64`
+  process; other Android versions and ABIs have no local translation route. The
+  route uses only the exact user-supplied PLaMo 3 Translate 0.8B Q4_K_M package
+  and English ↔ Japanese directions. Review the package terms and grant separate
+  runtime consent for each session; inference runs on-device without a remote
+  translation service, and Kotoha never bundles or downloads the model. Other
+  models and directions, and non-Android platforms, have no local translation
+  route. Generated text stays in memory and starts pending review; check it
+  against the source before explicitly saving. Kotoha makes no general
+  translation-quality claim. The route retries truncated passages in smaller
+  pieces and leaves the card unchanged if translation cannot finish. See
   [Translation-route audit](design/translation_route_audit.md).
 - **Unsaved edits live in memory only** (masked while inactive; see
   [Privacy and platform limits](#privacy-and-platform-limits)). Back, window

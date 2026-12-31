@@ -151,7 +151,10 @@ WorkspaceDraftStore? openProductionWorkspaceDraftStore() {
 PromptPolicy appPromptPolicyForPlatform({
   required bool isWeb,
   required bool isAndroid,
-}) => isWeb || !isAndroid ? const {} : userLocalPlamoPrompts;
+  bool androidLocalTranslationSupported = false,
+}) => isWeb || !isAndroid || !androidLocalTranslationSupported
+    ? const {}
+    : userLocalPlamoPrompts;
 
 class KotohaApp extends StatefulWidget {
   const KotohaApp({
@@ -196,6 +199,7 @@ class KotohaApp extends StatefulWidget {
 class _KotohaAppState extends State<KotohaApp> {
   // Null follows the device's supported locales; an override lasts this session only.
   Locale? _locale;
+  bool _androidLocalTranslationSupported = false;
 
   late final AppLifecycleListener _lifecycle;
 
@@ -203,6 +207,16 @@ class _KotohaAppState extends State<KotohaApp> {
   void initState() {
     super.initState();
     _lifecycle = AppLifecycleListener(onStateChange: (_) => setState(() {}));
+    if (!kIsWeb && Platform.isAndroid && widget.promptPolicy == null) {
+      unawaited(_loadAndroidLocalTranslationSupport());
+    }
+  }
+
+  Future<void> _loadAndroidLocalTranslationSupport() async {
+    final supported = await AndroidLocalTranslation.isSupported();
+    if (mounted && supported != _androidLocalTranslationSupported) {
+      setState(() => _androidLocalTranslationSupported = supported);
+    }
   }
 
   @override
@@ -270,6 +284,7 @@ class _KotohaAppState extends State<KotohaApp> {
           appPromptPolicyForPlatform(
             isWeb: kIsWeb,
             isAndroid: !kIsWeb && Platform.isAndroid,
+            androidLocalTranslationSupported: _androidLocalTranslationSupported,
           ),
       draftStore: widget.draftStore,
       backupService: widget.backupService,

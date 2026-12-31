@@ -301,9 +301,22 @@ Future<T> _executeDispatch<T>({
 /// It never stores input/output text and returns the translation in memory.
 final class AndroidLocalTranslation {
   AndroidLocalTranslation({MethodChannel? channel})
-    : _channel =
-          channel ??
-          const MethodChannel('org.kotoha/local_translation_runtime');
+    : _channel = channel ?? const MethodChannel(_channelName);
+
+  static const _channelName = 'org.kotoha/local_translation_runtime';
+
+  /// Fails closed when the native API/ABI gate is absent or reports failure.
+  static Future<bool> isSupported() async {
+    try {
+      final result = await const MethodChannel(_channelName)
+          .invokeMethod<Object?>('isSupported');
+      return result == true;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
 
   final MethodChannel _channel;
   static int _nextJobId = 1;

@@ -188,6 +188,7 @@ internal class LocalTranslationRuntimePlugin : FlutterPlugin, MethodChannel.Meth
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
+            "isSupported" -> result.success(LocalTranslationRuntimeSupport.currentDevice())
             "translate" -> startTranslation(call, result)
             "cancel" -> cancelTranslation(call, result)
             else -> result.notImplemented()
@@ -195,6 +196,14 @@ internal class LocalTranslationRuntimePlugin : FlutterPlugin, MethodChannel.Meth
     }
 
     private fun startTranslation(call: MethodCall, result: MethodChannel.Result) {
+        if (!LocalTranslationRuntimeSupport.currentDevice()) {
+            result.error(
+                "unsupported_device",
+                "Local translation is unavailable on this device.",
+                null,
+            )
+            return
+        }
         val args = call.arguments as? Map<*, *> ?: return invalid(result)
         val id = integralLong(args["jobId"])
         val manifest = args["manifestDigest"] as? String

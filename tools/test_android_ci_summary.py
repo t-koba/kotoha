@@ -114,10 +114,33 @@ class AndroidCiSummaryTests(unittest.TestCase):
             encoding="utf-8"
         )
         ci_workflow = WORKFLOW.read_text(encoding="utf-8")
-        self.assertIn("python3 tools/check_android_runtime_library.py --require "
-                      "build/app/outputs/flutter-apk/app-debug.apk", ci_workflow)
-        self.assertIn("python3 tools/check_android_runtime_library.py --require "
-                      "build/app/outputs/flutter-apk/app-release.apk", ci_workflow)
+        self.assertIn(
+            'analyzer="$sdk/cmdline-tools/latest/bin/apkanalyzer"', ci_workflow
+        )
+        steps = ci_workflow.split("\n      - name: ")
+        debug_check = next(
+            step
+            for step in steps
+            if step.startswith(
+                "Assert Android debug APK includes local translation runtime\n"
+            )
+        )
+        release_check = next(
+            step
+            for step in steps
+            if step.startswith(
+                "Assert unsigned Android release APK includes local translation runtime\n"
+            )
+        )
+        for check, apk in (
+            (debug_check, "build/app/outputs/flutter-apk/app-debug.apk"),
+            (release_check, "build/app/outputs/flutter-apk/app-release.apk"),
+        ):
+            with self.subTest(apk=apk):
+                self.assertIn(
+                    '--check-manual-baseline --apkanalyzer "$analyzer"', check
+                )
+                self.assertIn(apk, check)
         self.assertIn(
             "push:\n    branches: [mizu]\n    paths:\n"
             "      - .github/workflows/android-evidence-runtime.yml",

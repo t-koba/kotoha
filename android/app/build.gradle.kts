@@ -38,12 +38,9 @@ android {
     defaultConfig {
         applicationId = "org.kotoha.app"
         testInstrumentationRunner = "android.test.InstrumentationTestRunner"
-        // The on-device translation runtime is part of every Android build.
-        minSdk = localTranslationRuntimeApi
-        ndk {
-            abiFilters.clear()
-            abiFilters += setOf("arm64-v8a", "x86_64")
-        }
+        // Keep manual workspace installability at Flutter's baseline. The
+        // native translation runtime targets API 35 and its 64-bit ABIs.
+        minSdk = flutter.minSdkVersion
         externalNativeBuild {
             cmake {
                 arguments += listOf("-DANDROID_PLATFORM=android-$localTranslationRuntimeApi")
