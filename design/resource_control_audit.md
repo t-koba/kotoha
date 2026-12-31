@@ -5,7 +5,12 @@
 The supported Android translation path uses the user-supplied PLaMo 3 Translate
 0.8B package for English ↔ Japanese on API 35+ `arm64-v8a` and `x86_64`. The
 authorized emulator run `52964370818` passed package import and real app-route
-translation; it establishes neither physical-device coverage nor F34 acceptance.
+translation. The later authorized emulator run `52980462668` on SHA
+`6f3a0eaf62f4ce67e75bf68dd3a28e53f4ee4fd0` also passed the selected-folder
+import and real-model translation cases and produced F01 results
+(`vcs-read/9305159d064a455c9d9d3ac7f038dc08`,
+`vcs-read/5b4a2fda4b0a4797bbeff07a1ae25276`). These are emulator observations,
+not physical-device coverage, and do not establish F34 acceptance.
 
 `ResourceController` is an in-memory policy contract created per workspace
 screen. It accepts caller-supplied budgets, queue depth, idle duration and
@@ -31,22 +36,34 @@ because it cannot enforce a nonzero hard cap.
 Build-time Dart defaults are 512 MiB host memory, 256 MiB accelerator memory,
 four admitted jobs, 30 seconds idle and the `balanced-v1` quality-policy label.
 They are configured values, not validated device limits; no accelerator
-observation or model-specific memory limit is available. The latest authorized
-workspace metrics artifact, `android-plamo-workspace-1/plamo-workspace-metrics.csv`
-(`vcs-read/ed348b502bfa4c03bb8f0ae35c9a018e`), records process high-water RSS
-before and after the two emulator translations. Those values are process-wide
-diagnostics, not model-only use, confirmed memory reduction or device claims.
-The route test now also records current process RSS around dispatch and after a
-successful native teardown, plus the numeric configured budgets, queue depth
-and idle duration. This is fixed-schema evidence for the next authorized run;
-no results from that revised measurement are available yet, and no RSS decrease
-is required or implied.
+observation or model-specific memory limit is available. The exact-SHA
+workspace metrics artifact,
+`android-plamo-workspace-1/plamo-workspace-metrics.csv`
+(`vcs-read/6cef2923f485417e94c3d849ea1d0c45`), records process RSS before
+translation dispatch, the process high-water mark before and after the route,
+and current RSS after native teardown:
+
+| Direction | RSS before (bytes) | Peak before (bytes) | RSS after teardown (bytes) | Peak after (bytes) | First nonblank (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| en → ja | 540356608 | 562040832 | 646848512 | 1253519360 | 22740 |
+| ja → en | 581292032 | 1253519360 | 635457536 | 1274519552 | 20907 |
+
+Both starting RSS values already exceed the configured 536870912-byte host
+budget, and current RSS after teardown is higher than before in both samples.
+The second sample begins with the first sample's process high-water mark and
+raises it by 21000192 bytes. These are process-wide emulator diagnostics, not
+model-only use or proof of memory release; they provide no accelerator-memory
+observation or device claim. The route records the numeric configured budgets,
+queue depth and idle duration alongside RSS, but this run confirms that these
+Dart settings do not constrain the real Android job.
 
 ## Evidence still required for F34
 
-- Retain and inspect the new exact-run RSS observations. They measure the whole
-  Android process and cannot isolate model bytes; no accelerator memory is
-  observed.
+- The exact-run RSS observations are retained and inspected above. They
+  measure the whole Android process, not model bytes, and show that current RSS
+  remains above the configured host budget after native teardown; no accelerator
+  memory is observed. The native low-memory refusal is not a substitute for
+  enforcing the configured Dart budget.
 - The existing low-memory refusal is not a measured memory budget. Thermal
   status, power-save state, compute load and job priority are not observed by
   the controller. Missing signals must remain unknown. Android exposes thermal
