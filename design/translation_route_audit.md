@@ -61,16 +61,15 @@ evidence route policy; schema 4 records other vector directions as
 as an all-direction gate. The separate Flutter app-route tests remain the
 end-to-end checks for those configured directions.
 
-Run `52822565343` also removed the selected source before the native consumer
-and workspace route tests reopened the app-private copy. The Flutter route tests
-used the same two-direction prompt policy now supplied by the supported
-Android app root, re-reviewed the stored package, required session terms
-acceptance and a separate runtime grant, checked target-language output, edited
-it, and removed the temporary package. The workflow required no active default
-network before and after workspace translation; that is not continuous traffic
-monitoring or proof that no connection was attempted. The results cover one
-API-35 emulator and one AOSP provider, not arbitrary providers, human quality,
-consumer-device performance or release installability.
+The latest authorized Android PLaMo run
+[52964370818](https://github.com/t-koba/kotoha/actions/runs/52964370818) on
+published SHA `9345125acdc2e67fecf0df5bbc71699ba3c0f65e` passed the
+selected-folder import and real-model translation cases (1/1 each, with no
+failures or skips). Its app-route workspace metrics cover the two configured
+directions. The model was supplied for an isolated API 35 emulator evaluation;
+these results do not establish behavior on physical devices, other providers, or
+a release artifact. The report and timing/resource measurements remain finite
+diagnostics, not user-quality or performance claims.
 
 The card asks before starting a translation that would replace existing text.
 Declining leaves the draft alone. Changing the source, target or applicable
@@ -122,45 +121,25 @@ separate checks.
 On eligible Android devices, the constrained route is enabled. The following
 evidence and release gates remain open:
 
-- **Deployment:** `userLocalPlamoPrompts` declares `en` → `ja` and `ja` → `en`,
-  keyed by exact direction, user-local provenance and the importer’s pinned
-  manifest digest. The Android app root supplies this policy only after the
-  native capability probe confirms API 35+ and a 64-bit `arm64-v8a` or
-  `x86_64` process. The default app retains Flutter's minSdk and manual ABIs;
-  CMake skips the translation runtime on other ABIs. No other model or
-  direction is configured. Separate
-  emulator app-route cases exercise both directions; a failed case does not suppress the next after confirmed
-  cleanup. In run [52450956147](https://github.com/t-koba/kotoha/actions/runs/52450956147)
-  on SHA `ae1c8f76a0d83b600effd112df70c8fd8b0cc5ce`, selected-folder import,
-  offline checks and both app-route cases passed; the two route
-  measurements appear under Device performance. The separate native
-  `EvidenceRuntimeTest#testRealPlamoTranslatesOnEmulator` failed. Its schema-3
-  F01 status records `poll_deadline` after 4/8 segments, with cleanup
-  confirmed, for English → Gujarati and English → Malayalam; both remain
-  unassessed. This is not a language-quality finding, and app-route success is
-  only technical smoke. A signed namesake cannot inherit the policy; a policy
-  entry alone neither loads a model nor authorizes its use. The finite F01
-  screen does not establish human quality or broaden the two supported
-  directions.
-- **User-facing package and consent:** the API 35 evidence run `52822565343`
-  on SHA `f74e5c0b25235e9c4749140b8a09de02ea828878` passed
+- **Deployment:** `userLocalPlamoPrompts` declares only English → Japanese and
+  Japanese → English for the exact imported PLaMo package. The Android app root
+  exposes this policy only after the native capability probe confirms API 35+
+  and a 64-bit `arm64-v8a` or `x86_64` process; CMake skips the runtime on other
+  ABIs. The authorized run
+  [52964370818](https://github.com/t-koba/kotoha/actions/runs/52964370818)
+  passed selected-folder import and real-model inference on one API 35 emulator.
+  This is technical evaluation evidence, not physical-device support, a quality
+  verdict, a distribution grant, or release evidence. A signed namesake cannot
+  inherit the policy; a policy entry alone neither loads a model nor authorizes
+  its use.
+- **User-facing package and consent:** the same exact run passed
   `evidence-runtime-plamo-selected-folder-import-flow` once
-  (`vcs-read/5363fae20a304d4d94ad3bb531ad57b3`).
-  `PlamoImportFlowTest.testSelectedFolderImportCopyAndFreshSelection` exercised
-  the read-only, non-persistable AOSP DocumentsUI tree picker; an integrity
-  confirmation dialog before folder selection; terms, provenance and per-file digest review;
-  session acceptance; separate copy consent and fresh selection; app-private
-  copy; and a fresh selection for source-file verification. After source
-  removal, the Flutter app-route tests reopened the stored package, required
-  new terms acceptance and a separate session-only runtime grant, then
-  exercised the two configured directions. At that historical source revision the app root had no deployment prompt
-  policy; the import test still confirmed that package import alone did not
-  grant runtime permission. The current root policy is covered separately by
-  the Android platform-policy contract test, which requires native route support
-  before exposing it. These results cover one API 35
-  emulator configuration and provider, not an exact release install or other
-  providers; package, integrity, provenance and runtime-authorization checks
-  remain fail-closed.
+  (`vcs-read/fddf7d60604a4de6b0882742d49c6279`, report SHA-256
+  `492e5855c5ad027706da7c8d8b52bd644e99db6f1bdc5b68db274768f17489f0`). Import
+  remains user-selected and local. Product terms acceptance and per-session
+  runtime consent stay separate; importing a package alone does not authorize
+  inference. This one-emulator test does not establish behavior for arbitrary
+  document providers or release installation.
 - **Native notices and route rights:** the selected source archive is pinned to
   `ggml-org/llama.cpp@22d68b8ac3be9f81121b52268de6a8d094dacc07` with SHA-256
   `b076a0dadd967e4aae2c33cfe3cbd4d73d1937182b52198ceceb7280d0dd2dc5`. Its
@@ -263,57 +242,32 @@ evidence and release gates remain open:
   with the identical MIT terms in `LLVM-runtimes.txt`. This is a precaution
   for inline code, not a claim about the exact CityHash revision or surviving
   APK instructions. Extraction of `hash.cpp.o` alone would not establish either.
-- **Quality:** the [matched no-context WMT24++ screen](translation_quality_screen.md) completed
-  all 400 examples in run `52001648866`; English to Japanese, Gujarati, Kannada and
-  Malayalam each fell below the predeclared −3 comparative screen. The document-context
-  experiment completed 100 examples for each supported English-source direction, with all
-  three lower bounds below −3; the independent WMT23 Japanese → English screen completed
-  100/100 with a lower bound of −4.25. These are comparative/automatic results, not F01
-  route thresholds. The latest exact input-free F01 vector-v3 report is run `52822565343`
-  on SHA `f74e5c0b25235e9c4749140b8a09de02ea828878`. Its schema-4 report records en-ja 7/8
-  preserved with a proper-name mismatch and ja-en 6/8 with comparison and prohibition
-  mismatches, with zero reversals; en-gu and en-ml are `not_assessed` with
-  `route_not_configured`. The native F01 consumer case and selected-folder import both passed.
-  Run 52785076275’s poll deadlines for Gujarati and Malayalam are historical progress
-  diagnostics, not quality outcomes. Finite-vector mismatches are limited automated findings,
-  not confirmed errors or an all-cases admission threshold. Completed directions remain subject
-  to separate exact-direction route gates; independent evidence of meaning loss keeps a
-  direction unavailable. English → Kannada remains outside documented model coverage. The
-  [F01 screen](translation_quality_screen.md) gives current outcomes and artifact details.
-  Comparative measurements do not establish human quality or device performance.
+- **Quality:** the [matched no-context WMT24++
+  screen](translation_quality_screen.md) completed all 400 examples in run
+  `52001648866`; its four English-source directions remain below the predeclared
+  −3 comparative screen. The document-context experiment and independent WMT23
+  Japanese → English screen are automatic comparisons, not F01 route thresholds.
+  The latest exact input-free F01 report is from authorized run
+  [52964370818](https://github.com/t-koba/kotoha/actions/runs/52964370818) on
+  published SHA `9345125acdc2e67fecf0df5bbc71699ba3c0f65e`: schema 4 records
+  English → Japanese 7/8 preserved and Japanese → English 6/8 preserved, zero
+  reversals, and English → Gujarati / Malayalam as `not_assessed` with
+  `route_not_configured` (`vcs-read/ca14f1e83ef942f88acc770ba47c65c0`, SHA-256
+  `c3d97724669f08d60f347dc534fdb085383fc18861189167227c94565b6e068b`). These
+  finite pattern results are not human-verified errors or an all-cases admission
+  threshold; see the [F01 screen](translation_quality_screen.md) for case
+  details. Other directions remain unconfigured, and English → Kannada is
+  outside documented model coverage. Comparative measurements do not establish
+  human quality or device performance.
 
-- **Device performance:** the opt-in app-route tests exercise English →
-  Japanese and Japanese → English using the default budget. The metrics file
-  records tap-to-first-nonblank latency by direction; the greater value is the
-  worst-direction smoke measurement. It also records process-lifetime peak RSS
-  before and after each route; these cumulative high-water marks do not isolate
-  model memory per direction. Run 52822565343 on SHA
-  `f74e5c0b25235e9c4749140b8a09de02ea828878` recorded both route rows in its 159-byte
-  `android-plamo-workspace-1/plamo-workspace-metrics.csv` (SHA-256
-  `969acc8e9643dc22c12021ff60a06c4cbc938f9dacf6f7dc84d70b0d89760c`): en→ja at 23,673 ms
-  and ja→en at 21,986 ms tap-to-first-nonblank. Process-lifetime peak RSS rose from
-  563,867,648 to 1,255,792,640 bytes for en→ja and from 1,255,792,640 to 1,274,589,184
-  bytes for ja→en. These cumulative high-water marks do not isolate model memory; this
-  single hosted API 35 emulator run is not a device-speed or memory claim. Its native
-  F01 consumer case passed for the two configured routes; the other vector directions were
-  not attempted under the route policy.
-  The retained measurements below are earlier English → Japanese-only emulator runs for
-  historical comparison. Before the Android evidence build
-  explicitly selected `-O2`
-  for `ggml-cpu`, two runs at the default 2048/128/8 budget took
-  [77,817 ms](https://github.com/t-koba/kotoha/actions/runs/51901387176) and
-  [77,856 ms](https://github.com/t-koba/kotoha/actions/runs/51903588289).
-  In the latter run peak RSS went from 572,203,008 to 1,268,871,168 bytes.
-  With the CPU optimization and the same budget, the [next run](https://github.com/t-koba/kotoha/actions/runs/51920882278)
-  took **18,074 ms**, with peak RSS going from 556,359,680 to 1,250,111,488
-  bytes. This is one optimized run on a hosted emulator, not a controlled
-  estimate of the speedup. RSS includes Flutter, the test harness and shared
-  pages. The difference
-  is not the model’s memory requirement: the previous high can mask
-  allocations, and other activity can raise it. These totals do not isolate
-  verification, loading or computation costs.
-  Use these observations for the short x86_64 emulator smoke only. Collect
-  arm64 evidence before making phone-speed, memory, thermal or battery claims.
+- **Device performance:** the same run's 159-byte workspace metrics file records
+  en→ja at 24,454 ms and ja→en at 22,957 ms tap-to-first-nonblank
+  (`vcs-read/ed348b502bfa4c03bb8f0ae35c9a018e`, SHA-256
+  `09f8f5bac074d20743d6361adef716e24956e5cc88048648b256fbe640d13269`).
+  Process-lifetime peak RSS rose from 560,066,560 to 1,251,876,864 bytes for
+  en→ja and from 1,251,876,864 to 1,272,762,368 bytes for ja→en. These
+  cumulative high-water marks do not isolate model memory; this single hosted
+  API 35 emulator run is not a device-speed or memory claim.
 
 ## Android compiler-rt
 

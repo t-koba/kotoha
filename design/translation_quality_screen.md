@@ -4,11 +4,30 @@ This is a developer-only measurement protocol, not a product capability or a use
 
 ## F01 meaning screen and route policy
 
-F01 evidence records meaning preservation and any explicitly requested variety, script or register per documented direction; an aggregate cannot decide either. The self-authored finite vector is a bounded diagnostic, not a general semantic evaluator or route threshold. A pattern mismatch is not a confirmed meaning error, and a complete match alone cannot enable a route. Schema 4 uses `assessment_status: assessed | not_assessed` to distinguish whether a direction was evaluated from its per-case outcomes; `route_not_configured` identifies evidence-policy exclusions, while `inference_not_attempted` is reserved for directions skipped after a runtime failure. It has no direction-level pass/fail derived from all cases.
+F01 records meaning preservation and any explicitly requested variety, script or
+register per documented direction; an aggregate cannot decide either. The
+self-authored finite vector is a bounded diagnostic, not a general semantic
+evaluator or route threshold. A pattern mismatch is not a confirmed meaning
+error, and a complete match alone cannot enable a route. Schema 4 distinguishes
+assessed directions from policy exclusions with `assessment_status`;
+`route_not_configured` is distinct from inference not attempted after a runtime
+failure. There is no direction-level pass/fail derived from all cases.
 
-The latest completed text-free report is from opt-in Android run [52822565343](https://github.com/t-koba/kotoha/actions/runs/52822565343) on published SHA `f74e5c0b25235e9c4749140b8a09de02ea828878`, using vector `f01-meaning-v3` and the user-supplied PLaMo model `plamo-3-translate-0.8b` (SHA-256 `70891ec70dc7ab4205745a38307867c2881b99239f20327927633abfe4bc9ec6`). Its retained 2,717-byte schema-4 report (`android-plamo-f01-meaning-results-1/plamo-f01-results.json`, SHA-256 `c3d97724669f08d60f347dc534fdb085383fc18861189167227c94565b6e068b`) records English → Japanese as 7/8 preserved with one proper-name mismatch, Japanese → English as 6/8 preserved with comparison and prohibition mismatches, and zero reversals in either direction. English → Gujarati and English → Malayalam are `not_assessed` because the evidence route does not configure them. The real-model F01 consumer case and selected-folder import flow both passed; these finite observations are diagnostics, not product-quality verdicts.
-
-Earlier opt-in reports [52110573136](https://github.com/t-koba/kotoha/actions/runs/52110573136) (schema/vector v2, pinned SHA `89583bf50c4fc235901e7cb9d44606c2fb4ca3e1`) and [52135265424](https://github.com/t-koba/kotoha/actions/runs/52135265424) (schema/vector v3, pinned SHA `8f13d19936e564a245c70312e51565dbc6b33165`), along with the later schema-3 report from run 52785076275, record the same en-ja 7/8 and ja-en 6/8 outcomes as the latest report. The 527850 run’s failure-status artifact records poll deadlines and confirmed cleanup for Gujarati and Malayalam, with 4/8 segments committed in each; these are historical progress diagnostics, not meaning outcomes. Schema 4 now distinguishes those policy-excluded directions as `route_not_configured`, rather than reporting them as inference failures. The repeated finite-vector observations are not independent human confirmation of meaning loss or a direction-level pass/fail test; the earlier v2 `not_passed` field is not a current route verdict.
+The latest completed text-free report is from authorized Android run
+[52964370818](https://github.com/t-koba/kotoha/actions/runs/52964370818) on
+published SHA `9345125acdc2e67fecf0df5bbc71699ba3c0f65e`, using vector
+`f01-meaning-v3` and user-supplied PLaMo 3 Translate 0.8B Q4_K_M (model SHA-256
+`70891ec70dc7ab4205745a38307867c2881b99239f20327927633abfe4bc9ec6`). The
+retained 2,717-byte schema-4 report
+(`android-plamo-f01-meaning-results-1/plamo-f01-results.json`, SHA-256
+`c3d97724669f08d60f347dc534fdb085383fc18861189167227c94565b6e068b`,
+`vcs-read/ca14f1e83ef942f88acc770ba47c65c0`) records en→ja 7/8 preserved, one
+proper-name mismatch, and zero reversals; ja→en records 6/8 preserved,
+comparison and prohibition mismatches, and zero reversals. English → Gujarati
+and English → Malayalam are `not_assessed` because the product evidence route
+does not configure them. The same run passed selected-folder import and
+real-model translation cases once each, with no failures or skips; that is
+technical emulator evidence, not a product-quality verdict.
 
 | Direction | Assessment | Preserved | Omitted / unmatched | Reversed | Form |
 |---|---|---:|---:|---:|---|
@@ -17,13 +36,31 @@ Earlier opt-in reports [52110573136](https://github.com/t-koba/kotoha/actions/ru
 | English → Gujarati | `not_assessed` (`route_not_configured`) | — | — | — | `not_requested` |
 | English → Malayalam | `not_assessed` (`route_not_configured`) | — | — | — | `not_requested` |
 
-The report retains fixed case IDs, categories, case result codes, counts, assessment state and provenance, but no source text, references, context or generated translations. `omitted_or_unmatched` means an authored pattern did not match; it does not establish a human-verified omission or broad semantic judgment. Direction-specific notes for the observed English → Japanese and Japanese → English categories appear beside drafts that need review; they ask users to check the relevant source details without claiming the current draft is wrong. No requested variety, dialect, script or register was assessed; English → Kannada is outside the model's documented coverage.
+The report retains fixed case IDs, categories, result codes, counts, assessment
+state and provenance, but no source text, references, context or generated
+translations. `omitted_or_unmatched` means an authored pattern did not match; it
+does not establish a human-verified omission or broad semantic judgment.
+Direction-specific notes beside drafts ask users to check relevant source
+details without claiming the draft is wrong. No requested variety, dialect,
+script or register was assessed; English → Kannada is outside the model's
+documented coverage.
 
-The prior opt-in run 52785076275 produced a schema-3 failure-status artifact (`android-plamo-f01-failure-status-1/plamo-f01-failure-status.json`, SHA-256 `cf695c6cefe52deb1f2ee52e2a610ae4a4a3e4228bbec2f0eb8d63bb389f5efc`) for English → Gujarati and English → Malayalam: both stopped at `poll_deadline`, cleanup was confirmed, and 4/8 segments were committed in each direction. Those counts are historical progress diagnostics, not meaning outcomes. In the latest run, the configured en-ja and ja-en F01 case passed and the two other directions were not attempted under route policy. Its hosted API 35 workspace metrics recorded en→ja at 23,673 ms and ja→en at 21,986 ms tap-to-first-nonblank; these are emulator smoke measurements, not device-performance evidence.
+The supported Android app profile offers only English ↔ Japanese with the pinned
+user-local PLaMo package; generated results require user review. This is a
+bounded availability decision, not a quality verdict: the finite vector does not
+establish human quality, generalize to other inputs, or supply an all-cases
+threshold. The comparative −3 chrF++ screen is useful for comparing variants and
+setting expectations, but is not F01 acceptance. Independent evidence of
+material meaning loss keeps the affected direction unavailable with its reason
+stated; other directions remain unconfigured.
 
-The supported Android app profile now offers only English ↔ Japanese with the pinned user-local PLaMo package; generated results require user review. This is a bounded availability decision, not a quality verdict: the finite vector does not establish human quality, generalize to other inputs, or supply an all-cases threshold. The comparative −3 chrF++ screen is useful for comparing variants and setting expectations, but is not F01 acceptance. Independent evidence of material meaning loss keeps the affected direction unavailable with its reason stated; other directions remain unconfigured.
-
-Vector v3 uses eight self-authored cases per direction for quantity/unit, date, name, negation, agent/patient roles, condition, comparison and prohibition, with independently authored positive and reversed patterns. Each generated translation is held only in memory and classified as `preserved`, `reversed`, `omitted_or_unmatched` or `missing_output`. The screen can miss meaning changes outside its authored patterns; no direction's result replaces another direction's evidence or independent product gates.
+Vector v3 uses eight self-authored cases per direction for quantity/unit, date,
+name, negation, agent/patient roles, condition, comparison and prohibition, with
+independently authored positive and reversed patterns. Each generated
+translation is held only in memory and classified as `preserved`, `reversed`,
+`omitted_or_unmatched` or `missing_output`. The screen can miss meaning changes
+outside its authored patterns; no direction's result replaces another
+direction's evidence or independent product gates.
 
 ## English source (WMT24++)
 
