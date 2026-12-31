@@ -717,11 +717,21 @@ jobs:
           ')"
           xcrun simctl boot "$SIMULATOR_ID" 2>/dev/null || true
           xcrun simctl bootstatus "$SIMULATOR_ID" -b
-          # Some hosted Simulator images refuse a pre-test Speech grant. The
-          # integration test reports an explicit skip if authorization is absent;
-          # keep the rest of the native XCTest suite runnable in that case.
-          if ! xcrun simctl privacy "$SIMULATOR_ID" grant speech-recognition org.kotoha.app; then
-            echo "Simulator Speech permission unavailable; native Speech integration may skip." >&2
+          # simctl privacy has no Speech-recognition service. AppleSimulatorUtils
+          # can grant this simulator-only permission; keep the rest of XCTest
+          # runnable if setup is unavailable so the integration test reports skip.
+          if ! command -v applesimutils >/dev/null; then
+            if brew tap -q wix/brew && brew install -q applesimutils; then
+              :
+            fi
+          fi
+          if command -v applesimutils >/dev/null; then
+            if ! applesimutils --byId "$SIMULATOR_ID" --bundle org.kotoha.app \
+              --setPermissions speech=YES; then
+              echo "Simulator Speech permission unavailable; native Speech integration may skip." >&2
+            fi
+          else
+            echo "AppleSimulatorUtils unavailable; native Speech integration may skip." >&2
           fi
           # The ad-hoc identity is for Simulator Keychain coverage, not distribution signing.
           # Xcode forwards TEST_RUNNER_* to XCTest with the prefix stripped.
