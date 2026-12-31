@@ -60,6 +60,8 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
     bool imageText = false,
     bool audioText = false,
     String? audioRequestId,
+    String? pdfOcrSourceLanguage,
+    void Function()? onPdfOcrStarted,
     void Function(PdfDocumentLayout)? onPdfLayout,
   }) async {
     if (imageText) {
@@ -92,10 +94,24 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
     if (name.endsWith('.pdf')) {
       var layout = await decodePdfDocumentLayout(bytes);
       if (!mounted) return null;
-      if (layout.needsOrderReview) {
+      if (layout.needsOrderReview ||
+          (Platform.isIOS && layout.pages.any((page) => page.needsOcr))) {
         final reviewed = await showDialog<PdfDocumentLayout>(
           context: context,
-          builder: (context) => PdfReadingOrderDialog(layout: layout),
+          builder: (context) => PdfReadingOrderDialog(
+            layout: layout,
+            recognizePage: Platform.isIOS
+                ? (page) async {
+                    onPdfOcrStarted?.call();
+                    return recognizePdfPageText(
+                      bytes: bytes,
+                      page: page,
+                      sourceLanguage:
+                          pdfOcrSourceLanguage ?? _sourceLanguage.text,
+                    );
+                  }
+                : null,
+          ),
         );
         if (!mounted || reviewed == null) return null;
         layout = reviewed;
@@ -143,6 +159,7 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
     final sourceLanguageSnapshot = _sourceLanguage.text;
     var sourceChanged = false;
     var sourceLanguageChanged = false;
+    var pdfOcrUsed = false;
     void watchSource() {
       if (_sourceText.text != snapshot) sourceChanged = true;
     }
@@ -156,7 +173,7 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
     bool importChanged() =>
         sourceChanged ||
         _sourceText.text != snapshot ||
-        ((imageText || audioText) &&
+        ((imageText || audioText || pdfOcrUsed) &&
             (sourceLanguageChanged ||
                 _sourceLanguage.text != sourceLanguageSnapshot));
 
@@ -172,9 +189,7 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
     }
 
     _sourceText.addListener(watchSource);
-    if (imageText || audioText) {
-      _sourceLanguage.addListener(watchSourceLanguage);
-    }
+    _sourceLanguage.addListener(watchSourceLanguage);
     PdfDocumentLayout? importedPdfLayout;
     try {
       final text =
@@ -183,6 +198,8 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
             imageText: imageText,
             audioText: audioText,
             audioRequestId: audioRequestId,
+            pdfOcrSourceLanguage: sourceLanguageSnapshot,
+            onPdfOcrStarted: () => pdfOcrUsed = true,
             onPdfLayout: (layout) => importedPdfLayout = layout,
           );
       if (!mounted || text == null) return;
@@ -293,9 +310,7 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
       }
     } finally {
       _sourceText.removeListener(watchSource);
-      if (imageText || audioText) {
-        _sourceLanguage.removeListener(watchSourceLanguage);
-      }
+      _sourceLanguage.removeListener(watchSourceLanguage);
       if (_activeAudioTextRequestId == audioRequestId) {
         _activeAudioTextRequestId = null;
       }

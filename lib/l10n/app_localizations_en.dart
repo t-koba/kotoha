@@ -338,7 +338,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pdfReadingOrderDescription =>
-      'The suggested order may be wrong. Move text regions within each page; their text is unchanged. Image-only pages remain marked as needing OCR.';
+      'The suggested order may be wrong. Move text regions within each page; their text is unchanged. Image-only pages stay marked until OCR adds editable text.';
 
   @override
   String pdfReadingOrderPage(int number) {
@@ -353,6 +353,20 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get pdfReadingOrderOcrNeeded =>
       'No text layer; OCR is needed for this page.';
+
+  @override
+  String get pdfReadingOrderRecognizePage => 'Recognize page on this device';
+
+  @override
+  String get pdfReadingOrderOcrWorking => 'Recognizing…';
+
+  @override
+  String get pdfReadingOrderOcrUnavailable =>
+      'Page OCR is not available in this workflow.';
+
+  @override
+  String get pdfReadingOrderOcrFailed =>
+      'Could not recognize this page. The source is unchanged.';
 
   @override
   String get pdfReadingOrderMoveUp => 'Move region up';

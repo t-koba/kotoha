@@ -326,7 +326,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get pdfReadingOrderDescription =>
-      '推定された順序は誤っている場合があります。原文の文言は変更せず、ページ内のテキスト領域を並べ替えられます。画像だけのページはOCRが必要な状態で保持します。';
+      '推定された順序は誤っている場合があります。原文の文言は変更せず、ページ内のテキスト領域を並べ替えられます。画像だけのページはOCRで編集可能な文字を追加するまでマークされます。';
 
   @override
   String pdfReadingOrderPage(int number) {
@@ -340,6 +340,18 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get pdfReadingOrderOcrNeeded => 'テキスト層がありません。このページにはOCRが必要です。';
+
+  @override
+  String get pdfReadingOrderRecognizePage => 'この端末でページを認識';
+
+  @override
+  String get pdfReadingOrderOcrWorking => '認識中…';
+
+  @override
+  String get pdfReadingOrderOcrUnavailable => 'このワークフローではページのOCRを利用できません。';
+
+  @override
+  String get pdfReadingOrderOcrFailed => 'このページを認識できませんでした。原文は変更されていません。';
 
   @override
   String get pdfReadingOrderMoveUp => '領域を上へ移動';

@@ -659,7 +659,7 @@ abstract class AppLocalizations {
   /// PDFの推定読順の制約と手動修正について説明する。
   ///
   /// In ja, this message translates to:
-  /// **'推定された順序は誤っている場合があります。原文の文言は変更せず、ページ内のテキスト領域を並べ替えられます。画像だけのページはOCRが必要な状態で保持します。'**
+  /// **'推定された順序は誤っている場合があります。原文の文言は変更せず、ページ内のテキスト領域を並べ替えられます。画像だけのページはOCRで編集可能な文字を追加するまでマークされます。'**
   String get pdfReadingOrderDescription;
 
   /// PDF読み順の確認画面に表示するページ見出し。
@@ -679,6 +679,30 @@ abstract class AppLocalizations {
   /// In ja, this message translates to:
   /// **'テキスト層がありません。このページにはOCRが必要です。'**
   String get pdfReadingOrderOcrNeeded;
+
+  /// 画像だけのPDFページを端末上でOCRする。
+  ///
+  /// In ja, this message translates to:
+  /// **'この端末でページを認識'**
+  String get pdfReadingOrderRecognizePage;
+
+  /// 画像だけのPDFページを端末上で認識している間の進行表示。
+  ///
+  /// In ja, this message translates to:
+  /// **'認識中…'**
+  String get pdfReadingOrderOcrWorking;
+
+  /// iOSのページ認識機能がない端末で、画像だけのページがOCR待ちのままになる理由を説明する。
+  ///
+  /// In ja, this message translates to:
+  /// **'このワークフローではページのOCRを利用できません。'**
+  String get pdfReadingOrderOcrUnavailable;
+
+  /// PDFページの端末上OCRが失敗したときに表示する一般的でプライバシーに配慮したエラー。
+  ///
+  /// In ja, this message translates to:
+  /// **'このページを認識できませんでした。原文は変更されていません。'**
+  String get pdfReadingOrderOcrFailed;
 
   /// PDFのテキスト領域を同じページ内で前へ移動する操作のアクセシブルなラベル。
   ///

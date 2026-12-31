@@ -5,9 +5,14 @@ import 'pdf_document.dart';
 
 /// Lets a user correct inferred text-region order without editing its text.
 class PdfReadingOrderDialog extends StatefulWidget {
-  const PdfReadingOrderDialog({super.key, required this.layout});
+  const PdfReadingOrderDialog({
+    super.key,
+    required this.layout,
+    this.recognizePage,
+  });
 
   final PdfDocumentLayout layout;
+  final Future<PdfTextPage> Function(PdfTextPage page)? recognizePage;
 
   @override
   State<PdfReadingOrderDialog> createState() => _PdfReadingOrderDialogState();
@@ -15,6 +20,26 @@ class PdfReadingOrderDialog extends StatefulWidget {
 
 class _PdfReadingOrderDialogState extends State<PdfReadingOrderDialog> {
   late PdfDocumentLayout _layout = widget.layout;
+  int? _recognizingPageIndex;
+  int? _failedPageIndex;
+
+  Future<void> _recognize(PdfTextPage page) async {
+    final recognizePage = widget.recognizePage;
+    if (recognizePage == null || _recognizingPageIndex != null) return;
+    setState(() {
+      _recognizingPageIndex = page.pageIndex;
+      _failedPageIndex = null;
+    });
+    try {
+      final recognized = await recognizePage(page);
+      if (!mounted) return;
+      setState(() => _layout = _layout.replacePage(recognized));
+    } on Exception {
+      if (mounted) setState(() => _failedPageIndex = page.pageIndex);
+    } finally {
+      if (mounted) setState(() => _recognizingPageIndex = null);
+    }
+  }
 
   void _move(int pageIndex, int fromIndex, int offset) {
     setState(() {
@@ -56,7 +81,9 @@ class _PdfReadingOrderDialogState extends State<PdfReadingOrderDialog> {
         ),
         FilledButton(
           key: const ValueKey('pdf-reading-order-use'),
-          onPressed: () => Navigator.of(context).pop(_layout),
+          onPressed: _recognizingPageIndex == null
+              ? () => Navigator.of(context).pop(_layout)
+              : null,
           child: Text(strings.pdfReadingOrderUse),
         ),
       ],
@@ -99,10 +126,7 @@ class _PdfReadingOrderDialogState extends State<PdfReadingOrderDialog> {
       index--;
       if (page.needsOcr) {
         if (index == 0) {
-          return Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Text(strings.pdfReadingOrderOcrNeeded),
-          );
+          return _ocrPrompt(context, strings, page);
         }
         index--;
       } else if (index < page.regions.length) {
@@ -117,6 +141,49 @@ class _PdfReadingOrderDialogState extends State<PdfReadingOrderDialog> {
       }
     }
     throw StateError('PDF reading-order item index was not resolved');
+  }
+
+  Widget _ocrPrompt(
+    BuildContext context,
+    AppLocalizations strings,
+    PdfTextPage page,
+  ) {
+    final recognizing = _recognizingPageIndex == page.pageIndex;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(strings.pdfReadingOrderOcrNeeded),
+          if (widget.recognizePage != null)
+            TextButton.icon(
+              key: ValueKey('pdf-page-${page.pageIndex}-recognize'),
+              onPressed: _recognizingPageIndex == null
+                  ? () => _recognize(page)
+                  : null,
+              icon: recognizing
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.document_scanner_outlined),
+              label: Text(
+                recognizing
+                    ? strings.pdfReadingOrderOcrWorking
+                    : strings.pdfReadingOrderRecognizePage,
+              ),
+            )
+          else
+            Text(strings.pdfReadingOrderOcrUnavailable),
+          if (_failedPageIndex == page.pageIndex)
+            Text(
+              strings.pdfReadingOrderOcrFailed,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+        ],
+      ),
+    );
   }
 
   Widget _regionCard(

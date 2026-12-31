@@ -194,6 +194,94 @@ Future<String?> recognizeImageText({required String sourceLanguage}) async {
   }
 }
 
+/// Recognizes one image-only PDF page with iOS's on-device Vision service.
+/// The caller keeps the selected PDF bytes only for the active import.
+Future<PdfTextPage> recognizePdfPageText({
+  required Uint8List bytes,
+  required PdfTextPage page,
+  required String sourceLanguage,
+}) async {
+  if (defaultTargetPlatform != TargetPlatform.iOS || kIsWeb) {
+    throw const ImageRecognitionFailed();
+  }
+  if (!page.needsOcr) throw const ImageRecognitionFailed();
+  if (bytes.isEmpty || bytes.length > maxTextImportBytes) {
+    throw const ImageRecognitionFileTooLarge();
+  }
+  try {
+    final response = await _mobileImport.invokeMapMethod<String, Object?>(
+      'recognizePdfPageText',
+      {
+        'bytes': bytes,
+        'pageIndex': page.pageIndex,
+        'sourceLanguage': sourceLanguage,
+        'maxBytes': maxTextImportBytes,
+      },
+    );
+    if (response == null || response['pageIndex'] != page.pageIndex) {
+      throw const ImageRecognitionFailed();
+    }
+    final rawRegions = response['regions'];
+    if (rawRegions is! List) throw const ImageRecognitionFailed();
+    if (rawRegions.isEmpty) throw const ImageTextNotRecognized();
+    final regions = <PdfTextRegion>[];
+    for (final rawRegion in rawRegions) {
+      if (rawRegion is! Map) throw const ImageRecognitionFailed();
+      final text = rawRegion['text'];
+      final left = rawRegion['left'];
+      final bottom = rawRegion['bottom'];
+      final right = rawRegion['right'];
+      final top = rawRegion['top'];
+      if (text is! String ||
+          text.trim().isEmpty ||
+          left is! num ||
+          bottom is! num ||
+          right is! num ||
+          top is! num ||
+          !left.isFinite ||
+          !bottom.isFinite ||
+          !right.isFinite ||
+          !top.isFinite ||
+          right <= left ||
+          top <= bottom) {
+        throw const ImageRecognitionFailed();
+      }
+      regions.add(
+        PdfTextRegion(
+          regionIndex: regions.length,
+          bounds: PdfTextBounds(
+            left: left.toDouble(),
+            bottom: bottom.toDouble(),
+            right: right.toDouble(),
+            top: top.toDouble(),
+          ),
+          text: text,
+        ),
+      );
+    }
+    return PdfTextPage(
+      pageIndex: page.pageIndex,
+      width: page.width,
+      height: page.height,
+      rotation: page.rotation,
+      regions: regions,
+    );
+  } on MissingPluginException {
+    throw const ImageRecognitionFailed();
+  } on PlatformException catch (error) {
+    switch (error.code) {
+      case 'too_large':
+        throw const ImageRecognitionFileTooLarge();
+      case 'image_language_unavailable':
+        throw const ImageRecognitionLanguageUnavailable();
+      case 'no_text_recognized':
+        throw const ImageTextNotRecognized();
+      default:
+        throw const ImageRecognitionFailed();
+    }
+  }
+}
+
 /// Whether deployment configuration has enabled the native audio route.
 /// Runtime language/on-device support is checked again after file selection.
 Future<bool> isAudioTextEnabled() async {

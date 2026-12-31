@@ -124,6 +124,62 @@ void main() {
   }
 
   test(
+    'iOS PDF page recognition preserves the native page-space regions',
+    () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      const channel = MethodChannel('org.kotoha/text_import');
+      final calls = <MethodCall>[];
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        return {
+          'pageIndex': 2,
+          'regions': [
+            {
+              'left': 72.0,
+              'bottom': 80.0,
+              'right': 310.0,
+              'top': 112.0,
+              'text': 'Recognized source',
+            },
+          ],
+        };
+      });
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(channel, null);
+        debugDefaultTargetPlatformOverride = null;
+      });
+      final sourcePage = PdfTextPage(
+        pageIndex: 2,
+        width: 612,
+        height: 792,
+        rotation: 90,
+        regions: const [],
+      );
+      final bytes = Uint8List.fromList([1, 2, 3]);
+
+      final result = await recognizePdfPageText(
+        bytes: bytes,
+        page: sourcePage,
+        sourceLanguage: 'en-US',
+      );
+
+      expect(calls.single.method, 'recognizePdfPageText');
+      final arguments = calls.single.arguments as Map<Object?, Object?>;
+      expect(arguments['bytes'], bytes);
+      expect(arguments['pageIndex'], 2);
+      expect(arguments['sourceLanguage'], 'en-US');
+      expect(arguments['maxBytes'], maxTextImportBytes);
+      expect(result.pageIndex, sourcePage.pageIndex);
+      expect(result.rotation, sourcePage.rotation);
+      expect(result.regions.single.bounds.left, 72);
+      expect(result.regions.single.bounds.bottom, 80);
+      expect(result.regions.single.text, 'Recognized source');
+    },
+  );
+
+  test(
     'native mobile name filters accept exactly the importable extensions',
     () {
       final expected = sourceImportExtensions.toSet();

@@ -290,7 +290,7 @@
   "@pdfReadingOrderTitle": {
     "description": "PDFのページに複数のテキスト領域がある場合に表示する確認画面のタイトル。"
   },
-  "pdfReadingOrderDescription": "推定された順序は誤っている場合があります。原文の文言は変更せず、ページ内のテキスト領域を並べ替えられます。画像だけのページはOCRが必要な状態で保持します。",
+  "pdfReadingOrderDescription": "推定された順序は誤っている場合があります。原文の文言は変更せず、ページ内のテキスト領域を並べ替えられます。画像だけのページはOCRで編集可能な文字を追加するまでマークされます。",
   "@pdfReadingOrderDescription": {
     "description": "PDFの推定読順の制約と手動修正について説明する。"
   },
@@ -319,6 +319,14 @@
   "@pdfReadingOrderOcrNeeded": {
     "description": "スキャンまたは画像だけのPDFページに編集可能なテキスト領域がない理由を示す。"
   },
+  "pdfReadingOrderRecognizePage": "この端末でページを認識",
+  "@pdfReadingOrderRecognizePage": {"description": "画像だけのPDFページを端末上でOCRする。"},
+  "pdfReadingOrderOcrWorking": "認識中…",
+  "@pdfReadingOrderOcrWorking": {"description": "画像だけのPDFページを端末上で認識している間の進行表示。"},
+  "pdfReadingOrderOcrUnavailable": "このワークフローではページのOCRを利用できません。",
+  "@pdfReadingOrderOcrUnavailable": {"description": "iOSのページ認識機能がない端末で、画像だけのページがOCR待ちのままになる理由を説明する。"},
+  "pdfReadingOrderOcrFailed": "このページを認識できませんでした。原文は変更されていません。",
+  "@pdfReadingOrderOcrFailed": {"description": "PDFページの端末上OCRが失敗したときに表示する一般的でプライバシーに配慮したエラー。"},
   "pdfReadingOrderMoveUp": "領域を上へ移動",
   "@pdfReadingOrderMoveUp": {
     "description": "PDFのテキスト領域を同じページ内で前へ移動する操作のアクセシブルなラベル。"

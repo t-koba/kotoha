@@ -116,6 +116,43 @@ final class PdfDocumentLayout {
     return PdfDocumentLayout(pages: reordered);
   }
 
+  /// Replaces a page's OCR-needed marker with regions for the same source page.
+  PdfDocumentLayout replacePage(PdfTextPage page) {
+    RangeError.checkValidIndex(page.pageIndex, pages, 'pageIndex');
+    final original = pages[page.pageIndex];
+    if (!original.needsOcr ||
+        page.needsOcr ||
+        original.pageIndex != page.pageIndex ||
+        original.width != page.width ||
+        original.height != page.height ||
+        original.rotation != page.rotation) {
+      throw ArgumentError.value(
+        page,
+        'page',
+        'must fill an OCR-needed page without changing its geometry',
+      );
+    }
+    final existingLength = pages.fold<int>(
+      0,
+      (length, current) =>
+          length +
+          current.regions.fold<int>(
+            0,
+            (sum, region) => sum + region.text.length,
+          ),
+    );
+    final recognizedLength = page.regions.fold<int>(
+      0,
+      (length, region) => length + region.text.length,
+    );
+    if (existingLength + recognizedLength > maxPdfTextLength) {
+      throw const PdfDocumentException('The PDF document is too large.');
+    }
+    final updated = List<PdfTextPage>.of(pages);
+    updated[page.pageIndex] = page;
+    return PdfDocumentLayout(pages: updated);
+  }
+
   /// Rebuilds page-labelled plain text from one translation per text region.
   ///
   /// The outer and inner lists follow this layout's page and corrected region

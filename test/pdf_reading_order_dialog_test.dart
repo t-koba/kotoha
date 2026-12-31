@@ -107,4 +107,79 @@ void main() {
     expect(regions[199].text, 'Region 198');
     expect(corrected!.pages.last.needsOcr, isTrue);
   });
+
+  testWidgets('recognizes one image-only page and preserves source geometry', (
+    tester,
+  ) async {
+    final page = PdfTextPage(
+      pageIndex: 0,
+      width: 612,
+      height: 792,
+      rotation: 90,
+      regions: [],
+    );
+    final layout = PdfDocumentLayout(pages: [page]);
+    PdfTextPage? requestedPage;
+    PdfDocumentLayout? imported;
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () async {
+                imported = await showDialog<PdfDocumentLayout>(
+                  context: context,
+                  builder: (_) => PdfReadingOrderDialog(
+                    layout: layout,
+                    recognizePage: (sourcePage) async {
+                      requestedPage = sourcePage;
+                      return PdfTextPage(
+                        pageIndex: sourcePage.pageIndex,
+                        width: sourcePage.width,
+                        height: sourcePage.height,
+                        rotation: sourcePage.rotation,
+                        regions: const [
+                          PdfTextRegion(
+                            regionIndex: 0,
+                            bounds: PdfTextBounds(
+                              left: 30,
+                              bottom: 40,
+                              right: 200,
+                              top: 80,
+                            ),
+                            text: 'Recognized source text',
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                );
+              },
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('pdf-page-0-recognize')));
+    await tester.pumpAndSettle();
+
+    expect(requestedPage, same(page));
+    expect(find.text('Recognized source text'), findsOneWidget);
+    expect(
+      find.text('No text layer; OCR is needed for this page.'),
+      findsNothing,
+    );
+    await tester.tap(find.byKey(const ValueKey('pdf-reading-order-use')));
+    await tester.pumpAndSettle();
+    expect(imported!.pages.single.width, page.width);
+    expect(imported!.pages.single.height, page.height);
+    expect(imported!.pages.single.rotation, page.rotation);
+    expect(imported!.pages.single.regions.single.bounds.left, 30);
+    expect(imported!.pages.single.text, contains('Recognized source text'));
+  });
 }

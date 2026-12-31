@@ -2,6 +2,7 @@ import AVFoundation
 import CoreGraphics
 import CoreText
 import ImageIO
+import PDFKit
 import Darwin
 import Speech
 import Flutter
@@ -338,6 +339,22 @@ class RunnerTests: XCTestCase {
     return output as Data
   }
 
+  private func syntheticScannedPDF(lines: [String], rotation: Int) throws -> Data {
+    let bytes = try syntheticImage(lines: lines)
+    guard let source = CGImageSourceCreateWithData(bytes as CFData, nil),
+      let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
+      let page = PDFPage(image: UIImage(cgImage: image)) else {
+      throw CocoaError(.fileReadCorruptFile)
+    }
+    page.rotation = rotation
+    let document = PDFDocument()
+    document.insert(page, at: 0)
+    guard let data = document.dataRepresentation() else {
+      throw CocoaError(.fileWriteUnknown)
+    }
+    return data
+  }
+
   private func rotatedExifImage(lines: [String]) throws -> Data {
     let baseBytes = try syntheticImage(lines: lines)
     guard let source = CGImageSourceCreateWithData(baseBytes as CFData, nil),
@@ -457,6 +474,49 @@ class RunnerTests: XCTestCase {
       guard let failure = error as? TextImportFailure,
         case .noTextRecognized = failure else {
         XCTFail("No text must not become an empty source replacement")
+        return
+      }
+    }
+  }
+
+  func testPdfImageRecognitionPreservesRotatedPageBounds() throws {
+    var reader = TextDocumentReader()
+    let bytes = try syntheticScannedPDF(
+      lines: ["Kotoha PDF 123", "Page OCR 456"], rotation: 90
+    )
+    guard let provider = CGDataProvider(data: bytes as CFData),
+      let document = CGPDFDocument(provider), let page = document.page(at: 1) else {
+      throw CocoaError(.fileReadCorruptFile)
+    }
+    let cropBox = page.getBoxRect(.cropBox)
+    let result = try reader.recognizePdfPageText(
+      bytes, pageIndex: 0, maxBytes: bytes.count, sourceLanguage: "en-US"
+    )
+    XCTAssertEqual(result["pageIndex"] as? Int, 0)
+    let regions = try XCTUnwrap(result["regions"] as? [[String: Any]])
+    XCTAssertEqual(regions.count, 2)
+    XCTAssertEqual(regions[0]["text"] as? String, "Kotoha PDF 123")
+    for region in regions {
+      let left = try XCTUnwrap(region["left"] as? Double)
+      let bottom = try XCTUnwrap(region["bottom"] as? Double)
+      let right = try XCTUnwrap(region["right"] as? Double)
+      let top = try XCTUnwrap(region["top"] as? Double)
+      XCTAssertGreaterThan(right, left)
+      XCTAssertGreaterThan(top, bottom)
+      XCTAssertGreaterThanOrEqual(left, cropBox.minX - 1)
+      XCTAssertGreaterThanOrEqual(bottom, cropBox.minY - 1)
+      XCTAssertLessThanOrEqual(right, cropBox.maxX + 1)
+      XCTAssertLessThanOrEqual(top, cropBox.maxY + 1)
+    }
+
+    let blank = try syntheticScannedPDF(lines: [], rotation: 0)
+    XCTAssertThrowsError(
+      try reader.recognizePdfPageText(
+        blank, pageIndex: 0, maxBytes: blank.count, sourceLanguage: "en-US"
+      )
+    ) { error in
+      guard let failure = error as? TextImportFailure, case .noTextRecognized = failure else {
+        XCTFail("A blank image-only page must not replace the source with empty text")
         return
       }
     }

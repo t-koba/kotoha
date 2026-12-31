@@ -1,5 +1,6 @@
 import CoreFoundation
 import AVFoundation
+import CoreGraphics
 import Flutter
 import ImageIO
 import Speech
@@ -226,11 +227,24 @@ struct TextDocumentReader {
     guard width <= maxImagePixels / height else {
       throw TextImportFailure.tooLarge
     }
+    let observations = try recognize(
+      with: VNImageRequestHandler(data: bytes, orientation: orientation, options: [:]),
+      sourceLanguage: sourceLanguage
+    )
+    let lines = observations.compactMap { $0.topCandidates(1).first?.string }
+      .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    guard !lines.isEmpty else { throw TextImportFailure.noTextRecognized }
+    return lines.joined(separator: "\n")
+  }
+
+  private func recognize(
+    with handler: VNImageRequestHandler,
+    sourceLanguage: String
+  ) throws -> [VNRecognizedTextObservation] {
     let request = VNRecognizeTextRequest()
     request.recognitionLevel = .accurate
     request.revision = VNRecognizeTextRequest.currentRevision
     request.usesLanguageCorrection = false
-
     let supportedLanguages: [String]
     do {
       supportedLanguages = try request.supportedRecognitionLanguages().sorted()
@@ -243,17 +257,104 @@ struct TextDocumentReader {
       throw TextImportFailure.imageLanguageUnavailable
     }
     request.recognitionLanguages = [language]
-
     do {
-      try VNImageRequestHandler(data: bytes, orientation: orientation, options: [:])
-        .perform([request])
+      try handler.perform([request])
     } catch {
       throw TextImportFailure.imageRecognitionFailed
     }
-    let lines = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
-      .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-    guard !lines.isEmpty else { throw TextImportFailure.noTextRecognized }
-    return lines.joined(separator: "\n")
+    return request.results ?? []
+  }
+
+  func recognizePdfPageText(
+    _ bytes: Data,
+    pageIndex: Int,
+    maxBytes: Int = TextDocumentReader.maxReadBytes,
+    sourceLanguage: String
+  ) throws -> [String: Any] {
+    guard (1...Self.maxReadBytes).contains(maxBytes), bytes.count <= maxBytes else {
+      throw TextImportFailure.tooLarge
+    }
+    guard let maxImagePixels = imagePixelLimit(),
+      let provider = CGDataProvider(data: bytes as CFData),
+      let document = CGPDFDocument(provider),
+      pageIndex >= 0, pageIndex < document.numberOfPages,
+      let page = document.page(at: pageIndex + 1) else {
+      throw TextImportFailure.imageRecognitionFailed
+    }
+    let cropBox = page.getBoxRect(.cropBox)
+    let cropValues = [cropBox.minX, cropBox.minY, cropBox.width, cropBox.height]
+    guard cropValues.allSatisfy(\.isFinite), cropBox.width > 0, cropBox.height > 0 else {
+      throw TextImportFailure.imageRecognitionFailed
+    }
+    let rotation = ((page.rotationAngle % 360) + 360) % 360
+    guard rotation % 90 == 0 else { throw TextImportFailure.imageRecognitionFailed }
+    let swapsAxes = rotation == 90 || rotation == 270
+    let renderedWidth = swapsAxes ? cropBox.height : cropBox.width
+    let renderedHeight = swapsAxes ? cropBox.width : cropBox.height
+    let area = Double(renderedWidth) * Double(renderedHeight)
+    guard area.isFinite, area > 0 else { throw TextImportFailure.tooLarge }
+    let scale = min(2.0, sqrt(Double(maxImagePixels) / area))
+    let widthValue = floor(Double(renderedWidth) * scale)
+    let heightValue = floor(Double(renderedHeight) * scale)
+    guard widthValue.isFinite, heightValue.isFinite,
+      widthValue >= 1, heightValue >= 1,
+      widthValue <= Double(maxImagePixels), heightValue <= Double(maxImagePixels) else {
+      throw TextImportFailure.tooLarge
+    }
+    let width = Int(widthValue)
+    let height = Int(heightValue)
+    guard width <= maxImagePixels / height else { throw TextImportFailure.tooLarge }
+    let renderRect = CGRect(x: 0, y: 0, width: width, height: height)
+    let transform = page.getDrawingTransform(
+      .cropBox, rect: renderRect, rotate: 0, preserveAspectRatio: true
+    )
+    let inverse = transform.inverted()
+    let transformValues = [transform.a, transform.b, transform.c, transform.d,
+                           transform.tx, transform.ty, inverse.a, inverse.b,
+                           inverse.c, inverse.d, inverse.tx, inverse.ty]
+    guard transformValues.allSatisfy(\.isFinite) else {
+      throw TextImportFailure.imageRecognitionFailed
+    }
+    guard let context = CGContext(
+      data: nil,
+      width: width,
+      height: height,
+      bitsPerComponent: 8,
+      bytesPerRow: width * 4,
+      space: CGColorSpaceCreateDeviceRGB(),
+      bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+    ) else { throw TextImportFailure.imageRecognitionFailed }
+    context.setFillColor(UIColor.white.cgColor)
+    context.fill(renderRect)
+    context.concatenate(transform)
+    context.drawPDFPage(page)
+    guard let image = context.makeImage() else {
+      throw TextImportFailure.imageRecognitionFailed
+    }
+    let observations = try recognize(
+      with: VNImageRequestHandler(cgImage: image, options: [:]),
+      sourceLanguage: sourceLanguage
+    )
+    var regions: [[String: Any]] = []
+    for observation in observations {
+      guard let text = observation.topCandidates(1).first?.string,
+        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
+      let box = observation.boundingBox
+      let boxValues = [box.minX, box.minY, box.width, box.height]
+      guard boxValues.allSatisfy(\.isFinite), box.width > 0, box.height > 0 else { continue }
+      let rasterBounds = CGRect(
+        x: box.minX * CGFloat(width), y: box.minY * CGFloat(height),
+        width: box.width * CGFloat(width), height: box.height * CGFloat(height)
+      )
+      let pageBounds = rasterBounds.applying(inverse).intersection(cropBox)
+      guard !pageBounds.isNull, pageBounds.width > 0, pageBounds.height > 0 else { continue }
+      regions.append([
+        "left": Double(pageBounds.minX), "bottom": Double(pageBounds.minY),
+        "right": Double(pageBounds.maxX), "top": Double(pageBounds.maxY), "text": text,
+      ])
+    }
+    guard !regions.isEmpty else { throw TextImportFailure.noTextRecognized }
+    return ["pageIndex": pageIndex, "regions": regions]
   }
 
   // Backup restore accepts any file name; only the byte bound is enforced.
@@ -410,6 +511,7 @@ final class TextImportPlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate,
     switch call.method {
     case "open": openText(call, result: result)
     case "openImageText": openImageText(call, result: result)
+    case "recognizePdfPageText": recognizePdfPageText(call, result: result)
     case "openAudioText": openAudioText(call, result: result)
     case "cancelAudioText": cancelAudioText(call, result: result)
     case "audioTextEnabled": result(reader.audioTextEnabled())
@@ -440,6 +542,41 @@ final class TextImportPlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate,
     }
     presentOpenPicker(kind: .imageTextOpen, maxBytes: maxBytes,
                       sourceLanguage: sourceLanguage, result: result)
+  }
+
+  private func recognizePdfPageText(
+    _ call: FlutterMethodCall,
+    result: @escaping FlutterResult
+  ) {
+    guard let arguments = call.arguments as? [String: Any],
+      let maxBytes = Self.validatedMaxBytes(arguments),
+      let typed = arguments["bytes"] as? FlutterStandardTypedData,
+      let pageNumber = arguments["pageIndex"] as? NSNumber,
+      CFGetTypeID(pageNumber) != CFBooleanGetTypeID(),
+      !["f", "d"].contains(String(cString: pageNumber.objCType)),
+      let pageIndex = pageNumber as? Int, pageIndex >= 0,
+      let sourceLanguage = arguments["sourceLanguage"] as? String,
+      sourceLanguage.utf8.count <= 64 else {
+      result(Self.failure("invalid_request")); return
+    }
+    guard !sourceLanguage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+      result(Self.failure(TextImportFailure.imageLanguageUnavailable.channelCode)); return
+    }
+    let reader = self.reader
+    let bytes = typed.data
+    DispatchQueue.global(qos: .userInitiated).async {
+      let value: Any
+      do {
+        value = try reader.recognizePdfPageText(
+          bytes, pageIndex: pageIndex, maxBytes: maxBytes, sourceLanguage: sourceLanguage
+        )
+      } catch let error as TextImportFailure {
+        value = Self.failure(error.channelCode)
+      } catch {
+        value = Self.failure(TextImportFailure.imageRecognitionFailed.channelCode)
+      }
+      DispatchQueue.main.async { result(value) }
+    }
   }
 
   private func openAudioText(_ call: FlutterMethodCall, result: @escaping FlutterResult) {

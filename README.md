@@ -151,9 +151,11 @@ heuristic reading-order suggestion, with each page introduced by a `#
 Page N` heading. When a page has multiple blocks, an accessible review
 dialog lets you move text regions within that page; the extracted wording
 is unchanged. A page without text blocks keeps its heading with a `(no
-text layer; OCR needed)` marker instead of being dropped. Image-only
-content is not rendered or OCRed; annotations and form fields are not
-imported.
+text layer; OCR needed)` marker instead of being dropped. On iOS, the review
+can explicitly recognize one image-only page at a time with Apple Vision and
+add its plain text to the editable source; the user can review and reorder the
+resulting regions. Other platforms keep the page marked as needing OCR.
+Annotations, form fields and PDF reconstruction are not imported.
 
 **Recognize text in image (iOS only).** Choose this action beneath **Import text**
 and select one still image. Kotoha uses Apple Vision's on-device text
@@ -165,13 +167,14 @@ or uniquely matching supported language. Edit the result in the source field
 like any other text. If the source text or language changes during recognition,
 Kotoha discards the result. Replacing existing source text uses the same
 confirmation as document import; translation text is retained, though a changed
-source may mark it for review. This route does not cover Android, desktop, web,
-camera/live capture or image-only PDFs. The default build limits an image to 8 MiB
-and 16 megapixels; a deployment can set the pixel budget in its iOS
-`Info.plist`. Kotoha does not save the image bytes, but the system file
-provider may stage or download a selected file outside the app. Canceling the
-picker, unsupported language, no recognized text, an oversized image or a
-recognition failure leaves the draft unchanged.
+source may mark it for review. The route does not cover Android, desktop, web
+or camera/live capture. The default build limits an image or rendered PDF page
+to 16 megapixels; a deployment can set the budget in its iOS `Info.plist`.
+Kotoha keeps the selected bytes in memory only while importing; recognized
+text becomes the normal editable source. The system file provider may stage or
+download a selected file outside the app. Canceling, unsupported language, no
+recognized text, an oversized input
+or recognition failure leaves the draft unchanged.
 
 - Document import replaces only **Source text**, after the **Replace source
   text?** confirmation. Translation text is retained; a changed source may
@@ -409,8 +412,9 @@ source field and every translation field.
   Search Web. Choosing an action sends selected text outside Kotoha. Supported
   iOS devices may also offer Live Text camera input from the keyboard; iOS
   performs that OCR as an OS feature. Kotoha separately provides the
-  user-selected still-image text-recognition action described above; neither
-  path translates images. An Android text-processing app may return text that
+  user-selected still-image or image-only PDF page recognition described
+  above; neither path translates images or reconstructs a PDF. An Android
+  text-processing app may return text that
   replaces the selection.
   Kotoha does not control the recipient or service.
 - Copy, cut, and export move text to the clipboard or files the OS and other

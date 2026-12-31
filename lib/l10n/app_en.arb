@@ -290,7 +290,7 @@
   "@pdfReadingOrderTitle": {
     "description": "Title of the review shown when a PDF page has multiple inferred text regions."
   },
-  "pdfReadingOrderDescription": "The suggested order may be wrong. Move text regions within each page; their text is unchanged. Image-only pages remain marked as needing OCR.",
+  "pdfReadingOrderDescription": "The suggested order may be wrong. Move text regions within each page; their text is unchanged. Image-only pages stay marked until OCR adds editable text.",
   "@pdfReadingOrderDescription": {
     "description": "Explains the limits and manual correction of inferred PDF text order."
   },
@@ -319,6 +319,14 @@
   "@pdfReadingOrderOcrNeeded": {
     "description": "Explains why a scanned or image-only PDF page has no editable text regions."
   },
+  "pdfReadingOrderRecognizePage": "Recognize page on this device",
+  "@pdfReadingOrderRecognizePage": {"description": "Starts on-device OCR for one image-only PDF page."},
+  "pdfReadingOrderOcrWorking": "Recognizing…",
+  "@pdfReadingOrderOcrWorking": {"description": "Progress label while an image-only PDF page is recognized on-device."},
+  "pdfReadingOrderOcrUnavailable": "Page OCR is not available in this workflow.",
+  "@pdfReadingOrderOcrUnavailable": {"description": "Explains why a device without the iOS page-recognition route keeps an image-only page marked."},
+  "pdfReadingOrderOcrFailed": "Could not recognize this page. The source is unchanged.",
+  "@pdfReadingOrderOcrFailed": {"description": "Generic, privacy-safe failure shown when on-device PDF page OCR fails."},
   "pdfReadingOrderMoveUp": "Move region up",
   "@pdfReadingOrderMoveUp": {
     "description": "Accessible label for moving a PDF text region earlier within its page."
