@@ -399,7 +399,7 @@ jobs:
         run: |
           adb shell rm -rf /sdcard/Documents/KotohaFixture /data/local/tmp/kotoha-plamo
           adb shell run-as org.kotoha.app rm -rf files/plamo/LICENSE
-          adb shell run-as org.kotoha.app rm -f files/plamo-f01-results.json files/plamo-f01-failure-status.json
+          adb shell run-as org.kotoha.app rm -f files/plamo-f01-results.json files/plamo-f01-failure-status.json files/plamo-resource-probe.json
           adb shell run-as org.kotoha.app rm -f files/plamo-workspace-metrics
           find "$KOTOHA_ANDROID_INSTRUMENTATION_RESULTS_DIR" -type f -name 'TEST-*.xml' -delete
       - name: Check user-local PLaMo activation without inference
@@ -456,6 +456,93 @@ jobs:
               -Pandroid.testInstrumentationRunnerArguments.axTimeoutMillis=2220000 \
               -Pandroid.testInstrumentationRunnerArguments.class=org.kotoha.app.EvidenceRuntimeTest#testRealPlamoTranslatesOnEmulator \
             -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true
+      - name: Copy and validate Android native resource probe
+        id: evidence-runtime-resource-probe
+        if: ${{ always() && !cancelled() && inputs.run_plamo_inference && steps.evidence-runtime-plamo.outcome == 'success' }}
+        env:
+          KOTOHA_RESOURCE_PROBE: ${{ runner.temp }}/plamo-runtime-resource-probe.json
+        shell: bash
+        run: |
+          adb shell run-as org.kotoha.app test -s files/plamo-resource-probe.json
+          adb exec-out run-as org.kotoha.app cat files/plamo-resource-probe.json > "$KOTOHA_RESOURCE_PROBE"
+          python3 - <<'PYCODE'
+          import json
+          import re
+          import os
+          import sys
+          from pathlib import Path
+
+          try:
+              raw = Path(os.environ["KOTOHA_RESOURCE_PROBE"]).read_bytes()
+              if len(raw) > 32768:
+                  sys.exit("Android native resource probe exceeds its bound")
+              report = json.loads(raw)
+          except (OSError, ValueError):
+              sys.exit("Android native resource probe is unavailable")
+          if type(report) is not dict or set(report) != {
+              "schema_version", "context_tokens", "batch_tokens", "actual",
+              "no_alloc_estimate", "rss_bytes"
+          }:
+              sys.exit("Android native resource probe has unexpected fields")
+          if (type(report["schema_version"]) is not int or report["schema_version"] != 1
+                  or report["context_tokens"] != 512 or report["batch_tokens"] != 128):
+              sys.exit("Android native resource probe configuration is invalid")
+
+          def measurement(value, expected_no_alloc):
+              if type(value) is not dict or set(value) != {"no_alloc", "buffers", "totals"}:
+                  sys.exit("Android native resource measurement shape is invalid")
+              if type(value["no_alloc"]) is not bool or value["no_alloc"] != expected_no_alloc:
+                  sys.exit("Android native resource measurement mode is invalid")
+              rows = value["buffers"]
+              if type(rows) is not list or not 1 <= len(rows) <= 16:
+                  sys.exit("Android native resource buffer count is invalid")
+              names = set()
+              totals = {"model_bytes": 0, "context_bytes": 0, "compute_bytes": 0}
+              for row in rows:
+                  if type(row) is not dict or set(row) != {
+                      "buffer_type", "model_bytes", "context_bytes", "compute_bytes"
+                  }:
+                      sys.exit("Android native resource buffer row is invalid")
+                  name = row["buffer_type"]
+                  if type(name) is not str or not re.fullmatch(r"[A-Za-z0-9_. -]{1,64}", name) or name in names:
+                      sys.exit("Android native resource buffer name is invalid")
+                  names.add(name)
+                  for field in totals:
+                      number = row[field]
+                      if type(number) is not int or number < 0:
+                          sys.exit("Android native resource buffer size is invalid")
+                      totals[field] += number
+              if (type(value["totals"]) is not dict
+                      or set(value["totals"]) != set(totals)
+                      or any(type(number) is not int or number < 0
+                             for number in value["totals"].values())
+                      or value["totals"] != totals):
+                  sys.exit("Android native resource totals do not match buffers")
+              if totals["model_bytes"] <= 0 or totals["context_bytes"] + totals["compute_bytes"] <= 0:
+                  sys.exit("Android native resource buffers are incomplete")
+
+          measurement(report["actual"], False)
+          measurement(report["no_alloc_estimate"], True)
+          rss = report["rss_bytes"]
+          expected_rss = {
+              "actual_before", "actual_with_context", "actual_after_teardown",
+              "estimate_before", "estimate_with_context", "estimate_after_teardown"
+          }
+          if type(rss) is not dict or set(rss) != expected_rss:
+              sys.exit("Android native resource RSS shape is invalid")
+          if any(type(value) is not int or value <= 0 for value in rss.values()):
+              sys.exit("Android native resource RSS observation is invalid")
+          PYCODE
+          echo "available=true" >> "$GITHUB_OUTPUT"
+      - name: Retain sanitized Android native resource probe
+        if: ${{ always() && inputs.run_plamo_inference && steps.evidence-runtime-resource-probe.outputs.available == 'true' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-plamo-runtime-resource-probe-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/plamo-runtime-resource-probe.json
+          if-no-files-found: error
+          retention-days: 7
       - name: Copy and validate text-free F01 assessment
         id: evidence-runtime-f01-report
         if: ${{ always() && inputs.run_plamo_inference }}
@@ -763,7 +850,7 @@ jobs:
             "$RUNNER_TEMP/kotoha-plamo-user-local-manifest.json" \
             "$RUNNER_TEMP/kotoha-plamo-user-local-manifest.json.terms-digest"
           if [[ "${KOTOHA_EMULATOR_PID:-}" != '' ]]; then
-            adb shell run-as org.kotoha.app rm -rf files/plamo files/plamo-f01-results.json files/plamo-f01-failure-status.json files/plamo-workspace-metrics no_backup/model-packages 2>/dev/null || true
+            adb shell run-as org.kotoha.app rm -rf files/plamo files/plamo-f01-results.json files/plamo-f01-failure-status.json files/plamo-resource-probe.json files/plamo-workspace-metrics no_backup/model-packages 2>/dev/null || true
             adb shell rm -rf /data/local/tmp/kotoha-plamo /sdcard/Documents/KotohaFixture 2>/dev/null || true
           fi
       - name: Stop Android Emulator

@@ -43,7 +43,10 @@ android {
         minSdk = flutter.minSdkVersion
         externalNativeBuild {
             cmake {
-                arguments += listOf("-DANDROID_PLATFORM=android-$localTranslationRuntimeApi")
+                arguments += listOf(
+                    "-DANDROID_PLATFORM=android-$localTranslationRuntimeApi",
+                    "-DKOTOHA_RUNTIME_RESOURCE_PROBE=$includeRuntimeInstrumentation",
+                )
             }
         }
         targetSdk = flutter.targetSdkVersion

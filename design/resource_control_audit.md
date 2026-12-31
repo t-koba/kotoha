@@ -71,8 +71,7 @@ controller, and do not establish release. Android's
 is system-wide available memory and is explicitly not an absolute measure; it
 is not a substitute for model allocation. The public pinned llama.cpp
 [`llama_model_size`](https://github.com/ggml-org/llama.cpp/blob/22d68b8ac3be9f81121b52268de6a8d094dacc07/include/llama.h#L661-L662)
-reports total model tensor bytes, not resident or allocator bytes. The pinned
-internal C++ [`llama_context::memory_breakdown()`](https://github.com/ggml-org/llama.cpp/blob/22d68b8ac3be9f81121b52268de6a8d094dacc07/src/llama-context.cpp#L4106-L4135)
+reports total model tensor bytes, not resident or allocator bytes. The pinned internal C++ [`llama_context::memory_breakdown()`](https://github.com/ggml-org/llama.cpp/blob/22d68b8ac3be9f81121b52268de6a8d094dacc07/src/llama-context.cpp#L4106-L4135)
 separates model, context (memory and MoE cache), and compute backend-buffer
 sizes by buffer type; its model component comes from
 [`llama_model::memory_breakdown()`](https://github.com/ggml-org/llama.cpp/blob/22d68b8ac3be9f81121b52268de6a8d094dacc07/src/llama-model.cpp#L2607-L2624).
@@ -80,18 +79,28 @@ With allocation enabled these are backend-buffer sizes; with `no_alloc`, the
 upstream implementation reports simulated or estimated sizes instead. This is
 a private API, not exposed by the public C header, and it does not establish
 OS residency, process-wide allocation, allocator overhead, or a release delta.
-The source-level probe confirms the separate context accounting but is not
-integrated into the Android runtime (`experiments/4fcc2f945e22480fab11990e8d074cb7`,
-`experiments/1067459f75f0498a8964779fde7c689b`). Native
+
+The opt-in Android PLaMo evidence build now includes a test-only probe of that
+pinned API. After real-model translation and explicit engine/runtime teardown,
+it loads the same leased model with allocation enabled and with `no_alloc`,
+constructs CPU contexts using the same bounded 512-token / 128-batch
+configuration for each pass, and records backend-buffer totals by type plus
+process RSS before, with, and after teardown. CI validates and retains only
+this numeric report. The probe is
+compiled only when `kotohaRuntimeInstrumentation=true`; ordinary app builds do
+not include it, and the measurements do not feed admission or claim resident
+model bytes. The exact Android probe run is still pending. Native
 `MEMORY_BUDGET_BYTES` remains `0L`; no nonzero hard memory cap is enforced.
 
 ## F34 status
 
 The current Android route has advisory low-memory, power-save and thermal
 observations, a late native low-memory guard, per-job native teardown, and a
-verified subsequent model reload on the authorized emulator. F34 remains open:
-there is no integrated live model/context backend-buffer measurement or
-validated shared byte budget, no measured before/after release delta, no
-runtime test of background or configured-idle release, and no measured
-load/priority signal. The current process-RSS artifact does not close those
-gaps or establish physical-device performance, support or release acceptance.
+verified subsequent model reload on the authorized emulator. A test-only live
+buffer probe is now part of the opt-in evidence build, but its exact runtime
+measurements are pending and it is not application admission logic. F34 remains
+open: no measured result yet validates a shared byte budget or before/after
+release delta; background/configured-idle release is not measured; and
+load/priority signals remain unavailable. Process RSS and backend-buffer sizes
+are distinct observations and do not establish physical-device performance,
+support or release acceptance.

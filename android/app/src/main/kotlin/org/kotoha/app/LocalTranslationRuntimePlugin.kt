@@ -805,6 +805,13 @@ internal class LocalTranslationRuntimePlugin : FlutterPlugin, MethodChannel.Meth
 
     private external fun nativeDestroyJob(jobHandle: Long): Int
 
+    // Its native implementation is compiled only for evidence-runtime instrumentation.
+    private external fun nativeResourceMemoryProbe(
+        fileDescriptor: Int,
+        contextTokens: Int,
+        batchTokens: Int,
+    ): String
+
     companion object {
         private val owner = AtomicReference<NativeOwnership>()
         private const val CHANNEL = "org.kotoha/local_translation_runtime"

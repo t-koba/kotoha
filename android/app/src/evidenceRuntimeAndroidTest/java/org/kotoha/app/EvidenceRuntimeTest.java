@@ -1519,8 +1519,11 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                 File f01Report = new File(context.getFilesDir(), "plamo-f01-results.json");
                 File f01FailureStatus = new File(
                         context.getFilesDir(), "plamo-f01-failure-status.json");
+                File resourceProbeReport = new File(
+                        context.getFilesDir(), "plamo-resource-probe.json");
                 Files.deleteIfExists(f01Report.toPath());
                 Files.deleteIfExists(f01FailureStatus.toPath());
+                Files.deleteIfExists(resourceProbeReport.toPath());
                 Map<String, String[]> f01Outputs = new HashMap<>();
                 List<F01UnassessedDirection> runtimeUnassessed = new ArrayList<>();
                 List<F01FailureDiagnostic> failureDiagnostics = new ArrayList<>();
@@ -1605,6 +1608,23 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                 assertEquals(0,
                         ((Integer) destroyEngine.invoke(plugin, engine)).intValue());
                 engine = 0;
+                assertEquals(0,
+                        ((Integer) destroyRuntime.invoke(plugin, runtime)).intValue());
+                runtime = 0;
+                Method resourceProbe = method(pluginClass, "nativeResourceMemoryProbe",
+                        int.class, int.class, int.class);
+                String probeJson = (String) resourceProbe.invoke(
+                        plugin, lease.getDescriptor().getFd(), 512, 128);
+                assertNotNull("native resource probe returned no report", probeJson);
+                JSONObject probe = new JSONObject(probeJson);
+                assertEquals(1, probe.getInt("schema_version"));
+                assertEquals(512, probe.getInt("context_tokens"));
+                assertEquals(128, probe.getInt("batch_tokens"));
+                assertTrue(probe.getJSONObject("actual").getJSONArray("buffers").length() > 0);
+                assertTrue(probe.getJSONObject("no_alloc_estimate")
+                        .getJSONArray("buffers").length() > 0);
+                Files.write(resourceProbeReport.toPath(),
+                        probeJson.getBytes(StandardCharsets.UTF_8));
             } finally {
                 if (engine != 0) {
                     try {
