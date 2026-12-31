@@ -8,10 +8,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kotoha/draft_store.dart' show DraftSnapshot;
 import 'package:kotoha/l10n/app_localizations.dart';
 import 'package:kotoha/main.dart';
+import 'package:kotoha/pdf_document.dart';
 import 'package:kotoha/src/translation_prompting.dart';
 import 'package:kotoha/workspace.dart' show TextWorkspaceDraft;
 import 'package:kotoha/workspace_draft_store.dart';
 
+import 'support/pdf_fixtures.dart';
 import 'support/synthetic_model_package.dart';
 
 class _CountingWorkspaceDraftStore implements WorkspaceDraftStore {
@@ -62,6 +64,7 @@ void main() {
 
   const runtimeChannel = MethodChannel('org.kotoha/local_translation_runtime');
   const modelPackageChannel = MethodChannel('org.kotoha/model_package');
+  const textImportChannel = MethodChannel('org.kotoha/text_import');
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
 
@@ -85,6 +88,7 @@ void main() {
   tearDown(() {
     messenger.setMockMethodCallHandler(runtimeChannel, null);
     messenger.setMockMethodCallHandler(modelPackageChannel, null);
+    messenger.setMockMethodCallHandler(textImportChannel, null);
     binding.platformDispatcher.clearLocalesTestValue();
   });
 
@@ -866,6 +870,113 @@ void main() {
     );
     expect(field.controller!.text, isEmpty);
   }, variant: const TargetPlatformVariant({TargetPlatform.android}));
+  testWidgets(
+    'text-layer PDF translation preserves pages and skips image-only pages',
+    (tester) async {
+      final store = _CountingWorkspaceDraftStore();
+      final authorization = await acceptSyntheticModel();
+      final session = ModelSession()
+        ..authorization = authorization
+        ..registry.install(authorization)
+        ..registry.activate(authorization.manifestDigest);
+      session.grantRuntimeTranslationUse(DateTime.utc(2026, 1, 1));
+      final pdfBytes = pdfWithContents([
+        'BT /F1 12 Tf 72 720 Td (First left) Tj ET\n'
+            'BT /F1 12 Tf 320 720 Td (First right) Tj ET',
+        '',
+        'BT /F1 12 Tf 72 720 Td (Third page) Tj ET',
+      ]);
+      final layout = pdfDocumentLayout(pdfBytes);
+      expect(layout.pages, hasLength(3));
+      expect(layout.pages[0].regions, hasLength(2));
+      expect(layout.pages[1].needsOcr, isTrue);
+      expect(layout.pages[2].regions, hasLength(1));
+      final expectedInputs = [
+        for (final page in layout.pages)
+          for (final region in page.regions) region.text,
+      ];
+      var runtimeCalls = 0;
+      final dispatchedTexts = <String>[];
+      var importCalls = 0;
+      messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
+        runtimeCalls++;
+        final segments = call.arguments['segments'] as List;
+        dispatchedTexts.addAll([
+          for (final segment in segments)
+            (segment as Map)['sourceText'] as String,
+        ]);
+        return [
+          for (final segment in segments)
+            Uint8List.fromList(
+              utf8.encode(
+                'translated ${(segment as Map)['sourceText'] as String}',
+              ),
+            ),
+        ];
+      });
+      messenger.setMockMethodCallHandler(textImportChannel, (call) async {
+        if (call.method == 'takeSharedText') return null;
+        if (call.method == 'audioTextEnabled') return false;
+        expect(call.method, 'open');
+        importCalls++;
+        return {'name': 'sample.pdf', 'bytes': pdfBytes};
+      });
+
+      await pumpWorkspace(tester, session: session, draftStore: store);
+      final sourceText = find.byKey(const ValueKey('source-text'));
+      final importSource = find.byKey(const ValueKey('import-source'));
+      expect(tester.widget<OutlinedButton>(importSource).onPressed, isNotNull);
+      await tester.tap(importSource);
+      final usePdfOrder = find.byKey(const ValueKey('pdf-reading-order-use'));
+      for (var attempt = 0; attempt < 100; attempt++) {
+        await tester.pump(const Duration(milliseconds: 50));
+        if (usePdfOrder.evaluate().isNotEmpty ||
+            tester.widget<TextField>(sourceText).controller!.text.isNotEmpty) {
+          break;
+        }
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+      }
+      if (usePdfOrder.evaluate().isNotEmpty) {
+        await tester.tap(usePdfOrder);
+        await tester.pumpAndSettle();
+      }
+      expect(importCalls, 1);
+      expect(
+        tester.widget<TextField>(sourceText).controller!.text,
+        contains('# Page 2 (no text layer; OCR needed)'),
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('source-language')),
+        'de',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('target-language-0')),
+        'ar',
+      );
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(translateButton());
+      await tester.tap(translateButton());
+      await tester.pumpAndSettle();
+      final output = tester.widget<TextField>(
+        find.byKey(const ValueKey('translation-text-0')),
+      );
+      expect(dispatchedTexts, expectedInputs);
+      expect(runtimeCalls, 1);
+      expect(
+        output.controller!.text,
+        layout.translatedText([
+          for (final page in layout.pages)
+            [for (final region in page.regions) 'translated ${region.text}'],
+        ]),
+      );
+      expect(find.byKey(const ValueKey('mark-reviewed-0')), findsOneWidget);
+      expect(store.saveCalls, 0);
+    },
+    variant: const TargetPlatformVariant({TargetPlatform.android}),
+  );
 }
 
 // Two prompts fit in 1 MiB, but three do not after JSON escaping.

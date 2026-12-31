@@ -698,6 +698,12 @@ abstract class AppLocalizations {
   /// **'この順序で読み込む'**
   String get pdfReadingOrderUse;
 
+  /// 読み込んだPDFに端末内翻訳できるテキスト層がない場合の案内。
+  ///
+  /// In ja, this message translates to:
+  /// **'このPDFには翻訳できるテキスト層がありません。画像だけのページにはOCRが必要ですが、この手順では利用できません。'**
+  String get pdfTranslationNoTextLayer;
+
   /// No description provided for @importFailureNotice.
   ///
   /// In ja, this message translates to:

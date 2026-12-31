@@ -427,6 +427,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
   @override
   void _replaceSourceDocument(String text) {
     final generation = _sourceGeneration.value;
+    _sourcePdfLayout = null;
     _sourceText.replaceText(text);
     // A replacement is a fresh snapshot even when the text listener saw
     // no difference. Never carry approval or an active job across documents.

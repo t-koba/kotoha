@@ -364,6 +364,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pdfReadingOrderUse => 'Use this order';
 
   @override
+  String get pdfTranslationNoTextLayer =>
+      'This PDF has no text layer to translate. Scan-only pages need OCR, which is unavailable in this workflow.';
+
+  @override
   String get importFailureNotice =>
       'Could not import this document. Choose a UTF-8 .txt, .md, .markdown, .srt, .vtt, .docx, .odt, .ods, .odp, .html, .htm, .epub, .pptx, .xlsx, .pdf, .json, .csv, .tsv or .xml file.';
 

@@ -601,10 +601,16 @@ published packages.
   move blocks within that page; only their order changes, not the extracted
   block text. Confirmed text enters the existing workspace and text-export
   path under `# Page N` headings; region bounds are not persisted in the flat
-  workspace. A page without text blocks retains its heading with a `(no text
-  layer; OCR needed)` marker. At most 500 pages and 4 MiB of extracted text
-  are read: a larger document fails closed rather than truncating. Image-only
-  content is not decoded, rendered or OCRed; annotations and form fields are
+  workspace under `# Page N` headings. For the current unedited import on a
+  supported Android device, the local translation route sends the extracted
+  regions in corrected page order and rebuilds plain text with the same page
+  and region boundaries; image-only pages keep their `(no text layer; OCR
+  needed)` marker and receive no inference. This layout binding is in memory
+  only: editing or restoring the flat workspace clears it, and reimport is
+  needed for structure-aware translation. No translated PDF is reconstructed.
+  At most 500 pages and 4 MiB of extracted text are read: a larger document
+  fails closed rather than truncating. Image-only content is not decoded,
+  rendered or OCRed; annotations and form fields are
   not imported. An encrypted document without its password fails closed with
   the same generic notice and draft preservation as the other formats. No
   page image is produced.

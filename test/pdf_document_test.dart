@@ -65,6 +65,40 @@ void main() {
     );
   });
 
+  test(
+    'reassembles translated regions in page order and keeps OCR markers',
+    () {
+      final layout = pdfDocumentLayout(
+        pdfWithTextPages(['First page', '', 'Third page']),
+      );
+
+      expect(
+        layout.translatedText([
+          ['First translation'],
+          [],
+          ['Third translation'],
+        ]),
+        '# Page 1\nFirst translation\n\n'
+        '# Page 2 $pdfPageWithoutTextMarker\n\n'
+        '# Page 3\nThird translation',
+      );
+      expect(
+        () => layout.translatedText([
+          ['Only one page'],
+        ]),
+        throwsArgumentError,
+      );
+      expect(
+        () => layout.translatedText([
+          ['First translation'],
+          ['Must not translate an image page'],
+          ['Third translation'],
+        ]),
+        throwsArgumentError,
+      );
+    },
+  );
+
   test('keeps page rotation and region bounds from a rotated page', () {
     final layout = pdfDocumentLayout(
       pdfWithContents(

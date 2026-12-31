@@ -26,6 +26,15 @@ that translation and editing do not call save. This protects the app store
 boundary; it does not establish native-runtime logging or writes through other
 paths.
 
+A user-imported text-layer PDF keeps its corrected page/region layout in memory
+for that unedited source. On eligible Android devices, the existing PLaMo route
+translates extracted regions in one ordered batch and reassembles page-labelled
+plain text; image-only pages remain marked OCR-needed and are never sent to the
+model. Editing or restoring the flattened workspace text clears this binding.
+The output remains editable and pending review until the existing explicit save;
+this is not OCR, a translated-PDF writer, or evidence of general PDF support,
+translation quality, or physical-device behavior.
+
 ## Selected personal-use model: PLaMo 3 Translate 0.8B
 
 The operator selected PLaMo 3 Translate 0.8B Q4_K_M as Kotoha's personal-use product model. Users supply the package locally; Kotoha does not bundle or redistribute the model, and no alternate model is approved or needed. The developer fixture manifest pins `pfnet/plamo-3-translate-0.8b-GGUF@437115d67f543bcf630eac1cdc0735f8cdee4b2e`, the Q4_K_M GGUF (SHA-256 `70891ec70dc7ab4205745a38307867c2881b99239f20327927633abfe4bc9ec6`), and English/Japanese Community License files (SHA-256 `0a91796807d0f1641a0543f2ace9a973190d3acd71a6336251988af410d6c2f7` and `835e967f5a744c4a337e474f9f23a4cb879a6ac442fcc3e3a557df07d561c68a`). These are separately acquired inputs, not repository assets or bundled weights. The developer smoke requires explicit per-invocation acceptance of the pinned English license bytes and verifies the other pinned fixture; this does not create publisher authentication or product consent.

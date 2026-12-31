@@ -2,6 +2,9 @@ part of '../main.dart';
 
 mixin _WorkspaceTransfer on State<TextWorkspacePage>
     implements _DraftPersistence {
+  @override
+  PdfDocumentLayout? _sourcePdfLayout;
+
   bool get _modelActionsDisabled;
   set _importing(bool value);
   _TimedNotice get _sourceImportNotice;
@@ -58,6 +61,7 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
     bool imageText = false,
     bool audioText = false,
     String? audioRequestId,
+    void Function(PdfDocumentLayout)? onPdfLayout,
   }) async {
     if (imageText) {
       final text = await recognizeImageText(
@@ -97,6 +101,7 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
         if (!mounted || reviewed == null) return null;
         layout = reviewed;
       }
+      onPdfLayout?.call(layout);
       return layout.text;
     }
     final text = await decodeSourceDocument(name, bytes);
@@ -171,6 +176,7 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
     if (imageText || audioText) {
       _sourceLanguage.addListener(watchSourceLanguage);
     }
+    PdfDocumentLayout? importedPdfLayout;
     try {
       final text =
           sharedText ??
@@ -178,6 +184,7 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
             imageText: imageText,
             audioText: audioText,
             audioRequestId: audioRequestId,
+            onPdfLayout: (layout) => importedPdfLayout = layout,
           );
       if (!mounted || text == null) return;
       if (importChanged()) {
@@ -209,7 +216,10 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
         showChangedNotice();
         return;
       }
-      setState(() => _replaceSourceDocument(text));
+      setState(() {
+        _replaceSourceDocument(text);
+        _sourcePdfLayout = importedPdfLayout;
+      });
     } on ImageRecognitionLanguageUnavailable {
       if (mounted) {
         _showSourceImportNotice(

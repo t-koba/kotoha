@@ -331,6 +331,10 @@
   "@pdfReadingOrderUse": {
     "description": "修正したPDFのテキスト順序を読み込みに使うボタン。"
   },
+  "pdfTranslationNoTextLayer": "このPDFには翻訳できるテキスト層がありません。画像だけのページにはOCRが必要ですが、この手順では利用できません。",
+  "@pdfTranslationNoTextLayer": {
+    "description": "読み込んだPDFに端末内翻訳できるテキスト層がない場合の案内。"
+  },
   "importFailureNotice": "読み込めませんでした。UTF-8の.txt、.md、.markdown、.srt、.vtt、.docx、.odt、.ods、.odp、.html、.htm、.epub、.pptx、.xlsx、.pdf、.json、.csv、.tsv、.xmlファイルを選択してください。",
   "importSourceTooLargeNotice": "この入力は大きすぎて読み込めません。小さいUTF-8テキストを選んでください。",
   "@importSourceTooLargeNotice": {

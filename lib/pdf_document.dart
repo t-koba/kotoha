@@ -116,6 +116,48 @@ final class PdfDocumentLayout {
     return PdfDocumentLayout(pages: reordered);
   }
 
+  /// Rebuilds page-labelled plain text from one translation per text region.
+  ///
+  /// The outer and inner lists follow this layout's page and corrected region
+  /// order. Pages without a text layer require an empty list and keep their OCR
+  /// marker; other pages require exactly one translation per source region.
+  String translatedText(List<List<String>> regionTranslationsByPage) {
+    if (regionTranslationsByPage.length != pages.length) {
+      throw ArgumentError.value(
+        regionTranslationsByPage.length,
+        'regionTranslationsByPage',
+        'must match the PDF page count',
+      );
+    }
+    final translatedPages = <String>[];
+    for (var index = 0; index < pages.length; index++) {
+      final page = pages[index];
+      final translatedRegions = regionTranslationsByPage[index];
+      if (page.needsOcr) {
+        if (translatedRegions.isNotEmpty) {
+          throw ArgumentError.value(
+            translatedRegions.length,
+            'regionTranslationsByPage[$index]',
+            'a page without text must not have translations',
+          );
+        }
+        translatedPages.add(page.text);
+        continue;
+      }
+      if (translatedRegions.length != page.regions.length) {
+        throw ArgumentError.value(
+          translatedRegions.length,
+          'regionTranslationsByPage[$index]',
+          'must match the PDF region count',
+        );
+      }
+      translatedPages.add(
+        '# Page ${page.pageIndex + 1}\n${translatedRegions.join('\n\n')}',
+      );
+    }
+    return translatedPages.join('\n\n');
+  }
+
   String get text => pages.map((page) => page.text).join('\n\n');
 }
 

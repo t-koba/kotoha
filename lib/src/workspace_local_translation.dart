@@ -17,13 +17,13 @@ String _translationFailureNotice(AppLocalizations strings, String? code) =>
 /// Translates one in-memory source through the real [LocalTranslation] batch
 /// path, retrying only chunks whose output was truncated or invalid. Returns
 /// null when cancelled or refused before a dispatch, never a partial result.
-Future<String?> _translateLocalText({
+Future<List<String>?> _translateLocalChunks({
   required LocalTranslation translation,
   required ConsentStore consents,
   required ModelRegistry registry,
   required EphemeralModelAuthorization authorization,
   required PlanRequest request,
-  required String sourceText,
+  required Iterable<TranslationChunk> chunks,
   required String sourceLanguage,
   required String targetLanguage,
   required List<PromptTerm> glossaryTerms,
@@ -32,8 +32,7 @@ Future<String?> _translateLocalText({
   required bool Function() isCancelled,
   required bool Function() beforeDispatch,
 }) async {
-  final content = translationContent(sourceText);
-  final input = TranslationBatchInput(translationChunkParts(content.current));
+  final input = TranslationBatchInput(chunks);
 
   Future<List<String>?> translateBatch(TranslationBatchInput pending) async {
     if (!beforeDispatch() || isCancelled()) return null;
@@ -80,12 +79,121 @@ Future<String?> _translateLocalText({
     ];
   }
 
-  final buffer = StringBuffer(content.stringBefore);
+  final translated = <String>[];
   while (input.hasNext) {
     final part = await translateBatch(input);
     if (part == null || isCancelled()) return null;
-    buffer.writeAll(part);
+    translated.addAll(part);
   }
-  if (isCancelled()) return null;
-  return (buffer..write(content.stringAfter)).toString();
+  return translated;
+}
+
+/// Translates one source document while preserving its verbatim outer spacing.
+Future<String?> _translateLocalText({
+  required LocalTranslation translation,
+  required ConsentStore consents,
+  required ModelRegistry registry,
+  required EphemeralModelAuthorization authorization,
+  required PlanRequest request,
+  required String sourceText,
+  required String sourceLanguage,
+  required String targetLanguage,
+  required List<PromptTerm> glossaryTerms,
+  required String inputSnapshot,
+  required void Function(AndroidLocalTranslationOperation?) onActive,
+  required bool Function() isCancelled,
+  required bool Function() beforeDispatch,
+}) async {
+  final content = translationContent(sourceText);
+  final translated = await _translateLocalChunks(
+    translation: translation,
+    consents: consents,
+    registry: registry,
+    authorization: authorization,
+    request: request,
+    chunks: translationChunkParts(content.current),
+    sourceLanguage: sourceLanguage,
+    targetLanguage: targetLanguage,
+    glossaryTerms: glossaryTerms,
+    inputSnapshot: inputSnapshot,
+    onActive: onActive,
+    isCancelled: isCancelled,
+    beforeDispatch: beforeDispatch,
+  );
+  if (translated == null || isCancelled()) return null;
+  return '${content.stringBefore}${translated.join()}${content.stringAfter}';
+}
+
+/// Translates imported text-layer regions as one ordered batch, then restores
+/// page and region boundaries without asking the model to generate markers.
+Future<String?> _translatePdfDocument({
+  required PdfDocumentLayout layout,
+  required LocalTranslation translation,
+  required ConsentStore consents,
+  required ModelRegistry registry,
+  required EphemeralModelAuthorization authorization,
+  required PlanRequest request,
+  required String sourceLanguage,
+  required String targetLanguage,
+  required List<PromptTerm> glossaryTerms,
+  required String inputSnapshot,
+  required void Function(AndroidLocalTranslationOperation?) onActive,
+  required bool Function() isCancelled,
+  required bool Function() beforeDispatch,
+}) async {
+  final chunks = <TranslationChunk>[];
+  final regionPartsByPage =
+      <List<({String before, String after, int count})>>[];
+  for (final page in layout.pages) {
+    final regionParts = <({String before, String after, int count})>[];
+    for (final region in page.regions) {
+      final content = translationContent(region.text);
+      final parts = translationChunkParts(content.current).toList();
+      chunks.addAll(parts);
+      regionParts.add((
+        before: content.stringBefore,
+        after: content.stringAfter,
+        count: parts.length,
+      ));
+    }
+    regionPartsByPage.add(regionParts);
+  }
+
+  final translatedChunks = await _translateLocalChunks(
+    translation: translation,
+    consents: consents,
+    registry: registry,
+    authorization: authorization,
+    request: request,
+    chunks: chunks,
+    sourceLanguage: sourceLanguage,
+    targetLanguage: targetLanguage,
+    glossaryTerms: glossaryTerms,
+    inputSnapshot: inputSnapshot,
+    onActive: onActive,
+    isCancelled: isCancelled,
+    beforeDispatch: beforeDispatch,
+  );
+  if (translatedChunks == null || isCancelled()) return null;
+
+  var chunkIndex = 0;
+  final translatedRegionsByPage = <List<String>>[];
+  for (final pageRegions in regionPartsByPage) {
+    final translatedRegions = <String>[];
+    for (final region in pageRegions) {
+      final text = StringBuffer(region.before);
+      for (var index = 0; index < region.count; index++) {
+        text.write(translatedChunks[chunkIndex++]);
+      }
+      text.write(region.after);
+      translatedRegions.add(text.toString());
+    }
+    translatedRegionsByPage.add(translatedRegions);
+  }
+  if (chunkIndex != translatedChunks.length) {
+    throw StateError(
+      'PDF translation region mapping did not consume all output',
+    );
+  }
+  return layout.translatedText(translatedRegionsByPage);
 }

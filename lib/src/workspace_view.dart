@@ -22,6 +22,7 @@ mixin _WorkspaceView on State<TextWorkspacePage>
   ValueNotifier<int> get _sourceGeneration;
   @override
   DraftController get _sourceText;
+  PdfDocumentLayout? get _sourcePdfLayout;
   @override
   DraftController get _sourceLanguage;
   @override
@@ -151,6 +152,14 @@ mixin _WorkspaceView on State<TextWorkspacePage>
     final request = _localTranslationRequest(fields);
     if (authorization == null || request == null) return;
     final strings = AppLocalizations.of(context)!;
+    final sourcePdfLayout = _sourcePdfLayout;
+    if (sourcePdfLayout != null &&
+        sourcePdfLayout.pages.every((page) => page.needsOcr)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(strings.pdfTranslationNoTextLayer)),
+      );
+      return;
+    }
     final sourceLanguage = _sourceLanguage.text;
     final targetLanguage = fields.languageText;
     final generation = _sourceGeneration.value;
@@ -168,6 +177,7 @@ mixin _WorkspaceView on State<TextWorkspacePage>
         !cancelled &&
         !fields.isDisposed &&
         generation == _sourceGeneration.value &&
+        identical(_sourcePdfLayout, sourcePdfLayout) &&
         sourceLanguage == _sourceLanguage.text &&
         targetLanguage == fields.languageText &&
         targetText == fields.bodyText &&
@@ -224,35 +234,53 @@ mixin _WorkspaceView on State<TextWorkspacePage>
     _glossaryTerms.addListener(checkGlossary);
     String? result;
     setState(() {});
+    bool beforeDispatch() {
+      // A submitted batch may finish, but a hidden workspace must not load
+      // another model for a retry or the rest of the source.
+      if (_resourceController.state == ResourceState.background) {
+        if (mounted && current()) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text(strings.translateInterrupted)));
+        }
+        cancelled = true;
+        return false;
+      }
+      return !cancelled;
+    }
+
     try {
-      final translated = await _translateLocalText(
-        translation: _localTranslation,
-        consents: _modelSession.consents,
-        registry: _modelSession.registry,
-        authorization: authorization,
-        request: request,
-        sourceText: _sourceText.text,
-        sourceLanguage: sourceLanguage,
-        targetLanguage: targetLanguage,
-        glossaryTerms: glossaryTerms,
-        inputSnapshot: snapshotId,
-        onActive: (operation) => active = operation,
-        isCancelled: () => cancelled,
-        beforeDispatch: () {
-          // A submitted batch may finish, but a hidden workspace must not
-          // load another model for a retry or the rest of the source.
-          if (_resourceController.state == ResourceState.background) {
-            if (mounted && current()) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text(strings.translateInterrupted)),
-              );
-            }
-            cancelled = true;
-            return false;
-          }
-          return !cancelled;
-        },
-      );
+      final translated = sourcePdfLayout == null
+          ? await _translateLocalText(
+              translation: _localTranslation,
+              consents: _modelSession.consents,
+              registry: _modelSession.registry,
+              authorization: authorization,
+              request: request,
+              sourceText: _sourceText.text,
+              sourceLanguage: sourceLanguage,
+              targetLanguage: targetLanguage,
+              glossaryTerms: glossaryTerms,
+              inputSnapshot: snapshotId,
+              onActive: (operation) => active = operation,
+              isCancelled: () => cancelled,
+              beforeDispatch: beforeDispatch,
+            )
+          : await _translatePdfDocument(
+              layout: sourcePdfLayout,
+              translation: _localTranslation,
+              consents: _modelSession.consents,
+              registry: _modelSession.registry,
+              authorization: authorization,
+              request: request,
+              sourceLanguage: sourceLanguage,
+              targetLanguage: targetLanguage,
+              glossaryTerms: glossaryTerms,
+              inputSnapshot: snapshotId,
+              onActive: (operation) => active = operation,
+              isCancelled: () => cancelled,
+              beforeDispatch: beforeDispatch,
+            );
       if (current() && translated != null) result = translated;
     } on PlatformException catch (error) {
       if (mounted && _modelSession.registry.releaseFailed) {

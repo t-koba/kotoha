@@ -4,6 +4,8 @@ mixin _FindReplaceInteractions on State<TextWorkspacePage> {
   bool get _allowImePersonalizedLearning;
   DraftController get _sourceText;
   FocusNode get _sourceTextFocusNode;
+  PdfDocumentLayout? get _sourcePdfLayout;
+  set _sourcePdfLayout(PdfDocumentLayout? value);
   List<_TranslationFields> get _translations;
 
   late final _findQuery = DraftController();
@@ -43,6 +45,10 @@ mixin _FindReplaceInteractions on State<TextWorkspacePage> {
   }
 
   void _onDocumentChanged() {
+    final pdfLayout = _sourcePdfLayout;
+    if (pdfLayout != null && pdfLayout.text != _sourceText.text) {
+      _sourcePdfLayout = null;
+    }
     _removedFoundQuery = null;
     if (_findStatus == _FindStatus.none &&
         _findStatusQuery.isEmpty &&
