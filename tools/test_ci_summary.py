@@ -109,7 +109,7 @@ def assert_summary_steps(test, platform, stage_steps, writer, uploader, command)
         test.assertNotRegex(validation_step, r"(?m)^        continue-on-error: true$")
     test.assertIn(f"run: {command}", writer)
     test.assertIn(
-        "uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02",
+        "uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
         uploader,
     )
     slug = platform.replace("_", "-")
