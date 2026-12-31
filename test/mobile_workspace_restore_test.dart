@@ -53,13 +53,18 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  void expectRestored(WidgetTester tester) {
+  Future<void> expectRestored(WidgetTester tester) async {
     expect(textOf(tester, 'source-language'), 'ja');
     expect(textOf(tester, 'source-text'), '第一行\nsecond 🌏');
     expect(textOf(tester, 'target-language-0'), 'en');
     expect(
       textOf(tester, 'translation-text-0'),
       'Translation 2 language: fr\nTranslation text:\nnot a header',
+    );
+    await tester.scrollUntilVisible(
+      field('target-language-1'),
+      300,
+      scrollable: find.byType(Scrollable).first,
     );
     expect(textOf(tester, 'target-language-1'), 'fr');
     expect(textOf(tester, 'translation-text-1'), 'bonjour');
@@ -103,7 +108,7 @@ void main() {
 
       await restore(tester);
 
-      expectRestored(tester);
+      await expectRestored(tester);
       expect(calls, 1);
     });
 
@@ -190,7 +195,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('restore-workspace-confirm')));
       await tester.pumpAndSettle();
 
-      expectRestored(tester);
+      await expectRestored(tester);
     });
 
     mobileTest('restoring an empty export clears every stale field', (
@@ -376,6 +381,11 @@ void main() {
 
       expect(textOf(tester, 'source-language'), 'ja');
       expect(textOf(tester, 'source-text'), '第一行\nsecond 🌏');
+      await tester.scrollUntilVisible(
+        field('target-language-1'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(textOf(tester, 'target-language-1'), 'fr');
       expect(textOf(tester, 'translation-text-1'), 'bonjour');
       expect(find.text('Workspace restored.'), findsOneWidget);
@@ -391,7 +401,7 @@ void main() {
 
       await restore(tester);
 
-      expectRestored(tester);
+      await expectRestored(tester);
       expect(calls, 1);
     });
 
