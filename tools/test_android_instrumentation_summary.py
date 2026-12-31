@@ -558,29 +558,12 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
                 self.assertNotIn(PRIVATE_MARKER, json.dumps(result))
                 self.assertNotIn(PRIVATE_MESSAGE, json.dumps(result))
 
-    def test_stage_tag_includes_idle_timeout_suffix(self):
-        key = next(
-            k for k in EXISTING_IDS if k.endswith("#testBackupExportRestoreRoundTrip")
-        )
-        failure = (
-            '<failure message="x">junit.framework.AssertionFailedError: '
-            'stage=edit-source-text-idle-timeout\n'
-            f"\tat {PRIVATE_MARKER}</failure>"
-        )
-        self.write_xml(
-            "TEST-stage.xml",
-            f"<testsuite>{testcase(key, extra_children=failure)}</testsuite>",
-        )
-        result = self.capture(suite="android-existing")
-        row = result["cases"][0]
-        self.assertEqual(row["failure_stage"], "stage=edit-source-text-idle-timeout")
-        self.assertNotIn(PRIVATE_MARKER, json.dumps(result))
-
-    def test_stage_tag_requires_exact_stage_line(self):
+    def test_backup_route_reports_only_exact_allowlisted_stage(self):
         key = next(
             k for k in EXISTING_IDS if k.endswith("#testBackupExportRestoreRoundTrip")
         )
         for description, expected in (
+            ("stage=edit-source-text-idle-timeout", "stage=edit-source-text-idle-timeout"),
             ("stage=passphrase-tap-other", None),
             ("stage=edit-source-text-noid", "stage=edit-source-text-noid"),
             ("stage=restore-flag-not-restored", "stage=restore-flag-not-restored"),
@@ -597,6 +580,11 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
                 "stage=restore-reopen-button-disabled-without-picker",
             ),
             (f"stage=passphrase-tap {PRIVATE_MARKER}", None),
+            (
+                f'stage={PRIVATE_MARKER.replace("_", "-").lower()}',
+                None,
+            ),
+            ("stage=passphrase-edit-length", "stage=passphrase-edit-length"),
         ):
             with self.subTest(description=description):
                 failure = (
@@ -615,41 +603,6 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
                 else:
                     self.assertEqual(row["failure_stage"], expected)
                 self.assertNotIn(PRIVATE_MARKER, json.dumps(result))
-
-    def test_stage_tag_rejects_unlisted_backup_values(self):
-        key = next(
-            k for k in EXISTING_IDS if k.endswith("#testBackupExportRestoreRoundTrip")
-        )
-        failure = (
-            '<failure message="x">junit.framework.AssertionFailedError: '
-            f'stage={PRIVATE_MARKER.replace("_", "-").lower()}\n'
-            f"\tat {PRIVATE_MARKER}</failure>"
-        )
-        self.write_xml(
-            "TEST-stage.xml",
-            f"<testsuite>{testcase(key, extra_children=failure)}</testsuite>",
-        )
-        result = self.capture(suite="android-existing")
-        self.assertNotIn("failure_stage", result["cases"][0])
-        self.assertNotIn(PRIVATE_MARKER, json.dumps(result))
-
-    def test_stage_tag_reported_for_backup_route_failure(self):
-        key = next(
-            k for k in EXISTING_IDS if k.endswith("#testBackupExportRestoreRoundTrip")
-        )
-        failure = (
-            '<failure message="x">junit.framework.AssertionFailedError: '
-            'stage=passphrase-edit-length\n'
-            f"\tat {PRIVATE_MARKER}</failure>"
-        )
-        self.write_xml(
-            "TEST-stage.xml",
-            f"<testsuite>{testcase(key, extra_children=failure)}</testsuite>",
-        )
-        result = self.capture(suite="android-existing")
-        row = result["cases"][0]
-        self.assertEqual(row["failure_stage"], "stage=passphrase-edit-length")
-        self.assertNotIn(PRIVATE_MARKER, json.dumps(result))
 
     def test_plamo_import_reports_only_exact_allowlisted_stage(self):
         key = next(iter(summary.SUITES["android-evidence-runtime-plamo-import"]))
