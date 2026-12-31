@@ -172,12 +172,17 @@ The following gates remain open before the production automatic-translation rout
   runtime archives on both packaged ABIs to the exact r28c Gitiles tree
   entries, including `libc++_static.a`; see its SHA-256/blob table in
   [distribution evidence](distribution_evidence.md). This establishes
-  whole-archive source identity, not member-to-source/patch mapping or
-  per-function attribution of retained sections. Applicable notices,
-  complete runtime dependency closure, distribution rights and release
-  acceptance remain separate questions. Neither this evidence nor
-  personal-use model authorization clears the whole runtime for distribution;
-  notices still apply regardless of pruning.
+  whole-archive source identity and digest for each selected NDK runtime
+  dependency; it does not attribute every extracted object to a source file
+  or patch. Under [`dependency_policy.json`](specs/dependency_policy.json),
+  source and digest plus complete applicable terms and notices are recorded
+  per dependency. Object-to-source/patch attribution is useful additional
+  provenance, not an independent policy gate once the dependency and its
+  terms are established. The remaining release questions are complete runtime
+  dependency and notice closure, platform-library resolution, distribution
+  scope and acceptance. Neither this evidence nor personal-use model
+  authorization clears the whole runtime for distribution; notices still
+  apply regardless of pruning.
 - **Adaptations under MIT:** `ggml/src/ggml-cpu/ops.cpp:6316` credits
   [YaRN](https://github.com/jquesnelle/yarn/blob/995db5b575e75230b3384d658f8b944c9662f775/LICENSE);
   `src/llama-vocab.cpp:249` credits [ggllm.cpp](https://github.com/cmp-nct/ggllm.cpp/blob/0dc65eb735f90f82143ead9dedb66e73fa25d114/LICENSE).
@@ -222,10 +227,11 @@ The following gates remain open before the production automatic-translation rout
   [LLVM 19.1.0](https://github.com/llvm/llvm-project/tree/llvmorg-19.1.0)
   match the [archived component digests](archive/engine_probe.md) for NDK
   28.2.13676358's upstream base `3b5e7c83a6e226d5bd7ed2e9b67449b64812074c`.
-  The app registers these notices regardless of which members the linker
-  extracts. This does not resolve Android patches or third-party terms:
-  compare the APK link inventory with the NDK inputs, not just the version.
-  See the [compiler-rt review](#android-compiler-rt) below.
+  The app registers these notices irrespective of which members are
+  extracted. The policy still requires full upstream terms and notices for
+  every dependency in the packaged runtime; package-level `NOTICE` text alone
+  does not establish that closure. See the
+  [compiler-rt review](#android-compiler-rt) below.
 - **CityHash:** the [x86_64 probe](https://github.com/t-koba/kotoha/actions/runs/51909820448)
   lists `sysroot/usr/include/c++/v1/__functional/hash.h` in `android-selected-sha256.txt`.
   SHA-256 `5c007b6c8178fd4c8d116b70fab33d066b4b6baf43eea153faebe2e7f4f6af66`
@@ -294,10 +300,10 @@ The exact schema-7 Android evidence inventory from CI run `52627991676` on
 published SHA `d716e73f489f36394508f163300214c18a74bc97` matches the four
 selected NDK archives for both packaged ABIs to the r28c prebuilts by Git
 blob identity; the exact digests and blob IDs are in the [distribution
-evidence](distribution_evidence.md). This confirms the source identity of each
-complete archive, including `libc++_static.a`; it does not map every extracted
-object to a patched source or identify every function surviving section
-collection in the packaged runtime.
+evidence](distribution_evidence.md). This confirms the source identity
+and digest of each complete archive, including `libc++_static.a`; it does not
+attribute every extracted object to a particular patched source or establish
+which functions survive section collection in the packaged runtime.
 
 Earlier member inspection found Android Clang 19.0.1 build 13624864 identifiers
 in the selected builtins, unwind and `libc++abi.a` archive bytes. Five selected
@@ -329,9 +335,10 @@ says the source-info file covers the whole toolchain, not only Clang; a
 [follow-up](https://github.com/android/ndk/issues/1894#issuecomment-1583217184)
 points to the pinned [`PATCHES.json`](https://android.googlesource.com/toolchain/llvm_android/+/e727bfb014bd436f581a66a450c939a6983a1fc3/patches/PATCHES.json)
 and source-manager instructions for reconstructing the patches. This resolves
-manifest scope for the LLVM runtime family, but not the exact per-object
-patched source/header inputs or build options; those remain open. The exact
-installed source-info lists 51 downstream patch links (`vcs-read/0d3ed52dfb9d492a93448913f9a12dfe`,
+manifest scope for the LLVM runtime family. It does not attest which patched
+source/header inputs or build options produced each archive member; this is a
+reproducibility-evidence limitation. The exact installed source-info lists 51
+downstream patch links (`vcs-read/0d3ed52dfb9d492a93448913f9a12dfe`,
 `experiments/8071cabf281844fe80e7d651ce3779e2`). At pinned
 `toolchain/llvm_android` revision `e727bfb014bd436f581a66a450c939a6983a1fc3`,
 `source_manager.py` writes `clang_source_info.md` from
@@ -364,9 +371,11 @@ The available evidence therefore establishes archive/member identity and patch
 application in source setup, but not that those exact post-patch source/header
 bytes or any specific compiler options produced the member. The probe's
 compiler-read records concern its own build, not the NDK's prebuilt archive.
-Exact per-object source/options attribution and the separate runtime dependency,
-notice, and distribution-rights closure remain unresolved; the evidence APK is
-not a consumer release. The same
+Per-object source/options attribution remains incomplete, but is not an
+independent `dependency_policy.json` requirement. The outstanding release
+gates are complete runtime dependency and applicable terms/notice closure,
+distribution scope, platform resolution/support and release acceptance; the
+evidence APK is not a consumer release. The same
 manifest lists the compiler-rt getauxval patch to
 `aarch64/sme-abi-init.c`; `sme-abi-init.c.o` is absent from the earlier
 inventory's 13 named builtins extractions. It also lists [libc++ regex](https://android.googlesource.com/toolchain/llvm_android/+/e727bfb014bd436f581a66a450c939a6983a1fc3/patches/cherry/e9adcc488f96a9f2b8c4344f5e3c7ca6639b9562.patch)
@@ -408,10 +417,35 @@ release-rights review also remains open; this is not a distributable route. Two 
 
   The archive match does not map exact NDK `outline_atomic_*.S.o` object bytes
   to that source file or downstream patches, attest every extracted
-  member-to-source mapping or a future release link, or close the full runtime
-  dependency and notice set. Keep those binary/closure gates
-  open; do not infer permission to redistribute compiler intermediates.
+  member-to-source mapping or a future release link. Keep the full runtime
+  dependency, applicable terms/notices and distribution-scope gates open; do
+  not infer that the source/archive evidence permits distribution of compiler
+  intermediates.
 
 ## Decision
 
-Keep the manual workspace as the shipped behavior; automatic translation remains disabled in ordinary builds. The operator-selected PLaMo model is supplied locally by its user, is not bundled or redistributed by Kotoha, and has no approved alternate. The comparative chrF++ screen is separate from F01: F01 is limited, direction-specific diagnostic evidence, not an all-cases route threshold. Current v3 outcomes, unmatched categories and poll-deadline progress are recorded in the [translation-quality screen](translation_quality_screen.md); unassessed directions and pattern mismatches do not establish confirmed semantic errors. This evidence alone neither enables nor blocks a route; independent evidence of material meaning loss keeps the affected direction unavailable with its reason stated. Every direction still requires its independent deployment, package/consent, runtime/rights/notices, offline/privacy, distribution, accessibility and platform gates. English → Kannada remains outside the pinned model's documented coverage, and no requested variety, dialect, script or register has been assessed. Evidence-only runs do not establish device performance or broader Android support.
+Keep the manual workspace as the shipped behavior; ordinary Android builds
+still omit the native runtime, and the app root supplies no prompt policy.
+`-PkotohaEvidenceRuntime=true` remains debug-only. The operator-selected
+PLaMo model is supplied by users and is not bundled or redistributed by
+Kotoha. The opt-in import, consent and app-route evidence covers one API 35
+emulator and AOSP provider, not an ordinary consumer release or broader device
+support.
+
+F01 remains a finite, direction-specific diagnostic, not a route verdict or
+all-cases threshold. Independent evidence of material meaning loss keeps the
+affected direction unavailable; English → Kannada is outside documented model
+coverage, and no requested variety, dialect, script or register has been
+assessed. See the [translation-quality screen](translation_quality_screen.md)
+for current observations; they do not establish human quality or device
+performance.
+
+The dependency policy does not require per-object NDK source/patch
+reconstruction as a separate gate. For bundled and linked dependencies it
+requires source and digest, full applicable terms and notices, distribution
+scope, and a complete release dependency closure; platform-provided runtimes
+also need provider, linkage, redistribution, terms and approval evidence. The
+selected NDK archives are pinned to exact r28c tree entries, but the complete
+Android runtime/platform dependency and notice closure, distribution scope,
+consumer-device support and accessibility acceptance remain open. Keep
+ordinary routing disabled until those independent production gates pass.

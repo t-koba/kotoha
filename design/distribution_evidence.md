@@ -158,7 +158,8 @@ and closed until evidence is tied to the same release artifact:
   Its `libggml-cpu.a` entry records 12/16 members, including duplicate
   `repack.cpp.o` and `quants.c.o` names. Project-object basenames were resolved
   only by complete LLD extraction counts or unique symbol ownership; unresolved
-  mappings fail closed. The report still aggregates retained sections by name.
+  mappings fail closed in that provenance field; the report still
+  aggregates retained sections by name.
   The exact schema-8 APK inventory from CI run `52688885818`, attempt `1`, on
   published SHA `d406efceea713615a2773f3f4cfd91e9d3014883` binds
   `app-debug.apk` (175,582,681 bytes, SHA-256
@@ -231,9 +232,17 @@ and closed until evidence is tied to the same release artifact:
   explicitly describes `compiler_rt` as dual-licensed under the University of
   Illinois/NCSA BSD-like and MIT terms (`vcs-read/f82b7be22b504047b5360e97fd8e87ef`,
   with the bounded capture listed by `vcs-read/a7c7f518cf4447638a716bfed6b305bb`).
-  This is package-level notice text, not a source/terms mapping for selected
-  archive members. Component notice applicability, dependency closure,
-  distribution rights and release acceptance remain open.
+  This is upstream package-level notice text, not by itself proof of the
+  applicable terms or notice closure for the actual runtime. The [dependency
+  policy](specs/dependency_policy.json) records exact archive source/digest
+  identity per dependency; object-to-source/patch attribution is additional
+  provenance, not a separate distribution gate. The full Android runtime
+  dependency/notice closure, system-library resolution, distribution scope
+  and release acceptance remain open. The same NDK `NOTICE` includes an
+  Intel OpenMP Runtime grant, but Kotoha forces `GGML_OPENMP=OFF` and the
+  exact link inventory records the four selected LLVM runtime archives without
+  `libomp`; it is not an identified dependency in this configuration. Recheck
+  if the backend or link inventory changes.
   The schema-7 evidence-runtime artifact also records selected
   `libc++_static.a` members and separate `libflutter.so` and `libdartjni.so`
   libraries. The [NDK C++ runtime
