@@ -77,6 +77,7 @@ part 'src/workspace_batch.dart';
 part 'src/workspace_lifecycle.dart';
 part 'src/glossary_panel.dart';
 part 'src/translation_segments_dialog.dart';
+part 'src/subtitle_timing_dialog.dart';
 
 void main() {
   LicenseRegistry.addLicense(() async* {

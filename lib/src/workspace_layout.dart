@@ -203,6 +203,54 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
     );
   }
 
+  Future<void> _editSubtitleTimings() async {
+    final strings = AppLocalizations.of(context)!;
+    final original = _sourceText.text;
+    final document = parseSubtitleDocument(original);
+    if (document == null || document.cues.isEmpty) return;
+    final generation = _sourceGeneration.value;
+    final cues = await _showWorkspaceEditor<List<SubtitleCue>>(
+      (_) => _SubtitleTimingDialog(
+        document: document,
+        enableIMEPersonalizedLearning: _allowImePersonalizedLearning,
+      ),
+    );
+    if (!mounted || cues == null) return;
+    if (generation != _sourceGeneration.value || _sourceText.text != original) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(strings.subtitleTimingChanged)));
+      return;
+    }
+    if (cues.length != document.cues.length) return;
+    var timingChanged = false;
+    for (var index = 0; index < cues.length; index++) {
+      if (cues[index].start != document.cues[index].start ||
+          cues[index].end != document.cues[index].end) {
+        timingChanged = true;
+        break;
+      }
+    }
+    if (!timingChanged) return;
+    final edited = formatSubtitleDocument(
+      document.format,
+      cues,
+      header: document.header,
+      headerSuffix: document.headerSuffix,
+    );
+    if (edited.length > maxSubtitleSourceLength) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(strings.subtitleTimingTooLarge)));
+      return;
+    }
+    if (edited == original) return;
+    setState(() {
+      _sourceText.text = edited;
+      _workspaceMutationCount++;
+    });
+    _onDocumentChanged();
+  }
+
   Widget _translationCard(BuildContext context, int index) {
     assert(() {
       _debugTranslationCardBuildCount++;

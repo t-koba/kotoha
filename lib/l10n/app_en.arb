@@ -1374,5 +1374,58 @@
       }
     }
   },
-  "modelLocalResourceLimitations": "Peak memory requirements are unknown. Kotoha has not measured performance on this device."
+  "modelLocalResourceLimitations": "Peak memory requirements are unknown. Kotoha has not measured performance on this device.",
+  "subtitleTimingButton": "Edit subtitle timings",
+  "subtitleTimingTitle": "Adjust subtitle timing",
+  "subtitleTimingCueNumber": "Cue {number} of {total}",
+  "subtitleTimingStart": "Start time",
+  "subtitleTimingEnd": "End time",
+  "subtitleTimingPreviousCue": "Previous cue",
+  "subtitleTimingNextCue": "Next cue",
+  "subtitleTimingInvalid": "Enter valid timestamps in this file’s format and set the end time at or after the start time.",
+  "subtitleTimingApply": "Apply timings",
+  "subtitleTimingChanged": "The source changed. Timing edits were not applied.",
+  "subtitleTimingTooLarge": "The edited subtitle exceeds the supported size and was not applied.",
+
+  "@subtitleTimingButton": {
+    "description": "Action that opens the manual subtitle cue timing editor."
+  },
+  "@subtitleTimingTitle": {
+    "description": "Title of the manual subtitle cue timing editor."
+  },
+  "@subtitleTimingCueNumber": {
+    "description": "Current cue number and total cues in the subtitle timing editor.",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "@subtitleTimingStart": {
+    "description": "Start timestamp field in the subtitle timing editor."
+  },
+  "@subtitleTimingEnd": {
+    "description": "End timestamp field in the subtitle timing editor."
+  },
+  "@subtitleTimingPreviousCue": {
+    "description": "Tooltip for moving to the previous subtitle cue."
+  },
+  "@subtitleTimingNextCue": {
+    "description": "Tooltip for moving to the next subtitle cue."
+  },
+  "@subtitleTimingInvalid": {
+    "description": "Validation feedback for invalid timestamp syntax or end-before-start timing."
+  },
+  "@subtitleTimingApply": {
+    "description": "Applies the timing changes from the subtitle editor."
+  },
+  "@subtitleTimingChanged": {
+    "description": "Notice when the source changes before timing edits can be applied."
+  },
+  "@subtitleTimingTooLarge": {
+    "description": "Notice when canonical subtitle output would exceed the supported source size."
+  }
 }

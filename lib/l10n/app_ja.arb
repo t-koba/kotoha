@@ -1374,5 +1374,58 @@
       }
     }
   },
-  "modelLocalResourceLimitations": "必要なピークメモリ量は不明です。この端末での実行性能は測定していません。"
+  "modelLocalResourceLimitations": "必要なピークメモリ量は不明です。この端末での実行性能は測定していません。",
+  "subtitleTimingButton": "字幕の時間を編集",
+  "subtitleTimingTitle": "字幕の時間調整",
+  "subtitleTimingCueNumber": "字幕{number} / {total}",
+  "subtitleTimingStart": "開始時刻",
+  "subtitleTimingEnd": "終了時刻",
+  "subtitleTimingPreviousCue": "前の字幕",
+  "subtitleTimingNextCue": "次の字幕",
+  "subtitleTimingInvalid": "このファイルの時刻形式で入力し、終了時刻を開始時刻以降にしてください。",
+  "subtitleTimingApply": "時間を反映",
+  "subtitleTimingChanged": "原文が変更されたため、時間の編集は反映されませんでした。",
+  "subtitleTimingTooLarge": "編集後の字幕が対応サイズを超えるため、反映されませんでした。",
+
+  "@subtitleTimingButton": {
+    "description": "Action that opens the manual subtitle cue timing editor."
+  },
+  "@subtitleTimingTitle": {
+    "description": "Title of the manual subtitle cue timing editor."
+  },
+  "@subtitleTimingCueNumber": {
+    "description": "Current cue number and total cues in the subtitle timing editor.",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "@subtitleTimingStart": {
+    "description": "Start timestamp field in the subtitle timing editor."
+  },
+  "@subtitleTimingEnd": {
+    "description": "End timestamp field in the subtitle timing editor."
+  },
+  "@subtitleTimingPreviousCue": {
+    "description": "Tooltip for moving to the previous subtitle cue."
+  },
+  "@subtitleTimingNextCue": {
+    "description": "Tooltip for moving to the next subtitle cue."
+  },
+  "@subtitleTimingInvalid": {
+    "description": "Validation feedback for invalid timestamp syntax or end-before-start timing."
+  },
+  "@subtitleTimingApply": {
+    "description": "Applies the timing changes from the subtitle editor."
+  },
+  "@subtitleTimingChanged": {
+    "description": "Notice when the source changes before timing edits can be applied."
+  },
+  "@subtitleTimingTooLarge": {
+    "description": "Notice when canonical subtitle output would exceed the supported source size."
+  }
 }

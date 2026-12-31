@@ -1304,4 +1304,39 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get modelLocalResourceLimitations =>
       '必要なピークメモリ量は不明です。この端末での実行性能は測定していません。';
+
+  @override
+  String get subtitleTimingButton => '字幕の時間を編集';
+
+  @override
+  String get subtitleTimingTitle => '字幕の時間調整';
+
+  @override
+  String subtitleTimingCueNumber(int number, int total) {
+    return '字幕$number / $total';
+  }
+
+  @override
+  String get subtitleTimingStart => '開始時刻';
+
+  @override
+  String get subtitleTimingEnd => '終了時刻';
+
+  @override
+  String get subtitleTimingPreviousCue => '前の字幕';
+
+  @override
+  String get subtitleTimingNextCue => '次の字幕';
+
+  @override
+  String get subtitleTimingInvalid => 'このファイルの時刻形式で入力し、終了時刻を開始時刻以降にしてください。';
+
+  @override
+  String get subtitleTimingApply => '時間を反映';
+
+  @override
+  String get subtitleTimingChanged => '原文が変更されたため、時間の編集は反映されませんでした。';
+
+  @override
+  String get subtitleTimingTooLarge => '編集後の字幕が対応サイズを超えるため、反映されませんでした。';
 }

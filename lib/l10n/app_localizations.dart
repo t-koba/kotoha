@@ -2323,6 +2323,72 @@ abstract class AppLocalizations {
   /// In ja, this message translates to:
   /// **'必要なピークメモリ量は不明です。この端末での実行性能は測定していません。'**
   String get modelLocalResourceLimitations;
+
+  /// Action that opens the manual subtitle cue timing editor.
+  ///
+  /// In ja, this message translates to:
+  /// **'字幕の時間を編集'**
+  String get subtitleTimingButton;
+
+  /// Title of the manual subtitle cue timing editor.
+  ///
+  /// In ja, this message translates to:
+  /// **'字幕の時間調整'**
+  String get subtitleTimingTitle;
+
+  /// Current cue number and total cues in the subtitle timing editor.
+  ///
+  /// In ja, this message translates to:
+  /// **'字幕{number} / {total}'**
+  String subtitleTimingCueNumber(int number, int total);
+
+  /// Start timestamp field in the subtitle timing editor.
+  ///
+  /// In ja, this message translates to:
+  /// **'開始時刻'**
+  String get subtitleTimingStart;
+
+  /// End timestamp field in the subtitle timing editor.
+  ///
+  /// In ja, this message translates to:
+  /// **'終了時刻'**
+  String get subtitleTimingEnd;
+
+  /// Tooltip for moving to the previous subtitle cue.
+  ///
+  /// In ja, this message translates to:
+  /// **'前の字幕'**
+  String get subtitleTimingPreviousCue;
+
+  /// Tooltip for moving to the next subtitle cue.
+  ///
+  /// In ja, this message translates to:
+  /// **'次の字幕'**
+  String get subtitleTimingNextCue;
+
+  /// Validation feedback for invalid timestamp syntax or end-before-start timing.
+  ///
+  /// In ja, this message translates to:
+  /// **'このファイルの時刻形式で入力し、終了時刻を開始時刻以降にしてください。'**
+  String get subtitleTimingInvalid;
+
+  /// Applies the timing changes from the subtitle editor.
+  ///
+  /// In ja, this message translates to:
+  /// **'時間を反映'**
+  String get subtitleTimingApply;
+
+  /// Notice when the source changes before timing edits can be applied.
+  ///
+  /// In ja, this message translates to:
+  /// **'原文が変更されたため、時間の編集は反映されませんでした。'**
+  String get subtitleTimingChanged;
+
+  /// Notice when canonical subtitle output would exceed the supported source size.
+  ///
+  /// In ja, this message translates to:
+  /// **'編集後の字幕が対応サイズを超えるため、反映されませんでした。'**
+  String get subtitleTimingTooLarge;
 }
 
 class _AppLocalizationsDelegate

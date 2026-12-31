@@ -1364,4 +1364,42 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get modelLocalResourceLimitations =>
       'Peak memory requirements are unknown. Kotoha has not measured performance on this device.';
+
+  @override
+  String get subtitleTimingButton => 'Edit subtitle timings';
+
+  @override
+  String get subtitleTimingTitle => 'Adjust subtitle timing';
+
+  @override
+  String subtitleTimingCueNumber(int number, int total) {
+    return 'Cue $number of $total';
+  }
+
+  @override
+  String get subtitleTimingStart => 'Start time';
+
+  @override
+  String get subtitleTimingEnd => 'End time';
+
+  @override
+  String get subtitleTimingPreviousCue => 'Previous cue';
+
+  @override
+  String get subtitleTimingNextCue => 'Next cue';
+
+  @override
+  String get subtitleTimingInvalid =>
+      'Enter valid timestamps in this file’s format and set the end time at or after the start time.';
+
+  @override
+  String get subtitleTimingApply => 'Apply timings';
+
+  @override
+  String get subtitleTimingChanged =>
+      'The source changed. Timing edits were not applied.';
+
+  @override
+  String get subtitleTimingTooLarge =>
+      'The edited subtitle exceeds the supported size and was not applied.';
 }

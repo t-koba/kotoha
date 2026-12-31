@@ -1,4 +1,4 @@
-/// Bounded SRT and WebVTT support for translating subtitles cue by cue.
+/// Bounded SRT and WebVTT support for cue-wise translation and timing edits.
 ///
 /// Parsing is strict: a document is accepted only when every block is a
 /// well-formed cue, so text this library rewrites is never silently dropped.
@@ -46,6 +46,16 @@ class SubtitleCue {
     identifier: identifier,
     settings: settings,
   );
+
+  /// Returns a cue with new times while preserving text and cue metadata.
+  SubtitleCue withTiming({required Duration start, required Duration end}) =>
+      SubtitleCue(
+        start: start,
+        end: end,
+        text: text,
+        identifier: identifier,
+        settings: settings,
+      );
 }
 
 /// A parsed subtitle document in one format.
@@ -73,7 +83,8 @@ final RegExp _timestampPattern = RegExp(
   r'^(?:(\d{1,3}):)?([0-5]\d):([0-5]\d)([.,])(\d{3})$',
 );
 
-Duration? _parseTimestamp(String value, SubtitleFormat format) {
+/// Parses one timestamp using [format]'s strict separator and field rules.
+Duration? parseSubtitleTimestamp(String value, SubtitleFormat format) {
   final match = _timestampPattern.firstMatch(value.trim());
   if (match == null) return null;
   final separator = match.group(4)!;
@@ -90,7 +101,8 @@ Duration? _parseTimestamp(String value, SubtitleFormat format) {
   );
 }
 
-String _formatTimestamp(Duration value, SubtitleFormat format) {
+/// Formats a timestamp using [format]'s separator and millisecond precision.
+String formatSubtitleTimestamp(Duration value, SubtitleFormat format) {
   final separator = format == SubtitleFormat.srt ? ',' : '.';
   return '${value.inHours.toString().padLeft(2, '0')}:'
       '${value.inMinutes.remainder(60).toString().padLeft(2, '0')}:'
@@ -110,12 +122,12 @@ class _Timing {
 _Timing? _parseTimingLine(String line, SubtitleFormat format) {
   final arrow = line.indexOf('-->');
   if (arrow < 0) return null;
-  final start = _parseTimestamp(line.substring(0, arrow), format);
+  final start = parseSubtitleTimestamp(line.substring(0, arrow), format);
   final rest = line.substring(arrow + 3).trim();
   final space = rest.indexOf(RegExp(r'\s'));
   final endText = space < 0 ? rest : rest.substring(0, space);
   final settings = space < 0 ? '' : rest.substring(space).trim();
-  final end = _parseTimestamp(endText, format);
+  final end = parseSubtitleTimestamp(endText, format);
   if (start == null || end == null || end < start) return null;
   return _Timing(start, end, settings.isEmpty ? null : settings);
 }
@@ -248,9 +260,9 @@ String formatSubtitleDocument(
       buffer.writeln(cue.identifier);
     }
     buffer
-      ..write(_formatTimestamp(cue.start, format))
+      ..write(formatSubtitleTimestamp(cue.start, format))
       ..write(' --> ')
-      ..write(_formatTimestamp(cue.end, format));
+      ..write(formatSubtitleTimestamp(cue.end, format));
     if (cue.settings != null) buffer.write(' ${cue.settings}');
     buffer.writeln();
     if (cue.text.isNotEmpty) buffer.writeln(cue.text);
@@ -272,7 +284,7 @@ String subtitleFileExtension(String text) {
 /// The label for one cue: source text under its time range.
 String subtitleCueLabel(SubtitleCue cue) {
   final timing =
-      '${_formatTimestamp(cue.start, SubtitleFormat.webVtt)} → '
-      '${_formatTimestamp(cue.end, SubtitleFormat.webVtt)}';
+      '${formatSubtitleTimestamp(cue.start, SubtitleFormat.webVtt)} → '
+      '${formatSubtitleTimestamp(cue.end, SubtitleFormat.webVtt)}';
   return cue.text.isEmpty ? timing : '$timing\n${cue.text}';
 }

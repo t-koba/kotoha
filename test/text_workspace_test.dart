@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kotoha/main.dart';
+import 'package:kotoha/subtitle_document.dart';
 
 /// Taps the add-translation action and settles.
 Future<void> _addTranslation(WidgetTester tester) async {
@@ -1484,5 +1485,208 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('segment-translation-cancel')));
     await tester.pumpAndSettle();
     expect(translation.text, contains('こんにちは'));
+  });
+
+  testWidgets('edits SRT cue timings and preserves cue text', (tester) async {
+    tester.binding.platformDispatcher.localesTestValue = [const Locale('en')];
+    addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
+    _setViewport(tester, const Size(1000, 2000));
+    await tester.pumpWidget(const KotohaApp());
+
+    const source =
+        '1\n00:00:01,000 --> 00:00:02,000\nHello\n\n'
+        '2\n00:00:03,000 --> 00:00:04,000\nWorld';
+    final sourceField = find.byKey(const ValueKey('source-text'));
+    await tester.enterText(sourceField, source);
+    await tester.pumpAndSettle();
+    final editButton = find.byKey(const ValueKey('subtitle-timing-edit'));
+    await tester.ensureVisible(editButton);
+    await tester.tap(editButton);
+    await tester.pumpAndSettle();
+
+    final start = find.byKey(const ValueKey('subtitle-timing-start'));
+    final end = find.byKey(const ValueKey('subtitle-timing-end'));
+    await tester.enterText(start, '00:00:01,500');
+    await tester.enterText(end, '00:00:01,250');
+    await tester.tap(find.byKey(const ValueKey('subtitle-timing-apply')));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'Enter valid timestamps in this file’s format and set the end time at or after the start time.',
+      ),
+      findsOneWidget,
+    );
+
+    await tester.enterText(end, '00:00:02,500');
+    await tester.tap(find.byKey(const ValueKey('subtitle-timing-next')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(start).controller!.text, '00:00:03,000');
+    await tester.enterText(start, '00:00:03,250');
+    await tester.tap(find.byKey(const ValueKey('subtitle-timing-apply')));
+    await tester.pumpAndSettle();
+
+    final edited = tester.widget<TextField>(sourceField).controller!.text;
+    final roundTrip = parseSubtitleDocument(edited)!;
+    expect(roundTrip.format, SubtitleFormat.srt);
+    expect(roundTrip.cues.map((cue) => cue.text), ['Hello', 'World']);
+    expect(roundTrip.cues.map((cue) => cue.start), [
+      const Duration(milliseconds: 1500),
+      const Duration(milliseconds: 3250),
+    ]);
+    expect(roundTrip.cues.map((cue) => cue.end), [
+      const Duration(milliseconds: 2500),
+      const Duration(seconds: 4),
+    ]);
+  });
+
+  testWidgets('cancels and edits WebVTT timings without losing metadata', (
+    tester,
+  ) async {
+    tester.binding.platformDispatcher.localesTestValue = [const Locale('en')];
+    addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
+    _setViewport(tester, const Size(1000, 2000));
+    await tester.pumpWidget(const KotohaApp());
+
+    const source =
+        'WEBVTT - Kotoha fixture\n'
+        'Kind: captions\n'
+        'Language: ja\n'
+        '\n'
+        'intro\n'
+        '00:01.000 --> 00:02.500 align:start position:10%\n'
+        'Hello';
+    final sourceField = find.byKey(const ValueKey('source-text'));
+    await tester.enterText(sourceField, source);
+    await tester.pumpAndSettle();
+    final editButton = find.byKey(const ValueKey('subtitle-timing-edit'));
+    await tester.ensureVisible(editButton);
+    await tester.tap(editButton);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('subtitle-timing-start')),
+      '00:00:01.250',
+    );
+    await tester.tap(find.byKey(const ValueKey('subtitle-timing-cancel')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(sourceField).controller!.text, source);
+
+    await tester.ensureVisible(editButton);
+    await tester.tap(editButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('subtitle-timing-apply')));
+    await tester.pumpAndSettle();
+    // Applying an untouched draft must not normalize the source document.
+    expect(tester.widget<TextField>(sourceField).controller!.text, source);
+
+    await tester.ensureVisible(editButton);
+    await tester.tap(editButton);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('subtitle-timing-start')),
+      '00:00:01.250',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('subtitle-timing-end')),
+      '00:00:02.750',
+    );
+    await tester.tap(find.byKey(const ValueKey('subtitle-timing-apply')));
+    await tester.pumpAndSettle();
+
+    final edited = tester.widget<TextField>(sourceField).controller!.text;
+    final roundTrip = parseSubtitleDocument(edited)!;
+    expect(roundTrip.format, SubtitleFormat.webVtt);
+    expect(roundTrip.headerSuffix, ' - Kotoha fixture');
+    expect(roundTrip.header, ['Kind: captions', 'Language: ja']);
+    expect(roundTrip.cues, hasLength(1));
+    final cue = roundTrip.cues.single;
+    expect(cue.identifier, 'intro');
+    expect(cue.settings, 'align:start position:10%');
+    expect(cue.text, 'Hello');
+    expect(cue.start, const Duration(milliseconds: 1250));
+    expect(cue.end, const Duration(milliseconds: 2750));
+  });
+
+  testWidgets('keeps timing controls reachable with the mobile keyboard', (
+    tester,
+  ) async {
+    tester.binding.platformDispatcher.localesTestValue = [const Locale('en')];
+    tester.binding.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
+    addTearDown(
+      tester.binding.platformDispatcher.clearTextScaleFactorTestValue,
+    );
+    _setViewport(tester, const Size(1000, 2000));
+    await tester.pumpWidget(const KotohaApp());
+
+    const source =
+        '1\n00:00:01,000 --> 00:00:02,000\n'
+        'A subtitle that wraps across the smaller editor viewport.';
+    final sourceField = find.byKey(const ValueKey('source-text'));
+    await tester.enterText(sourceField, source);
+    await tester.pumpAndSettle();
+    final editButton = find.byKey(const ValueKey('subtitle-timing-edit'));
+    await tester.ensureVisible(editButton);
+    await tester.tap(editButton);
+    await tester.pumpAndSettle();
+
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 320);
+    addTearDown(() => tester.view.viewInsets = FakeViewPadding.zero);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    final start = find.byKey(const ValueKey('subtitle-timing-start'));
+    final end = find.byKey(const ValueKey('subtitle-timing-end'));
+    final apply = find.byKey(const ValueKey('subtitle-timing-apply'));
+    final cancel = find.byKey(const ValueKey('subtitle-timing-cancel'));
+    await tester.ensureVisible(end);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(end).bottom, lessThanOrEqualTo(320));
+    expect(tester.getRect(cancel).bottom, lessThanOrEqualTo(320));
+    expect(tester.getRect(apply).bottom, lessThanOrEqualTo(320));
+    expect(tester.takeException(), isNull);
+
+    await tester.ensureVisible(start);
+    await tester.enterText(start, '00:00:01,250');
+    await tester.pumpAndSettle();
+    expect(tester.getRect(apply).bottom, lessThanOrEqualTo(320));
+    expect(tester.takeException(), isNull);
+    await tester.tap(apply);
+    await tester.pumpAndSettle();
+
+    final edited = tester.widget<TextField>(sourceField).controller!.text;
+    expect(edited, contains('00:00:01,250 --> 00:00:02,000'));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('does not apply timings to a changed source', (tester) async {
+    tester.binding.platformDispatcher.localesTestValue = [const Locale('en')];
+    addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
+    _setViewport(tester, const Size(1000, 2000));
+    await tester.pumpWidget(const KotohaApp());
+
+    const source = '1\n00:00:01,000 --> 00:00:02,000\nHello';
+    const replacement = '1\n00:00:03,000 --> 00:00:04,000\nReplacement';
+    final sourceField = find.byKey(const ValueKey('source-text'));
+    await tester.enterText(sourceField, source);
+    await tester.pumpAndSettle();
+    final editButton = find.byKey(const ValueKey('subtitle-timing-edit'));
+    await tester.ensureVisible(editButton);
+    await tester.tap(editButton);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('subtitle-timing-start')),
+      '00:00:01,500',
+    );
+
+    tester.widget<TextField>(sourceField).controller!.text = replacement;
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('subtitle-timing-apply')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(sourceField).controller!.text, replacement);
+    expect(
+      find.text('The source changed. Timing edits were not applied.'),
+      findsOneWidget,
+    );
   });
 }

@@ -427,6 +427,9 @@ mixin _WorkspaceView on State<TextWorkspacePage>
   @override
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context)!;
+    // Cursor changes notify the controller too; parse only when its text changes.
+    String? checkedSubtitleSource;
+    var canEditSubtitleTiming = false;
     final scaffold = Scaffold(
       appBar: AppBar(
         title: Text(strings.appTitle),
@@ -622,6 +625,35 @@ mixin _WorkspaceView on State<TextWorkspacePage>
                           focusNode: _sourceTextFocusNode,
                           minLines: 5,
                           maxLines: 12,
+                        ),
+                        ValueListenableBuilder<TextEditingValue>(
+                          valueListenable: _sourceText,
+                          builder: (context, value, child) {
+                            if (checkedSubtitleSource != value.text) {
+                              checkedSubtitleSource = value.text;
+                              canEditSubtitleTiming =
+                                  parseSubtitleDocument(value.text) != null;
+                            }
+                            if (!canEditSubtitleTiming) {
+                              return const SizedBox.shrink();
+                            }
+                            return Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: OutlinedButton.icon(
+                                  key: const ValueKey('subtitle-timing-edit'),
+                                  onPressed: _modelActionsDisabled
+                                      ? null
+                                      : _editSubtitleTimings,
+                                  icon: const Icon(
+                                    Icons.edit_calendar_outlined,
+                                  ),
+                                  label: Text(strings.subtitleTimingButton),
+                                ),
+                              ),
+                            );
+                          },
                         ),
                         DocumentOutline(
                           controller: _sourceText,
