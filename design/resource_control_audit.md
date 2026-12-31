@@ -1,73 +1,66 @@
 # Resource-control audit (F34)
 
-## Current implementation
+## Current Android path
 
-`lib/resource_controller.dart` is a pure in-memory contract. It records one
-caller-reported lifecycle state, one logical model-reference flag, one queue
-depth and a reload-needed flag. Budgets, maximum queue depth, idle duration and
-a caller-selected quality-policy label come from `ResourceConfig`; no threshold
-is hidden in the controller. Advisory thermal, power, load and priority values
-come from the caller as `ResourceObservation`, and unknown values are never
-inferred. Null is the only absence marker for memory readings; negative byte
-counts are rejected rather than treated as under budget. Known pressure makes
-`observe` advise `retreat` and makes `requestJob`
-return `retreat` without admitting. An admitted `requestJob` returns a
-`ResourceAdmission` carrying the decision plus an opaque per-job completion
-handle; any other decision carries a null handle. Completion requires the
-exact handle (`completeJob(handle)`), may arrive in any order, and releases
-only after the last admitted model-requiring job completes: a null,
-foreign, repeated or otherwise unknown handle is refused fail-closed as
-`invalidTransition` without changing state. A release is requested by an
-explicit background transition or a caller-supplied idle interval at or
-beyond the configured duration, but is deferred while a model-requiring job
-is admitted: the last such job reports the release on completion, and new
-model-requiring jobs are refused until the reference is released. A reload
-needs explicit acknowledgement.
+The supported Android translation path uses the user-supplied PLaMo 3 Translate
+0.8B package for English ↔ Japanese on API 35+ `arm64-v8a` and `x86_64`. The
+authorized emulator run `52964370818` passed package import and real app-route
+translation; it establishes neither physical-device coverage nor F34 acceptance.
 
-`lib/lifecycle_resource_bridge.dart` maps `resumed` to a foreground report and
-`paused`, `hidden` and `detached` to a background report. `inactive` and unknown
-states are no-ops. The workspace checks this state before each native translation
-batch. An admitted batch can finish and release its resources, but if a retry
-or another batch is needed while in the background, the translation stops
-without applying partial text. `lib/editor_config.dart` exposes policy values.
+`ResourceController` is an in-memory policy contract created per workspace
+screen. It accepts caller-supplied budgets, queue depth, idle duration and
+quality-policy label, and it can consume caller-supplied observations. Current
+workspace admission passes no observation, so the configured host and
+accelerator memory budgets do not yet constrain a real Android job. The
+controller's queue is not a process-wide resource budget. `LifecycleResourceBridge`
+reports Flutter lifecycle transitions; the workspace avoids starting another
+chunk after backgrounding. Neither component measures sensors or memory, uses
+an idle timer, nor loads or unloads native resources.
 
-This is contract integration, not F34 closure. No engine or model is loaded or
-unloaded here; nothing measures memory, reads sensors, starts timers, uses
-platform channels, cancels jobs, renders widgets or accesses the network. The
-quality-policy label is reported verbatim and is not a quality, responsiveness,
-power or support claim.
+The Android plugin separately owns one native job at a time. For each app
+translation call it opens the verified weight lease, creates a runtime and
+engine, submits the job, and destroys the job, engine and runtime before
+returning success. The package lease is closed only after native teardown is
+confirmed; uncertain teardown fails the call and retains ownership. The native
+shared library itself remains loaded in the process. Immediately before native
+submission, the plugin checks `ActivityManager.MemoryInfo.lowMemory` and refuses
+when Android reports low memory. That OS pressure check is separate from the
+Dart budgets. The native backend's `MEMORY_BUDGET_BYTES` is explicitly zero
+because it cannot enforce a nonzero hard cap.
 
-## Evidence still required to close F34
+Build-time Dart defaults are 512 MiB host memory, 256 MiB accelerator memory,
+four admitted jobs, 30 seconds idle and the `balanced-v1` quality-policy label.
+They are configured values, not validated device limits; no accelerator
+observation or model-specific memory limit is available. The latest authorized
+workspace metrics artifact, `android-plamo-workspace-1/plamo-workspace-metrics.csv`
+(`vcs-read/ed348b502bfa4c03bb8f0ae35c9a018e`), records process high-water RSS
+before and after the two emulator translations. Those values are process-wide
+diagnostics, not model-only use, confirmed memory reduction or device claims.
+The route test now also records current process RSS around dispatch and after a
+successful native teardown, plus the numeric configured budgets, queue depth
+and idle duration. This is fixed-schema evidence for the next authorized run;
+no results from that revised measurement are available yet, and no RSS decrease
+is required or implied.
 
-1. A selected and adopted engine/model path with an exact source, build graph,
-   linked-source list and artefact, so the reference being released is
-   identifiable. No candidate currently passes that gate.
-2. Measured host and accelerator memory before and after release on each
-   platform for which release is claimed, with the configured budgets, the
-   measurement method and the raw observations retained.
-3. Caller-provided thermal, power, load and priority signals with their platform
-   source and observed values; absence of a signal stays unknown. No advisory
-   sensor path is installed today.
-4. Measured background and idle release: a real lifecycle transition and a real
-   elapsed interval at or beyond the configured value, not a synthetic call to
-   `enterBackground` or `observeIdle`.
-5. A reload record showing that the next model-requiring job after a foreground
-   return or idle release actually reloads the model before admission, and that
-   acknowledgement corresponds to that reload.
-6. An artefact-bound acceptance-matrix entry tying the retained measurements,
-   configuration and build to the released application, rather than to unit
-   tests or a debug build.
+## Evidence still required for F34
 
-## Recorded contract steps
-
-- `b5cee7c4` introduced `ResourceController` with explicit budgets, queue,
-  background, idle and reload-transition decisions; 10 targeted tests passed.
-- `6be7bff7` introduced the lifecycle bridge and configuration; six targeted
-  tests, `dart analyze` and the 119 design-contract checks passed.
-- `e738ddc` made known advisory pressure refuse admission; 11 targeted tests,
-  `dart analyze` and the 119 design-contract checks passed.
-- `41587ea` deferred a requested release until admitted model jobs complete, so a caller is not told to unload under a live job; 15 targeted controller tests, six bridge tests, `dart analyze` and the 119 design-contract checks passed.
-
-Exact-SHA CI on the earlier evidence snapshots validates those snapshots only.
-It does not supply any of the measured, platform or artefact evidence listed
-above, and no statement here claims F34 completion.
+- Retain and inspect the new exact-run RSS observations. They measure the whole
+  Android process and cannot isolate model bytes; no accelerator memory is
+  observed.
+- The existing low-memory refusal is not a measured memory budget. Thermal
+  status, power-save state, compute load and job priority are not observed by
+  the controller. Missing signals must remain unknown. Android exposes thermal
+  status only on API 29 and later; the current plugin does not read it.
+- The native path tears down after each translation call, but no test records a
+  real lifecycle transition, configured idle interval, measured post-teardown
+  state, and subsequent native reload as one acceptance sequence. The
+  controller's reload acknowledgement alone is not evidence that a load
+  occurred. There is no model cache or idle timer to claim as implemented.
+- Any future resource policy must use caller-configured thresholds, preserve
+  the existing Android low-memory refusal, and leave unknown sensor values
+  unknown. The emulator run cannot select universal memory, thermal, power or
+  device thresholds.
+- F34 acceptance still needs retained measurements tied to the exact app and
+  configuration for each platform being claimed. The authorized emulator
+  observations do not establish physical-device performance, support or
+  release acceptance.

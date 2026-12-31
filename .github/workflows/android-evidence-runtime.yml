@@ -682,22 +682,39 @@ jobs:
           expected = {('en', 'ja'), ('ja', 'en')}
           parsed = []
           for row in rows:
-              if len(row) != 5 or tuple(row[:2]) not in expected:
-                  raise SystemExit('unexpected direction metrics')
+              if len(row) != 11 or tuple(row[:2]) not in expected:
+                  raise SystemExit('unexpected direction resource metrics')
               try:
-                  before, after, latency = map(int, row[2:])
+                  current_before, peak_before, current_after, peak_after, \
+                      host_budget, accelerator_budget, max_queued, idle, latency = \
+                      map(int, row[2:])
               except ValueError as error:
                   raise SystemExit('invalid numeric direction metrics') from error
-              if before <= 0 or after < before or latency < 0:
+              measurements = (
+                  current_before, peak_before, current_after, peak_after,
+                  host_budget, accelerator_budget, max_queued, idle,
+              )
+              if (
+                  min(measurements) <= 0
+                  or current_before > peak_before
+                  or current_after > peak_after
+                  or peak_after < peak_before
+                  or latency < 0
+              ):
                   raise SystemExit('invalid numeric direction metrics')
-              parsed.append((*row[:2], before, after, latency))
+              parsed.append((*row[:2], *measurements, latency))
           if {tuple(row[:2]) for row in parsed} != expected or len(parsed) != 2:
               raise SystemExit('both independent route measurements are required')
+          if len({tuple(row[6:10]) for row in parsed}) != 1:
+              raise SystemExit('resource configuration changed between directions')
           parsed.sort()
           output = Path(os.environ['KOTOHA_METRICS_OUTPUT'])
           output.write_text(
-              'source_language,target_language,peak_before_bytes,'
-              'peak_after_bytes,tap_to_first_nonblank_ms\n'
+              'source_language,target_language,current_rss_before_bytes,'
+              'peak_rss_before_bytes,current_rss_after_teardown_bytes,'
+              'peak_rss_after_bytes,host_memory_budget_bytes,'
+              'accelerator_memory_budget_bytes,max_queued_jobs,idle_seconds,'
+              'tap_to_first_nonblank_ms\n'
               + ''.join(','.join(map(str, row)) + '\n' for row in parsed),
               encoding='utf-8',
           )

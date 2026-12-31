@@ -5,6 +5,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:kotoha/draft_store.dart' show DraftSnapshot;
+import 'package:kotoha/editor_config.dart'
+    show
+        resourceAcceleratorMemoryBudgetBytes,
+        resourceHostMemoryBudgetBytes,
+        resourceIdleSeconds,
+        resourceMaxQueuedJobs;
 import 'package:kotoha/model_package_android.dart';
 import 'package:kotoha/workspace.dart' show TextWorkspaceDraft;
 import 'package:kotoha/workspace_draft_store.dart';
@@ -152,6 +158,7 @@ Future<void> _translateDirection(
   }
 
   outputController.addListener(observeOutput);
+  final currentBefore = ProcessInfo.currentRss;
   final peakBefore = ProcessInfo.maxRss;
   try {
     final translateButton = find.byKey(
@@ -176,20 +183,30 @@ Future<void> _translateDirection(
     }
     await tester.pump();
     await tester.ensureVisible(outputFinder);
+    // The app applies output only after the native operation has confirmed
+    // teardown. RSS is process-wide, not a model-only measurement; do not
+    // require it to fall when the model resources are released.
+    final currentAfter = ProcessInfo.currentRss;
+    final peakAfter = ProcessInfo.maxRss;
     await tester.enterText(outputFinder, 'edited translation');
     await tester.pump();
     if (outputController.text != 'edited translation') {
       fail('The workspace translation result was not editable.');
     }
 
-    final peakAfter = ProcessInfo.maxRss;
-    if (peakBefore <= 0 || peakAfter < peakBefore) {
-      fail('Android process peak RSS unavailable or inconsistent.');
+    if (currentBefore <= 0 ||
+        currentAfter <= 0 ||
+        peakBefore <= 0 ||
+        peakAfter < peakBefore) {
+      fail('Android process RSS unavailable or inconsistent.');
     }
     final support = await getApplicationSupportDirectory();
     await File('${support.path}/plamo-workspace-metrics').writeAsString(
       '${direction.sourceLanguage},${direction.targetLanguage},'
-      '$peakBefore,$peakAfter,${latency.elapsedMilliseconds}\n',
+      '$currentBefore,$peakBefore,$currentAfter,$peakAfter,'
+      '$resourceHostMemoryBudgetBytes,$resourceAcceleratorMemoryBudgetBytes,'
+      '$resourceMaxQueuedJobs,$resourceIdleSeconds,'
+      '${latency.elapsedMilliseconds}\n',
       mode: FileMode.append,
     );
   } finally {
