@@ -103,6 +103,15 @@ public final class TextImportTest extends ActivityInstrumentationTestCase2<MainA
         assertNotNull("Registered on the real Flutter engine", plugin);
         return plugin;
     }
+    // Keep native one-shot payload assertions isolated from the live Dart callback,
+    // which consumes sharedTextAvailable deliveries through the same channel.
+    private TextImportPlugin isolatedSharePlugin() {
+        CapturingActivity activity = new CapturingActivity();
+        activity.setIntent(new Intent());
+        TextImportPlugin plugin = new TextImportPlugin();
+        plugin.onAttachedToActivity(binding(activity));
+        return plugin;
+    }
 
     public void testOptInNativeReadMemoryProfile() throws Exception {
         android.os.Bundle args = ((android.test.InstrumentationTestRunner) getInstrumentation()).getArguments();
@@ -397,7 +406,7 @@ public final class TextImportTest extends ActivityInstrumentationTestCase2<MainA
     }
 
     public void testWarmTextShareIgnoresFileAndMalformedIntents() throws Throwable {
-        TextImportPlugin active = plugin();
+        TextImportPlugin active = isolatedSharePlugin();
         runTestOnUiThread(() -> active.onNewIntent(shareText("new text")));
         Reply shared = takeSharedText(active);
         assertNull(shared.error);
@@ -420,7 +429,7 @@ public final class TextImportTest extends ActivityInstrumentationTestCase2<MainA
     }
 
     public void testOversizedSharedTextIsRejectedBeforeDart() throws Throwable {
-        TextImportPlugin active = plugin();
+        TextImportPlugin active = isolatedSharePlugin();
         char[] chars = new char[8 * 1024 * 1024 + 1];
         Arrays.fill(chars, 'x');
         Intent share = shareText(new String(chars));
