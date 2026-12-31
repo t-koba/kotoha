@@ -1,98 +1,45 @@
 # Memory-only plain-text and Markdown import
 
-Kotoha implements user-triggered import on macOS, Windows, Android and iOS.
-The hosted iOS simulator check on SHA
-`a079cda9db05bb5dcac9bb8e90f85dee5c23bcc3` passed 4 RunnerTests and 5 UI tests.
-`Cancel` was found and tapped twice in
-`testImportChannelPresentsSystemPickerAndCancellationKeepsDraft`; this was a
-non-reproduction of the original timeout on SHA
-`4d3256d260b32a876a4a5ff687698a48d2b0e312`, whose failure hierarchy and `.xcresult`
-remain unavailable. On a later SHA, `548c92ba16fbd85c446e17059fc1fa093a87d4a0`,
-Android passed 20 connected instrumentation tests, but the iOS check failed.
-The same iOS picker test tapped `Cancel` after two Import requests; afterward
-the existing `source-text` lookup did not resolve before the test's 2-minute
-execution allowance expired. The CI action then timed out after 15 minutes;
-the job log records no accessibility hierarchy contents, and the exact-SHA
-artifact listing contains the job log but no `.xcresult`. This failure is a
-recurrence, not a pass or an explanation of the original. The separate macOS
-and Linux checks also failed on those aggregate runs and failed again on SHA
-`78d0bc90d5124dbf3413597114447179cc06ac62`; the mobile results do not make the
-aggregate workflows green.
+Kotoha supports user-triggered import on macOS, Windows, Android and iOS. The
+selected content is decoded into the source editor in memory for manual editing.
+This workflow performs no model inference or network-client call, retains no
+selected path, makes no cache copy, and does not persist the draft. The user's
+original file remains outside this guarantee.
 
-On SHA `78d0bc90d5124dbf3413597114447179cc06ac62`, the iOS simulator check
-passed all five accessibility UI tests. The picker test found and tapped Cancel
-twice and the direct `source-text` lookup succeeded after each cancellation;
-that test passed in 22.777 seconds, with all five UI tests passing in 148.153
-seconds. This is another non-reproduction and does not explain the previous
-two-minute timeout. The current source change conditionally calls
-`reveal("source-text")` only when the node is absent after cancellation
-(`d8ddc54`), preserving the exact draft assertion and deadline. The iOS
-simulator check on SHA `8f6ea2aba0b2e4a7fc0d4cd4bf8ddc5f747acee3` passed 4
-RunnerTests and all 5 accessibility UI tests. The picker test tapped Cancel
-after both presentations and its post-cancellation `source-text` queries
-succeeded; the log does not establish whether the conditional reveal branch ran.
-This is another non-reproduction, not an explanation for the historical timeout.
-Hosted simulator/emulator tests do not establish live provider-selected reads,
-physical-device behavior, or offline availability; the local sandbox lacks
-native mobile SDKs, so its Dart tests are not mobile runtime evidence.
+## Lifecycle and screenshot boundary
 
-The selected content is decoded into the source editor in memory and can then be
-edited manually; existing translation fields and the copy action remain
-unchanged. No model inference, network client call, selected path retention, cache
-copy, or draft persistence is part of this workflow. The user's original file
-remains outside this guarantee.
+While Flutter reports the app state as anything other than `resumed`, draft
+controllers remain in memory, but the workspace is covered, pointer and bubbled
+hardware-key input are blocked, text fields are read-only, and the covered
+workspace is excluded from semantics. Widget tests inject lifecycle, key and
+text-input events and check the cover, draft/selection preservation, rejected
+edits and editing after resume. They do not background the app through the OS.
 
-While Flutter reports the app as anything other than `resumed`, the editor
-keeps draft controllers in memory but covers the workspace, absorbs pointer
-input, intercepts bubbled hardware-key events, marks text fields read-only to
-reject text-input edits, and excludes the covered workspace's semantics; the
-localized cover appears instead. Flutter widget tests inject lifecycle, key,
-and text-input events through the test binding and check the covered UI, draft
-and selection preservation, rejected edits, and editing after resume. They do
-not perform an operating-system background or task-switcher transition.
+Android `MainActivityPrivacyTest` checks `FLAG_SECURE`. Its API 35 screenshot
+probe captures a synthetic marker in the app window before, during and after
+`onPause`; the app remains in the foreground, so this is not an OS-generated
+Recents thumbnail. Android 13 and newer also call
+`setRecentsScreenshotEnabled(false)` as a declarative request. The API has no
+public getter, and CI does not capture the OS-generated thumbnail, so actual
+Recents behavior is unobserved. On iOS,
+`RunnerTests.testPrivacyCoverIsIdempotentAndLeavesContentAttached` invokes scene
+callbacks directly; it does not background the app or capture its system
+snapshot. Platform references and the release acceptance boundary are in
+`design/kotoha_design.md` [S20]–[S22].
 
-Android `MainActivityPrivacyTest` directly invokes pause/resume and checks the
-`FLAG_SECURE` state. Its API 35 screenshot test draws a synthetic magenta marker
-in the app window overlay, captures that window with `UiAutomation`, and checks
-the marker is visible before pause, suppressed while the secure flag is set,
-and visible after resume; the bitmap is recycled without persistence or logging.
-The test invokes `onPause` while the app stays on screen, so it is a window
-screenshot probe, not an OS-generated Recents thumbnail or task-switcher view.
-On Android 13 (API 33) and newer, `MainActivity.onCreate` also calls
-`setRecentsScreenshotEnabled(false)`, a version-guarded declarative request that
-the system not use this activity's screenshot as its Recents representation.
-It leaves screenshots during active use enabled and does not change the
-pause/resume `FLAG_SECURE` behavior. The platform API has no public getter and
-no CI path captures the OS-generated thumbnail, so its effect on real Recents
-behavior is not observed here.
-iOS `RunnerTests.testPrivacyCoverIsIdempotentAndLeavesContentAttached` directly
-invokes scene callbacks and checks that an opaque cover is added/removed while
-the content remains attached; it does not background the app or capture its
-system snapshot.
+The complete iOS Simulator run `52908721228` on SHA
+`3eca4195b3492406f91f7f11b1b2b978a6af3f68` passed all five XCUI cases,
+including `import-channel-system-picker-cancellation-keeps-draft`
+(`vcs-read/b3eb1b3d31ba4a158e3d65a6ca7b94fe`). Its native XCTest summary also
+records `import-scene-picker` as passed (`vcs-read/7fd541493626432aba2cde5d28cab6ea`).
+These simulator results do not establish reads from live provider-selected
+files, physical-device behavior or offline availability. The local sandbox
+lacks native mobile SDKs, so local Dart tests are not mobile runtime evidence.
 
-On SHA `e681faf32f1fd8b2ed9c98c59adcb6977b65ccfa`, CI passed all 22 Android
-API 35 emulator instrumentation tests; a later check on byte-identical app and
-test source failed two Delete assertions (described in the native regression
-discussion below), so this pass is not a durable closure. CI also passed all 4
-iOS Runner tests plus 5 iOS Simulator UI tests. The Flutter format, analysis,
-and widget-test check also passed. These results verify the named emulator,
-simulator, and widget-test interactions on that revision only. Android
-documents `FLAG_SECURE` as preventing secure-window content from appearing in
-screenshots and non-secure displays; Apple's QA1838 advises obscuring sensitive
-content before suspension to affect the saved app snapshot.
-These are platform API documentation and guidance, not observations of Kotoha's
-OS-generated task-switcher thumbnail. No CI path captures such a thumbnail,
-and no physical-device or OEM behavior has been observed, so those behaviors
-remain unverified. The platform references and release acceptance boundary are
-in `design/kotoha_design.md` [S20]–[S22].
-
-The audited umbrella `file_selector` uses an Android cache copy and iOS
-`asCopy: true`; the app-owned mobile adapter below replaces those paths rather
-than attempting to delete copies afterward. No mobile dependency is added.
-Linux remains separate because `file_selector_linux` links GTK and Kotoha has
-no adopted Linux runner, packaging target, or import adapter. Flutter's
-engine-level embedder API is toolkit-agnostic, but is not itself a complete
-Linux host. This does not block the macOS/Windows slice.
+Kotoha has no Linux runner, picker, packaging target or import adapter. The
+GTK-free host and portal candidates below are not adopted; no Linux import
+support is claimed. The separate Linux evidence does not block the supported
+macOS/Windows/mobile import paths.
 
 ## GTK-free Linux host candidate (not adopted)
 
