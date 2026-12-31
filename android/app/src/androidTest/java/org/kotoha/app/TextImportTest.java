@@ -48,7 +48,7 @@ public final class TextImportTest extends ActivityInstrumentationTestCase2<MainA
                 new Class<?>[] {ActivityPluginBinding.class},
                 (proxy, method, args) -> "getActivity".equals(method.getName()) ? activity : null);
     }
-    private Reply takeSharedText(TextImportPlugin plugin) throws Exception {
+    private Reply takeSharedText(TextImportPlugin plugin) throws Throwable {
         Reply reply = new Reply();
         runTestOnUiThread(() -> plugin.onMethodCall(new MethodCall("takeSharedText", null), reply));
         await(reply);
@@ -384,7 +384,7 @@ public final class TextImportTest extends ActivityInstrumentationTestCase2<MainA
         assertEquals(Boolean.FALSE, model.value);
         runTestOnUiThread(modelPlugin::onDetachedFromActivity);
     }
-    public void testColdStartTextShareIsInMemoryAndOneShot() throws Exception {
+    public void testColdStartTextShareIsInMemoryAndOneShot() throws Throwable {
         CapturingActivity activity = new CapturingActivity();
         activity.setIntent(shareText("selected text"));
         TextImportPlugin fresh = new TextImportPlugin();
@@ -396,7 +396,7 @@ public final class TextImportTest extends ActivityInstrumentationTestCase2<MainA
         fresh.onDetachedFromActivity();
     }
 
-    public void testWarmTextShareIgnoresFileAndMalformedIntents() throws Exception {
+    public void testWarmTextShareIgnoresFileAndMalformedIntents() throws Throwable {
         TextImportPlugin active = plugin();
         runTestOnUiThread(() -> active.onNewIntent(shareText("new text")));
         Reply shared = takeSharedText(active);
@@ -419,7 +419,7 @@ public final class TextImportTest extends ActivityInstrumentationTestCase2<MainA
         assertNull(takeSharedText(active).value);
     }
 
-    public void testOversizedSharedTextIsRejectedBeforeDart() throws Exception {
+    public void testOversizedSharedTextIsRejectedBeforeDart() throws Throwable {
         TextImportPlugin active = plugin();
         char[] chars = new char[8 * 1024 * 1024 + 1];
         Arrays.fill(chars, 'x');
