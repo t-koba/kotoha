@@ -8,6 +8,7 @@ import 'editor_config.dart';
 import 'glossary_check.dart' show glossaryMatcher;
 import 'job_lifecycle.dart';
 import 'model_runtime_grant.dart';
+import 'resource_controller.dart';
 import 'src/translation_prompting.dart';
 import 'src/translation_chunking.dart';
 
@@ -319,6 +320,41 @@ final class AndroidLocalTranslation {
   }
 
   final MethodChannel _channel;
+
+  /// Reads current Android pressure without inferring unavailable signals or
+  /// applying policy. A missing platform method produces an unknown snapshot.
+  Future<ResourceObservation> observeResources() async {
+    try {
+      final raw = await _channel.invokeMethod<Object?>('resourceObservation');
+      if (raw is! Map) return const ResourceObservation();
+      final thermal = switch (raw['thermalStatus']) {
+        'nominal' => AdvisoryThermal.nominal,
+        'light' => AdvisoryThermal.light,
+        'moderate' => AdvisoryThermal.moderate,
+        'severe' => AdvisoryThermal.severe,
+        'critical' => AdvisoryThermal.critical,
+        'emergency' => AdvisoryThermal.emergency,
+        'shutdown' => AdvisoryThermal.shutdown,
+        _ => AdvisoryThermal.unknown,
+      };
+      final lowMemory = raw['systemLowMemory'];
+      final powerSaveMode = raw['powerSaveMode'];
+      return ResourceObservation(
+        systemLowMemory: lowMemory is bool ? lowMemory : null,
+        thermal: thermal,
+        power: switch (powerSaveMode) {
+          true => AdvisoryPower.lowPower,
+          false => AdvisoryPower.normal,
+          _ => AdvisoryPower.unknown,
+        },
+      );
+    } on MissingPluginException {
+      return const ResourceObservation();
+    } on PlatformException {
+      return const ResourceObservation();
+    }
+  }
+
   static int _nextJobId = 1;
   static final _snapshotPattern = RegExp(r'^[a-f0-9]{64}$');
   static const _translationCapability = 'translation.text';

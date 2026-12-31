@@ -140,6 +140,12 @@ final class _Call {
 void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
   const runtimeChannel = MethodChannel('org.kotoha/local_translation_runtime');
+
+  Map<String, Object?> normalResourceObservation() => const {
+    'systemLowMemory': false,
+    'powerSaveMode': false,
+    'thermalStatus': 'nominal',
+  };
   const modelPackageChannel = MethodChannel('org.kotoha/model_package');
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -162,6 +168,9 @@ void main() {
       };
     });
     messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
+      if (call.method == 'resourceObservation') {
+        return normalResourceObservation();
+      }
       if (call.method == 'cancel') {
         cancelCalls++;
         return true;

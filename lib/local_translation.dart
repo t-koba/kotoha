@@ -7,6 +7,7 @@ import 'model_capabilities.dart';
 import 'model_registry.dart';
 import 'model_runtime_grant.dart';
 import 'model_terms_import.dart';
+import 'resource_controller.dart';
 import 'model_use_gate.dart';
 import 'src/translation_prompting.dart';
 import 'workspace.dart';
@@ -130,6 +131,10 @@ final class LocalTranslation {
 
   static const _capabilityId = 'translation.text';
   static const _localParty = 'kotoha.local';
+
+  /// Reads point-in-time Android pressure; policy remains in the controller.
+  Future<ResourceObservation> observeResources() =>
+      _consumer.observeResources();
 
   ({ModelRuntimeGrant grant, TranslationPrompting prompting}) _authorize({
     required ConsentStore consents,

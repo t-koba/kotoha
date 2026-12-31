@@ -7,12 +7,20 @@ ResourceConfig config({
   int maxQueuedJobs = 2,
   Duration idleDuration = const Duration(seconds: 30),
   String qualityPolicy = 'balanced-v1',
+  String thermalRetreatAt = 'critical',
+  bool retreatInLowPower = false,
+  bool retreatOnSaturatedLoad = true,
+  bool retreatOnBackgroundPriority = true,
 }) => ResourceConfig(
   hostMemoryBudgetBytes: hostBytes,
   acceleratorMemoryBudgetBytes: acceleratorBytes,
   maxQueuedJobs: maxQueuedJobs,
   idleDuration: idleDuration,
   qualityPolicy: qualityPolicy,
+  thermalRetreatAt: thermalRetreatAt,
+  retreatInLowPower: retreatInLowPower,
+  retreatOnSaturatedLoad: retreatOnSaturatedLoad,
+  retreatOnBackgroundPriority: retreatOnBackgroundPriority,
 );
 
 /// Admit one model-requiring job so later decisions have a reference to act on.
@@ -60,6 +68,10 @@ void main() {
       'ResourceConfig.qualityPolicy',
       () => config(qualityPolicy: '  '),
     );
+    expectInvalid(
+      'ResourceConfig.thermalRetreatAt',
+      () => config(thermalRetreatAt: 'unknown'),
+    );
 
     final controller = ResourceController(
       config(
@@ -103,6 +115,51 @@ void main() {
     expect(controller.queuedJobs, 1);
   });
 
+  test('thermal and power retreat follow configured policy', () {
+    final defaultPolicy = ResourceController(config());
+    expect(
+      defaultPolicy.observe(
+        const ResourceObservation(
+          thermal: AdvisoryThermal.severe,
+          power: AdvisoryPower.lowPower,
+        ),
+      ),
+      ResourceDecision.admit,
+    );
+    expect(
+      defaultPolicy.observe(
+        const ResourceObservation(thermal: AdvisoryThermal.critical),
+      ),
+      ResourceDecision.retreat,
+    );
+
+    final configuredPolicy = ResourceController(
+      config(thermalRetreatAt: 'moderate', retreatInLowPower: true),
+    );
+    expect(
+      configuredPolicy.observe(
+        const ResourceObservation(thermal: AdvisoryThermal.moderate),
+      ),
+      ResourceDecision.retreat,
+    );
+    expect(
+      configuredPolicy.observe(
+        const ResourceObservation(power: AdvisoryPower.lowPower),
+      ),
+      ResourceDecision.retreat,
+    );
+    expect(
+      configuredPolicy.observe(
+        const ResourceObservation(systemLowMemory: true),
+      ),
+      ResourceDecision.retreat,
+    );
+    expect(
+      configuredPolicy.observe(const ResourceObservation()),
+      ResourceDecision.admit,
+    );
+  });
+
   test('known advisory pressure refuses admission without changing state', () {
     final controller = ResourceController(config());
     const observation = ResourceObservation(
@@ -128,7 +185,7 @@ void main() {
           .requestJob(
             requiresModel: false,
             observation: const ResourceObservation(
-              thermal: AdvisoryThermal.warm,
+              thermal: AdvisoryThermal.moderate,
               power: AdvisoryPower.external,
               load: AdvisoryLoad.moderate,
               priority: AdvisoryPriority.normal,

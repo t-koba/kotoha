@@ -384,6 +384,10 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
       maxQueuedJobs: resourceMaxQueuedJobs,
       idleDuration: Duration(seconds: resourceIdleSeconds),
       qualityPolicy: resourceQualityPolicy,
+      thermalRetreatAt: resourceThermalRetreatAt,
+      retreatInLowPower: resourceRetreatInLowPower,
+      retreatOnSaturatedLoad: resourceRetreatOnSaturatedLoad,
+      retreatOnBackgroundPriority: resourceRetreatOnBackgroundPriority,
     ),
   );
   @override

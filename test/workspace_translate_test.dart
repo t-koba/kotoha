@@ -65,6 +65,12 @@ void main() {
   const runtimeChannel = MethodChannel('org.kotoha/local_translation_runtime');
   const modelPackageChannel = MethodChannel('org.kotoha/model_package');
   const textImportChannel = MethodChannel('org.kotoha/text_import');
+
+  Map<String, Object?> normalResourceObservation() => const {
+    'systemLowMemory': false,
+    'powerSaveMode': false,
+    'thermalStatus': 'nominal',
+  };
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
 
@@ -77,6 +83,10 @@ void main() {
       };
     });
     messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
+      if (call.method == 'resourceObservation') {
+        return normalResourceObservation();
+      }
+      if (call.method == 'cancel') return true;
       final segments = call.arguments['segments'] as List;
       return List.filled(
         segments.length,
@@ -204,10 +214,12 @@ void main() {
       );
     }
 
-    messenger.setMockMethodCallHandler(
-      runtimeChannel,
-      (_) async => [utf8.encode('   ')],
-    );
+    messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
+      if (call.method == 'resourceObservation') {
+        return normalResourceObservation();
+      }
+      return [utf8.encode('   ')];
+    });
     await tester.ensureVisible(translateButton());
     await tester.tap(translateButton());
     await tester.pumpAndSettle();
@@ -215,6 +227,68 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('incomplete or invalid text'), findsOneWidget);
     expect(field.controller!.text, 'translated output');
+  }, variant: const TargetPlatformVariant({TargetPlatform.android}));
+
+  testWidgets('pressure rechecked before dispatch blocks and can be retried', (
+    tester,
+  ) async {
+    var observationCalls = 0;
+    var translationCalls = 0;
+    messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
+      if (call.method == 'resourceObservation') {
+        observationCalls++;
+        return {
+          'systemLowMemory': false,
+          'powerSaveMode': false,
+          'thermalStatus': observationCalls == 2 ? 'critical' : 'nominal',
+        };
+      }
+      if (call.method == 'translate') {
+        translationCalls++;
+        final segments = call.arguments['segments'] as List;
+        return List.filled(
+          segments.length,
+          Uint8List.fromList(utf8.encode('translated output')),
+        );
+      }
+      if (call.method == 'cancel') return true;
+      return null;
+    });
+
+    final authorization = await acceptSyntheticModel();
+    final session = ModelSession()
+      ..authorization = authorization
+      ..registry.install(authorization)
+      ..registry.activate(authorization.manifestDigest);
+    session.grantRuntimeTranslationUse(DateTime.utc(2026, 1, 1));
+    await pumpWorkspace(tester, session: session);
+    await fillCard(tester);
+
+    await tester.ensureVisible(translateButton());
+    await tester.tap(translateButton());
+    await tester.pumpAndSettle();
+    expect(observationCalls, 2);
+    expect(translationCalls, 0);
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('translation-text-0')))
+          .controller!
+          .text,
+      isEmpty,
+    );
+
+    await tester.ensureVisible(translateButton());
+    await tester.tap(translateButton());
+    await tester.pumpAndSettle();
+    expect(observationCalls, 4);
+    expect(translationCalls, 1);
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('translation-text-0')))
+          .controller!
+          .text,
+      'translated output',
+    );
   }, variant: const TargetPlatformVariant({TargetPlatform.android}));
 
   testWidgets('translation stays unsaved until the user saves the workspace', (
@@ -283,7 +357,10 @@ void main() {
   ) async {
     final gate = Completer<Object?>();
     var dispatches = 0;
-    messenger.setMockMethodCallHandler(runtimeChannel, (_) {
+    messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
+      if (call.method == 'resourceObservation') {
+        return normalResourceObservation();
+      }
       dispatches++;
       return gate.future;
     });
@@ -348,7 +425,10 @@ void main() {
       (tester) async {
         final gate = Completer<Object?>();
         var calls = 0;
-        messenger.setMockMethodCallHandler(runtimeChannel, (_) {
+        messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
+          if (call.method == 'resourceObservation') {
+            return normalResourceObservation();
+          }
           calls++;
           return gate.future;
         });
@@ -414,6 +494,9 @@ void main() {
         );
         if (truncated) {
           messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
+            if (call.method == 'resourceObservation') {
+              return normalResourceObservation();
+            }
             if (call.method == 'cancel') return true;
             calls++;
             final segments = call.arguments['segments'] as List;
@@ -443,6 +526,9 @@ void main() {
       'translation explains ${code ?? 'unsplittable output'} and preserves the card',
       (tester) async {
         messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
+          if (call.method == 'resourceObservation') {
+            return normalResourceObservation();
+          }
           if (code != null) throw PlatformException(code: code);
           final segments = call.arguments['segments'] as List;
           return List<Uint8List?>.filled(segments.length, null);
@@ -476,6 +562,9 @@ void main() {
     var calls = 0;
     var segmentCount = 0;
     messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
+      if (call.method == 'resourceObservation') {
+        return normalResourceObservation();
+      }
       if (call.method == 'translate') {
         calls++;
         final segments = call.arguments['segments'] as List;
@@ -524,6 +613,9 @@ void main() {
   ) async {
     final sizes = <int>[];
     messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
+      if (call.method == 'resourceObservation') {
+        return normalResourceObservation();
+      }
       final segments = call.arguments['segments'] as List;
       sizes.add(segments.length);
       if (sizes.length == 1) {
@@ -571,6 +663,9 @@ void main() {
       }
 
       messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
+        if (call.method == 'resourceObservation') {
+          return normalResourceObservation();
+        }
         final segments = call.arguments['segments'] as List;
         batchSizes.add(segments.length);
         return [
@@ -707,6 +802,9 @@ void main() {
         final gate = Completer<Object?>();
         var cancelled = false;
         messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
+          if (call.method == 'resourceObservation') {
+            return normalResourceObservation();
+          }
           if (call.method == 'cancel') {
             cancelled = true;
             if (!gate.isCompleted) {
@@ -775,6 +873,9 @@ void main() {
       final gate = Completer<Object?>();
       var cancelled = false;
       messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
+        if (call.method == 'resourceObservation') {
+          return normalResourceObservation();
+        }
         if (call.method == 'cancel') {
           cancelled = true;
           if (!gate.isCompleted) {
@@ -840,6 +941,9 @@ void main() {
     final gate = Completer<Object?>();
     var cancelled = false;
     messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
+      if (call.method == 'resourceObservation') {
+        return normalResourceObservation();
+      }
       if (call.method == 'cancel') {
         cancelled = true;
         return true;
@@ -899,6 +1003,9 @@ void main() {
       final dispatchedTexts = <String>[];
       var importCalls = 0;
       messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
+        if (call.method == 'resourceObservation') {
+          return normalResourceObservation();
+        }
         runtimeCalls++;
         final segments = call.arguments['segments'] as List;
         dispatchedTexts.addAll([

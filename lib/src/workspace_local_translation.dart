@@ -30,12 +30,12 @@ Future<List<String>?> _translateLocalChunks({
   required String inputSnapshot,
   required void Function(AndroidLocalTranslationOperation?) onActive,
   required bool Function() isCancelled,
-  required bool Function() beforeDispatch,
+  required FutureOr<bool> Function() beforeDispatch,
 }) async {
   final input = TranslationBatchInput(chunks);
 
   Future<List<String>?> translateBatch(TranslationBatchInput pending) async {
-    if (!beforeDispatch() || isCancelled()) return null;
+    if (!await beforeDispatch() || isCancelled()) return null;
     final batchJob = translation.translateBatch(
       consents: consents,
       registry: registry,
@@ -102,7 +102,7 @@ Future<String?> _translateLocalText({
   required String inputSnapshot,
   required void Function(AndroidLocalTranslationOperation?) onActive,
   required bool Function() isCancelled,
-  required bool Function() beforeDispatch,
+  required FutureOr<bool> Function() beforeDispatch,
 }) async {
   final content = translationContent(sourceText);
   final translated = await _translateLocalChunks(
@@ -139,7 +139,7 @@ Future<String?> _translatePdfDocument({
   required String inputSnapshot,
   required void Function(AndroidLocalTranslationOperation?) onActive,
   required bool Function() isCancelled,
-  required bool Function() beforeDispatch,
+  required FutureOr<bool> Function() beforeDispatch,
 }) async {
   final chunks = <TranslationChunk>[];
   final regionPartsByPage =

@@ -36,10 +36,20 @@ class ResourceException implements Exception {
 
 /// Caller-supplied classifications of advisory signals. [unknown] is the
 /// explicit absence of an observation; no value is inferred from another.
-enum AdvisoryThermal { unknown, nominal, warm, critical }
+enum AdvisoryThermal {
+  unknown,
+  nominal,
+  light,
+  moderate,
+  severe,
+  critical,
+  emergency,
+  shutdown,
+}
 
-/// Caller-supplied power classification; [unknown] means no observation.
-enum AdvisoryPower { unknown, battery, external, lowPower }
+/// Caller-supplied power classification; [normal] means power-save mode is
+/// known to be off, not that the device is externally powered.
+enum AdvisoryPower { unknown, normal, battery, external, lowPower }
 
 /// Caller-supplied load classification; [unknown] means no observation.
 enum AdvisoryLoad { unknown, light, moderate, saturated }
@@ -47,14 +57,15 @@ enum AdvisoryLoad { unknown, light, moderate, saturated }
 /// Caller-supplied priority classification; [unknown] means no observation.
 enum AdvisoryPriority { unknown, background, normal, interactive }
 
-/// Immutable advisory snapshot supplied by the caller. Nullable byte counts
-/// and [unknown] classifications mean "not observed"; nothing is fabricated
-/// for a missing signal. Observed byte counts must be nonnegative. All fields
-/// are advisory only.
+/// Immutable advisory snapshot supplied by the caller. Null values and
+/// [unknown] classifications mean "not observed"; nothing is fabricated for a
+/// missing signal. Observed byte counts must be nonnegative. All fields are
+/// advisory only.
 class ResourceObservation {
   const ResourceObservation({
     this.hostMemoryBytes,
     this.acceleratorMemoryBytes,
+    this.systemLowMemory,
     this.thermal = AdvisoryThermal.unknown,
     this.power = AdvisoryPower.unknown,
     this.load = AdvisoryLoad.unknown,
@@ -66,6 +77,10 @@ class ResourceObservation {
 
   /// Observed shared accelerator memory in bytes, or null when not observed.
   final int? acceleratorMemoryBytes;
+
+  /// Whether the Android OS reports system-wide low-memory pressure. Null
+  /// means the platform could not provide this observation.
+  final bool? systemLowMemory;
 
   final AdvisoryThermal thermal;
   final AdvisoryPower power;
@@ -84,7 +99,12 @@ class ResourceConfig {
     required int maxQueuedJobs,
     required Duration idleDuration,
     required String qualityPolicy,
-  }) : hostMemoryBudgetBytes = _positive(
+    String thermalRetreatAt = 'critical',
+    this.retreatInLowPower = false,
+    this.retreatOnSaturatedLoad = true,
+    this.retreatOnBackgroundPriority = true,
+  }) : thermalRetreatAt = _thermalThreshold(thermalRetreatAt),
+       hostMemoryBudgetBytes = _positive(
          hostMemoryBudgetBytes,
          'hostMemoryBudgetBytes',
        ),
@@ -101,6 +121,31 @@ class ResourceConfig {
   final int maxQueuedJobs;
   final Duration idleDuration;
   final String qualityPolicy;
+
+  /// Null disables thermal-based retreat; otherwise this exact observed level
+  /// and every higher level request retreat.
+  final AdvisoryThermal? thermalRetreatAt;
+
+  /// Whether an observed OS power-save mode requests retreat. The default
+  /// allows an explicit user-started job while still recording the signal.
+  final bool retreatInLowPower;
+
+  final bool retreatOnSaturatedLoad;
+  final bool retreatOnBackgroundPriority;
+
+  static AdvisoryThermal? _thermalThreshold(String value) => switch (value) {
+    'off' => null,
+    'light' => AdvisoryThermal.light,
+    'moderate' => AdvisoryThermal.moderate,
+    'severe' => AdvisoryThermal.severe,
+    'critical' => AdvisoryThermal.critical,
+    'emergency' => AdvisoryThermal.emergency,
+    'shutdown' => AdvisoryThermal.shutdown,
+    _ => throw ResourceException(
+      ResourceFailure.invalidConfiguration,
+      'ResourceConfig.thermalRetreatAt',
+    ),
+  };
 
   static int _positive(int value, String field) {
     if (value <= 0) {
@@ -251,10 +296,31 @@ class ResourceController {
   /// Whether the caller supplied a known pressure signal. Unknown signals are
   /// never inferred from another field or from controller state.
   bool _hasCallerReportedPressure(ResourceObservation observation) =>
-      observation.thermal == AdvisoryThermal.critical ||
-      observation.power == AdvisoryPower.lowPower ||
-      observation.load == AdvisoryLoad.saturated ||
-      observation.priority == AdvisoryPriority.background;
+      observation.systemLowMemory == true ||
+      _thermalExceedsThreshold(observation.thermal) ||
+      (config.retreatInLowPower &&
+          observation.power == AdvisoryPower.lowPower) ||
+      (config.retreatOnSaturatedLoad &&
+          observation.load == AdvisoryLoad.saturated) ||
+      (config.retreatOnBackgroundPriority &&
+          observation.priority == AdvisoryPriority.background);
+
+  bool _thermalExceedsThreshold(AdvisoryThermal observed) {
+    final threshold = config.thermalRetreatAt;
+    return threshold != null &&
+        _thermalRank(observed) >= _thermalRank(threshold);
+  }
+
+  int _thermalRank(AdvisoryThermal thermal) => switch (thermal) {
+    AdvisoryThermal.unknown => -1,
+    AdvisoryThermal.nominal => 0,
+    AdvisoryThermal.light => 1,
+    AdvisoryThermal.moderate => 2,
+    AdvisoryThermal.severe => 3,
+    AdvisoryThermal.critical => 4,
+    AdvisoryThermal.emergency => 5,
+    AdvisoryThermal.shutdown => 6,
+  };
 
   /// Record a caller-reported transition to the background. While a
   /// model-requiring job is admitted the release is deferred and [hold] is

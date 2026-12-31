@@ -2,7 +2,9 @@ package org.kotoha.app
 
 import android.app.ActivityManager
 import android.content.Context
+import android.os.Build
 import android.os.Handler
+import android.os.PowerManager
 import android.os.Looper
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.plugin.common.MethodCall
@@ -189,11 +191,67 @@ internal class LocalTranslationRuntimePlugin : FlutterPlugin, MethodChannel.Meth
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             "isSupported" -> result.success(LocalTranslationRuntimeSupport.currentDevice())
+            "resourceObservation" -> readResourceObservation(result)
             "translate" -> startTranslation(call, result)
             "cancel" -> cancelTranslation(call, result)
             else -> result.notImplemented()
         }
     }
+
+    private fun readResourceObservation(result: MethodChannel.Result) {
+        val context = appContext
+        if (context == null) {
+            result.success(unknownResourceObservation())
+            return
+        }
+
+        val systemLowMemory = try {
+            val manager = context.getSystemService(ActivityManager::class.java)
+            if (manager == null) null else ActivityManager.MemoryInfo().let { memory ->
+                manager.getMemoryInfo(memory)
+                memory.lowMemory
+            }
+        } catch (_: RuntimeException) {
+            null
+        }
+        val powerManager = context.getSystemService(PowerManager::class.java)
+        val powerSaveMode = try {
+            powerManager?.isPowerSaveMode
+        } catch (_: RuntimeException) {
+            null
+        }
+        val thermalStatus = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try {
+                when (powerManager?.currentThermalStatus) {
+                    PowerManager.THERMAL_STATUS_NONE -> "nominal"
+                    PowerManager.THERMAL_STATUS_LIGHT -> "light"
+                    PowerManager.THERMAL_STATUS_MODERATE -> "moderate"
+                    PowerManager.THERMAL_STATUS_SEVERE -> "severe"
+                    PowerManager.THERMAL_STATUS_CRITICAL -> "critical"
+                    PowerManager.THERMAL_STATUS_EMERGENCY -> "emergency"
+                    PowerManager.THERMAL_STATUS_SHUTDOWN -> "shutdown"
+                    else -> null
+                }
+            } catch (_: RuntimeException) {
+                null
+            }
+        } else {
+            null
+        }
+        result.success(
+            mapOf(
+                "systemLowMemory" to systemLowMemory,
+                "powerSaveMode" to powerSaveMode,
+                "thermalStatus" to thermalStatus,
+            ),
+        )
+    }
+
+    private fun unknownResourceObservation(): Map<String, Any?> = mapOf(
+        "systemLowMemory" to null,
+        "powerSaveMode" to null,
+        "thermalStatus" to null,
+    )
 
     private fun startTranslation(call: MethodCall, result: MethodChannel.Result) {
         if (!LocalTranslationRuntimeSupport.currentDevice()) {

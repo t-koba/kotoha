@@ -201,11 +201,44 @@ mixin _WorkspaceView on State<TextWorkspacePage>
     }
     if (!mounted) return;
 
-    final resourceHandle = _admitTranslationResourceJob();
+    bool admissionCurrent() =>
+        current() &&
+        identical(authorization, _modelSession.authorization) &&
+        _translations.contains(fields) &&
+        !_batchRunning &&
+        !_modelActionsDisabled &&
+        appResumed &&
+        _localPlanRequestFor(
+              sourceLanguage: sourceLanguage,
+              targetLanguage: targetLanguage,
+            ) !=
+            null;
+
+    // Reserve the visible workspace slot before the asynchronous platform
+    // observation so a second tap cannot start a competing admission.
+    _translationJob = (fields: fields, cancel: cancel);
+    setState(() {});
+    final resourceHandle = await _admitTranslationResourceJob();
+    if (!admissionCurrent()) {
+      if (resourceHandle != null) {
+        try {
+          _resourceController.completeJob(resourceHandle);
+        } on ResourceException {
+          // The matching handle came from this controller's admission above.
+        }
+      }
+      _translationJob = null;
+      if (mounted) setState(() {});
+      return;
+    }
     if (resourceHandle == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(strings.translateResourcesExhausted)),
-      );
+      _translationJob = null;
+      if (mounted) {
+        setState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(strings.translateResourcesExhausted)),
+        );
+      }
       return;
     }
     final snapshotId = _inputSnapshotForDispatch();
@@ -230,12 +263,10 @@ mixin _WorkspaceView on State<TextWorkspacePage>
       fields.text,
       _modelSession,
     ]);
-    _translationJob = (fields: fields, cancel: cancel);
     inputs.addListener(cancelIfStale);
     _glossaryTerms.addListener(checkGlossary);
     String? result;
-    setState(() {});
-    bool beforeDispatch() {
+    Future<bool> beforeDispatch() async {
       // A submitted batch may finish, but a hidden workspace must not load
       // another model for a retry or the rest of the source.
       if (_resourceController.state == ResourceState.background) {
@@ -244,6 +275,37 @@ mixin _WorkspaceView on State<TextWorkspacePage>
             context,
           ).showSnackBar(SnackBar(content: Text(strings.translateInterrupted)));
         }
+        cancelled = true;
+        return false;
+      }
+      if (cancelled) return false;
+      ResourceObservation observation;
+      try {
+        observation = await _localTranslation.observeResources();
+      } on Exception {
+        observation = const ResourceObservation();
+      }
+      if (!mounted || !current()) return false;
+      if (_resourceController.state == ResourceState.background) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(strings.translateInterrupted)));
+        cancelled = true;
+        return false;
+      }
+      try {
+        if (_resourceController.observe(observation) ==
+            ResourceDecision.retreat) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(strings.translateResourcesExhausted)),
+          );
+          cancelled = true;
+          return false;
+        }
+      } on ResourceException {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(strings.translateResourcesExhausted)),
+        );
         cancelled = true;
         return false;
       }

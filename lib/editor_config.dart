@@ -102,6 +102,33 @@ const int resourceIdleSeconds = int.fromEnvironment(
   defaultValue: 30,
 );
 
+/// Android thermal severity at which resource admission retreats. Use `off` or
+/// one of `light`, `moderate`, `severe`, `critical`, `emergency`, `shutdown`.
+/// Unknown platform readings never trigger a retreat.
+const String resourceThermalRetreatAt = String.fromEnvironment(
+  'KOTOHA_RESOURCE_THERMAL_RETREAT_AT',
+  defaultValue: 'critical',
+);
+
+/// Whether Android power-save mode should defer an explicitly requested job.
+/// Battery-saver mode alone does not block by default.
+const bool resourceRetreatInLowPower = bool.fromEnvironment(
+  'KOTOHA_RESOURCE_RETREAT_IN_LOW_POWER',
+  defaultValue: false,
+);
+
+/// Whether caller-observed saturated compute load requests retreat.
+const bool resourceRetreatOnSaturatedLoad = bool.fromEnvironment(
+  'KOTOHA_RESOURCE_RETREAT_ON_SATURATED_LOAD',
+  defaultValue: true,
+);
+
+/// Whether caller-assigned background-priority jobs request retreat.
+const bool resourceRetreatOnBackgroundPriority = bool.fromEnvironment(
+  'KOTOHA_RESOURCE_RETREAT_ON_BACKGROUND_PRIORITY',
+  defaultValue: true,
+);
+
 /// Opaque quality-policy label, passed to `qualityPolicy` and reported back
 /// unchanged. It is not a quality, support or availability claim.
 ///

@@ -10,6 +10,7 @@ import 'package:kotoha/model_registry.dart';
 import 'package:kotoha/model_runtime_grant.dart';
 import 'package:kotoha/model_terms_import.dart';
 import 'package:kotoha/model_use_gate.dart';
+import 'package:kotoha/resource_controller.dart';
 import 'package:kotoha/src/translation_prompting.dart';
 import 'package:kotoha/workspace.dart';
 
@@ -124,6 +125,40 @@ void main() {
     glossary: glossary,
     history: history,
   );
+
+  test('resource observation preserves pressure and unknown signals', () async {
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'resourceObservation');
+      return {
+        'systemLowMemory': true,
+        'powerSaveMode': false,
+        'thermalStatus': 'severe',
+      };
+    });
+    final observation = await syntheticService().observeResources();
+    expect(observation.systemLowMemory, isTrue);
+    expect(observation.power, AdvisoryPower.normal);
+    expect(observation.thermal, AdvisoryThermal.severe);
+
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      return {
+        'systemLowMemory': 'unknown',
+        'powerSaveMode': 1,
+        'thermalStatus': 'future-status',
+      };
+    });
+    final unknown = await syntheticService().observeResources();
+    expect(unknown.systemLowMemory, isNull);
+    expect(unknown.power, AdvisoryPower.unknown);
+    expect(unknown.thermal, AdvisoryThermal.unknown);
+
+    messenger.setMockMethodCallHandler(
+      channel,
+      (call) async => throw MissingPluginException(),
+    );
+    final unavailable = await syntheticService().observeResources();
+    expect(unavailable, const ResourceObservation());
+  });
 
   test('composes grant, adapter prompting and reference material', () async {
     MethodCall? captured;

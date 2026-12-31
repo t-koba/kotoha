@@ -279,14 +279,28 @@ mixin _WorkspaceBatch on State<TextWorkspacePage>
     }
   }
 
-  ResourceJobHandle? _admitTranslationResourceJob() {
+  Future<ResourceJobHandle?> _admitTranslationResourceJob() async {
+    if (!mounted) return null;
+    ResourceObservation observation;
     try {
-      var admission = _resourceController.requestJob(requiresModel: true);
+      observation = await _localTranslation.observeResources();
+    } on Exception {
+      observation = const ResourceObservation();
+    }
+    if (!mounted) return null;
+    try {
+      var admission = _resourceController.requestJob(
+        requiresModel: true,
+        observation: observation,
+      );
       if (admission.decision == ResourceDecision.reloadNeeded) {
         // The next native translation job loads the model again, so this
         // caller acknowledges the deferred reload before admitting it.
         _resourceController.acknowledgeReload();
-        admission = _resourceController.requestJob(requiresModel: true);
+        admission = _resourceController.requestJob(
+          requiresModel: true,
+          observation: observation,
+        );
       }
       return admission.decision == ResourceDecision.admit
           ? admission.handle
@@ -451,12 +465,18 @@ mixin _WorkspaceBatch on State<TextWorkspacePage>
           }
           break;
         }
-        final handle = _admitTranslationResourceJob();
+        final handle = await _admitTranslationResourceJob();
         if (handle == null) {
           document.status = _BatchDocumentStatus.stopped;
           document.output = '';
           document.needsReview = false;
-          _showBatchNotice(strings.translateResourcesExhausted);
+          if (_resourceController.state == ResourceState.background) {
+            _showBatchNotice(strings.translateInterrupted);
+          } else if (_batchCancelled()) {
+            _showBatchInterruption(strings);
+          } else {
+            _showBatchNotice(strings.translateResourcesExhausted);
+          }
           break;
         }
         document.status = _BatchDocumentStatus.translating;
@@ -465,6 +485,7 @@ mixin _WorkspaceBatch on State<TextWorkspacePage>
         _batchOperation = null;
         if (mounted) setState(() {});
         var interruptedByBackground = false;
+        var interruptedByResourcePressure = false;
         try {
           final result = await _translateLocalText(
             translation: _localTranslation,
@@ -483,9 +504,28 @@ mixin _WorkspaceBatch on State<TextWorkspacePage>
             inputSnapshot: document.inputSnapshot,
             onActive: (operation) => _batchOperation = operation,
             isCancelled: _batchCancelled,
-            beforeDispatch: () {
+            beforeDispatch: () async {
               if (_resourceController.state == ResourceState.background) {
                 interruptedByBackground = true;
+                _batchStopRequested = true;
+                return false;
+              }
+              if (_batchCancelled()) return false;
+              ResourceObservation observation;
+              try {
+                observation = await _localTranslation.observeResources();
+              } on Exception {
+                observation = const ResourceObservation();
+              }
+              if (_resourceController.state == ResourceState.background) {
+                interruptedByBackground = true;
+                _batchStopRequested = true;
+                return false;
+              }
+              if (_batchCancelled()) return false;
+              if (_resourceController.observe(observation) ==
+                  ResourceDecision.retreat) {
+                interruptedByResourcePressure = true;
                 _batchStopRequested = true;
                 return false;
               }
@@ -503,6 +543,8 @@ mixin _WorkspaceBatch on State<TextWorkspacePage>
                 _showBatchNotice(strings.batchIdentityChangedNotice);
               } else if (interruptedByBackground) {
                 _showBatchNotice(strings.translateInterrupted);
+              } else if (interruptedByResourcePressure) {
+                _showBatchNotice(strings.translateResourcesExhausted);
               } else {
                 _showBatchInterruption(strings);
               }

@@ -1,83 +1,78 @@
 # Resource-control audit (F34)
 
-## Current Android path
+## Current Android translation path
 
 The supported Android translation path uses the user-supplied PLaMo 3 Translate
 0.8B package for English ↔ Japanese on API 35+ `arm64-v8a` and `x86_64`. The
 authorized emulator run `52964370818` passed package import and real app-route
-translation. The later authorized emulator run `52980462668` on SHA
-`6f3a0eaf62f4ce67e75bf68dd3a28e53f4ee4fd0` also passed the selected-folder
-import and real-model translation cases and produced F01 results
-(`vcs-read/9305159d064a455c9d9d3ac7f038dc08`,
+translation. The later run `52980462668` on SHA
+`6f3a0eaf62f4ce67e75bf68dd3a28e53f4ee4fd0` also passed selected-folder import
+and real-model translation and produced F01 results (`vcs-read/9305159d064a455c9d9d3ac7f038dc08`,
 `vcs-read/5b4a2fda4b0a4797bbeff07a1ae25276`). These are emulator observations,
-not physical-device coverage, and do not establish F34 acceptance.
+not physical-device coverage or F34 acceptance.
 
 `ResourceController` is an in-memory policy contract created per workspace
-screen. It accepts caller-supplied budgets, queue depth, idle duration and
-quality-policy label, and it can consume caller-supplied observations. Current
-workspace admission passes no observation, so the configured host and
-accelerator memory budgets do not yet constrain a real Android job. The
-controller's queue is not a process-wide resource budget. `LifecycleResourceBridge`
-reports Flutter lifecycle transitions; the workspace avoids starting another
-chunk after backgrounding. Neither component measures sensors or memory, uses
-an idle timer, nor loads or unloads native resources.
+screen. It accepts configured shared budgets, queue depth, idle duration and a
+quality-policy label. Android workspace admission now reads system low-memory,
+power-save and thermal-status observations before admission and again at each
+native translation dispatch boundary, including a retry or the next batch
+item. A known low-memory signal or a signal meeting the configured policy
+returns retreat without admitting or dispatching that job; unavailable values
+remain unknown. The late native `ActivityManager.MemoryInfo.lowMemory` refusal
+remains in place as an independent guard. The controller still does not measure
+memory, cancel jobs, load or unload native resources, or infer device support.
 
-The Android plugin separately owns one native job at a time. For each app
-translation call it opens the verified weight lease, creates a runtime and
-engine, submits the job, and destroys the job, engine and runtime before
-returning success. The package lease is closed only after native teardown is
-confirmed; uncertain teardown fails the call and retains ownership. The native
-shared library itself remains loaded in the process. Immediately before native
-submission, the plugin checks `ActivityManager.MemoryInfo.lowMemory` and refuses
-when Android reports low memory. That OS pressure check is separate from the
-Dart budgets. The native backend's `MEMORY_BUDGET_BYTES` is explicitly zero
-because it cannot enforce a nonzero hard cap.
+The Android observation adapter reads `ActivityManager.MemoryInfo.lowMemory`
+and `PowerManager.isPowerSaveMode`. It reads thermal status on API 29+ and
+preserves unavailable status as unknown. The Android translation route itself
+requires API 35+. The adapter does not report process RSS as model memory;
+Android does not expose this path's model-only host or accelerator allocation.
+It also has no measured system compute-load or job-priority signal, so those
+controller inputs remain unknown rather than being inferred.
 
-Build-time Dart defaults are 512 MiB host memory, 256 MiB accelerator memory,
-four admitted jobs, 30 seconds idle and the `balanced-v1` quality-policy label.
-They are configured values, not validated device limits; no accelerator
-observation or model-specific memory limit is available. The exact-SHA
-workspace metrics artifact,
+Build-time Dart defaults are 512 MiB shared host budget, 256 MiB accelerator
+budget, four admitted jobs, 30 seconds idle, and the `balanced-v1` quality
+label. They are policy values, not validated device limits. The default
+thermal retreat threshold is `critical`; `off` disables that check. The
+threshold, low-power response, saturated-load response and background-priority
+response are build-configurable. Low-power mode alone does not block an
+explicitly started job by default; a positive system-low-memory observation
+always requests retreat. The configured byte budgets only act on matching
+caller-provided byte observations; this Android adapter supplies none.
+
+## Memory and teardown evidence
+
+The retained emulator artifact
 `android-plamo-workspace-1/plamo-workspace-metrics.csv`
-(`vcs-read/6cef2923f485417e94c3d849ea1d0c45`), records process RSS before
-translation dispatch, the process high-water mark before and after the route,
-and current RSS after native teardown:
+(`vcs-read/6cef2923f485417e94c3d849ea1d0c45`) records process RSS around two
+translation routes:
 
 | Direction | RSS before (bytes) | Peak before (bytes) | RSS after teardown (bytes) | Peak after (bytes) | First nonblank (ms) |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | en → ja | 540356608 | 562040832 | 646848512 | 1253519360 | 22740 |
 | ja → en | 581292032 | 1253519360 | 635457536 | 1274519552 | 20907 |
 
-Both starting RSS values already exceed the configured 536870912-byte host
-budget, and current RSS after teardown is higher than before in both samples.
-The second sample begins with the first sample's process high-water mark and
-raises it by 21000192 bytes. These are process-wide emulator diagnostics, not
-model-only use or proof of memory release; they provide no accelerator-memory
-observation or device claim. The route records the numeric configured budgets,
-queue depth and idle duration alongside RSS, but this run confirms that these
-Dart settings do not constrain the real Android job.
+These are process-wide emulator readings. Starting RSS exceeds the configured
+512 MiB host budget and after-teardown RSS is higher than before; neither fact
+identifies model-only allocation or proves release. The readings are not passed
+to the controller. Each native translation call still creates a runtime,
+engine and job, then tears them down before reporting success. The verified
+package lease closes only after teardown is confirmed; uncertain teardown
+retains ownership. The native shared library remains loaded in the process.
+The native backend's `MEMORY_BUDGET_BYTES` is zero because it cannot enforce a
+nonzero hard cap. The second sample starts with the first sample's process
+high-water mark and raises it by 21000192 bytes.
+There is no model cache or idle timer, and controller release/reload decisions
+are not evidence of measured native release or a subsequent native reload.
 
-## Evidence still required for F34
+## F34 status
 
-- The exact-run RSS observations are retained and inspected above. They
-  measure the whole Android process, not model bytes, and show that current RSS
-  remains above the configured host budget after native teardown; no accelerator
-  memory is observed. The native low-memory refusal is not a substitute for
-  enforcing the configured Dart budget.
-- The existing low-memory refusal is not a measured memory budget. Thermal
-  status, power-save state, compute load and job priority are not observed by
-  the controller. Missing signals must remain unknown. Android exposes thermal
-  status only on API 29 and later; the current plugin does not read it.
-- The native path tears down after each translation call, but no test records a
-  real lifecycle transition, configured idle interval, measured post-teardown
-  state, and subsequent native reload as one acceptance sequence. The
-  controller's reload acknowledgement alone is not evidence that a load
-  occurred. There is no model cache or idle timer to claim as implemented.
-- Any future resource policy must use caller-configured thresholds, preserve
-  the existing Android low-memory refusal, and leave unknown sensor values
-  unknown. The emulator run cannot select universal memory, thermal, power or
-  device thresholds.
-- F34 acceptance still needs retained measurements tied to the exact app and
-  configuration for each platform being claimed. The authorized emulator
-  observations do not establish physical-device performance, support or
-  release acceptance.
+This slice establishes bounded Android observations and applies configured
+retreat policy before native dispatch while preserving the late low-memory
+guard and eager teardown. It does not establish shared model-memory budgets,
+accelerator use, system load or job-priority observations, release/reload
+measurements, or broad device readiness. F34 remains open: the design's
+acceptance evidence still requires exact-app/configuration measurements for
+resource behavior and a measured release followed by a real subsequent reload
+for each platform being claimed. Emulator results do not establish
+physical-device performance, support or release acceptance.
