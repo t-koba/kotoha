@@ -69,10 +69,20 @@ wide emulator readings are not model-only allocation, are not fed to the
 controller, and do not establish release. Android's
 [`MemoryInfo.availMem`](https://developer.android.com/reference/android/app/ActivityManager.MemoryInfo#availMem)
 is system-wide available memory and is explicitly not an absolute measure; it
-is not a substitute for model allocation. The pinned llama.cpp
+is not a substitute for model allocation. The public pinned llama.cpp
 [`llama_model_size`](https://github.com/ggml-org/llama.cpp/blob/22d68b8ac3be9f81121b52268de6a8d094dacc07/include/llama.h#L661-L662)
-reports total model tensor bytes, not resident or allocator bytes, so it also
-does not establish model-only memory before/after teardown. Native
+reports total model tensor bytes, not resident or allocator bytes. The pinned
+internal C++ [`llama_context::memory_breakdown()`](https://github.com/ggml-org/llama.cpp/blob/22d68b8ac3be9f81121b52268de6a8d094dacc07/src/llama-context.cpp#L4106-L4135)
+separates model, context (memory and MoE cache), and compute backend-buffer
+sizes by buffer type; its model component comes from
+[`llama_model::memory_breakdown()`](https://github.com/ggml-org/llama.cpp/blob/22d68b8ac3be9f81121b52268de6a8d094dacc07/src/llama-model.cpp#L2607-L2624).
+With allocation enabled these are backend-buffer sizes; with `no_alloc`, the
+upstream implementation reports simulated or estimated sizes instead. This is
+a private API, not exposed by the public C header, and it does not establish
+OS residency, process-wide allocation, allocator overhead, or a release delta.
+The source-level probe confirms the separate context accounting but is not
+integrated into the Android runtime (`experiments/4fcc2f945e22480fab11990e8d074cb7`,
+`experiments/1067459f75f0498a8964779fde7c689b`). Native
 `MEMORY_BUDGET_BYTES` remains `0L`; no nonzero hard memory cap is enforced.
 
 ## F34 status
@@ -80,8 +90,8 @@ does not establish model-only memory before/after teardown. Native
 The current Android route has advisory low-memory, power-save and thermal
 observations, a late native low-memory guard, per-job native teardown, and a
 verified subsequent model reload on the authorized emulator. F34 remains open:
-there is no model-only allocation measurement or validated shared byte budget,
-no measured before/after release delta, no runtime test of background or
-configured-idle release, and no measured load/priority signal. The current
-process-RSS artifact does not close those gaps or establish physical-device
-performance, support or release acceptance.
+there is no integrated live model/context backend-buffer measurement or
+validated shared byte budget, no measured before/after release delta, no
+runtime test of background or configured-idle release, and no measured
+load/priority signal. The current process-RSS artifact does not close those
+gaps or establish physical-device performance, support or release acceptance.
