@@ -245,9 +245,7 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
             "Acquire PLaMo fixtures only for the selected evidence run",
             "Stage PLaMo fixtures on the emulator for the selected evidence run",
         ):
-            start = workflow.index(f"name: {name}")
-            end = workflow.find("\n      - name:", start + 1)
-            block = workflow[start:] if end < 0 else workflow[start:end]
+            block = self._named_step_block(workflow, name)
             self.assertIn(
                 "if: ${{ inputs.run_plamo_inference || inputs.run_plamo_import_only }}",
                 block,
@@ -275,9 +273,7 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
             "Check PLaMo selected-folder UI handoff without inference",
             "Check user-local PLaMo activation without inference",
         ):
-            start = workflow.index(f"name: {name}")
-            end = workflow.find("\n      - name:", start + 1)
-            block = workflow[start:] if end < 0 else workflow[start:end]
+            block = self._named_step_block(workflow, name)
             self.assertIn("if: ${{ inputs.run_plamo_import_only }}", block)
         self.assertIn(
             "class=org.kotoha.app.EvidenceRuntimeTest#"
@@ -323,13 +319,7 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
             workflow.index("Check user-local PLaMo activation without inference"),
         )
         import_step = "Check PLaMo selected-folder import flow on Android Emulator"
-        import_start = workflow.index(f"name: {import_step}")
-        import_end = workflow.find("\n      - name:", import_start + 1)
-        import_block = (
-            workflow[import_start:]
-            if import_end < 0
-            else workflow[import_start:import_end]
-        )
+        import_block = self._named_step_block(workflow, import_step)
         wrapper_suite = re.search(r"--suite ([a-z0-9-]+)", import_block)
         if wrapper_suite is None:
             self.fail("PLaMo import wrapper suite is missing")
@@ -344,13 +334,7 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
         )
         preserve_store = "-Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true"
         inference_step = "Check PLaMo translation through the Android evidence consumer"
-        inference_start = workflow.index(f"name: {inference_step}")
-        inference_end = workflow.find("\n      - name:", inference_start + 1)
-        inference_block = (
-            workflow[inference_start:]
-            if inference_end < 0
-            else workflow[inference_start:inference_end]
-        )
+        inference_block = self._named_step_block(workflow, inference_step)
         self.assertEqual(workflow.count(preserve_store), 2)
         self.assertIn(preserve_store, import_block)
         self.assertIn(preserve_store, inference_block)
@@ -366,13 +350,7 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
         self.assertEqual(flow_test.count("LONG_OPERATION_TIMEOUT_MILLIS);"), 2)
         self.assertIn("Reject conflicting PLaMo evidence modes", workflow)
         reinstall = "Install PLaMo target app after synthetic instrumentation"
-        reinstall_start = workflow.index(f"name: {reinstall}")
-        reinstall_end = workflow.find("\n      - name:", reinstall_start + 1)
-        reinstall_block = (
-            workflow[reinstall_start:]
-            if reinstall_end < 0
-            else workflow[reinstall_start:reinstall_end]
-        )
+        reinstall_block = self._named_step_block(workflow, reinstall)
         self.assertIn(
             "if: ${{ inputs.run_plamo_inference || inputs.run_plamo_import_only }}",
             reinstall_block,
@@ -956,6 +934,15 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
             start -= 1
         end = next(
             (pos for pos in range(index + 1, len(lines)) if lines[pos].startswith("      - name: ")),
+            len(lines),
+        )
+        return "\n".join(lines[start:end])
+
+    def _named_step_block(self, job, step_name):
+        lines = job.splitlines()
+        start = lines.index(f"      - name: {step_name}")
+        end = next(
+            (pos for pos in range(start + 1, len(lines)) if lines[pos].startswith("      - name: ")),
             len(lines),
         )
         return "\n".join(lines[start:end])
