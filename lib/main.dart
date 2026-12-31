@@ -350,6 +350,14 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
         _WorkspaceBatch,
         _WorkspaceLifecycle {
   @override
+  void didUpdateWidget(covariant TextWorkspacePage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!mapEquals(oldWidget.promptPolicy, widget.promptPolicy)) {
+      _localTranslation = LocalTranslation(promptPolicy: widget.promptPolicy);
+    }
+  }
+
+  @override
   late final _sourceLanguage = DraftController();
   @override
   late final _sourceText = DraftController();

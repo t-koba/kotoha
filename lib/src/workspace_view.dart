@@ -40,7 +40,7 @@ mixin _WorkspaceView on State<TextWorkspacePage>
   late final ModelSession _modelSession = widget.modelSession ?? ModelSession();
 
   @override
-  late final LocalTranslation _localTranslation = LocalTranslation(
+  late LocalTranslation _localTranslation = LocalTranslation(
     promptPolicy: widget.promptPolicy,
   );
 

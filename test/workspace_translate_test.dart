@@ -645,6 +645,40 @@ void main() {
     expect(tester.widget<IconButton>(translateButton()).onPressed, isNotNull);
   }, variant: const TargetPlatformVariant({TargetPlatform.android}));
 
+  testWidgets(
+    'translation becomes available when deployment policy updates after mount',
+    (tester) async {
+      final authorization = await acceptSyntheticModel();
+      final session = ModelSession()
+        ..authorization = authorization
+        ..registry.install(authorization)
+        ..registry.activate(authorization.manifestDigest);
+      session.grantRuntimeTranslationUse(DateTime.utc(2026, 1, 1));
+
+      await pumpWorkspace(tester, session: session, prompting: null);
+      await fillCard(tester);
+      expect(tester.widget<IconButton>(translateButton()).onPressed, isNull);
+
+      await pumpWorkspace(
+        tester,
+        session: session,
+        prompting: _LargePrompting(),
+      );
+      await tester.ensureVisible(translateButton());
+      expect(tester.widget<IconButton>(translateButton()).onPressed, isNotNull);
+      await tester.tap(translateButton());
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const ValueKey('translation-text-0')))
+            .controller!
+            .text,
+        'translated output',
+      );
+    },
+    variant: const TargetPlatformVariant({TargetPlatform.android}),
+  );
+
   testWidgets('translate action stays disabled without session consent', (
     tester,
   ) async {
