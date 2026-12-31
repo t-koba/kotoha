@@ -18,7 +18,7 @@ import java.util.concurrent.atomic.AtomicReference
 import org.json.JSONArray
 import org.json.JSONObject
 
-private object EvidenceRuntimeLibrary {
+private object LocalTranslationRuntimeLibrary {
     @Volatile
     var isLoaded = false
         private set
@@ -100,11 +100,11 @@ internal class NativeJobHandle(private val actions: NativeJobActions) {
     }
 }
 
-/** One-job, debug-only runtime caller; native teardown precedes file/store lease release. */
-internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
+/** One-job runtime caller; native teardown precedes file/store lease release. */
+internal class LocalTranslationRuntimePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
     private val main = Handler(Looper.getMainLooper())
     private val executor = Executors.newSingleThreadExecutor { task ->
-        Thread(task, "kotoha-evidence-runtime")
+        Thread(task, "kotoha-local-translation")
     }
     private val operations = ConcurrentHashMap<Long, RuntimeOperation>()
     private val store = ModelPackageStore()
@@ -125,11 +125,11 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
         ModelPackageStore.Operation {
         private val job = NativeJobHandle(object : NativeJobActions {
             override fun cancel(handle: Long): Boolean =
-                EvidenceRuntimeLibrary.isLoaded &&
-                    this@EvidenceModelRuntimePlugin.nativeCancel(handle)
+                LocalTranslationRuntimeLibrary.isLoaded &&
+                    this@LocalTranslationRuntimePlugin.nativeCancel(handle)
 
             override fun destroy(handle: Long): Int =
-                this@EvidenceModelRuntimePlugin.nativeDestroyJob(handle)
+                this@LocalTranslationRuntimePlugin.nativeDestroyJob(handle)
         })
         @Volatile var replied = false
         @Volatile override var stream: InputStream? = null
@@ -204,7 +204,7 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
         val generationBudget = parseGenerationBudget(args["generationBudget"])
         val context = appContext
         if (context == null) {
-            result.error("detached", "Evidence runtime is detached.", null)
+            result.error("detached", "Local translation runtime is detached.", null)
             return
         }
         if ((args.keys != BATCH_REQUEST_KEYS &&
@@ -390,7 +390,7 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
         } catch (_: Exception) {
             operations.remove(id, operation)
             operation.replied = true
-            result.error("unavailable", "Evidence runtime is unavailable.", null)
+            result.error("unavailable", "Local translation runtime is unavailable.", null)
         }
     }
 
@@ -611,7 +611,7 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
     }
 
     private fun invalid(result: MethodChannel.Result) =
-        result.error("invalid", "Invalid evidence translation request.", null)
+        result.error("invalid", "Invalid local translation request.", null)
 
     private fun integralLong(value: Any?): Long? = when (value) {
         is Int -> value.toLong()
@@ -693,7 +693,7 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
         return strings
     }
 
-    private fun loadNativeRuntime() = EvidenceRuntimeLibrary.load()
+    private fun loadNativeRuntime() = LocalTranslationRuntimeLibrary.load()
 
     private external fun nativeCreateRuntime(
         maxComputeThreads: Int,
@@ -740,7 +740,7 @@ internal class EvidenceModelRuntimePlugin : FlutterPlugin, MethodChannel.MethodC
 
     companion object {
         private val owner = AtomicReference<NativeOwnership>()
-        private const val CHANNEL = "org.kotoha/evidence_runtime"
+        private const val CHANNEL = "org.kotoha/local_translation_runtime"
         private const val MAX_PROMPT_BYTES = 64 * 1024
         private const val MAX_SOURCE_BYTES = 64 * 1024
         private const val MAX_STOP_STRINGS_BYTES = 64 * 1024

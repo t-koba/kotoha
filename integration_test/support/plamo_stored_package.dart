@@ -50,7 +50,7 @@ Future<void> activateStoredPlamo(
         trustedModelManifestKeysJson: '[]',
         modelSession: session,
         draftStore: draftStore,
-        promptPolicy: userLocalPlamoPrompts,
+        promptPolicy: appPromptPolicyForPlatform(isWeb: false, isAndroid: true),
       ),
     ),
   );

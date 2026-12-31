@@ -109,14 +109,14 @@ class AndroidCiSummaryTests(unittest.TestCase):
         self.assertNotIn(".log", upload)
         self.assertNotIn("attempt-[123]", upload)
 
-    def test_evidence_runtime_is_a_separate_opt_in_artifact_and_test_gate(self):
+    def test_local_translation_runtime_is_in_ordinary_android_builds(self):
         workflow = WORKFLOW.with_name("android-evidence-runtime.yml").read_text(
             encoding="utf-8"
         )
         ci_workflow = WORKFLOW.read_text(encoding="utf-8")
-        self.assertIn("python3 tools/check_android_runtime_library.py --forbid "
+        self.assertIn("python3 tools/check_android_runtime_library.py --require "
                       "build/app/outputs/flutter-apk/app-debug.apk", ci_workflow)
-        self.assertIn("python3 tools/check_android_runtime_library.py --forbid "
+        self.assertIn("python3 tools/check_android_runtime_library.py --require "
                       "build/app/outputs/flutter-apk/app-release.apk", ci_workflow)
         self.assertIn(
             "push:\n    branches: [mizu]\n    paths:\n"
@@ -148,7 +148,7 @@ class AndroidCiSummaryTests(unittest.TestCase):
             with self.subTest(event=event):
                 self.assertIn(marker, triggers)
         self.assertIn("flutter build apk --debug --no-pub", workflow)
-        self.assertIn("--android-project-arg=kotohaEvidenceRuntime=true", workflow)
+        self.assertIn("kotohaRuntimeInstrumentation=true", workflow)
         self.assertIn("--suite android-evidence-runtime-build", workflow)
         self.assertIn("--require build/app/outputs/flutter-apk/app-debug.apk", workflow)
         self.assertIn("--suite android-evidence-runtime", workflow)
@@ -163,7 +163,7 @@ class AndroidCiSummaryTests(unittest.TestCase):
             encoding="utf-8"
         )
         self.assertIn(
-            'if (kotohaEvidenceRuntime) {\n'
+            'if (includeRuntimeInstrumentation) {\n'
             '        sourceSets.getByName("androidTest").java.srcDir("src/evidenceRuntimeAndroidTest/java")\n'
             '    }',
             app_gradle,

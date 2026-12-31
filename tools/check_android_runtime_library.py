@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check an Android APK for the Kotoha evidence runtime shared library."""
+"""Check an Android APK for the Kotoha local translation runtime shared library."""
 
 from __future__ import annotations
 
@@ -9,11 +9,11 @@ import sys
 from zipfile import BadZipFile, ZipFile
 
 RUNTIME_LIBRARY = "libkotoha_android_runtime.so"
-EVIDENCE_ABIS = ("arm64-v8a", "x86_64")
+SUPPORTED_ABIS = ("arm64-v8a", "x86_64")
 
 
 def runtime_library_abis(path: Path) -> set[str]:
-    """Return the ABIs whose lib/ directory contains the evidence runtime library."""
+    """Return the ABIs whose lib/ directory contains the local translation runtime library."""
     if not path.is_file() or path.is_symlink():
         raise ValueError("APK must be a non-symlink regular file")
     try:
@@ -36,39 +36,27 @@ def runtime_library_abis(path: Path) -> set[str]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("apk", type=Path)
-    mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument(
+    parser.add_argument(
         "--require",
         action="store_true",
-        help=f"require {RUNTIME_LIBRARY} for exactly {', '.join(EVIDENCE_ABIS)}",
-    )
-    mode.add_argument(
-        "--forbid",
-        action="store_true",
-        help=f"reject any {RUNTIME_LIBRARY} in the APK",
+        required=True,
+        help=f"require {RUNTIME_LIBRARY} for exactly {', '.join(SUPPORTED_ABIS)}",
     )
     args = parser.parse_args(argv)
     try:
         abis = runtime_library_abis(args.apk)
-        if args.require and abis != set(EVIDENCE_ABIS):
+        if abis != set(SUPPORTED_ABIS):
             raise ValueError(
-                f"expected {RUNTIME_LIBRARY} for {', '.join(EVIDENCE_ABIS)}, "
+                f"expected {RUNTIME_LIBRARY} for {', '.join(SUPPORTED_ABIS)}, "
                 f"found {', '.join(sorted(abis)) or 'none'}"
-            )
-        if args.forbid and abis:
-            raise ValueError(
-                f"{RUNTIME_LIBRARY} present for {', '.join(sorted(abis))}"
             )
     except (OSError, ValueError) as error:
         print(f"FAIL {args.apk.name}: {error}", file=sys.stderr)
         return 1
-    if args.require:
-        print(
-            f"Verified {RUNTIME_LIBRARY} in {args.apk.name} "
-            f"for {', '.join(EVIDENCE_ABIS)}"
-        )
-    else:
-        print(f"Verified no {RUNTIME_LIBRARY} in {args.apk.name}")
+    print(
+        f"Verified {RUNTIME_LIBRARY} in {args.apk.name} "
+        f"for {', '.join(SUPPORTED_ABIS)}"
+    )
     return 0
 
 

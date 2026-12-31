@@ -139,7 +139,7 @@ final class _Call {
 
 void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
-  const evidenceChannel = MethodChannel('org.kotoha/evidence_runtime');
+  const runtimeChannel = MethodChannel('org.kotoha/local_translation_runtime');
   const modelPackageChannel = MethodChannel('org.kotoha/model_package');
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -161,7 +161,7 @@ void main() {
         _ => null,
       };
     });
-    messenger.setMockMethodCallHandler(evidenceChannel, (call) async {
+    messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
       if (call.method == 'cancel') {
         cancelCalls++;
         return true;
@@ -177,7 +177,7 @@ void main() {
   });
 
   tearDown(() {
-    messenger.setMockMethodCallHandler(evidenceChannel, null);
+    messenger.setMockMethodCallHandler(runtimeChannel, null);
     messenger.setMockMethodCallHandler(modelPackageChannel, null);
     FileSelectorPlatform.instance = originalSelector;
     binding.platformDispatcher.clearLocalesTestValue();

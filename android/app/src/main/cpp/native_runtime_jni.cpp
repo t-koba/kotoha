@@ -77,7 +77,7 @@ void *object_of(jlong handle) {
 }  // namespace
 
 extern "C" JNIEXPORT jlong JNICALL
-Java_org_kotoha_app_EvidenceModelRuntimePlugin_nativeCreateRuntime(
+Java_org_kotoha_app_LocalTranslationRuntimePlugin_nativeCreateRuntime(
     JNIEnv *env, jobject, jint max_compute_threads, jlong memory_budget_bytes,
     jlong control_message_budget_bytes, jlong event_queue_budget_bytes) {
     if (max_compute_threads <= 0 || memory_budget_bytes < 0 ||
@@ -112,7 +112,7 @@ Java_org_kotoha_app_EvidenceModelRuntimePlugin_nativeCreateRuntime(
 }
 
 extern "C" JNIEXPORT jint JNICALL
-Java_org_kotoha_app_EvidenceModelRuntimePlugin_nativeDestroyRuntime(
+Java_org_kotoha_app_LocalTranslationRuntimePlugin_nativeDestroyRuntime(
     JNIEnv *, jobject, jlong runtime_handle) {
     if (runtime_handle == 0) return KOTOHA_INVALID_ARGUMENT;
     return kotoha_runtime_destroy(
@@ -120,7 +120,7 @@ Java_org_kotoha_app_EvidenceModelRuntimePlugin_nativeDestroyRuntime(
 }
 
 extern "C" JNIEXPORT jlong JNICALL
-Java_org_kotoha_app_EvidenceModelRuntimePlugin_nativeCreateEngine(
+Java_org_kotoha_app_LocalTranslationRuntimePlugin_nativeCreateEngine(
     JNIEnv *env, jobject, jlong runtime_handle, jbyteArray descriptor_bytes) {
     if (runtime_handle == 0) {
         raise(env, "invalid_argument");
@@ -154,7 +154,7 @@ Java_org_kotoha_app_EvidenceModelRuntimePlugin_nativeCreateEngine(
 }
 
 extern "C" JNIEXPORT jint JNICALL
-Java_org_kotoha_app_EvidenceModelRuntimePlugin_nativeDestroyEngine(
+Java_org_kotoha_app_LocalTranslationRuntimePlugin_nativeDestroyEngine(
     JNIEnv *, jobject, jlong engine_handle) {
     if (engine_handle == 0) return KOTOHA_INVALID_ARGUMENT;
     return kotoha_engine_destroy(
@@ -162,7 +162,7 @@ Java_org_kotoha_app_EvidenceModelRuntimePlugin_nativeDestroyEngine(
 }
 
 extern "C" JNIEXPORT jstring JNICALL
-Java_org_kotoha_app_EvidenceModelRuntimePlugin_nativeBegin(
+Java_org_kotoha_app_LocalTranslationRuntimePlugin_nativeBegin(
     JNIEnv *env, jobject, jstring job_id, jint file_descriptor,
     jstring manifest_digest, jstring model_id, jstring terms_digest,
     jlong weight_size, jstring weight_sha256) {
@@ -194,7 +194,7 @@ Java_org_kotoha_app_EvidenceModelRuntimePlugin_nativeBegin(
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
-Java_org_kotoha_app_EvidenceModelRuntimePlugin_nativeEnd(
+Java_org_kotoha_app_LocalTranslationRuntimePlugin_nativeEnd(
     JNIEnv *env, jobject, jstring job_id, jstring asset_reference) {
     try {
         std::string owner;
@@ -212,7 +212,7 @@ Java_org_kotoha_app_EvidenceModelRuntimePlugin_nativeEnd(
 }
 
 extern "C" JNIEXPORT jlong JNICALL
-Java_org_kotoha_app_EvidenceModelRuntimePlugin_nativeSubmit(
+Java_org_kotoha_app_LocalTranslationRuntimePlugin_nativeSubmit(
     JNIEnv *env, jobject, jlong engine_handle, jbyteArray request_bytes) {
     if (engine_handle == 0) {
         raise(env, "invalid_argument");
@@ -246,7 +246,7 @@ Java_org_kotoha_app_EvidenceModelRuntimePlugin_nativeSubmit(
 }
 
 extern "C" JNIEXPORT jbyteArray JNICALL
-Java_org_kotoha_app_EvidenceModelRuntimePlugin_nativePollEvent(
+Java_org_kotoha_app_LocalTranslationRuntimePlugin_nativePollEvent(
     JNIEnv *env, jobject, jlong job_handle, jint timeout_ms, jint capacity) {
     if (job_handle == 0 || timeout_ms < 0 || capacity < 0) {
         raise(env, "invalid_argument");
@@ -290,7 +290,7 @@ Java_org_kotoha_app_EvidenceModelRuntimePlugin_nativePollEvent(
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
-Java_org_kotoha_app_EvidenceModelRuntimePlugin_nativeCancel(
+Java_org_kotoha_app_LocalTranslationRuntimePlugin_nativeCancel(
     JNIEnv *, jobject, jlong job_handle) {
     if (job_handle == 0) return JNI_FALSE;
     return kotoha_cancel(static_cast<kotoha_job *>(object_of(job_handle))) ==
@@ -300,7 +300,7 @@ Java_org_kotoha_app_EvidenceModelRuntimePlugin_nativeCancel(
 }
 
 extern "C" JNIEXPORT jint JNICALL
-Java_org_kotoha_app_EvidenceModelRuntimePlugin_nativeDestroyJob(
+Java_org_kotoha_app_LocalTranslationRuntimePlugin_nativeDestroyJob(
     JNIEnv *, jobject, jlong job_handle) {
     if (job_handle == 0) return KOTOHA_INVALID_ARGUMENT;
     return kotoha_job_destroy(

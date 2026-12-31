@@ -7,23 +7,15 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-val kotohaEvidenceRuntime = providers.gradleProperty("kotohaEvidenceRuntime")
+val localTranslationRuntimeApi = 35
+val includeRuntimeInstrumentation = providers.gradleProperty("kotohaRuntimeInstrumentation")
     .map { value ->
         require(value == "true" || value == "false") {
-            "kotohaEvidenceRuntime must be true or false"
+            "kotohaRuntimeInstrumentation must be true or false"
         }
         value == "true"
     }
     .getOrElse(false)
-val evidenceRuntimeApi = 35
-
-// The evidence property selects a debug-only build, not an option that
-// can follow a developer's Gradle settings into profile or release APKs.
-if (kotohaEvidenceRuntime) {
-    androidComponents.beforeVariants { variant ->
-        if (variant.buildType != "debug") variant.enable = false
-    }
-}
 
 android {
     namespace = "org.kotoha.app"
@@ -39,24 +31,24 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    buildFeatures {
-        buildConfig = true
-    }
-
-    if (kotohaEvidenceRuntime) {
+    if (includeRuntimeInstrumentation) {
         sourceSets.getByName("androidTest").java.srcDir("src/evidenceRuntimeAndroidTest/java")
     }
 
     defaultConfig {
-        buildConfigField(
-            "boolean",
-            "KOTOHA_EVIDENCE_RUNTIME",
-            kotohaEvidenceRuntime.toString(),
-        )
         applicationId = "org.kotoha.app"
         testInstrumentationRunner = "android.test.InstrumentationTestRunner"
-        // Never advertise compatibility below the native link target.
-        minSdk = if (kotohaEvidenceRuntime) evidenceRuntimeApi else flutter.minSdkVersion
+        // The on-device translation runtime is part of every Android build.
+        minSdk = localTranslationRuntimeApi
+        ndk {
+            abiFilters.clear()
+            abiFilters += setOf("arm64-v8a", "x86_64")
+        }
+        externalNativeBuild {
+            cmake {
+                arguments += listOf("-DANDROID_PLATFORM=android-$localTranslationRuntimeApi")
+            }
+        }
         targetSdk = flutter.targetSdkVersion
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
         // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
@@ -64,30 +56,12 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
-        if (kotohaEvidenceRuntime) {
-            // defaultConfig filters the native ABIs that AGP configures;
-            // build-type filters alone still configure every Flutter ABI.
-            ndk {
-                abiFilters.clear()
-                abiFilters += setOf("arm64-v8a", "x86_64")
-            }
-            externalNativeBuild {
-                cmake {
-                    arguments += listOf(
-                        "-DKOTOHA_EVIDENCE_RUNTIME=ON",
-                        "-DANDROID_PLATFORM=android-$evidenceRuntimeApi",
-                    )
-                }
-            }
-        }
     }
 
-    if (kotohaEvidenceRuntime) {
-        externalNativeBuild {
-            cmake {
-                path = file("src/main/cpp/CMakeLists.txt")
-                version = "3.31.5"
-            }
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.31.5"
         }
     }
 

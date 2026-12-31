@@ -9,20 +9,20 @@
 
 ## Read this first
 
-- **Manual text workspace.** Enter a source text, add target languages, and type
-  each translation yourself. PLaMo 3 Translate 0.8B Q4_K_M is the selected
-  personal-use model, supplied locally by the user; Kotoha does not bundle or
-  redistribute its weights. Automatic translation is not enabled in this
-  development build. An Android per-card on-device translate action exists in
-  the workspace, but it stays disabled until a supported model package is
-  installed and activated, separate runtime-use consent is granted, and the
-  exact package and language direction are enabled. The native runtime is
-  available in opt-in Android debug builds (API 35 or later, arm64-v8a
-  or x86_64, `-PkotohaEvidenceRuntime=true`). This flag alone does not
-  enable translation in the workspace. The evidence route retries truncated
-  passages in smaller pieces and leaves the card unchanged if translation
-  cannot finish.
-  See [Translation-route audit](design/translation_route_audit.md).
+- **Manual workspace and limited Android local translation.** Enter a source
+  text, add target languages, and type translations yourself, or use
+  **Translate on device** on supported Android builds (API 35+, arm64-v8a or
+  x86_64). That route uses only the exact user-supplied PLaMo 3 Translate 0.8B
+  Q4_K_M package and English ↔ Japanese directions. Review the package terms
+  and grant separate runtime consent for each session; inference runs on-device
+  without a remote translation service, and Kotoha never bundles or downloads
+  the model. Other models, directions, Android APIs and ABIs, and
+  non-Android platforms have no local translation route. Generated text stays
+  in memory and starts pending review; check it against the source before
+  explicitly saving. Kotoha makes no general translation-quality claim. The
+  route retries truncated passages in smaller pieces and leaves the card
+  unchanged if translation cannot finish. See
+  [Translation-route audit](design/translation_route_audit.md).
 - **Unsaved edits live in memory only** (masked while inactive; see
   [Privacy and platform limits](#privacy-and-platform-limits)). Back, window
   close and quit ask before unsaved edits are lost; where an encrypted draft
@@ -186,12 +186,11 @@ recognition failure leaves the draft unchanged.
 
 ## Process documents in a batch
 
-When a development build configures an exact local translation route,
-**Document batch** appears below the translations and keeps an in-memory list
-of text documents for sequential on-device translation. The ordinary app root
-does not currently configure a production route, so these controls remain
-hidden there; the opt-in runtime flag alone does not enable them. This is a
-small batch workflow, not folder watching or background scheduling.
+On supported Android builds, **Document batch** appears below the translations
+and keeps an in-memory list of text documents for sequential on-device
+translation. It uses the same user-supplied package, session terms, separate
+runtime consent, direction policy and review-required output as a card. This is
+a small batch workflow, not folder watching or background scheduling.
 
 - **Add document** uses the same import picker, validation, PDF reading-order
   review and decoding as **Import text**, but appends the decoded text to the
@@ -426,11 +425,11 @@ source field and every translation field.
 ## Model-package review and storage controls (Android flow)
 
 The Android model-management flow separates terms review, file verification,
-and package storage. Installing and activating a binding plus separate
-runtime-use consent are required before the workspace translate action can
-enable, and that action additionally requires deployment-pinned prompting and
-a packaged runtime, neither shipped by default. These actions do not by
-themselves enable a translation route or engine runtime, or establish model
+and package storage. Installing and activating the exact PLaMo binding plus
+separate runtime-use consent are required before the workspace translate
+action can enable. The supported app profile supplies only English ↔ Japanese
+prompting and packages the native runtime; package review or storage alone
+cannot enable another model or direction. These actions do not establish model
 origin, authenticity, licensing, or redistribution rights. Publisher-signed
 package review requires deployment-configured trusted manifest keys through
 `KOTOHA_MODEL_MANIFEST_TRUSTED_KEYS_JSON`; its default is `[]`, so that review
@@ -493,13 +492,13 @@ cancel. Cancellation does not undo a copy already committed to storage.
 After a successful copy and folder release, the reviewed package is active
 for this session. To use it in another session without the original folder,
 choose **Stored model packages** → **Review terms offline** and accept the
-terms again. Neither action grants translation permission. Only builds with
-prompting configured for that exact package offer **Allow on-device
-translation**. Otherwise the panel reports that translation is unavailable;
-you can still review and manage copies. Clearing session consent does not
-delete stored bytes. Stored files are not read by an engine outside a configured translation
-route, and these review and storage actions do not by themselves enable
-translation. Opening or streaming
+terms again. Neither action grants translation permission. The supported
+Android profile offers **Allow on-device translation** only for the pinned
+PLaMo package and its English ↔ Japanese directions; unsupported packages and
+directions remain unavailable. Clearing session consent does not delete stored
+bytes. Stored files are not read by an engine outside the configured route,
+and review and storage actions do not by themselves enable translation.
+Opening or streaming
 selected SAF files may cause the OS or provider to download or stage them
 outside Kotoha. Kotoha cannot observe or control those provider-managed
 transfers; use a source/provider whose transfer behavior you trust. Details:
@@ -536,18 +535,18 @@ transfers; use a source/provider whose transfer behavior you trust. Details:
 Product behaviour above is what a user can rely on. Everything below is a
 contributor/evidence pointer, not a product feature:
 
-### Android evidence generation budget
+### Android local generation budget
 
-When the Android evidence runtime is enabled, each translation job carries an
-explicit generation budget. Defaults are 2048 prompt tokens, 128 minimum output
-tokens, and 8 output tokens per prompt token; override them at build time with
+Each Android local translation job carries an explicit generation budget.
+Defaults are 2048 prompt tokens, 128 minimum output tokens, and 8 output tokens
+per prompt token; override them at build time with
 `--dart-define=KOTOHA_TRANSLATION_MAX_PROMPT_TOKENS=<count>`,
 `--dart-define=KOTOHA_TRANSLATION_MINIMUM_OUTPUT_TOKENS=<count>`, and
 `--dart-define=KOTOHA_TRANSLATION_OUTPUT_TOKENS_PER_PROMPT_TOKEN=<count>`.
 Values must be positive 32-bit integers; a caller can also override one job
 with a `GenerationBudget`. The native runtime still tokenizes prompts and
-clamps output to available model context. These settings do not bundle a
-runtime, enable the production route, or establish translation quality.
+clamps output to available model context. These settings do not add model
+support, change the supported directions, or establish translation quality.
 
 - Design index and contracts: [design/README.md](design/README.md),
   [Acceptance matrix](design/appendices/acceptance_matrix.md).

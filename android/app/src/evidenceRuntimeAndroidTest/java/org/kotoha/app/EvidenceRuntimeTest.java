@@ -451,7 +451,7 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
     public void testNativeFailureAndCancellationTearDownBeforePackageLeaseRelease()
             throws Throwable {
         assertNativeJobHandleSynchronization();
-        Class<?> pluginClass = Class.forName("org.kotoha.app.EvidenceModelRuntimePlugin");
+        Class<?> pluginClass = Class.forName("org.kotoha.app.LocalTranslationRuntimePlugin");
         Object snapshotPlugin = pluginClass.getDeclaredConstructor().newInstance();
         assertSnapshotEventValidation(snapshotPlugin);
         ModelPackageTest fixtureOwner = new ModelPackageTest();
@@ -1479,7 +1479,7 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
     /** Consume the actual picker copy, after removal of the source directory. */
     public void testRealPlamoTranslatesOnEmulator() throws Throwable {
         Class<?> pluginClass =
-                Class.forName("org.kotoha.app.EvidenceModelRuntimePlugin");
+                Class.forName("org.kotoha.app.LocalTranslationRuntimePlugin");
         android.content.Context context = getInstrumentation().getTargetContext();
         File staged = new File(context.getFilesDir(), "plamo");
         String manifestDigest = ModelPackageTest.digest(Files.readAllBytes(

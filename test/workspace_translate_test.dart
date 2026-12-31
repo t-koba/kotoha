@@ -60,7 +60,7 @@ class _CountingWorkspaceDraftStore implements WorkspaceDraftStore {
 void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
 
-  const evidenceChannel = MethodChannel('org.kotoha/evidence_runtime');
+  const runtimeChannel = MethodChannel('org.kotoha/local_translation_runtime');
   const modelPackageChannel = MethodChannel('org.kotoha/model_package');
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -73,7 +73,7 @@ void main() {
         _ => null,
       };
     });
-    messenger.setMockMethodCallHandler(evidenceChannel, (call) async {
+    messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
       final segments = call.arguments['segments'] as List;
       return List.filled(
         segments.length,
@@ -83,7 +83,7 @@ void main() {
   });
 
   tearDown(() {
-    messenger.setMockMethodCallHandler(evidenceChannel, null);
+    messenger.setMockMethodCallHandler(runtimeChannel, null);
     messenger.setMockMethodCallHandler(modelPackageChannel, null);
     binding.platformDispatcher.clearLocalesTestValue();
   });
@@ -201,7 +201,7 @@ void main() {
     }
 
     messenger.setMockMethodCallHandler(
-      evidenceChannel,
+      runtimeChannel,
       (_) async => [utf8.encode('   ')],
     );
     await tester.ensureVisible(translateButton());
@@ -279,7 +279,7 @@ void main() {
   ) async {
     final gate = Completer<Object?>();
     var dispatches = 0;
-    messenger.setMockMethodCallHandler(evidenceChannel, (_) {
+    messenger.setMockMethodCallHandler(runtimeChannel, (_) {
       dispatches++;
       return gate.future;
     });
@@ -344,7 +344,7 @@ void main() {
       (tester) async {
         final gate = Completer<Object?>();
         var calls = 0;
-        messenger.setMockMethodCallHandler(evidenceChannel, (_) {
+        messenger.setMockMethodCallHandler(runtimeChannel, (_) {
           calls++;
           return gate.future;
         });
@@ -409,7 +409,7 @@ void main() {
           truncated ? findsOneWidget : findsNothing,
         );
         if (truncated) {
-          messenger.setMockMethodCallHandler(evidenceChannel, (call) async {
+          messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
             if (call.method == 'cancel') return true;
             calls++;
             final segments = call.arguments['segments'] as List;
@@ -438,7 +438,7 @@ void main() {
     testWidgets(
       'translation explains ${code ?? 'unsplittable output'} and preserves the card',
       (tester) async {
-        messenger.setMockMethodCallHandler(evidenceChannel, (call) async {
+        messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
           if (code != null) throw PlatformException(code: code);
           final segments = call.arguments['segments'] as List;
           return List<Uint8List?>.filled(segments.length, null);
@@ -471,7 +471,7 @@ void main() {
   ) async {
     var calls = 0;
     var segmentCount = 0;
-    messenger.setMockMethodCallHandler(evidenceChannel, (call) async {
+    messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
       if (call.method == 'translate') {
         calls++;
         final segments = call.arguments['segments'] as List;
@@ -519,7 +519,7 @@ void main() {
     tester,
   ) async {
     final sizes = <int>[];
-    messenger.setMockMethodCallHandler(evidenceChannel, (call) async {
+    messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
       final segments = call.arguments['segments'] as List;
       sizes.add(segments.length);
       if (sizes.length == 1) {
@@ -566,7 +566,7 @@ void main() {
         return utf8.encode('part-${sources.length}');
       }
 
-      messenger.setMockMethodCallHandler(evidenceChannel, (call) async {
+      messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
         final segments = call.arguments['segments'] as List;
         batchSizes.add(segments.length);
         return [
@@ -668,7 +668,7 @@ void main() {
       (tester) async {
         final gate = Completer<Object?>();
         var cancelled = false;
-        messenger.setMockMethodCallHandler(evidenceChannel, (call) async {
+        messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
           if (call.method == 'cancel') {
             cancelled = true;
             if (!gate.isCompleted) {
@@ -736,7 +736,7 @@ void main() {
     ) async {
       final gate = Completer<Object?>();
       var cancelled = false;
-      messenger.setMockMethodCallHandler(evidenceChannel, (call) async {
+      messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
         if (call.method == 'cancel') {
           cancelled = true;
           if (!gate.isCompleted) {
@@ -801,7 +801,7 @@ void main() {
   ) async {
     final gate = Completer<Object?>();
     var cancelled = false;
-    messenger.setMockMethodCallHandler(evidenceChannel, (call) async {
+    messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
       if (call.method == 'cancel') {
         cancelled = true;
         return true;

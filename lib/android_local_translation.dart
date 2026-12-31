@@ -39,7 +39,7 @@ int _jsonContentBytes(Uint8List bytes) {
   return size;
 }
 
-typedef _EvidenceSegment = ({
+typedef _TranslationSegment = ({
   Uint8List prompt,
   TranslationChunk chunk,
   String inputSnapshot,
@@ -97,8 +97,8 @@ int _positiveBudgetValue(String name, int value) {
 
 /// A grant-owned operation. Normal results and cancellation require confirmed
 /// teardown. A native teardown error instead leaves the package pinned.
-abstract base class AndroidEvidenceTranslationOperation {
-  AndroidEvidenceTranslationOperation._(this.id, this.lifecycle, this._channel);
+abstract base class AndroidLocalTranslationOperation {
+  AndroidLocalTranslationOperation._(this.id, this.lifecycle, this._channel);
 
   final int id;
   final JobLifecycle lifecycle;
@@ -117,10 +117,10 @@ abstract base class AndroidEvidenceTranslationOperation {
   }
 }
 
-/// One debug-only Android translation operation for a single chunk.
-final class AndroidEvidenceTranslationJob
-    extends AndroidEvidenceTranslationOperation {
-  AndroidEvidenceTranslationJob._(
+/// One Android translation operation for a single chunk.
+final class AndroidLocalTranslationJob
+    extends AndroidLocalTranslationOperation {
+  AndroidLocalTranslationJob._(
     int id,
     JobLifecycle lifecycle,
     MethodChannel channel,
@@ -128,7 +128,7 @@ final class AndroidEvidenceTranslationJob
     String modelId,
     String termsDigest,
     String provenance,
-    List<_EvidenceSegment> segments,
+    List<_TranslationSegment> segments,
     TranslationPrompting prompting,
     GenerationBudget generationBudget,
   ) : super._(id, lifecycle, channel) {
@@ -160,15 +160,15 @@ final class AndroidEvidenceTranslationJob
   late final Future<String> result;
 }
 
-/// One debug-only Android translation operation over ordered chunks.
+/// One Android translation operation over ordered chunks.
 ///
 /// Every chunk runs sequentially in one native job under one package lease,
 /// weight verification, runtime, engine and model load. [result] carries one
 /// entry per input chunk in order; `null` marks the chunks whose output was
 /// truncated or invalid so the caller can retry only those chunks.
-final class AndroidEvidenceTranslationBatchJob
-    extends AndroidEvidenceTranslationOperation {
-  AndroidEvidenceTranslationBatchJob._(
+final class AndroidLocalTranslationBatchJob
+    extends AndroidLocalTranslationOperation {
+  AndroidLocalTranslationBatchJob._(
     int id,
     JobLifecycle lifecycle,
     MethodChannel channel,
@@ -176,7 +176,7 @@ final class AndroidEvidenceTranslationBatchJob
     String modelId,
     String termsDigest,
     String provenance,
-    List<_EvidenceSegment> segments,
+    List<_TranslationSegment> segments,
     TranslationPrompting prompting,
     GenerationBudget generationBudget,
   ) : chunks = [for (final segment in segments) segment.chunk],
@@ -203,11 +203,11 @@ final class AndroidEvidenceTranslationBatchJob
 }
 
 /// Fixed cancellation signal; it carries no user text or model identity.
-final class AndroidEvidenceTranslationCancelled implements Exception {
-  const AndroidEvidenceTranslationCancelled();
+final class AndroidLocalTranslationCancelled implements Exception {
+  const AndroidLocalTranslationCancelled();
 
   @override
-  String toString() => 'AndroidEvidenceTranslationCancelled';
+  String toString() => 'AndroidLocalTranslationCancelled';
 }
 
 Future<T> _executeDispatch<T>({
@@ -218,7 +218,7 @@ Future<T> _executeDispatch<T>({
   required String modelId,
   required String termsDigest,
   required String provenance,
-  required List<_EvidenceSegment> segments,
+  required List<_TranslationSegment> segments,
   required TranslationPrompting prompting,
   required GenerationBudget generationBudget,
   required T Function(List<String?>) interpret,
@@ -246,7 +246,7 @@ Future<T> _executeDispatch<T>({
     });
     if (lifecycle.state == JobState.cancelRequested) {
       lifecycle.confirmCancelled();
-      throw const AndroidEvidenceTranslationCancelled();
+      throw const AndroidLocalTranslationCancelled();
     }
     if (output == null || output.length != segments.length) {
       throw StateError('Missing native translation output');
@@ -280,7 +280,7 @@ Future<T> _executeDispatch<T>({
       if (lifecycle.state == JobState.cancelRequested &&
           error.code == 'cancelled') {
         lifecycle.confirmCancelled();
-        throw const AndroidEvidenceTranslationCancelled();
+        throw const AndroidLocalTranslationCancelled();
       }
       lifecycle.fail();
     }
@@ -297,11 +297,13 @@ Future<T> _executeDispatch<T>({
   }
 }
 
-/// Debug/evidence-only text consumer for the pinned Android llama.cpp route.
+/// Android text-to-text consumer for the pinned local llama.cpp route.
 /// It never stores input/output text and returns the translation in memory.
-final class AndroidEvidenceTranslation {
-  AndroidEvidenceTranslation({MethodChannel? channel})
-    : _channel = channel ?? const MethodChannel('org.kotoha/evidence_runtime');
+final class AndroidLocalTranslation {
+  AndroidLocalTranslation({MethodChannel? channel})
+    : _channel =
+          channel ??
+          const MethodChannel('org.kotoha/local_translation_runtime');
 
   final MethodChannel _channel;
   static int _nextJobId = 1;
@@ -319,7 +321,7 @@ final class AndroidEvidenceTranslation {
     throw PlatformException(code: 'request_too_large');
   }
 
-  List<_EvidenceSegment> _admitSegments({
+  List<_TranslationSegment> _admitSegments({
     required ModelRuntimeGrant grant,
     required TranslationBatchInput input,
     required String inputSnapshot,
@@ -334,7 +336,7 @@ final class AndroidEvidenceTranslation {
         grant.capabilityId != _translationCapability ||
         grant.partyId != _localParty) {
       throw ArgumentError(
-        'Evidence consumer requires a local translation runtime grant',
+        'Local translation consumer requires a runtime grant',
       );
     }
     if (!_snapshotPattern.hasMatch(inputSnapshot)) {
@@ -343,7 +345,7 @@ final class AndroidEvidenceTranslation {
     if (grant.request.inputType != 'text' ||
         grant.request.outputType != 'translations') {
       throw ArgumentError(
-        'Evidence consumer accepts text-to-text requests only',
+        'Local translation accepts text-to-text requests only',
       );
     }
     if (!prompting.acceptsLanguagePair(
@@ -354,7 +356,7 @@ final class AndroidEvidenceTranslation {
         'Unsupported language pair for this translation route',
       );
     }
-    // Mirror EvidenceModelRuntimePlugin's 1 MiB control limit. Reserve 256
+    // Mirror LocalTranslationRuntimePlugin's 1 MiB control limit. Reserve 256
     // bytes for the envelope (fixed keys, three prefixed decimal IDs, token
     // limit and array delimiters), then count optional stop strings separately.
     var remaining = 1024 * 1024 - 256;
@@ -384,7 +386,7 @@ final class AndroidEvidenceTranslation {
     ];
     List<PromptTerm>? previous;
     late String Function(String) frame;
-    final segments = <_EvidenceSegment>[];
+    final segments = <_TranslationSegment>[];
     while (input.hasNext) {
       final chunk = input._next!;
       final sourceText = chunk.text;
@@ -458,7 +460,7 @@ final class AndroidEvidenceTranslation {
   /// deployment defaults for this job; native code still enforces prompt and
   /// context limits. An unsupported language pair is rejected here, at
   /// admission, before the prompt is built or the grant is claimed.
-  AndroidEvidenceTranslationJob start({
+  AndroidLocalTranslationJob start({
     required ModelRuntimeGrant grant,
     required String sourceText,
     required String inputSnapshot,
@@ -482,7 +484,7 @@ final class AndroidEvidenceTranslation {
     );
     return _claim(
       grant,
-      (id, lifecycle) => AndroidEvidenceTranslationJob._(
+      (id, lifecycle) => AndroidLocalTranslationJob._(
         id,
         lifecycle,
         _channel,
@@ -502,7 +504,7 @@ final class AndroidEvidenceTranslation {
   /// grant is claimed, so one operation owns one lease and native session.
   /// [generationBudget] overrides the deployment defaults for this job; native
   /// code still enforces prompt and context limits.
-  AndroidEvidenceTranslationBatchJob startBatch({
+  AndroidLocalTranslationBatchJob startBatch({
     required ModelRuntimeGrant grant,
     required TranslationBatchInput input,
     required String inputSnapshot,
@@ -526,7 +528,7 @@ final class AndroidEvidenceTranslation {
     );
     return _claim(
       grant,
-      (id, lifecycle) => AndroidEvidenceTranslationBatchJob._(
+      (id, lifecycle) => AndroidLocalTranslationBatchJob._(
         id,
         lifecycle,
         _channel,

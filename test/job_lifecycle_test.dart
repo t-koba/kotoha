@@ -4,7 +4,7 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:kotoha/android_evidence_translation.dart';
+import 'package:kotoha/android_local_translation.dart';
 import 'package:kotoha/src/translation_prompting.dart';
 import 'package:kotoha/consent_store.dart';
 import 'package:kotoha/execution_plan.dart';
@@ -119,7 +119,7 @@ void main() {
     );
   }
 
-  const runtimeChannel = MethodChannel('org.kotoha/evidence_runtime');
+  const runtimeChannel = MethodChannel('org.kotoha/local_translation_runtime');
   const inputSnapshot =
       '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
   final messenger =
@@ -141,7 +141,7 @@ void main() {
       return reply.future;
     });
 
-    final job = AndroidEvidenceTranslation(channel: runtimeChannel).start(
+    final job = AndroidLocalTranslation(channel: runtimeChannel).start(
       prompting: const PlamoPrompting(),
       grant: grant,
       sourceText: 'Good morning.',
@@ -180,7 +180,7 @@ void main() {
       return [Uint8List.fromList(utf8.encode('おはよう。<|plamo:tag|>'))];
     });
 
-    final job = AndroidEvidenceTranslation(channel: runtimeChannel).start(
+    final job = AndroidLocalTranslation(channel: runtimeChannel).start(
       prompting: const PlamoPrompting(),
       grant: grant,
       sourceText: 'Good morning.',
@@ -206,7 +206,7 @@ void main() {
       request: translationRequest(targetLanguage: 'ar'),
     );
     expect(
-      () => AndroidEvidenceTranslation(channel: runtimeChannel).start(
+      () => AndroidLocalTranslation(channel: runtimeChannel).start(
         prompting: const PlamoPrompting(),
         grant: grant,
         sourceText: 'before\u0000after',
@@ -258,7 +258,7 @@ void main() {
         partyId: partyId,
       );
       expect(
-        () => AndroidEvidenceTranslation(channel: runtimeChannel).start(
+        () => AndroidLocalTranslation(channel: runtimeChannel).start(
           prompting: const PlamoPrompting(),
           grant: grant,
           sourceText: 'Good morning.',
@@ -290,7 +290,7 @@ void main() {
         '$inputSnapshot ',
       ]) {
         expect(
-          () => AndroidEvidenceTranslation(channel: runtimeChannel).start(
+          () => AndroidLocalTranslation(channel: runtimeChannel).start(
             prompting: const PlamoPrompting(),
             grant: grant,
             sourceText: 'Good morning.',
@@ -325,7 +325,7 @@ void main() {
         return reply.future;
       });
 
-      final job = AndroidEvidenceTranslation(channel: runtimeChannel).start(
+      final job = AndroidLocalTranslation(channel: runtimeChannel).start(
         prompting: const PlamoPrompting(),
         grant: grant,
         sourceText: 'Good morning.',
@@ -338,7 +338,7 @@ void main() {
       reply.complete([utf8.encode('late translation')]);
       await expectLater(
         job.result,
-        throwsA(isA<AndroidEvidenceTranslationCancelled>()),
+        throwsA(isA<AndroidLocalTranslationCancelled>()),
       );
       expect(job.lifecycle.state, JobState.cancelled);
       expect(job.lifecycle.holdsLease, isFalse);
@@ -356,7 +356,7 @@ void main() {
     messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
       throw PlatformException(code: 'native_failure');
     });
-    final job = AndroidEvidenceTranslation(channel: runtimeChannel).start(
+    final job = AndroidLocalTranslation(channel: runtimeChannel).start(
       prompting: const PlamoPrompting(),
       grant: grant,
       sourceText: 'Good morning.',

@@ -155,7 +155,7 @@ mixin _WorkspaceView on State<TextWorkspacePage>
     final targetLanguage = fields.languageText;
     final generation = _sourceGeneration.value;
     final targetText = fields.bodyText;
-    AndroidEvidenceTranslationOperation? active;
+    AndroidLocalTranslationOperation? active;
     var cancelled = false;
     void cancel() {
       if (cancelled) return;

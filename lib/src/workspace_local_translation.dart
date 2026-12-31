@@ -28,7 +28,7 @@ Future<String?> _translateLocalText({
   required String targetLanguage,
   required List<PromptTerm> glossaryTerms,
   required String inputSnapshot,
-  required void Function(AndroidEvidenceTranslationOperation?) onActive,
+  required void Function(AndroidLocalTranslationOperation?) onActive,
   required bool Function() isCancelled,
   required bool Function() beforeDispatch,
 }) async {

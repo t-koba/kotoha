@@ -1,4 +1,4 @@
-import 'android_evidence_translation.dart';
+import 'android_local_translation.dart';
 import 'consent_store.dart';
 import 'execution_plan.dart';
 import 'glossary_check.dart';
@@ -11,7 +11,7 @@ import 'model_use_gate.dart';
 import 'src/translation_prompting.dart';
 import 'workspace.dart';
 
-export 'android_evidence_translation.dart' show GenerationBudget;
+export 'android_local_translation.dart' show GenerationBudget;
 export 'src/translation_chunking.dart'
     show halvedChunk, translationChunkParts, translationContent;
 
@@ -46,7 +46,8 @@ typedef PromptPolicy =
       TranslationPrompting
     >;
 
-/// Evidence-only opt-in. The ordinary app root never receives this policy by default.
+/// Android deployment policy for the exact user-local PLaMo package and the
+/// two directions with current technical route evidence.
 final PromptPolicy userLocalPlamoPrompts = Map.unmodifiable({
   (ModelPackageProvenance.userLocal, userLocalPlamoManifestDigest, 'en', 'ja'):
       const PlamoPrompting(),
@@ -67,12 +68,12 @@ final PromptPolicy userLocalPlamoPrompts = Map.unmodifiable({
 /// accepted the prompt; it claims no output quality.
 final class LocalTranslation {
   LocalTranslation({
-    AndroidEvidenceTranslation? consumer,
+    AndroidLocalTranslation? consumer,
     PromptPolicy promptPolicy = const {},
-  }) : _consumer = consumer ?? AndroidEvidenceTranslation(),
+  }) : _consumer = consumer ?? AndroidLocalTranslation(),
        _promptPolicy = Map.unmodifiable(promptPolicy);
 
-  final AndroidEvidenceTranslation _consumer;
+  final AndroidLocalTranslation _consumer;
   final PromptPolicy _promptPolicy;
 
   /// Declared directions configured for this package, not a quality claim.
@@ -195,7 +196,7 @@ final class LocalTranslation {
   /// service never derives it from content, so distinct snapshots with
   /// identical text stay distinct and one snapshot keeps its id across
   /// target languages.
-  AndroidEvidenceTranslationJob translate({
+  AndroidLocalTranslationJob translate({
     required ConsentStore consents,
     required ModelRegistry registry,
     required EphemeralModelAuthorization authorization,
@@ -241,7 +242,7 @@ final class LocalTranslation {
   /// order and uses `null` for truncated or invalid output so only that chunk
   /// needs a retry. [generationBudget] overrides the deployment default for
   /// this job; the native runtime still enforces prompt and context bounds.
-  AndroidEvidenceTranslationBatchJob translateBatch({
+  AndroidLocalTranslationBatchJob translateBatch({
     required ConsentStore consents,
     required ModelRegistry registry,
     required EphemeralModelAuthorization authorization,

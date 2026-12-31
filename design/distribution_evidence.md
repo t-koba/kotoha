@@ -89,13 +89,15 @@ and closed until evidence is tied to the same release artifact:
 - Actual package/runtime membership and any required platform dependencies.
   PLaMo 3 Translate 0.8B Q4_K_M is the selected personal-use product model;
   users supply it locally and Kotoha does not bundle or redistribute its weights.
-  No user-facing translation route is enabled in this build.
-  `android/app/src/main/cpp/CMakeLists.txt` makes `KOTOHA_EVIDENCE_RUNTIME`
-  default off and returns before defining the native runtime when it is disabled.
-  With `-PkotohaEvidenceRuntime=true`, Gradle disables every non-debug app
-  variant before task creation and sets the APK minimum SDK to the native
-  API 35 link target. Omit the property to build ordinary variants.
-  The exact ordinary Android APK under audit is from run `52524578382`, source
+  The current Android app profile offers only that exact user-local package for
+  English ↔ Japanese; inference is local and uses no remote translation service.
+  Every Android variant builds the native runtime, requires
+  API 35+, and is filtered to arm64-v8a/x86_64; the evidence-only instrumentation
+  source set remains separately selected for its CI tests. This product
+  configuration does not establish complete dependency closure or release
+  distribution rights.
+  The exact ordinary Android APK below is a historical pre-profile artifact
+  from run `52524578382`, source
   SHA `fa8224590f5a25525091b25e4eee593e0cfea8ba`. Its manifest
   (`vcs-read/652f983690924be782b0f021e4bb178e`) binds
   `kotoha-android-fa8224590f5a25525091b25e4eee593e0cfea8ba-attempt-1-unsigned.apk`,
@@ -108,9 +110,10 @@ and closed until evidence is tied to the same release artifact:
   The manifest enumerates `libapp.so`, `libdartjni.so`, `libflutter.so`, and
   `libsodium.so` for `arm64-v8a`, `armeabi-v7a`, and `x86_64`, with no
   `libkotoha_android_runtime.so`. This ordinary APK cannot deliver local
-  translation and is not an eligible translation-release candidate. The
-  opt-in `-PkotohaEvidenceRuntime=true` APK is a separate debug-only test
-  artifact, not a substitute.
+  translation and is not an eligible translation-release candidate. Its
+  missing runtime describes that older source revision only; it does not
+  describe the current Android build configuration. The earlier opt-in evidence
+  APK is a test artifact, not a release substitute.
   The manifest lists the committed license assets, including the llama.cpp
   MIT notice, but the same run's Android POM report still marks
   `com.google.guava:listenablefuture:1.0` ambiguous and four Flutter engine
@@ -121,13 +124,16 @@ and closed until evidence is tied to the same release artifact:
   settle their app-level notice and distribution review. This exact APK has no
   release-specific manifest, verified install/
   launch, or matching user instructions; it cannot ship as a translation
-  release. The opt-in workflow checks that the runtime `.so` exists for
-  `arm64-v8a` and `x86_64`, then writes a deterministic, metadata-only
-  inventory bound to the APK digest, source SHA, and CI run/attempt.
+  release. The prior evidence workflow checked that the runtime `.so` existed
+  for `arm64-v8a` and `x86_64`, then wrote a deterministic, metadata-only
+  inventory bound to that APK digest, source SHA, and CI run/attempt. Current
+  Android debug and unsigned-release CI checks require the runtime in ordinary
+  build outputs as well; new exact-artifact evidence must be bound to the
+  updated source before any release claim.
   Both APK workflows run the same [16 KB alignment preflight](https://developer.android.com/guide/practices/page-sizes):
   check 64-bit ELF load alignment and RELRO boundaries, then check ZIP
-  alignment with SDK `zipalign -c -P 16 4`. This includes the translation
-  library only in the evidence APK. It is not a 16 KB device execution test.
+  alignment with SDK `zipalign -c -P 16 4`. It is not a 16 KB device execution
+  test.
   Both this inventory and the unsigned release manifest check that the APK
   contains exactly the committed `assets/licenses/` files, byte for byte.
   `android-evidence-runtime-apk-inventory` schema 8 records each packaged

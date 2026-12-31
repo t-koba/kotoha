@@ -86,7 +86,7 @@ mixin _WorkspaceBatch on State<TextWorkspacePage>
   final _batchNotice = _TimedNotice();
   _BatchIdentity? _batchIdentity;
   int? _batchPausedIndex;
-  AndroidEvidenceTranslationOperation? _batchOperation;
+  AndroidLocalTranslationOperation? _batchOperation;
   Future<bool>? _clearBatchPrompt;
   bool _running = false;
   bool _batchStopRequested = false;

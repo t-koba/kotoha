@@ -295,8 +295,8 @@ jobs:
           path: ${{ steps.android-build.outputs.diagnostic-root }}/failure.json
           if-no-files-found: ignore
           retention-days: 7
-      - name: Assert default Android debug APK excludes evidence runtime
-        run: python3 tools/check_android_runtime_library.py --forbid build/app/outputs/flutter-apk/app-debug.apk
+      - name: Assert Android debug APK includes local translation runtime
+        run: python3 tools/check_android_runtime_library.py --require build/app/outputs/flutter-apk/app-debug.apk
       - name: Save Gradle wrapper cache
         id: save-gradle-wrapper-cache
         if: success() && steps.gradle-wrapper-cache.outputs.cache-matched-key != steps.gradle-wrapper-cache.outputs.cache-primary-key
@@ -1821,9 +1821,9 @@ jobs:
           modules = [row[len('module '):] for row in rows if row.startswith('module ')]
           Path(sys.argv[2]).write_text('\n'.join(modules) + '\n', encoding='ascii')
           PY
-      - name: Assert unsigned Android release APK excludes evidence runtime
+      - name: Assert unsigned Android release APK includes local translation runtime
         if: matrix.platform == 'android'
-        run: python3 tools/check_android_runtime_library.py --forbid build/app/outputs/flutter-apk/app-release.apk
+        run: python3 tools/check_android_runtime_library.py --require build/app/outputs/flutter-apk/app-release.apk
       - name: Preflight Android 16 KB native library alignment
         if: matrix.platform == 'android'
         run: bash .github/scripts/check-apk-alignment.sh build/app/outputs/flutter-apk/app-release.apk

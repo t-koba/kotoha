@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:kotoha/android_evidence_translation.dart';
+import 'package:kotoha/android_local_translation.dart';
 import 'package:kotoha/consent_store.dart';
 import 'package:kotoha/execution_plan.dart';
 import 'package:kotoha/local_translation.dart';
@@ -85,7 +85,7 @@ void main() {
 
   ModelRegistry registry() => ModelRegistry()..install(authorization);
 
-  const channel = MethodChannel('org.kotoha/evidence_runtime');
+  const channel = MethodChannel('org.kotoha/local_translation_runtime');
   const inputSnapshot =
       '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
   final messenger =
@@ -95,14 +95,14 @@ void main() {
   LocalTranslation syntheticService([
     TranslationPrompting prompting = const PlamoPrompting(),
   ]) => LocalTranslation(
-    consumer: AndroidEvidenceTranslation(channel: channel),
+    consumer: AndroidLocalTranslation(channel: channel),
     promptPolicy: {
       (authorization.provenance, authorization.manifestDigest, 'de', 'ar'):
           prompting,
     },
   );
 
-  AndroidEvidenceTranslationJob start(
+  AndroidLocalTranslationJob start(
     LocalTranslation service, {
     ConsentStore? consentsOverride,
     ModelRegistry? registryOverride,
@@ -372,7 +372,7 @@ void main() {
   test('only the exact deployed package and direction can dispatch', () {
     final reg = registry();
     final service = LocalTranslation(
-      consumer: AndroidEvidenceTranslation(channel: channel),
+      consumer: AndroidLocalTranslation(channel: channel),
       promptPolicy: {
         ...userLocalPlamoPrompts,
         // The requested de → ar route is declared, but only its reverse

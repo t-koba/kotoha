@@ -1,22 +1,18 @@
 cmake_minimum_required(VERSION 3.24)
 project(kotoha_android_runtime LANGUAGES C CXX)
 
-option(KOTOHA_EVIDENCE_RUNTIME "Build the debug-only Android model consumer" OFF)
-if(NOT KOTOHA_EVIDENCE_RUNTIME)
-    return()
-endif()
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 if(NOT ANDROID OR NOT ANDROID_PLATFORM STREQUAL "android-35" OR
    NOT (ANDROID_ABI STREQUAL "arm64-v8a" OR ANDROID_ABI STREQUAL "x86_64") OR
    NOT ANDROID_STL STREQUAL "c++_static")
-    message(FATAL_ERROR "Kotoha evidence runtime requires Android API 35, x86_64/arm64-v8a and c++_static")
+    message(FATAL_ERROR "Kotoha Android local translation requires API 35, x86_64/arm64-v8a and c++_static")
 endif()
 
 get_filename_component(REPOSITORY_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../../../.." ABSOLUTE)
 include("${REPOSITORY_ROOT}/cmake/KotohaLlama.cmake")
 kotoha_add_pinned_llama("${REPOSITORY_ROOT}/tools/engine_probe/fixtures.json")
 
-# Keep the debug app and runtime checks, but exercise optimized CPU kernels
+# Exercise optimized CPU kernels in the Android app runtime
 # without changing the ABI baseline or enabling fast math.
 target_compile_options(ggml-cpu PRIVATE -O2)
 
@@ -26,7 +22,7 @@ find_library(android-lib android)
 find_library(log-lib log)
 target_link_libraries(kotoha_android_runtime PRIVATE ${android-lib} ${log-lib})
 
-# Keep raw LLD paths and symbol names local to the evidence build. The APK
+# Keep raw LLD paths and symbol names local to the build. The APK
 # inventory joins each link to its packaged (possibly stripped) ELF by build ID.
 if(DEFINED ENV{KOTOHA_LINK_EVIDENCE})
     set(evidence "$ENV{KOTOHA_LINK_EVIDENCE}/${ANDROID_ABI}")

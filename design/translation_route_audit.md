@@ -2,7 +2,7 @@
 
 ## Current product state
 
-Kotoha ships a manual text workspace: users enter or import text, edit separate translation fields, and copy or export content. The Android translation adapter remains an opt-in evidence prototype. The operator has selected PLaMo 3 Translate 0.8B Q4_K_M for personal use, but the app root opts out of local prompting and ordinary Android builds omit the native runtime; user-facing automatic translation is not enabled. The evidence adapter carries an explicit, deployment-configurable generation budget on each job (defaults 2048/128/8); this does not establish model support or enable the production route. See the Android evidence generation budget in the README for overrides.
+Kotoha keeps the manual text workspace and provides a narrow Android local-translation route on API 35+ for arm64-v8a and x86_64. The app root configures only the exact user-local PLaMo 3 Translate 0.8B Q4_K_M package for English → Japanese and Japanese → English, and Android builds include the native runtime. The user supplies the model; Kotoha does not bundle or download it, and inference uses no remote translation service. A user must review the package terms and separately grant runtime consent for each session. Generated text stays in memory, starts pending review, and is written to the encrypted draft store only after an explicit save. Other platforms, ABIs, models and directions remain unavailable; this profile makes no general quality or consumer-device performance claim. Each job has a configurable generation budget (defaults 2048/128/8); see the Android local generation budget in the README.
 Generated output is applied only to the workspace's in-memory translation field.
 It is not written to the encrypted draft store until the user explicitly
 chooses Save or Save and exit. The synthetic-output widget test and the
@@ -25,11 +25,7 @@ English/Japanese license bytes to explicit terms acceptance, preserves `user_loc
 without a signature or publisher authentication, and uses the shared package review/storage flow.
 The current F01 report, exact-run provenance and progress diagnostics are maintained in the
 [translation-quality screen](translation_quality_screen.md). They are finite developer diagnostics,
-not confirmed semantic errors, a quality claim or route admission. Product translation remains
-disabled; a future direction still needs its independent deployment, package/consent,
-runtime/rights, offline/privacy, accessibility and platform gates. Independent evidence of material
-meaning loss keeps a direction unavailable with its reason stated; English → Kannada remains outside
-the pinned model’s documented coverage.
+not confirmed semantic errors or a general quality claim. The current product route is limited to the two assessed directions and keeps review warnings visible; the vector is not a direction-level quality threshold. Independent evidence of material meaning loss would remove the affected direction with its reason stated. English → Kannada remains outside the pinned model’s documented coverage.
 
 ## Evidence and remaining gates
 
@@ -41,10 +37,9 @@ Its reusable job fetches and verifies the pinned license and Q4_K_M package into
 `$RUNNER_TEMP` on the isolated GitHub runner, stages that verified copy into a
 disposable API 35 emulator, and exercises the local app import and translation
 routes. The package is not a repository asset or part of an ordinary app build,
-and the product route still expects a user-supplied local package rather than
-an app network download. The emulator is disconnected before inference. This
-is authorized evaluation evidence, not product deployment or a distribution
-grant. Its native F01 run measures only the two directions declared by the
+and the supported product route still expects a user-supplied local package
+rather than an app network download. The emulator is disconnected before
+inference. This is authorized evaluation evidence, not a distribution grant. Its native F01 run measures only the two directions declared by the
 evidence route policy; schema 4 records other vector directions as
 `not_assessed` with `route_not_configured`, distinct from
 `inference_not_attempted` after a runtime failure, rather than requiring them
@@ -53,13 +48,14 @@ end-to-end checks for those configured directions.
 
 Run `52822565343` also removed the selected source before the native consumer
 and workspace route tests reopened the app-private copy. The Flutter route tests
-used the evidence-only prompt policy, re-reviewed the stored package, required
-session terms acceptance and a separate runtime grant, checked target-language
-output, edited it, and removed the temporary package. The workflow required no
-active default network before and after workspace translation; that is not
-continuous traffic monitoring or proof that no connection was attempted. The
-results cover the debug evidence route and one AOSP provider, not ordinary
-product enablement, arbitrary providers, human quality or device performance.
+used the same two-direction prompt policy now supplied by the supported
+Android app root, re-reviewed the stored package, required session terms
+acceptance and a separate runtime grant, checked target-language output, edited
+it, and removed the temporary package. The workflow required no active default
+network before and after workspace translation; that is not continuous traffic
+monitoring or proof that no connection was attempted. The results cover one
+API-35 emulator and one AOSP provider, not arbitrary providers, human quality,
+consumer-device performance or release installability.
 
 The card asks before starting a translation that would replace existing text.
 Declining leaves the draft alone. Changing the source, target or applicable
@@ -101,29 +97,30 @@ loopback. The shared CMake configuration disables the llama.cpp server,
 common utilities and GGML RPC backend. Separately, unsigned Android release
 CI checks the packaged manifest with `apkanalyzer` and rejects `INTERNET`,
 including requests merged from libraries. This checks the app's own
-permission, not the behavior of external document providers. The release
-APK does not include the inference runtime.
+permission, not the behavior of external document providers. Android builds now include the inference runtime; exact release-artifact
+membership, transitive platform resolution and distribution closure remain
+separate checks.
 
-The following gates remain open before the production automatic-translation route can be enabled:
+The constrained Android route is enabled. The following evidence and release gates remain open:
 
-- **Deployment:** the evidence-only `userLocalPlamoPrompts` policy declares
-  `en` → `ja` and `ja` → `en`, keyed by exact direction, user-local
-  provenance and the importer’s pinned manifest digest. The ordinary app
-  root still defaults to no prompt policy, and ordinary Android builds omit
-  the native runtime. Separate emulator app-route cases exercise both
-  directions; a failed case does not suppress the next after confirmed
+- **Deployment:** `userLocalPlamoPrompts` declares `en` → `ja` and `ja` → `en`,
+  keyed by exact direction, user-local provenance and the importer’s pinned
+  manifest digest. The Android app root supplies this policy and all Android
+  variants include the native runtime; Gradle restricts the profile to API 35+
+  and arm64-v8a/x86_64. No other model or direction is configured. Separate
+  emulator app-route cases exercise both directions; a failed case does not suppress the next after confirmed
   cleanup. In run [52450956147](https://github.com/t-koba/kotoha/actions/runs/52450956147)
   on SHA `ae1c8f76a0d83b600effd112df70c8fd8b0cc5ce`, selected-folder import,
-  offline checks and both opt-in app-route cases passed; the two route
+  offline checks and both app-route cases passed; the two route
   measurements appear under Device performance. The separate native
   `EvidenceRuntimeTest#testRealPlamoTranslatesOnEmulator` failed. Its schema-3
   F01 status records `poll_deadline` after 4/8 segments, with cleanup
   confirmed, for English → Gujarati and English → Malayalam; both remain
   unassessed. This is not a language-quality finding, and app-route success is
   only technical smoke. A signed namesake cannot inherit the policy; a policy
-  entry alone neither loads a
-  model nor authorizes its use. Do not enable ordinary routing without the
-  remaining exact-direction product gates.
+  entry alone neither loads a model nor authorizes its use. The finite F01
+  screen does not establish human quality or broaden the two supported
+  directions.
 - **User-facing package and consent:** the API 35 evidence run `52822565343`
   on SHA `f74e5c0b25235e9c4749140b8a09de02ea828878` passed
   `evidence-runtime-plamo-selected-folder-import-flow` once
@@ -135,21 +132,21 @@ The following gates remain open before the production automatic-translation rout
   copy; and a fresh selection for source-file verification. After source
   removal, the Flutter app-route tests reopened the stored package, required
   new terms acceptance and a separate session-only runtime grant, then
-  exercised the two configured directions. The import test confirms that its
-  default app root still reports translation unavailable and grants no runtime
-  permission. These results cover one debug API 35 evidence configuration and
-  provider, not the ordinary release deployment or other providers; keep the
-  production gate open and all package, integrity, provenance and runtime
-  authorization checks fail-closed.
+  exercised the two configured directions. At that historical source revision the app root had no deployment prompt
+  policy; the import test still confirmed that package import alone did not
+  grant runtime permission. The current root policy is covered separately by
+  the Android platform-policy contract test. These results cover one API 35
+  emulator configuration and provider, not an exact release install or other
+  providers; package, integrity, provenance and runtime-authorization checks
+  remain fail-closed.
 - **Native notices and route rights:** the selected source archive is pinned to
   `ggml-org/llama.cpp@22d68b8ac3be9f81121b52268de6a8d094dacc07` with SHA-256
   `b076a0dadd967e4aae2c33cfe3cbd4d73d1937182b52198ceceb7280d0dd2dc5`. Its
   exact upstream top-level `LICENSE` is MIT (fetch receipt
   `9be39e6debd78777cad228b853a0ca47b371ce9257c7937d2132c9b0d7de51f1`).
   Kotoha’s CMake path pins that archive and disables non-CPU acceleration,
-  OpenMP, BLAS, and other optional backends; the ordinary Android path returns
-  before creating the runtime, while the opt-in evidence target links llama.cpp
-  plus Android system libraries. The Flutter app declares
+  OpenMP, BLAS, and other optional backends; the supported Android build links
+  llama.cpp plus Android system libraries in every app variant. The Flutter app declares
   `assets/licenses/llama.cpp-MIT.txt` and registers the common MIT grant
   with the ggml copyright and adaptation notices.
   The schema-8 [link inventory generator](distribution_evidence.md) records
@@ -424,21 +421,20 @@ release-rights review also remains open; this is not a distributable route. Two 
 
 ## Decision
 
-Keep the manual workspace as the shipped behavior; ordinary Android builds
-still omit the native runtime, and the app root supplies no prompt policy.
-`-PkotohaEvidenceRuntime=true` remains debug-only. The operator-selected
-PLaMo model is supplied by users and is not bundled or redistributed by
-Kotoha. The opt-in import, consent and app-route evidence covers one API 35
-emulator and AOSP provider, not an ordinary consumer release or broader device
-support.
+Keep the manual workspace and the limited Android local route. Supported
+Android builds (API 35+, arm64-v8a/x86_64) package the native runtime and the
+app root offers only user-supplied PLaMo for English ↔ Japanese, with per-session
+terms review and separate runtime consent. Generated output remains in memory
+until explicit save and requires user review. The model is not bundled or
+redistributed. Existing import, consent and app-route evidence covers one API
+35 emulator and AOSP provider; it does not establish broad device performance,
+provider behavior or release installability.
 
-F01 remains a finite, direction-specific diagnostic, not a route verdict or
-all-cases threshold. Independent evidence of material meaning loss keeps the
-affected direction unavailable; English → Kannada is outside documented model
+F01 remains a finite, direction-specific diagnostic, not a quality verdict or
+all-cases threshold. Its observations support review warnings but do not make a
+general quality claim. English → Kannada remains outside documented model
 coverage, and no requested variety, dialect, script or register has been
-assessed. See the [translation-quality screen](translation_quality_screen.md)
-for current observations; they do not establish human quality or device
-performance.
+assessed. See the [translation-quality screen](translation_quality_screen.md).
 
 The dependency policy does not require per-object NDK source/patch
 reconstruction as a separate gate. For bundled and linked dependencies it
@@ -447,5 +443,6 @@ scope, and a complete release dependency closure; platform-provided runtimes
 also need provider, linkage, redistribution, terms and approval evidence. The
 selected NDK archives are pinned to exact r28c tree entries, but the complete
 Android runtime/platform dependency and notice closure, distribution scope,
-consumer-device support and accessibility acceptance remain open. Keep
-ordinary routing disabled until those independent production gates pass.
+consumer-device performance and accessibility acceptance remain unestablished.
+The product route does not imply release approval or distribution rights; keep
+those release gates closed until evidence is bound to the exact artifact.

@@ -46,7 +46,7 @@ import 'workspace_backup_service.dart';
 import 'workspace_export.dart';
 import 'model_capabilities.dart';
 import 'consent_store.dart';
-import 'android_evidence_translation.dart';
+import 'android_local_translation.dart';
 import 'model_terms_import.dart';
 import 'model_file_integrity.dart';
 import 'model_package_android.dart';
@@ -88,9 +88,8 @@ void main() {
       'image 4.14.0 ported-source notices': 'image-4.14.0-LICENSE-other.md',
       'jni 1.1.2 native sources': 'jni-1.1.2-native.txt',
       'libsodium 1.0.21 native sources': 'libsodium-1.0.21-native.txt',
-      // Registered in every build: the runtime is packaged only under
-      // -PkotohaEvidenceRuntime=true, and attribution must never be
-      // omitted from a build that does package it.
+      // Registered in every build so native-runtime attribution is available
+      // on each supported Android variant and on other platforms.
       'llama.cpp MIT license': 'llama.cpp-MIT.txt',
       'nlohmann/json native sources': 'nlohmann-json-native.txt',
       'LLVM runtime libraries for Android': 'LLVM-runtimes.txt',
@@ -149,19 +148,26 @@ WorkspaceDraftStore? openProductionWorkspaceDraftStore() {
   return null;
 }
 
+PromptPolicy appPromptPolicyForPlatform({
+  required bool isWeb,
+  required bool isAndroid,
+}) => isWeb || !isAndroid ? const {} : userLocalPlamoPrompts;
+
 class KotohaApp extends StatefulWidget {
   const KotohaApp({
     super.key,
     this.exportText = exportTextDocument,
     this.trustedModelManifestKeysJson = modelManifestTrustedKeysJson,
-    this.promptPolicy = const {},
+    this.promptPolicy,
     this.draftStore,
     this.backupService,
     this.exportBackup = exportBackupDocument,
   });
 
   final String trustedModelManifestKeysJson;
-  final PromptPolicy promptPolicy;
+
+  /// Tests may override deployment policy; production selects the current platform.
+  final PromptPolicy? promptPolicy;
 
   final Future<void> Function(String path, String text, bool replaceExisting)
   exportText;
@@ -259,7 +265,12 @@ class _KotohaAppState extends State<KotohaApp> {
       onLocaleChanged: (locale) => setState(() => _locale = locale),
       exportText: widget.exportText,
       trustedModelManifestKeysJson: widget.trustedModelManifestKeysJson,
-      promptPolicy: widget.promptPolicy,
+      promptPolicy:
+          widget.promptPolicy ??
+          appPromptPolicyForPlatform(
+            isWeb: kIsWeb,
+            isAndroid: !kIsWeb && Platform.isAndroid,
+          ),
       draftStore: widget.draftStore,
       backupService: widget.backupService,
       exportBackup: widget.exportBackup,
@@ -301,7 +312,7 @@ class TextWorkspacePage extends StatefulWidget {
   )
   exportBackup;
 
-  /// Empty by default: ordinary builds do not deploy local translation.
+  /// Empty by default for isolated page tests; the app root supplies its deployment policy.
   final PromptPolicy promptPolicy;
 
   /// Session override for tests; production leaves this null and the

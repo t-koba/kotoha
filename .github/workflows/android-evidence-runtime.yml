@@ -100,7 +100,7 @@ jobs:
             setup-java-${{ runner.os }}-x64-gradle-wrapper-
       - name: Resolve locked dependencies
         run: flutter pub get --enforce-lockfile
-      - name: Build opt-in Android evidence runtime APK
+      - name: Build Android local translation runtime APK
         id: evidence-build
         env:
           KOTOHA_LINK_EVIDENCE: ${{ runner.temp }}/runtime-link
@@ -113,8 +113,7 @@ jobs:
             --suite android-evidence-runtime-build \
             --summary-output "$RUNNER_TEMP/android-evidence-runtime-failure-summary.json" \
             --max-log-bytes "$KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES" \
-            -- flutter build apk --debug --no-pub \
-              --android-project-arg=kotohaEvidenceRuntime=true
+            -- flutter build apk --debug --no-pub
       - name: Retain structured Android evidence build failure summary
         if: ${{ always() && steps.evidence-build.outcome == 'failure' }}
         continue-on-error: true
@@ -124,7 +123,7 @@ jobs:
           path: ${{ runner.temp }}/android-evidence-runtime-failure-summary.json
           if-no-files-found: ignore
           retention-days: 7
-      - name: Verify evidence runtime APK membership
+      - name: Verify local translation runtime APK membership
         run: python3 tools/check_android_runtime_library.py --require build/app/outputs/flutter-apk/app-debug.apk
       - name: Preflight evidence APK 16 KB native library alignment
         run: bash .github/scripts/check-apk-alignment.sh build/app/outputs/flutter-apk/app-debug.apk
@@ -221,7 +220,7 @@ jobs:
         timeout-minutes: 10
         working-directory: android
         shell: bash
-        run: ./gradlew --no-daemon :app:installDebug :app:installDebugAndroidTest -PkotohaEvidenceRuntime=true
+        run: ./gradlew --no-daemon :app:installDebug :app:installDebugAndroidTest -PkotohaRuntimeInstrumentation=true
       # Ordinary workflow calls exercise only synthetic bytes; explicit
       # PLaMo import-only and inference evidence remain separate opt-ins.
       - name: Check synthetic evidence runtime contracts on API-35 Android Emulator
@@ -239,7 +238,7 @@ jobs:
             --summary-output "$RUNNER_TEMP/android-evidence-runtime-instrumentation-failure-summary.json" \
             --max-log-bytes "$KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES" \
             -- timeout --kill-after=10s 14m ./gradlew --no-daemon :app:connectedDebugAndroidTest \
-              -PkotohaEvidenceRuntime=true \
+              -PkotohaRuntimeInstrumentation=true \
               -Pandroid.testInstrumentationRunnerArguments.axTimeoutMillis=600000 \
               -Pandroid.testInstrumentationRunnerArguments.class=org.kotoha.app.EvidenceRuntimeTest#testNativeFailureAndCancellationTearDownBeforePackageLeaseRelease,org.kotoha.app.EvidenceRuntimeTest#testF01RuleExamplesAreConsistent
       - name: Write sanitized Android evidence runtime instrumentation outcomes
@@ -332,7 +331,7 @@ jobs:
             --summary-output "$RUNNER_TEMP/android-evidence-runtime-plamo-import-failure-summary.json" \
             --max-log-bytes "$KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES" \
             -- timeout --kill-after=10s 20m ./gradlew --no-daemon :app:connectedDebugAndroidTest \
-              -PkotohaEvidenceRuntime=true \
+              -PkotohaRuntimeInstrumentation=true \
               -Pandroid.testInstrumentationRunnerArguments.axTimeoutMillis=60000 \
               -Pandroid.testInstrumentationRunnerArguments.class=org.kotoha.app.PlamoImportFlowTest#testSelectedFolderImportCopyAndFreshSelection \
             -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true
@@ -411,7 +410,7 @@ jobs:
           KOTOHA_GITHUB_RUN_ID: ${{ github.run_id }}
           KOTOHA_GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
           KOTOHA_GITHUB_SHA: ${{ github.sha }}
-          ORG_GRADLE_PROJECT_kotohaEvidenceRuntime: 'true'
+          ORG_GRADLE_PROJECT_kotohaRuntimeInstrumentation: 'true'
           KOTOHA_PLAMO_LOCAL_MANIFEST_OUTPUT: ${{ runner.temp }}/kotoha-plamo-user-local-manifest.json
         shell: bash
         run: |
@@ -453,7 +452,7 @@ jobs:
             --summary-output "$RUNNER_TEMP/android-evidence-runtime-plamo-failure-summary.json" \
             --max-log-bytes "$KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES" \
             -- timeout --kill-after=10s 38m ./gradlew --no-daemon :app:connectedDebugAndroidTest \
-              -PkotohaEvidenceRuntime=true \
+              -PkotohaRuntimeInstrumentation=true \
               -Pandroid.testInstrumentationRunnerArguments.axTimeoutMillis=2220000 \
               -Pandroid.testInstrumentationRunnerArguments.class=org.kotoha.app.EvidenceRuntimeTest#testRealPlamoTranslatesOnEmulator \
             -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true
@@ -647,7 +646,7 @@ jobs:
           KOTOHA_GITHUB_RUN_ID: ${{ github.run_id }}
           KOTOHA_GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
           KOTOHA_GITHUB_SHA: ${{ github.sha }}
-          ORG_GRADLE_PROJECT_kotohaEvidenceRuntime: 'true'
+          ORG_GRADLE_PROJECT_kotohaRuntimeInstrumentation: 'true'
         shell: bash
         run: |
           python3 tools/android_gradle.py run \

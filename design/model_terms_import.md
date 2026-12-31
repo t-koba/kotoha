@@ -247,14 +247,14 @@ Dart uses `sodium` **4.0.3** via `SodiumInit.init()` and
 libsodium 1.0.21 stable source archive; no `sodium_libs` package is used. SHA-256
 uses Dart `crypto` 3.0.8 and Android `MessageDigest` for in-place streaming
 and copying.
-The debug-only prototype fetches `ggml-org/llama.cpp@22d68b8ac3be9f81121b52268de6a8d094dacc07`
+The Android local runtime builds against `ggml-org/llama.cpp@22d68b8ac3be9f81121b52268de6a8d094dacc07`
 from the SHA-pinned archive in `tools/engine_probe/fixtures.json`. Its exact
 upstream top-level MIT license (`94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d`)
 is available in the user-visible license page. This is not a complete notice
 or redistribution review for selected native members. Local Flutter tests are
 not Android or Apple build, distribution, or runtime readiness evidence; the
-current-source Android debug and opt-in evidence checks above do not establish
-Apple builds, release bundles, distribution, or runtime readiness.
+current Android checks do not establish Apple builds, release bundles,
+distribution, or runtime readiness beyond the tested emulator configuration.
 
 The following are the selected terms for the added resolved packages under
 [`dependency_policy.json`](specs/dependency_policy.json). Each selected term
