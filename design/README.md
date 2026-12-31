@@ -11,7 +11,7 @@ kotoha／ことはの製品要求、システム構造、データ・処理契�
 | [Translation-route audit](translation_route_audit.md) | Current manual text workspace, the unadopted PLaMo candidate, and its unmet route gates |
 | [PLaMo per-language quality screen](translation_quality_screen.md) | Pinned offline reference sample, native-runtime settings, per-language chrF++ reporting, and explicit license/run gates |
 | [ASR route audit](asr_route_audit.md) | sherpa-onnx evidence-only candidate and unmet build, model, lifecycle, resource, accessibility, and quality gates |
-| [Document OCR route audit](ocr_route_audit.md) | Stockmark-OCR screening, the narrow iOS Apple Vision text-import route, and remaining quality, device and file-lifecycle evidence limits |
+| [Document OCR route audit](ocr_route_audit.md) | Stockmark-OCR screening, the narrow iOS Apple Vision text-import route, an unadopted Android Play Services OCR candidate, and remaining quality, device and file-lifecycle evidence limits |
 | [Distribution evidence gates](distribution_evidence.md) | F38 / §22 release-evidence requirements and current fail-closed boundary |
 | [Resource-control audit](resource_control_audit.md) | F34 contract state and the measured, platform and artefact evidence still required for closure |
 | [Signed model catalogue audit](model_catalogue_audit.md) | TUF as a bounded metadata-framework candidate, current provenance gap, and the integration decisions required before support |

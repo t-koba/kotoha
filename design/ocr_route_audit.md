@@ -156,20 +156,44 @@ API, not adoption or a quality/platform claim.
   physical-device behavior, privacy lifecycle or performance. It does not
   justify Android OCR or any broader image/document workflow.
 - [Android ML Kit Text Recognition v2](https://developers.google.com/ml-kit/vision/text-recognition/v2/android)
-  offers bundled, statically linked recognizers for Latin, Chinese, Devanagari,
-  Japanese and Korean scripts. Google reports about 4 MB added per script and
-  architecture, with non-Latin recognizers slower than Latin on most devices.
-  This bundled option ships recognizer weights in the application and is
-  excluded by the current distribution boundary. The script list does not
-  establish Kotoha language coverage. No unbundled or OS-managed Android route
-  has been assessed or adopted.
+  has bundled recognizers for Latin, Chinese, Devanagari, Japanese and Korean
+  scripts. Google reports about 4 MB added per script and architecture, with
+  non-Latin recognizers slower than Latin on most devices. Bundled weights ship
+  in the application and are excluded by the current distribution boundary.
+  The script list does not establish Kotoha language coverage.
+
+  Google also documents an unbundled variant, delivered through Google Play
+  Services, whose recognizer model is downloaded dynamically. If the model is
+  neither installed at app-install time nor explicitly requested, the first
+  recognizer invocation triggers its download; requests made before it is
+  ready return no result. The [Google Play services
+  `ModuleInstallClient`](https://developers.google.com/android/reference/com/google/android/gms/common/moduleinstall/ModuleInstallClient)
+  exposes `areModulesAvailable` as a check without installing and
+  `installModules` as the request to initiate installation. This could support
+  a user-initiated install only if
+  Kotoha gates every recognition call on module availability and never invokes
+  the recognizer to cause its implicit first-use download. That gate is not
+  implemented or tested, and the unbundled dependency still requires Google
+  Play Services; the standard Android CI AVD selects the `default` image, not a
+  `google_apis` image. The separate model download size, supported-device
+  behavior and complete rights/notices remain unverified. Google's [ML Kit
+  Terms and Privacy](https://developers.google.com/ml-kit/terms) say input and
+  output processing is on-device and that this content is not sent to Google,
+  but the APIs may contact Google for fixes, updated models and accelerator
+  compatibility, and send performance/usage metrics; the terms incorporate
+  Google's APIs Terms of Service. These statements are not a Kotoha privacy or
+  offline assessment. Telemetry disclosure, offline behavior after install,
+  real-image quality, memory and latency also remain unverified. This is an
+  integration candidate, not an adopted Android route; no OS-provided Android
+  OCR route has been established.
 
 Vendor descriptions establish neither Kotoha quality nor the F06/F07/F10
 workflows. Vision's on-device/offline statement does not prove the app's full
 file lifecycle, privacy behavior, language coverage on supported OS versions,
 reading order, layout fidelity or performance. Only the narrow iOS
-still-image-to-plain-text route above is enabled; broader OCR and image
-translation remain out of scope.
+still-image-to-plain-text route above is enabled; the Android unbundled
+candidate is not adopted, and broader OCR and image translation remain out of
+scope.
 
 ## Adoption gates
 
