@@ -61,6 +61,46 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
         }
     }
 
+    private static void writeResourceProbeStatus(File file, String status, String failureCode) {
+        try {
+            JSONObject result = new JSONObject();
+            result.put("schema_version", 1);
+            result.put("status", status);
+            if (failureCode != null) result.put("failure_code", failureCode);
+            Files.write(file.toPath(), result.toString().getBytes(StandardCharsets.UTF_8));
+        } catch (Exception ignored) {
+            // Keep diagnostic persistence from replacing the translation/probe failure.
+        }
+    }
+
+    private static String resourceProbeFailureCode(Throwable failure) {
+        Throwable cause = failure;
+        while (cause instanceof InvocationTargetException && cause.getCause() != null) {
+            cause = cause.getCause();
+        }
+        if (cause instanceof IllegalStateException) {
+            String message = cause.getMessage();
+            if (message != null) {
+                switch (message) {
+                    case "invalid_arguments":
+                    case "invalid_weight_descriptor":
+                    case "rss_unavailable":
+                    case "buffer_type_unavailable":
+                    case "buffer_breakdown_unavailable":
+                    case "model_load_failed":
+                    case "model_context_too_small":
+                    case "context_create_failed":
+                    case "allocation_failed":
+                    case "probe_failed":
+                        return message;
+                    default:
+                        break;
+                }
+            }
+        }
+        return "probe_failed";
+    }
+
     private static byte[] requestJson(
             String jobId, String runId, String assetReference, String sourceText,
             String sourceLanguage, String targetLanguage, String inputSnapshot)
@@ -1521,9 +1561,13 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                         context.getFilesDir(), "plamo-f01-failure-status.json");
                 File resourceProbeReport = new File(
                         context.getFilesDir(), "plamo-resource-probe.json");
+                File resourceProbeStatus = new File(
+                        context.getFilesDir(), "plamo-resource-probe-status.json");
                 Files.deleteIfExists(f01Report.toPath());
                 Files.deleteIfExists(f01FailureStatus.toPath());
                 Files.deleteIfExists(resourceProbeReport.toPath());
+                Files.deleteIfExists(resourceProbeStatus.toPath());
+                writeResourceProbeStatus(resourceProbeStatus, "not_reached", null);
                 Map<String, String[]> f01Outputs = new HashMap<>();
                 List<F01UnassessedDirection> runtimeUnassessed = new ArrayList<>();
                 List<F01FailureDiagnostic> failureDiagnostics = new ArrayList<>();
@@ -1604,27 +1648,48 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                             buildF01FailureStatus(failureDiagnostics).toString()
                                     .getBytes(StandardCharsets.UTF_8));
                 }
-                if (batchFailure != null) throw batchFailure;
-                assertEquals(0,
-                        ((Integer) destroyEngine.invoke(plugin, engine)).intValue());
-                engine = 0;
-                assertEquals(0,
-                        ((Integer) destroyRuntime.invoke(plugin, runtime)).intValue());
-                runtime = 0;
-                Method resourceProbe = method(pluginClass, "nativeResourceMemoryProbe",
-                        int.class, int.class, int.class);
-                String probeJson = (String) resourceProbe.invoke(
-                        plugin, lease.getDescriptor().getFd(), 512, 128);
-                assertNotNull("native resource probe returned no report", probeJson);
-                JSONObject probe = new JSONObject(probeJson);
-                assertEquals(1, probe.getInt("schema_version"));
-                assertEquals(512, probe.getInt("context_tokens"));
-                assertEquals(128, probe.getInt("batch_tokens"));
-                assertTrue(probe.getJSONObject("actual").getJSONArray("buffers").length() > 0);
-                assertTrue(probe.getJSONObject("no_alloc_estimate")
-                        .getJSONArray("buffers").length() > 0);
-                Files.write(resourceProbeReport.toPath(),
-                        probeJson.getBytes(StandardCharsets.UTF_8));
+                try {
+                    assertEquals(0,
+                            ((Integer) destroyEngine.invoke(plugin, engine)).intValue());
+                    engine = 0;
+                    assertEquals(0,
+                            ((Integer) destroyRuntime.invoke(plugin, runtime)).intValue());
+                    runtime = 0;
+                } catch (Throwable teardownFailure) {
+                    writeResourceProbeStatus(resourceProbeStatus, "failed", "teardown_failed");
+                    if (batchFailure != null) {
+                        batchFailure.addSuppressed(teardownFailure);
+                        throw batchFailure;
+                    }
+                    throw teardownFailure;
+                }
+                Throwable probeFailure = null;
+                try {
+                    Method resourceProbe = method(pluginClass, "nativeResourceMemoryProbe",
+                            int.class, int.class, int.class);
+                    String probeJson = (String) resourceProbe.invoke(
+                            plugin, lease.getDescriptor().getFd(), 512, 128);
+                    assertNotNull("native resource probe returned no report", probeJson);
+                    JSONObject probe = new JSONObject(probeJson);
+                    assertEquals(1, probe.getInt("schema_version"));
+                    assertEquals(512, probe.getInt("context_tokens"));
+                    assertEquals(128, probe.getInt("batch_tokens"));
+                    assertTrue(probe.getJSONObject("actual").getJSONArray("buffers").length() > 0);
+                    assertTrue(probe.getJSONObject("no_alloc_estimate")
+                            .getJSONArray("buffers").length() > 0);
+                    Files.write(resourceProbeReport.toPath(),
+                            probeJson.getBytes(StandardCharsets.UTF_8));
+                    writeResourceProbeStatus(resourceProbeStatus, "ok", null);
+                } catch (Throwable failure) {
+                    writeResourceProbeStatus(resourceProbeStatus, "failed",
+                            resourceProbeFailureCode(failure));
+                    probeFailure = failure;
+                }
+                if (batchFailure != null) {
+                    if (probeFailure != null) batchFailure.addSuppressed(probeFailure);
+                    throw batchFailure;
+                }
+                if (probeFailure != null) throw probeFailure;
             } finally {
                 if (engine != 0) {
                     try {

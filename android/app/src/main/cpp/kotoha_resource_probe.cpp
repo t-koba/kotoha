@@ -10,11 +10,11 @@
 #include <nlohmann/json.hpp>
 
 #include <cstdint>
+#include <exception>
 #include <fstream>
 #include <limits>
 #include <memory>
 #include <new>
-#include <stdexcept>
 #include <string>
 #include <utility>
 
@@ -22,19 +22,28 @@ namespace {
 
 using json = nlohmann::json;
 
+class ProbeFailure final : public std::exception {
+public:
+    explicit ProbeFailure(const char * code) : code_(code) {}
+    const char * what() const noexcept override { return code_; }
+
+private:
+    const char * code_;
+};
+
 std::uint64_t current_rss_bytes() {
     std::ifstream statm("/proc/self/statm");
     std::uint64_t total_pages = 0;
     std::uint64_t resident_pages = 0;
     if (!(statm >> total_pages >> resident_pages)) {
-        throw std::runtime_error("rss_unavailable");
+        throw ProbeFailure("rss_unavailable");
     }
     (void) total_pages;
     const long page_size = sysconf(_SC_PAGESIZE);
     if (page_size <= 0 ||
         resident_pages > std::numeric_limits<std::uint64_t>::max() /
                              static_cast<std::uint64_t>(page_size)) {
-        throw std::runtime_error("rss_unavailable");
+        throw ProbeFailure("rss_unavailable");
     }
     return resident_pages * static_cast<std::uint64_t>(page_size);
 }
@@ -47,7 +56,7 @@ json memory_breakdown(const llama_context & context) {
     for (const auto & [buffer_type, sizes] : context.memory_breakdown()) {
         const char * name = ggml_backend_buft_name(buffer_type);
         if (name == nullptr || name[0] == '\0') {
-            throw std::runtime_error("buffer_type_unavailable");
+            throw ProbeFailure("buffer_type_unavailable");
         }
         model_bytes += sizes.model;
         context_bytes += sizes.context;
@@ -60,7 +69,7 @@ json memory_breakdown(const llama_context & context) {
         });
     }
     if (buffers.empty() || model_bytes == 0) {
-        throw std::runtime_error("buffer_breakdown_unavailable");
+        throw ProbeFailure("buffer_breakdown_unavailable");
     }
     return {
         {"buffers", std::move(buffers)},
@@ -81,11 +90,11 @@ json measure_pass(const std::string & model_path, std::uint32_t context_tokens,
     std::unique_ptr<llama_model, decltype(&llama_model_free)> model(
         llama_model_load_from_file(model_path.c_str(), model_params),
         llama_model_free);
-    if (!model) throw std::runtime_error("model_load_failed");
+    if (!model) throw ProbeFailure("model_load_failed");
     const std::int32_t model_context_tokens = llama_model_n_ctx_train(model.get());
     if (model_context_tokens < 1 ||
         context_tokens > static_cast<std::uint32_t>(model_context_tokens)) {
-        throw std::runtime_error("model_context_too_small");
+        throw ProbeFailure("model_context_too_small");
     }
 
     llama_context_params context_params = llama_context_default_params();
@@ -97,7 +106,7 @@ json measure_pass(const std::string & model_path, std::uint32_t context_tokens,
     context_params.no_perf = true;
     std::unique_ptr<llama_context, decltype(&llama_free)> context(
         llama_init_from_model(model.get(), context_params), llama_free);
-    if (!context) throw std::runtime_error("context_create_failed");
+    if (!context) throw ProbeFailure("context_create_failed");
 
     json result = memory_breakdown(*context);
     const std::uint64_t rss_with_context = current_rss_bytes();
@@ -112,9 +121,9 @@ json measure_pass(const std::string & model_path, std::uint32_t context_tokens,
     return result;
 }
 
-void raise_probe_error(JNIEnv * env) {
+void raise_probe_error(JNIEnv * env, const char * code) {
     jclass type = env->FindClass("java/lang/IllegalStateException");
-    if (type != nullptr) env->ThrowNew(type, "resource_probe_failed");
+    if (type != nullptr) env->ThrowNew(type, code);
 }
 
 }  // namespace
@@ -125,7 +134,7 @@ Java_org_kotoha_app_LocalTranslationRuntimePlugin_nativeResourceMemoryProbe(
     jint batch_tokens) {
     if (descriptor < 0 || context_tokens < 1 || context_tokens > 1024 ||
         batch_tokens < 1 || batch_tokens > context_tokens) {
-        raise_probe_error(env);
+        raise_probe_error(env, "invalid_arguments");
         return nullptr;
     }
     struct stat weight_stat {};
@@ -133,7 +142,7 @@ Java_org_kotoha_app_LocalTranslationRuntimePlugin_nativeResourceMemoryProbe(
     if (flags < 0 || (flags & O_ACCMODE) != O_RDONLY ||
         fstat(descriptor, &weight_stat) != 0 || !S_ISREG(weight_stat.st_mode) ||
         weight_stat.st_size <= 0) {
-        raise_probe_error(env);
+        raise_probe_error(env, "invalid_weight_descriptor");
         return nullptr;
     }
 
@@ -171,10 +180,12 @@ Java_org_kotoha_app_LocalTranslationRuntimePlugin_nativeResourceMemoryProbe(
         };
         const std::string encoded = report.dump();
         return env->NewStringUTF(encoded.c_str());
+    } catch (const ProbeFailure & failure) {
+        raise_probe_error(env, failure.what());
     } catch (const std::bad_alloc &) {
-        raise_probe_error(env);
+        raise_probe_error(env, "allocation_failed");
     } catch (...) {
-        raise_probe_error(env);
+        raise_probe_error(env, "probe_failed");
     }
     return nullptr;
 }
