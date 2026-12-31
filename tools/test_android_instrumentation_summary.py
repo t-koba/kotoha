@@ -581,6 +581,18 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
             ("stage=passphrase-tap-other", None),
             ("stage=edit-source-text-noid", "stage=edit-source-text-noid"),
             ("stage=restore-flag-not-restored", "stage=restore-flag-not-restored"),
+            (
+                "stage=restore-reopen-button-not-visible",
+                "stage=restore-reopen-button-not-visible",
+            ),
+            (
+                "stage=restore-reopen-button-still-enabled",
+                "stage=restore-reopen-button-still-enabled",
+            ),
+            (
+                "stage=restore-reopen-button-disabled-without-picker",
+                "stage=restore-reopen-button-disabled-without-picker",
+            ),
             (f"stage=passphrase-tap {PRIVATE_MARKER}", None),
         ):
             with self.subTest(description=description):
