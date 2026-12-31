@@ -3,6 +3,7 @@ part of '../main.dart';
 mixin _BackupInteractions on State<TextWorkspacePage> {
   bool get _modelActionsDisabled;
   set _importing(bool value);
+  void _finishImporting();
   void _applyWorkspaceDraft(TextWorkspaceDraft draft);
   TextWorkspaceDraft? _nonEmptyWorkspaceDraft();
   Future<bool?> _confirmExportOverwrite();
@@ -370,14 +371,11 @@ mixin _BackupInteractions on State<TextWorkspacePage> {
       // owned by the current generation.
       if (operation == _backupOperationGeneration) {
         if (mounted) {
-          setState(() {
-            _backupBusy = false;
-            _importing = false;
-          });
+          setState(() => _backupBusy = false);
         } else {
           _backupBusy = false;
-          _importing = false;
         }
+        _finishImporting();
       }
     }
   }

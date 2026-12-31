@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kotoha/l10n/app_localizations_en.dart';
 import 'package:kotoha/main.dart';
@@ -21,6 +22,7 @@ const _limits = (
 const _capabilities = 1;
 const _passphrase = 'test-backup-passphrase-1';
 const _wrongPassphrase = 'wrong-backup-passphrase-2';
+const _textImportChannel = MethodChannel('org.kotoha/text_import');
 
 class _BackupSelector extends FileSelectorPlatform {
   XFile? input;
@@ -124,6 +126,19 @@ class _UnavailableBackupService implements WorkspaceBackupService {
     Stream<List<int>> envelope,
     String passphrase,
   ) async => null;
+}
+
+Future<void> _notifySharedText(WidgetTester tester) async {
+  unawaited(
+    tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+      _textImportChannel.name,
+      _textImportChannel.codec.encodeMethodCall(
+        const MethodCall('sharedTextAvailable'),
+      ),
+      (_) {},
+    ),
+  );
+  await tester.pumpAndSettle();
 }
 
 Future<void> _pumpBackup(
@@ -349,6 +364,69 @@ void main() {
     expect(find.byKey(const ValueKey('export-backup')), findsOneWidget);
     expect(find.byKey(const ValueKey('restore-backup')), findsOneWidget);
     expect(find.byKey(const ValueKey('source-text')), findsOneWidget);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('share survives a canceled encrypted backup picker', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    final picker = Completer<Object?>();
+    var sharedTextCalls = 0;
+    Future<Object?> Function() sharedTextReply = () async => null;
+    binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      _textImportChannel,
+      (call) async {
+        if (call.method == 'audioTextEnabled') return false;
+        if (call.method == 'openBackup') {
+          expect(call.arguments, {
+            'maxBytes': maxProductionBackupEnvelopeBytes,
+          });
+          return picker.future;
+        }
+        if (call.method == 'takeSharedText') {
+          sharedTextCalls++;
+          return sharedTextReply();
+        }
+        throw StateError('Unexpected text-import call: ${call.method}');
+      },
+    );
+    addTearDown(() {
+      binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        _textImportChannel,
+        null,
+      );
+    });
+    final writer = _BackupWriter();
+    await _pumpBackup(tester, selector, writer, service);
+    tester.view.physicalSize = const Size(1200, 2800);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('source-text')),
+      'keep current source',
+    );
+    await tester.pumpAndSettle();
+    final initialSharedTextCalls = sharedTextCalls;
+    await tester.ensureVisible(find.byKey(const ValueKey('restore-backup')));
+    final restoreButton = find.byKey(const ValueKey('restore-backup'));
+    expect(tester.widget<OutlinedButton>(restoreButton).enabled, isTrue);
+    await tester.tap(restoreButton);
+    await tester.pumpAndSettle();
+    expect(tester.widget<OutlinedButton>(restoreButton).enabled, isFalse);
+
+    sharedTextReply = () async => {'text': 'shared source'};
+    await _notifySharedText(tester);
+    expect(sharedTextCalls, initialSharedTextCalls + 1);
+    expect(find.byType(AlertDialog), findsNothing);
+
+    picker.complete(null);
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(_textOf(tester, 'source-text'), 'keep current source');
+    await tester.tap(find.text('Replace'));
+    await tester.pumpAndSettle();
+    expect(_textOf(tester, 'source-text'), 'shared source');
+    expect(sharedTextCalls, initialSharedTextCalls + 1);
     debugDefaultTargetPlatformOverride = null;
   });
 

@@ -35,7 +35,7 @@ mixin _WorkspaceLifecycle on State<TextWorkspacePage>
     initBackup();
     _logAccessibilityState('init');
     final draftRestore = _startDraftRestore();
-    setSharedTextDeliveryHandler(_consumeSharedText);
+    setSharedTextDeliveryHandler(_onSharedTextAvailable);
     unawaited(_enableSharedTextAfterRestore(draftRestore));
   }
 

@@ -170,7 +170,7 @@ mixin _WorkspaceBatch on State<TextWorkspacePage>
         _showBatchNotice(AppLocalizations.of(context)!.importFailureNotice);
       }
     } finally {
-      if (mounted) setState(() => _importing = false);
+      _finishImporting();
     }
   }
 

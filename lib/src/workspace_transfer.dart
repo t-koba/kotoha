@@ -6,6 +6,32 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
   set _importing(bool value);
   _TimedNotice get _sourceImportNotice;
 
+  // All import and restore exits release the shared busy state here so a
+  // share deferred during the operation is reconsidered after it ends.
+  void _finishImporting({bool audioTextImporting = false}) {
+    if (mounted) {
+      setState(() {
+        _importing = false;
+        _audioTextImporting = audioTextImporting;
+      });
+    } else {
+      _importing = false;
+      _audioTextImporting = audioTextImporting;
+    }
+    _drainPendingSharedText();
+  }
+
+  void _drainPendingSharedText() {
+    // The deferred slot holds a captured share; the flag tracks a later native
+    // notification that may still have another payload to consume.
+    if ((_sharedTextDeliveryPending || _deferredSharedText != null) &&
+        mounted &&
+        !_receivingSharedText &&
+        !_modelActionsDisabled) {
+      unawaited(_consumeSharedText());
+    }
+  }
+
   int _audioTextRequestSequence = 0;
   String? _activeAudioTextRequestId;
   String? _cancelledAudioTextRequestId;
@@ -15,6 +41,11 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
   bool _sharedTextDeliveryPending = false;
   bool _sharedTextReady = false;
   String? _deferredSharedText;
+
+  Future<void> _onSharedTextAvailable() {
+    _sharedTextDeliveryPending = true;
+    return _consumeSharedText();
+  }
 
   Future<void> _loadAudioTextFeatureEnabled() async {
     final enabled = await isAudioTextEnabled();
@@ -262,18 +293,7 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
       if (_cancelledAudioTextRequestId == audioRequestId) {
         _cancelledAudioTextRequestId = null;
       }
-      if (mounted) {
-        setState(() {
-          _importing = false;
-          _audioTextImporting = false;
-        });
-        if (_sharedTextDeliveryPending &&
-            !_receivingSharedText &&
-            !_modelActionsDisabled) {
-          _sharedTextDeliveryPending = false;
-          unawaited(_consumeSharedText());
-        }
-      }
+      _finishImporting();
     }
   }
 
@@ -285,7 +305,9 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
   }
 
   Future<void> _consumeSharedText() async {
-    if (!_sharedTextReady || _modelActionsDisabled || _receivingSharedText) {
+    // Drain the native one-shot while busy; the deferred slot protects it from
+    // a later share, while the replacement UI still waits for an idle workspace.
+    if (!_sharedTextReady || _receivingSharedText) {
       _sharedTextDeliveryPending = true;
       return;
     }
@@ -299,7 +321,6 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
           if (!mounted) return;
           if (text != null && _modelActionsDisabled) {
             _deferredSharedText = text;
-            _sharedTextDeliveryPending = true;
           } else if (text != null) {
             await _importSourceDocument(sharedText: text);
           }
@@ -319,10 +340,7 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
       } while (_sharedTextDeliveryPending && mounted && !_modelActionsDisabled);
     } finally {
       _receivingSharedText = false;
-      if (_sharedTextDeliveryPending && mounted && !_modelActionsDisabled) {
-        _sharedTextDeliveryPending = false;
-        unawaited(_consumeSharedText());
-      }
+      _drainPendingSharedText();
     }
   }
 
@@ -490,7 +508,7 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
       }
     } finally {
       _endGuardedRestore(guard);
-      if (mounted) setState(() => _importing = false);
+      _finishImporting();
     }
   }
 

@@ -369,9 +369,7 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
   void _onModelBusyChanged(bool busy) {
     if (!mounted || _modelBusy == busy) return;
     setState(() => _modelBusy = busy);
-    if (!busy && _sharedTextDeliveryPending) {
-      unawaited(_consumeSharedText());
-    }
+    if (!busy) _drainPendingSharedText();
   }
 
   @override

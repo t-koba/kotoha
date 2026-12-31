@@ -388,7 +388,7 @@ void main() {
         setModelBusy(tester, true);
         await tester.pump();
         await notifySharedText(tester);
-        expect(sharedTextCalls, 1);
+        expect(sharedTextCalls, 2);
         preserved(tester, 'keep');
         expect(find.byType(AlertDialog), findsNothing);
 
@@ -400,6 +400,51 @@ void main() {
         await tester.pumpAndSettle();
         preserved(tester, 'shared source');
         expect(sharedTextCalls, 2);
+      });
+
+      mobileTest('keeps shared text across a canceled workspace restore', (
+        tester,
+      ) async {
+        await startWorkspace(tester);
+        await tester.enterText(field('source-text'), 'keep');
+        await tester.enterText(field('source-language'), 'ja');
+        await tester.enterText(field('target-language-0'), 'en');
+        await tester.enterText(field('translation-text-0'), 'manual');
+        await tester.pumpAndSettle();
+        final initialSharedTextCalls = sharedTextCalls;
+        final selected = Completer<Object?>();
+        reply = () => selected.future;
+        await tester.ensureVisible(field('restore-workspace'));
+        await tester.tap(field('restore-workspace'));
+        await tester.pumpAndSettle();
+
+        final shares = <Object?>[
+          {'text': 'first shared source'},
+          {'text': 'later shared source'},
+        ];
+        sharedTextReply = () async => shares.removeAt(0);
+        await notifySharedText(tester);
+        expect(sharedTextCalls, initialSharedTextCalls + 1);
+        await notifySharedText(tester);
+        expect(sharedTextCalls, initialSharedTextCalls + 1);
+        preserved(tester, 'keep');
+        expect(find.byType(AlertDialog), findsNothing);
+
+        selected.complete(null);
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsOneWidget);
+        preserved(tester, 'keep');
+        await tester.tap(find.text('Replace'));
+        await tester.pumpAndSettle();
+        preserved(tester, 'first shared source');
+        expect(sharedTextCalls, initialSharedTextCalls + 2);
+        expect(find.byType(AlertDialog), findsOneWidget);
+
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+        preserved(tester, 'first shared source');
+        expect(sharedTextCalls, initialSharedTextCalls + 2);
+        expect(find.byType(AlertDialog), findsNothing);
       });
 
       mobileTest('defers a share if model work starts during handoff', (
