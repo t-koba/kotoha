@@ -1084,6 +1084,124 @@ void main() {
     },
     variant: const TargetPlatformVariant({TargetPlatform.android}),
   );
+
+  for (final fixture in [
+    (
+      label: 'SRT',
+      fileName: 'captions.srt',
+      source:
+          '1\n00:00:01,000 --> 00:00:02,000\nHallo\nWelt\n\n'
+          '2\n00:00:02,500 --> 00:00:03,000\n',
+      dispatched: ['Hallo\nWelt'],
+      expected:
+          '1\n00:00:01,000 --> 00:00:02,000\ntranslated Hallo\nWelt\n\n'
+          '2\n00:00:02,500 --> 00:00:03,000\n',
+    ),
+    (
+      label: 'WebVTT',
+      fileName: 'captions.vtt',
+      source:
+          'WEBVTT - Demo\nKind: captions\nLanguage: en\n\n'
+          'intro\n'
+          '00:00:01.000 --> 00:00:02.000 align:start position:10%\n'
+          'Hello\n\n'
+          'second\n'
+          '00:00:02.100 --> 00:00:03.000 line:90%\n'
+          'Next cue\n',
+      dispatched: ['Hello', 'Next cue'],
+      expected:
+          'WEBVTT - Demo\nKind: captions\nLanguage: en\n\n'
+          'intro\n'
+          '00:00:01.000 --> 00:00:02.000 align:start position:10%\n'
+          'translated Hello\n\n'
+          'second\n'
+          '00:00:02.100 --> 00:00:03.000 line:90%\n'
+          'translated Next cue\n',
+    ),
+  ]) {
+    testWidgets(
+      '${fixture.label} translation preserves cue structure and sends only text',
+      (tester) async {
+        final authorization = await acceptSyntheticModel();
+        final session = ModelSession()
+          ..authorization = authorization
+          ..registry.install(authorization)
+          ..registry.activate(authorization.manifestDigest);
+        session.grantRuntimeTranslationUse(DateTime.utc(2026, 1, 1));
+        final dispatchedTexts = <String>[];
+        var runtimeCalls = 0;
+        messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
+          if (call.method == 'resourceObservation') {
+            return normalResourceObservation();
+          }
+          if (call.method == 'cancel') return true;
+          expect(call.method, 'translate');
+          runtimeCalls++;
+          final segments = call.arguments['segments'] as List;
+          final texts = [
+            for (final segment in segments)
+              (segment as Map)['sourceText'] as String,
+          ];
+          dispatchedTexts.addAll(texts);
+          return [
+            for (final text in texts)
+              Uint8List.fromList(utf8.encode('translated $text')),
+          ];
+        });
+        messenger.setMockMethodCallHandler(textImportChannel, (call) async {
+          if (call.method == 'takeSharedText') return null;
+          if (call.method == 'audioTextEnabled') return false;
+          expect(call.method, 'open');
+          return {
+            'name': fixture.fileName,
+            'bytes': Uint8List.fromList(utf8.encode(fixture.source)),
+          };
+        });
+
+        await pumpWorkspace(tester, session: session);
+        final importSource = find.byKey(const ValueKey('import-source'));
+        await tester.tap(importSource);
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<TextField>(find.byKey(const ValueKey('source-text')))
+              .controller!
+              .text,
+          fixture.source,
+        );
+        await tester.enterText(
+          find.byKey(const ValueKey('source-language')),
+          'de',
+        );
+        await tester.enterText(
+          find.byKey(const ValueKey('target-language-0')),
+          'ar',
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          tester.widget<IconButton>(translateButton()).onPressed,
+          isNotNull,
+        );
+        await tester.ensureVisible(translateButton());
+        await tester.tap(translateButton());
+        await tester.pumpAndSettle();
+
+        expect(dispatchedTexts, fixture.dispatched);
+        expect(runtimeCalls, 1);
+        expect(
+          tester
+              .widget<TextField>(
+                find.byKey(const ValueKey('translation-text-0')),
+              )
+              .controller!
+              .text,
+          fixture.expected,
+        );
+      },
+      variant: const TargetPlatformVariant({TargetPlatform.android}),
+    );
+  }
 }
 
 // Two prompts fit in 1 MiB, but three do not after JSON escaping.

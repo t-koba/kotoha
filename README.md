@@ -90,12 +90,15 @@ blank-line-separated parts; the whole text is then kept in the first field.
 If the source or translation changes while you edit, **Apply segments** keeps
 the dialog open so you can copy your edits without overwriting newer work.
 
-**Subtitle cues.** When the source is an SRT or WebVTT subtitle, the same
-**Segments** action edits one cue at a time, each field labelled with the
-cue's source timing and text. Applying keeps every source timing and writes
-the translation as a subtitle in the source format (the optional WebVTT
-magic-line suffix, header metadata, identifiers and cue settings are
-preserved), so the card holds a translated subtitle ready to copy or export.
+**Subtitle cues.** On Android's supported local translation route, valid SRT
+and WebVTT cue text is translated without sending timestamps, identifiers,
+settings or WebVTT header metadata to the model; those fields are rebuilt from
+the source, and empty cues stay empty. When the source is an SRT or WebVTT
+subtitle, the same **Segments** action edits one cue at a time, with each
+field labelled by source timing and text. Applying keeps every source timing
+and writes a subtitle in the source format; the optional WebVTT magic-line
+suffix, header metadata, identifiers and cue settings are preserved, so the
+card holds a translated subtitle ready to copy or export.
 A previous translation that parses as a subtitle with the same cue count is
 split back by cue; otherwise blank-line-separated text is tried, and
 unassignable text is kept in the first field as above. Unsupported WebVTT

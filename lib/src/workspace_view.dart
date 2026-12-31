@@ -154,6 +154,9 @@ mixin _WorkspaceView on State<TextWorkspacePage>
     if (authorization == null || request == null) return;
     final strings = AppLocalizations.of(context)!;
     final sourcePdfLayout = _sourcePdfLayout;
+    final sourceSubtitle = sourcePdfLayout == null
+        ? parseSubtitleDocument(_sourceText.text)
+        : null;
     if (sourcePdfLayout != null &&
         sourcePdfLayout.pages.every((page) => page.needsOcr)) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -313,14 +316,14 @@ mixin _WorkspaceView on State<TextWorkspacePage>
     }
 
     try {
-      final translated = sourcePdfLayout == null
-          ? await _translateLocalText(
+      final translated = sourcePdfLayout != null
+          ? await _translatePdfDocument(
+              layout: sourcePdfLayout,
               translation: _localTranslation,
               consents: _modelSession.consents,
               registry: _modelSession.registry,
               authorization: authorization,
               request: request,
-              sourceText: _sourceText.text,
               sourceLanguage: sourceLanguage,
               targetLanguage: targetLanguage,
               glossaryTerms: glossaryTerms,
@@ -329,13 +332,29 @@ mixin _WorkspaceView on State<TextWorkspacePage>
               isCancelled: () => cancelled,
               beforeDispatch: beforeDispatch,
             )
-          : await _translatePdfDocument(
-              layout: sourcePdfLayout,
+          : sourceSubtitle != null
+          ? await _translateSubtitleDocument(
+              subtitle: sourceSubtitle,
               translation: _localTranslation,
               consents: _modelSession.consents,
               registry: _modelSession.registry,
               authorization: authorization,
               request: request,
+              sourceLanguage: sourceLanguage,
+              targetLanguage: targetLanguage,
+              glossaryTerms: glossaryTerms,
+              inputSnapshot: snapshotId,
+              onActive: (operation) => active = operation,
+              isCancelled: () => cancelled,
+              beforeDispatch: beforeDispatch,
+            )
+          : await _translateLocalText(
+              translation: _localTranslation,
+              consents: _modelSession.consents,
+              registry: _modelSession.registry,
+              authorization: authorization,
+              request: request,
+              sourceText: _sourceText.text,
               sourceLanguage: sourceLanguage,
               targetLanguage: targetLanguage,
               glossaryTerms: glossaryTerms,

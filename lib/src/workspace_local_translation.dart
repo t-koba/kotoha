@@ -124,10 +124,10 @@ Future<String?> _translateLocalText({
   return '${content.stringBefore}${translated.join()}${content.stringAfter}';
 }
 
-/// Translates imported text-layer regions as one ordered batch, then restores
-/// page and region boundaries without asking the model to generate markers.
-Future<String?> _translatePdfDocument({
-  required PdfDocumentLayout layout,
+/// Translates ordered text groups without exposing their structural markers
+/// to the model, then restores each group's original boundaries.
+Future<List<List<String>>?> _translateLocalTextGroups({
+  required List<List<String>> sourceGroups,
   required LocalTranslation translation,
   required ConsentStore consents,
   required ModelRegistry registry,
@@ -142,21 +142,22 @@ Future<String?> _translatePdfDocument({
   required FutureOr<bool> Function() beforeDispatch,
 }) async {
   final chunks = <TranslationChunk>[];
-  final regionPartsByPage =
-      <List<({String before, String after, int count})>>[];
-  for (final page in layout.pages) {
-    final regionParts = <({String before, String after, int count})>[];
-    for (final region in page.regions) {
-      final content = translationContent(region.text);
-      final parts = translationChunkParts(content.current).toList();
+  final partsByGroup = <List<({String before, String after, int count})>>[];
+  for (final group in sourceGroups) {
+    final groupParts = <({String before, String after, int count})>[];
+    for (final source in group) {
+      final content = translationContent(source);
+      final parts = content.current.isEmpty
+          ? const <TranslationChunk>[]
+          : translationChunkParts(content.current).toList();
       chunks.addAll(parts);
-      regionParts.add((
+      groupParts.add((
         before: content.stringBefore,
         after: content.stringAfter,
         count: parts.length,
       ));
     }
-    regionPartsByPage.add(regionParts);
+    partsByGroup.add(groupParts);
   }
 
   final translatedChunks = await _translateLocalChunks(
@@ -177,23 +178,100 @@ Future<String?> _translatePdfDocument({
   if (translatedChunks == null || isCancelled()) return null;
 
   var chunkIndex = 0;
-  final translatedRegionsByPage = <List<String>>[];
-  for (final pageRegions in regionPartsByPage) {
-    final translatedRegions = <String>[];
-    for (final region in pageRegions) {
-      final text = StringBuffer(region.before);
-      for (var index = 0; index < region.count; index++) {
+  final translatedGroups = <List<String>>[];
+  for (final groupParts in partsByGroup) {
+    final translatedGroup = <String>[];
+    for (final part in groupParts) {
+      final text = StringBuffer(part.before);
+      for (var index = 0; index < part.count; index++) {
         text.write(translatedChunks[chunkIndex++]);
       }
-      text.write(region.after);
-      translatedRegions.add(text.toString());
+      text.write(part.after);
+      translatedGroup.add(text.toString());
     }
-    translatedRegionsByPage.add(translatedRegions);
+    translatedGroups.add(translatedGroup);
   }
   if (chunkIndex != translatedChunks.length) {
     throw StateError(
-      'PDF translation region mapping did not consume all output',
+      'Translation text-group mapping did not consume all output',
     );
   }
+  return translatedGroups;
+}
+
+/// Translates imported text-layer regions as one ordered batch, then restores
+/// page and region boundaries without asking the model to generate markers.
+Future<String?> _translatePdfDocument({
+  required PdfDocumentLayout layout,
+  required LocalTranslation translation,
+  required ConsentStore consents,
+  required ModelRegistry registry,
+  required EphemeralModelAuthorization authorization,
+  required PlanRequest request,
+  required String sourceLanguage,
+  required String targetLanguage,
+  required List<PromptTerm> glossaryTerms,
+  required String inputSnapshot,
+  required void Function(AndroidLocalTranslationOperation?) onActive,
+  required bool Function() isCancelled,
+  required FutureOr<bool> Function() beforeDispatch,
+}) async {
+  final translatedRegionsByPage = await _translateLocalTextGroups(
+    sourceGroups: [
+      for (final page in layout.pages)
+        [for (final region in page.regions) region.text],
+    ],
+    translation: translation,
+    consents: consents,
+    registry: registry,
+    authorization: authorization,
+    request: request,
+    sourceLanguage: sourceLanguage,
+    targetLanguage: targetLanguage,
+    glossaryTerms: glossaryTerms,
+    inputSnapshot: inputSnapshot,
+    onActive: onActive,
+    isCancelled: isCancelled,
+    beforeDispatch: beforeDispatch,
+  );
+  if (translatedRegionsByPage == null || isCancelled()) return null;
   return layout.translatedText(translatedRegionsByPage);
+}
+
+/// Translates only supported subtitle cue text, then restores source timing,
+/// headers, identifiers and settings from the parsed document.
+Future<String?> _translateSubtitleDocument({
+  required SubtitleDocument subtitle,
+  required LocalTranslation translation,
+  required ConsentStore consents,
+  required ModelRegistry registry,
+  required EphemeralModelAuthorization authorization,
+  required PlanRequest request,
+  required String sourceLanguage,
+  required String targetLanguage,
+  required List<PromptTerm> glossaryTerms,
+  required String inputSnapshot,
+  required void Function(AndroidLocalTranslationOperation?) onActive,
+  required bool Function() isCancelled,
+  required FutureOr<bool> Function() beforeDispatch,
+}) async {
+  final translatedGroups = await _translateLocalTextGroups(
+    sourceGroups: [
+      [for (final cue in subtitle.cues) cue.text],
+    ],
+    translation: translation,
+    consents: consents,
+    registry: registry,
+    authorization: authorization,
+    request: request,
+    sourceLanguage: sourceLanguage,
+    targetLanguage: targetLanguage,
+    glossaryTerms: glossaryTerms,
+    inputSnapshot: inputSnapshot,
+    onActive: onActive,
+    isCancelled: isCancelled,
+    beforeDispatch: beforeDispatch,
+  );
+  if (translatedGroups == null || isCancelled()) return null;
+  return applySubtitleTranslation(subtitle, translatedGroups.single);
 }
