@@ -33,7 +33,23 @@ the pinned model’s documented coverage.
 
 ## Evidence and remaining gates
 
-Ordinary published pushes keep `run_plamo_inference=false` and exercise only synthetic lifecycle coverage. The input-free workflow wrapper is dispatched explicitly with the pinned English-license digest, `run_plamo_inference=true`, and import-only disabled. Its native F01 run now measures only the two directions declared by the evidence route policy; schema 4 records other vector directions as `not_assessed` with `route_not_configured`, distinct from `inference_not_attempted` after a runtime failure, rather than requiring them as an all-direction gate. The separate Flutter app-route tests remain the end-to-end checks for those configured directions.
+Ordinary published pushes keep `run_plamo_inference=false` and exercise only
+synthetic lifecycle coverage. The separately dispatched, input-free `Android
+PLaMo inference evidence` wrapper has no model-path input; it sets the pinned
+English-license digest, `run_plamo_inference=true`, and import-only disabled.
+Its reusable job fetches and verifies the pinned license and Q4_K_M package into
+`$RUNNER_TEMP` on the isolated GitHub runner, stages that verified copy into a
+disposable API 35 emulator, and exercises the local app import and translation
+routes. The package is not a repository asset or part of an ordinary app build,
+and the product route still expects a user-supplied local package rather than
+an app network download. The emulator is disconnected before inference. This
+is authorized evaluation evidence, not product deployment or a distribution
+grant. Its native F01 run measures only the two directions declared by the
+evidence route policy; schema 4 records other vector directions as
+`not_assessed` with `route_not_configured`, distinct from
+`inference_not_attempted` after a runtime failure, rather than requiring them
+as an all-direction gate. The separate Flutter app-route tests remain the
+end-to-end checks for those configured directions.
 
 Run `52822565343` also removed the selected source before the native consumer
 and workspace route tests reopened the app-private copy. The Flutter route tests
