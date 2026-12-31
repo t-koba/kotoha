@@ -618,6 +618,22 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
     return field(id)
   }
 
+  // iOS may present its first-use swipe-typing tutorial after the field has
+  // already acquired focus. If it hides Delete, wait for and dismiss the
+  // system Continue button, then keep the real Delete-key assertion below.
+  private func dismissSwipeTypingIntroductionIfBlockingKeyboard() {
+    let continueButton = app.buttons["Continue"]
+    let hittable = NSPredicate { _, _ in
+      continueButton.exists && continueButton.isHittable
+    }
+    _ = XCTWaiter.wait(
+      for: [XCTNSPredicateExpectation(predicate: hittable, object: nil)],
+      timeout: min(5, timeout))
+    if continueButton.exists && continueButton.isHittable {
+      continueButton.tap()
+    }
+  }
+
   private func checkField(
     _ id: String,
     label: String,
@@ -639,14 +655,6 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
     assertField(id, label: label, value: "العربية")
     assertKeyboardFocus(id)
 
-    // A first-use iOS keyboard swipe-typing tutorial can cover the Delete key.
-    // Dismiss its system Continue button when present; keep the key assertion below.
-    let keyboardIntroductionContinue = app.buttons["Continue"]
-    if keyboardIntroductionContinue.waitForExistence(timeout: 1)
-      && keyboardIntroductionContinue.isHittable {
-      keyboardIntroductionContinue.tap()
-    }
-
     // Keep the RTL clear and LTR insertion as separate keyboard transactions.
     // The field rebuilds when direction changes; check the empty LTR state and
     // retained focus before typing, without retapping to mask a focus loss.
@@ -659,9 +667,19 @@ final class LanguageFieldAccessibilityTests: XCTestCase {
       let deleteKey = app.keys.matching(identifier: "delete").firstMatch
       XCTAssertTrue(deleteKey.waitForExistence(timeout: timeout),
                     "Software keyboard Delete key must exist while editing \(id)")
-      XCTAssertTrue(deleteKey.isHittable,
+      if !deleteKey.isHittable {
+        dismissSwipeTypingIntroductionIfBlockingKeyboard()
+      }
+      let currentDeleteKey = app.keys.matching(identifier: "delete").firstMatch
+      let hittable = NSPredicate { _, _ in
+        currentDeleteKey.exists && currentDeleteKey.isHittable
+      }
+      _ = XCTWaiter.wait(
+        for: [XCTNSPredicateExpectation(predicate: hittable, object: nil)],
+        timeout: min(3, timeout))
+      XCTAssertTrue(currentDeleteKey.isHittable,
                     "Software keyboard Delete key must be hittable while editing \(id)")
-      deleteKey.tap()
+      currentDeleteKey.tap()
       expectedAfterDelete.removeLast()
       // Observe each value change before the next tap, so a missing transition
       // is attributed to the exact key instead of only the final empty state.
