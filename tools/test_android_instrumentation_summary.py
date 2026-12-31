@@ -297,7 +297,32 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
             f01_upload,
         )
         self.assertIn("retention-days: 7", f01_upload)
-        self.assertIn("adb shell run-as org.kotoha.app rm -f files/plamo-f01-results.json", workflow)
+        cleanup = self._named_step_block(
+            workflow, "Remove the source before reopening the private copy"
+        )
+        self.assertIn(
+            "if: ${{ inputs.run_plamo_inference || inputs.run_plamo_import_only }}",
+            cleanup,
+        )
+        cleanup = re.sub(r"\\[ \t]*\n[ \t]*", " ", cleanup)
+        removed = {
+            path
+            for command in re.findall(
+                r"adb shell run-as org\.kotoha\.app rm -f[ \t]+([^\n]+)",
+                cleanup,
+            )
+            for path in command.split()
+        }
+        self.assertTrue(
+            {
+                "files/plamo-f01-results.json",
+                "files/plamo-f01-failure-status.json",
+                "files/plamo-resource-probe.json",
+                "files/plamo-resource-probe-status.json",
+                "files/plamo-workspace-metrics",
+            }.issubset(removed),
+            f"PLaMo diagnostics remain in the app sandbox: {sorted(removed)}",
+        )
         self.assertIn(
             "integration_test/plamo_translation_route_test.dart", workflow
         )
