@@ -48,8 +48,8 @@ final class ModelSession extends ChangeNotifier {
   EphemeralModelAuthorization? _authorization;
 
   /// The session's accepted authorization. Assigning a new one — or
-  /// clearing it, as the panel does on consent clear, re-review and
-  /// disposal — revokes the previous authorization's runtime-use receipt.
+  /// clearing it — revokes the previous authorization's runtime-use receipt.
+  /// Session disposal revokes and clears it without notifying listeners.
   EphemeralModelAuthorization? get authorization => _authorization;
   set authorization(EphemeralModelAuthorization? value) {
     final previousReceiptId = _runtimeUseReceiptId;
@@ -115,6 +115,14 @@ final class ModelSession extends ChangeNotifier {
     final revoked = receiptId != null && consents.revoke(receiptId);
     if (revoked) notifyListeners();
     return revoked;
+  }
+
+  @override
+  void dispose() {
+    final receiptId = _runtimeUseReceiptId;
+    _authorization = null;
+    if (receiptId != null) consents.revoke(receiptId);
+    super.dispose();
   }
 }
 
@@ -229,7 +237,6 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
   @override
   void dispose() {
     _forgetModelBinding();
-    _sessionModelAuthorization = null;
     _modelStatusTimer?.cancel();
     if (_busy) {
       // Release the page action lock without calling setState during unmount.

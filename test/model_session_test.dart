@@ -80,6 +80,31 @@ void main() {
     },
   );
 
+  test('disposal revokes runtime consent without notifying listeners', () {
+    final session = ModelSession()..authorization = authorization;
+    session.grantRuntimeTranslationUse(now);
+    var notifications = 0;
+    session.addListener(() => notifications++);
+
+    expect(session.runtimeTranslationAllowed, isTrue);
+    session.dispose();
+
+    expect(session.authorization, isNull);
+    expect(session.runtimeTranslationAllowed, isFalse);
+    expect(
+      session.consents.activeFor(
+        authorization.manifestDigest,
+        authorization.termsDigest,
+        ConsentPurpose.translation,
+        'translation.text',
+        authorization.modelId,
+        'kotoha.local',
+      ),
+      isNull,
+    );
+    expect(notifications, 0);
+  });
+
   test('grant covers the gate; revoke withdraws it; re-grant supersedes', () {
     final session = ModelSession()..authorization = authorization;
 
