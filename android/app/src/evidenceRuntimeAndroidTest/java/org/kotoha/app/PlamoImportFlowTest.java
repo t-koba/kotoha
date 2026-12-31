@@ -153,12 +153,12 @@ public final class PlamoImportFlowTest extends MainActivityTestBase {
             awaitLabel("stage=integrity-success-not-seen", INTEGRITY_SUCCESS,
                     LONG_OPERATION_TIMEOUT_MILLIS);
             reveal("stage=binding-active", n -> named(n, BINDING_ACTIVE)).recycle();
-            // The ordinary entry point has no deployed prompt policy. The
-            // configured workspace exercises the separate opt-in after restart.
-            reveal("stage=runtime-unavailable",
-                    n -> named(n, "On-device translation is unavailable.")).recycle();
+            // The supported route is visible, but package import and terms
+            // acceptance do not grant session runtime permission.
+            reveal("stage=runtime-use-available",
+                    n -> named(n, RUNTIME_USE_ALLOW)).recycle();
             AccessibilityNodeInfo runtimeUse =
-                    findInApplication(n -> named(n, RUNTIME_USE_ACTIVE) || named(n, RUNTIME_USE_ALLOW));
+                    findInApplication(n -> named(n, RUNTIME_USE_ACTIVE));
             if (runtimeUse != null) {
                 runtimeUse.recycle();
                 fail("stage=unexpected-runtime-permission");
