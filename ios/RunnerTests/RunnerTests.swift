@@ -160,7 +160,7 @@ class RunnerTests: XCTestCase {
     XCTAssertEqual(stops, 3, "An over-duration file releases its scope immediately")
   }
 
-  func testSpeechRequestFailsClosedAndReturnsFinalOnDeviceText() throws {
+  func testSpeechRequestRequiresOnDeviceRecognitionAndDisablesPartialResults() throws {
     let url = URL(fileURLWithPath: "/synthetic/audio.m4a")
     XCTAssertNil(TextImportPlugin.makeOnDeviceSpeechRequest(url: url, supported: false))
     let request = try XCTUnwrap(

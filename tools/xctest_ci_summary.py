@@ -42,7 +42,7 @@ _IOS_NATIVE_RUNNER_CASES = {
     "RunnerTests/testOptInNativeReadMemoryProfile()": "native-read-memory-profile",
     "RunnerTests/testSpeechLanguageSelectionRequiresExactOrUniqueBaseMatch()": "speech-language-selection",
     "RunnerTests/testAudioImportBoundsAndScopedAccessLifetime()": "audio-import-bounds-and-scope",
-    "RunnerTests/testSpeechRequestFailsClosedAndReturnsFinalOnDeviceText()": "speech-request-on-device",
+    "RunnerTests/testSpeechRequestRequiresOnDeviceRecognitionAndDisablesPartialResults()": "speech-request-on-device",
     "RunnerTests/testAudioReaderEnforcesRealFileDurationLimit()": "audio-duration-limit",
     "RunnerTests/testTextImportReaderScopeAndReadFailures()": "import-scope-and-read-failures",
     "RunnerTests/testTextImportReaderEnforcesSizeBeforeAndDuringRead()": "import-size-enforcement",
