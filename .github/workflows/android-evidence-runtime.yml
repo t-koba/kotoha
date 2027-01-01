@@ -596,9 +596,9 @@ jobs:
                           continue
                       if result.returncode == 0:
                           exit_info.append(result.stdout.decode("utf-8", errors="replace"))
-                  exit_reason = summarize_process_exit("\n".join(exit_info), process_id)
+                  exit_summary = summarize_process_exit("\n".join(exit_info), process_id)
                   (staging / "process-exit.json").write_text(
-                      json.dumps({"schema_version": 1, "reason": exit_reason}, sort_keys=True)
+                      json.dumps({"schema_version": 2, **exit_summary}, sort_keys=True)
                       + "\n",
                       encoding="utf-8",
                   )
