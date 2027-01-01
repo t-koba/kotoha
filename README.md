@@ -396,17 +396,17 @@ source field and every translation field.
   only asks the framework not to offer autofill for these fields. Whether the
   OS or keyboard offers autofill, suggestions, or learning remains outside
   Kotoha's control — check their privacy settings and review text before output.
-- Kotoha does not record microphone audio. An iOS user-selected audio-file
-  transcription path is under validation and remains disabled by default in
-  this build. If enabled, it accepts one file up to 16 MiB and five minutes,
-  requires Speech authorization and a matching Apple Speech locale that reports
-  on-device support, sets `requiresOnDeviceRecognition`, and fails closed
-  rather than falling back to network recognition. Kotoha does not bundle or
-  download speech weights or copy the selected file into its own storage; a
-  file provider may stage or download a selection independently. Recognition
-  returns no timestamps, speaker labels or layout. Accuracy, locale coverage
-  and physical-device behavior are not established. Audio/video capture, live
-  transcription and video import are not provided.
+- Kotoha does not record microphone audio. On iOS, users can select an
+  audio file for transcription into editable source text. The route accepts one
+  file up to 16 MiB and five minutes, requires Speech authorization and a
+  matching Apple Speech locale that reports on-device support, sets
+  `requiresOnDeviceRecognition`, and fails closed rather than falling back to
+  network recognition. Kotoha does not bundle or download speech weights or
+  copy the selected file into its own storage; a file provider may stage or
+  download a selection independently. Recognition returns no timestamps,
+  speaker labels or layout. An iOS Simulator test passed, but accuracy, locale
+  coverage and physical-device behavior are not established. Audio/video
+  capture, live transcription and video import are not provided.
 - System keyboards may separately offer dictation. If used, capture and
   processing are controlled by the OS or input method, and the resulting text
   is ordinary user input to Kotoha.

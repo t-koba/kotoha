@@ -2,25 +2,27 @@
 
 ## Current Kotoha state
 
-An iOS file-only speech-to-text route is implemented behind the deployment
-boolean `KotohaAudioTextEnabled`, which is false by default. The route is not
-available in the UI until exact-head iOS simulator CI establishes a successful
-on-device recognition path. When enabled, it accepts one selected audio file up
-to 16 MiB and five minutes, uses the source-language field to select a reported
-Speech locale, and returns only final plain text to the existing source editor.
-Speech authorization is required. If the locale is unavailable or the
-recognizer does not report on-device support, the operation fails closed. The
-request sets `requiresOnDeviceRecognition = true`; there is no network-
-recognition fallback, bundled model, or automatic model download.
+The iOS app exposes a file-only speech-to-text route through the deployment
+boolean `KotohaAudioTextEnabled`, set true in `Info.plist`; a missing or false
+value still disables the native entry point. The selected file is transcribed
+into final editable source text. The exact published iOS Simulator run
+`53093871302` on SHA `8bef6c4ecebbe5538e6ea7a99217285c9fd70648` passed the
+`audio-transcription-on-device` native test on iOS 26.2 Simulator; this is not
+physical-device, broad locale, or recognition-quality evidence.
+
+The route accepts one selected audio file up to 16 MiB and five minutes, uses
+the source-language field to select an exact or uniquely matching reported
+Speech locale, and requires Speech authorization. If the locale is unavailable
+or the recognizer does not report on-device support, the operation fails
+closed. The request sets `requiresOnDeviceRecognition = true`; there is no
+network-recognition fallback, bundled model, or automatic model download.
 
 The native request retains scoped access to the selected file only while active
 and does not copy audio into Kotoha storage. A file provider may stage or
 download a selection under its own policy. Native cancellation, authorization
 failures, and late results must leave the draft unchanged. The route does not
 record microphone input and does not provide live capture, video, timestamps,
-speaker labels or layout. The on-device support property establishes
-capability, not recognition quality, universal locale coverage, or
-physical-device behavior. Full F17/F18 acceptance remains open.
+speaker labels or layout. Full F17/F18 acceptance remains open.
 
 ## Apple Speech file route
 

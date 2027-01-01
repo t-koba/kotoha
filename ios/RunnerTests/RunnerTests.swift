@@ -579,9 +579,20 @@ class RunnerTests: XCTestCase {
   }
 
   @MainActor
-  func testAudioTextRouteIsDisabledByDeploymentDefault() {
+  func testAudioTextRouteIsEnabledByDeploymentDefault() {
     let plugin = TextImportPlugin()
-    XCTAssertFalse(plugin.reader.audioTextEnabled())
+    XCTAssertTrue(plugin.reader.audioTextEnabled())
+    plugin.handle(
+      FlutterMethodCall(methodName: "audioTextEnabled", arguments: nil)
+    ) { result in
+      XCTAssertEqual(result as? Bool, true)
+    }
+  }
+
+  @MainActor
+  func testAudioTextRouteFailsClosedWhenDeploymentGateIsOff() {
+    let plugin = TextImportPlugin()
+    plugin.reader.audioTextEnabled = { false }
     plugin.handle(
       FlutterMethodCall(
         methodName: "openAudioText",
