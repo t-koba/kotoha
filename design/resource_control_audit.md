@@ -126,6 +126,19 @@ These are API 35 emulator observations, not physical-device values or resident
 model-only bytes. The earlier native crash remains unclassified; the later
 success does not prove the load-mode change alone caused it.
 
+The later default-threshold route run `53170209697` on published SHA
+`29bd3d7f76d56aec588a65219fbfab7ecd76fe25` failed at the ja-en output wait
+(`vcs-read/6ae968bd9da84e268c389c2177213a70`). Its sanitized summary records
+cumulative model and context counts of one acquire and one release each, but
+zero native counter deltas for ja-en; the preceding en-ja job accounts for the
+single balanced lifecycle. The summary also records `translation_active=inactive`
+and `failure_notice=none`, without establishing why the second route did not
+produce output. The workflow exports its two-direction workspace CSV only when
+the route step succeeds, so this run produced no such metrics. The separate
+F01 meaning report (`vcs-read/2a9497b95567480f815b9601cb227e0b`) is not workspace
+lifecycle evidence. This run does not establish a second native reload/release
+or retained-model reuse, and it does not justify changing the default policy.
+
 ## F34 status
 
 The Android route uses advisory low-memory, power-save and thermal
