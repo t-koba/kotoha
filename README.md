@@ -60,13 +60,25 @@
    content, Kotoha asks before replacing it. Sharing never starts translation.
 2. Choose **Add translation**, fill in **Target language** (for example `en`),
    and type into **Translation text**.
+
+**Translate on device (supported Android only).** On API 35+ 64-bit
+`arm64-v8a` or `x86_64` devices, activate the user-supplied PLaMo package and
+separately allow runtime use for the current session (see
+[Android model setup](#model-package-review-and-storage-controls-android-flow)).
+Then use the card’s **Translate on device** action for English → Japanese or
+Japanese → English. Kotoha asks before replacing non-empty text. The result
+stays in the draft, starts pending review, and is not saved until you explicitly
+choose **Save workspace**. On unsupported Android devices and other platforms,
+enter translations manually.
+
 3. Use **Copy translation {N}** to copy one translation to the OS clipboard, or
    **Remove translation {N}** to discard a card. Removing a non-empty card asks
-   **Remove translation?** first; **Keep** cancels. After confirming, choose **Undo removal**
-   at the former card position to restore the language, text and review status.
-   If the source changed meanwhile, restored text needs review. The option has
-   no timer and lasts only in memory until used, dismissed, another card is
-   removed (even an empty one), or a workspace is restored.
+   **Remove translation?** first; **Keep** cancels. After confirming, choose
+   **Undo removal** at the former card position to restore the language, text
+   and review status. If the source changed meanwhile, restored text needs
+   review. The option has no timer and lasts only in memory until used,
+   dismissed, another card is removed (even an empty one), or a workspace is
+   restored.
 4. **Copy workspace** copies the source and all translations as one document to
    the OS clipboard. Copied text may be accessed, retained, or shared by the OS
    or clipboard features; copying neither saves nor deletes an explicitly
@@ -440,13 +452,21 @@ source field and every translation field.
 
 ## Model-package review and storage controls (Android flow)
 
-The Android model-management flow separates terms review, file verification,
-and package storage. Installing and activating the exact PLaMo binding plus
-separate runtime-use consent are required before the workspace translate
-action can enable. The supported app profile supplies only English ↔ Japanese
-prompting and packages the native runtime; package review or storage alone
-cannot enable another model or direction. These actions do not establish model
-origin, authenticity, licensing, or redistribution rights. Publisher-signed
+The Android model controls are above **Source text**. For a new local PLaMo
+package, choose **Import PLaMo from a local folder**, select the `PLaMo` folder
+below, and accept its displayed terms. Then choose **Copy model package**,
+confirm, and select the same folder again; Kotoha verifies it again and stores
+an app-private, no-backup copy. A copy already stored by Kotoha can instead be
+activated through **Stored model packages** → **Review terms offline** and
+acceptance for the current session. Finally choose **Allow on-device
+translation** and confirm its separate runtime permission. That permission
+expires with the session. Only after these steps is the card action available
+for the configured English ↔ Japanese directions. The model is user-supplied;
+Kotoha does not bundle or download its weights.
+
+Terms review, file verification, copying, and runtime permission are separate
+actions. The displayed publisher and file digests do not establish model origin,
+authenticity, license approval, or redistribution rights. Publisher-signed
 package review requires deployment-configured trusted manifest keys through
 `KOTOHA_MODEL_MANIFEST_TRUSTED_KEYS_JSON`; its default is `[]`, so that review
 fails closed before opening the provider folder picker or reading package
