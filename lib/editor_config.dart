@@ -67,7 +67,8 @@ final int translationOutputTokensPerPromptToken =
 /// can be overridden at build time with the named `--dart-define` below.
 /// Invalid overrides are rejected by `ResourceConfig` when it is constructed.
 
-/// Shared host-memory ceiling in bytes, passed to `hostMemoryBudgetBytes`.
+/// Soft threshold for retaining a native model, measured against its declared
+/// weight-file size; it is not an inference-memory cap.
 ///
 /// Override with
 /// `--dart-define=KOTOHA_RESOURCE_HOST_MEMORY_BUDGET_BYTES=<bytes>`.

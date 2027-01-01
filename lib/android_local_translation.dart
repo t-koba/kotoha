@@ -232,6 +232,7 @@ Future<T> _executeDispatch<T>({
       'modelId': modelId,
       'termsDigest': termsDigest,
       'provenance': provenance,
+      'hostMemoryBudgetBytes': resourceHostMemoryBudgetBytes,
       'generationBudget': generationBudget.toNativeRequest(),
       'segments': [
         for (final segment in segments)
@@ -320,6 +321,16 @@ final class AndroidLocalTranslation {
   }
 
   final MethodChannel _channel;
+
+  /// Releases any resident native model. The platform call is a no-op when
+  /// this consumer is not registered; a native teardown failure is propagated.
+  Future<void> releaseResidentModel() async {
+    try {
+      await _channel.invokeMethod<void>('releaseResidentModel');
+    } on MissingPluginException {
+      // Platforms/builds without the Android runtime cannot own this model.
+    }
+  }
 
   /// Reads current Android pressure without inferring unavailable signals or
   /// applying policy. A missing platform method produces an unknown snapshot.

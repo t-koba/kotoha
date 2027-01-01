@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kotoha/android_local_translation.dart';
 import 'package:kotoha/consent_store.dart';
+import 'package:kotoha/editor_config.dart' show resourceHostMemoryBudgetBytes;
 import 'package:kotoha/execution_plan.dart';
 import 'package:kotoha/local_translation.dart';
 import 'package:kotoha/model_registry.dart';
@@ -227,7 +228,33 @@ void main() {
       captured!.arguments['generationBudget'],
       GenerationBudget.fromEnvironment().toNativeRequest(),
     );
+    expect(
+      captured!.arguments['hostMemoryBudgetBytes'],
+      resourceHostMemoryBudgetBytes,
+    );
   });
+
+  test(
+    'resident model release is forwarded and teardown errors propagate',
+    () async {
+      var calls = 0;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls++;
+        expect(call.method, 'releaseResidentModel');
+        return null;
+      });
+      await syntheticService().releaseResidentModel();
+      expect(calls, 1);
+
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        throw PlatformException(code: 'native_teardown_failed');
+      });
+      await expectLater(
+        syntheticService().releaseResidentModel(),
+        throwsA(isA<PlatformException>()),
+      );
+    },
+  );
 
   test(
     'caller snapshot ids pass through per dispatch, never derived',

@@ -41,6 +41,12 @@ const _directions = <_Direction>[
   (sourceLanguage: 'ja', sourceText: 'こんにちは。', targetLanguage: 'en'),
 ];
 
+const _keepStoredPackageForRetentionRun = bool.fromEnvironment(
+  'KOTOHA_TEST_KEEP_PACKAGE',
+);
+const _expectResidentModel = bool.fromEnvironment(
+  'KOTOHA_TEST_EXPECT_RESIDENT_MODEL',
+);
 String? _storedManifestDigest;
 var _previousRouteCleanupConfirmed = true;
 
@@ -89,7 +95,7 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets(
-    'user-local PLaMo workspace releases and reloads across directions',
+    'user-local PLaMo workspace follows the native retention budget',
     (tester) async {
       if (!Platform.isAndroid) fail('This evidence test requires Android.');
       if (!_previousRouteCleanupConfirmed) {
@@ -105,8 +111,67 @@ void main() {
           storedIdentity,
           draftStore: draftStore,
         );
-        for (final direction in _directions) {
-          await _translateDirection(tester, direction);
+        final retainModel = _expectResidentModel;
+        for (var index = 0; index < _directions.length; index++) {
+          await _translateDirection(
+            tester,
+            _directions[index],
+            expectResidentModelBefore: retainModel && index != 0,
+            expectResidentModelAfter: retainModel,
+          );
+        }
+        if (retainModel) {
+          await expectLater(
+            AndroidPackageReader.deleteStored(storedIdentity.manifestDigest),
+            throwsA(
+              isA<PlatformException>().having(
+                (error) => error.code,
+                'code',
+                'busy',
+              ),
+            ),
+          );
+          final beforeBackground = await _readNativeLifetime();
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.paused,
+          );
+          await tester.pump();
+          final afterBackground = await _waitForNativeLifetime(
+            tester,
+            (lifetime) =>
+                lifetime.modelsAcquired == beforeBackground.modelsAcquired &&
+                lifetime.modelsReleased ==
+                    beforeBackground.modelsReleased + 1 &&
+                lifetime.contextsAcquired ==
+                    beforeBackground.contextsAcquired &&
+                lifetime.contextsReleased == beforeBackground.contextsReleased,
+            failureMessage:
+                'The Flutter background callback did not release the model.',
+          );
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.resumed,
+          );
+          await tester.pump();
+          await _translateDirection(
+            tester,
+            _directions.first,
+            expectResidentModelAfter: true,
+            recordMetrics: false,
+          );
+
+          await tester.pump(Duration(seconds: resourceIdleSeconds + 1));
+          await _waitForNativeLifetime(
+            tester,
+            (lifetime) =>
+                lifetime.modelsAcquired == afterBackground.modelsAcquired + 1 &&
+                lifetime.modelsReleased == afterBackground.modelsReleased + 1 &&
+                lifetime.contextsAcquired ==
+                    afterBackground.contextsAcquired + 1 &&
+                lifetime.contextsReleased ==
+                    afterBackground.contextsReleased + 1,
+            failureMessage:
+                'The configured idle timer did not release the model.',
+          );
         }
         expect(
           draftStore.saveCalls,
@@ -119,6 +184,18 @@ void main() {
           tester,
         );
         await tester.pumpWidget(const SizedBox.shrink());
+        try {
+          await _resourceLifecycleChannel.invokeMethod<void>(
+            'releaseResidentModel',
+          );
+          final lifetime = await _readNativeLifetime();
+          _previousRouteCleanupConfirmed =
+              _previousRouteCleanupConfirmed &&
+              lifetime.modelsAcquired == lifetime.modelsReleased &&
+              lifetime.contextsAcquired == lifetime.contextsReleased;
+        } on Exception {
+          _previousRouteCleanupConfirmed = false;
+        }
         if (!_previousRouteCleanupConfirmed) {
           fail('The workspace did not confirm translation cleanup.');
         }
@@ -130,6 +207,7 @@ void main() {
   testWidgets(
     'removes the temporary user-local PLaMo package after route checks',
     (tester) async {
+      if (_keepStoredPackageForRetentionRun) return;
       final manifestDigest = _storedManifestDigest;
       if (manifestDigest == null) return;
       if (!_previousRouteCleanupConfirmed) {
@@ -144,8 +222,11 @@ void main() {
 
 Future<void> _translateDirection(
   WidgetTester tester,
-  _Direction direction,
-) async {
+  _Direction direction, {
+  bool expectResidentModelBefore = false,
+  bool expectResidentModelAfter = false,
+  bool recordMetrics = true,
+}) async {
   final sourceLanguageFinder = find.byKey(
     const ValueKey<String>('source-language'),
   );
@@ -155,11 +236,11 @@ Future<void> _translateDirection(
   );
   final outputFinder = find.byKey(const ValueKey<String>('translation-text-0'));
   final lifetimeBefore = await _readNativeLifetime();
-  if (lifetimeBefore.modelsAcquired != lifetimeBefore.modelsReleased ||
+  final expectedLiveModels = expectResidentModelBefore ? 1 : 0;
+  if (lifetimeBefore.modelsAcquired - lifetimeBefore.modelsReleased !=
+          expectedLiveModels ||
       lifetimeBefore.contextsAcquired != lifetimeBefore.contextsReleased) {
-    fail(
-      'A previous native model or context remained live before translation.',
-    );
+    fail('Unexpected native model or context lifetime before translation.');
   }
   await tester.enterText(sourceLanguageFinder, direction.sourceLanguage);
   await tester.enterText(sourceTextFinder, direction.sourceText);
@@ -204,13 +285,17 @@ Future<void> _translateDirection(
       fail('The workspace returned no ${direction.targetLanguage} text.');
     }
     final lifetimeAfter = await _readNativeLifetime();
-    if (lifetimeAfter.modelsAcquired != lifetimeBefore.modelsAcquired + 1 ||
-        lifetimeAfter.modelsReleased != lifetimeBefore.modelsReleased + 1 ||
+    final expectedModelAcquisitions = expectResidentModelBefore ? 0 : 1;
+    final expectedModelReleases = expectResidentModelAfter ? 0 : 1;
+    if (lifetimeAfter.modelsAcquired !=
+            lifetimeBefore.modelsAcquired + expectedModelAcquisitions ||
+        lifetimeAfter.modelsReleased !=
+            lifetimeBefore.modelsReleased + expectedModelReleases ||
         lifetimeAfter.contextsAcquired != lifetimeBefore.contextsAcquired + 1 ||
-        lifetimeAfter.contextsReleased != lifetimeBefore.contextsReleased + 1) {
-      fail(
-        'The translation did not acquire and release one model/context pair.',
-      );
+        lifetimeAfter.contextsReleased != lifetimeBefore.contextsReleased + 1 ||
+        lifetimeAfter.modelsAcquired - lifetimeAfter.modelsReleased !=
+            (expectResidentModelAfter ? 1 : 0)) {
+      fail('The translation violated its model/context retention policy.');
     }
 
     await tester.pump();
@@ -231,8 +316,11 @@ Future<void> _translateDirection(
         peakAfter < peakBefore) {
       fail('Android process RSS unavailable or inconsistent.');
     }
+    if (!recordMetrics) return;
     final support = await getApplicationSupportDirectory();
-    await File('${support.path}/plamo-workspace-metrics').writeAsString(
+    await File(
+      '${support.path}/plamo-workspace-metrics-$resourceHostMemoryBudgetBytes',
+    ).writeAsString(
       '${direction.sourceLanguage},${direction.targetLanguage},'
       '$currentBefore,$peakBefore,$currentAfter,$peakAfter,'
       '$resourceHostMemoryBudgetBytes,$resourceAcceleratorMemoryBudgetBytes,'
@@ -244,11 +332,29 @@ Future<void> _translateDirection(
       '${lifetimeAfter.contextsReleased - lifetimeBefore.contextsReleased},'
       '${lifetimeAfter.modelsAcquired - lifetimeAfter.modelsReleased},'
       '${lifetimeAfter.contextsAcquired - lifetimeAfter.contextsReleased}\n',
-      mode: FileMode.append,
+      mode: direction == _directions.first ? FileMode.write : FileMode.append,
     );
   } finally {
     outputController.removeListener(observeOutput);
   }
+}
+
+Future<_NativeLifetime> _waitForNativeLifetime(
+  WidgetTester tester,
+  bool Function(_NativeLifetime lifetime) matches, {
+  required String failureMessage,
+}) async {
+  final observed = await tester.runAsync(() async {
+    var lifetime = await _readNativeLifetime();
+    final deadline = DateTime.now().add(const Duration(seconds: 30));
+    while (!matches(lifetime) && DateTime.now().isBefore(deadline)) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      lifetime = await _readNativeLifetime();
+    }
+    return lifetime;
+  });
+  if (observed == null || !matches(observed)) fail(failureMessage);
+  return observed;
 }
 
 Future<_NativeLifetime> _readNativeLifetime() async {

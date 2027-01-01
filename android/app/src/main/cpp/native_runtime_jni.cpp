@@ -79,9 +79,11 @@ void *object_of(jlong handle) {
 extern "C" JNIEXPORT jlong JNICALL
 Java_org_kotoha_app_LocalTranslationRuntimePlugin_nativeCreateRuntime(
     JNIEnv *env, jobject, jint max_compute_threads, jlong memory_budget_bytes,
-    jlong control_message_budget_bytes, jlong event_queue_budget_bytes) {
+    jlong control_message_budget_bytes, jlong event_queue_budget_bytes,
+    jlong model_retention_budget_bytes) {
     if (max_compute_threads <= 0 || memory_budget_bytes < 0 ||
-        control_message_budget_bytes < 0 || event_queue_budget_bytes < 0) {
+        control_message_budget_bytes < 0 || event_queue_budget_bytes < 0 ||
+        model_retention_budget_bytes < 0) {
         raise(env, "invalid_argument");
         return 0;
     }
@@ -96,6 +98,8 @@ Java_org_kotoha_app_LocalTranslationRuntimePlugin_nativeCreateRuntime(
             static_cast<uint64_t>(control_message_budget_bytes);
         config.event_queue_budget_bytes =
             static_cast<uint64_t>(event_queue_budget_bytes);
+        config.model_retention_budget_bytes =
+            static_cast<uint64_t>(model_retention_budget_bytes);
         kotoha_runtime *runtime = nullptr;
         const kotoha_status status = kotoha_runtime_create(&config, &runtime);
         if (status != KOTOHA_OK) {

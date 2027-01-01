@@ -136,6 +136,9 @@ final class LocalTranslation {
   Future<ResourceObservation> observeResources() =>
       _consumer.observeResources();
 
+  /// Releases the native resident model after configured idle/background.
+  Future<void> releaseResidentModel() => _consumer.releaseResidentModel();
+
   ({ModelRuntimeGrant grant, TranslationPrompting prompting}) _authorize({
     required ConsentStore consents,
     required ModelRegistry registry,

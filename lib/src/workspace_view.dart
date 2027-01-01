@@ -19,6 +19,8 @@ mixin _WorkspaceView on State<TextWorkspacePage>
   @override
   ResourceController get _resourceController;
   @override
+  void _completeResourceJob(ResourceJobHandle handle);
+  @override
   ValueNotifier<int> get _sourceGeneration;
   @override
   DraftController get _sourceText;
@@ -225,7 +227,7 @@ mixin _WorkspaceView on State<TextWorkspacePage>
     if (!admissionCurrent()) {
       if (resourceHandle != null) {
         try {
-          _resourceController.completeJob(resourceHandle);
+          _completeResourceJob(resourceHandle);
         } on ResourceException {
           // The matching handle came from this controller's admission above.
         }
@@ -393,7 +395,7 @@ mixin _WorkspaceView on State<TextWorkspacePage>
       inputs.removeListener(cancelIfStale);
       _glossaryTerms.removeListener(checkGlossary);
       try {
-        _resourceController.completeJob(resourceHandle);
+        _completeResourceJob(resourceHandle);
       } on ResourceException {
         // The matching handle came from this controller's admission above.
       }

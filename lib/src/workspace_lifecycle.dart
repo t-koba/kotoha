@@ -11,6 +11,84 @@ mixin _WorkspaceLifecycle on State<TextWorkspacePage>
         _WorkspaceView,
         _WorkspaceBatch {
   LifecycleResourceBridge get _lifecycleResourceBridge;
+  @override
+  ResourceController get _resourceController;
+  @override
+  LocalTranslation get _localTranslation;
+
+  Timer? _resourceIdleReleaseTimer;
+  Future<void>? _nativeModelRelease;
+  bool _nativeModelReleaseFailed = false;
+
+  @override
+  void _cancelResourceIdleRelease() {
+    _resourceIdleReleaseTimer?.cancel();
+    _resourceIdleReleaseTimer = null;
+  }
+
+  @override
+  Future<void> _requestNativeModelRelease() {
+    _cancelResourceIdleRelease();
+    final current = _nativeModelRelease;
+    if (current != null) return current;
+    final release = _localTranslation.releaseResidentModel();
+    _nativeModelRelease = release;
+    unawaited(
+      release.then<void>(
+        (_) {
+          if (identical(_nativeModelRelease, release)) {
+            _nativeModelRelease = null;
+          }
+        },
+        onError: (Object _, StackTrace _) {
+          _nativeModelReleaseFailed = true;
+        },
+      ),
+    );
+    return release;
+  }
+
+  @override
+  Future<void> _awaitNativeModelRelease() async {
+    final pending = _nativeModelRelease;
+    if (pending != null) await pending;
+    if (_nativeModelReleaseFailed) {
+      throw Exception('Native model release failed.');
+    }
+  }
+
+  void _scheduleResourceIdleRelease() {
+    _cancelResourceIdleRelease();
+    if (!mounted ||
+        _resourceController.state != ResourceState.active ||
+        _resourceController.queuedJobs != 0 ||
+        !_resourceController.holdsModelReference) {
+      return;
+    }
+    final idleDuration = _resourceController.config.idleDuration;
+    _resourceIdleReleaseTimer = Timer(idleDuration, () {
+      _resourceIdleReleaseTimer = null;
+      if (!mounted) return;
+      try {
+        if (_resourceController.observeIdle(idleDuration) ==
+            ResourceDecision.release) {
+          unawaited(_requestNativeModelRelease());
+        }
+      } on ResourceException {
+        // A stale timer cannot authorize a release or a later reload.
+      }
+    });
+  }
+
+  @override
+  void _completeResourceJob(ResourceJobHandle handle) {
+    final decision = _resourceController.completeJob(handle);
+    if (decision == ResourceDecision.release) {
+      unawaited(_requestNativeModelRelease());
+    } else {
+      _scheduleResourceIdleRelease();
+    }
+  }
 
   // Window close and app quit ask before unsaved edits are dropped.
   late final AppLifecycleListener _exitListener;
@@ -32,6 +110,7 @@ mixin _WorkspaceLifecycle on State<TextWorkspacePage>
     initFindReplace();
     WidgetsBinding.instance.addObserver(this);
     _exitListener = AppLifecycleListener(onExitRequested: _onExitRequested);
+    _modelSession.addListener(_onModelSessionChanged);
     initBackup();
     _logAccessibilityState('init');
     final draftRestore = _startDraftRestore();
@@ -39,11 +118,24 @@ mixin _WorkspaceLifecycle on State<TextWorkspacePage>
     unawaited(_enableSharedTextAfterRestore(draftRestore));
   }
 
+  void _onModelSessionChanged() {
+    if (!mounted) return;
+    if (!_modelSession.runtimeTranslationAllowed) {
+      unawaited(_requestNativeModelRelease());
+    }
+    setState(() {});
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     setState(() {});
     _logAccessibilityState('lifecycle-${state.name}');
     _lifecycleResourceBridge.onLifecycleChange(state);
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      unawaited(_requestNativeModelRelease());
+    }
   }
 
   @override
@@ -73,6 +165,7 @@ mixin _WorkspaceLifecycle on State<TextWorkspacePage>
     setSharedTextDeliveryHandler(null);
     _exitListener.dispose();
     WidgetsBinding.instance.removeObserver(this);
+    _modelSession.removeListener(_onModelSessionChanged);
     _sourceImportNotice.dispose();
     disposeDraft();
     disposeBackup();
@@ -82,6 +175,11 @@ mixin _WorkspaceLifecycle on State<TextWorkspacePage>
     _glossaryTerms.dispose();
     _translationJob?.cancel();
     _disposeBatch();
+    _cancelResourceIdleRelease();
+    if (_resourceController.holdsModelReference ||
+        _resourceController.queuedJobs != 0) {
+      unawaited(_requestNativeModelRelease());
+    }
     _modelSession.dispose();
     disposeFindReplace();
     _addTranslationFocusNode.dispose();

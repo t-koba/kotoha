@@ -63,6 +63,10 @@ mixin _WorkspaceBatch on State<TextWorkspacePage>
   ModelSession get _modelSession;
   ResourceController get _resourceController;
   LocalTranslation get _localTranslation;
+  void _cancelResourceIdleRelease();
+  Future<void> _awaitNativeModelRelease();
+  Future<void> _requestNativeModelRelease();
+  void _completeResourceJob(ResourceJobHandle handle);
   @override
   DraftController get _sourceLanguage;
   ValueNotifier<List<GlossaryTerm>> get _glossaryTerms;
@@ -281,6 +285,13 @@ mixin _WorkspaceBatch on State<TextWorkspacePage>
 
   Future<ResourceJobHandle?> _admitTranslationResourceJob() async {
     if (!mounted) return null;
+    _cancelResourceIdleRelease();
+    try {
+      await _awaitNativeModelRelease();
+    } catch (_) {
+      return null;
+    }
+    if (!mounted) return null;
     ResourceObservation observation;
     try {
       observation = await _localTranslation.observeResources();
@@ -293,7 +304,17 @@ mixin _WorkspaceBatch on State<TextWorkspacePage>
         requiresModel: true,
         observation: observation,
       );
+      if (admission.decision == ResourceDecision.release) {
+        unawaited(_requestNativeModelRelease());
+        return null;
+      }
       if (admission.decision == ResourceDecision.reloadNeeded) {
+        // Native teardown must have succeeded before this cold-load permission.
+        try {
+          await _awaitNativeModelRelease();
+        } catch (_) {
+          return null;
+        }
         // Acknowledge permission to attempt a cold native load; this state
         // change is not evidence that the model loaded successfully.
         _resourceController.acknowledgeReload();
@@ -603,7 +624,7 @@ mixin _WorkspaceBatch on State<TextWorkspacePage>
         } finally {
           _batchOperation = null;
           try {
-            _resourceController.completeJob(handle);
+            _completeResourceJob(handle);
           } on ResourceException {
             // The handle came from this controller for this admitted job.
           }

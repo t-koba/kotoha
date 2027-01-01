@@ -16,6 +16,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import org.json.JSONArray
 import org.json.JSONObject
@@ -105,20 +106,34 @@ internal class NativeJobHandle(private val actions: NativeJobActions) {
 /** One-job runtime caller; native teardown precedes file/store lease release. */
 internal class LocalTranslationRuntimePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
     private val main = Handler(Looper.getMainLooper())
-    private val executor = Executors.newSingleThreadExecutor { task ->
-        Thread(task, "kotoha-local-translation")
-    }
     private val operations = ConcurrentHashMap<Long, RuntimeOperation>()
     private val store = ModelPackageStore()
     private var appContext: Context? = null
     private var channel: MethodChannel? = null
 
-    // The JNI broker is process-wide, including across Flutter engine detach.
-    // Keep only outstanding ownership, never a Flutter callback or source text.
-    private class NativeOwnership(val jobId: String) {
-        var lease: ModelPackageStore.RuntimeWeightLease? = null
+    private data class PackageIdentity(
+        val manifestDigest: String,
+        val modelId: String,
+        val termsDigest: String,
+        val provenance: ModelPackageStore.Provenance,
+        val weightSha256: String,
+        val weightSize: Long,
+    )
+
+    private class ResidentSession(
+        val identity: PackageIdentity,
+        var lease: ModelPackageStore.RuntimeWeightLease?,
+    ) {
         var runtime = 0L
         var engine = 0L
+    }
+
+    // The JNI broker is process-wide, including across Flutter engine detach.
+    // Job handles/asset claims are short-lived; only one exact package session
+    // can retain a model and its live package lease between jobs.
+    private class NativeOwnership(val jobId: String) {
+        var session: ResidentSession? = null
+        var jobLease: ModelPackageStore.RuntimeWeightLease? = null
         var job = 0L
         var asset: String? = null
     }
@@ -185,7 +200,7 @@ internal class LocalTranslationRuntimePlugin : FlutterPlugin, MethodChannel.Meth
         channel = null
         operations.values.forEach { operation -> operation.requestCancel() }
         appContext = null
-        executor.shutdown()
+        enqueueNativeRelease(null)
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
@@ -194,6 +209,7 @@ internal class LocalTranslationRuntimePlugin : FlutterPlugin, MethodChannel.Meth
             "resourceObservation" -> readResourceObservation(result)
             "resourceLifecycleSnapshot" -> readResourceLifecycleSnapshot(result)
             "translate" -> startTranslation(call, result)
+            "releaseResidentModel" -> enqueueNativeRelease(result)
             "cancel" -> cancelTranslation(call, result)
             else -> result.notImplemented()
         }
@@ -290,10 +306,19 @@ internal class LocalTranslationRuntimePlugin : FlutterPlugin, MethodChannel.Meth
         val model = args["modelId"] as? String
         val terms = args["termsDigest"] as? String
         val provenance = ModelPackageStore.Provenance.parse(args["provenance"] as? String)
+        val hostMemoryBudgetBytes = integralLong(args["hostMemoryBudgetBytes"])
         val generationBudget = parseGenerationBudget(args["generationBudget"])
         val context = appContext
         if (context == null) {
             result.error("detached", "Local translation runtime is detached.", null)
+            return
+        }
+        if (releaseFailed.get() || pendingReleaseRequests.get() != 0) {
+            result.error(
+                "native_teardown_failed",
+                "The local translation model is not available.",
+                null,
+            )
             return
         }
         if ((args.keys != BATCH_REQUEST_KEYS &&
@@ -303,16 +328,18 @@ internal class LocalTranslationRuntimePlugin : FlutterPlugin, MethodChannel.Meth
             manifest == null || !ModelPackageStore.HEX_SHA256.matches(manifest) ||
             model == null || !ModelPackageStore.MODEL_ID.matches(model) ||
             terms == null || !ModelPackageStore.HEX_SHA256.matches(terms) ||
-            provenance == null
+            provenance == null ||
+            hostMemoryBudgetBytes == null || hostMemoryBudgetBytes <= 0
         ) return invalid(result)
         val operation = RuntimeOperation(id, result)
         if (operations.putIfAbsent(id, operation) != null) return invalid(result)
         try {
-            executor.execute {
+            runtimeExecutor.execute {
                 val resources = NativeOwnership("job-$id")
                 val acquired = owner.compareAndSet(null, resources)
-                var releaseFailed = false
+                var teardownFailed = false
                 var terminalConsumed = false
+                var retainResidentAllowed = false
                 var failure: String? = null
                 var output: List<ByteArray?>? = null
                 val jobId = resources.jobId
@@ -327,15 +354,17 @@ internal class LocalTranslationRuntimePlugin : FlutterPlugin, MethodChannel.Meth
                     operation.checkActive()
                     loadNativeRuntime()
                     operation.checkActive()
-                    val opened = try {
-                        store.openRuntimeWeight(
-                            context.noBackupFilesDir, manifest, model, terms, provenance, operation,
-                        )
-                    } catch (_: Exception) {
-                        // Same recovery as a failed descriptor check in the native worker.
-                        error("invalid_asset_reference")
-                    }
-                    resources.lease = opened
+                    val opened = openResidentSession(
+                        context,
+                        manifest,
+                        model,
+                        terms,
+                        checkNotNull(provenance),
+                        hostMemoryBudgetBytes,
+                        operation,
+                        resources,
+                    )
+                    retainResidentAllowed = opened.weightSize <= hostMemoryBudgetBytes
                     operation.checkActive()
                     val reference = nativeBegin(
                         jobId,
@@ -349,14 +378,6 @@ internal class LocalTranslationRuntimePlugin : FlutterPlugin, MethodChannel.Meth
                     checkNotNull(reference) { "invalid_asset_reference" }
                     resources.asset = reference
                     operation.checkActive()
-                    resources.runtime = nativeCreateRuntime(
-                        MAX_COMPUTE_THREADS,
-                        MEMORY_BUDGET_BYTES,
-                        CONTROL_MESSAGE_BUDGET_BYTES,
-                        EVENT_QUEUE_BUDGET_BYTES,
-                    )
-                    resources.engine = nativeCreateEngine(resources.runtime, ENGINE_DESCRIPTOR)
-                    operation.checkActive()
                     val request = buildRequest(
                         jobId, runId, reference, segments, stopStrings, generationBudget,
                     )
@@ -368,7 +389,7 @@ internal class LocalTranslationRuntimePlugin : FlutterPlugin, MethodChannel.Meth
                     manager.getMemoryInfo(memory)
                     check(!memory.lowMemory) { "resource_exhausted" }
                     operation.checkActive()
-                    val jobHandle = nativeSubmit(resources.engine, request)
+                    val jobHandle = nativeSubmit(checkNotNull(resources.session).engine, request)
                     resources.job = jobHandle
                     resources.asset = null // Ownership transferred to the submitted job.
                     operation.publishJobHandle(jobHandle)
@@ -445,17 +466,20 @@ internal class LocalTranslationRuntimePlugin : FlutterPlugin, MethodChannel.Meth
                 } finally {
                     if (acquired) {
                         try {
-                            releaseNative(resources, operation, terminalConsumed)
+                            val keepModel = retainResidentAllowed && failure == null &&
+                                output != null && !operation.isCancelled()
+                            releaseNative(resources, operation, terminalConsumed, keepModel)
                             owner.set(null)
                         } catch (_: Throwable) {
                             // Never retry a possibly destroyed handle. Only process exit
                             // can confirm release after the bounded native drain failed.
-                            releaseFailed = true
+                            teardownFailed = true
+                            releaseFailed.set(true)
                         }
                     }
                     operations.remove(id, operation)
                 }
-                if (releaseFailed) {
+                if (teardownFailed) {
                     failure = "native_teardown_failed"
                 } else if (operation.isCancelled()) {
                     failure = "cancelled"
@@ -547,8 +571,144 @@ internal class LocalTranslationRuntimePlugin : FlutterPlugin, MethodChannel.Meth
         }
     }
 
+    private fun openResidentSession(
+        context: Context,
+        manifestDigest: String,
+        modelId: String,
+        termsDigest: String,
+        provenance: ModelPackageStore.Provenance,
+        hostMemoryBudgetBytes: Long,
+        operation: RuntimeOperation,
+        resources: NativeOwnership,
+    ): ModelPackageStore.RuntimeWeightLease {
+        check(!releaseFailed.get()) { "native_teardown_failed" }
+        val opened = try {
+            store.openRuntimeWeight(
+                context.noBackupFilesDir,
+                manifestDigest,
+                modelId,
+                termsDigest,
+                provenance,
+                operation,
+            )
+        } catch (error: Throwable) {
+            residentSession.get()?.let { releaseResidentSession(it) }
+            if (error is Exception) {
+                throw IllegalStateException("invalid_asset_reference", error)
+            }
+            throw error
+        }
+        val identity = PackageIdentity(
+            opened.manifestDigest,
+            opened.modelId,
+            opened.termsDigest,
+            opened.provenance,
+            opened.weightSha256,
+            opened.weightSize,
+        )
+        val current = residentSession.get()
+        if (current != null && current.identity == identity &&
+            opened.weightSize <= hostMemoryBudgetBytes) {
+            resources.session = current
+            resources.jobLease = opened
+            return opened
+        }
+
+        resources.jobLease = opened
+        if (current != null) releaseResidentSession(current)
+        val created = ResidentSession(identity, opened)
+        check(residentSession.compareAndSet(null, created)) {
+            "native_teardown_failed"
+        }
+        resources.session = created
+        created.runtime = nativeCreateRuntime(
+            MAX_COMPUTE_THREADS,
+            MEMORY_BUDGET_BYTES,
+            CONTROL_MESSAGE_BUDGET_BYTES,
+            EVENT_QUEUE_BUDGET_BYTES,
+            hostMemoryBudgetBytes,
+        )
+        check(created.runtime != 0L) { "native_failure" }
+        created.engine = nativeCreateEngine(created.runtime, ENGINE_DESCRIPTOR)
+        check(created.engine != 0L) { "native_failure" }
+        return opened
+    }
+
+    private fun releaseResidentSession(session: ResidentSession) {
+        check(!releaseFailed.get()) { "native_teardown_failed" }
+        try {
+            if (session.engine != 0L) {
+                check(nativeDestroyEngine(session.engine) == KOTOHA_OK) {
+                    "native_teardown_failed"
+                }
+                session.engine = 0L
+            }
+            if (session.runtime != 0L) {
+                check(nativeDestroyRuntime(session.runtime) == KOTOHA_OK) {
+                    "native_teardown_failed"
+                }
+                session.runtime = 0L
+            }
+            session.lease?.close()
+            session.lease = null
+            check(residentSession.compareAndSet(session, null)) {
+                "native_teardown_failed"
+            }
+        } catch (error: Throwable) {
+            releaseFailed.set(true)
+            throw IllegalStateException("native_teardown_failed", error)
+        }
+    }
+
+    private fun enqueueNativeRelease(result: MethodChannel.Result?) {
+        pendingReleaseRequests.incrementAndGet()
+        try {
+            runtimeExecutor.execute {
+                var failed = false
+                try {
+                    check(!releaseFailed.get() && owner.get() == null) {
+                        "native_teardown_failed"
+                    }
+                    residentSession.get()?.let { releaseResidentSession(it) }
+                } catch (_: Throwable) {
+                    releaseFailed.set(true)
+                    failed = true
+                } finally {
+                    pendingReleaseRequests.decrementAndGet()
+                }
+                if (result != null) {
+                    main.post {
+                        if (failed) {
+                            result.error(
+                                "native_teardown_failed",
+                                "The local translation model could not be released.",
+                                null,
+                            )
+                        } else {
+                            result.success(null)
+                        }
+                    }
+                }
+            }
+        } catch (_: Throwable) {
+            pendingReleaseRequests.decrementAndGet()
+            releaseFailed.set(true)
+            result?.error(
+                "native_teardown_failed",
+                "The local translation model could not be released.",
+                null,
+            )
+        }
+    }
+
     // Stop at the first uncertain release: its parents and package must stay live.
-    private fun releaseNative(resources: NativeOwnership, operation: RuntimeOperation, terminal: Boolean) {
+    private fun releaseNative(
+        resources: NativeOwnership,
+        operation: RuntimeOperation,
+        terminal: Boolean,
+        keepModel: Boolean,
+    ) {
+        check(!releaseFailed.get()) { "native_teardown_failed" }
         if (resources.job != 0L) {
             check(terminal || drainTerminal(operation, resources.job))
             check(destroyJobWhenReady(operation))
@@ -558,15 +718,24 @@ internal class LocalTranslationRuntimePlugin : FlutterPlugin, MethodChannel.Meth
             check(nativeEnd(resources.jobId, it))
             resources.asset = null
         }
-        if (resources.engine != 0L) {
-            check(nativeDestroyEngine(resources.engine) == KOTOHA_OK)
-            resources.engine = 0L
+        val session = resources.session
+        val jobLease = resources.jobLease
+        if (jobLease != null && jobLease !== session?.lease) {
+            jobLease.close()
+            resources.jobLease = null
         }
-        if (resources.runtime != 0L) {
-            check(nativeDestroyRuntime(resources.runtime) == KOTOHA_OK)
-            resources.runtime = 0L
+        if (session != null) {
+            if (keepModel) {
+                check(residentSession.get() === session) { "native_teardown_failed" }
+            } else {
+                releaseResidentSession(session)
+                resources.session = null
+                resources.jobLease = null
+            }
+        } else if (jobLease != null) {
+            jobLease.close()
+            resources.jobLease = null
         }
-        resources.lease?.close()
     }
 
     private fun drainTerminal(operation: RuntimeOperation, jobHandle: Long): Boolean {
@@ -789,6 +958,7 @@ internal class LocalTranslationRuntimePlugin : FlutterPlugin, MethodChannel.Meth
         memoryBudgetBytes: Long,
         controlMessageBudgetBytes: Long,
         eventQueueBudgetBytes: Long,
+        modelRetentionBudgetBytes: Long,
     ): Long
 
     private external fun nativeDestroyRuntime(runtimeHandle: Long): Int
@@ -838,7 +1008,13 @@ internal class LocalTranslationRuntimePlugin : FlutterPlugin, MethodChannel.Meth
     ): String
 
     companion object {
-        private val owner = AtomicReference<NativeOwnership>()
+        private val runtimeExecutor = Executors.newSingleThreadExecutor { task ->
+            Thread(task, "kotoha-local-translation")
+        }
+        private val owner = AtomicReference<NativeOwnership?>()
+        private val residentSession = AtomicReference<ResidentSession?>()
+        private val pendingReleaseRequests = AtomicInteger(0)
+        private val releaseFailed = AtomicBoolean(false)
         private const val CHANNEL = "org.kotoha/local_translation_runtime"
         private const val MAX_PROMPT_BYTES = 64 * 1024
         private const val MAX_SOURCE_BYTES = 64 * 1024
@@ -861,7 +1037,7 @@ internal class LocalTranslationRuntimePlugin : FlutterPlugin, MethodChannel.Meth
                 .toByteArray(Charsets.UTF_8)
         private val BATCH_REQUEST_KEYS = setOf(
             "jobId", "manifestDigest", "modelId", "termsDigest", "provenance",
-            "generationBudget", "segments",
+            "hostMemoryBudgetBytes", "generationBudget", "segments",
         )
         private val GENERATION_BUDGET_KEYS = setOf(
             "max_prompt_tokens", "minimum_output_tokens",
@@ -886,6 +1062,7 @@ internal class LocalTranslationRuntimePlugin : FlutterPlugin, MethodChannel.Meth
             "unsupported_contract",
             "busy",
             "cancelled",
+            "native_teardown_failed",
         )
         private val SAFE_REASON_CODES = setOf(
             "cancelled",

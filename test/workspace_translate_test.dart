@@ -83,6 +83,7 @@ void main() {
       };
     });
     messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
+      if (call.method == 'releaseResidentModel') return null;
       if (call.method == 'resourceObservation') {
         return normalResourceObservation();
       }
@@ -215,6 +216,7 @@ void main() {
     }
 
     messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
+      if (call.method == 'releaseResidentModel') return null;
       if (call.method == 'resourceObservation') {
         return normalResourceObservation();
       }
@@ -235,6 +237,7 @@ void main() {
     var observationCalls = 0;
     var translationCalls = 0;
     messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
+      if (call.method == 'releaseResidentModel') return null;
       if (call.method == 'resourceObservation') {
         observationCalls++;
         return {
@@ -289,6 +292,44 @@ void main() {
           .text,
       'translated output',
     );
+  }, variant: const TargetPlatformVariant({TargetPlatform.android}));
+
+  testWidgets('revoking runtime use releases the native resident model', (
+    tester,
+  ) async {
+    var releases = 0;
+    messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
+      if (call.method == 'resourceObservation') {
+        return normalResourceObservation();
+      }
+      if (call.method == 'releaseResidentModel') {
+        releases++;
+        return null;
+      }
+      final segments = call.arguments['segments'] as List;
+      return List.filled(
+        segments.length,
+        Uint8List.fromList(utf8.encode('translated output')),
+      );
+    });
+    final authorization = await acceptSyntheticModel();
+    final session = ModelSession()
+      ..authorization = authorization
+      ..registry.install(authorization)
+      ..registry.activate(authorization.manifestDigest);
+    session.grantRuntimeTranslationUse(DateTime.utc(2026, 1, 1));
+
+    await pumpWorkspace(tester, session: session);
+    await fillCard(tester);
+    await tester.ensureVisible(translateButton());
+    await tester.tap(translateButton());
+    await tester.pumpAndSettle();
+    expect(releases, 0);
+
+    session.revokeRuntimeTranslationUse();
+    await tester.pumpAndSettle();
+    expect(releases, 1);
+    expect(tester.widget<IconButton>(translateButton()).onPressed, isNull);
   }, variant: const TargetPlatformVariant({TargetPlatform.android}));
 
   testWidgets('translation stays unsaved until the user saves the workspace', (
@@ -358,6 +399,7 @@ void main() {
     final gate = Completer<Object?>();
     var dispatches = 0;
     messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
+      if (call.method == 'releaseResidentModel') return null;
       if (call.method == 'resourceObservation') {
         return normalResourceObservation();
       }
@@ -425,9 +467,14 @@ void main() {
       (tester) async {
         final gate = Completer<Object?>();
         var calls = 0;
+        var releaseCalls = 0;
         messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
           if (call.method == 'resourceObservation') {
             return normalResourceObservation();
+          }
+          if (call.method == 'releaseResidentModel') {
+            releaseCalls++;
+            return null;
           }
           calls++;
           return gate.future;
@@ -479,6 +526,7 @@ void main() {
           find.byKey(const ValueKey('translation-text-0')),
         );
         expect(calls, 1);
+        expect(releaseCalls, greaterThan(0));
         expect(field.controller!.text, truncated ? '' : 'late output');
         tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
         tester.binding.handleAppLifecycleStateChanged(
@@ -494,6 +542,7 @@ void main() {
         );
         if (truncated) {
           messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
+            if (call.method == 'releaseResidentModel') return null;
             if (call.method == 'resourceObservation') {
               return normalResourceObservation();
             }
@@ -523,6 +572,7 @@ void main() {
       var resourceObservations = 0;
       var calls = 0;
       messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
+        if (call.method == 'releaseResidentModel') return null;
         if (call.method == 'resourceObservation') {
           resourceObservations++;
           if (resourceObservations == 2) return gate.future;
@@ -594,6 +644,7 @@ void main() {
       'translation explains ${code ?? 'unsplittable output'} and preserves the card',
       (tester) async {
         messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
+          if (call.method == 'releaseResidentModel') return null;
           if (call.method == 'resourceObservation') {
             return normalResourceObservation();
           }
@@ -630,6 +681,7 @@ void main() {
     var calls = 0;
     var segmentCount = 0;
     messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
+      if (call.method == 'releaseResidentModel') return null;
       if (call.method == 'resourceObservation') {
         return normalResourceObservation();
       }
@@ -681,6 +733,7 @@ void main() {
   ) async {
     final sizes = <int>[];
     messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
+      if (call.method == 'releaseResidentModel') return null;
       if (call.method == 'resourceObservation') {
         return normalResourceObservation();
       }
@@ -731,6 +784,7 @@ void main() {
       }
 
       messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
+        if (call.method == 'releaseResidentModel') return null;
         if (call.method == 'resourceObservation') {
           return normalResourceObservation();
         }
@@ -870,6 +924,7 @@ void main() {
         final gate = Completer<Object?>();
         var cancelled = false;
         messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
+          if (call.method == 'releaseResidentModel') return null;
           if (call.method == 'resourceObservation') {
             return normalResourceObservation();
           }
@@ -941,6 +996,7 @@ void main() {
       final gate = Completer<Object?>();
       var cancelled = false;
       messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
+        if (call.method == 'releaseResidentModel') return null;
         if (call.method == 'resourceObservation') {
           return normalResourceObservation();
         }
@@ -1009,6 +1065,7 @@ void main() {
     final gate = Completer<Object?>();
     var cancelled = false;
     messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
+      if (call.method == 'releaseResidentModel') return null;
       if (call.method == 'resourceObservation') {
         return normalResourceObservation();
       }
@@ -1071,6 +1128,7 @@ void main() {
       final dispatchedTexts = <String>[];
       var importCalls = 0;
       messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
+        if (call.method == 'releaseResidentModel') return null;
         if (call.method == 'resourceObservation') {
           return normalResourceObservation();
         }
@@ -1199,6 +1257,7 @@ void main() {
         final dispatchedTexts = <String>[];
         var runtimeCalls = 0;
         messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
+          if (call.method == 'releaseResidentModel') return null;
           if (call.method == 'resourceObservation') {
             return normalResourceObservation();
           }

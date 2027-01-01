@@ -168,6 +168,7 @@ void main() {
       };
     });
     messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
+      if (call.method == 'releaseResidentModel') return null;
       if (call.method == 'resourceObservation') {
         return normalResourceObservation();
       }
@@ -684,6 +685,7 @@ void main() {
       final gate = Completer<Object?>();
       var resourceObservations = 0;
       messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
+        if (call.method == 'releaseResidentModel') return null;
         if (call.method == 'resourceObservation') {
           resourceObservations++;
           if (resourceObservations == 2) return gate.future;

@@ -218,9 +218,8 @@ final class ResourceAdmission {
 /// responsiveness or quality claim. Every threshold and the idle duration come
 /// from [ResourceConfig]; advisory signals come from the caller in
 /// [ResourceObservation]. Unknown signals never cause a release here: only an
-/// explicit background transition or an observed idle interval at or beyond
-/// the configured duration does. A reload always requires explicit
-/// acknowledgement from the caller.
+/// explicit background/idle transition or known pressure at admission does.
+/// A reload always requires explicit acknowledgement from the caller.
 class ResourceController {
   ResourceController(this.config);
 
@@ -369,9 +368,11 @@ class ResourceController {
 
   /// Request admission for one job. [requiresModel] selects whether the job
   /// needs the model reference. A full queue or a caller-observed memory
-  /// reading above a shared budget is refused without changing state. Known
-  /// caller-reported pressure returns [ResourceDecision.retreat] without
-  /// admitting; unknown signals do not affect admission. While a release is
+  /// reading above a shared budget is refused. Known caller-reported pressure
+  /// returns [ResourceDecision.retreat] without admitting; if a model
+  /// reference is held, pressure requests its release now or after admitted
+  /// model jobs drain. A release decision is returned when the caller can act
+  /// immediately. Unknown signals do not affect admission. While a release is
   /// pending a model-requiring job is refused with [hold], and once the
   /// reference is actually released with [reloadNeeded], so a refused job
   /// cannot extend the reference.
@@ -388,6 +389,9 @@ class ResourceController {
     }
     _validateObservation(observation, 'requestJob');
     if (_overBudget(observation)) {
+      if (requiresModel && _holdsModelReference && !_releasePending) {
+        return ResourceAdmission._(_pressureDecision());
+      }
       throw ResourceException(
         ResourceFailure.budgetExceeded,
         'requestJob',
@@ -398,7 +402,10 @@ class ResourceController {
       return const ResourceAdmission._(ResourceDecision.hold);
     }
     if (_hasCallerReportedPressure(observation)) {
-      return const ResourceAdmission._(ResourceDecision.retreat);
+      final decision = requiresModel && _holdsModelReference
+          ? _pressureDecision()
+          : ResourceDecision.retreat;
+      return ResourceAdmission._(decision);
     }
     if (requiresModel) {
       if (_reloadNeeded) {
@@ -412,6 +419,13 @@ class ResourceController {
     _admissions[handle] = requiresModel;
     if (requiresModel) _holdsModelReference = true;
     return ResourceAdmission._(ResourceDecision.admit, handle);
+  }
+
+  ResourceDecision _pressureDecision() {
+    final release = _releaseOrReport();
+    return release == ResourceDecision.release
+        ? release
+        : ResourceDecision.retreat;
   }
 
   /// Record completion of one admitted job identified by its [handle].

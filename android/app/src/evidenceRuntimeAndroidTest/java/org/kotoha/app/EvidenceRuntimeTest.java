@@ -50,6 +50,15 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
         return result;
     }
 
+    private static long[] nativeResourceLifecycle(Object plugin, Class<?> pluginClass)
+            throws Exception {
+        long[] counts = (long[]) method(pluginClass, "nativeResourceLifecycleSnapshot")
+                .invoke(plugin);
+        assertNotNull(counts);
+        assertEquals(4, counts.length);
+        return counts;
+    }
+
     private static void expectNativeError(String code, NativeCall call) throws Throwable {
         try {
             call.run();
@@ -515,7 +524,7 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                 Object plugin = pluginClass.getDeclaredConstructor().newInstance();
                 Method load = method(pluginClass, "loadNativeRuntime");
                 Method createRuntime = method(pluginClass, "nativeCreateRuntime",
-                        int.class, long.class, long.class, long.class);
+                        int.class, long.class, long.class, long.class, long.class);
                 Method destroyRuntime = method(pluginClass, "nativeDestroyRuntime", long.class);
                 Method createEngine = method(pluginClass, "nativeCreateEngine",
                         long.class, byte[].class);
@@ -535,9 +544,9 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                 // llama.cpp backend cannot enforce; zero explicitly caps nothing.
                 final Object runtimePlugin = plugin;
                 expectNativeError("unsupported_contract", () -> createRuntime.invoke(
-                        runtimePlugin, 1, 1L, 1024L * 1024, 1024L * 1024));
+                        runtimePlugin, 1, 1L, 1024L * 1024, 1024L * 1024, 0L));
                 long runtime = (Long) createRuntime.invoke(
-                        plugin, 1, 0L, 1024L * 1024, 1024L * 1024);
+                        plugin, 1, 0L, 1024L * 1024, 1024L * 1024, 0L);
                 assertTrue(runtime != 0);
                 byte[] descriptor = ("{\"adapter_id\":\"llama.cpp\","
                         + "\"required_capabilities\":[\"translation.text\"]}")
@@ -1543,7 +1552,7 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
             try {
                 Method load = method(pluginClass, "loadNativeRuntime");
                 Method createRuntime = method(pluginClass, "nativeCreateRuntime",
-                        int.class, long.class, long.class, long.class);
+                        int.class, long.class, long.class, long.class, long.class);
                 Method destroyRuntime =
                         method(pluginClass, "nativeDestroyRuntime", long.class);
                 Method createEngine = method(pluginClass, "nativeCreateEngine",
@@ -1553,13 +1562,18 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                 load.invoke(plugin);
                 // Four compute threads keep emulator prompt evaluation bounded.
                 runtime = (Long) createRuntime.invoke(
-                        plugin, 4, 0L, 1024L * 1024, 1024L * 1024);
+                        plugin, 4, 0L, 1024L * 1024, 1024L * 1024, 1024L * 1024 * 1024);
                 assertTrue(runtime != 0);
                 byte[] descriptor = ("{\"adapter_id\":\"llama.cpp\","
                         + "\"required_capabilities\":[\"translation.text\"]}")
                         .getBytes(StandardCharsets.UTF_8);
                 engine = (Long) createEngine.invoke(plugin, runtime, descriptor);
                 assertTrue(engine != 0);
+                long[] lifetimeBefore = nativeResourceLifecycle(plugin, pluginClass);
+                int successfulDirectionCount = 0;
+                boolean previousDirectionSucceeded = false;
+                long previousModelAcquisitions = lifetimeBefore[0];
+                long previousModelReleases = lifetimeBefore[1];
                 F01Vector f01Vector = readF01Vector(getInstrumentation().getContext());
                 File f01Report = new File(context.getFilesDir(), "plamo-f01-results.json");
                 File f01FailureStatus = new File(
@@ -1594,7 +1608,19 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                                 "run-plamo-f01-" + direction.id, sources,
                                 sourceLanguages, targetLanguages, 480);
                         f01Outputs.put(direction.id, directionOutputs);
+                        successfulDirectionCount++;
+                        long[] afterDirection = nativeResourceLifecycle(plugin, pluginClass);
+                        assertEquals(1, afterDirection[0] - afterDirection[1]);
+                        assertEquals(afterDirection[2], afterDirection[3]);
+                        if (previousDirectionSucceeded) {
+                            assertEquals(previousModelAcquisitions, afterDirection[0]);
+                            assertEquals(previousModelReleases, afterDirection[1]);
+                        }
+                        previousModelAcquisitions = afterDirection[0];
+                        previousModelReleases = afterDirection[1];
+                        previousDirectionSucceeded = true;
                     } catch (F01BatchFailure failure) {
+                        previousDirectionSucceeded = false;
                         failureDiagnostics.add(f01FailureDiagnostic(direction.id, failure));
                         Throwable directionFailure = failure.getCause() == null
                                 ? failure : failure.getCause();
@@ -1650,6 +1676,10 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                     assertEquals(0,
                             ((Integer) destroyEngine.invoke(plugin, engine)).intValue());
                     engine = 0;
+                    long[] afterEngineDestroy = nativeResourceLifecycle(plugin, pluginClass);
+                    assertEquals(afterEngineDestroy[0], afterEngineDestroy[1]);
+                    assertEquals(afterEngineDestroy[2], afterEngineDestroy[3]);
+                    assertTrue(successfulDirectionCount > 0);
                     assertEquals(0,
                             ((Integer) destroyRuntime.invoke(plugin, runtime)).intValue());
                     runtime = 0;

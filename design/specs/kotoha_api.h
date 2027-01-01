@@ -43,10 +43,13 @@ enum {
  * event_queue_budget_bytes are positive byte bounds. memory_budget_bytes is a
  * hard bound on native model/context memory; control messages and event queues
  * have separate bounds. Zero explicitly requests no cap, and any nonzero value
- * is a hard bound. When the selected backend cannot enforce the
- * requested memory bound, kotoha_runtime_create returns
- * KOTOHA_UNSUPPORTED_CONTRACT and leaves *out_runtime null without allocating
- * a runtime or accepting engine/job/model work.
+ * is a hard bound. When the selected backend cannot enforce the requested hard
+ * bound, kotoha_runtime_create returns KOTOHA_UNSUPPORTED_CONTRACT and leaves
+ * *out_runtime null without allocating a runtime or accepting engine/job/model
+ * work. model_retention_budget_bytes is a separate soft policy threshold over
+ * the verified weight-file size: a model may stay resident after a successful
+ * job only when that size is at most the threshold. It does not bound active
+ * inference allocations; zero means release after every job.
  */
 typedef struct {
  uint32_t struct_size;
@@ -54,6 +57,7 @@ typedef struct {
  uint64_t memory_budget_bytes;
  uint64_t control_message_budget_bytes;
  uint64_t event_queue_budget_bytes;
+ uint64_t model_retention_budget_bytes;
  uint64_t reserved[4]; /* Initialized to zero. */
 } kotoha_runtime_config;
 

@@ -160,6 +160,32 @@ void main() {
     );
   });
 
+  test('admission pressure releases a held model after active work drains', () {
+    final controller = ResourceController(config());
+    final initial = controller.requestJob(requiresModel: true);
+    expect(controller.completeJob(initial.handle), ResourceDecision.admit);
+
+    final pressure = controller.requestJob(
+      requiresModel: true,
+      observation: const ResourceObservation(systemLowMemory: true),
+    );
+    expect(pressure.decision, ResourceDecision.release);
+    expect(pressure.handle, isNull);
+    expect(controller.holdsModelReference, isFalse);
+    expect(controller.reloadNeeded, isTrue);
+
+    expect(controller.acknowledgeReload(), ResourceDecision.admit);
+    final active = controller.requestJob(requiresModel: true);
+    final deferredPressure = controller.requestJob(
+      requiresModel: true,
+      observation: const ResourceObservation(thermal: AdvisoryThermal.critical),
+    );
+    expect(deferredPressure.decision, ResourceDecision.retreat);
+    expect(controller.canContinueModelJob(active.handle), isFalse);
+    expect(controller.completeJob(active.handle), ResourceDecision.release);
+    expect(controller.reloadNeeded, isTrue);
+  });
+
   test('known advisory pressure refuses admission without changing state', () {
     final controller = ResourceController(config());
     const observation = ResourceObservation(
@@ -568,8 +594,8 @@ void main() {
     expect(controller.queuedJobs, 1);
 
     // Release the reference so the next model job reports reload-needed.
-    expect(controller.completeJob(admitted.handle), ResourceDecision.admit);
-    expect(controller.enterBackground(), ResourceDecision.release);
+    expect(controller.completeJob(admitted.handle), ResourceDecision.release);
+    expect(controller.enterBackground(), ResourceDecision.reloadNeeded);
     expect(controller.returnToForeground(), ResourceDecision.reloadNeeded);
     final reload = controller.requestJob(requiresModel: true);
     expect(reload.decision, ResourceDecision.reloadNeeded);

@@ -15,17 +15,17 @@ screen. It accepts configured shared budgets, queue depth, idle duration and a
 quality-policy label. Dart reads Android low-memory, power-save and thermal
 status before admission and again before each native dispatch, including batch
 retries; the native worker also checks Android system low-memory immediately
-before submitting a job. Unavailable observations remain unknown. This adapter
-does not provide host or accelerator byte counts, compute load or job priority,
-so the configured byte budgets and those advisory inputs do not currently
-control the Android route. A model-requiring workspace job checks its exact
-admission handle with the controller before and after each asynchronous
-resource observation; foreign or completed handles fail closed. A background
-release request therefore prevents an already admitted multi-call job from
-submitting another native call after a quick resume; an in-flight call may
-settle, and later work requires a fresh
-admission. This proves dispatch gating, not native model release or memory
-reclamation.
+before submitting a job. Unavailable observations remain unknown. The Android
+adapter does not provide host or accelerator byte counts, compute load or job
+priority. The configured host budget is therefore not a measured device limit
+or an inference cap; it is a soft threshold deciding whether the native model
+may remain cached after a successful job. The accelerator budget remains
+unobserved. A model-requiring workspace job checks its exact admission handle
+before and after asynchronous resource observations; foreign or completed
+handles fail closed. Background/idle policy requests native release, and a
+later admission waits for release completion before acknowledging a reload.
+This state transition is now connected to native ownership; emulator evidence
+for the new path is still required.
 
 Build-time defaults are 512 MiB host budget, 256 MiB accelerator budget, four
 admitted jobs, 30 seconds idle and `balanced-v1`. They are policy values, not
@@ -41,24 +41,29 @@ model-only allocation.
 
 ## Native lifecycle and memory evidence
 
-For each product translation call, `LocalTranslationRuntimePlugin` opens a
-package lease, creates a native runtime and engine, submits a job, and waits for
-its terminal event. `kotoha_runtime.cpp` loads a `llama_model` and context for
-the job; scoped native owners free them when inference returns. The plugin then
-destroys the job, asset reference, engine and runtime and closes the package
-lease before replying. If teardown is uncertain, it retains ownership and
-returns a teardown failure. The shared JNI library remains loaded in the
-process, but there is no persistent model cache.
+`LocalTranslationRuntimePlugin` serializes all Android native ownership on a
+process-wide executor. It opens and verifies a package lease for each job, then
+uses one exact-identity resident runtime/engine when that package matches. The
+identity includes manifest, model, terms, provenance, weight digest and size;
+a changed identity replaces the old session before loading the new one. The
+native engine retains only the `llama_model`, and only after a successful job
+whose declared weight-file size is at or below the configured host-budget
+threshold. Contexts and per-job references are not retained. Over-budget, failed
+or cancelled jobs, idle/background transitions and engine detach release the
+engine/runtime before closing the resident package lease. Uncertain native
+teardown keeps ownership and the lease live and fails future work closed.
 
-The opt-in `EvidenceRuntimeTest` exercised two sequential real PLaMo direction
-jobs in run `53001436486`. Each submitted native job loads its own model and
-context; the test's later direction therefore requires a fresh native model
-load after the preceding job's model/context owners have been destroyed. This
-is evidence of a subsequent native reload on that emulator, not evidence of a
-background transition, configured-idle timer, or measured memory release. The
-Dart controller's release/reload flags describe policy state; they are not a
-measurement of native allocation. The application does not call
-`ResourceController.observeIdle`, and no idle timer is installed.
+The historic opt-in `EvidenceRuntimeTest` run `53001436486` and the
+`53103175499` route/resource observations used the default 512 MiB threshold,
+which is below the measured 570,517,504-byte PLaMo model buffer. They therefore
+showed per-job model/context acquire/release and a subsequent reload, not
+retained-model reuse. They predate the process-wide retention path described
+above and do not establish idle/background release or reacquisition for the
+new implementation. The workspace now installs the configured idle timer and
+routes lifecycle events to native teardown. The unrun high-threshold API-35
+route check asserts warm reuse, Flutter lifecycle-callback/idle release and
+reacquisition; its callback-driven pause is not evidence of an OS-driven
+background transition.
 
 The run's
 `android-plamo-workspace-1/plamo-workspace-metrics.csv`
@@ -123,15 +128,15 @@ success does not prove the load-mode change alone caused it.
 
 ## F34 status
 
-The Android route still uses advisory low-memory, power-save and thermal
-observations, a late native low-memory guard, per-job native teardown, and the
-previously observed subsequent-model reload. The new resource report gives
-backend-buffer sizes and process RSS around explicit load/teardown, but it does
-not measure a background or configured-idle transition or feed observations
-into admission. Host/accelerator budgets and queue policy are not validated
-against observed resources; load and priority signals remain unavailable.
+The Android route uses advisory low-memory, power-save and thermal
+observations, a late native low-memory guard, the configured soft model-
+retention threshold, and wired idle/background release and cold reload. The
+current retained-model route has not yet passed API-35 emulator evidence, so
+reuse, teardown and reacquisition remain unverified for the new implementation.
+The existing resource report gives backend-buffer sizes and process RSS around
+explicit load/teardown; neither is fed to admission or establishes model-only
+allocation. Accelerator budget, load and priority signals remain unavailable.
 `MEMORY_BUDGET_BYTES` remains `0L`, so no nonzero native hard memory cap is
-enforced. F34 remains open until shared budgets, safe background/configured-idle
-release and reload are integrated and measured. Process RSS, backend-buffer
-sizes, and source-level control-flow inspection do not establish physical-device
-performance, support, or release acceptance.
+enforced. F34 remains open until the configured-threshold and lifecycle route
+checks pass on the API-35 emulator; those checks still do not establish
+physical-device performance, support or release acceptance.

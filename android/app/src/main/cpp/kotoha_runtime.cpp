@@ -34,9 +34,42 @@ struct kotoha_runtime {
     size_t live_engines = 0;
 };
 
+namespace {
+
+#ifdef KOTOHA_RUNTIME_RESOURCE_PROBE
+std::atomic<uint64_t> resource_models_acquired{0};
+std::atomic<uint64_t> resource_models_released{0};
+std::atomic<uint64_t> resource_contexts_acquired{0};
+std::atomic<uint64_t> resource_contexts_released{0};
+#endif
+
+struct ResidentModelDeleter {
+    void operator()(llama_model *model) const {
+        if (model == nullptr) return;
+        llama_model_free(model);
+#ifdef KOTOHA_RUNTIME_RESOURCE_PROBE
+        resource_models_released.fetch_add(1, std::memory_order_relaxed);
+#endif
+    }
+};
+
+void record_model_acquired() {
+#ifdef KOTOHA_RUNTIME_RESOURCE_PROBE
+    resource_models_acquired.fetch_add(1, std::memory_order_relaxed);
+#endif
+}
+
+}  // namespace
+
 struct kotoha_engine {
     kotoha_runtime *runtime = nullptr;
     std::string adapter_id;
+    std::unique_ptr<llama_model, ResidentModelDeleter> resident_model;
+    std::string resident_manifest_digest;
+    std::string resident_model_id;
+    std::string resident_terms_digest;
+    std::string resident_weight_sha256;
+    uint64_t resident_weight_size = 0;
     std::mutex mutex;
     size_t active_jobs = 0;
 };
@@ -94,14 +127,18 @@ namespace {
 constexpr size_t kMaxTextBytes = 64 * 1024;
 constexpr size_t kMaxIdBytes = 128;
 
+void clear_resident_model(kotoha_engine *engine) {
+    if (engine == nullptr) return;
+    engine->resident_model.reset();
+    engine->resident_manifest_digest.clear();
+    engine->resident_model_id.clear();
+    engine->resident_terms_digest.clear();
+    engine->resident_weight_sha256.clear();
+    engine->resident_weight_size = 0;
+}
+
 std::once_flag backend_once;
 thread_local bool model_load_nul_diagnostic = false;
-#ifdef KOTOHA_RUNTIME_RESOURCE_PROBE
-std::atomic<uint64_t> resource_models_acquired{0};
-std::atomic<uint64_t> resource_models_released{0};
-std::atomic<uint64_t> resource_contexts_acquired{0};
-std::atomic<uint64_t> resource_contexts_released{0};
-#endif
 
 void capture_model_load_log(enum ggml_log_level, const char *text, void *) {
     if (text != nullptr && std::strstr(text, "contains a NUL byte") != nullptr) {
@@ -540,42 +577,47 @@ BatchInferenceOutcome run_job_inference(
         reason = "embedded_nul_rejected";
         return BatchInferenceOutcome::failed;
     }
-    model_load_nul_diagnostic = false;
-    llama_model_params model_params = llama_model_default_params();
-    model_params.n_gpu_layers = 0;
-    model_params.progress_callback = continue_loading;
-    model_params.progress_callback_user_data = &job->cancelled;
-#ifdef KOTOHA_RUNTIME_RESOURCE_PROBE
-    auto model_deleter = [](llama_model *value) {
-        if (value == nullptr) return;
-        llama_model_free(value);
-        resource_models_released.fetch_add(1, std::memory_order_relaxed);
-    };
-#else
-    auto model_deleter = &llama_model_free;
-#endif
-    std::unique_ptr<llama_model, decltype(model_deleter)> model(
-        llama_model_load_from_file(model_path.c_str(), model_params),
-        model_deleter);
-#ifdef KOTOHA_RUNTIME_RESOURCE_PROBE
-    if (model) resource_models_acquired.fetch_add(1, std::memory_order_relaxed);
-#endif
-    if (!model) {
-        if (job->cancelled.load(std::memory_order_relaxed)) {
-            reason = "cancelled";
-            return BatchInferenceOutcome::cancelled;
+    kotoha_engine *engine = job->engine;
+    const bool matching_model = engine->resident_model &&
+        engine->resident_manifest_digest == job->manifest_digest &&
+        engine->resident_model_id == job->model_id &&
+        engine->resident_terms_digest == job->terms_digest &&
+        engine->resident_weight_sha256 == job->weight_sha256 &&
+        engine->resident_weight_size == job->weight_size;
+    if (!matching_model) clear_resident_model(engine);
+    if (!engine->resident_model) {
+        model_load_nul_diagnostic = false;
+        llama_model_params model_params = llama_model_default_params();
+        model_params.n_gpu_layers = 0;
+        model_params.progress_callback = continue_loading;
+        model_params.progress_callback_user_data = &job->cancelled;
+        std::unique_ptr<llama_model, ResidentModelDeleter> loaded(
+            llama_model_load_from_file(model_path.c_str(), model_params));
+        if (loaded) record_model_acquired();
+        if (!loaded) {
+            if (job->cancelled.load(std::memory_order_relaxed)) {
+                reason = "cancelled";
+                return BatchInferenceOutcome::cancelled;
+            }
+            reason = model_load_nul_diagnostic ? "embedded_nul_rejected"
+                                               : "native_load_failed";
+            return BatchInferenceOutcome::failed;
         }
-        reason = model_load_nul_diagnostic ? "embedded_nul_rejected"
-                                           : "native_load_failed";
-        return BatchInferenceOutcome::failed;
+        engine->resident_model = std::move(loaded);
+        engine->resident_manifest_digest = job->manifest_digest;
+        engine->resident_model_id = job->model_id;
+        engine->resident_terms_digest = job->terms_digest;
+        engine->resident_weight_sha256 = job->weight_sha256;
+        engine->resident_weight_size = job->weight_size;
     }
+    llama_model *model = engine->resident_model.get();
     if (job->cancelled.load(std::memory_order_relaxed)) {
         reason = "cancelled";
         return BatchInferenceOutcome::cancelled;
     }
 
-    const llama_vocab *vocab = llama_model_get_vocab(model.get());
-    const int32_t model_context_tokens = llama_model_n_ctx_train(model.get());
+    const llama_vocab *vocab = llama_model_get_vocab(model);
+    const int32_t model_context_tokens = llama_model_n_ctx_train(model);
     if (model_context_tokens < 1) {
         reason = "native_context_failed";
         return BatchInferenceOutcome::failed;
@@ -649,7 +691,7 @@ BatchInferenceOutcome run_job_inference(
     auto context_deleter = &llama_free;
 #endif
     std::unique_ptr<llama_context, decltype(context_deleter)> context(
-        llama_init_from_model(model.get(), context_params), context_deleter);
+        llama_init_from_model(model, context_params), context_deleter);
 #ifdef KOTOHA_RUNTIME_RESOURCE_PROBE
     if (context) resource_contexts_acquired.fetch_add(1, std::memory_order_relaxed);
 #endif
@@ -670,7 +712,7 @@ BatchInferenceOutcome run_job_inference(
         std::string output;
         std::string segment_reason;
         if (run_segment_inference(
-                *job, segment, model.get(), vocab, context.get(),
+                *job, segment, model, vocab, context.get(),
                 prompt_token_counts[segment_index],
                 output_token_limits[segment_index], output, segment_reason)) {
             if (!enqueue_event(
@@ -752,6 +794,12 @@ void worker_main(kotoha_job *job) {
                       ? "cancelled"
                       : "failed";
         reason = outcome == "cancelled" ? "cancelled" : "native_failure";
+    }
+    if (outcome != "succeeded" || job->engine == nullptr ||
+        job->engine->runtime == nullptr ||
+        job->weight_size >
+            job->engine->runtime->config.model_retention_budget_bytes) {
+        clear_resident_model(job->engine);
     }
     if (descriptor >= 0) close(descriptor);
     {
