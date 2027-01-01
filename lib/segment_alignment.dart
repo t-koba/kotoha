@@ -68,23 +68,37 @@ List<String>? splitSubtitleTranslation(String translation, int cueCount) {
   final subtitle = parseSubtitleDocument(translation);
   if (subtitle != null) {
     if (subtitle.cues.length != cueCount) return null;
-    return [for (final cue in subtitle.cues) cue.text];
+    return [
+      for (final cue in subtitle.cues)
+        subtitle.format == SubtitleFormat.webVtt ? cue.webVttText : cue.text,
+    ];
   }
   return splitTranslation(translation, cueCount);
 }
 
+SubtitleCue _translatedSubtitleCue(
+  SubtitleDocument source,
+  int index,
+  String text,
+) {
+  final normalized = text.trim().replaceAll(RegExp(r'\n[ \t]*\n+'), '\n');
+  final cue = source.cues[index];
+  return source.format == SubtitleFormat.webVtt
+      ? cue.withTranslatedWebVttText(normalized)
+      : cue.withText(normalized);
+}
+
 /// Rebuilds [source] as a subtitle with [texts] as the cue texts.
 ///
-/// Format, timings, and WebVTT identifiers and settings come from [source].
-/// Each text is trimmed and blank lines inside one cue are collapsed to a
-/// single line break, because a blank line ends a cue.
+/// Format, timings, identifiers, settings and supported whole-cue WebVTT
+/// speaker spans come from [source]. Each text is trimmed and blank lines
+/// inside one cue are collapsed to a single line break, because a blank line
+/// ends a cue.
 String applySubtitleTranslation(SubtitleDocument source, List<String> texts) {
   assert(texts.length == source.cues.length);
   final cues = <SubtitleCue>[
     for (var index = 0; index < source.cues.length; index++)
-      source.cues[index].withText(
-        texts[index].trim().replaceAll(RegExp(r'\n[ \t]*\n+'), '\n'),
-      ),
+      _translatedSubtitleCue(source, index, texts[index]),
   ];
   return formatSubtitleDocument(
     source.format,

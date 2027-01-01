@@ -1380,6 +1380,9 @@
   "subtitleTimingCueNumber": "字幕{number} / {total}",
   "subtitleTimingStart": "開始時刻",
   "subtitleTimingEnd": "終了時刻",
+  "subtitleTimingSpeaker": "話者（WebVTT）",
+  "subtitleTimingSpeakerInvalid": "話者名は1行で入力し、「&」「<」「>」は使用しないでください。",
+  "subtitleTimingSpeakerUnsupported": "ここで編集できるのは、字幕全体を囲む単一の話者タグだけです。",
   "subtitleTimingWidth": "字幕幅 (%)",
   "subtitleTimingWidthHint": "0～100。小数を入力できます。空欄は既定の100%です。",
   "subtitleTimingWidthInvalid": "0～100で入力してください（小数も可）。形式不明または重複した幅設定は変更できません。",
@@ -1414,6 +1417,15 @@
   },
   "@subtitleTimingEnd": {
     "description": "End timestamp field in the subtitle timing editor."
+  },
+  "@subtitleTimingSpeaker": {
+    "description": "WebVTT whole-cue speaker name field; not present for SRT."
+  },
+  "@subtitleTimingSpeakerInvalid": {
+    "description": "Validation feedback for an invalid WebVTT speaker name."
+  },
+  "@subtitleTimingSpeakerUnsupported": {
+    "description": "Explanation when voice markup is not a single whole-cue span."
   },
   "@subtitleTimingWidth": {
     "description": "WebVTT subtitle cue box width percentage field."

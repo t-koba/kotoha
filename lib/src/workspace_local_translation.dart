@@ -257,7 +257,10 @@ Future<String?> _translateSubtitleDocument({
 }) async {
   final translatedGroups = await _translateLocalTextGroups(
     sourceGroups: [
-      [for (final cue in subtitle.cues) cue.text],
+      [
+        for (final cue in subtitle.cues)
+          subtitle.format == SubtitleFormat.webVtt ? cue.webVttText : cue.text,
+      ],
     ],
     translation: translation,
     consents: consents,

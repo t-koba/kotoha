@@ -1383,6 +1383,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get subtitleTimingEnd => 'End time';
 
   @override
+  String get subtitleTimingSpeaker => 'Speaker (WebVTT)';
+
+  @override
+  String get subtitleTimingSpeakerInvalid =>
+      'Use a single-line speaker name without &, <, or >.';
+
+  @override
+  String get subtitleTimingSpeakerUnsupported =>
+      'Only a single whole-cue voice span can be edited here.';
+
+  @override
   String get subtitleTimingWidth => 'Cue width (%)';
 
   @override

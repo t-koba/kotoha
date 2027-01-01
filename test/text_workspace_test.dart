@@ -1507,6 +1507,7 @@ void main() {
     final start = find.byKey(const ValueKey('subtitle-timing-start'));
     final end = find.byKey(const ValueKey('subtitle-timing-end'));
     expect(find.byKey(const ValueKey('subtitle-timing-width')), findsNothing);
+    expect(find.byKey(const ValueKey('subtitle-timing-speaker')), findsNothing);
     await tester.enterText(start, '00:00:01,500');
     await tester.enterText(end, '00:00:01,250');
     await tester.tap(find.byKey(const ValueKey('subtitle-timing-apply')));
@@ -1615,6 +1616,31 @@ void main() {
     expect(cue.text, 'Hello');
     expect(cue.start, const Duration(milliseconds: 1250));
     expect(cue.end, const Duration(milliseconds: 2750));
+  });
+
+  testWidgets('edits a WebVTT speaker label in the cue editor', (tester) async {
+    tester.binding.platformDispatcher.localesTestValue = [const Locale('en')];
+    addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
+    _setViewport(tester, const Size(1000, 2000));
+    await tester.pumpWidget(const KotohaApp());
+
+    const source = 'WEBVTT\n\n00:01.000 --> 00:02.000\n<v Alice>Hello</v>';
+    final sourceField = find.byKey(const ValueKey('source-text'));
+    await tester.enterText(sourceField, source);
+    await tester.pumpAndSettle();
+    final editButton = find.byKey(const ValueKey('subtitle-timing-edit'));
+    await tester.ensureVisible(editButton);
+    await tester.tap(editButton);
+    await tester.pumpAndSettle();
+
+    final speaker = find.byKey(const ValueKey('subtitle-timing-speaker'));
+    expect(tester.widget<TextField>(speaker).controller!.text, 'Alice');
+    await tester.enterText(speaker, 'Bob');
+    await tester.tap(find.byKey(const ValueKey('subtitle-timing-apply')));
+    await tester.pumpAndSettle();
+
+    final edited = tester.widget<TextField>(sourceField).controller!.text;
+    expect(parseSubtitleDocument(edited)?.cues.single.text, '<v Bob>Hello</v>');
   });
 
   testWidgets('edits WebVTT width and preserves cue settings', (tester) async {

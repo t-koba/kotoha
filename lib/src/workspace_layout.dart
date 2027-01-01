@@ -174,7 +174,10 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
       (context) => _TranslationSegmentsDialog(
         labels: subtitle == null
             ? [for (final segment in segments!) segment.text]
-            : [for (final cue in subtitle.cues) subtitleCueLabel(cue)],
+            : [
+                for (final cue in subtitle.cues)
+                  subtitleCueLabel(cue, format: subtitle.format),
+              ],
         initial: initial ?? [original, ...List.filled(count - 1, '')],
         enableIMEPersonalizedLearning: _allowImePersonalizedLearning,
         notice: initial == null ? strings.segmentTranslationUnaligned : null,

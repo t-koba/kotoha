@@ -1323,6 +1323,16 @@ class AppLocalizationsJa extends AppLocalizations {
   String get subtitleTimingEnd => '終了時刻';
 
   @override
+  String get subtitleTimingSpeaker => '話者（WebVTT）';
+
+  @override
+  String get subtitleTimingSpeakerInvalid => '話者名は1行で入力し、「&」「<」「>」は使用しないでください。';
+
+  @override
+  String get subtitleTimingSpeakerUnsupported =>
+      'ここで編集できるのは、字幕全体を囲む単一の話者タグだけです。';
+
+  @override
   String get subtitleTimingWidth => '字幕幅 (%)';
 
   @override

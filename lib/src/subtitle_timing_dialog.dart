@@ -19,7 +19,9 @@ class _SubtitleTimingDialogState extends State<_SubtitleTimingDialog> {
   late final TextEditingController _start = TextEditingController();
   late final TextEditingController _end = TextEditingController();
   late final TextEditingController _width = TextEditingController();
+  late final TextEditingController _speaker = TextEditingController();
   String _initialWidth = '';
+  String _initialSpeaker = '';
   int _index = 0;
   String? _error;
   late bool _resumed = appResumed;
@@ -41,6 +43,7 @@ class _SubtitleTimingDialogState extends State<_SubtitleTimingDialog> {
     _start.dispose();
     _end.dispose();
     _width.dispose();
+    _speaker.dispose();
     super.dispose();
   }
 
@@ -50,6 +53,10 @@ class _SubtitleTimingDialogState extends State<_SubtitleTimingDialog> {
     _end.text = formatSubtitleTimestamp(cue.end, widget.document.format);
     _width.text = cue.webVttSizePercent ?? '';
     _initialWidth = _width.text.trim();
+    _speaker.text = widget.document.format == SubtitleFormat.webVtt
+        ? cue.webVttSpeaker ?? ''
+        : '';
+    _initialSpeaker = _speaker.text.trim();
     _error = null;
   }
 
@@ -72,19 +79,34 @@ class _SubtitleTimingDialogState extends State<_SubtitleTimingDialog> {
       }
       cue = updated;
     }
+    if (widget.document.format == SubtitleFormat.webVtt &&
+        _speaker.text.trim() != _initialSpeaker) {
+      final value = _speaker.text.trim();
+      final updated = cue.withWebVttSpeaker(value.isEmpty ? null : value);
+      if (updated == null) {
+        _error = strings.subtitleTimingSpeakerInvalid;
+        return false;
+      }
+      cue = updated;
+    }
     _cues[_index] = cue;
     _initialWidth = _width.text.trim();
+    _initialSpeaker = _speaker.text.trim();
     _error = null;
     return true;
   }
 
   bool get _canSplit =>
       _cues.length < maxSubtitleCues &&
-      _cues[_index].splitAtLineBreak() != null;
+      _cues[_index].splitAtLineBreak(format: widget.document.format) != null;
 
   bool get _canMerge =>
       _index + 1 < _cues.length &&
-      _cues[_index].mergeWith(_cues[_index + 1]) != null;
+      _cues[_index].mergeWith(
+            _cues[_index + 1],
+            format: widget.document.format,
+          ) !=
+          null;
 
   void _move(int delta) {
     final next = _index + delta;
@@ -104,7 +126,9 @@ class _SubtitleTimingDialogState extends State<_SubtitleTimingDialog> {
       setState(() {});
       return;
     }
-    final parts = _cues[_index].splitAtLineBreak();
+    final parts = _cues[_index].splitAtLineBreak(
+      format: widget.document.format,
+    );
     if (parts == null || _cues.length >= maxSubtitleCues) return;
     setState(() {
       _cues.replaceRange(_index, _index + 1, parts);
@@ -118,7 +142,10 @@ class _SubtitleTimingDialogState extends State<_SubtitleTimingDialog> {
       setState(() {});
       return;
     }
-    final merged = _cues[_index].mergeWith(_cues[_index + 1]);
+    final merged = _cues[_index].mergeWith(
+      _cues[_index + 1],
+      format: widget.document.format,
+    );
     if (merged == null) return;
     setState(() {
       _cues[_index] = merged;
@@ -140,6 +167,13 @@ class _SubtitleTimingDialogState extends State<_SubtitleTimingDialog> {
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context)!;
     final cue = _cues[_index];
+    final previewText = widget.document.format == SubtitleFormat.webVtt
+        ? cue.webVttText
+        : cue.text;
+    final speaker = widget.document.format == SubtitleFormat.webVtt
+        ? cue.webVttSpeaker
+        : null;
+    final preview = speaker == null ? previewText : '$speaker: $previewText';
     final theme = Theme.of(context);
     return AlertDialog(
       scrollable: true,
@@ -175,12 +209,12 @@ class _SubtitleTimingDialogState extends State<_SubtitleTimingDialog> {
                 ),
               ],
             ),
-            if (cue.text.isNotEmpty) ...[
+            if (preview.isNotEmpty) ...[
               Text(
-                cue.text,
+                preview,
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,
-                textDirection: firstStrongDirection(cue.text),
+                textDirection: firstStrongDirection(preview),
                 style: theme.textTheme.bodySmall,
               ),
               const SizedBox(height: 8),
@@ -234,6 +268,25 @@ class _SubtitleTimingDialogState extends State<_SubtitleTimingDialog> {
               onChanged: (_) => setState(() => _error = null),
             ),
             if (widget.document.format == SubtitleFormat.webVtt) ...[
+              const SizedBox(height: 12),
+              TextField(
+                key: const ValueKey('subtitle-timing-speaker'),
+                controller: _speaker,
+                enabled: cue.canEditWebVttSpeaker,
+                readOnly: !_resumed,
+                keyboardType: TextInputType.text,
+                autofillHints: null,
+                enableIMEPersonalizedLearning:
+                    widget.enableIMEPersonalizedLearning,
+                decoration: InputDecoration(
+                  labelText: strings.subtitleTimingSpeaker,
+                  helperText: cue.canEditWebVttSpeaker
+                      ? null
+                      : strings.subtitleTimingSpeakerUnsupported,
+                  border: const OutlineInputBorder(),
+                ),
+                onChanged: (_) => setState(() => _error = null),
+              ),
               const SizedBox(height: 12),
               TextField(
                 key: const ValueKey('subtitle-timing-width'),

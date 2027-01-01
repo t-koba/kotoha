@@ -123,6 +123,102 @@ void main() {
     });
   });
 
+  group('SubtitleCue WebVTT speaker editing', () {
+    test('edits a whole-cue voice span without losing its payload', () {
+      final cue = parseSubtitleDocument(
+        'WEBVTT\n\n00:01.000 --> 00:02.000\n<v Alice>Hello',
+      )!.cues.single;
+      expect(cue.webVttSpeaker, 'Alice');
+      expect(cue.webVttText, 'Hello');
+      expect(cue.canEditWebVttSpeaker, isTrue);
+
+      final renamed = cue.withWebVttSpeaker('Bob')!;
+      expect(renamed.text, '<v Bob>Hello');
+      expect(renamed.withWebVttSpeaker(null)!.text, 'Hello');
+      expect(cue.withWebVttSpeaker('bad&name'), isNull);
+      expect(cue.withWebVttSpeaker('bad\nname'), isNull);
+
+      final plain = SubtitleCue(
+        start: Duration.zero,
+        end: const Duration(seconds: 1),
+        text: 'Hello',
+      );
+      expect(plain.canEditWebVttSpeaker, isTrue);
+      expect(plain.withWebVttSpeaker('Alice')!.text, '<v Alice>Hello</v>');
+    });
+
+    test('leaves classed and multi-voice markup uneditable', () {
+      for (final text in [
+        '<v.loud Alice>Hello</v>',
+        '<v Alice>Hello</v><v Bob>Goodbye</v>',
+        '<v Alice>Hello</v',
+      ]) {
+        final cue = SubtitleCue(
+          start: Duration.zero,
+          end: const Duration(seconds: 1),
+          text: text,
+        );
+        expect(cue.canEditWebVttSpeaker, isFalse);
+        expect(cue.withWebVttSpeaker('Bob'), isNull);
+      }
+    });
+
+    test('merge keeps speaker spans scoped to their original cue text', () {
+      final labeled = SubtitleCue(
+        start: Duration.zero,
+        end: const Duration(seconds: 1),
+        text: '<v Alice>Hello',
+      );
+      final plain = SubtitleCue(
+        start: const Duration(seconds: 1),
+        end: const Duration(seconds: 2),
+        text: 'Goodbye',
+      );
+      expect(
+        labeled.mergeWith(plain, format: SubtitleFormat.webVtt)?.text,
+        '<v Alice>Hello</v>\nGoodbye',
+      );
+      expect(
+        plain.mergeWith(labeled, format: SubtitleFormat.webVtt)?.text,
+        'Goodbye\n<v Alice>Hello</v>',
+      );
+      expect(
+        labeled
+            .mergeWith(
+              plain.withText('<v Bob>Goodbye'),
+              format: SubtitleFormat.webVtt,
+            )
+            ?.text,
+        '<v Alice>Hello</v>\n<v Bob>Goodbye</v>',
+      );
+
+      final unsupported = labeled.withText('<v.loud Alice>Hello</v>');
+      expect(
+        unsupported.mergeWith(plain, format: SubtitleFormat.webVtt),
+        isNull,
+      );
+    });
+
+    test('split and merge keep one speaker span over the cue text', () {
+      final cue = SubtitleCue(
+        start: Duration.zero,
+        end: const Duration(seconds: 4),
+        text: '<v Alice>First line\nSecond line</v>',
+      );
+      final parts = cue.splitAtLineBreak(format: SubtitleFormat.webVtt)!;
+      expect(parts.map((part) => part.text), [
+        '<v Alice>First line</v>',
+        '<v Alice>Second line</v>',
+      ]);
+      final merged = parts.first.mergeWith(
+        parts.last,
+        format: SubtitleFormat.webVtt,
+      )!;
+      expect(merged.text, '<v Alice>First line\nSecond line</v>');
+      expect(merged.webVttSpeaker, 'Alice');
+    });
+  });
+
   group('formatSubtitleDocument', () {
     test('round-trips SRT and WebVTT through parse', () {
       for (final source in [_srt, _webVtt]) {
@@ -347,6 +443,21 @@ void main() {
   });
 
   group('applySubtitleTranslation', () {
+    test(
+      'keeps a whole-cue WebVTT speaker out of translation and restores it',
+      () {
+        const source = 'WEBVTT\n\n00:01.000 --> 00:02.000\n<v Alice>Hello</v>';
+        final document = parseSubtitleDocument(source)!;
+        expect(splitSubtitleTranslation(source, 1), ['Hello']);
+        final translated = applySubtitleTranslation(document, ['こんにちは']);
+        expect(
+          parseSubtitleDocument(translated)?.cues.single.text,
+          '<v Alice>こんにちは</v>',
+        );
+        expect(splitSubtitleTranslation(translated, 1), ['こんにちは']);
+      },
+    );
+
     test('keeps source timings, format and settings', () {
       final source = parseSubtitleDocument(_webVtt)!;
       final applied = applySubtitleTranslation(source, [

@@ -39,6 +39,46 @@ class SubtitleCue {
   /// coordinates), preserved verbatim.
   final String? settings;
 
+  /// A simple whole-cue WebVTT voice annotation, if [text] has one.
+  ///
+  /// More complex voice markup remains available verbatim in [text] but is
+  /// intentionally not exposed as one editable speaker.
+  String? get webVttSpeaker => _parseWholeWebVttVoice(text)?.speaker.trim();
+
+  /// Text inside a simple whole-cue WebVTT voice annotation, otherwise [text].
+  String get webVttText => _parseWholeWebVttVoice(text)?.text ?? text;
+
+  /// Whether a speaker can be edited without changing unsupported voice markup.
+  bool get canEditWebVttSpeaker =>
+      _parseWholeWebVttVoice(text) != null ||
+      !_webVttVoiceTagPattern.hasMatch(text);
+
+  /// Replaces, adds, or removes a simple whole-cue WebVTT voice annotation.
+  ///
+  /// Returns null for unsupported voice markup or an invalid speaker name.
+  /// New annotations use a closing tag; an existing annotation keeps whether
+  /// its closing tag was omitted.
+  SubtitleCue? withWebVttSpeaker(String? speaker) {
+    final voice = _parseWholeWebVttVoice(text);
+    if (voice == null && _webVttVoiceTagPattern.hasMatch(text)) return null;
+    final normalizedSpeaker = speaker?.trim();
+    if (normalizedSpeaker != null &&
+        !_isValidWebVttSpeaker(normalizedSpeaker)) {
+      return null;
+    }
+    final content = voice?.text ?? text;
+    if (normalizedSpeaker == null) return withText(content);
+    final closing = voice?.closing ?? '</v>';
+    return withText('<v $normalizedSpeaker>$content$closing');
+  }
+
+  /// Replaces translated WebVTT cue text while retaining a simple voice span.
+  SubtitleCue withTranslatedWebVttText(String text) {
+    final voice = _parseWholeWebVttVoice(this.text);
+    if (voice == null) return withText(text);
+    return withText('<v ${voice.speaker}>$text${voice.closing}');
+  }
+
   SubtitleCue withText(String text) => SubtitleCue(
     start: start,
     end: end,
@@ -119,29 +159,36 @@ class SubtitleCue {
   /// A cue identifier cannot safely be copied to both WebVTT cues, so cues
   /// with identifiers are not split. Empty lines and durations under 2 ms
   /// also have no unambiguous split point.
-  List<SubtitleCue>? splitAtLineBreak() {
+  List<SubtitleCue>? splitAtLineBreak({SubtitleFormat? format}) {
     if (identifier != null) return null;
-    final lineBreak = text.indexOf('\n');
-    if (lineBreak <= 0 || lineBreak == text.length - 1) return null;
-    if (text.substring(0, lineBreak).trim().isEmpty ||
-        text.substring(lineBreak + 1).trim().isEmpty) {
+    final webVtt = format == SubtitleFormat.webVtt;
+    final voice = webVtt ? _parseWholeWebVttVoice(text) : null;
+    if (webVtt && voice == null && _webVttVoiceTagPattern.hasMatch(text)) {
       return null;
     }
+    final content = voice?.text ?? text;
+    final lineBreak = content.indexOf('\n');
+    if (lineBreak <= 0 || lineBreak == content.length - 1) return null;
+    final firstText = content.substring(0, lineBreak);
+    final secondText = content.substring(lineBreak + 1);
+    if (firstText.trim().isEmpty || secondText.trim().isEmpty) return null;
     final duration = end - start;
     if (duration.inMilliseconds < 2) return null;
     final midpoint =
         start + Duration(milliseconds: duration.inMilliseconds ~/ 2);
+    String cueText(String value) =>
+        voice == null ? value : '<v ${voice.speaker}>$value${voice.closing}';
     return List.unmodifiable([
       SubtitleCue(
         start: start,
         end: midpoint,
-        text: text.substring(0, lineBreak),
+        text: cueText(firstText),
         settings: settings,
       ),
       SubtitleCue(
         start: midpoint,
         end: end,
-        text: text.substring(lineBreak + 1),
+        text: cueText(secondText),
         settings: settings,
       ),
     ]);
@@ -151,17 +198,37 @@ class SubtitleCue {
   ///
   /// Different cue identifiers or settings would be lost or ambiguous, so
   /// they are not merged.
-  SubtitleCue? mergeWith(SubtitleCue next) {
+  SubtitleCue? mergeWith(SubtitleCue next, {SubtitleFormat? format}) {
     if (identifier != null ||
         next.identifier != null ||
         settings != next.settings) {
       return null;
     }
-    final mergedText = text.isEmpty
-        ? next.text
-        : next.text.isEmpty
-        ? text
-        : '$text\n${next.text}';
+    String join(String first, String second) => first.isEmpty
+        ? second
+        : second.isEmpty
+        ? first
+        : '$first\n$second';
+    var mergedText = join(text, next.text);
+    if (format == SubtitleFormat.webVtt) {
+      final firstVoice = _parseWholeWebVttVoice(text);
+      final secondVoice = _parseWholeWebVttVoice(next.text);
+      if ((firstVoice == null && _webVttVoiceTagPattern.hasMatch(text)) ||
+          (secondVoice == null && _webVttVoiceTagPattern.hasMatch(next.text))) {
+        return null;
+      }
+      String closedVoice(_WebVttVoiceSpan voice) =>
+          '<v ${voice.speaker}>${voice.text}</v>';
+      if (firstVoice != null && secondVoice != null) {
+        mergedText = firstVoice.speaker.trim() == secondVoice.speaker.trim()
+            ? '<v ${firstVoice.speaker}>${join(firstVoice.text, secondVoice.text)}</v>'
+            : join(closedVoice(firstVoice), closedVoice(secondVoice));
+      } else if (firstVoice != null) {
+        mergedText = join(closedVoice(firstVoice), next.text);
+      } else if (secondVoice != null) {
+        mergedText = join(text, closedVoice(secondVoice));
+      }
+    }
     return SubtitleCue(
       start: start < next.start ? start : next.start,
       end: end > next.end ? end : next.end,
@@ -192,11 +259,36 @@ class SubtitleDocument {
   final String headerSuffix;
 }
 
+typedef _WebVttVoiceSpan = ({String speaker, String text, String closing});
+
 final RegExp _timestampPattern = RegExp(
   r'^(?:(\d{1,3}):)?([0-5]\d):([0-5]\d)([.,])(\d{3})$',
 );
+final RegExp _webVttVoiceTagPattern = RegExp(r'<v(?=[\t .>])');
+final RegExp _webVttWholeVoicePattern = RegExp(
+  r'^<v[ \t]+([^<>]+)>(.*?)(</v>)?$',
+  dotAll: true,
+);
+final RegExp _webVttSpeakerForbiddenPattern = RegExp(r'[&<>\r\n\t]');
 final RegExp _webVttSizeSettingPattern = RegExp(r'(?<!\S)size:\S+');
 final RegExp _webVttPercentagePattern = RegExp(r'^[0-9]+(?:\.[0-9]+)?$');
+
+_WebVttVoiceSpan? _parseWholeWebVttVoice(String text) {
+  final match = _webVttWholeVoicePattern.firstMatch(text);
+  if (match == null) return null;
+  final speaker = match.group(1)!;
+  final content = match.group(2)!;
+  final closing = match.group(3) ?? '';
+  if (!_isValidWebVttSpeaker(speaker) ||
+      _webVttVoiceTagPattern.hasMatch(content) ||
+      content.contains('</v')) {
+    return null;
+  }
+  return (speaker: speaker, text: content, closing: closing);
+}
+
+bool _isValidWebVttSpeaker(String value) =>
+    value.trim().isNotEmpty && !_webVttSpeakerForbiddenPattern.hasMatch(value);
 
 bool _isValidWebVttPercentage(String value) {
   if (!_webVttPercentagePattern.hasMatch(value)) return false;
@@ -406,9 +498,13 @@ String subtitleFileExtension(String text) {
 }
 
 /// The label for one cue: source text under its time range.
-String subtitleCueLabel(SubtitleCue cue) {
+String subtitleCueLabel(SubtitleCue cue, {SubtitleFormat? format}) {
   final timing =
       '${formatSubtitleTimestamp(cue.start, SubtitleFormat.webVtt)} → '
       '${formatSubtitleTimestamp(cue.end, SubtitleFormat.webVtt)}';
-  return cue.text.isEmpty ? timing : '$timing\n${cue.text}';
+  final isWebVtt = format == SubtitleFormat.webVtt;
+  final text = isWebVtt ? cue.webVttText : cue.text;
+  final speaker = isWebVtt ? cue.webVttSpeaker : null;
+  final labeledText = speaker == null ? text : '$speaker: $text';
+  return labeledText.isEmpty ? timing : '$timing\n$labeledText';
 }

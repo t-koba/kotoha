@@ -2354,6 +2354,24 @@ abstract class AppLocalizations {
   /// **'終了時刻'**
   String get subtitleTimingEnd;
 
+  /// WebVTT whole-cue speaker name field; not present for SRT.
+  ///
+  /// In ja, this message translates to:
+  /// **'話者（WebVTT）'**
+  String get subtitleTimingSpeaker;
+
+  /// Validation feedback for an invalid WebVTT speaker name.
+  ///
+  /// In ja, this message translates to:
+  /// **'話者名は1行で入力し、「&」「<」「>」は使用しないでください。'**
+  String get subtitleTimingSpeakerInvalid;
+
+  /// Explanation when voice markup is not a single whole-cue span.
+  ///
+  /// In ja, this message translates to:
+  /// **'ここで編集できるのは、字幕全体を囲む単一の話者タグだけです。'**
+  String get subtitleTimingSpeakerUnsupported;
+
   /// WebVTT subtitle cue box width percentage field.
   ///
   /// In ja, this message translates to:
