@@ -11,6 +11,7 @@ import unittest
 from pathlib import Path
 
 from tools.android_gradle import (
+    _extract_route_lifetime_mismatch,
     _extract_route_output_missing,
     build_failure_summary,
     capture_command,
@@ -150,10 +151,10 @@ class CaptureTests(unittest.TestCase):
                         "schema_version", "run_id", "attempt", "sha", "suite",
                         "exit_status", "output_capture", "failed_task",
                         "failure_category", "source_locations",
-                        "route_output_missing",
+                        "route_output_missing", "route_lifetime_mismatch",
                     },
                 )
-                self.assertEqual(summary["schema_version"], 7)
+                self.assertEqual(summary["schema_version"], 8)
                 self.assertEqual(summary["suite"], "android-existing")
                 self.assertEqual(summary["exit_status"], 6)
                 self.assertEqual(summary["output_capture"], capture)
@@ -161,6 +162,7 @@ class CaptureTests(unittest.TestCase):
                 self.assertEqual(summary["failure_category"], expected_category)
                 self.assertEqual(summary["source_locations"], [])
                 self.assertIsNone(summary["route_output_missing"])
+                self.assertIsNone(summary["route_lifetime_mismatch"])
                 self.assertNotIn(sentinel, payload)
                 self.assertNotIn("api_key", payload)
                 self.assertNotIn("https://host", payload)
@@ -185,6 +187,7 @@ class CaptureTests(unittest.TestCase):
             self.assertEqual(status, 1)
             payload = summary_path.read_text(encoding="utf-8")
             summary = json.loads(payload)
+        self.assertIsNone(summary["route_lifetime_mismatch"])
         self.assertEqual(
             summary["route_output_missing"],
             {
@@ -203,6 +206,61 @@ class CaptureTests(unittest.TestCase):
         )
         for private_value in ("generated text", "PRIVATE_MODEL_TEXT", "api_key"):
             self.assertNotIn(private_value, payload)
+
+    def test_route_lifetime_mismatch_keeps_only_expected_and_actual_counts(self):
+        marker = (
+            "I/flutter (123): KOTOHA_ROUTE_LIFETIME_MISMATCH en-ja "
+            "1 1 1 1 1 0 1 1 1\n"
+            "generated text api_key=PRIVATE_MODEL_TEXT\n"
+        )
+        with tempfile.TemporaryDirectory() as tmpdir:
+            summary_path = Path(tmpdir) / "failure.json"
+            code = f"import sys; sys.stdout.write({marker!r}); raise SystemExit(1)"
+            status = run_command(
+                ENV,
+                [sys.executable, "-c", code],
+                suite="android-evidence-runtime-plamo",
+                summary_output=summary_path,
+                max_log_bytes=4096,
+            )
+            self.assertEqual(status, 1)
+            payload = summary_path.read_text(encoding="utf-8")
+            summary = json.loads(payload)
+        self.assertEqual(
+            summary["route_lifetime_mismatch"],
+            {
+                "direction": "en-ja",
+                "expected_models_acquired_delta": 1,
+                "expected_models_released_delta": 1,
+                "expected_contexts_acquired_delta": 1,
+                "expected_contexts_released_delta": 1,
+                "models_acquired_delta": 1,
+                "models_released_delta": 0,
+                "contexts_acquired_delta": 1,
+                "contexts_released_delta": 1,
+                "models_live_after": 1,
+            },
+        )
+        self.assertIsNone(summary["route_output_missing"])
+        for private_value in ("generated text", "PRIVATE_MODEL_TEXT", "api_key"):
+            self.assertNotIn(private_value, payload)
+
+    def test_route_lifetime_mismatch_rejects_malformed_and_incomplete_capture(self):
+        marker = b"KOTOHA_ROUTE_LIFETIME_MISMATCH en-ja 1 1 1 1 1 0 1 1 1\n"
+        self.assertIsNone(_extract_route_lifetime_mismatch(marker, "log_too_large"))
+        self.assertIsNone(_extract_route_lifetime_mismatch(marker + marker, None))
+        self.assertIsNone(
+            _extract_route_lifetime_mismatch(
+                b"KOTOHA_ROUTE_LIFETIME_MISMATCH en-ja 1 1 1 1 1 private 1 1 1\n",
+                None,
+            )
+        )
+        self.assertIsNone(
+            _extract_route_lifetime_mismatch(
+                b"KOTOHA_ROUTE_LIFETIME_MISMATCH en-ja 1 1 1 1 1 0 1 1 1000000001\n",
+                None,
+            )
+        )
 
     def test_route_output_missing_rejects_malformed_and_incomplete_capture(self):
         self.assertIsNone(

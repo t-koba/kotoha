@@ -97,6 +97,19 @@ _ROUTE_OUTPUT_MISSING = re.compile(
     rb"translation_failed|output_incomplete|interrupted|release_failed|"
     rb"other|unknown)\r?$"
 )
+_ROUTE_LIFETIME_MISMATCH = re.compile(
+    rb"(?m)^[^\r\n]*?KOTOHA_ROUTE_LIFETIME_MISMATCH "
+    rb"(?P<direction>en-ja|ja-en) "
+    rb"(?P<expected_models_acquired_delta>[01]) "
+    rb"(?P<expected_models_released_delta>[01]) "
+    rb"(?P<expected_contexts_acquired_delta>1) "
+    rb"(?P<expected_contexts_released_delta>1) "
+    rb"(?P<models_acquired_delta>unknown|[0-9]{1,10}) "
+    rb"(?P<models_released_delta>unknown|[0-9]{1,10}) "
+    rb"(?P<contexts_acquired_delta>unknown|[0-9]{1,10}) "
+    rb"(?P<contexts_released_delta>unknown|[0-9]{1,10}) "
+    rb"(?P<models_live_after>unknown|[0-9]{1,10})\r?$"
+)
 _MAX_ROUTE_COUNTER = 1_000_000_000
 _ROUTE_FAILURE_NOTICES = frozenset(
     {
@@ -167,6 +180,75 @@ def _extract_route_output_missing(
         "ascii"
     )
     return diagnostic
+
+
+def _extract_route_lifetime_mismatch(
+    output: bytes, capture_reason: str | None
+) -> dict[str, object] | None:
+    """Keep only expected and observed native lifecycle deltas."""
+    if capture_reason is not None:
+        return None
+    matches = list(_ROUTE_LIFETIME_MISMATCH.finditer(output))
+    if len(matches) != 1:
+        return None
+    match = matches[0]
+    diagnostic: dict[str, object] = {
+        "direction": match.group("direction").decode("ascii"),
+    }
+    for field in (
+        "expected_models_acquired_delta",
+        "expected_models_released_delta",
+        "expected_contexts_acquired_delta",
+        "expected_contexts_released_delta",
+        "models_acquired_delta",
+        "models_released_delta",
+        "contexts_acquired_delta",
+        "contexts_released_delta",
+        "models_live_after",
+    ):
+        raw = match.group(field)
+        value = None if raw == b"unknown" else int(raw)
+        if value is not None and value > _MAX_ROUTE_COUNTER:
+            return None
+        diagnostic[field] = value
+    return diagnostic
+
+
+def _validated_route_lifetime_mismatch(
+    diagnostic: Mapping[str, object] | None,
+) -> dict[str, object] | None:
+    if diagnostic is None:
+        return None
+    fields = {
+        "direction",
+        "expected_models_acquired_delta",
+        "expected_models_released_delta",
+        "expected_contexts_acquired_delta",
+        "expected_contexts_released_delta",
+        "models_acquired_delta",
+        "models_released_delta",
+        "contexts_acquired_delta",
+        "contexts_released_delta",
+        "models_live_after",
+    }
+    if set(diagnostic) != fields:
+        raise ValueError("invalid route lifecycle-mismatch diagnostic fields")
+    direction = diagnostic["direction"]
+    if type(direction) is not str or direction not in {"en-ja", "ja-en"}:
+        raise ValueError("invalid route lifecycle-mismatch direction")
+    result: dict[str, object] = {"direction": direction}
+    for field in fields - {"direction"}:
+        value = diagnostic[field]
+        if value is not None and (
+            type(value) is not int or value < 0 or value > _MAX_ROUTE_COUNTER
+        ):
+            raise ValueError("invalid route lifecycle-mismatch count")
+        if field.startswith("expected_models_") and value not in {0, 1}:
+            raise ValueError("invalid expected model lifecycle delta")
+        if field.startswith("expected_contexts_") and value != 1:
+            raise ValueError("invalid expected context lifecycle delta")
+        result[field] = value
+    return result
 
 
 def _validated_route_output_missing(
@@ -457,6 +539,7 @@ def build_failure_summary(
     source_locations: tuple[Mapping[str, object], ...]
     | list[Mapping[str, object]] = (),
     route_output_missing: Mapping[str, object] | None = None,
+    route_lifetime_mismatch: Mapping[str, object] | None = None,
 ) -> dict[str, object]:
     """Return fixed metadata, closed categories, and safe diagnostics."""
     if suite not in _SUITES:
@@ -480,15 +563,16 @@ def build_failure_summary(
         raise ValueError("invalid Gradle failure category")
     locations = _validated_source_locations(source_locations)
     safe_route_output_missing = _validated_route_output_missing(route_output_missing)
+    safe_route_lifetime_mismatch = _validated_route_lifetime_mismatch(
+        route_lifetime_mismatch
+    )
     if (
-        safe_route_output_missing is not None
+        (safe_route_output_missing is not None or safe_route_lifetime_mismatch is not None)
         and suite != "android-evidence-runtime-plamo"
     ):
-        raise ValueError(
-            "route output-missing diagnostic is only valid for the PLaMo route suite"
-        )
+        raise ValueError("route diagnostics are only valid for the PLaMo route suite")
     return {
-        "schema_version": 7,
+        "schema_version": 8,
         **run_metadata(env),
         "suite": suite,
         "exit_status": normalized_status,
@@ -497,6 +581,7 @@ def build_failure_summary(
         "failure_category": failure_category,
         "source_locations": locations,
         "route_output_missing": safe_route_output_missing,
+        "route_lifetime_mismatch": safe_route_lifetime_mismatch,
     }
 
 
@@ -524,6 +609,10 @@ def run_command(
                     ),
                     route_output_missing=(
                         _extract_route_output_missing(captured, capture_reason)
+                        if suite == "android-evidence-runtime-plamo" else None
+                    ),
+                    route_lifetime_mismatch=(
+                        _extract_route_lifetime_mismatch(captured, capture_reason)
                         if suite == "android-evidence-runtime-plamo" else None
                     ),
                 )

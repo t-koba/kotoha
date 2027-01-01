@@ -325,14 +325,50 @@ Future<void> _translateDirection(
     final lifetimeAfter = await _readNativeLifetime();
     final expectedModelAcquisitions = expectResidentModelBefore ? 0 : 1;
     final expectedModelReleases = expectResidentModelAfter ? 0 : 1;
-    if (lifetimeAfter.modelsAcquired !=
-            lifetimeBefore.modelsAcquired + expectedModelAcquisitions ||
-        lifetimeAfter.modelsReleased !=
-            lifetimeBefore.modelsReleased + expectedModelReleases ||
-        lifetimeAfter.contextsAcquired != lifetimeBefore.contextsAcquired + 1 ||
-        lifetimeAfter.contextsReleased != lifetimeBefore.contextsReleased + 1 ||
-        lifetimeAfter.modelsAcquired - lifetimeAfter.modelsReleased !=
-            (expectResidentModelAfter ? 1 : 0)) {
+    int? counterDelta(int after, int before) =>
+        after < before ? null : after - before;
+    String safeCounter(int? value) =>
+        value == null || value < 0 || value > 1000000000
+        ? 'unknown'
+        : value.toString();
+    final modelAcquisitionDelta = counterDelta(
+      lifetimeAfter.modelsAcquired,
+      lifetimeBefore.modelsAcquired,
+    );
+    final modelReleaseDelta = counterDelta(
+      lifetimeAfter.modelsReleased,
+      lifetimeBefore.modelsReleased,
+    );
+    final contextAcquisitionDelta = counterDelta(
+      lifetimeAfter.contextsAcquired,
+      lifetimeBefore.contextsAcquired,
+    );
+    final contextReleaseDelta = counterDelta(
+      lifetimeAfter.contextsReleased,
+      lifetimeBefore.contextsReleased,
+    );
+    final modelsLiveAfter =
+        lifetimeAfter.modelsAcquired >= lifetimeAfter.modelsReleased
+        ? lifetimeAfter.modelsAcquired - lifetimeAfter.modelsReleased
+        : null;
+    if (modelAcquisitionDelta != expectedModelAcquisitions ||
+        modelReleaseDelta != expectedModelReleases ||
+        contextAcquisitionDelta != 1 ||
+        contextReleaseDelta != 1 ||
+        modelsLiveAfter != (expectResidentModelAfter ? 1 : 0)) {
+      // Keep only fixed direction and bounded native counters. No generated
+      // text, paths, pointers, or raw logs enter the failure artifact.
+      // ignore: avoid_print
+      print(
+        'KOTOHA_ROUTE_LIFETIME_MISMATCH '
+        '${direction.sourceLanguage}-${direction.targetLanguage} '
+        '$expectedModelAcquisitions $expectedModelReleases 1 1 '
+        '${safeCounter(modelAcquisitionDelta)} '
+        '${safeCounter(modelReleaseDelta)} '
+        '${safeCounter(contextAcquisitionDelta)} '
+        '${safeCounter(contextReleaseDelta)} '
+        '${safeCounter(modelsLiveAfter)}',
+      );
       fail('The translation violated its model/context retention policy.');
     }
 
