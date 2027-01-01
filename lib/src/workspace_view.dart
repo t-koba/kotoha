@@ -9,7 +9,9 @@ String? _translationRouteDirection(String source, String target) =>
 
 void _recordTranslationRouteStage(String? direction, String stage) {
   if (kDebugMode && direction != null) {
-    debugPrint('KOTOHA_TRANSLATION_ROUTE_STAGE $direction $stage');
+    // The integration runner captures stdout; keep this fixed and text-free.
+    // ignore: avoid_print
+    print('KOTOHA_TRANSLATION_ROUTE_STAGE $direction $stage');
   }
 }
 
