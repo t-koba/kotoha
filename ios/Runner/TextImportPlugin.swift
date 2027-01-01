@@ -108,6 +108,16 @@ struct TextDocumentReader {
   // Native byte ceiling also permits the opt-in direct-reader CI profile.
   static let maxReadBytes = 16 * 1024 * 1024
 
+  // The deployment owns Vision's platform-specific accuracy/latency policy.
+  // Missing or unsupported values fail closed before inference.
+  var imageRecognitionLevel: () -> AppleVisionRecognitionLevel? = {
+    guard let value = Bundle(for: TextImportPlugin.self)
+      .object(forInfoDictionaryKey: "KotohaImageTextRecognitionLevel") as? String else {
+      return nil
+    }
+    return AppleVisionRecognitionLevel(rawValue: value)
+  }
+
   // The deployment owns this resource policy in Info.plist. A missing,
   // fractional or malformed value fails closed before reading image bytes.
   var imagePixelLimit: () -> Int? = {
@@ -232,21 +242,9 @@ struct TextDocumentReader {
     _ sourceLanguage: String,
     supportedLanguages: [String]
   ) -> String? {
-    let requested = sourceLanguage.trimmingCharacters(in: .whitespacesAndNewlines)
-      .replacingOccurrences(of: "_", with: "-")
-    guard !requested.isEmpty else { return nil }
-    let supported = supportedLanguages.sorted()
-    if let exact = supported.first(where: {
-      $0.replacingOccurrences(of: "_", with: "-")
-        .caseInsensitiveCompare(requested) == .orderedSame
-    }) { return exact }
-    let base = requested.split(separator: "-").first.map(String.init) ?? ""
-    let matches = supported.filter {
-      let candidateBase = $0.replacingOccurrences(of: "_", with: "-")
-        .split(separator: "-").first.map(String.init) ?? ""
-      return !base.isEmpty && candidateBase.caseInsensitiveCompare(base) == .orderedSame
-    }
-    return matches.count == 1 ? matches.first : nil
+    AppleVisionTextRecognition.matchingLanguage(
+      sourceLanguage, supportedLanguages: supportedLanguages
+    )
   }
 
   static func isMovieSelection(_ url: URL) -> Bool {
@@ -486,28 +484,18 @@ struct TextDocumentReader {
     with handler: VNImageRequestHandler,
     sourceLanguage: String
   ) throws -> [VNRecognizedTextObservation] {
-    let request = VNRecognizeTextRequest()
-    request.recognitionLevel = .accurate
-    request.revision = VNRecognizeTextRequest.currentRevision
-    request.usesLanguageCorrection = false
-    let supportedLanguages: [String]
-    do {
-      supportedLanguages = try request.supportedRecognitionLanguages().sorted()
-    } catch {
+    guard let level = imageRecognitionLevel() else {
       throw TextImportFailure.imageRecognitionFailed
     }
-    guard let language = Self.matchingRecognitionLanguage(
-      sourceLanguage, supportedLanguages: supportedLanguages
-    ) else {
+    do {
+      return try AppleVisionTextRecognition.recognize(
+        with: handler, sourceLanguage: sourceLanguage, level: level
+      )
+    } catch AppleVisionTextRecognitionFailure.languageUnavailable {
       throw TextImportFailure.imageLanguageUnavailable
-    }
-    request.recognitionLanguages = [language]
-    do {
-      try handler.perform([request])
     } catch {
       throw TextImportFailure.imageRecognitionFailed
     }
-    return request.results ?? []
   }
 
   func recognizePdfPageText(

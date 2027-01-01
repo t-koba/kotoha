@@ -824,6 +824,14 @@ class RunnerTests: XCTestCase {
     return output as Data
   }
 
+  func testImageTextRecognitionProfileIsExplicit() {
+    let bundle = Bundle(for: TextImportPlugin.self)
+    XCTAssertEqual(
+      bundle.object(forInfoDictionaryKey: "KotohaImageTextRecognitionLevel") as? String,
+      "accurate"
+    )
+  }
+
   func testImageTextReaderUsesRuntimeLanguageAndFailsClosed() throws {
     var reader = TextDocumentReader()
     let image = FileManager.default.temporaryDirectory

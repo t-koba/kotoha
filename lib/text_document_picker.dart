@@ -160,24 +160,37 @@ bool hasDocumentExtension(String name, List<String> extensions) {
   return extensions.any((extension) => lower.endsWith('.$extension'));
 }
 
-/// Opens one user-selected iOS image and returns recognized plain text only.
-/// The native adapter reads image bytes in memory and applies Vision locally;
-/// this channel never returns or retains the selected path or image bytes.
+/// Opens one user-selected image and returns recognized plain text only.
+/// iOS selects it in the native document picker; macOS uses the shared file
+/// selector and passes bounded bytes to its local Vision adapter. The path and
+/// image bytes never leave the active import.
 Future<String?> recognizeImageText({required String sourceLanguage}) async {
-  if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) {
+  final platform = defaultTargetPlatform;
+  if (kIsWeb ||
+      (platform != TargetPlatform.iOS && platform != TargetPlatform.macOS)) {
     throw UnsupportedError(
-      'On-device image recognition is only available on iOS.',
+      'On-device image recognition is only available on Apple platforms.',
     );
   }
+  final String? text;
   try {
-    final text = await _mobileImport.invokeMethod<String?>('openImageText', {
-      'maxBytes': maxTextImportBytes,
-      'sourceLanguage': sourceLanguage,
-    });
-    if (text != null && text.trim().isEmpty) {
-      throw const ImageTextNotRecognized();
+    if (platform == TargetPlatform.iOS) {
+      text = await _mobileImport.invokeMethod<String?>('openImageText', {
+        'maxBytes': maxTextImportBytes,
+        'sourceLanguage': sourceLanguage,
+      });
+    } else {
+      final image = await pickImageDocument();
+      if (image == null) return null;
+      final bytes = await image.readAsBytes();
+      text = await _mobileImport.invokeMethod<String?>('recognizeImageBytes', {
+        'bytes': bytes,
+        'maxBytes': maxTextImportBytes,
+        'sourceLanguage': sourceLanguage,
+      });
     }
-    return text;
+  } on TextDocumentTooLarge {
+    throw const ImageRecognitionFileTooLarge();
   } on MissingPluginException {
     throw const ImageRecognitionFailed();
   } on PlatformException catch (error) {
@@ -191,7 +204,13 @@ Future<String?> recognizeImageText({required String sourceLanguage}) async {
       default:
         throw const ImageRecognitionFailed();
     }
+  } on Exception {
+    throw const ImageRecognitionFailed();
   }
+  if (text != null && text.trim().isEmpty) {
+    throw const ImageTextNotRecognized();
+  }
+  return text;
 }
 
 /// Recognizes one image-only PDF page with iOS's on-device Vision service.
@@ -380,6 +399,55 @@ Future<PdfDocumentLayout> decodePdfDocumentLayout(Uint8List bytes) =>
 
 String _decodeHtml(Uint8List bytes) => htmlDocumentText(utf8.decode(bytes));
 
+const imageTextImportExtensions = [
+  'bmp',
+  'gif',
+  'heic',
+  'heif',
+  'jpg',
+  'jpeg',
+  'png',
+  'tif',
+  'tiff',
+];
+
+Future<TextDocument?> pickImageDocument() async {
+  if (kIsWeb || defaultTargetPlatform != TargetPlatform.macOS) return null;
+  final file = await FileSelectorPlatform.instance.openFile(
+    acceptedTypeGroups: [
+      XTypeGroup(
+        extensions: imageTextImportExtensions,
+        uniformTypeIdentifiers: ['public.image'],
+      ),
+    ],
+  );
+  if (file == null) return null;
+  return TextDocument(
+    file.name,
+    () => _readBoundedSelection(
+      length: () => file.length(),
+      openRead: () => file.openRead(),
+      maxBytes: maxTextImportBytes,
+    ),
+  );
+}
+
+Future<Uint8List> _readBoundedSelection({
+  required Future<int> Function() length,
+  required Stream<List<int>> Function() openRead,
+  required int maxBytes,
+}) async {
+  if (await length() > maxBytes) throw const TextDocumentTooLarge();
+  final bytes = BytesBuilder(copy: false);
+  await for (final chunk in openRead()) {
+    if (chunk.length > maxBytes - bytes.length) {
+      throw const TextDocumentTooLarge();
+    }
+    bytes.add(chunk);
+  }
+  return bytes.takeBytes();
+}
+
 Future<TextDocument?> pickTextDocument({
   required List<String> extensions,
 }) async {
@@ -439,20 +507,12 @@ Future<TextDocument?> pickTextDocument({
     ],
   );
   if (file == null) return null;
-  return TextDocument(file.name, () async {
-    // The name is validated by the caller before this closure runs. Checking
-    // the size here keeps an unsupported file from being reported as too large.
-    if (await file.length() > maxTextImportBytes) {
-      throw const TextDocumentTooLarge();
-    }
-    // The file may grow between the length check and the deferred read.
-    final bytes = BytesBuilder(copy: false);
-    await for (final chunk in file.openRead()) {
-      if (chunk.length > maxTextImportBytes - bytes.length) {
-        throw const TextDocumentTooLarge();
-      }
-      bytes.add(chunk);
-    }
-    return bytes.takeBytes();
-  });
+  return TextDocument(
+    file.name,
+    () => _readBoundedSelection(
+      length: () => file.length(),
+      openRead: () => file.openRead(),
+      maxBytes: maxTextImportBytes,
+    ),
+  );
 }

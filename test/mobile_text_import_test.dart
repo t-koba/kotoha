@@ -169,7 +169,11 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
-  for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+  for (final platform in [
+    TargetPlatform.android,
+    TargetPlatform.iOS,
+    TargetPlatform.macOS,
+  ]) {
     void mobileTest(String name, WidgetTesterCallback body) {
       testWidgets('$platform $name', (tester) async {
         debugDefaultTargetPlatformOverride = platform;
@@ -181,18 +185,22 @@ void main() {
       });
     }
 
-    mobileTest('shows image and audio recognition only on iOS', (tester) async {
-      await open(tester);
-      for (final key in [
-        'import-source-image-text',
-        'import-source-audio-text',
-      ]) {
+    mobileTest(
+      'shows image recognition on Apple platforms and audio only on iOS',
+      (tester) async {
+        await open(tester);
         expect(
-          field(key),
+          field('import-source-image-text'),
+          platform == TargetPlatform.iOS || platform == TargetPlatform.macOS
+              ? findsOneWidget
+              : findsNothing,
+        );
+        expect(
+          field('import-source-audio-text'),
           platform == TargetPlatform.iOS ? findsOneWidget : findsNothing,
         );
-      }
-    });
+      },
+    );
 
     if (platform == TargetPlatform.iOS) {
       mobileTest('audio import stays hidden while deployment gate is off', (

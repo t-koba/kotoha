@@ -615,7 +615,9 @@ mixin _WorkspaceView on State<TextWorkspacePage>
                             ),
                           ),
                         if (!kIsWeb &&
-                            defaultTargetPlatform == TargetPlatform.iOS) ...[
+                            (defaultTargetPlatform == TargetPlatform.iOS ||
+                                defaultTargetPlatform ==
+                                    TargetPlatform.macOS)) ...[
                           const SizedBox(height: 8),
                           Align(
                             alignment: Alignment.centerLeft,

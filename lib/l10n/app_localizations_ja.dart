@@ -380,7 +380,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get imageTextLanguageUnavailableNotice =>
-      'このiOSバージョンの画像認識では、この原文言語コードを利用できません。';
+      'このAppleシステムバージョンの画像認識では、この原文言語コードを利用できません。';
 
   @override
   String get imageTextNoTextNotice => '文字を認識できませんでした。作業内容は変更されていません。';

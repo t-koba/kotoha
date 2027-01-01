@@ -27,6 +27,8 @@
 		335BBD1B22A9A15E00E9071D /* GeneratedPluginRegistrant.swift in Sources */ = {isa = PBXBuildFile; fileRef = 335BBD1A22A9A15E00E9071D /* GeneratedPluginRegistrant.swift */; };
 		33CC10F12044A3C60003C045 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33CC10F02044A3C60003C045 /* AppDelegate.swift */; };
 		C1D2E3F40000000000000001 /* DraftKeychainPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1D2E3F40000000000000002 /* DraftKeychainPlugin.swift */; };
+		D4E5F60708090A0B0C0D0E01 /* AppleVisionTextRecognition.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4E5F60708090A0B0C0D0E02 /* AppleVisionTextRecognition.swift */; };
+		D4E5F60708090A0B0C0D0E03 /* ImageTextRecognitionPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4E5F60708090A0B0C0D0E04 /* ImageTextRecognitionPlugin.swift */; };
 		33CC10F32044A3C60003C045 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 33CC10F22044A3C60003C045 /* Assets.xcassets */; };
 		33CC10F62044A3C60003C045 /* MainMenu.xib in Resources */ = {isa = PBXBuildFile; fileRef = 33CC10F42044A3C60003C045 /* MainMenu.xib */; };
 		33CC11132044BFA00003C045 /* MainFlutterWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33CC11122044BFA00003C045 /* MainFlutterWindow.swift */; };
@@ -81,6 +83,8 @@
 		33CC10ED2044A3C60003C045 /* Kotoha.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Kotoha.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		33CC10F02044A3C60003C045 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		C1D2E3F40000000000000002 /* DraftKeychainPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../apple/DraftKeychainPlugin.swift"; sourceTree = SOURCE_ROOT; };
+		D4E5F60708090A0B0C0D0E02 /* AppleVisionTextRecognition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../apple/AppleVisionTextRecognition.swift"; sourceTree = SOURCE_ROOT; };
+		D4E5F60708090A0B0C0D0E04 /* ImageTextRecognitionPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageTextRecognitionPlugin.swift; sourceTree = "<group>"; };
 		33CC10F22044A3C60003C045 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Assets.xcassets; path = Runner/Assets.xcassets; sourceTree = "<group>"; };
 		33CC10F52044A3C60003C045 /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.xib; name = Base; path = Base.lproj/MainMenu.xib; sourceTree = "<group>"; };
 		33CC10F72044A3C60003C045 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = Info.plist; path = Runner/Info.plist; sourceTree = "<group>"; };
@@ -193,7 +197,9 @@
 			children = (
 				33CC10F02044A3C60003C045 /* AppDelegate.swift */,
 				C1D2E3F40000000000000002 /* DraftKeychainPlugin.swift */,
+				D4E5F60708090A0B0C0D0E02 /* AppleVisionTextRecognition.swift */,
 				33CC11122044BFA00003C045 /* MainFlutterWindow.swift */,
+				D4E5F60708090A0B0C0D0E04 /* ImageTextRecognitionPlugin.swift */,
 				33E51913231747F40026EE4D /* DebugProfile.entitlements */,
 				33E51914231749380026EE4D /* Release.entitlements */,
 				33CC11242044D66E0003C045 /* Resources */,
@@ -407,6 +413,8 @@
 				33CC11132044BFA00003C045 /* MainFlutterWindow.swift in Sources */,
 				33CC10F12044A3C60003C045 /* AppDelegate.swift in Sources */,
 				C1D2E3F40000000000000001 /* DraftKeychainPlugin.swift in Sources */,
+				D4E5F60708090A0B0C0D0E01 /* AppleVisionTextRecognition.swift in Sources */,
+				D4E5F60708090A0B0C0D0E03 /* ImageTextRecognitionPlugin.swift in Sources */,
 				335BBD1B22A9A15E00E9071D /* GeneratedPluginRegistrant.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

@@ -620,7 +620,7 @@ abstract class AppLocalizations {
   /// **'テキストを読み込む'**
   String get importSource;
 
-  /// iOSのシステムファイル選択画面で選んだ画像から文字を認識し、編集可能なテキストとして読み込む。
+  /// iOSのシステム画像ピッカーまたはmacOSの画像ファイル選択画面で選んだ静止画像から文字を認識し、編集可能なテキストとして読み込む。
   ///
   /// In ja, this message translates to:
   /// **'画像の文字を認識'**
@@ -746,10 +746,10 @@ abstract class AppLocalizations {
   /// **'読み込み中に原文が変更されました。編集内容は保持されています。再度読み込んでください。'**
   String get importSourceChangedNotice;
 
-  /// インストール済みiOS Visionの対応言語として選択したコードが報告されなかったときの案内。作業内容は変更しない。
+  /// インストール済みApple Visionの対応言語として選択したコードが報告されなかったときの案内。作業内容は変更しない。
   ///
   /// In ja, this message translates to:
-  /// **'このiOSバージョンの画像認識では、この原文言語コードを利用できません。'**
+  /// **'このAppleシステムバージョンの画像認識では、この原文言語コードを利用できません。'**
   String get imageTextLanguageUnavailableNotice;
 
   /// 端末内の画像認識で文字が返らなかったときの案内。

@@ -395,7 +395,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get imageTextLanguageUnavailableNotice =>
-      'Image text recognition does not support this source-language code on this iOS version.';
+      'Image text recognition does not support this source-language code on this Apple system version.';
 
   @override
   String get imageTextNoTextNotice =>

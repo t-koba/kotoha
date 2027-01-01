@@ -17,6 +17,9 @@
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
 	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<!-- Apple Vision accuracy/latency policy for image and PDF-page OCR. -->
+	<key>KotohaImageTextRecognitionLevel</key>
+	<string>accurate</string>
 	<!-- Deployment resource policy for decoded still-image recognition input. -->
 	<key>KotohaImageTextMaxPixels</key>
 	<integer>16000000</integer>

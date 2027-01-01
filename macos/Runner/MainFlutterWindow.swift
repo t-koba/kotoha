@@ -11,6 +11,8 @@ class MainFlutterWindow: NSWindow {
     RegisterGeneratedPlugins(registry: flutterViewController)
     DraftKeychainPlugin.register(
       with: flutterViewController.registrar(forPlugin: "DraftKeychainPlugin"))
+    ImageTextRecognitionPlugin.register(
+      with: flutterViewController.registrar(forPlugin: "ImageTextRecognitionPlugin"))
 
     super.awakeFromNib()
   }
