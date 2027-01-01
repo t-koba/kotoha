@@ -11,15 +11,18 @@ real-model translation (`vcs-read/5952af430cb24f6baaa21e1d8e39a277`,
 not physical-device coverage or broad F34 acceptance.
 
 `ResourceController` is an in-memory policy contract created per workspace
-screen. It accepts configured shared budgets, queue depth, idle duration and a
-quality-policy label. Dart reads Android low-memory, power-save and thermal
-status before admission and again before each native dispatch, including batch
-retries; the native worker also checks Android system low-memory immediately
-before submitting a job. Unavailable observations remain unknown. The Android
-adapter does not provide host or accelerator byte counts, compute load or job
-priority. The configured host budget is therefore not a measured device limit
-or an inference cap; it is a soft threshold deciding whether the native model
-may remain cached after a successful job. The accelerator budget remains
+screen. It accepts configured shared budgets, queue depth and idle duration,
+with advisory inputs from the caller. There is no selectable
+quality/performance preset; current generation-token values are separate
+build-time inputs, not a policy choice. Dart reads Android low-memory,
+power-save and thermal status before
+admission and again before each native dispatch, including batch retries; the
+native worker also checks Android system low-memory immediately before
+submitting a job. Unavailable observations remain unknown. The Android adapter
+does not provide host or accelerator byte counts, compute load or job priority.
+The configured host budget is therefore not a measured device limit or an
+inference cap; it is a soft threshold deciding whether the native model may
+remain cached after a successful job. The accelerator budget remains
 unobserved. A model-requiring workspace job checks its exact admission handle
 before and after asynchronous resource observations; foreign or completed
 handles fail closed. Background/idle policy requests native release, and a
@@ -28,8 +31,9 @@ This state transition is now connected to native ownership; emulator evidence
 for the new path is still required.
 
 Build-time defaults are 512 MiB host budget, 256 MiB accelerator budget, four
-admitted jobs, 30 seconds idle and `balanced-v1`. They are policy values, not
-validated device limits. Thermal retreat defaults to `critical`; `off` disables
+admitted jobs and 30 seconds idle. These are deployment policy values, not
+validated device limits. The design-required quality/response/power selection
+is not implemented yet. Thermal retreat defaults to `critical`; `off` disables
 it. Low-power mode alone does not block an explicitly started job by default;
 a positive system-low-memory observation always requests retreat. Thermal,
 low-power, saturated-load and background-priority retreat choices are

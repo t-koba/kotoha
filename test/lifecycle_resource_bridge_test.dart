@@ -12,7 +12,6 @@ ResourceConfig _config() => ResourceConfig(
   acceleratorMemoryBudgetBytes: 512,
   maxQueuedJobs: 2,
   idleDuration: const Duration(seconds: 30),
-  qualityPolicy: 'balanced-v1',
 );
 
 /// Counts calls so a no-op can be distinguished from a controller decision.

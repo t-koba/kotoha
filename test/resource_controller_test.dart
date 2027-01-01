@@ -6,7 +6,6 @@ ResourceConfig config({
   int acceleratorBytes = 512,
   int maxQueuedJobs = 2,
   Duration idleDuration = const Duration(seconds: 30),
-  String qualityPolicy = 'balanced-v1',
   String thermalRetreatAt = 'critical',
   bool retreatInLowPower = false,
   bool retreatOnSaturatedLoad = true,
@@ -16,7 +15,6 @@ ResourceConfig config({
   acceleratorMemoryBudgetBytes: acceleratorBytes,
   maxQueuedJobs: maxQueuedJobs,
   idleDuration: idleDuration,
-  qualityPolicy: qualityPolicy,
   thermalRetreatAt: thermalRetreatAt,
   retreatInLowPower: retreatInLowPower,
   retreatOnSaturatedLoad: retreatOnSaturatedLoad,
@@ -63,10 +61,6 @@ void main() {
     expectInvalid(
       'ResourceConfig.idleDuration',
       () => config(idleDuration: Duration.zero),
-    );
-    expectInvalid(
-      'ResourceConfig.qualityPolicy',
-      () => config(qualityPolicy: '  '),
     );
     expectInvalid(
       'ResourceConfig.thermalRetreatAt',
@@ -652,14 +646,6 @@ void main() {
       expect(controller.reloadNeeded, isTrue);
     },
   );
-
-  test('quality-policy label is reported unchanged', () {
-    const label = '  Balanced / ja-v2  ';
-    final controller = ResourceController(config(qualityPolicy: label));
-    expect(controller.qualityPolicy, label);
-    expect(controller.config.qualityPolicy, label);
-    expect(controller.qualityPolicy, same(label));
-  });
 
   test('exception labels only the failure, operation and state', () {
     final controller = ResourceController(config(maxQueuedJobs: 1))

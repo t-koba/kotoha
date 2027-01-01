@@ -98,7 +98,6 @@ class ResourceConfig {
     required int acceleratorMemoryBudgetBytes,
     required int maxQueuedJobs,
     required Duration idleDuration,
-    required String qualityPolicy,
     String thermalRetreatAt = 'critical',
     this.retreatInLowPower = false,
     this.retreatOnSaturatedLoad = true,
@@ -113,14 +112,12 @@ class ResourceConfig {
          'acceleratorMemoryBudgetBytes',
        ),
        maxQueuedJobs = _positive(maxQueuedJobs, 'maxQueuedJobs'),
-       idleDuration = _duration(idleDuration),
-       qualityPolicy = _label(qualityPolicy);
+       idleDuration = _duration(idleDuration);
 
   final int hostMemoryBudgetBytes;
   final int acceleratorMemoryBudgetBytes;
   final int maxQueuedJobs;
   final Duration idleDuration;
-  final String qualityPolicy;
 
   /// Null disables thermal-based retreat; otherwise this exact observed level
   /// and every higher level request retreat.
@@ -162,16 +159,6 @@ class ResourceConfig {
       throw ResourceException(
         ResourceFailure.invalidConfiguration,
         'ResourceConfig.idleDuration',
-      );
-    }
-    return value;
-  }
-
-  static String _label(String value) {
-    if (value.trim().isEmpty) {
-      throw ResourceException(
-        ResourceFailure.invalidConfiguration,
-        'ResourceConfig.qualityPolicy',
       );
     }
     return value;
@@ -265,9 +252,6 @@ class ResourceController {
   /// Number of admitted, not yet completed jobs, equal to the number of
   /// outstanding admission records.
   int get queuedJobs => _admissions.length;
-
-  /// The caller-selected quality policy label, reported verbatim.
-  String get qualityPolicy => config.qualityPolicy;
 
   /// Report advisory inputs without acting on them. Known pressure returns
   /// [ResourceDecision.retreat]; unknown signals never contribute to a

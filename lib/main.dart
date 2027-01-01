@@ -384,7 +384,6 @@ class _TextWorkspacePageState extends State<TextWorkspacePage>
       acceleratorMemoryBudgetBytes: resourceAcceleratorMemoryBudgetBytes,
       maxQueuedJobs: resourceMaxQueuedJobs,
       idleDuration: Duration(seconds: resourceIdleSeconds),
-      qualityPolicy: resourceQualityPolicy,
       thermalRetreatAt: resourceThermalRetreatAt,
       retreatInLowPower: resourceRetreatInLowPower,
       retreatOnSaturatedLoad: resourceRetreatOnSaturatedLoad,

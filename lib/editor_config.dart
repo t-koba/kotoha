@@ -130,15 +130,6 @@ const bool resourceRetreatOnBackgroundPriority = bool.fromEnvironment(
   defaultValue: true,
 );
 
-/// Opaque quality-policy label, passed to `qualityPolicy` and reported back
-/// unchanged. It is not a quality, support or availability claim.
-///
-/// Override with `--dart-define=KOTOHA_RESOURCE_QUALITY_POLICY=<label>`.
-const String resourceQualityPolicy = String.fromEnvironment(
-  'KOTOHA_RESOURCE_QUALITY_POLICY',
-  defaultValue: 'balanced-v1',
-);
-
 /// Model-file limits for Android integrity verification and package copying.
 ///
 /// These are deployment resource policy, not format limits, device storage
