@@ -44,6 +44,39 @@ synchronization or multi-track selection. Full F17/F18 acceptance remains open;
 the related media requirements are in the
 [acceptance matrix](appendices/acceptance_matrix.md).
 
+## Android platform API assessment
+
+Android's `SpeechRecognizer` is not a safe implementation of Kotoha's
+user-selected-file route under the current fail-closed contract. The general
+recognizer API requires `RECORD_AUDIO` and its implementation may stream audio
+to remote servers. Android also exposes `createOnDeviceSpeechRecognizer` (API
+31) and an on-device availability check, but service availability is not a
+proof that a selected file is supported or that a particular language is
+installed.
+
+`RecognizerIntent.EXTRA_AUDIO_SOURCE` (API 33) accepts an already-opened
+`ParcelFileDescriptor`; the caller supplies audio channel count, encoding and
+sample rate and remains responsible for closing the descriptor. The documented
+fallback is unsafe for Kotoha: if this extra is absent or the recognizer does
+not support it, the recognizer opens the microphone. The platform contract
+provides no capability query establishing support for this file-input extra,
+so an app cannot prove that a descriptor will be consumed instead of opening
+the mic. Removing `RECORD_AUDIO` is not a sound guard because the recognizer
+API itself requires that permission.
+
+`checkRecognitionSupport` and `RecognitionSupport` can report installed,
+pending, supported-on-device and online language sets for a recognition
+request. They do not report file-descriptor input support. Thus language
+availability can be checked but does not close the input-source gap. Kotoha
+has no Android speech route; adding one on this API would be a no-go unless an
+implementation can establish file-only input and the required on-device
+behavior without relying on undocumented service behavior. This conclusion
+makes no recognition-quality or device-coverage claim.
+
+References: [SpeechRecognizer](https://developer.android.com/reference/android/speech/SpeechRecognizer),
+[RecognizerIntent](https://developer.android.com/reference/android/speech/RecognizerIntent),
+and [RecognitionSupport](https://developer.android.com/reference/android/speech/RecognitionSupport).
+
 ## Evidence and future gates
 
 `ios/RunnerTests/RunnerTests.swift` contains boundary tests for locale matching,
