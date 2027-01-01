@@ -178,6 +178,68 @@ void main() {
       expect(roundTrip.cues.single.text, joined.text);
     });
 
+    test('edits WebVTT width while retaining the other cue settings', () {
+      const cue = SubtitleCue(
+        start: Duration(seconds: 1),
+        end: Duration(seconds: 2),
+        text: 'Caption',
+        settings: 'align:start position:10%',
+      );
+      final sized = cue.withWebVttSizePercent('12.5')!;
+      expect(sized.settings, 'align:start position:10% size:12.5%');
+      expect(sized.webVttSizePercent, '12.5');
+      final fullWidth = sized.withWebVttSizePercent('100')!;
+      expect(fullWidth.settings, 'align:start position:10% size:100%');
+      final zeroWidth = fullWidth.withWebVttSizePercent('0')!;
+      expect(zeroWidth.webVttSizePercent, '0');
+      expect(
+        zeroWidth.withWebVttSizePercent(null)!.settings,
+        'align:start position:10%',
+      );
+      expect(cue.withWebVttSizePercent(null), same(cue));
+    });
+
+    test(
+      'refuses invalid or ambiguous WebVTT widths without rewriting them',
+      () {
+        const cue = SubtitleCue(
+          start: Duration.zero,
+          end: Duration(seconds: 1),
+          text: 'Caption',
+        );
+        for (final value in ['-1', '100.01', 'NaN', '1e2', '100.']) {
+          expect(cue.withWebVttSizePercent(value), isNull, reason: value);
+        }
+        for (final settings in [
+          'align:start size:wide',
+          'size:150%',
+          'size:10% size:20%',
+        ]) {
+          final malformed = SubtitleCue(
+            start: Duration.zero,
+            end: const Duration(seconds: 1),
+            text: 'Caption',
+            settings: settings,
+          );
+          expect(malformed.webVttSizePercent, isNull, reason: settings);
+          expect(
+            malformed.withWebVttSizePercent('50'),
+            isNull,
+            reason: settings,
+          );
+          expect(
+            malformed.withWebVttSizePercent(null),
+            isNull,
+            reason: settings,
+          );
+          final roundTrip = parseSubtitleDocument(
+            formatSubtitleDocument(SubtitleFormat.webVtt, [malformed]),
+          )!;
+          expect(roundTrip.cues.single.settings, settings);
+        }
+      },
+    );
+
     test('refuses ambiguous identifiers, settings and split points', () {
       const cue = SubtitleCue(
         start: Duration.zero,

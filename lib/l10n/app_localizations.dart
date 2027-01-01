@@ -2354,6 +2354,24 @@ abstract class AppLocalizations {
   /// **'終了時刻'**
   String get subtitleTimingEnd;
 
+  /// WebVTT subtitle cue box width percentage field.
+  ///
+  /// In ja, this message translates to:
+  /// **'字幕幅 (%)'**
+  String get subtitleTimingWidth;
+
+  /// Allowed WebVTT cue width range and the default for an empty field.
+  ///
+  /// In ja, this message translates to:
+  /// **'0～100。小数を入力できます。空欄は既定の100%です。'**
+  String get subtitleTimingWidthHint;
+
+  /// Validation feedback for a WebVTT cue width outside the supported percentage range.
+  ///
+  /// In ja, this message translates to:
+  /// **'0～100で入力してください（小数も可）。形式不明または重複した幅設定は変更できません。'**
+  String get subtitleTimingWidthInvalid;
+
   /// Tooltip for moving to the previous subtitle cue.
   ///
   /// In ja, this message translates to:

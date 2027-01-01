@@ -1380,6 +1380,9 @@
   "subtitleTimingCueNumber": "字幕{number} / {total}",
   "subtitleTimingStart": "開始時刻",
   "subtitleTimingEnd": "終了時刻",
+  "subtitleTimingWidth": "字幕幅 (%)",
+  "subtitleTimingWidthHint": "0～100。小数を入力できます。空欄は既定の100%です。",
+  "subtitleTimingWidthInvalid": "0～100で入力してください（小数も可）。形式不明または重複した幅設定は変更できません。",
   "subtitleTimingPreviousCue": "前の字幕",
   "subtitleTimingNextCue": "次の字幕",
   "subtitleTimingSplitCue": "行の境目で分割",
@@ -1411,6 +1414,15 @@
   },
   "@subtitleTimingEnd": {
     "description": "End timestamp field in the subtitle timing editor."
+  },
+  "@subtitleTimingWidth": {
+    "description": "WebVTT subtitle cue box width percentage field."
+  },
+  "@subtitleTimingWidthHint": {
+    "description": "Allowed WebVTT cue width range and the default for an empty field."
+  },
+  "@subtitleTimingWidthInvalid": {
+    "description": "Validation feedback for a WebVTT cue width outside the supported percentage range."
   },
   "@subtitleTimingPreviousCue": {
     "description": "Tooltip for moving to the previous subtitle cue."

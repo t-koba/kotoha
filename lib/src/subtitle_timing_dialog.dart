@@ -18,6 +18,8 @@ class _SubtitleTimingDialogState extends State<_SubtitleTimingDialog> {
   late final List<SubtitleCue> _cues = List.of(widget.document.cues);
   late final TextEditingController _start = TextEditingController();
   late final TextEditingController _end = TextEditingController();
+  late final TextEditingController _width = TextEditingController();
+  String _initialWidth = '';
   int _index = 0;
   String? _error;
   late bool _resumed = appResumed;
@@ -38,6 +40,7 @@ class _SubtitleTimingDialogState extends State<_SubtitleTimingDialog> {
     _lifecycle.dispose();
     _start.dispose();
     _end.dispose();
+    _width.dispose();
     super.dispose();
   }
 
@@ -45,6 +48,8 @@ class _SubtitleTimingDialogState extends State<_SubtitleTimingDialog> {
     final cue = _cues[_index];
     _start.text = formatSubtitleTimestamp(cue.start, widget.document.format);
     _end.text = formatSubtitleTimestamp(cue.end, widget.document.format);
+    _width.text = cue.webVttSizePercent ?? '';
+    _initialWidth = _width.text.trim();
     _error = null;
   }
 
@@ -56,7 +61,19 @@ class _SubtitleTimingDialogState extends State<_SubtitleTimingDialog> {
       _error = strings.subtitleTimingInvalid;
       return false;
     }
-    _cues[_index] = _cues[_index].withTiming(start: start, end: end);
+    var cue = _cues[_index].withTiming(start: start, end: end);
+    if (widget.document.format == SubtitleFormat.webVtt &&
+        _width.text.trim() != _initialWidth) {
+      final value = _width.text.trim();
+      final updated = cue.withWebVttSizePercent(value.isEmpty ? null : value);
+      if (updated == null) {
+        _error = strings.subtitleTimingWidthInvalid;
+        return false;
+      }
+      cue = updated;
+    }
+    _cues[_index] = cue;
+    _initialWidth = _width.text.trim();
     _error = null;
     return true;
   }
@@ -216,6 +233,26 @@ class _SubtitleTimingDialogState extends State<_SubtitleTimingDialog> {
               ),
               onChanged: (_) => setState(() => _error = null),
             ),
+            if (widget.document.format == SubtitleFormat.webVtt) ...[
+              const SizedBox(height: 12),
+              TextField(
+                key: const ValueKey('subtitle-timing-width'),
+                controller: _width,
+                readOnly: !_resumed,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                autofillHints: null,
+                enableIMEPersonalizedLearning:
+                    widget.enableIMEPersonalizedLearning,
+                decoration: InputDecoration(
+                  labelText: strings.subtitleTimingWidth,
+                  helperText: strings.subtitleTimingWidthHint,
+                  border: const OutlineInputBorder(),
+                ),
+                onChanged: (_) => setState(() => _error = null),
+              ),
+            ],
             if (_error != null) ...[
               const SizedBox(height: 8),
               Semantics(liveRegion: true, child: Text(_error!)),

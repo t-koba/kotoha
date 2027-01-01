@@ -1506,6 +1506,7 @@ void main() {
 
     final start = find.byKey(const ValueKey('subtitle-timing-start'));
     final end = find.byKey(const ValueKey('subtitle-timing-end'));
+    expect(find.byKey(const ValueKey('subtitle-timing-width')), findsNothing);
     await tester.enterText(start, '00:00:01,500');
     await tester.enterText(end, '00:00:01,250');
     await tester.tap(find.byKey(const ValueKey('subtitle-timing-apply')));
@@ -1604,6 +1605,99 @@ void main() {
     expect(cue.text, 'Hello');
     expect(cue.start, const Duration(milliseconds: 1250));
     expect(cue.end, const Duration(milliseconds: 2750));
+  });
+
+  testWidgets('edits WebVTT width and preserves cue settings', (tester) async {
+    tester.binding.platformDispatcher.localesTestValue = [const Locale('en')];
+    addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
+    _setViewport(tester, const Size(1000, 2000));
+    await tester.pumpWidget(const KotohaApp());
+
+    const source =
+        'WEBVTT - width fixture\n'
+        '\n'
+        '00:01.000 --> 00:02.000 align:start position:10% size:40%\n'
+        'Caption';
+    final sourceField = find.byKey(const ValueKey('source-text'));
+    await tester.enterText(sourceField, source);
+    await tester.pumpAndSettle();
+    final editButton = find.byKey(const ValueKey('subtitle-timing-edit'));
+    await tester.ensureVisible(editButton);
+    await tester.tap(editButton);
+    await tester.pumpAndSettle();
+
+    final width = find.byKey(const ValueKey('subtitle-timing-width'));
+    expect(tester.widget<TextField>(width).controller!.text, '40');
+    await tester.enterText(width, '100.01');
+    await tester.tap(find.byKey(const ValueKey('subtitle-timing-apply')));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'Enter 0–100 (decimals are allowed); malformed or duplicate width settings cannot be changed.',
+      ),
+      findsOneWidget,
+    );
+
+    await tester.enterText(width, '12.5');
+    await tester.tap(find.byKey(const ValueKey('subtitle-timing-apply')));
+    await tester.pumpAndSettle();
+    var document = parseSubtitleDocument(
+      tester.widget<TextField>(sourceField).controller!.text,
+    )!;
+    expect(
+      document.cues.single.settings,
+      'align:start position:10% size:12.5%',
+    );
+
+    await tester.ensureVisible(editButton);
+    await tester.tap(editButton);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('subtitle-timing-width')),
+      '',
+    );
+    await tester.tap(find.byKey(const ValueKey('subtitle-timing-apply')));
+    await tester.pumpAndSettle();
+    document = parseSubtitleDocument(
+      tester.widget<TextField>(sourceField).controller!.text,
+    )!;
+    expect(document.cues.single.settings, 'align:start position:10%');
+  });
+
+  testWidgets('keeps malformed WebVTT width settings when untouched', (
+    tester,
+  ) async {
+    tester.binding.platformDispatcher.localesTestValue = [const Locale('en')];
+    addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
+    _setViewport(tester, const Size(1000, 2000));
+    await tester.pumpWidget(const KotohaApp());
+
+    const source =
+        'WEBVTT\n\n'
+        '00:01.000 --> 00:02.000 size:wide align:start\n'
+        'Caption';
+    final sourceField = find.byKey(const ValueKey('source-text'));
+    await tester.enterText(sourceField, source);
+    await tester.pumpAndSettle();
+    final editButton = find.byKey(const ValueKey('subtitle-timing-edit'));
+    await tester.ensureVisible(editButton);
+    await tester.tap(editButton);
+    await tester.pumpAndSettle();
+
+    final width = find.byKey(const ValueKey('subtitle-timing-width'));
+    expect(tester.widget<TextField>(width).controller!.text, isEmpty);
+    await tester.enterText(
+      find.byKey(const ValueKey('subtitle-timing-start')),
+      '00:00:01.250',
+    );
+    await tester.tap(find.byKey(const ValueKey('subtitle-timing-apply')));
+    await tester.pumpAndSettle();
+
+    final document = parseSubtitleDocument(
+      tester.widget<TextField>(sourceField).controller!.text,
+    )!;
+    expect(document.cues.single.settings, 'size:wide align:start');
+    expect(document.cues.single.start, const Duration(milliseconds: 1250));
   });
 
   testWidgets('splits and merges SRT cues in the workspace editor', (

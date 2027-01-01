@@ -1383,6 +1383,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get subtitleTimingEnd => 'End time';
 
   @override
+  String get subtitleTimingWidth => 'Cue width (%)';
+
+  @override
+  String get subtitleTimingWidthHint =>
+      '0–100; decimals are allowed. Blank uses the default 100%.';
+
+  @override
+  String get subtitleTimingWidthInvalid =>
+      'Enter 0–100 (decimals are allowed); malformed or duplicate width settings cannot be changed.';
+
+  @override
   String get subtitleTimingPreviousCue => 'Previous cue';
 
   @override

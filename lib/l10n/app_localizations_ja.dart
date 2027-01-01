@@ -1323,6 +1323,16 @@ class AppLocalizationsJa extends AppLocalizations {
   String get subtitleTimingEnd => '終了時刻';
 
   @override
+  String get subtitleTimingWidth => '字幕幅 (%)';
+
+  @override
+  String get subtitleTimingWidthHint => '0～100。小数を入力できます。空欄は既定の100%です。';
+
+  @override
+  String get subtitleTimingWidthInvalid =>
+      '0～100で入力してください（小数も可）。形式不明または重複した幅設定は変更できません。';
+
+  @override
   String get subtitleTimingPreviousCue => '前の字幕';
 
   @override

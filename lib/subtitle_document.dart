@@ -47,6 +47,63 @@ class SubtitleCue {
     settings: settings,
   );
 
+  /// The explicit WebVTT `size` setting, without its percent sign.
+  ///
+  /// Invalid or duplicate settings are not interpreted as editable values.
+  String? get webVttSizePercent {
+    final rawSettings = settings;
+    if (rawSettings == null) return null;
+    final matches = _webVttSizeSettingPattern.allMatches(rawSettings).toList();
+    if (matches.length != 1) return null;
+    final setting = matches.single.group(0)!;
+    final value = setting.substring('size:'.length);
+    if (!value.endsWith('%')) return null;
+    final percentage = value.substring(0, value.length - 1);
+    return _isValidWebVttPercentage(percentage) ? percentage : null;
+  }
+
+  /// Sets or removes one WebVTT `size` setting without rewriting other tokens.
+  ///
+  /// Returns null for an invalid new value or ambiguous existing `size`
+  /// settings. A malformed existing token is never silently replaced.
+  SubtitleCue? withWebVttSizePercent(String? percentage) {
+    if (percentage != null && !_isValidWebVttPercentage(percentage)) {
+      return null;
+    }
+    final rawSettings = settings ?? '';
+    final matches = _webVttSizeSettingPattern.allMatches(rawSettings).toList();
+    if (matches.length > 1) return null;
+    var updatedSettings = rawSettings;
+    if (matches.isEmpty) {
+      if (percentage == null) return this;
+      updatedSettings = rawSettings.isEmpty
+          ? 'size:$percentage%'
+          : '$rawSettings size:$percentage%';
+    } else {
+      final match = matches.single;
+      final setting = match.group(0)!;
+      final value = setting.substring('size:'.length);
+      if (!value.endsWith('%') ||
+          !_isValidWebVttPercentage(value.substring(0, value.length - 1))) {
+        return null;
+      }
+      updatedSettings = percentage == null
+          ? rawSettings.replaceRange(match.start, match.end, '').trim()
+          : rawSettings.replaceRange(
+              match.start,
+              match.end,
+              'size:$percentage%',
+            );
+    }
+    return SubtitleCue(
+      start: start,
+      end: end,
+      text: text,
+      identifier: identifier,
+      settings: updatedSettings.isEmpty ? null : updatedSettings,
+    );
+  }
+
   /// Returns a cue with new times while preserving text and cue metadata.
   SubtitleCue withTiming({required Duration start, required Duration end}) =>
       SubtitleCue(
@@ -138,6 +195,17 @@ class SubtitleDocument {
 final RegExp _timestampPattern = RegExp(
   r'^(?:(\d{1,3}):)?([0-5]\d):([0-5]\d)([.,])(\d{3})$',
 );
+final RegExp _webVttSizeSettingPattern = RegExp(r'(?<!\S)size:\S+');
+final RegExp _webVttPercentagePattern = RegExp(r'^[0-9]+(?:\.[0-9]+)?$');
+
+bool _isValidWebVttPercentage(String value) {
+  if (!_webVttPercentagePattern.hasMatch(value)) return false;
+  final percentage = double.tryParse(value);
+  return percentage != null &&
+      percentage.isFinite &&
+      percentage >= 0 &&
+      percentage <= 100;
+}
 
 /// Parses one timestamp using [format]'s strict separator and field rules.
 Duration? parseSubtitleTimestamp(String value, SubtitleFormat format) {
