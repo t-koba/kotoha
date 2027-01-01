@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:kotoha/android_local_translation.dart';
 import 'package:kotoha/l10n/app_localizations.dart';
 import 'package:kotoha/main.dart';
 import 'package:kotoha/model_package_android.dart';
@@ -32,36 +31,14 @@ Future<ModelPackageIdentity> uniqueStoredUserLocalPlamoIdentity() async {
   return match;
 }
 
-/// Exercise the same offline review and permission controls after restart as
-/// a user without the original folder. Opt into the pinned local policy.
+/// Exercise stored-package review and runtime consent through normal app
+/// startup, including the asynchronous Android capability probe.
 Future<void> activateStoredPlamo(
   WidgetTester tester,
   ModelPackageIdentity package, {
   WorkspaceDraftStore? draftStore,
 }) async {
-  final runtimeSupported = await AndroidLocalTranslation.isSupported();
-  if (!runtimeSupported) {
-    throw StateError('The API-35 64-bit translation runtime is unavailable.');
-  }
-  final session = ModelSession();
-  await tester.pumpWidget(
-    MaterialApp(
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
-      supportedLocales: AppLocalizations.supportedLocales,
-      locale: const Locale('en'),
-      home: TextWorkspacePage(
-        onLocaleChanged: (_) {},
-        trustedModelManifestKeysJson: '[]',
-        modelSession: session,
-        draftStore: draftStore,
-        promptPolicy: appPromptPolicyForPlatform(
-          isWeb: false,
-          isAndroid: true,
-          androidLocalTranslationSupported: runtimeSupported,
-        ),
-      ),
-    ),
-  );
+  await tester.pumpWidget(KotohaApp(draftStore: draftStore));
   await tester.pumpAndSettle();
   Future<void> tap(Finder finder) async {
     await tester.ensureVisible(finder);
@@ -77,9 +54,11 @@ Future<void> activateStoredPlamo(
   await tap(find.text(strings.reviewStoredModel));
   // Stored metadata is fetched across the native channel before review.
   final accept = find.byKey(const ValueKey('accept-model-terms'));
-  final deadline = tester.binding.clock.fromNowBy(const Duration(seconds: 30));
+  final reviewDeadline = tester.binding.clock.fromNowBy(
+    const Duration(seconds: 30),
+  );
   while (accept.evaluate().isEmpty) {
-    if (tester.binding.clock.now().isAfter(deadline) ||
+    if (tester.binding.clock.now().isAfter(reviewDeadline) ||
         find.text(strings.modelPackageFailure).evaluate().isNotEmpty) {
       fail('Stored review failed.');
     }
@@ -88,12 +67,30 @@ Future<void> activateStoredPlamo(
   await tester.pumpAndSettle();
   expect(find.text(strings.modelUserLocalProvenance), findsOneWidget);
   expect(find.text(strings.modelAllTermsVerified(2)), findsOneWidget);
-  expect(session.authorization, isNull);
   await tap(accept);
-  expect(session.authorization?.identity, package);
-  expect(session.registry.activeId, package.manifestDigest);
-  expect(session.runtimeTranslationAllowed, isFalse);
-  await tap(find.byKey(const ValueKey('allow-model-runtime-use')));
+
+  // This action is exposed only after KotohaApp has handed its successful
+  // Android runtime probe to the workspace and the stored package is active.
+  final allowRuntimeUse = find.byKey(const ValueKey('allow-model-runtime-use'));
+  final capabilityDeadline = tester.binding.clock.fromNowBy(
+    const Duration(seconds: 30),
+  );
+  while (allowRuntimeUse.evaluate().isEmpty ||
+      tester.widget<OutlinedButton>(allowRuntimeUse).onPressed == null) {
+    if (tester.binding.clock.now().isAfter(capabilityDeadline)) {
+      fail('App startup did not enable the supported local PLaMo route.');
+    }
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+  expect(
+    find.text(strings.modelSessionActive(package.modelId)),
+    findsOneWidget,
+  );
+  expect(find.byKey(const ValueKey('model-binding-active')), findsOneWidget);
+  await tap(allowRuntimeUse);
   await tap(find.byKey(const ValueKey('confirm-model-runtime-use')));
-  expect(session.runtimeTranslationAllowed, isTrue);
+  expect(
+    find.byKey(const ValueKey('model-runtime-use-active')),
+    findsOneWidget,
+  );
 }
