@@ -1521,6 +1521,9 @@ jobs:
           KOTOHA_RUN_BWRAP_INTEGRATION: "1"
         run: python3 -m unittest tools/test_linux_portal_probe.py
       - name: Start isolated portal and introspect its interfaces
+        id: portal_readiness
+        # Run the independent sandbox transaction before reporting readiness/cleanup failure.
+        continue-on-error: true
         shell: bash
         run: |
           set -euo pipefail
@@ -1534,10 +1537,12 @@ jobs:
             trap - EXIT
             if mountpoint -q "$runtime_dir/doc" &&
                 ! fusermount3 -u "$runtime_dir/doc"; then
-              echo "Could not unmount the Documents portal runtime directory" >&2
-              [[ $status -ne 0 ]] || status=1
+              echo "Documents portal unmount attempt failed; checking final mount state" >&2
             fi
-            if ! rm -rf -- "$runtime_dir"; then
+            if mountpoint -q "$runtime_dir/doc"; then
+              echo "Could not remove the isolated XDG runtime directory while its Documents mount remains" >&2
+              [[ $status -ne 0 ]] || status=1
+            elif ! rm -rf -- "$runtime_dir"; then
               echo "Could not remove the isolated XDG runtime directory" >&2
               [[ $status -ne 0 ]] || status=1
             fi
@@ -1545,6 +1550,16 @@ jobs:
           }
           trap cleanup_runtime_dir EXIT
           xvfb-run -a dbus-run-session -- bash -euo pipefail -c '
+            cleanup_documents_mount() {
+              local status=$?
+              trap - EXIT
+              if mountpoint -q "$XDG_RUNTIME_DIR/doc" &&
+                  ! fusermount3 -u "$XDG_RUNTIME_DIR/doc"; then
+                echo "Documents portal unmount attempt failed before session shutdown" >&2
+              fi
+              exit "$status"
+            }
+            trap cleanup_documents_mount EXIT
             for attempt in {1..30}; do
               if dbus-send --session --type=method_call \
                   --dest=org.freedesktop.DBus /org/freedesktop/DBus \
@@ -1589,6 +1604,7 @@ jobs:
           '
 
       - name: Probe FileChooser registration and Documents revocation in a sandbox
+        id: portal_sandbox_probe
         timeout-minutes: 5
         shell: bash
         run: |
@@ -1685,6 +1701,24 @@ jobs:
               echo "Linux portal probe failed (details suppressed)" >&2
             exit "$status"
           fi
+      - name: Require portal readiness and sandbox contract success
+        if: always() && !cancelled()
+        shell: bash
+        env:
+          PORTAL_READINESS_OUTCOME: ${{ steps.portal_readiness.outcome }}
+          PORTAL_SANDBOX_OUTCOME: ${{ steps.portal_sandbox_probe.outcome }}
+        run: |
+          set -euo pipefail
+          status=0
+          if [[ "$PORTAL_READINESS_OUTCOME" != success ]]; then
+            echo "Linux portal readiness or cleanup failed ($PORTAL_READINESS_OUTCOME)" >&2
+            status=1
+          fi
+          if [[ "$PORTAL_SANDBOX_OUTCOME" != success ]]; then
+            echo "Sandbox FileChooser/Documents contract probe did not succeed ($PORTAL_SANDBOX_OUTCOME)" >&2
+            status=1
+          fi
+          exit "$status"
 
   release-tag:
     name: Validate release tag
