@@ -153,7 +153,7 @@ class CaptureTests(unittest.TestCase):
                         "route_output_missing",
                     },
                 )
-                self.assertEqual(summary["schema_version"], 6)
+                self.assertEqual(summary["schema_version"], 7)
                 self.assertEqual(summary["suite"], "android-existing")
                 self.assertEqual(summary["exit_status"], 6)
                 self.assertEqual(summary["output_capture"], capture)
@@ -168,7 +168,8 @@ class CaptureTests(unittest.TestCase):
 
     def test_route_output_missing_keeps_only_native_counts(self):
         marker = (
-            "I/flutter (123): KOTOHA_ROUTE_OUTPUT_MISSING en-ja 2 1 2 1\n"
+            "I/flutter (123): KOTOHA_ROUTE_OUTPUT_MISSING en-ja 2 1 2 1 "
+"1 1 1 1 inactive resource_exhausted\n"
             "generated text api_key=PRIVATE_MODEL_TEXT\n"
         )
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -192,6 +193,12 @@ class CaptureTests(unittest.TestCase):
                 "models_released": 1,
                 "contexts_acquired": 2,
                 "contexts_released": 1,
+                "models_acquired_delta": 1,
+                "models_released_delta": 1,
+                "contexts_acquired_delta": 1,
+                "contexts_released_delta": 1,
+                "translation_active": "inactive",
+                "failure_notice": "resource_exhausted",
             },
         )
         for private_value in ("generated text", "PRIVATE_MODEL_TEXT", "api_key"):
@@ -206,6 +213,20 @@ class CaptureTests(unittest.TestCase):
         self.assertIsNone(
             _extract_route_output_missing(
                 b"KOTOHA_ROUTE_OUTPUT_MISSING en-ja 2 1 2 1\n", "log_too_large"
+            )
+        )
+        self.assertIsNone(
+            _extract_route_output_missing(
+                b"KOTOHA_ROUTE_OUTPUT_MISSING en-ja 2 1 2 1 1 1 1 1 active "
+                b"private_text\n",
+                None,
+            )
+        )
+        self.assertIsNone(
+            _extract_route_output_missing(
+                b"KOTOHA_ROUTE_OUTPUT_MISSING en-ja 2 1 2 1 1 1 1 1 "
+                b"unexpected none\n",
+                None,
             )
         )
 

@@ -87,9 +87,30 @@ _ROUTE_OUTPUT_MISSING = re.compile(
     rb"(?P<models_acquired>unknown|[0-9]{1,10}) "
     rb"(?P<models_released>unknown|[0-9]{1,10}) "
     rb"(?P<contexts_acquired>unknown|[0-9]{1,10}) "
-    rb"(?P<contexts_released>unknown|[0-9]{1,10})\r?$"
+    rb"(?P<contexts_released>unknown|[0-9]{1,10}) "
+    rb"(?P<models_acquired_delta>unknown|[0-9]{1,10}) "
+    rb"(?P<models_released_delta>unknown|[0-9]{1,10}) "
+    rb"(?P<contexts_acquired_delta>unknown|[0-9]{1,10}) "
+    rb"(?P<contexts_released_delta>unknown|[0-9]{1,10}) "
+    rb"(?P<translation_active>active|inactive|unknown) "
+    rb"(?P<failure_notice>none|resource_exhausted|translation_unavailable|"
+    rb"translation_failed|output_incomplete|interrupted|release_failed|"
+    rb"other|unknown)\r?$"
 )
 _MAX_ROUTE_COUNTER = 1_000_000_000
+_ROUTE_FAILURE_NOTICES = frozenset(
+    {
+        "none",
+        "resource_exhausted",
+        "translation_unavailable",
+        "translation_failed",
+        "output_incomplete",
+        "interrupted",
+        "release_failed",
+        "other",
+        "unknown",
+    }
+)
 
 
 def _extract_failure_category(
@@ -129,12 +150,22 @@ def _extract_route_output_missing(
         "models_released",
         "contexts_acquired",
         "contexts_released",
+        "models_acquired_delta",
+        "models_released_delta",
+        "contexts_acquired_delta",
+        "contexts_released_delta",
     ):
         raw = match.group(field)
         value = None if raw == b"unknown" else int(raw)
         if value is not None and value > _MAX_ROUTE_COUNTER:
             return None
         diagnostic[field] = value
+    diagnostic["translation_active"] = match.group("translation_active").decode(
+        "ascii"
+    )
+    diagnostic["failure_notice"] = match.group("failure_notice").decode(
+        "ascii"
+    )
     return diagnostic
 
 
@@ -149,6 +180,12 @@ def _validated_route_output_missing(
         "models_released",
         "contexts_acquired",
         "contexts_released",
+        "models_acquired_delta",
+        "models_released_delta",
+        "contexts_acquired_delta",
+        "contexts_released_delta",
+        "translation_active",
+        "failure_notice",
     }
     if set(diagnostic) != fields:
         raise ValueError("invalid route output-missing diagnostic fields")
@@ -156,13 +193,21 @@ def _validated_route_output_missing(
     if type(direction) is not str or direction not in {"en-ja", "ja-en"}:
         raise ValueError("invalid route output-missing diagnostic direction")
     result: dict[str, object] = {"direction": direction}
-    for field in fields - {"direction"}:
+    for field in fields - {"direction", "translation_active", "failure_notice"}:
         value = diagnostic[field]
         if value is not None and (
             type(value) is not int or value < 0 or value > _MAX_ROUTE_COUNTER
         ):
             raise ValueError("invalid route output-missing diagnostic count")
         result[field] = value
+    active = diagnostic["translation_active"]
+    if type(active) is not str or active not in {"active", "inactive", "unknown"}:
+        raise ValueError("invalid route output-missing active state")
+    result["translation_active"] = active
+    notice = diagnostic["failure_notice"]
+    if type(notice) is not str or notice not in _ROUTE_FAILURE_NOTICES:
+        raise ValueError("invalid route output-missing failure notice")
+    result["failure_notice"] = notice
     return result
 
 
@@ -443,7 +488,7 @@ def build_failure_summary(
             "route output-missing diagnostic is only valid for the PLaMo route suite"
         )
     return {
-        "schema_version": 6,
+        "schema_version": 7,
         **run_metadata(env),
         "suite": suite,
         "exit_status": normalized_status,

@@ -12,6 +12,7 @@ import 'package:kotoha/editor_config.dart'
         resourceHostMemoryBudgetBytes,
         resourceIdleSeconds,
         resourceMaxQueuedJobs;
+import 'package:kotoha/l10n/app_localizations.dart';
 import 'package:kotoha/model_package_android.dart';
 import 'package:kotoha/workspace.dart' show TextWorkspaceDraft;
 import 'package:kotoha/workspace_draft_store.dart';
@@ -274,9 +275,14 @@ Future<void> _translateDirection(
     latency.start();
     await tester.tap(translateButton);
     await tester.pump();
-    final output = await tester.runAsync(
+    var output = await tester.runAsync(
       () => outputReady.future.timeout(const Duration(minutes: 10)),
     );
+    if (output == null) {
+      await tester.pump();
+      final currentOutput = outputController.text;
+      if (currentOutput.trim().isNotEmpty) output = currentOutput;
+    }
     if (output == null) {
       _NativeLifetime? lifetime;
       try {
@@ -286,13 +292,27 @@ Future<void> _translateDirection(
         // unavailable; unknown values are not inferred as zero.
       }
       String count(int? value) => value?.toString() ?? 'unknown';
+      int? delta(int? after, int before) =>
+          after == null || after < before ? null : after - before;
+      final translateButton = find.byKey(
+        const ValueKey<String>('translate-on-device-0'),
+      );
+      final active = _safeTranslationActive(tester, translateButton);
+      final notice = _safeTranslationFailureNotice(tester, translateButton);
+      // This bounded marker is parsed by android_gradle; no text or raw output.
+      // ignore: avoid_print
       print(
         'KOTOHA_ROUTE_OUTPUT_MISSING '
         '${direction.sourceLanguage}-${direction.targetLanguage} '
         '${count(lifetime?.modelsAcquired)} '
         '${count(lifetime?.modelsReleased)} '
         '${count(lifetime?.contextsAcquired)} '
-        '${count(lifetime?.contextsReleased)}',
+        '${count(lifetime?.contextsReleased)} '
+        '${count(delta(lifetime?.modelsAcquired, lifetimeBefore.modelsAcquired))} '
+        '${count(delta(lifetime?.modelsReleased, lifetimeBefore.modelsReleased))} '
+        '${count(delta(lifetime?.contextsAcquired, lifetimeBefore.contextsAcquired))} '
+        '${count(delta(lifetime?.contextsReleased, lifetimeBefore.contextsReleased))} '
+        '$active $notice',
       );
       fail('Workspace translation did not complete.');
     }
@@ -355,6 +375,37 @@ Future<void> _translateDirection(
   } finally {
     outputController.removeListener(observeOutput);
   }
+}
+
+String _safeTranslationActive(WidgetTester tester, Finder action) {
+  if (action.evaluate().isEmpty) return 'unknown';
+  final icon = tester.widget<IconButton>(action).icon;
+  return icon is Icon && icon.icon == Icons.stop ? 'active' : 'inactive';
+}
+
+String _safeTranslationFailureNotice(WidgetTester tester, Finder action) {
+  if (action.evaluate().isEmpty) return 'unknown';
+  final context = tester.element(action);
+  final strings = AppLocalizations.of(context)!;
+  final snackBar = find.byType(SnackBar);
+  if (snackBar.evaluate().isEmpty) return 'none';
+  final knownNotices = <String, String>{
+    strings.translateResourcesExhausted: 'resource_exhausted',
+    strings.translateOnDeviceUnavailable: 'translation_unavailable',
+    strings.translateOnDeviceFailed: 'translation_failed',
+    strings.translateOutputIncomplete: 'output_incomplete',
+    strings.translateInterrupted: 'interrupted',
+    strings.modelReleaseFailed: 'release_failed',
+  };
+  for (final entry in knownNotices.entries) {
+    if (find
+        .descendant(of: snackBar, matching: find.text(entry.key))
+        .evaluate()
+        .isNotEmpty) {
+      return entry.value;
+    }
+  }
+  return 'other';
 }
 
 Future<_NativeLifetime> _waitForNativeLifetime(
