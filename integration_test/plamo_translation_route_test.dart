@@ -279,6 +279,7 @@ Future<void> _translateDirection(
         after == null || after < before ? null : after - before;
     final active = _safeTranslationActive(tester, translateButton);
     final notice = _safeTranslationFailureNotice(tester, translateButton);
+    final lifecycle = WidgetsBinding.instance.lifecycleState?.name ?? 'unknown';
     // This bounded marker is parsed by android_gradle; no text or raw output.
     // ignore: avoid_print
     print(
@@ -292,7 +293,7 @@ Future<void> _translateDirection(
       '${count(delta(lifetime?.modelsReleased, lifetimeBefore.modelsReleased))} '
       '${count(delta(lifetime?.contextsAcquired, lifetimeBefore.contextsAcquired))} '
       '${count(delta(lifetime?.contextsReleased, lifetimeBefore.contextsReleased))} '
-      '$active $notice',
+      '$active $notice $lifecycle',
     );
     fail('Workspace translation did not complete.');
   }

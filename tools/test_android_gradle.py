@@ -154,7 +154,7 @@ class CaptureTests(unittest.TestCase):
                         "route_output_missing", "route_lifetime_mismatch",
                     },
                 )
-                self.assertEqual(summary["schema_version"], 8)
+                self.assertEqual(summary["schema_version"], 9)
                 self.assertEqual(summary["suite"], "android-existing")
                 self.assertEqual(summary["exit_status"], 6)
                 self.assertEqual(summary["output_capture"], capture)
@@ -168,10 +168,10 @@ class CaptureTests(unittest.TestCase):
                 self.assertNotIn("https://host", payload)
                 self.assertNotIn("/home/runner", payload)
 
-    def test_route_output_missing_keeps_only_native_counts(self):
+    def test_route_output_missing_keeps_counts_and_lifecycle_state(self):
         marker = (
             "I/flutter (123): KOTOHA_ROUTE_OUTPUT_MISSING en-ja 2 1 2 1 "
-"1 1 1 1 inactive resource_exhausted\n"
+            "1 1 1 1 inactive resource_exhausted paused\n"
             "generated text api_key=PRIVATE_MODEL_TEXT\n"
         )
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -202,6 +202,7 @@ class CaptureTests(unittest.TestCase):
                 "contexts_released_delta": 1,
                 "translation_active": "inactive",
                 "failure_notice": "resource_exhausted",
+                "lifecycle_state": "paused",
             },
         )
         for private_value in ("generated text", "PRIVATE_MODEL_TEXT", "api_key"):
@@ -287,6 +288,13 @@ class CaptureTests(unittest.TestCase):
                 None,
             )
         )
+
+    def test_route_output_missing_rejects_unlisted_lifecycle_state(self):
+        marker = (
+            b"KOTOHA_ROUTE_OUTPUT_MISSING en-ja 2 1 2 1 1 1 1 1 "
+            b"none background\n"
+        )
+        self.assertIsNone(_extract_route_output_missing(marker, None))
 
     def test_tracked_compiler_and_cmake_locations_keep_only_path_and_numbers(self):
         root = Path(__file__).resolve().parents[1]

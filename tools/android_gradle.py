@@ -95,7 +95,8 @@ _ROUTE_OUTPUT_MISSING = re.compile(
     rb"(?P<translation_active>active|inactive|unknown) "
     rb"(?P<failure_notice>none|resource_exhausted|translation_unavailable|"
     rb"translation_failed|output_incomplete|interrupted|release_failed|"
-    rb"other|unknown)\r?$"
+    rb"other|unknown) "
+    rb"(?P<lifecycle_state>detached|resumed|inactive|hidden|paused|unknown)\r?$"
 )
 _ROUTE_LIFETIME_MISMATCH = re.compile(
     rb"(?m)^[^\r\n]*?KOTOHA_ROUTE_LIFETIME_MISMATCH "
@@ -148,7 +149,7 @@ def _extract_failure_category(
 def _extract_route_output_missing(
     output: bytes, capture_reason: str | None
 ) -> dict[str, object] | None:
-    """Keep only the route test's output-missing marker and native counts."""
+    """Keep only native counts and bounded app state from a missing-output marker."""
     if capture_reason is not None:
         return None
     matches = list(_ROUTE_OUTPUT_MISSING.finditer(output))
@@ -177,6 +178,9 @@ def _extract_route_output_missing(
         "ascii"
     )
     diagnostic["failure_notice"] = match.group("failure_notice").decode(
+        "ascii"
+    )
+    diagnostic["lifecycle_state"] = match.group("lifecycle_state").decode(
         "ascii"
     )
     return diagnostic
@@ -268,6 +272,7 @@ def _validated_route_output_missing(
         "contexts_released_delta",
         "translation_active",
         "failure_notice",
+        "lifecycle_state",
     }
     if set(diagnostic) != fields:
         raise ValueError("invalid route output-missing diagnostic fields")
@@ -275,7 +280,12 @@ def _validated_route_output_missing(
     if type(direction) is not str or direction not in {"en-ja", "ja-en"}:
         raise ValueError("invalid route output-missing diagnostic direction")
     result: dict[str, object] = {"direction": direction}
-    for field in fields - {"direction", "translation_active", "failure_notice"}:
+    for field in fields - {
+        "direction",
+        "translation_active",
+        "failure_notice",
+        "lifecycle_state",
+    }:
         value = diagnostic[field]
         if value is not None and (
             type(value) is not int or value < 0 or value > _MAX_ROUTE_COUNTER
@@ -290,6 +300,17 @@ def _validated_route_output_missing(
     if type(notice) is not str or notice not in _ROUTE_FAILURE_NOTICES:
         raise ValueError("invalid route output-missing failure notice")
     result["failure_notice"] = notice
+    lifecycle = diagnostic["lifecycle_state"]
+    if type(lifecycle) is not str or lifecycle not in {
+        "detached",
+        "resumed",
+        "inactive",
+        "hidden",
+        "paused",
+        "unknown",
+    }:
+        raise ValueError("invalid route output-missing lifecycle state")
+    result["lifecycle_state"] = lifecycle
     return result
 
 
@@ -572,7 +593,7 @@ def build_failure_summary(
     ):
         raise ValueError("route diagnostics are only valid for the PLaMo route suite")
     return {
-        "schema_version": 8,
+        "schema_version": 9,
         **run_metadata(env),
         "suite": suite,
         "exit_status": normalized_status,
