@@ -381,6 +381,31 @@ void main() {
     expect(controller.enterBackground(), ResourceDecision.reloadNeeded);
   });
 
+  test(
+    'a deferred release blocks further dispatch until a fresh admission',
+    () {
+      final held = holdingAdmission();
+      final controller = held.controller;
+      expect(controller.canContinueModelJob(held.handle), isTrue);
+
+      expect(controller.enterBackground(), ResourceDecision.hold);
+      expect(controller.canContinueModelJob(held.handle), isFalse);
+      expect(controller.returnToForeground(), ResourceDecision.hold);
+      expect(controller.canContinueModelJob(held.handle), isFalse);
+
+      expect(controller.completeJob(held.handle), ResourceDecision.release);
+      expect(controller.canContinueModelJob(held.handle), isFalse);
+      expect(controller.acknowledgeReload(), ResourceDecision.admit);
+      expect(controller.canContinueModelJob(held.handle), isFalse);
+      final next = controller.requestJob(requiresModel: true);
+      expect(next.decision, ResourceDecision.admit);
+      expect(controller.canContinueModelJob(next.handle), isTrue);
+      final notModel = controller.requestJob(requiresModel: false);
+      expect(controller.canContinueModelJob(notModel.handle), isFalse);
+      expect(controller.canContinueModelJob(null), isFalse);
+    },
+  );
+
   test('deferred release waits for the last model admission out of order', () {
     final controller = ResourceController(config(maxQueuedJobs: 3));
     final modelA = controller.requestJob(requiresModel: true);

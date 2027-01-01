@@ -677,4 +677,68 @@ void main() {
     },
     variant: const TargetPlatformVariant({TargetPlatform.windows}),
   );
+
+  testWidgets(
+    'transient background release stops a batch document before dispatch',
+    (tester) async {
+      final gate = Completer<Object?>();
+      var resourceObservations = 0;
+      messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
+        if (call.method == 'resourceObservation') {
+          resourceObservations++;
+          if (resourceObservations == 2) return gate.future;
+          return normalResourceObservation();
+        }
+        if (call.method == 'cancel') {
+          cancelCalls++;
+          return true;
+        }
+        final segments = (call.arguments['segments'] as List)
+            .cast<Map<Object?, Object?>>();
+        final record = _Call([
+          for (final segment in segments) segment['sourceText'] as String,
+        ], segments);
+        calls.add(record);
+        return record.completer.future;
+      });
+      await pumpBatch(tester);
+      await addDocument(tester, 'Hallo eins.');
+      await tapKey(tester, 'start-batch');
+      await waitFor(tester, () => resourceObservations == 2);
+      expect(calls, isEmpty);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      gate.complete(normalResourceObservation());
+      await waitFor(
+        tester,
+        () => find.byKey(const ValueKey('resume-batch')).evaluate().isNotEmpty,
+      );
+      expect(
+        calls,
+        isEmpty,
+        reason: 'The old admission must not dispatch after resuming',
+      );
+      expect(find.byKey(const ValueKey('batch-output-0')), findsNothing);
+      expect(
+        tester.widget<Text>(find.byKey(const ValueKey('batch-status-0'))).data,
+        'Stopped',
+      );
+
+      await tapKey(tester, 'resume-batch');
+      await waitFor(tester, () => calls.length == 1);
+      expect(calls.single.sourceTexts, ['Hallo eins.']);
+      completeCall(calls.single, ['FRESH']);
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const ValueKey('batch-output-0')))
+            .controller!
+            .text,
+        'FRESH',
+      );
+    },
+    variant: const TargetPlatformVariant({TargetPlatform.windows}),
+  );
 }

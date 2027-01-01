@@ -294,8 +294,8 @@ mixin _WorkspaceBatch on State<TextWorkspacePage>
         observation: observation,
       );
       if (admission.decision == ResourceDecision.reloadNeeded) {
-        // The next native translation job loads the model again, so this
-        // caller acknowledges the deferred reload before admitting it.
+        // Acknowledge permission to attempt a cold native load; this state
+        // change is not evidence that the model loaded successfully.
         _resourceController.acknowledgeReload();
         admission = _resourceController.requestJob(
           requiresModel: true,
@@ -505,7 +505,7 @@ mixin _WorkspaceBatch on State<TextWorkspacePage>
             onActive: (operation) => _batchOperation = operation,
             isCancelled: _batchCancelled,
             beforeDispatch: () async {
-              if (_resourceController.state == ResourceState.background) {
+              if (!_resourceController.canContinueModelJob(handle)) {
                 interruptedByBackground = true;
                 _batchStopRequested = true;
                 return false;
@@ -517,7 +517,7 @@ mixin _WorkspaceBatch on State<TextWorkspacePage>
               } on Exception {
                 observation = const ResourceObservation();
               }
-              if (_resourceController.state == ResourceState.background) {
+              if (!_resourceController.canContinueModelJob(handle)) {
                 interruptedByBackground = true;
                 _batchStopRequested = true;
                 return false;

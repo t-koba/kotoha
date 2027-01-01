@@ -18,7 +18,14 @@ retries; the native worker also checks Android system low-memory immediately
 before submitting a job. Unavailable observations remain unknown. This adapter
 does not provide host or accelerator byte counts, compute load or job priority,
 so the configured byte budgets and those advisory inputs do not currently
-control the Android route.
+control the Android route. A model-requiring workspace job checks its exact
+admission handle with the controller before and after each asynchronous
+resource observation; foreign or completed handles fail closed. A background
+release request therefore prevents an already admitted multi-call job from
+submitting another native call after a quick resume; an in-flight call may
+settle, and later work requires a fresh
+admission. This proves dispatch gating, not native model release or memory
+reclamation.
 
 Build-time defaults are 512 MiB host budget, 256 MiB accelerator budget, four
 admitted jobs, 30 seconds idle and `balanced-v1`. They are policy values, not

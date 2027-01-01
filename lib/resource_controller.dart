@@ -251,6 +251,18 @@ class ResourceController {
   /// model-requiring job is admitted.
   bool get reloadNeeded => _reloadNeeded;
 
+  /// Whether this exact admitted model-requiring job may submit another
+  /// native call. A foreign, completed or non-model handle fails closed. This
+  /// is not evidence that native model bytes are loaded; a deferred release
+  /// blocks continuation until a fresh job is admitted after reload
+  /// acknowledgement.
+  bool canContinueModelJob(ResourceJobHandle? handle) =>
+      handle != null &&
+      _admissions[handle] == true &&
+      _state == ResourceState.active &&
+      !_releasePending &&
+      !_reloadNeeded;
+
   /// Number of admitted, not yet completed jobs, equal to the number of
   /// outstanding admission records.
   int get queuedJobs => _admissions.length;

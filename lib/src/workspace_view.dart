@@ -270,9 +270,9 @@ mixin _WorkspaceView on State<TextWorkspacePage>
     _glossaryTerms.addListener(checkGlossary);
     String? result;
     Future<bool> beforeDispatch() async {
-      // A submitted batch may finish, but a hidden workspace must not load
-      // another model for a retry or the rest of the source.
-      if (_resourceController.state == ResourceState.background) {
+      // Let the submitted call settle, but do not start another native call
+      // after a deferred background release, even if the app resumed meanwhile.
+      if (!_resourceController.canContinueModelJob(resourceHandle)) {
         if (mounted && current()) {
           ScaffoldMessenger.of(
             context,
@@ -289,7 +289,7 @@ mixin _WorkspaceView on State<TextWorkspacePage>
         observation = const ResourceObservation();
       }
       if (!mounted || !current()) return false;
-      if (_resourceController.state == ResourceState.background) {
+      if (!_resourceController.canContinueModelJob(resourceHandle)) {
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text(strings.translateInterrupted)));

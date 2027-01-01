@@ -516,6 +516,74 @@ void main() {
     );
   }
 
+  testWidgets(
+    'transient background release stops pending dispatch until fresh admission',
+    (tester) async {
+      final gate = Completer<Object?>();
+      var resourceObservations = 0;
+      var calls = 0;
+      messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
+        if (call.method == 'resourceObservation') {
+          resourceObservations++;
+          if (resourceObservations == 2) return gate.future;
+          return normalResourceObservation();
+        }
+        if (call.method == 'cancel') return true;
+        calls++;
+        final segments = call.arguments['segments'] as List;
+        return List.filled(
+          segments.length,
+          Uint8List.fromList(utf8.encode('fresh output')),
+        );
+      });
+      final authorization = await acceptSyntheticModel();
+      final session = ModelSession()
+        ..authorization = authorization
+        ..registry.install(authorization)
+        ..registry.activate(authorization.manifestDigest);
+      session.grantRuntimeTranslationUse(DateTime.utc(2026, 1, 1));
+
+      await pumpWorkspace(tester, session: session);
+      await fillCard(tester);
+      await tester.ensureVisible(translateButton());
+      await tester.tap(translateButton());
+      await tester.pump();
+      expect(resourceObservations, 2);
+      expect(calls, 0);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      gate.complete(normalResourceObservation());
+      await tester.pumpAndSettle();
+
+      final field = tester.widget<TextField>(
+        find.byKey(const ValueKey('translation-text-0')),
+      );
+      expect(
+        calls,
+        0,
+        reason: 'The old admission must not dispatch after resuming',
+      );
+      expect(
+        field.controller!.text,
+        '',
+        reason: 'A stopped job must not apply partial text',
+      );
+
+      await tester.ensureVisible(translateButton());
+      await tester.tap(translateButton());
+      await tester.pumpAndSettle();
+      expect(
+        calls,
+        1,
+        reason: 'A fresh admission may attempt a new native load',
+      );
+      expect(field.controller!.text, 'fresh output');
+    },
+    variant: const TargetPlatformVariant({TargetPlatform.android}),
+  );
+
   for (final (code, message) in [
     (null, 'incomplete or invalid text'),
     ('invalid_asset_reference', 'clear session consent, delete the copy'),
