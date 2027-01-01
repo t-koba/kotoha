@@ -2324,19 +2324,19 @@ abstract class AppLocalizations {
   /// **'必要なピークメモリ量は不明です。この端末での実行性能は測定していません。'**
   String get modelLocalResourceLimitations;
 
-  /// Action that opens the manual subtitle cue timing editor.
+  /// Action that opens the manual subtitle cue editor.
   ///
   /// In ja, this message translates to:
-  /// **'字幕の時間を編集'**
+  /// **'字幕キューを編集'**
   String get subtitleTimingButton;
 
-  /// Title of the manual subtitle cue timing editor.
+  /// Title of the manual subtitle cue editor.
   ///
   /// In ja, this message translates to:
-  /// **'字幕の時間調整'**
+  /// **'字幕キューを編集'**
   String get subtitleTimingTitle;
 
-  /// Current cue number and total cues in the subtitle timing editor.
+  /// Current cue number and total cues in the subtitle cue editor.
   ///
   /// In ja, this message translates to:
   /// **'字幕{number} / {total}'**
@@ -2366,22 +2366,34 @@ abstract class AppLocalizations {
   /// **'次の字幕'**
   String get subtitleTimingNextCue;
 
+  /// Tooltip for splitting a two-line cue at its existing line break.
+  ///
+  /// In ja, this message translates to:
+  /// **'行の境目で分割'**
+  String get subtitleTimingSplitCue;
+
+  /// Tooltip for merging the current cue with the following compatible cue.
+  ///
+  /// In ja, this message translates to:
+  /// **'次の字幕と結合'**
+  String get subtitleTimingMergeNextCue;
+
   /// Validation feedback for invalid timestamp syntax or end-before-start timing.
   ///
   /// In ja, this message translates to:
   /// **'このファイルの時刻形式で入力し、終了時刻を開始時刻以降にしてください。'**
   String get subtitleTimingInvalid;
 
-  /// Applies the timing changes from the subtitle editor.
+  /// Applies the cue edits from the subtitle editor.
   ///
   /// In ja, this message translates to:
-  /// **'時間を反映'**
+  /// **'字幕の編集を反映'**
   String get subtitleTimingApply;
 
-  /// Notice when the source changes before timing edits can be applied.
+  /// Notice when the source changes before cue edits can be applied.
   ///
   /// In ja, this message translates to:
-  /// **'原文が変更されたため、時間の編集は反映されませんでした。'**
+  /// **'原文が変更されたため、字幕の編集は反映されませんでした。'**
   String get subtitleTimingChanged;
 
   /// Notice when canonical subtitle output would exceed the supported source size.

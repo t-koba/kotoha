@@ -1375,26 +1375,28 @@
     }
   },
   "modelLocalResourceLimitations": "必要なピークメモリ量は不明です。この端末での実行性能は測定していません。",
-  "subtitleTimingButton": "字幕の時間を編集",
-  "subtitleTimingTitle": "字幕の時間調整",
+  "subtitleTimingButton": "字幕キューを編集",
+  "subtitleTimingTitle": "字幕キューを編集",
   "subtitleTimingCueNumber": "字幕{number} / {total}",
   "subtitleTimingStart": "開始時刻",
   "subtitleTimingEnd": "終了時刻",
   "subtitleTimingPreviousCue": "前の字幕",
   "subtitleTimingNextCue": "次の字幕",
+  "subtitleTimingSplitCue": "行の境目で分割",
+  "subtitleTimingMergeNextCue": "次の字幕と結合",
   "subtitleTimingInvalid": "このファイルの時刻形式で入力し、終了時刻を開始時刻以降にしてください。",
-  "subtitleTimingApply": "時間を反映",
-  "subtitleTimingChanged": "原文が変更されたため、時間の編集は反映されませんでした。",
+  "subtitleTimingApply": "字幕の編集を反映",
+  "subtitleTimingChanged": "原文が変更されたため、字幕の編集は反映されませんでした。",
   "subtitleTimingTooLarge": "編集後の字幕が対応サイズを超えるため、反映されませんでした。",
 
   "@subtitleTimingButton": {
-    "description": "Action that opens the manual subtitle cue timing editor."
+    "description": "Action that opens the manual subtitle cue editor."
   },
   "@subtitleTimingTitle": {
-    "description": "Title of the manual subtitle cue timing editor."
+    "description": "Title of the manual subtitle cue editor."
   },
   "@subtitleTimingCueNumber": {
-    "description": "Current cue number and total cues in the subtitle timing editor.",
+    "description": "Current cue number and total cues in the subtitle cue editor.",
     "placeholders": {
       "number": {
         "type": "int"
@@ -1416,14 +1418,20 @@
   "@subtitleTimingNextCue": {
     "description": "Tooltip for moving to the next subtitle cue."
   },
+  "@subtitleTimingSplitCue": {
+    "description": "Tooltip for splitting a two-line cue at its existing line break."
+  },
+  "@subtitleTimingMergeNextCue": {
+    "description": "Tooltip for merging the current cue with the following compatible cue."
+  },
   "@subtitleTimingInvalid": {
     "description": "Validation feedback for invalid timestamp syntax or end-before-start timing."
   },
   "@subtitleTimingApply": {
-    "description": "Applies the timing changes from the subtitle editor."
+    "description": "Applies the cue edits from the subtitle editor."
   },
   "@subtitleTimingChanged": {
-    "description": "Notice when the source changes before timing edits can be applied."
+    "description": "Notice when the source changes before cue edits can be applied."
   },
   "@subtitleTimingTooLarge": {
     "description": "Notice when canonical subtitle output would exceed the supported source size."

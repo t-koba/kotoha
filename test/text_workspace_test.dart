@@ -1606,6 +1606,86 @@ void main() {
     expect(cue.end, const Duration(milliseconds: 2750));
   });
 
+  testWidgets('splits and merges SRT cues in the workspace editor', (
+    tester,
+  ) async {
+    tester.binding.platformDispatcher.localesTestValue = [const Locale('en')];
+    addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
+    _setViewport(tester, const Size(1000, 2000));
+    await tester.pumpWidget(const KotohaApp());
+
+    const source =
+        '1\n00:00:01,000 --> 00:00:05,000\nFirst line\nSecond line\n\n'
+        '2\n00:00:06,000 --> 00:00:08,000\nNext cue';
+    final sourceField = find.byKey(const ValueKey('source-text'));
+    await tester.enterText(sourceField, source);
+    await tester.pumpAndSettle();
+    final editButton = find.byKey(const ValueKey('subtitle-timing-edit'));
+    await tester.ensureVisible(editButton);
+    await tester.tap(editButton);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('subtitle-timing-split')));
+    await tester.pumpAndSettle();
+    expect(find.text('Cue 2 of 3'), findsOneWidget);
+    final start = find.byKey(const ValueKey('subtitle-timing-start'));
+    final end = find.byKey(const ValueKey('subtitle-timing-end'));
+    expect(tester.widget<TextField>(start).controller!.text, '00:00:03,000');
+    expect(tester.widget<TextField>(end).controller!.text, '00:00:05,000');
+
+    await tester.tap(find.byKey(const ValueKey('subtitle-timing-merge')));
+    await tester.pumpAndSettle();
+    expect(find.text('Cue 2 of 2'), findsOneWidget);
+    expect(tester.widget<TextField>(start).controller!.text, '00:00:03,000');
+    expect(tester.widget<TextField>(end).controller!.text, '00:00:08,000');
+    await tester.tap(find.byKey(const ValueKey('subtitle-timing-apply')));
+    await tester.pumpAndSettle();
+
+    final edited = tester.widget<TextField>(sourceField).controller!.text;
+    final document = parseSubtitleDocument(edited)!;
+    expect(document.cues, hasLength(2));
+    expect(document.cues.first.text, 'First line');
+    expect(document.cues.last.text, 'Second line\nNext cue');
+    expect(document.cues.last.start, const Duration(seconds: 3));
+    expect(document.cues.last.end, const Duration(seconds: 8));
+  });
+
+  testWidgets('splits WebVTT cues without dropping the header or settings', (
+    tester,
+  ) async {
+    tester.binding.platformDispatcher.localesTestValue = [const Locale('en')];
+    addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
+    _setViewport(tester, const Size(1000, 2000));
+    await tester.pumpWidget(const KotohaApp());
+
+    const source =
+        'WEBVTT - title\nKind: captions\n\n'
+        '00:01.000 --> 00:05.000 align:start\nOne\nTwo';
+    final sourceField = find.byKey(const ValueKey('source-text'));
+    await tester.enterText(sourceField, source);
+    await tester.pumpAndSettle();
+    final editButton = find.byKey(const ValueKey('subtitle-timing-edit'));
+    await tester.ensureVisible(editButton);
+    await tester.tap(editButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('subtitle-timing-split')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('subtitle-timing-apply')));
+    await tester.pumpAndSettle();
+
+    final document = parseSubtitleDocument(
+      tester.widget<TextField>(sourceField).controller!.text,
+    )!;
+    expect(document.headerSuffix, ' - title');
+    expect(document.header, ['Kind: captions']);
+    expect(document.cues, hasLength(2));
+    expect(document.cues.map((cue) => cue.text), ['One', 'Two']);
+    expect(document.cues.map((cue) => cue.settings), [
+      'align:start',
+      'align:start',
+    ]);
+  });
+
   testWidgets('keeps timing controls reachable with the mobile keyboard', (
     tester,
   ) async {

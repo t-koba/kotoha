@@ -137,6 +137,103 @@ void main() {
     });
   });
 
+  group('subtitle cue editing', () {
+    test('splits and merges while retaining WebVTT document metadata', () {
+      const source =
+          'WEBVTT - imported\n'
+          'Kind: captions\n'
+          '\n'
+          '00:00.001 --> 00:00.008 align:start\n'
+          'Line one\n'
+          'Line two\n'
+          '\n'
+          '00:00.010 --> 00:00.015 align:start\n'
+          'Line three';
+      final document = parseSubtitleDocument(source)!;
+      final parts = document.cues.first.splitAtLineBreak()!;
+      expect(parts, hasLength(2));
+      expect(parts.map((cue) => cue.text), ['Line one', 'Line two']);
+      expect(parts.first.start, const Duration(milliseconds: 1));
+      expect(parts.first.end, const Duration(milliseconds: 4));
+      expect(parts.last.start, parts.first.end);
+      expect(parts.last.end, const Duration(milliseconds: 8));
+      expect(parts.map((cue) => cue.settings), ['align:start', 'align:start']);
+
+      final joined = parts.first
+          .mergeWith(parts.last)!
+          .mergeWith(document.cues.last)!;
+      expect(joined.start, const Duration(milliseconds: 1));
+      expect(joined.end, const Duration(milliseconds: 15));
+      expect(joined.text, 'Line one\nLine two\nLine three');
+      final formatted = formatSubtitleDocument(
+        document.format,
+        [joined],
+        header: document.header,
+        headerSuffix: document.headerSuffix,
+      );
+      final roundTrip = parseSubtitleDocument(formatted)!;
+      expect(roundTrip.header, document.header);
+      expect(roundTrip.headerSuffix, document.headerSuffix);
+      expect(roundTrip.cues.single.settings, 'align:start');
+      expect(roundTrip.cues.single.text, joined.text);
+    });
+
+    test('refuses ambiguous identifiers, settings and split points', () {
+      const cue = SubtitleCue(
+        start: Duration.zero,
+        end: Duration(seconds: 2),
+        text: 'First\nSecond',
+      );
+      expect(
+        const SubtitleCue(
+          start: Duration.zero,
+          end: Duration(seconds: 2),
+          text: 'First\nSecond',
+          identifier: 'cue-id',
+        ).splitAtLineBreak(),
+        isNull,
+      );
+      expect(
+        const SubtitleCue(
+          start: Duration.zero,
+          end: Duration(milliseconds: 1),
+          text: 'First\nSecond',
+        ).splitAtLineBreak(),
+        isNull,
+      );
+      expect(
+        const SubtitleCue(
+          start: Duration.zero,
+          end: Duration(seconds: 2),
+          text: '  \nSecond',
+        ).splitAtLineBreak(),
+        isNull,
+      );
+      expect(
+        cue.mergeWith(
+          const SubtitleCue(
+            start: Duration(seconds: 2),
+            end: Duration(seconds: 3),
+            text: 'Next',
+            settings: 'align:start',
+          ),
+        ),
+        isNull,
+      );
+      expect(
+        cue.mergeWith(
+          const SubtitleCue(
+            start: Duration(seconds: 2),
+            end: Duration(seconds: 3),
+            text: 'Next',
+            identifier: 'cue-id',
+          ),
+        ),
+        isNull,
+      );
+    });
+  });
+
   group('splitSubtitleTranslation', () {
     test('fills empty cue texts for an empty translation', () {
       expect(splitSubtitleTranslation('  ', 2), ['', '']);

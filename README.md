@@ -95,10 +95,14 @@ and WebVTT cue text is translated without sending timestamps, identifiers,
 settings or WebVTT header metadata to the model; those fields are rebuilt from
 the source, and empty cues stay empty. When the source is an SRT or WebVTT
 subtitle, the same **Segments** action edits one cue at a time, with each
-field labelled by source timing and text. Applying keeps every source timing
-and writes a subtitle in the source format; the optional WebVTT magic-line
-suffix, header metadata, identifiers and cue settings are preserved, so the
-card holds a translated subtitle ready to copy or export.
+field labelled by source timing and text. **Edit subtitle cues** adjusts cue
+times, splits a two-line cue at its existing line break, or merges a cue with
+the following cue when their settings match and neither has a WebVTT identifier.
+A split divides the original duration at its midpoint; adjust either half's
+times afterward if needed. Ambiguous identifier or setting changes are refused
+rather than discarded. Applying preserves the format, WebVTT header, and
+remaining cue metadata, so the card holds a translated subtitle ready to copy
+or export.
 A previous translation that parses as a subtitle with the same cue count is
 split back by cue; otherwise blank-line-separated text is tried, and
 unassignable text is kept in the first field as above. Unsupported WebVTT

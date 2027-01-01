@@ -1306,10 +1306,10 @@ class AppLocalizationsJa extends AppLocalizations {
       '必要なピークメモリ量は不明です。この端末での実行性能は測定していません。';
 
   @override
-  String get subtitleTimingButton => '字幕の時間を編集';
+  String get subtitleTimingButton => '字幕キューを編集';
 
   @override
-  String get subtitleTimingTitle => '字幕の時間調整';
+  String get subtitleTimingTitle => '字幕キューを編集';
 
   @override
   String subtitleTimingCueNumber(int number, int total) {
@@ -1329,13 +1329,19 @@ class AppLocalizationsJa extends AppLocalizations {
   String get subtitleTimingNextCue => '次の字幕';
 
   @override
+  String get subtitleTimingSplitCue => '行の境目で分割';
+
+  @override
+  String get subtitleTimingMergeNextCue => '次の字幕と結合';
+
+  @override
   String get subtitleTimingInvalid => 'このファイルの時刻形式で入力し、終了時刻を開始時刻以降にしてください。';
 
   @override
-  String get subtitleTimingApply => '時間を反映';
+  String get subtitleTimingApply => '字幕の編集を反映';
 
   @override
-  String get subtitleTimingChanged => '原文が変更されたため、時間の編集は反映されませんでした。';
+  String get subtitleTimingChanged => '原文が変更されたため、字幕の編集は反映されませんでした。';
 
   @override
   String get subtitleTimingTooLarge => '編集後の字幕が対応サイズを超えるため、反映されませんでした。';

@@ -61,6 +61,14 @@ class _SubtitleTimingDialogState extends State<_SubtitleTimingDialog> {
     return true;
   }
 
+  bool get _canSplit =>
+      _cues.length < maxSubtitleCues &&
+      _cues[_index].splitAtLineBreak() != null;
+
+  bool get _canMerge =>
+      _index + 1 < _cues.length &&
+      _cues[_index].mergeWith(_cues[_index + 1]) != null;
+
   void _move(int delta) {
     final next = _index + delta;
     if (!_resumed || next < 0 || next >= _cues.length) return;
@@ -70,6 +78,34 @@ class _SubtitleTimingDialogState extends State<_SubtitleTimingDialog> {
     }
     setState(() {
       _index = next;
+      _loadCue();
+    });
+  }
+
+  void _splitCue() {
+    if (!_resumed || !_saveCue()) {
+      setState(() {});
+      return;
+    }
+    final parts = _cues[_index].splitAtLineBreak();
+    if (parts == null || _cues.length >= maxSubtitleCues) return;
+    setState(() {
+      _cues.replaceRange(_index, _index + 1, parts);
+      _index++;
+      _loadCue();
+    });
+  }
+
+  void _mergeWithNext() {
+    if (!_resumed || !_saveCue()) {
+      setState(() {});
+      return;
+    }
+    final merged = _cues[_index].mergeWith(_cues[_index + 1]);
+    if (merged == null) return;
+    setState(() {
+      _cues[_index] = merged;
+      _cues.removeAt(_index + 1);
       _loadCue();
     });
   }
@@ -130,8 +166,26 @@ class _SubtitleTimingDialogState extends State<_SubtitleTimingDialog> {
                 textDirection: firstStrongDirection(cue.text),
                 style: theme.textTheme.bodySmall,
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 8),
             ],
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 12,
+              children: [
+                IconButton(
+                  key: const ValueKey('subtitle-timing-split'),
+                  tooltip: strings.subtitleTimingSplitCue,
+                  onPressed: _resumed && _canSplit ? _splitCue : null,
+                  icon: const Icon(Icons.call_split),
+                ),
+                IconButton(
+                  key: const ValueKey('subtitle-timing-merge'),
+                  tooltip: strings.subtitleTimingMergeNextCue,
+                  onPressed: _resumed && _canMerge ? _mergeWithNext : null,
+                  icon: const Icon(Icons.call_merge),
+                ),
+              ],
+            ),
             const SizedBox(height: 4),
             TextField(
               key: const ValueKey('subtitle-timing-start'),

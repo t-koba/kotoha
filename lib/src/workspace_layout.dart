@@ -221,16 +221,22 @@ mixin _WorkspaceLayout on State<TextWorkspacePage>
           .showSnackBar(SnackBar(content: Text(strings.subtitleTimingChanged)));
       return;
     }
-    if (cues.length != document.cues.length) return;
-    var timingChanged = false;
-    for (var index = 0; index < cues.length; index++) {
-      if (cues[index].start != document.cues[index].start ||
-          cues[index].end != document.cues[index].end) {
-        timingChanged = true;
-        break;
+    var cuesChanged = cues.length != document.cues.length;
+    if (!cuesChanged) {
+      for (var index = 0; index < cues.length; index++) {
+        final editedCue = cues[index];
+        final sourceCue = document.cues[index];
+        if (editedCue.start != sourceCue.start ||
+            editedCue.end != sourceCue.end ||
+            editedCue.text != sourceCue.text ||
+            editedCue.identifier != sourceCue.identifier ||
+            editedCue.settings != sourceCue.settings) {
+          cuesChanged = true;
+          break;
+        }
       }
     }
-    if (!timingChanged) return;
+    if (!cuesChanged) return;
     final edited = formatSubtitleDocument(
       document.format,
       cues,

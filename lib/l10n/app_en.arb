@@ -1375,26 +1375,28 @@
     }
   },
   "modelLocalResourceLimitations": "Peak memory requirements are unknown. Kotoha has not measured performance on this device.",
-  "subtitleTimingButton": "Edit subtitle timings",
-  "subtitleTimingTitle": "Adjust subtitle timing",
+  "subtitleTimingButton": "Edit subtitle cues",
+  "subtitleTimingTitle": "Edit subtitle cues",
   "subtitleTimingCueNumber": "Cue {number} of {total}",
   "subtitleTimingStart": "Start time",
   "subtitleTimingEnd": "End time",
   "subtitleTimingPreviousCue": "Previous cue",
   "subtitleTimingNextCue": "Next cue",
+  "subtitleTimingSplitCue": "Split at line break",
+  "subtitleTimingMergeNextCue": "Merge with next cue",
   "subtitleTimingInvalid": "Enter valid timestamps in this file’s format and set the end time at or after the start time.",
-  "subtitleTimingApply": "Apply timings",
-  "subtitleTimingChanged": "The source changed. Timing edits were not applied.",
+  "subtitleTimingApply": "Apply cue edits",
+  "subtitleTimingChanged": "The source changed. Cue edits were not applied.",
   "subtitleTimingTooLarge": "The edited subtitle exceeds the supported size and was not applied.",
 
   "@subtitleTimingButton": {
-    "description": "Action that opens the manual subtitle cue timing editor."
+    "description": "Action that opens the manual subtitle cue editor."
   },
   "@subtitleTimingTitle": {
-    "description": "Title of the manual subtitle cue timing editor."
+    "description": "Title of the manual subtitle cue editor."
   },
   "@subtitleTimingCueNumber": {
-    "description": "Current cue number and total cues in the subtitle timing editor.",
+    "description": "Current cue number and total cues in the subtitle cue editor.",
     "placeholders": {
       "number": {
         "type": "int"
@@ -1416,14 +1418,20 @@
   "@subtitleTimingNextCue": {
     "description": "Tooltip for moving to the next subtitle cue."
   },
+  "@subtitleTimingSplitCue": {
+    "description": "Tooltip for splitting a two-line cue at its existing line break."
+  },
+  "@subtitleTimingMergeNextCue": {
+    "description": "Tooltip for merging the current cue with the following compatible cue."
+  },
   "@subtitleTimingInvalid": {
     "description": "Validation feedback for invalid timestamp syntax or end-before-start timing."
   },
   "@subtitleTimingApply": {
-    "description": "Applies the timing changes from the subtitle editor."
+    "description": "Applies the cue edits from the subtitle editor."
   },
   "@subtitleTimingChanged": {
-    "description": "Notice when the source changes before timing edits can be applied."
+    "description": "Notice when the source changes before cue edits can be applied."
   },
   "@subtitleTimingTooLarge": {
     "description": "Notice when canonical subtitle output would exceed the supported source size."

@@ -1366,10 +1366,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Peak memory requirements are unknown. Kotoha has not measured performance on this device.';
 
   @override
-  String get subtitleTimingButton => 'Edit subtitle timings';
+  String get subtitleTimingButton => 'Edit subtitle cues';
 
   @override
-  String get subtitleTimingTitle => 'Adjust subtitle timing';
+  String get subtitleTimingTitle => 'Edit subtitle cues';
 
   @override
   String subtitleTimingCueNumber(int number, int total) {
@@ -1389,15 +1389,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get subtitleTimingNextCue => 'Next cue';
 
   @override
+  String get subtitleTimingSplitCue => 'Split at line break';
+
+  @override
+  String get subtitleTimingMergeNextCue => 'Merge with next cue';
+
+  @override
   String get subtitleTimingInvalid =>
       'Enter valid timestamps in this file’s format and set the end time at or after the start time.';
 
   @override
-  String get subtitleTimingApply => 'Apply timings';
+  String get subtitleTimingApply => 'Apply cue edits';
 
   @override
   String get subtitleTimingChanged =>
-      'The source changed. Timing edits were not applied.';
+      'The source changed. Cue edits were not applied.';
 
   @override
   String get subtitleTimingTooLarge =>

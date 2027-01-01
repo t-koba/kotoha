@@ -56,6 +56,62 @@ class SubtitleCue {
         identifier: identifier,
         settings: settings,
       );
+
+  /// Splits a two-line cue at its existing line break and time midpoint.
+  ///
+  /// A cue identifier cannot safely be copied to both WebVTT cues, so cues
+  /// with identifiers are not split. Empty lines and durations under 2 ms
+  /// also have no unambiguous split point.
+  List<SubtitleCue>? splitAtLineBreak() {
+    if (identifier != null) return null;
+    final lineBreak = text.indexOf('\n');
+    if (lineBreak <= 0 || lineBreak == text.length - 1) return null;
+    if (text.substring(0, lineBreak).trim().isEmpty ||
+        text.substring(lineBreak + 1).trim().isEmpty) {
+      return null;
+    }
+    final duration = end - start;
+    if (duration.inMilliseconds < 2) return null;
+    final midpoint =
+        start + Duration(milliseconds: duration.inMilliseconds ~/ 2);
+    return List.unmodifiable([
+      SubtitleCue(
+        start: start,
+        end: midpoint,
+        text: text.substring(0, lineBreak),
+        settings: settings,
+      ),
+      SubtitleCue(
+        start: midpoint,
+        end: end,
+        text: text.substring(lineBreak + 1),
+        settings: settings,
+      ),
+    ]);
+  }
+
+  /// Merges [next] while preserving both cues' complete time range.
+  ///
+  /// Different cue identifiers or settings would be lost or ambiguous, so
+  /// they are not merged.
+  SubtitleCue? mergeWith(SubtitleCue next) {
+    if (identifier != null ||
+        next.identifier != null ||
+        settings != next.settings) {
+      return null;
+    }
+    final mergedText = text.isEmpty
+        ? next.text
+        : next.text.isEmpty
+        ? text
+        : '$text\n${next.text}';
+    return SubtitleCue(
+      start: start < next.start ? start : next.start,
+      end: end > next.end ? end : next.end,
+      text: mergedText,
+      settings: settings,
+    );
+  }
 }
 
 /// A parsed subtitle document in one format.
