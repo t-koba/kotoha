@@ -80,27 +80,37 @@ upstream implementation reports simulated or estimated sizes instead. This is
 a private API, not exposed by the public C header, and it does not establish
 OS residency, process-wide allocation, allocator overhead, or a release delta.
 
-The opt-in Android PLaMo evidence build now includes a test-only probe of that
-pinned API. After real-model translation and explicit engine/runtime teardown,
-it loads the same leased model with allocation enabled and with `no_alloc`,
-constructs CPU contexts using the same bounded 512-token / 128-batch
-configuration for each pass, and records backend-buffer totals by type plus
-process RSS before, with, and after teardown. CI validates and retains only
-this numeric report. The probe is
-compiled only when `kotohaRuntimeInstrumentation=true`; ordinary app builds do
-not include it, and the measurements do not feed admission or claim resident
-model bytes. The exact Android probe run is still pending. Native
-`MEMORY_BUDGET_BYTES` remains `0L`; no nonzero hard memory cap is enforced.
+The opt-in Android PLaMo evidence workflow now runs the native buffer probe in
+a separate instrumentation invocation from the real-model translation test.
+The probe opens a fresh lease for the imported model, loads the pinned API with
+allocation enabled and with `no_alloc`, constructs CPU contexts using the same
+bounded 512-token / 128-batch configuration for each pass, and records
+backend-buffer totals by type plus process RSS before, with, and after teardown.
+Its status distinguishes `not_reached`, `started`, `ok` and `failed`; a failed
+probe is retained as diagnostic evidence without turning a passing translation
+case into a probe-dependent inference failure. The report contains numeric
+observations only, is validated before retention, and does not feed admission
+or claim resident model bytes. It is compiled only when
+`kotohaRuntimeInstrumentation=true`; ordinary app builds do not include it.
+
+The preceding combined run `53053138094` on SHA
+`d67ca64b3133e7dae4a393b67fe1a0a2971ac928` failed its real-model
+instrumentation case and retained probe status `not_reached`; no native buffer
+report was produced. Its F01 report exists, but neither that report nor the
+failed instrumentation summary establishes whether the probe itself caused the
+failure. The next exact run must separately report the translation and probe
+outcomes. Native `MEMORY_BUDGET_BYTES` remains `0L`; no nonzero hard memory cap
+is enforced.
 
 ## F34 status
 
 The current Android route has advisory low-memory, power-save and thermal
 observations, a late native low-memory guard, per-job native teardown, and a
-verified subsequent model reload on the authorized emulator. A test-only live
-buffer probe is now part of the opt-in evidence build, but its exact runtime
-measurements are pending and it is not application admission logic. F34 remains
-open: no measured result yet validates a shared byte budget or before/after
-release delta; background/configured-idle release is not measured; and
-load/priority signals remain unavailable. Process RSS and backend-buffer sizes
-are distinct observations and do not establish physical-device performance,
-support or release acceptance.
+verified subsequent model reload on the authorized emulator. The latest
+combined inference/probe run failed before a probe status beyond `not_reached`,
+so the opt-in native buffer measurements remain unavailable. F34 remains open:
+no measured result validates a shared byte budget or before/after release
+delta; background/configured-idle release is not measured; and load/priority
+signals remain unavailable. Process RSS and backend-buffer sizes are distinct
+observations and do not establish physical-device performance, support or
+release acceptance.

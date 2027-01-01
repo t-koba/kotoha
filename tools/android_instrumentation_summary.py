@@ -219,6 +219,11 @@ _EVIDENCE_RUNTIME_PLAMO_CASES = {
         "evidence-runtime-plamo-real-model-translation"
     ),
 }
+_EVIDENCE_RUNTIME_PLAMO_RESOURCE_PROBE_CASES = {
+    "org.kotoha.app.EvidenceRuntimeTest#testNativePlamoResourceMemoryProbe": (
+        "evidence-runtime-plamo-native-resource-probe"
+    ),
+}
 _EVIDENCE_RUNTIME_PLAMO_IMPORT_CASES = {
     "org.kotoha.app.PlamoImportFlowTest#testSelectedFolderImportCopyAndFreshSelection": (
         "evidence-runtime-plamo-selected-folder-import-flow"
@@ -255,6 +260,7 @@ SUITES = {
     "android-draft-cipher": _DRAFT_CIPHER_CASES,
     "android-evidence-runtime": _EVIDENCE_RUNTIME_CASES,
     "android-evidence-runtime-plamo": _EVIDENCE_RUNTIME_PLAMO_CASES,
+    "android-evidence-runtime-plamo-resource-probe": _EVIDENCE_RUNTIME_PLAMO_RESOURCE_PROBE_CASES,
     "android-evidence-runtime-plamo-import": _EVIDENCE_RUNTIME_PLAMO_IMPORT_CASES,
 }
 _FAILURE_FRAME = re.compile(

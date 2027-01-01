@@ -70,15 +70,20 @@ evidence route policy; schema 4 records other vector directions as
 as an all-direction gate. The separate Flutter app-route tests remain the
 end-to-end checks for those configured directions.
 
-The latest authorized Android PLaMo run
+The last successful authorized Android PLaMo run
 [52964370818](https://github.com/t-koba/kotoha/actions/runs/52964370818) on
 published SHA `9345125acdc2e67fecf0df5bbc71699ba3c0f65e` passed the
 selected-folder import and real-model translation cases (1/1 each, with no
-failures or skips). Its app-route workspace metrics cover the two configured
-directions. The model was supplied for an isolated API 35 emulator evaluation;
-these results do not establish behavior on physical devices, other providers, or
-a release artifact. The report and timing/resource measurements remain finite
-diagnostics, not user-quality or performance claims.
+failures or skips). A later authorized run
+[53053138094](https://github.com/t-koba/kotoha/actions/runs/53053138094) on
+`d67ca64b3133e7dae4a393b67fe1a0a2971ac928` passed the import case but its
+real-model instrumentation case failed; its text-free F01 report was retained,
+but that failed test is not a passing inference result for the newer head. The
+resource-probe status was `not_reached`, so the run provides no native buffer
+measurements and does not establish the failure cause. The earlier successful
+emulator evidence remains bounded to the two configured directions; neither run
+establishes physical-device behavior, other providers, a release artifact,
+general quality, or performance.
 
 The card asks before starting a translation that would replace existing text.
 Declining leaves the draft alone. Changing the source, target or applicable
@@ -256,16 +261,19 @@ evidence and release gates remain open:
   `52001648866`; its four English-source directions remain below the predeclared
   −3 comparative screen. The document-context experiment and independent WMT23
   Japanese → English screen are automatic comparisons, not F01 route thresholds.
-  The latest exact input-free F01 report is from authorized run
-  [52964370818](https://github.com/t-koba/kotoha/actions/runs/52964370818) on
-  published SHA `9345125acdc2e67fecf0df5bbc71699ba3c0f65e`: schema 4 records
+  The most recent exact input-free F01 report is from authorized run
+  [53053138094](https://github.com/t-koba/kotoha/actions/runs/53053138094) on
+  published SHA `d67ca64b3133e7dae4a393b67fe1a0a2971ac928`: schema 4 records
   English → Japanese 7/8 preserved and Japanese → English 6/8 preserved, zero
   reversals, and English → Gujarati / Malayalam as `not_assessed` with
-  `route_not_configured` (`vcs-read/ca14f1e83ef942f88acc770ba47c65c0`, SHA-256
-  `c3d97724669f08d60f347dc534fdb085383fc18861189167227c94565b6e068b`). These
-  finite pattern results are not human-verified errors or an all-cases admission
-  threshold; see the [F01 screen](translation_quality_screen.md) for case
-  details. Other directions remain unconfigured, and English → Kannada is
+  `route_not_configured` (artifact
+  `android-plamo-f01-meaning-results-1/plamo-f01-results.json`). Its real-model
+  instrumentation case failed and its resource probe was `not_reached`; the
+  report is diagnostic, not a passing inference result or resource measurement.
+  The last successful inference run remains `52964370818`. These finite pattern
+  results are not human-verified errors or an all-cases admission threshold; see
+  the [F01 screen](translation_quality_screen.md) for case details. Other
+  directions remain unconfigured, and English → Kannada is
   outside documented model coverage. Comparative measurements do not establish
   human quality or device performance.
 

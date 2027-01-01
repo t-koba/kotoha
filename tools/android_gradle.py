@@ -23,6 +23,7 @@ _SUITES = frozenset({
     "android-evidence-runtime-build",
     "android-evidence-runtime",
     "android-evidence-runtime-plamo",
+    "android-evidence-runtime-plamo-resource-probe",
     "android-existing",
     "android-draft-restore",
     "android-protected-key",

@@ -186,6 +186,10 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
             "org.kotoha.app.EvidenceRuntimeTest#testRealPlamoTranslatesOnEmulator"
         )
         plamo_slug = "evidence-runtime-plamo-real-model-translation"
+        probe_key = (
+            "org.kotoha.app.EvidenceRuntimeTest#testNativePlamoResourceMemoryProbe"
+        )
+        probe_slug = "evidence-runtime-plamo-native-resource-probe"
         f01_key = "org.kotoha.app.EvidenceRuntimeTest#testF01RuleExamplesAreConsistent"
         f01_slug = "evidence-runtime-f01-rule-fixtures"
         self.assertNotIn(key, summary.SUITES["android-existing"])
@@ -194,6 +198,11 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
         self.assertNotIn(plamo_key, summary.SUITES["android-evidence-runtime"])
         self.assertEqual(
             summary.SUITES["android-evidence-runtime-plamo"][plamo_key], plamo_slug
+        )
+        self.assertNotIn(probe_key, summary.SUITES["android-evidence-runtime-plamo"])
+        self.assertEqual(
+            summary.SUITES["android-evidence-runtime-plamo-resource-probe"][probe_key],
+            probe_slug,
         )
 
         self.write_xml(
@@ -334,11 +343,36 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
             workflow,
         )
         self.assertIn("--suite android-evidence-runtime-plamo-import", workflow)
+        self.assertIn("--suite android-evidence-runtime-plamo-resource-probe", workflow)
+        self.assertIn("testNativePlamoResourceMemoryProbe", workflow)
+        self.assertIn(
+            "android-evidence-runtime-plamo-resource-probe-failure-summary-${{ github.run_attempt }}",
+            workflow,
+        )
         self.assertIn("Require the PLaMo selected-folder import flow to pass exactly once", workflow)
         self.assertLess(
             workflow.index("Check PLaMo translation through the Android evidence consumer"),
+            workflow.index("Probe PLaMo backend buffers in a separate instrumentation invocation"),
+        )
+        self.assertLess(
+            workflow.index("Write sanitized PLaMo consumer instrumentation outcomes"),
+            workflow.index("Probe PLaMo backend buffers in a separate instrumentation invocation"),
+        )
+        self.assertLess(
+            workflow.index("Probe PLaMo backend buffers in a separate instrumentation invocation"),
             workflow.index("Check PLaMo through the app translation route"),
         )
+        probe_block = self._named_step_block(
+            workflow, "Probe PLaMo backend buffers in a separate instrumentation invocation"
+        )
+        self.assertIn("continue-on-error: true", probe_block)
+        self.assertIn(
+            "if: ${{ always() && !cancelled() && inputs.run_plamo_inference }}",
+            probe_block,
+        )
+        probe_capture = self._step_block(workflow, "evidence-runtime-resource-probe")
+        self.assertIn('state in {"not_reached", "started", "ok"}', probe_capture)
+        self.assertNotIn("successful_inference", probe_capture)
         self.assertLess(
             workflow.index("Check PLaMo selected-folder import flow on Android Emulator"),
             workflow.index("Check user-local PLaMo activation without inference"),
@@ -360,9 +394,10 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
         preserve_store = "-Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true"
         inference_step = "Check PLaMo translation through the Android evidence consumer"
         inference_block = self._named_step_block(workflow, inference_step)
-        self.assertEqual(workflow.count(preserve_store), 2)
+        self.assertEqual(workflow.count(preserve_store), 3)
         self.assertIn(preserve_store, import_block)
         self.assertIn(preserve_store, inference_block)
+        self.assertIn(preserve_store, probe_block)
         self.assertIn(
             "-Pandroid.testInstrumentationRunnerArguments.axTimeoutMillis=60000",
             import_block,
@@ -881,6 +916,9 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
         }
         expected["android-evidence-runtime-plamo"] = {
             key for key in evidence_methods if key.endswith("#testRealPlamoTranslatesOnEmulator")
+        }
+        expected["android-evidence-runtime-plamo-resource-probe"] = {
+            key for key in evidence_methods if key.endswith("#testNativePlamoResourceMemoryProbe")
         }
         flow_methods = methods_for("PlamoImportFlowTest", evidence_directory)
         expected["android-evidence-runtime-plamo-import"] = {
