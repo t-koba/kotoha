@@ -77,6 +77,53 @@ References: [SpeechRecognizer](https://developer.android.com/reference/android/s
 [RecognizerIntent](https://developer.android.com/reference/android/speech/RecognizerIntent),
 and [RecognitionSupport](https://developer.android.com/reference/android/speech/RecognitionSupport).
 
+## Optional local ASR candidate
+
+The pinned `whisper.cpp` v1.9.5 source commit is
+`d1be6fde11ac6e0407606b4e42fe72d34add8037`. Its root license is MIT, and its
+README lists Android and a C-style API. The pinned OpenAI Whisper README
+explicitly says its code and model weights are released under MIT; its
+corresponding license is MIT. The `whisper.cpp` model README describes its GGML
+files as conversions of OpenAI weights but does not state per-file terms. The
+Hugging Face `openai/whisper-tiny` card separately labels that repository
+`apache-2.0`; this is not a substitute for verifying the exact converted asset.
+Any future import must bind exact weight bytes, origin and applicable
+notices/terms, and the complete native dependency closure still needs review.
+
+The upstream `whisper.cpp` table estimates `tiny` at 75 MiB on disk and about
+273 MB memory, and `base` at 142 MiB and about 388 MB. These are upstream
+estimates, not Kotoha measurements. OpenAI's model card warns that output can
+include words not spoken and that quality varies by language; rights-cleared,
+self-authored audio and language-stratified quality measurements are required
+before support is advertised.
+
+Kotoha's API declares `kotoha_audio_chunk` and `kotoha_submit_audio`, but the
+Android implementation currently returns `KOTOHA_UNSUPPORTED_CAPABILITY`. A
+Kotoha route therefore needs an actual backend and model-package integration,
+as well as bounded file decoding/resampling, cancellation, privacy and
+acceptance work. Upstream's Android example and C API do not establish Kotoha's
+API 35 `arm64-v8a`/`x86_64` or 16 KB page-size behavior;
+`tools/android_16kb.py` must check the final candidate artifact.
+
+Decision: retain Whisper as a candidate for a bounded, separately
+user-managed, offline prototype, not as a current product route or dependency.
+First establish exact model terms and a shared native-model resource strategy.
+The current `resourceHostMemoryBudgetBytes` default is a soft retention
+threshold based on declared weight-file size, not a hard inference-memory cap.
+The exact Android PLaMo probe reports 570,517,504 `CPU_Mapped` model bytes
+(`vcs-read/974c4a99bd854239b15f3fa02595cd10`); this is not a release or
+co-residency measurement, and the pending F34 lifecycle work remains required.
+No model, dependency, route or default retention policy changes are made here.
+
+Sources: [whisper.cpp v1.9.5](https://github.com/ggml-org/whisper.cpp/tree/d1be6fde11ac6e0407606b4e42fe72d34add8037),
+[its license](https://raw.githubusercontent.com/ggml-org/whisper.cpp/d1be6fde11ac6e0407606b4e42fe72d34add8037/LICENSE),
+[its model documentation](https://github.com/ggml-org/whisper.cpp/blob/d1be6fde11ac6e0407606b4e42fe72d34add8037/models/README.md),
+[OpenAI Whisper README](https://github.com/openai/whisper/blob/86098128c0b4f24f0e2aa2994de830614b474227/README.md),
+[OpenAI license](https://github.com/openai/whisper/blob/86098128c0b4f24f0e2aa2994de830614b474227/LICENSE),
+and [OpenAI model card](https://github.com/openai/whisper/blob/86098128c0b4f24f0e2aa2994de830614b474227/model-card.md).
+The separate [Hugging Face model card](https://huggingface.co/openai/whisper-tiny)
+identifies its repository license as Apache-2.0.
+
 ## Evidence and future gates
 
 `ios/RunnerTests/RunnerTests.swift` contains boundary tests for locale matching,
@@ -97,5 +144,6 @@ codec dependency closure and terms must meet
 also establish the route's real on-device/network behavior, lifecycle and
 cancellation, resource use on supported targets, and quality on a rights-cleared
 corpus. The product-level requirements and measurements are defined by the
-[design](kotoha_design.md) and [acceptance matrix](appendices/acceptance_matrix.md);
-this audit does not claim those broader routes are implemented.
+[design](kotoha_design.md) and
+[acceptance matrix](appendices/acceptance_matrix.md); this audit does not claim
+those broader routes are implemented.
