@@ -10,7 +10,7 @@ kotoha／ことはの製品要求、システム構造、データ・処理契�
 | [テキスト出力とワークスペース復元の監査](text_export_audit.md) | アプリ側の上書き確認、可逆v4形式（Kotoha旧形式は拒否）、全プラットフォームの復元と残る実機確認 |
 | [Translation-route audit](translation_route_audit.md) | Current manual text workspace, the unadopted PLaMo candidate, and its unmet route gates |
 | [PLaMo per-language quality screen](translation_quality_screen.md) | Pinned offline reference sample, native-runtime settings, per-language chrF++ reporting, and explicit license/run gates |
-| [ASR route audit](asr_route_audit.md) | sherpa-onnx evidence-only candidate and unmet build, model, lifecycle, resource, accessibility, and quality gates |
+| [Speech recognition route](asr_route_audit.md) | Current iOS file-only on-device transcription behavior and remaining media acceptance gates |
 | [Document OCR route audit](ocr_route_audit.md) | Stockmark-OCR screening, the narrow iOS Apple Vision text-import route, an unadopted Android Play Services OCR candidate, and remaining quality, device and file-lifecycle evidence limits |
 | [Distribution evidence gates](distribution_evidence.md) | F38 / §22 release-evidence requirements and current fail-closed boundary |
 | [Resource-control audit](resource_control_audit.md) | F34 contract state and the measured, platform and artefact evidence still required for closure |
