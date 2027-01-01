@@ -64,8 +64,11 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
     private static void writeResourceProbeStatus(File file, String status, String failureCode) {
         try {
             JSONObject result = new JSONObject();
-            result.put("schema_version", 1);
+            result.put("schema_version", 2);
             result.put("status", status);
+            if ("started".equals(status)) {
+                result.put("process_id", android.os.Process.myPid());
+            }
             if (failureCode != null) result.put("failure_code", failureCode);
             Files.write(file.toPath(), result.toString().getBytes(StandardCharsets.UTF_8));
         } catch (Exception ignored) {

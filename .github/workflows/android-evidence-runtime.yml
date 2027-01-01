@@ -524,8 +524,11 @@ jobs:
           import os
           import re
           import shutil
+          import subprocess
           import sys
           from pathlib import Path
+
+          from tools.android_resource_exit_info import summarize_process_exit
 
           status_path = Path(os.environ["KOTOHA_RESOURCE_PROBE_STATUS"])
           report_path = Path(os.environ["KOTOHA_RESOURCE_PROBE"])
@@ -544,11 +547,12 @@ jobs:
               except (OSError, ValueError):
                   sys.exit("Android native resource probe status is invalid")
               if (type(status) is not dict or type(status.get("schema_version")) is not int
-                      or status["schema_version"] != 1):
+                      or status["schema_version"] != 2):
                   sys.exit("Android native resource probe status schema is unsupported")
               state = status.get("status")
               if type(state) is not str:
                   sys.exit("Android native resource probe status value is invalid")
+              failure_code = None
               if state == "failed":
                   codes = {
                       "invalid_arguments", "invalid_weight_descriptor", "rss_unavailable",
@@ -560,12 +564,44 @@ jobs:
                   if (set(status) != {"schema_version", "status", "failure_code"}
                           or type(failure_code) is not str or failure_code not in codes):
                       sys.exit("Android native resource probe failure code is invalid")
-              elif state in {"not_reached", "started", "ok"}:
+              elif state == "started":
+                  process_id = status.get("process_id")
+                  if (set(status) != {"schema_version", "status", "process_id"}
+                          or type(process_id) is not int or not 0 < process_id <= 2147483647):
+                      sys.exit("Android native resource probe process ID is invalid")
+              elif state in {"not_reached", "ok"}:
                   if set(status) != {"schema_version", "status"}:
                       sys.exit("Android native resource probe status has unexpected fields")
               else:
                   sys.exit("Android native resource probe status value is invalid")
-              shutil.copyfile(status_path, staging / "status.json")
+
+              safe_status = {"schema_version": 1, "status": state}
+              if failure_code is not None:
+                  safe_status["failure_code"] = failure_code
+              (staging / "status.json").write_text(
+                  json.dumps(safe_status, sort_keys=True) + "\n", encoding="utf-8"
+              )
+              if state == "started":
+                  exit_info = []
+                  for package in ("org.kotoha.app", "org.kotoha.app.test"):
+                      try:
+                          result = subprocess.run(
+                              ["adb", "shell", "dumpsys", "activity", "exit-info", package],
+                              stdout=subprocess.PIPE,
+                              stderr=subprocess.DEVNULL,
+                              check=False,
+                              timeout=15,
+                          )
+                      except (OSError, subprocess.TimeoutExpired):
+                          continue
+                      if result.returncode == 0:
+                          exit_info.append(result.stdout.decode("utf-8", errors="replace"))
+                  exit_reason = summarize_process_exit("\n".join(exit_info), process_id)
+                  (staging / "process-exit.json").write_text(
+                      json.dumps({"schema_version": 1, "reason": exit_reason}, sort_keys=True)
+                      + "\n",
+                      encoding="utf-8",
+                  )
               output("status_available", "true")
               if state == "ok" and not report_path.is_file():
                   sys.exit("Android native resource probe report is missing")
