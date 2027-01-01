@@ -97,31 +97,34 @@ does not feed admission or claim resident model bytes. It is compiled only
 when `kotohaRuntimeInstrumentation=true`; ordinary app builds do not include
 it.
 
-On the last published probe head, SHA
-`8bef6c4ecebbe5538e6ea7a99217285c9fd70648`, authorized run `53093867136`
-passed selected-folder import and real-model translation
-(`vcs-read/df42f8847a284fb69408c3690248c473`,
-`vcs-read/d8289c578f284109943833b5e82fc459`). The separate resource probe
-reached `no_alloc_estimate` and remained `started` before process exit
-`native_crash`, status code 6 (`vcs-read/ab8487baccab4c59ae9ddbf776e335a4`,
-`vcs-read/a94448bffc034db99046113f60207bd7`); its failure summary has no
-classified cause (`vcs-read/6eb4ab55ca3b42b380fc88c6338d37e7`). It produced no
-native buffer report. The load-mode adjustment above has not yet run on the
-authorized emulator. Do not infer OOM, exact memory at death, or crash cause.
-Native `MEMORY_BUDGET_BYTES` remains `0L`; no nonzero hard memory cap is
-enforced.
+The latest published probe head, SHA
+`4cbba3a8934ea6b549bee458df2e5adb494f2211`, completed the authorized API 35
+x86_64 emulator PLaMo run `53103175499`. Selected-folder import, the resource
+probe and its retained report all passed (`vcs-read/b2abdbb57fbe4af1851c011d581e0794`,
+`vcs-read/7a62485221954dc882ba04fedd4e9bbf`,
+`vcs-read/3d3063871ab34c8d9dc6fbc9b96f8550`,
+`vcs-read/a93e21bf7c8f4387b07c3e7932b07822`). The `AUTO` allocation pass
+reported a 570,517,504-byte `CPU_Mapped` model buffer, a 4,194,304-byte CPU
+context buffer and a 59,251,712-byte CPU compute buffer. The `NONE` no-allocation
+estimate completed with corresponding CPU model, context and compute sizes of
+570,517,504, 4,194,304 and 59,251,712 bytes. Process RSS before/with-context/
+after-teardown was 155,242,496 / 853,839,872 / 253,677,568 bytes for actual
+allocation and 254,070,784 / 286,416,896 / 254,210,048 bytes for the estimate.
+These are API 35 emulator observations, not physical-device values or resident
+model-only bytes. The earlier native crash remains unclassified; the later
+success does not prove the load-mode change alone caused it.
 
 ## F34 status
 
 The Android route still uses advisory low-memory, power-save and thermal
 observations, a late native low-memory guard, per-job native teardown, and the
-previously observed subsequent-model reload. The model probe has not produced
-allocation totals or a measured release delta; its last published run ended in
-an unclassified native crash before the report was retained, and the candidate
-no-allocation load-mode adjustment still needs an exact authorized run. F34
-remains open: shared byte budgets and queue policy are not validated against
-observed resources; background/configured-idle release and reload are not
-measured; and host/accelerator memory, load, and priority signals remain
-unavailable. Process RSS, backend-buffer sizes, and source-level control-flow
-inspection do not establish physical-device performance, support, or release
-acceptance.
+previously observed subsequent-model reload. The new resource report gives
+backend-buffer sizes and process RSS around explicit load/teardown, but it does
+not measure a background or configured-idle transition or feed observations
+into admission. Host/accelerator budgets and queue policy are not validated
+against observed resources; load and priority signals remain unavailable.
+`MEMORY_BUDGET_BYTES` remains `0L`, so no nonzero native hard memory cap is
+enforced. F34 remains open until shared budgets, safe background/configured-idle
+release and reload are integrated and measured. Process RSS, backend-buffer
+sizes, and source-level control-flow inspection do not establish physical-device
+performance, support, or release acceptance.
