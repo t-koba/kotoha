@@ -192,10 +192,32 @@ internal class LocalTranslationRuntimePlugin : FlutterPlugin, MethodChannel.Meth
         when (call.method) {
             "isSupported" -> result.success(LocalTranslationRuntimeSupport.currentDevice())
             "resourceObservation" -> readResourceObservation(result)
+            "resourceLifecycleSnapshot" -> readResourceLifecycleSnapshot(result)
             "translate" -> startTranslation(call, result)
             "cancel" -> cancelTranslation(call, result)
             else -> result.notImplemented()
         }
+    }
+
+    private fun readResourceLifecycleSnapshot(result: MethodChannel.Result) {
+        if (!BuildConfig.KOTOHA_RUNTIME_RESOURCE_PROBE) {
+            result.notImplemented()
+            return
+        }
+        loadNativeRuntime()
+        val counts = nativeResourceLifecycleSnapshot()
+        if (counts.size != 4 || counts.any { it < 0 }) {
+            result.error("invalid_resource_lifecycle", null, null)
+            return
+        }
+        result.success(
+            mapOf(
+                "modelsAcquired" to counts[0],
+                "modelsReleased" to counts[1],
+                "contextsAcquired" to counts[2],
+                "contextsReleased" to counts[3],
+            ),
+        )
     }
 
     private fun readResourceObservation(result: MethodChannel.Result) {
@@ -805,7 +827,9 @@ internal class LocalTranslationRuntimePlugin : FlutterPlugin, MethodChannel.Meth
 
     private external fun nativeDestroyJob(jobHandle: Long): Int
 
-    // Its native implementation is compiled only for evidence-runtime instrumentation.
+    // Native lifecycle and memory probes are compiled only for evidence-runtime instrumentation.
+    private external fun nativeResourceLifecycleSnapshot(): LongArray
+
     private external fun nativeResourceMemoryProbePass(
         fileDescriptor: Int,
         contextTokens: Int,

@@ -111,6 +111,25 @@ Java_org_kotoha_app_LocalTranslationRuntimePlugin_nativeCreateRuntime(
     return 0;
 }
 
+#ifdef KOTOHA_RUNTIME_RESOURCE_PROBE
+extern "C" JNIEXPORT jlongArray JNICALL
+Java_org_kotoha_app_LocalTranslationRuntimePlugin_nativeResourceLifecycleSnapshot(
+    JNIEnv *env, jobject) {
+    uint64_t counts[4] = {};
+    kotoha_internal::resource_lifecycle_counts(counts);
+    jlong values[4] = {
+        static_cast<jlong>(counts[0]),
+        static_cast<jlong>(counts[1]),
+        static_cast<jlong>(counts[2]),
+        static_cast<jlong>(counts[3]),
+    };
+    jlongArray result = env->NewLongArray(4);
+    if (result == nullptr) return nullptr;
+    env->SetLongArrayRegion(result, 0, 4, values);
+    return result;
+}
+#endif
+
 extern "C" JNIEXPORT jint JNICALL
 Java_org_kotoha_app_LocalTranslationRuntimePlugin_nativeDestroyRuntime(
     JNIEnv *, jobject, jlong runtime_handle) {

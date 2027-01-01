@@ -934,12 +934,13 @@ jobs:
           expected = {('en', 'ja'), ('ja', 'en')}
           parsed = []
           for row in rows:
-              if len(row) != 11 or tuple(row[:2]) not in expected:
+              if len(row) != 17 or tuple(row[:2]) not in expected:
                   raise SystemExit('unexpected direction resource metrics')
               try:
                   current_before, peak_before, current_after, peak_after, \
                       host_budget, accelerator_budget, max_queued, idle, latency = \
-                      map(int, row[2:])
+                      map(int, row[2:11])
+                  lifecycle = tuple(map(int, row[11:]))
               except ValueError as error:
                   raise SystemExit('invalid numeric direction metrics') from error
               measurements = (
@@ -954,7 +955,9 @@ jobs:
                   or latency < 0
               ):
                   raise SystemExit('invalid numeric direction metrics')
-              parsed.append((*row[:2], *measurements, latency))
+              if lifecycle != (1, 1, 1, 1, 0, 0):
+                  raise SystemExit('native model/context was not released per job')
+              parsed.append((*row[:2], *measurements, latency, *lifecycle))
           if {tuple(row[:2]) for row in parsed} != expected or len(parsed) != 2:
               raise SystemExit('both independent route measurements are required')
           if len({tuple(row[6:10]) for row in parsed}) != 1:
@@ -966,7 +969,10 @@ jobs:
               'peak_rss_before_bytes,current_rss_after_teardown_bytes,'
               'peak_rss_after_bytes,host_memory_budget_bytes,'
               'accelerator_memory_budget_bytes,max_queued_jobs,idle_seconds,'
-              'tap_to_first_nonblank_ms\n'
+              'tap_to_first_nonblank_ms,model_acquisitions_per_job,'
+              'model_releases_per_job,context_acquisitions_per_job,'
+              'context_releases_per_job,models_live_after_job,'
+              'contexts_live_after_job\n'
               + ''.join(','.join(map(str, row)) + '\n' for row in parsed),
               encoding='utf-8',
           )

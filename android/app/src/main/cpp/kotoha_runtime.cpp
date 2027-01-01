@@ -96,6 +96,12 @@ constexpr size_t kMaxIdBytes = 128;
 
 std::once_flag backend_once;
 thread_local bool model_load_nul_diagnostic = false;
+#ifdef KOTOHA_RUNTIME_RESOURCE_PROBE
+std::atomic<uint64_t> resource_models_acquired{0};
+std::atomic<uint64_t> resource_models_released{0};
+std::atomic<uint64_t> resource_contexts_acquired{0};
+std::atomic<uint64_t> resource_contexts_released{0};
+#endif
 
 void capture_model_load_log(enum ggml_log_level, const char *text, void *) {
     if (text != nullptr && std::strstr(text, "contains a NUL byte") != nullptr) {
@@ -539,9 +545,21 @@ BatchInferenceOutcome run_job_inference(
     model_params.n_gpu_layers = 0;
     model_params.progress_callback = continue_loading;
     model_params.progress_callback_user_data = &job->cancelled;
-    std::unique_ptr<llama_model, decltype(&llama_model_free)> model(
+#ifdef KOTOHA_RUNTIME_RESOURCE_PROBE
+    auto model_deleter = [](llama_model *value) {
+        if (value == nullptr) return;
+        llama_model_free(value);
+        resource_models_released.fetch_add(1, std::memory_order_relaxed);
+    };
+#else
+    auto model_deleter = &llama_model_free;
+#endif
+    std::unique_ptr<llama_model, decltype(model_deleter)> model(
         llama_model_load_from_file(model_path.c_str(), model_params),
-        llama_model_free);
+        model_deleter);
+#ifdef KOTOHA_RUNTIME_RESOURCE_PROBE
+    if (model) resource_models_acquired.fetch_add(1, std::memory_order_relaxed);
+#endif
     if (!model) {
         if (job->cancelled.load(std::memory_order_relaxed)) {
             reason = "cancelled";
@@ -621,8 +639,20 @@ BatchInferenceOutcome run_job_inference(
     // this context and its worker is joined before the flag is destroyed.
     context_params.abort_callback = abort_computation;
     context_params.abort_callback_data = &job->cancelled;
-    std::unique_ptr<llama_context, decltype(&llama_free)> context(
-        llama_init_from_model(model.get(), context_params), llama_free);
+#ifdef KOTOHA_RUNTIME_RESOURCE_PROBE
+    auto context_deleter = [](llama_context *value) {
+        if (value == nullptr) return;
+        llama_free(value);
+        resource_contexts_released.fetch_add(1, std::memory_order_relaxed);
+    };
+#else
+    auto context_deleter = &llama_free;
+#endif
+    std::unique_ptr<llama_context, decltype(context_deleter)> context(
+        llama_init_from_model(model.get(), context_params), context_deleter);
+#ifdef KOTOHA_RUNTIME_RESOURCE_PROBE
+    if (context) resource_contexts_acquired.fetch_add(1, std::memory_order_relaxed);
+#endif
     if (!context) {
         reason = "native_context_failed";
         return BatchInferenceOutcome::failed;
@@ -839,6 +869,16 @@ bool get_positive_int32(const nlohmann::json &object, const char *key,
 }  // namespace
 
 namespace kotoha_internal {
+
+#ifdef KOTOHA_RUNTIME_RESOURCE_PROBE
+void resource_lifecycle_counts(uint64_t *counts) {
+    if (counts == nullptr) return;
+    counts[0] = resource_models_acquired.load(std::memory_order_relaxed);
+    counts[1] = resource_models_released.load(std::memory_order_relaxed);
+    counts[2] = resource_contexts_acquired.load(std::memory_order_relaxed);
+    counts[3] = resource_contexts_released.load(std::memory_order_relaxed);
+}
+#endif
 
 std::string broker_register_asset(
     const std::string &owner_job_id, int file_descriptor,

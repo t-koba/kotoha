@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:kotoha/draft_store.dart' show DraftSnapshot;
@@ -23,6 +24,17 @@ typedef _Direction = ({
   String sourceText,
   String targetLanguage,
 });
+
+typedef _NativeLifetime = ({
+  int modelsAcquired,
+  int modelsReleased,
+  int contextsAcquired,
+  int contextsReleased,
+});
+
+const _resourceLifecycleChannel = MethodChannel(
+  'org.kotoha/local_translation_runtime',
+);
 
 const _directions = <_Direction>[
   (sourceLanguage: 'en', sourceText: 'Hello, world.', targetLanguage: 'ja'),
@@ -76,9 +88,9 @@ final class _RecordingWorkspaceDraftStore implements WorkspaceDraftStore {
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  for (final direction in _directions) {
-    testWidgets('user-local PLaMo ${direction.sourceLanguage} to '
-        '${direction.targetLanguage} app route', (tester) async {
+  testWidgets(
+    'user-local PLaMo workspace releases and reloads across directions',
+    (tester) async {
       if (!Platform.isAndroid) fail('This evidence test requires Android.');
       if (!_previousRouteCleanupConfirmed) {
         fail('A previous route did not confirm cleanup; refusing model work.');
@@ -93,7 +105,9 @@ void main() {
           storedIdentity,
           draftStore: draftStore,
         );
-        await _translateDirection(tester, direction);
+        for (final direction in _directions) {
+          await _translateDirection(tester, direction);
+        }
         expect(
           draftStore.saveCalls,
           0,
@@ -109,8 +123,9 @@ void main() {
           fail('The workspace did not confirm translation cleanup.');
         }
       }
-    }, timeout: const Timeout(Duration(minutes: 25)));
-  }
+    },
+    timeout: const Timeout(Duration(minutes: 25)),
+  );
 
   testWidgets(
     'removes the temporary user-local PLaMo package after route checks',
@@ -139,6 +154,13 @@ Future<void> _translateDirection(
     const ValueKey<String>('target-language-0'),
   );
   final outputFinder = find.byKey(const ValueKey<String>('translation-text-0'));
+  final lifetimeBefore = await _readNativeLifetime();
+  if (lifetimeBefore.modelsAcquired != lifetimeBefore.modelsReleased ||
+      lifetimeBefore.contextsAcquired != lifetimeBefore.contextsReleased) {
+    fail(
+      'A previous native model or context remained live before translation.',
+    );
+  }
   await tester.enterText(sourceLanguageFinder, direction.sourceLanguage);
   await tester.enterText(sourceTextFinder, direction.sourceText);
   await tester.enterText(targetLanguageFinder, direction.targetLanguage);
@@ -181,6 +203,16 @@ Future<void> _translateDirection(
     if (!targetPattern.hasMatch(output)) {
       fail('The workspace returned no ${direction.targetLanguage} text.');
     }
+    final lifetimeAfter = await _readNativeLifetime();
+    if (lifetimeAfter.modelsAcquired != lifetimeBefore.modelsAcquired + 1 ||
+        lifetimeAfter.modelsReleased != lifetimeBefore.modelsReleased + 1 ||
+        lifetimeAfter.contextsAcquired != lifetimeBefore.contextsAcquired + 1 ||
+        lifetimeAfter.contextsReleased != lifetimeBefore.contextsReleased + 1) {
+      fail(
+        'The translation did not acquire and release one model/context pair.',
+      );
+    }
+
     await tester.pump();
     await tester.ensureVisible(outputFinder);
     // The app applies output only after the native operation has confirmed
@@ -193,7 +225,6 @@ Future<void> _translateDirection(
     if (outputController.text != 'edited translation') {
       fail('The workspace translation result was not editable.');
     }
-
     if (currentBefore <= 0 ||
         currentAfter <= 0 ||
         peakBefore <= 0 ||
@@ -206,12 +237,42 @@ Future<void> _translateDirection(
       '$currentBefore,$peakBefore,$currentAfter,$peakAfter,'
       '$resourceHostMemoryBudgetBytes,$resourceAcceleratorMemoryBudgetBytes,'
       '$resourceMaxQueuedJobs,$resourceIdleSeconds,'
-      '${latency.elapsedMilliseconds}\n',
+      '${latency.elapsedMilliseconds},'
+      '${lifetimeAfter.modelsAcquired - lifetimeBefore.modelsAcquired},'
+      '${lifetimeAfter.modelsReleased - lifetimeBefore.modelsReleased},'
+      '${lifetimeAfter.contextsAcquired - lifetimeBefore.contextsAcquired},'
+      '${lifetimeAfter.contextsReleased - lifetimeBefore.contextsReleased},'
+      '${lifetimeAfter.modelsAcquired - lifetimeAfter.modelsReleased},'
+      '${lifetimeAfter.contextsAcquired - lifetimeAfter.contextsReleased}\n',
       mode: FileMode.append,
     );
   } finally {
     outputController.removeListener(observeOutput);
   }
+}
+
+Future<_NativeLifetime> _readNativeLifetime() async {
+  final raw = await _resourceLifecycleChannel.invokeMethod<Object?>(
+    'resourceLifecycleSnapshot',
+  );
+  if (raw is! Map) {
+    throw StateError('Native lifecycle snapshot is unavailable.');
+  }
+  final values = Map<Object?, Object?>.from(raw);
+  int count(String key) {
+    final value = values[key];
+    if (value is! int || value < 0) {
+      throw StateError('Native lifecycle snapshot has an invalid $key count.');
+    }
+    return value;
+  }
+
+  return (
+    modelsAcquired: count('modelsAcquired'),
+    modelsReleased: count('modelsReleased'),
+    contextsAcquired: count('contextsAcquired'),
+    contextsReleased: count('contextsReleased'),
+  );
 }
 
 Future<bool> _cancelActiveTranslationIfNeeded(WidgetTester tester) async {

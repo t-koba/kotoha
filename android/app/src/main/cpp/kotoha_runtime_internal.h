@@ -19,6 +19,10 @@ std::string broker_register_asset(
 bool broker_release_unclaimed(
     const std::string &owner_job_id, const std::string &asset_reference);
 
+#ifdef KOTOHA_RUNTIME_RESOURCE_PROBE
+void resource_lifecycle_counts(uint64_t *counts);
+#endif
+
 }  // namespace kotoha_internal
 
 #endif

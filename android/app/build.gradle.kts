@@ -22,6 +22,10 @@ android {
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
+    buildFeatures {
+        buildConfig = true
+    }
+
     // SDK test APIs, optional here so the app does not require test libraries.
     useLibrary("android.test.runner", false)
     useLibrary("android.test.base", false)
@@ -37,6 +41,11 @@ android {
 
     defaultConfig {
         applicationId = "org.kotoha.app"
+        buildConfigField(
+            "boolean",
+            "KOTOHA_RUNTIME_RESOURCE_PROBE",
+            includeRuntimeInstrumentation.toString(),
+        )
         testInstrumentationRunner = "android.test.InstrumentationTestRunner"
         // Keep manual workspace installability at Flutter's baseline. The
         // native translation runtime targets API 35 and its 64-bit ABIs.
