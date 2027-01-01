@@ -292,9 +292,12 @@ and closed until evidence is tied to the same release artifact:
 
   API 35 emulator run `51887005253` (SHA `b04a694f0d95d52acd86bfed4d45c76c224c1e3c`)
   passed DocumentsUI selection, private copy, reactivation and offline PLaMo
-  workspace translation from that copy. This does not establish quality,
-  phone capacity or support in an ordinary build.
-  The opt-in debug target references the pinned llama.cpp source, whose upstream
+  workspace translation from that copy. This is historical single-emulator
+  evidence, not a quality, physical-device-capacity or release claim. Its
+  source revision used an opt-in debug target; it does not describe the current
+  ordinary Android build, whose API-35 `arm64-v8a` and `x86_64` runtime
+  configuration is recorded in the [translation-route audit](translation_route_audit.md).
+  That historical target referenced the pinned llama.cpp source, whose upstream
   top-level `LICENSE` is MIT; `assets/licenses/llama.cpp-MIT.txt`
   is declared in `pubspec.yaml` and registered with `LicenseRegistry`. The
   [JSON, Abseil and LLVM notices](translation_route_audit.md), model-use decision
@@ -302,10 +305,18 @@ and closed until evidence is tied to the same release artifact:
   runtime's complete native-member closure, applicable notices, origins, or
   distribution rights. This is not release evidence.
 - Product capabilities and acceptance, including language routes, model/engine
-  identity, and verified user outcomes. The current workspace is manual text
-  editing, not automatic translation; user-supplied model assets remain
-  separately managed, and OS-provided recognition remains an unadopted
-  per-platform candidate pending its own evidence.
+  identity and verified user outcomes. The workspace provides manual editing;
+  supported Android API-35 `arm64-v8a` and `x86_64` builds also offer local
+  English ↔ Japanese translation with the exact user-supplied PLaMo package,
+  after terms acceptance and separate per-session runtime consent. The app
+  neither bundles nor downloads model weights. On iOS, selected audio files and
+  videos with exactly one audio track use OS-provided Apple Speech to produce
+  editable transcription text; the video source snapshot is limited to 16 MiB
+  and 300 seconds. The iOS video native tests still need exact published CI.
+  These constrained routes do not establish general quality, physical-device
+  support or release-artifact acceptance. Other translation routes and
+  directions, and other OS-recognition integrations, remain unavailable or
+  unadopted pending their own evidence.
 - Saved-format support, encrypted persistence, update/restore recovery,
   diagnostics, and release instructions. The current v4 export/restore path is
   in-memory; saved-storage, backup/restore, and update recovery are
