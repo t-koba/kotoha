@@ -1513,7 +1513,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       find.text(
-        'Enter valid timestamps in this file’s format and set the end time at or after the start time.',
+        'Enter valid timestamps in this file’s format and set the end time after the start time.',
+      ),
+      findsOneWidget,
+    );
+
+    await tester.enterText(end, '00:00:01,500');
+    await tester.tap(find.byKey(const ValueKey('subtitle-timing-apply')));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'Enter valid timestamps in this file’s format and set the end time after the start time.',
       ),
       findsOneWidget,
     );

@@ -1387,7 +1387,7 @@
   "subtitleTimingNextCue": "Next cue",
   "subtitleTimingSplitCue": "Split at line break",
   "subtitleTimingMergeNextCue": "Merge with next cue",
-  "subtitleTimingInvalid": "Enter valid timestamps in this file’s format and set the end time at or after the start time.",
+  "subtitleTimingInvalid": "Enter valid timestamps in this file’s format and set the end time after the start time.",
   "subtitleTimingApply": "Apply cue edits",
   "subtitleTimingChanged": "The source changed. Cue edits were not applied.",
   "subtitleTimingTooLarge": "The edited subtitle exceeds the supported size and was not applied.",
@@ -1437,7 +1437,7 @@
     "description": "Tooltip for merging the current cue with the following compatible cue."
   },
   "@subtitleTimingInvalid": {
-    "description": "Validation feedback for invalid timestamp syntax or end-before-start timing."
+    "description": "Validation feedback for invalid timestamp syntax or when the end time is not later than the start time."
   },
   "@subtitleTimingApply": {
     "description": "Applies the cue edits from the subtitle editor."

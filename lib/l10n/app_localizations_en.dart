@@ -1407,7 +1407,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get subtitleTimingInvalid =>
-      'Enter valid timestamps in this file’s format and set the end time at or after the start time.';
+      'Enter valid timestamps in this file’s format and set the end time after the start time.';
 
   @override
   String get subtitleTimingApply => 'Apply cue edits';

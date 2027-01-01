@@ -2396,10 +2396,10 @@ abstract class AppLocalizations {
   /// **'次の字幕と結合'**
   String get subtitleTimingMergeNextCue;
 
-  /// Validation feedback for invalid timestamp syntax or end-before-start timing.
+  /// Validation feedback for invalid timestamp syntax or when the end time is not later than the start time.
   ///
   /// In ja, this message translates to:
-  /// **'このファイルの時刻形式で入力し、終了時刻を開始時刻以降にしてください。'**
+  /// **'このファイルの時刻形式で入力し、終了時刻を開始時刻より後にしてください。'**
   String get subtitleTimingInvalid;
 
   /// Applies the cue edits from the subtitle editor.

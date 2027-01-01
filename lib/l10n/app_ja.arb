@@ -1387,7 +1387,7 @@
   "subtitleTimingNextCue": "次の字幕",
   "subtitleTimingSplitCue": "行の境目で分割",
   "subtitleTimingMergeNextCue": "次の字幕と結合",
-  "subtitleTimingInvalid": "このファイルの時刻形式で入力し、終了時刻を開始時刻以降にしてください。",
+  "subtitleTimingInvalid": "このファイルの時刻形式で入力し、終了時刻を開始時刻より後にしてください。",
   "subtitleTimingApply": "字幕の編集を反映",
   "subtitleTimingChanged": "原文が変更されたため、字幕の編集は反映されませんでした。",
   "subtitleTimingTooLarge": "編集後の字幕が対応サイズを超えるため、反映されませんでした。",
@@ -1437,7 +1437,7 @@
     "description": "Tooltip for merging the current cue with the following compatible cue."
   },
   "@subtitleTimingInvalid": {
-    "description": "Validation feedback for invalid timestamp syntax or end-before-start timing."
+    "description": "Validation feedback for invalid timestamp syntax or when the end time is not later than the start time."
   },
   "@subtitleTimingApply": {
     "description": "Applies the cue edits from the subtitle editor."

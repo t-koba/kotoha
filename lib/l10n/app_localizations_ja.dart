@@ -1345,7 +1345,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get subtitleTimingMergeNextCue => '次の字幕と結合';
 
   @override
-  String get subtitleTimingInvalid => 'このファイルの時刻形式で入力し、終了時刻を開始時刻以降にしてください。';
+  String get subtitleTimingInvalid => 'このファイルの時刻形式で入力し、終了時刻を開始時刻より後にしてください。';
 
   @override
   String get subtitleTimingApply => '字幕の編集を反映';

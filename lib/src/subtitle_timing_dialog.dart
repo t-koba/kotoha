@@ -57,7 +57,7 @@ class _SubtitleTimingDialogState extends State<_SubtitleTimingDialog> {
     final strings = AppLocalizations.of(context)!;
     final start = parseSubtitleTimestamp(_start.text, widget.document.format);
     final end = parseSubtitleTimestamp(_end.text, widget.document.format);
-    if (start == null || end == null || end < start) {
+    if (start == null || end == null || end <= start) {
       _error = strings.subtitleTimingInvalid;
       return false;
     }

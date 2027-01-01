@@ -72,6 +72,21 @@ void main() {
       expect(parseSubtitleDocument(formatted)?.headerSuffix, '\tchapters');
     });
 
+    test('rejects cues with zero display duration in both formats', () {
+      expect(
+        parseSubtitleDocument(
+          '1\n00:00:01,000 --> 00:00:01,000\nNo display interval',
+        ),
+        isNull,
+      );
+      expect(
+        parseSubtitleDocument(
+          'WEBVTT\n\n00:01.000 --> 00:01.000\nNo display interval',
+        ),
+        isNull,
+      );
+    });
+
     test('rejects anything it cannot rewrite without losing text', () {
       expect(parseSubtitleDocument(''), isNull);
       expect(parseSubtitleDocument('# Title\n\nParagraph.'), isNull);

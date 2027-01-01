@@ -252,7 +252,7 @@ _Timing? _parseTimingLine(String line, SubtitleFormat format) {
   final endText = space < 0 ? rest : rest.substring(0, space);
   final settings = space < 0 ? '' : rest.substring(space).trim();
   final end = parseSubtitleTimestamp(endText, format);
-  if (start == null || end == null || end < start) return null;
+  if (start == null || end == null || end <= start) return null;
   return _Timing(start, end, settings.isEmpty ? null : settings);
 }
 
