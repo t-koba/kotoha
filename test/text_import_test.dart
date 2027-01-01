@@ -180,15 +180,29 @@ void main() {
   );
 
   test(
-    'native mobile name filters accept exactly the importable extensions',
+    'native mobile document readers accept exactly the shared extensions',
     () {
       final expected = sourceImportExtensions.toSet();
-      for (final path in [
-        'android/app/src/main/kotlin/org/kotoha/app/TextImportPlugin.kt',
-        'ios/Runner/TextImportPlugin.swift',
-      ]) {
+      final readerMarkers = {
+        'android/app/src/main/kotlin/org/kotoha/app/TextImportPlugin.kt': (
+          'fun readDocument(',
+          'fun readBackupDocument(',
+        ),
+        'ios/Runner/TextImportPlugin.swift': (
+          'func read(_ url: URL',
+          'func readImageText(',
+        ),
+      };
+      for (final entry in readerMarkers.entries) {
+        final path = entry.key;
+        final source = File(path).readAsStringSync();
+        final start = source.indexOf(entry.value.$1);
+        expect(start, greaterThanOrEqualTo(0), reason: path);
+        final end = source.indexOf(entry.value.$2, start);
+        expect(end, greaterThan(start), reason: path);
+        final reader = source.substring(start, end);
         final suffixes = RegExp(r'"\.([a-z0-9]+)"')
-            .allMatches(File(path).readAsStringSync())
+            .allMatches(reader)
             .map((match) => match[1])
             .toSet();
         expect(suffixes, expected, reason: path);
