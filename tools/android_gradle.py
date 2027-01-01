@@ -101,6 +101,32 @@ _ROUTE_OUTPUT_MISSING = re.compile(
     rb"other|unknown) "
     rb"(?P<lifecycle_state>detached|resumed|inactive|hidden|paused|unknown)\r?$"
 )
+_ROUTE_STAGE_CODES = (
+    "handler_entered",
+    "authorization_missing",
+    "request_unavailable",
+    "request_ready",
+    "pre_reservation_revalidation_failed",
+    "unmounted_before_reservation",
+    "reservation_created",
+    "admission_stale",
+    "admission_denied",
+    "admitted",
+    "dispatch_started",
+    "result_empty",
+    "result_returned",
+    "platform_failure",
+    "local_failure",
+    "other_failure",
+    "job_finished",
+    "output_applied",
+)
+_ROUTE_STAGE = re.compile(
+    rb"(?m)^[^\r\n]*?KOTOHA_TRANSLATION_ROUTE_STAGE "
+    rb"(?P<direction>en-ja|ja-en) "
+    rb"(?P<stage>" + b"|".join(code.encode("ascii") for code in _ROUTE_STAGE_CODES)
+    + rb")\r?$"
+)
 _ROUTE_LIFETIME_MISMATCH = re.compile(
     rb"(?m)^[^\r\n]*?KOTOHA_ROUTE_LIFETIME_MISMATCH "
     rb"(?P<direction>en-ja|ja-en) "
@@ -190,6 +216,14 @@ def _extract_route_output_missing(
     diagnostic["lifecycle_state"] = match.group("lifecycle_state").decode(
         "ascii"
     )
+    direction = match.group("direction")
+    diagnostic["stages"] = [
+        stage.group("stage").decode("ascii")
+        for stage in _ROUTE_STAGE.finditer(output)
+        if stage.group("direction") == direction
+    ]
+    if len(diagnostic["stages"]) > 16:
+        return None
     return diagnostic
 
 
@@ -283,6 +317,7 @@ def _validated_route_output_missing(
         "button_enabled",
         "failure_notice",
         "lifecycle_state",
+        "stages",
     }
     if set(diagnostic) != fields:
         raise ValueError("invalid route output-missing diagnostic fields")
@@ -298,6 +333,7 @@ def _validated_route_output_missing(
         "button_enabled",
         "failure_notice",
         "lifecycle_state",
+        "stages",
     }:
         value = diagnostic[field]
         if value is not None and (
@@ -326,6 +362,12 @@ def _validated_route_output_missing(
     if type(notice) is not str or notice not in _ROUTE_FAILURE_NOTICES:
         raise ValueError("invalid route output-missing failure notice")
     result["failure_notice"] = notice
+    stages = diagnostic["stages"]
+    if type(stages) is not list or len(stages) > 16 or any(
+        type(stage) is not str or stage not in _ROUTE_STAGE_CODES for stage in stages
+    ):
+        raise ValueError("invalid route output-missing stages")
+    result["stages"] = list(stages)
     lifecycle = diagnostic["lifecycle_state"]
     if type(lifecycle) is not str or lifecycle not in {
         "detached",
@@ -619,7 +661,7 @@ def build_failure_summary(
     ):
         raise ValueError("route diagnostics are only valid for the PLaMo route suite")
     return {
-        "schema_version": 10,
+        "schema_version": 11,
         **run_metadata(env),
         "suite": suite,
         "exit_status": normalized_status,

@@ -1,5 +1,18 @@
 part of '../main.dart';
 
+String? _translationRouteDirection(String source, String target) =>
+    switch ((source.trim().toLowerCase(), target.trim().toLowerCase())) {
+      ('en', 'ja') => 'en-ja',
+      ('ja', 'en') => 'ja-en',
+      _ => null,
+    };
+
+void _recordTranslationRouteStage(String? direction, String stage) {
+  if (kDebugMode && direction != null) {
+    debugPrint('KOTOHA_TRANSLATION_ROUTE_STAGE $direction $stage');
+  }
+}
+
 mixin _WorkspaceView on State<TextWorkspacePage>
     implements
         _FindReplaceInteractions,
@@ -151,9 +164,22 @@ mixin _WorkspaceView on State<TextWorkspacePage>
 
   @override
   Future<void> _translateOnDevice(_TranslationFields fields) async {
+    final routeDirection = _translationRouteDirection(
+      _sourceLanguage.text,
+      fields.languageText,
+    );
+    _recordTranslationRouteStage(routeDirection, 'handler_entered');
     final authorization = _modelSession.authorization;
     final request = _localTranslationRequest(fields);
-    if (authorization == null || request == null) return;
+    if (authorization == null) {
+      _recordTranslationRouteStage(routeDirection, 'authorization_missing');
+      return;
+    }
+    if (request == null) {
+      _recordTranslationRouteStage(routeDirection, 'request_unavailable');
+      return;
+    }
+    _recordTranslationRouteStage(routeDirection, 'request_ready');
     final strings = AppLocalizations.of(context)!;
     final sourcePdfLayout = _sourcePdfLayout;
     final sourceSubtitle = sourcePdfLayout == null
@@ -201,10 +227,20 @@ mixin _WorkspaceView on State<TextWorkspacePage>
           !current() ||
           !identical(authorization, _modelSession.authorization) ||
           _localTranslationRequest(fields) == null) {
+        _recordTranslationRouteStage(
+          routeDirection,
+          'pre_reservation_revalidation_failed',
+        );
         return;
       }
     }
-    if (!mounted) return;
+    if (!mounted) {
+      _recordTranslationRouteStage(
+        routeDirection,
+        'unmounted_before_reservation',
+      );
+      return;
+    }
 
     bool admissionCurrent() =>
         current() &&
@@ -223,8 +259,10 @@ mixin _WorkspaceView on State<TextWorkspacePage>
     // observation so a second tap cannot start a competing admission.
     _translationJob = (fields: fields, cancel: cancel);
     setState(() {});
+    _recordTranslationRouteStage(routeDirection, 'reservation_created');
     final resourceHandle = await _admitTranslationResourceJob();
     if (!admissionCurrent()) {
+      _recordTranslationRouteStage(routeDirection, 'admission_stale');
       if (resourceHandle != null) {
         try {
           _completeResourceJob(resourceHandle);
@@ -237,6 +275,7 @@ mixin _WorkspaceView on State<TextWorkspacePage>
       return;
     }
     if (resourceHandle == null) {
+      _recordTranslationRouteStage(routeDirection, 'admission_denied');
       _translationJob = null;
       if (mounted) {
         setState(() {});
@@ -246,6 +285,7 @@ mixin _WorkspaceView on State<TextWorkspacePage>
       }
       return;
     }
+    _recordTranslationRouteStage(routeDirection, 'admitted');
     final snapshotId = _inputSnapshotForDispatch();
 
     void cancelIfStale() {
@@ -318,6 +358,7 @@ mixin _WorkspaceView on State<TextWorkspacePage>
     }
 
     try {
+      _recordTranslationRouteStage(routeDirection, 'dispatch_started');
       final translated = sourcePdfLayout != null
           ? await _translatePdfDocument(
               layout: sourcePdfLayout,
@@ -365,8 +406,14 @@ mixin _WorkspaceView on State<TextWorkspacePage>
               isCancelled: () => cancelled,
               beforeDispatch: beforeDispatch,
             );
-      if (current() && translated != null) result = translated;
+      if (translated == null) {
+        _recordTranslationRouteStage(routeDirection, 'result_empty');
+      } else {
+        _recordTranslationRouteStage(routeDirection, 'result_returned');
+        if (current()) result = translated;
+      }
     } on PlatformException catch (error) {
+      _recordTranslationRouteStage(routeDirection, 'platform_failure');
       if (mounted && _modelSession.registry.releaseFailed) {
         _modelSession.revokeRuntimeTranslationUse();
         ScaffoldMessenger.of(context)
@@ -379,18 +426,21 @@ mixin _WorkspaceView on State<TextWorkspacePage>
         );
       }
     } on LocalTranslationException {
+      _recordTranslationRouteStage(routeDirection, 'local_failure');
       if (mounted && !cancelled) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(strings.translateOnDeviceUnavailable)),
         );
       }
     } catch (_) {
+      _recordTranslationRouteStage(routeDirection, 'other_failure');
       if (mounted && !cancelled) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(strings.translateOnDeviceFailed)),
         );
       }
     } finally {
+      _recordTranslationRouteStage(routeDirection, 'job_finished');
       _translationJob = null;
       inputs.removeListener(cancelIfStale);
       _glossaryTerms.removeListener(checkGlossary);

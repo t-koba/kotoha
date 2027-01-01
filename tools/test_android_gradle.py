@@ -154,7 +154,7 @@ class CaptureTests(unittest.TestCase):
                         "route_output_missing", "route_lifetime_mismatch",
                     },
                 )
-                self.assertEqual(summary["schema_version"], 10)
+                self.assertEqual(summary["schema_version"], 11)
                 self.assertEqual(summary["suite"], "android-existing")
                 self.assertEqual(summary["exit_status"], 6)
                 self.assertEqual(summary["output_capture"], capture)
@@ -170,6 +170,9 @@ class CaptureTests(unittest.TestCase):
 
     def test_route_output_missing_keeps_counts_and_lifecycle_state(self):
         marker = (
+            "I/flutter (123): KOTOHA_TRANSLATION_ROUTE_STAGE en-ja handler_entered\n"
+            "I/flutter (123): KOTOHA_TRANSLATION_ROUTE_STAGE en-ja request_ready\n"
+            "I/flutter (123): KOTOHA_TRANSLATION_ROUTE_STAGE en-ja reservation_created\n"
             "I/flutter (123): KOTOHA_ROUTE_OUTPUT_MISSING en-ja 2 1 2 1 "
             "1 1 1 1 active inactive absent enabled resource_exhausted paused\n"
             "generated text api_key=PRIVATE_MODEL_TEXT\n"
@@ -206,10 +209,28 @@ class CaptureTests(unittest.TestCase):
                 "button_enabled": "enabled",
                 "failure_notice": "resource_exhausted",
                 "lifecycle_state": "paused",
+                "stages": ["handler_entered", "request_ready", "reservation_created"],
             },
         )
         for private_value in ("generated text", "PRIVATE_MODEL_TEXT", "api_key"):
             self.assertNotIn(private_value, payload)
+
+    def test_route_output_missing_keeps_only_failure_direction_stages(self):
+        output = (
+            b"KOTOHA_TRANSLATION_ROUTE_STAGE en-ja handler_entered\n"
+            b"KOTOHA_TRANSLATION_ROUTE_STAGE ja-en handler_entered\n"
+            b"KOTOHA_TRANSLATION_ROUTE_STAGE ja-en request_unavailable\n"
+            b"KOTOHA_TRANSLATION_ROUTE_STAGE ja-en private_text\n"
+            b"KOTOHA_ROUTE_OUTPUT_MISSING ja-en 1 1 1 1 0 0 0 0 "
+            b"inactive inactive absent enabled none resumed\n"
+        )
+        diagnostic = _extract_route_output_missing(output, None)
+        self.assertIsNotNone(diagnostic)
+        self.assertEqual(
+            diagnostic["stages"],
+            ["handler_entered", "request_unavailable"],
+        )
+        self.assertNotIn("private_text", repr(diagnostic))
 
     def test_route_lifetime_mismatch_keeps_only_expected_and_actual_counts(self):
         marker = (
