@@ -547,12 +547,18 @@ jobs:
               except (OSError, ValueError):
                   sys.exit("Android native resource probe status is invalid")
               if (type(status) is not dict or type(status.get("schema_version")) is not int
-                      or status["schema_version"] != 2):
+                      or status["schema_version"] != 3):
                   sys.exit("Android native resource probe status schema is unsupported")
               state = status.get("status")
               if type(state) is not str:
                   sys.exit("Android native resource probe status value is invalid")
               failure_code = None
+              phase = None
+              if state in {"started", "failed"}:
+                  phase = status.get("phase")
+                  if (type(phase) is not str or
+                          phase not in {"actual_allocation", "no_alloc_estimate"}):
+                      sys.exit("Android native resource probe phase is invalid")
               if state == "failed":
                   codes = {
                       "invalid_arguments", "invalid_weight_descriptor", "rss_unavailable",
@@ -561,12 +567,12 @@ jobs:
                       "allocation_failed", "probe_failed"
                   }
                   failure_code = status.get("failure_code")
-                  if (set(status) != {"schema_version", "status", "failure_code"}
+                  if (set(status) != {"schema_version", "status", "phase", "failure_code"}
                           or type(failure_code) is not str or failure_code not in codes):
                       sys.exit("Android native resource probe failure code is invalid")
               elif state == "started":
                   process_id = status.get("process_id")
-                  if (set(status) != {"schema_version", "status", "process_id"}
+                  if (set(status) != {"schema_version", "status", "process_id", "phase"}
                           or type(process_id) is not int or not 0 < process_id <= 2147483647):
                       sys.exit("Android native resource probe process ID is invalid")
               elif state in {"not_reached", "ok"}:
@@ -575,7 +581,9 @@ jobs:
               else:
                   sys.exit("Android native resource probe status value is invalid")
 
-              safe_status = {"schema_version": 1, "status": state}
+              safe_status = {"schema_version": 2, "status": state}
+              if phase is not None:
+                  safe_status["phase"] = phase
               if failure_code is not None:
                   safe_status["failure_code"] = failure_code
               (staging / "status.json").write_text(

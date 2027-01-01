@@ -129,11 +129,12 @@ void raise_probe_error(JNIEnv * env, const char * code) {
 }  // namespace
 
 extern "C" JNIEXPORT jstring JNICALL
-Java_org_kotoha_app_LocalTranslationRuntimePlugin_nativeResourceMemoryProbe(
+Java_org_kotoha_app_LocalTranslationRuntimePlugin_nativeResourceMemoryProbePass(
     JNIEnv * env, jobject, jint descriptor, jint context_tokens,
-    jint batch_tokens) {
+    jint batch_tokens, jboolean no_alloc) {
     if (descriptor < 0 || context_tokens < 1 || context_tokens > 1024 ||
-        batch_tokens < 1 || batch_tokens > context_tokens) {
+        batch_tokens < 1 || batch_tokens > context_tokens ||
+        (no_alloc != JNI_FALSE && no_alloc != JNI_TRUE)) {
         raise_probe_error(env, "invalid_arguments");
         return nullptr;
     }
@@ -149,36 +150,11 @@ Java_org_kotoha_app_LocalTranslationRuntimePlugin_nativeResourceMemoryProbe(
     try {
         const std::string model_path =
             "/proc/self/fd/" + std::to_string(descriptor);
-        json actual = measure_pass(
+        json measurement = measure_pass(
             model_path, static_cast<std::uint32_t>(context_tokens),
-            static_cast<std::uint32_t>(batch_tokens), false);
-        json estimate = measure_pass(
-            model_path, static_cast<std::uint32_t>(context_tokens),
-            static_cast<std::uint32_t>(batch_tokens), true);
-        json report = {
-            {"schema_version", 1},
-            {"context_tokens", context_tokens},
-            {"batch_tokens", batch_tokens},
-            {"actual", {
-                {"no_alloc", false},
-                {"buffers", actual.at("buffers")},
-                {"totals", actual.at("totals")},
-            }},
-            {"no_alloc_estimate", {
-                {"no_alloc", true},
-                {"buffers", estimate.at("buffers")},
-                {"totals", estimate.at("totals")},
-            }},
-            {"rss_bytes", {
-                {"actual_before", actual.at("rss_bytes").at("before")},
-                {"actual_with_context", actual.at("rss_bytes").at("with_context")},
-                {"actual_after_teardown", actual.at("rss_bytes").at("after_teardown")},
-                {"estimate_before", estimate.at("rss_bytes").at("before")},
-                {"estimate_with_context", estimate.at("rss_bytes").at("with_context")},
-                {"estimate_after_teardown", estimate.at("rss_bytes").at("after_teardown")},
-            }},
-        };
-        const std::string encoded = report.dump();
+            static_cast<std::uint32_t>(batch_tokens), no_alloc == JNI_TRUE);
+        measurement["no_alloc"] = no_alloc == JNI_TRUE;
+        const std::string encoded = measurement.dump();
         return env->NewStringUTF(encoded.c_str());
     } catch (const ProbeFailure & failure) {
         raise_probe_error(env, failure.what());

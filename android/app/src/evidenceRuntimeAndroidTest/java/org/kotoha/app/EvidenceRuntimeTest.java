@@ -61,14 +61,16 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
         }
     }
 
-    private static void writeResourceProbeStatus(File file, String status, String failureCode) {
+    private static void writeResourceProbeStatus(
+            File file, String status, String phase, String failureCode) {
         try {
             JSONObject result = new JSONObject();
-            result.put("schema_version", 2);
+            result.put("schema_version", 3);
             result.put("status", status);
             if ("started".equals(status)) {
                 result.put("process_id", android.os.Process.myPid());
             }
+            if (phase != null) result.put("phase", phase);
             if (failureCode != null) result.put("failure_code", failureCode);
             Files.write(file.toPath(), result.toString().getBytes(StandardCharsets.UTF_8));
         } catch (Exception ignored) {
@@ -1689,7 +1691,7 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
         File status = new File(context.getFilesDir(), "plamo-resource-probe-status.json");
         Files.deleteIfExists(report.toPath());
         Files.deleteIfExists(status.toPath());
-        writeResourceProbeStatus(status, "not_reached", null);
+        writeResourceProbeStatus(status, "not_reached", null, null);
 
         File staged = new File(context.getFilesDir(), "plamo");
         String manifestDigest = ModelPackageTest.digest(Files.readAllBytes(
@@ -1704,24 +1706,56 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
             assertEquals(PLAMO_MODEL_SHA256, lease.getWeightSha256());
             Object plugin = pluginClass.getDeclaredConstructor().newInstance();
             method(pluginClass, "loadNativeRuntime").invoke(plugin);
+            String phase = "actual_allocation";
             try {
-                Method resourceProbe = method(pluginClass, "nativeResourceMemoryProbe",
-                        int.class, int.class, int.class);
-                writeResourceProbeStatus(status, "started", null);
-                String probeJson = (String) resourceProbe.invoke(
-                        plugin, lease.getDescriptor().getFd(), 512, 128);
-                assertNotNull("native resource probe returned no report", probeJson);
-                JSONObject probe = new JSONObject(probeJson);
-                assertEquals(1, probe.getInt("schema_version"));
-                assertEquals(512, probe.getInt("context_tokens"));
-                assertEquals(128, probe.getInt("batch_tokens"));
+                Method resourceProbe = method(pluginClass, "nativeResourceMemoryProbePass",
+                        int.class, int.class, int.class, boolean.class);
+                writeResourceProbeStatus(status, "started", phase, null);
+                String actualJson = (String) resourceProbe.invoke(
+                        plugin, lease.getDescriptor().getFd(), 512, 128, false);
+                assertNotNull("actual resource pass returned no measurement", actualJson);
+                JSONObject actualPass = new JSONObject(actualJson);
+
+                phase = "no_alloc_estimate";
+                writeResourceProbeStatus(status, "started", phase, null);
+                String estimateJson = (String) resourceProbe.invoke(
+                        plugin, lease.getDescriptor().getFd(), 512, 128, true);
+                assertNotNull(
+                        "no-allocation resource pass returned no measurement", estimateJson);
+                JSONObject estimatePass = new JSONObject(estimateJson);
+                assertFalse(actualPass.getBoolean("no_alloc"));
+                assertTrue(estimatePass.getBoolean("no_alloc"));
+
+                JSONObject actualRss = actualPass.getJSONObject("rss_bytes");
+                JSONObject estimateRss = estimatePass.getJSONObject("rss_bytes");
+                JSONObject probe = new JSONObject();
+                probe.put("schema_version", 1);
+                probe.put("context_tokens", 512);
+                probe.put("batch_tokens", 128);
+                probe.put("actual", new JSONObject()
+                        .put("no_alloc", false)
+                        .put("buffers", actualPass.getJSONArray("buffers"))
+                        .put("totals", actualPass.getJSONObject("totals")));
+                probe.put("no_alloc_estimate", new JSONObject()
+                        .put("no_alloc", true)
+                        .put("buffers", estimatePass.getJSONArray("buffers"))
+                        .put("totals", estimatePass.getJSONObject("totals")));
+                probe.put("rss_bytes", new JSONObject()
+                        .put("actual_before", actualRss.getLong("before"))
+                        .put("actual_with_context", actualRss.getLong("with_context"))
+                        .put("actual_after_teardown", actualRss.getLong("after_teardown"))
+                        .put("estimate_before", estimateRss.getLong("before"))
+                        .put("estimate_with_context", estimateRss.getLong("with_context"))
+                        .put("estimate_after_teardown", estimateRss.getLong("after_teardown")));
+                String probeJson = probe.toString();
                 assertTrue(probe.getJSONObject("actual").getJSONArray("buffers").length() > 0);
                 assertTrue(probe.getJSONObject("no_alloc_estimate")
                         .getJSONArray("buffers").length() > 0);
                 Files.write(report.toPath(), probeJson.getBytes(StandardCharsets.UTF_8));
-                writeResourceProbeStatus(status, "ok", null);
+                writeResourceProbeStatus(status, "ok", null, null);
             } catch (Throwable failure) {
-                writeResourceProbeStatus(status, "failed", resourceProbeFailureCode(failure));
+                writeResourceProbeStatus(
+                        status, "failed", phase, resourceProbeFailureCode(failure));
                 throw failure;
             }
         }

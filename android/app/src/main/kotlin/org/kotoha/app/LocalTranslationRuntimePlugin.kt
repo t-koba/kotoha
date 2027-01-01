@@ -806,10 +806,11 @@ internal class LocalTranslationRuntimePlugin : FlutterPlugin, MethodChannel.Meth
     private external fun nativeDestroyJob(jobHandle: Long): Int
 
     // Its native implementation is compiled only for evidence-runtime instrumentation.
-    private external fun nativeResourceMemoryProbe(
+    private external fun nativeResourceMemoryProbePass(
         fileDescriptor: Int,
         contextTokens: Int,
         batchTokens: Int,
+        noAlloc: Boolean,
     ): String
 
     companion object {
