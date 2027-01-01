@@ -718,10 +718,12 @@ jobs:
           xcrun simctl boot "$SIMULATOR_ID" 2>/dev/null || true
           xcrun simctl bootstatus "$SIMULATOR_ID" -b
           # simctl privacy has no Speech-recognition service. AppleSimulatorUtils
-          # can grant this simulator-only permission; keep the rest of XCTest
-          # runnable if setup is unavailable so the integration test reports skip.
+          # grants this simulator-only permission; trust only its Homebrew formula,
+          # and keep other XCTest cases runnable if setup is unavailable.
           if ! command -v applesimutils >/dev/null; then
-            if brew tap -q wix/brew && brew install -q applesimutils; then
+            if brew tap -q wix/brew && \
+              brew trust --formula wix/brew/applesimutils && \
+              brew install -q applesimutils; then
               :
             fi
           fi

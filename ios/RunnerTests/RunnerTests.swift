@@ -692,16 +692,19 @@ class RunnerTests: XCTestCase {
   @MainActor
   func testSelectedAudioTranscriptionRunsOnDeviceWhenSimulatorSupportsIt() throws {
     guard SFSpeechRecognizer.authorizationStatus() == .authorized else {
+      print("KotohaAudioTranscriptionSkip reason=speech-authorization-not-granted")
       throw XCTSkip("Speech authorization is not granted on this simulator")
     }
     guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US")),
       recognizer.isAvailable, recognizer.supportsOnDeviceRecognition else {
+      print("KotohaAudioTranscriptionSkip reason=on-device-speech-unavailable")
       throw XCTSkip("The simulator does not report en-US on-device Speech support")
     }
     let locale = AVSpeechSynthesisVoice.speechVoices().first {
       $0.language.caseInsensitiveCompare("en-US") == .orderedSame
     }
     guard locale != nil else {
+      print("KotohaAudioTranscriptionSkip reason=speech-voice-unavailable")
       throw XCTSkip("The simulator has no en-US speech voice")
     }
     let url = FileManager.default.temporaryDirectory
