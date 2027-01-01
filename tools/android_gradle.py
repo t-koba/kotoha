@@ -92,7 +92,10 @@ _ROUTE_OUTPUT_MISSING = re.compile(
     rb"(?P<models_released_delta>unknown|[0-9]{1,10}) "
     rb"(?P<contexts_acquired_delta>unknown|[0-9]{1,10}) "
     rb"(?P<contexts_released_delta>unknown|[0-9]{1,10}) "
+    rb"(?P<active_after_tap>active|inactive|unknown) "
     rb"(?P<translation_active>active|inactive|unknown) "
+    rb"(?P<confirmation_dialog>present|absent|unknown) "
+    rb"(?P<button_enabled>enabled|disabled|unknown) "
     rb"(?P<failure_notice>none|resource_exhausted|translation_unavailable|"
     rb"translation_failed|output_incomplete|interrupted|release_failed|"
     rb"other|unknown) "
@@ -174,9 +177,13 @@ def _extract_route_output_missing(
         if value is not None and value > _MAX_ROUTE_COUNTER:
             return None
         diagnostic[field] = value
-    diagnostic["translation_active"] = match.group("translation_active").decode(
-        "ascii"
-    )
+    for field in (
+        "active_after_tap",
+        "translation_active",
+        "confirmation_dialog",
+        "button_enabled",
+    ):
+        diagnostic[field] = match.group(field).decode("ascii")
     diagnostic["failure_notice"] = match.group("failure_notice").decode(
         "ascii"
     )
@@ -270,7 +277,10 @@ def _validated_route_output_missing(
         "models_released_delta",
         "contexts_acquired_delta",
         "contexts_released_delta",
+        "active_after_tap",
         "translation_active",
+        "confirmation_dialog",
+        "button_enabled",
         "failure_notice",
         "lifecycle_state",
     }
@@ -282,7 +292,10 @@ def _validated_route_output_missing(
     result: dict[str, object] = {"direction": direction}
     for field in fields - {
         "direction",
+        "active_after_tap",
         "translation_active",
+        "confirmation_dialog",
+        "button_enabled",
         "failure_notice",
         "lifecycle_state",
     }:
@@ -292,10 +305,23 @@ def _validated_route_output_missing(
         ):
             raise ValueError("invalid route output-missing diagnostic count")
         result[field] = value
-    active = diagnostic["translation_active"]
-    if type(active) is not str or active not in {"active", "inactive", "unknown"}:
-        raise ValueError("invalid route output-missing active state")
-    result["translation_active"] = active
+    for field in ("active_after_tap", "translation_active"):
+        value = diagnostic[field]
+        if type(value) is not str or value not in {"active", "inactive", "unknown"}:
+            raise ValueError("invalid route output-missing active state")
+        result[field] = value
+    confirmation_dialog = diagnostic["confirmation_dialog"]
+    if type(confirmation_dialog) is not str or confirmation_dialog not in {
+        "present", "absent", "unknown"
+    }:
+        raise ValueError("invalid route output-missing confirmation-dialog state")
+    result["confirmation_dialog"] = confirmation_dialog
+    button_enabled = diagnostic["button_enabled"]
+    if type(button_enabled) is not str or button_enabled not in {
+        "enabled", "disabled", "unknown"
+    }:
+        raise ValueError("invalid route output-missing button state")
+    result["button_enabled"] = button_enabled
     notice = diagnostic["failure_notice"]
     if type(notice) is not str or notice not in _ROUTE_FAILURE_NOTICES:
         raise ValueError("invalid route output-missing failure notice")
@@ -593,7 +619,7 @@ def build_failure_summary(
     ):
         raise ValueError("route diagnostics are only valid for the PLaMo route suite")
     return {
-        "schema_version": 9,
+        "schema_version": 10,
         **run_metadata(env),
         "suite": suite,
         "exit_status": normalized_status,

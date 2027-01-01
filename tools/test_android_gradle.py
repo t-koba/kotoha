@@ -154,7 +154,7 @@ class CaptureTests(unittest.TestCase):
                         "route_output_missing", "route_lifetime_mismatch",
                     },
                 )
-                self.assertEqual(summary["schema_version"], 9)
+                self.assertEqual(summary["schema_version"], 10)
                 self.assertEqual(summary["suite"], "android-existing")
                 self.assertEqual(summary["exit_status"], 6)
                 self.assertEqual(summary["output_capture"], capture)
@@ -171,7 +171,7 @@ class CaptureTests(unittest.TestCase):
     def test_route_output_missing_keeps_counts_and_lifecycle_state(self):
         marker = (
             "I/flutter (123): KOTOHA_ROUTE_OUTPUT_MISSING en-ja 2 1 2 1 "
-            "1 1 1 1 inactive resource_exhausted paused\n"
+            "1 1 1 1 active inactive absent enabled resource_exhausted paused\n"
             "generated text api_key=PRIVATE_MODEL_TEXT\n"
         )
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -200,7 +200,10 @@ class CaptureTests(unittest.TestCase):
                 "models_released_delta": 1,
                 "contexts_acquired_delta": 1,
                 "contexts_released_delta": 1,
+                "active_after_tap": "active",
                 "translation_active": "inactive",
+                "confirmation_dialog": "absent",
+                "button_enabled": "enabled",
                 "failure_notice": "resource_exhausted",
                 "lifecycle_state": "paused",
             },
@@ -276,15 +279,15 @@ class CaptureTests(unittest.TestCase):
         )
         self.assertIsNone(
             _extract_route_output_missing(
-                b"KOTOHA_ROUTE_OUTPUT_MISSING en-ja 2 1 2 1 1 1 1 1 active "
-                b"private_text\n",
+                b"KOTOHA_ROUTE_OUTPUT_MISSING en-ja 2 1 2 1 1 1 1 1 "
+                b"active inactive absent enabled none paused private_text\n",
                 None,
             )
         )
         self.assertIsNone(
             _extract_route_output_missing(
                 b"KOTOHA_ROUTE_OUTPUT_MISSING en-ja 2 1 2 1 1 1 1 1 "
-                b"unexpected none\n",
+                b"active inactive maybe enabled none paused\n",
                 None,
             )
         )
@@ -292,7 +295,7 @@ class CaptureTests(unittest.TestCase):
     def test_route_output_missing_rejects_unlisted_lifecycle_state(self):
         marker = (
             b"KOTOHA_ROUTE_OUTPUT_MISSING en-ja 2 1 2 1 1 1 1 1 "
-            b"none background\n"
+            b"inactive inactive absent enabled none background\n"
         )
         self.assertIsNone(_extract_route_output_missing(marker, None))
 

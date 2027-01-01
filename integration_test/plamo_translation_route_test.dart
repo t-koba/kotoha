@@ -266,6 +266,7 @@ Future<void> _translateDirection(
 
   final currentBefore = ProcessInfo.currentRss;
   final peakBefore = ProcessInfo.maxRss;
+  var activeAfterTap = 'unknown';
   Future<Never> failMissingOutput(Finder translateButton) async {
     _NativeLifetime? lifetime;
     try {
@@ -278,6 +279,8 @@ Future<void> _translateDirection(
     int? delta(int? after, int before) =>
         after == null || after < before ? null : after - before;
     final active = _safeTranslationActive(tester, translateButton);
+    final confirmationDialog = _safeConfirmationDialog(tester);
+    final buttonEnabled = _safeTranslateButtonEnabled(tester, translateButton);
     final notice = _safeTranslationFailureNotice(tester, translateButton);
     final lifecycle = WidgetsBinding.instance.lifecycleState?.name ?? 'unknown';
     // This bounded marker is parsed by android_gradle; no text or raw output.
@@ -293,7 +296,8 @@ Future<void> _translateDirection(
       '${count(delta(lifetime?.modelsReleased, lifetimeBefore.modelsReleased))} '
       '${count(delta(lifetime?.contextsAcquired, lifetimeBefore.contextsAcquired))} '
       '${count(delta(lifetime?.contextsReleased, lifetimeBefore.contextsReleased))} '
-      '$active $notice $lifecycle',
+      '$activeAfterTap $active $confirmationDialog $buttonEnabled $notice '
+      '$lifecycle',
     );
     fail('Workspace translation did not complete.');
   }
@@ -310,6 +314,7 @@ Future<void> _translateDirection(
     latency.start();
     await tester.tap(translateButton);
     await tester.pump();
+    activeAfterTap = _safeTranslationActive(tester, translateButton);
     // The workspace marks a submitted job active before async admission. Let
     // that local observation settle, then catch a silent pre-native return
     // instead of spending the long inference-output timeout.
@@ -427,6 +432,16 @@ String _safeTranslationActive(WidgetTester tester, Finder action) {
   if (action.evaluate().isEmpty) return 'unknown';
   final icon = tester.widget<IconButton>(action).icon;
   return icon is Icon && icon.icon == Icons.stop ? 'active' : 'inactive';
+}
+
+String _safeConfirmationDialog(WidgetTester tester) =>
+    find.byType(AlertDialog).evaluate().isEmpty ? 'absent' : 'present';
+
+String _safeTranslateButtonEnabled(WidgetTester tester, Finder action) {
+  if (action.evaluate().isEmpty) return 'unknown';
+  return tester.widget<IconButton>(action).onPressed == null
+      ? 'disabled'
+      : 'enabled';
 }
 
 String _safeTranslationFailureNotice(WidgetTester tester, Finder action) {
