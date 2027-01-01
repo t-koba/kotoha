@@ -396,7 +396,7 @@ class AppLocalizationsJa extends AppLocalizations {
       '認識中に原文または原文言語が変更されました。編集内容は保持されています。もう一度お試しください。';
 
   @override
-  String get audioTextImportButton => '音声を文字起こし';
+  String get audioTextImportButton => '音声・動画を文字起こし';
 
   @override
   String get audioTextCancelButton => '文字起こしをキャンセル';
@@ -411,16 +411,16 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get audioTextPermissionNotice =>
-      '選択した音声の文字起こしには音声認識の許可が必要です。作業内容は変更されていません。';
+      '選択した音声または動画の文字起こしには音声認識の許可が必要です。作業内容は変更されていません。';
 
   @override
   String get audioTextNoSpeechNotice => '音声を認識できませんでした。作業内容は変更されていません。';
 
   @override
-  String get audioTextTooLargeNotice => '16 MiB以下、5分以内の音声ファイルを選んでください。';
+  String get audioTextTooLargeNotice => '16 MiB以下、5分以内の音声または動画ファイルを選んでください。';
 
   @override
-  String get audioTextFailureNotice => '音声を文字起こしできませんでした。作業内容は変更されていません。';
+  String get audioTextFailureNotice => '音声または動画を文字起こしできませんでした。作業内容は変更されていません。';
 
   @override
   String get audioTextChangedNotice =>

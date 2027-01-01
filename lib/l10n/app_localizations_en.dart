@@ -414,7 +414,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'The source text or source language changed during recognition. Your edits were kept; try again.';
 
   @override
-  String get audioTextImportButton => 'Transcribe audio';
+  String get audioTextImportButton => 'Transcribe audio or video';
 
   @override
   String get audioTextCancelButton => 'Cancel transcription';
@@ -429,7 +429,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get audioTextPermissionNotice =>
-      'Speech Recognition permission is required to transcribe selected audio. Your draft was not changed.';
+      'Speech Recognition permission is required to transcribe selected audio or video. Your draft was not changed.';
 
   @override
   String get audioTextNoSpeechNotice =>
@@ -437,11 +437,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get audioTextTooLargeNotice =>
-      'Choose an audio file no larger than 16 MiB and no longer than 5 minutes.';
+      'Choose an audio or video file no larger than 16 MiB and no longer than 5 minutes.';
 
   @override
   String get audioTextFailureNotice =>
-      'Audio transcription failed. Your draft was not changed.';
+      'Audio or video transcription failed. Your draft was not changed.';
 
   @override
   String get audioTextChangedNotice =>

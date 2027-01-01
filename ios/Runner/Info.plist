@@ -23,11 +23,11 @@
 	<!-- Enable the tested iOS file-only route; unsupported runtimes still fail closed. -->
 	<key>KotohaAudioTextEnabled</key>
 	<true/>
-	<!-- Bound selected-audio transcription before submitting it to Speech. -->
+	<!-- Bound selected audio/video transcription before submitting audio to Speech. -->
 	<key>KotohaAudioTextMaxSeconds</key>
 	<integer>300</integer>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Kotoha transcribes audio you select with Apple's on-device speech recognition.</string>
+	<string>Kotoha transcribes audio and video you select with Apple's on-device speech recognition.</string>
 	<!-- Foreground-only by default; the native adapter allowlists supported policies. -->
 	<key>KotohaProtectedKeyAccessibility</key>
 	<string>whenUnlockedThisDeviceOnly</string>

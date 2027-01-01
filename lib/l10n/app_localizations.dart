@@ -776,13 +776,13 @@ abstract class AppLocalizations {
   /// **'認識中に原文または原文言語が変更されました。編集内容は保持されています。もう一度お試しください。'**
   String get imageTextChangedNotice;
 
-  /// iOSのファイル選択画面で選んだ音声を、端末上で文字起こしする。
+  /// iOSのファイル選択画面で選んだ音声または音声トラックが1つの動画を、端末上で文字起こしする。
   ///
   /// In ja, this message translates to:
-  /// **'音声を文字起こし'**
+  /// **'音声・動画を文字起こし'**
   String get audioTextImportButton;
 
-  /// 選択した音声の文字起こしを停止し、原文の下書きを変更しない。
+  /// 選択した音声または動画の文字起こしを停止し、原文の下書きを変更しない。
   ///
   /// In ja, this message translates to:
   /// **'文字起こしをキャンセル'**
@@ -794,7 +794,7 @@ abstract class AppLocalizations {
   /// **'このiPhoneの音声認識では、この原文言語コードを利用できません。'**
   String get audioTextLanguageUnavailableNotice;
 
-  /// iOSが選択した言語の端末上での認識に対応しない場合、音声読み込みを利用しないことを説明する。
+  /// iOSが選択した言語の端末上での認識に対応しない場合、音声・動画の読み込みを利用しないことを説明する。
   ///
   /// In ja, this message translates to:
   /// **'この言語では端末上の音声認識を利用できません。ネットワーク認識には切り替えません。'**
@@ -803,7 +803,7 @@ abstract class AppLocalizations {
   /// iOS Speechの許可が拒否または制限されたときの案内。
   ///
   /// In ja, this message translates to:
-  /// **'選択した音声の文字起こしには音声認識の許可が必要です。作業内容は変更されていません。'**
+  /// **'選択した音声または動画の文字起こしには音声認識の許可が必要です。作業内容は変更されていません。'**
   String get audioTextPermissionNotice;
 
   /// 端末上の音声認識から確定テキストが返らなかったときの案内。
@@ -812,19 +812,19 @@ abstract class AppLocalizations {
   /// **'音声を認識できませんでした。作業内容は変更されていません。'**
   String get audioTextNoSpeechNotice;
 
-  /// 選択した音声ファイルの現在の容量と再生時間の上限を示す。
+  /// 選択した音声または動画ファイルの現在の容量と再生時間の上限を示す。
   ///
   /// In ja, this message translates to:
-  /// **'16 MiB以下、5分以内の音声ファイルを選んでください。'**
+  /// **'16 MiB以下、5分以内の音声または動画ファイルを選んでください。'**
   String get audioTextTooLargeNotice;
 
-  /// 選択した音声の文字起こしで失敗したときの一般的な案内。パスは表示しない。
+  /// 選択した音声または動画の文字起こしで失敗したときの一般的な案内。パスは表示しない。
   ///
   /// In ja, this message translates to:
-  /// **'音声を文字起こしできませんでした。作業内容は変更されていません。'**
+  /// **'音声または動画を文字起こしできませんでした。作業内容は変更されていません。'**
   String get audioTextFailureNotice;
 
-  /// 音声認識中に原文または原文言語が変更されたため、認識テキストを反映しなかったときの案内。
+  /// 音声または動画の認識中に原文または原文言語が変更されたため、認識テキストを反映しなかったときの案内。
   ///
   /// In ja, this message translates to:
   /// **'文字起こし中に原文または言語が変更されました。編集内容は保持されています。もう一度お試しください。'**

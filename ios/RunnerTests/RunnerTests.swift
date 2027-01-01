@@ -1,6 +1,8 @@
 import AVFoundation
 import CoreGraphics
+import CoreMedia
 import CoreText
+import CoreVideo
 import ImageIO
 import PDFKit
 import Darwin
@@ -213,6 +215,429 @@ class RunnerTests: XCTestCase {
         return
       }
     }
+  }
+
+  private func makeAudioSampleBuffer(
+    format: AVAudioFormat,
+    frameCount: AVAudioFrameCount
+  ) throws -> CMSampleBuffer {
+    guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frameCount) else {
+      throw CocoaError(.fileWriteUnknown)
+    }
+    buffer.frameLength = frameCount
+    guard let channels = buffer.floatChannelData else {
+      throw CocoaError(.fileWriteUnknown)
+    }
+    for channel in 0..<Int(format.channelCount) {
+      channels[channel].initialize(repeating: 0, count: Int(frameCount))
+    }
+    var asbd = format.streamDescription.pointee
+    var formatDescription: CMAudioFormatDescription?
+    guard CMAudioFormatDescriptionCreate(
+      allocator: kCFAllocatorDefault,
+      asbd: &asbd,
+      layoutSize: 0,
+      layout: nil,
+      magicCookieSize: 0,
+      magicCookie: nil,
+      extensions: nil,
+      formatDescriptionOut: &formatDescription
+    ) == noErr, let formatDescription = formatDescription else {
+      throw CocoaError(.fileWriteUnknown)
+    }
+    let audioBuffer = buffer.audioBufferList.pointee.mBuffers
+    let byteCount = Int(audioBuffer.mDataByteSize)
+    guard byteCount > 0, let data = audioBuffer.mData else {
+      throw CocoaError(.fileWriteUnknown)
+    }
+    var blockBuffer: CMBlockBuffer?
+    guard CMBlockBufferCreateWithMemoryBlock(
+      allocator: kCFAllocatorDefault,
+      memoryBlock: nil,
+      blockLength: byteCount,
+      blockAllocator: kCFAllocatorDefault,
+      customBlockSource: nil,
+      offsetToData: 0,
+      dataLength: byteCount,
+      flags: 0,
+      blockBufferOut: &blockBuffer
+    ) == kCMBlockBufferNoErr, let blockBuffer = blockBuffer else {
+      throw CocoaError(.fileWriteUnknown)
+    }
+    guard CMBlockBufferReplaceDataBytes(
+      with: data,
+      blockBuffer: blockBuffer,
+      offsetIntoDestination: 0,
+      dataLength: byteCount
+    ) == kCMBlockBufferNoErr else {
+      throw CocoaError(.fileWriteUnknown)
+    }
+    var timing = CMSampleTimingInfo(
+      duration: CMTime(value: 1, timescale: CMTimeScale(asbd.mSampleRate)),
+      presentationTimeStamp: .zero,
+      decodeTimeStamp: .invalid
+    )
+    var sampleBuffer: CMSampleBuffer?
+    guard CMSampleBufferCreate(
+      allocator: kCFAllocatorDefault,
+      dataBuffer: blockBuffer,
+      dataReady: true,
+      makeDataReadyCallback: nil,
+      refcon: nil,
+      formatDescription: formatDescription,
+      sampleCount: CMItemCount(frameCount),
+      sampleTimingEntryCount: 1,
+      sampleTimingArray: &timing,
+      sampleSizeEntryCount: 0,
+      sampleSizeArray: nil,
+      sampleBufferOut: &sampleBuffer
+    ) == noErr, let sampleBuffer = sampleBuffer else {
+      throw CocoaError(.fileWriteUnknown)
+    }
+    return sampleBuffer
+  }
+
+  @MainActor
+  private func writeSyntheticMovie(
+    to url: URL,
+    video: Bool = true,
+    audioTracks: Int = 1,
+    seconds: Double = 1
+  ) throws {
+    let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+    var videoInput: AVAssetWriterInput?
+    var pixelAdaptor: AVAssetWriterInputPixelBufferAdaptor?
+    if video {
+      let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+        AVVideoCodecKey: AVVideoCodecType.h264,
+        AVVideoWidthKey: 64,
+        AVVideoHeightKey: 64,
+      ])
+      input.expectsMediaDataInRealTime = false
+      let adaptor = AVAssetWriterInputPixelBufferAdaptor(
+        assetWriterInput: input,
+        sourcePixelBufferAttributes: [
+          kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+          kCVPixelBufferWidthKey as String: 64,
+          kCVPixelBufferHeightKey as String: 64,
+        ]
+      )
+      guard writer.canAdd(input) else { throw CocoaError(.fileWriteUnknown) }
+      writer.add(input)
+      videoInput = input
+      pixelAdaptor = adaptor
+    }
+    var audioInputs: [AVAssetWriterInput] = []
+    for _ in 0..<audioTracks {
+      let input = AVAssetWriterInput(mediaType: .audio, outputSettings: [
+        AVFormatIDKey: kAudioFormatMPEG4AAC,
+        AVSampleRateKey: 16_000,
+        AVNumberOfChannelsKey: 1,
+        AVEncoderBitRateKey: 32_000,
+      ])
+      input.expectsMediaDataInRealTime = false
+      guard writer.canAdd(input) else { throw CocoaError(.fileWriteUnknown) }
+      writer.add(input)
+      audioInputs.append(input)
+    }
+    guard writer.startWriting() else {
+      throw writer.error ?? CocoaError(.fileWriteUnknown)
+    }
+    writer.startSession(atSourceTime: .zero)
+    let lock = NSLock()
+    var writeFailure: Error?
+    func record(_ error: Error?) {
+      lock.lock()
+      if writeFailure == nil { writeFailure = error }
+      lock.unlock()
+    }
+    let group = DispatchGroup()
+    if let input = videoInput, let adaptor = pixelAdaptor {
+      group.enter()
+      let queue = DispatchQueue(label: "kotoha.synthetic.movie.video")
+      let totalFrames = 10
+      var frame = 0
+      var finished = false
+      input.requestMediaDataWhenReady(on: queue) {
+        while !finished && input.isReadyForMoreMediaData {
+          if frame == totalFrames {
+            finished = true
+            input.markAsFinished()
+            group.leave()
+            return
+          }
+          guard let pool = adaptor.pixelBufferPool else {
+            record(CocoaError(.fileWriteUnknown))
+            finished = true
+            input.markAsFinished()
+            group.leave()
+            return
+          }
+          var pixelBuffer: CVPixelBuffer?
+          guard CVPixelBufferPoolCreatePixelBuffer(
+            kCFAllocatorDefault, pool, &pixelBuffer
+          ) == kCVReturnSuccess, let pixelBuffer = pixelBuffer else {
+            record(CocoaError(.fileWriteUnknown))
+            finished = true
+            input.markAsFinished()
+            group.leave()
+            return
+          }
+          CVPixelBufferLockBaseAddress(pixelBuffer, [])
+          if let base = CVPixelBufferGetBaseAddress(pixelBuffer) {
+            memset(base, 0x80, CVPixelBufferGetDataSize(pixelBuffer))
+          }
+          CVPixelBufferUnlockBaseAddress(pixelBuffer, [])
+          let time = CMTime(value: CMTimeValue(frame), timescale: CMTimeScale(totalFrames))
+          if !adaptor.append(pixelBuffer, withPresentationTime: time) {
+            record(writer.error ?? CocoaError(.fileWriteUnknown))
+            finished = true
+            input.markAsFinished()
+            group.leave()
+            return
+          }
+          frame += 1
+        }
+      }
+    }
+    if !audioInputs.isEmpty {
+      let format = try XCTUnwrap(
+        AVAudioFormat(standardFormatWithSampleRate: 16_000, channels: 1)
+      )
+      let frameCount = AVAudioFrameCount(seconds * format.sampleRate)
+      for input in audioInputs {
+        let sampleBuffer = try makeAudioSampleBuffer(format: format, frameCount: frameCount)
+        group.enter()
+        let queue = DispatchQueue(label: "kotoha.synthetic.movie.audio")
+        var finished = false
+        input.requestMediaDataWhenReady(on: queue) {
+          guard !finished, input.isReadyForMoreMediaData else { return }
+          finished = true
+          if !input.append(sampleBuffer) {
+            record(writer.error ?? CocoaError(.fileWriteUnknown))
+          }
+          input.markAsFinished()
+          group.leave()
+        }
+      }
+    }
+    let completed = expectation(description: "synthetic movie written")
+    group.notify(queue: .global(qos: .userInitiated)) {
+      writer.finishWriting {
+        record(writer.error)
+        completed.fulfill()
+      }
+    }
+    wait(for: [completed], timeout: 30)
+    lock.lock()
+    let failure = writeFailure
+    lock.unlock()
+    if let failure = failure { throw failure }
+    guard writer.status == .completed else {
+      throw writer.error ?? CocoaError(.fileWriteUnknown)
+    }
+  }
+
+  @MainActor
+  private func runMoviePreparation(
+    _ reader: TextDocumentReader,
+    url: URL,
+    maxBytes: Int,
+    workspace: AudioExtractionWorkspace
+  ) throws -> Result<(url: URL, duration: TimeInterval, stop: () -> Void), TextImportFailure> {
+    let completed = expectation(description: "movie audio preparation")
+    var result: Result<(url: URL, duration: TimeInterval, stop: () -> Void), TextImportFailure>?
+    DispatchQueue.global(qos: .userInitiated).async {
+      reader.beginMovieAudioAccess(url, maxBytes: maxBytes, workspace: workspace) {
+        result = $0
+        completed.fulfill()
+      }
+    }
+    wait(for: [completed], timeout: 30)
+    return try XCTUnwrap(result)
+  }
+
+  @MainActor
+  func testMovieAudioExtractionProducesPlayableM4AAndRemovesTemp() throws {
+    let movie = FileManager.default.temporaryDirectory
+      .appendingPathComponent(UUID().uuidString + ".mov")
+    defer { try? FileManager.default.removeItem(at: movie) }
+    try writeSyntheticMovie(to: movie, video: true, audioTracks: 1, seconds: 1)
+    XCTAssertTrue(TextDocumentReader.isMovieSelection(movie))
+    XCTAssertFalse(
+      TextDocumentReader.isMovieSelection(
+        FileManager.default.temporaryDirectory.appendingPathComponent("audio.m4a")
+      )
+    )
+    var reader = TextDocumentReader()
+    reader.audioDurationLimit = { 5 }
+    let scopeLock = NSLock()
+    var scopeStarts = 0
+    var scopeStops = 0
+    reader.startScope = { _ in
+      scopeLock.lock()
+      scopeStarts += 1
+      scopeLock.unlock()
+      return true
+    }
+    reader.stopScope = { _ in
+      scopeLock.lock()
+      scopeStops += 1
+      scopeLock.unlock()
+    }
+    let workspace = AudioExtractionWorkspace()
+    let result = try runMoviePreparation(
+      reader, url: movie, maxBytes: 16 * 1024 * 1024, workspace: workspace
+    )
+    let access = try result.get()
+    scopeLock.lock()
+    let starts = scopeStarts
+    let stops = scopeStops
+    scopeLock.unlock()
+    XCTAssertEqual(starts, 1)
+    XCTAssertEqual(stops, 1, "Provider scope ends before asynchronous export completes")
+    XCTAssertEqual(access.duration, 1, accuracy: 0.3)
+    XCTAssertEqual(access.url.pathExtension, "m4a")
+    XCTAssertTrue(access.url.path.hasPrefix(workspace.directory.path + "/"))
+    let extracted = try AVAudioFile(forReading: access.url)
+    let extractedDuration = Double(extracted.length) / extracted.processingFormat.sampleRate
+    XCTAssertEqual(extractedDuration, 1, accuracy: 0.3)
+    XCTAssertTrue(FileManager.default.fileExists(atPath: workspace.directory.path))
+    access.stop()
+    XCTAssertFalse(
+      FileManager.default.fileExists(atPath: workspace.directory.path),
+      "Movie snapshot and extracted audio must be removed after success"
+    )
+  }
+
+  @MainActor
+  func testMovieAudioExtractionFailsClosedWithoutSingleAudioTrack() throws {
+    let directory = FileManager.default.temporaryDirectory
+    let noAudio = directory.appendingPathComponent(UUID().uuidString + ".mov")
+    let twoAudio = directory.appendingPathComponent(UUID().uuidString + ".mov")
+    defer {
+      try? FileManager.default.removeItem(at: noAudio)
+      try? FileManager.default.removeItem(at: twoAudio)
+    }
+    try writeSyntheticMovie(to: noAudio, video: true, audioTracks: 0, seconds: 1)
+    try writeSyntheticMovie(to: twoAudio, video: true, audioTracks: 2, seconds: 1)
+    for movie in [noAudio, twoAudio] {
+      var reader = TextDocumentReader()
+      reader.audioDurationLimit = { 5 }
+      let workspace = AudioExtractionWorkspace()
+      let result = try runMoviePreparation(
+        reader, url: movie, maxBytes: 16 * 1024 * 1024, workspace: workspace
+      )
+      guard case .failure(let failure) = result else {
+        XCTFail("A movie without exactly one audio track must fail closed")
+        continue
+      }
+      guard case .audioRecognitionFailed = failure else {
+        XCTFail("Unexpected failure: \(failure)")
+        continue
+      }
+      XCTAssertFalse(
+        FileManager.default.fileExists(atPath: workspace.directory.path),
+        "A rejected movie must remove its temporary directory"
+      )
+    }
+  }
+
+  @MainActor
+  func testMovieAudioExtractionEnforcesSourceSizeAndDurationBounds() throws {
+    let movie = FileManager.default.temporaryDirectory
+      .appendingPathComponent(UUID().uuidString + ".mov")
+    defer { try? FileManager.default.removeItem(at: movie) }
+    try writeSyntheticMovie(to: movie, video: true, audioTracks: 1, seconds: 1)
+
+    var sizeReader = TextDocumentReader()
+    sizeReader.audioDurationLimit = { 5 }
+    sizeReader.fileSize = { _ in 1 }
+    let sizeWorkspace = AudioExtractionWorkspace()
+    let sizeResult = try runMoviePreparation(
+      sizeReader, url: movie, maxBytes: 64, workspace: sizeWorkspace
+    )
+    guard case .failure(let sizeFailure) = sizeResult else {
+      XCTFail("The streaming snapshot must enforce the actual source byte count")
+      return
+    }
+    guard case .audioTooLarge = sizeFailure else {
+      XCTFail("Unexpected size failure: \(sizeFailure)")
+      return
+    }
+    XCTAssertFalse(
+      FileManager.default.fileExists(atPath: sizeWorkspace.directory.path),
+      "An over-bound snapshot must remove its temporary directory"
+    )
+
+    var durationReader = TextDocumentReader()
+    durationReader.audioDurationLimit = { 0.5 }
+    let durationWorkspace = AudioExtractionWorkspace()
+    let durationResult = try runMoviePreparation(
+      durationReader, url: movie, maxBytes: 16 * 1024 * 1024, workspace: durationWorkspace
+    )
+    guard case .failure(let durationFailure) = durationResult else {
+      XCTFail("A movie over the duration limit must fail closed")
+      return
+    }
+    guard case .audioTooLarge = durationFailure else {
+      XCTFail("Unexpected duration failure: \(durationFailure)")
+      return
+    }
+    XCTAssertFalse(
+      FileManager.default.fileExists(atPath: durationWorkspace.directory.path),
+      "An over-duration movie must remove its temporary directory"
+    )
+  }
+
+  @MainActor
+  func testMovieAudioExtractionCancellationIgnoresLateExportAndRemovesTemp() throws {
+    let movie = FileManager.default.temporaryDirectory
+      .appendingPathComponent(UUID().uuidString + ".mov")
+    defer { try? FileManager.default.removeItem(at: movie) }
+    try writeSyntheticMovie(to: movie, video: true, audioTracks: 1, seconds: 1)
+
+    var reader = TextDocumentReader()
+    reader.audioDurationLimit = { 5 }
+    let exportStarted = expectation(description: "movie export started")
+    let completed = expectation(description: "movie extraction cancelled")
+    let lock = NSLock()
+    var pendingExport: ((Result<Void, Error>) -> Void)?
+    reader.exportMovieAudio = { _, completion in
+      lock.lock()
+      pendingExport = completion
+      lock.unlock()
+      exportStarted.fulfill()
+    }
+    let workspace = AudioExtractionWorkspace()
+    var result: Result<(url: URL, duration: TimeInterval, stop: () -> Void), TextImportFailure>?
+    DispatchQueue.global(qos: .userInitiated).async {
+      reader.beginMovieAudioAccess(
+        movie, maxBytes: 16 * 1024 * 1024, workspace: workspace
+      ) {
+        result = $0
+        completed.fulfill()
+      }
+    }
+    wait(for: [exportStarted], timeout: 30)
+    workspace.cancel()
+    lock.lock()
+    let lateExport = pendingExport
+    lock.unlock()
+    lateExport?(.success(()))
+    wait(for: [completed], timeout: 10)
+    guard case .failure(let failure)? = result else {
+      XCTFail("Cancellation must reject the late export completion")
+      return
+    }
+    guard case .audioRecognitionFailed = failure else {
+      XCTFail("Unexpected cancellation failure: \(failure)")
+      return
+    }
+    XCTAssertFalse(
+      FileManager.default.fileExists(atPath: workspace.directory.path),
+      "Cancellation must remove the temporary directory"
+    )
   }
 
   func testTextImportReaderScopeAndReadFailures() throws {

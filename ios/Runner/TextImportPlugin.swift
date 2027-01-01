@@ -40,6 +40,68 @@ enum TextImportFailure: Error {
   }
 }
 
+// Owns the unique app-private temporary directory and active AVFoundation
+// export for one selected movie so cancellation can stop both promptly.
+final class AudioExtractionWorkspace {
+  let directory = FileManager.default.temporaryDirectory
+    .appendingPathComponent("kotoha-audio-" + UUID().uuidString, isDirectory: true)
+
+  private let lock = NSLock()
+  private var cancelled = false
+  private var exportSession: AVAssetExportSession?
+
+  func createDirectory() throws {
+    lock.lock()
+    defer { lock.unlock() }
+    try FileManager.default.createDirectory(
+      at: directory,
+      withIntermediateDirectories: true,
+      attributes: [.posixPermissions: 0o700]
+    )
+  }
+
+  var isCancelled: Bool {
+    lock.lock()
+    defer { lock.unlock() }
+    return cancelled
+  }
+
+  func attach(exportSession: AVAssetExportSession) -> Bool {
+    lock.lock()
+    if cancelled {
+      lock.unlock()
+      exportSession.cancelExport()
+      return false
+    }
+    self.exportSession = exportSession
+    lock.unlock()
+    return true
+  }
+
+  func detach(exportSession: AVAssetExportSession) {
+    lock.lock()
+    if let current = self.exportSession, current === exportSession {
+      self.exportSession = nil
+    }
+    lock.unlock()
+  }
+
+  func cancel() {
+    lock.lock()
+    cancelled = true
+    let active = exportSession
+    exportSession = nil
+    lock.unlock()
+    active?.cancelExport()
+  }
+
+  func removeDirectory() {
+    lock.lock()
+    defer { lock.unlock() }
+    try? FileManager.default.removeItem(at: directory)
+  }
+}
+
 // Injectable system operations let tests distinguish balanced scope ownership
 // from synthetic local-file reads (which do not prove provider scope behavior).
 struct TextDocumentReader {
@@ -79,6 +141,16 @@ struct TextDocumentReader {
     }
     return duration
   }
+  var exportMovieAudio: (AVAssetExportSession, @escaping (Result<Void, Error>) -> Void) -> Void = {
+    session, completion in
+    session.exportAsynchronously {
+      if session.status == .completed {
+        completion(.success(()))
+      } else {
+        completion(.failure(session.error ?? CocoaError(.fileWriteUnknown)))
+      }
+    }
+  }
 
   var startScope: (URL) -> Bool = { $0.startAccessingSecurityScopedResource() }
   var stopScope: (URL) -> Void = { $0.stopAccessingSecurityScopedResource() }
@@ -103,6 +175,29 @@ struct TextDocumentReader {
       bytes.append(chunk)
     }
     return bytes
+  }
+  var streamCopy: (URL, URL, Int, () -> Bool) throws -> Void = {
+    source, destination, maxBytes, isCancelled in
+    if isCancelled() { throw TextImportFailure.audioRecognitionFailed }
+    let input = try FileHandle(forReadingFrom: source)
+    defer { try? input.close() }
+    guard FileManager.default.createFile(
+      atPath: destination.path,
+      contents: nil,
+      attributes: [.posixPermissions: 0o600]
+    ) else { throw CocoaError(.fileWriteUnknown) }
+    let output = try FileHandle(forWritingTo: destination)
+    defer { try? output.close() }
+    var copied = 0
+    while true {
+      if isCancelled() { throw TextImportFailure.audioRecognitionFailed }
+      guard let chunk = try input.read(upToCount: min(64 * 1024, maxBytes - copied + 1)),
+        !chunk.isEmpty else { break }
+      guard chunk.count <= maxBytes - copied else { throw TextImportFailure.audioTooLarge }
+      try output.write(contentsOf: chunk)
+      copied += chunk.count
+    }
+    guard copied > 0 else { throw TextImportFailure.audioRecognitionFailed }
   }
 
   // Shared bounded load: scope, name policy, coordinate, pre-size check,
@@ -154,6 +249,13 @@ struct TextDocumentReader {
     return matches.count == 1 ? matches.first : nil
   }
 
+  static func isMovieSelection(_ url: URL) -> Bool {
+    guard let type = UTType(filenameExtension: url.pathExtension.lowercased()) else {
+      return false
+    }
+    return type.conforms(to: .movie) || type.conforms(to: .video)
+  }
+
   func beginAudioAccess(
     _ url: URL,
     maxBytes: Int
@@ -185,6 +287,149 @@ struct TextDocumentReader {
     } catch {
       if scoped { stopScope(url) }
       throw error
+    }
+  }
+
+  private func snapshotMovie(
+    _ url: URL,
+    maxBytes: Int,
+    to destination: URL,
+    isCancelled: () -> Bool
+  ) throws {
+    let scoped = startScope(url)
+    defer { if scoped { stopScope(url) } }
+    var copyError: Error?
+    try coordinate(url) { readableURL in
+      do {
+        let size = try fileSize(readableURL)
+        guard (1...maxBytes).contains(size) else {
+          throw TextImportFailure.audioTooLarge
+        }
+        try streamCopy(readableURL, destination, maxBytes, isCancelled)
+      } catch { copyError = error }
+    }
+    if let copyError = copyError { throw copyError }
+  }
+
+  private static func snapshotExtension(for url: URL) -> String {
+    let ext = url.pathExtension.lowercased()
+    guard !ext.isEmpty, ext.count <= 16,
+      ext.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else {
+      return ".mov"
+    }
+    return "." + ext
+  }
+
+  // Call on a background queue: the bounded snapshot copy is synchronous and
+  // must finish inside coordinated access before asynchronous extraction starts.
+  func beginMovieAudioAccess(
+    _ url: URL,
+    maxBytes: Int,
+    workspace: AudioExtractionWorkspace,
+    completion: @escaping (
+      Result<(url: URL, duration: TimeInterval, stop: () -> Void), TextImportFailure>
+    ) -> Void
+  ) {
+    let fail: (TextImportFailure) -> Void = { failure in
+      workspace.cancel()
+      workspace.removeDirectory()
+      completion(.failure(failure))
+    }
+    guard (1...Self.maxReadBytes).contains(maxBytes),
+      let durationLimit = audioDurationLimit() else {
+      fail(.audioRecognitionFailed)
+      return
+    }
+    let snapshotURL = workspace.directory
+      .appendingPathComponent("source" + Self.snapshotExtension(for: url))
+    let outputURL = workspace.directory.appendingPathComponent("audio.m4a")
+    do {
+      try workspace.createDirectory()
+      guard !workspace.isCancelled else { throw TextImportFailure.audioRecognitionFailed }
+      try snapshotMovie(
+        url, maxBytes: maxBytes, to: snapshotURL,
+        isCancelled: { workspace.isCancelled }
+      )
+    } catch let error as TextImportFailure {
+      fail(error)
+      return
+    } catch {
+      fail(.audioRecognitionFailed)
+      return
+    }
+    let asset = AVURLAsset(url: snapshotURL)
+    let exportMovieAudio = self.exportMovieAudio
+    asset.loadValuesAsynchronously(forKeys: ["tracks", "duration"]) {
+      do {
+        guard !workspace.isCancelled else { throw TextImportFailure.audioRecognitionFailed }
+        var tracksError: NSError?
+        guard asset.statusOfValue(forKey: "tracks", error: &tracksError) == .loaded else {
+          if let error = tracksError { throw error }
+          throw TextImportFailure.audioRecognitionFailed
+        }
+        var durationError: NSError?
+        guard asset.statusOfValue(forKey: "duration", error: &durationError) == .loaded else {
+          if let error = durationError { throw error }
+          throw TextImportFailure.audioRecognitionFailed
+        }
+        let audioTracks = asset.tracks(withMediaType: .audio)
+        guard audioTracks.count == 1, let audioTrack = audioTracks.first else {
+          throw TextImportFailure.audioRecognitionFailed
+        }
+        let seconds = CMTimeGetSeconds(asset.duration)
+        guard seconds.isFinite, seconds > 0 else { throw TextImportFailure.audioNoSpeech }
+        guard seconds <= durationLimit else { throw TextImportFailure.audioTooLarge }
+        let trackRange = audioTrack.timeRange
+        let trackSeconds = CMTimeGetSeconds(trackRange.duration)
+        guard trackSeconds.isFinite, trackSeconds > 0 else {
+          throw TextImportFailure.audioNoSpeech
+        }
+        let composition = AVMutableComposition()
+        guard let compositionTrack = composition.addMutableTrack(
+          withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid
+        ) else { throw TextImportFailure.audioRecognitionFailed }
+        try compositionTrack.insertTimeRange(
+          CMTimeRange(start: trackRange.start, duration: trackRange.duration),
+          of: audioTrack, at: .zero
+        )
+        guard let exporter = AVAssetExportSession(
+          asset: composition, presetName: AVAssetExportPresetAppleM4A
+        ) else { throw TextImportFailure.audioRecognitionFailed }
+        exporter.outputURL = outputURL
+        exporter.outputFileType = .m4a
+        exporter.shouldOptimizeForNetworkUse = false
+        guard workspace.attach(exportSession: exporter) else {
+          throw TextImportFailure.audioRecognitionFailed
+        }
+        exportMovieAudio(exporter) { result in
+          workspace.detach(exportSession: exporter)
+          if workspace.isCancelled {
+            fail(.audioRecognitionFailed)
+            return
+          }
+          switch result {
+          case .failure:
+            fail(.audioRecognitionFailed)
+          case .success:
+            guard !workspace.isCancelled else {
+              fail(.audioRecognitionFailed)
+              return
+            }
+            let stop: () -> Void = {
+              workspace.cancel()
+              workspace.removeDirectory()
+            }
+            completion(.success((url: outputURL, duration: seconds, stop: stop)))
+          }
+        }
+        // Cancellation can race between attach and exportAsynchronously. Make
+        // sure a session started in that interval is cancelled too.
+        if workspace.isCancelled { exporter.cancelExport() }
+      } catch let error as TextImportFailure {
+        fail(error)
+      } catch {
+        fail(.audioRecognitionFailed)
+      }
     }
   }
 
@@ -399,6 +644,7 @@ final class TextImportPlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate,
     var reading = false
     var speechTask: SFSpeechRecognitionTask?
     var stopAudioAccess: (() -> Void)?
+    var audioWorkspace: AudioExtractionWorkspace?
     init(_ result: @escaping FlutterResult, kind: RequestKind, maxBytes: Int,
          suggestedName: String? = nil, tempURL: URL? = nil, sourceLanguage: String? = nil,
          requestId: String? = nil) {
@@ -466,12 +712,12 @@ final class TextImportPlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate,
     content: PickerContent = .data
   ) -> UIDocumentPickerViewController {
     // Filters are advisory. Text accepts data so a provider's unknown Markdown
-    // UTI is not excluded; image and audio routes request their OS media types.
+    // UTI is not excluded; image and audio/video routes request their OS media types.
     let contentTypes: [UTType]
     switch content {
     case .data: contentTypes = [.data]
     case .image: contentTypes = [.image]
-    case .audio: contentTypes = [.audio]
+    case .audio: contentTypes = [.audio, .movie, .video]
     }
     let picker = UIDocumentPickerViewController(forOpeningContentTypes: contentTypes, asCopy: false)
     picker.allowsMultipleSelection = false
@@ -818,6 +1064,34 @@ final class TextImportPlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate,
         }
         let reader = self.reader
         let maxBytes = request.maxBytes
+        if TextDocumentReader.isMovieSelection(url) {
+          let workspace = AudioExtractionWorkspace()
+          request.audioWorkspace = workspace
+          DispatchQueue.global(qos: .userInitiated).async { [weak self, weak request] in
+            reader.beginMovieAudioAccess(
+              url, maxBytes: maxBytes, workspace: workspace
+            ) { result in
+              DispatchQueue.main.async {
+                guard let self = self, let request = request, self.pending === request else {
+                  workspace.cancel()
+                  workspace.removeDirectory()
+                  return
+                }
+                switch result {
+                case .failure(let failure):
+                  self.finish(request, value: Self.failure(failure.channelCode))
+                case .success(let access):
+                  request.audioWorkspace = nil
+                  self.startSpeechRecognition(
+                    recognizer, audioURL: access.url, request: request,
+                    stopAudioAccess: access.stop
+                  )
+                }
+              }
+            }
+          }
+          return
+        }
         DispatchQueue.global(qos: .userInitiated).async { [weak self, weak request] in
           do {
             let access = try reader.beginAudioAccess(url, maxBytes: maxBytes)
@@ -826,43 +1100,10 @@ final class TextImportPlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate,
                 access.stop()
                 return
               }
-              guard recognizer.isAvailable, recognizer.supportsOnDeviceRecognition else {
-                access.stop()
-                self.finish(request, value: Self.failure(TextImportFailure.audioOnDeviceUnavailable.channelCode))
-                return
-              }
-              guard recognizer.isAvailable,
-                let speechRequest = Self.makeOnDeviceSpeechRequest(
-                  url: url, supported: recognizer.supportsOnDeviceRecognition
-                ) else {
-                access.stop()
-                self.finish(request, value: Self.failure(TextImportFailure.audioOnDeviceUnavailable.channelCode))
-                return
-              }
-              request.stopAudioAccess = access.stop
-              let task = recognizer.recognitionTask(with: speechRequest) { [weak self, weak request] result, error in
-                DispatchQueue.main.async {
-                  guard let self = self, let request = request, self.pending === request else { return }
-                  if error != nil {
-                    self.finish(request, value: Self.failure(TextImportFailure.audioRecognitionFailed.channelCode))
-                    return
-                  }
-                  guard let result = result, result.isFinal else { return }
-                  request.speechTask = nil
-                  let text = result.bestTranscription.formattedString
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                  if text.isEmpty {
-                    self.finish(request, value: Self.failure(TextImportFailure.audioNoSpeech.channelCode))
-                  } else {
-                    self.finish(request, value: text)
-                  }
-                }
-              }
-              if self.pending === request {
-                request.speechTask = task
-              } else {
-                task.cancel()
-              }
+              self.startSpeechRecognition(
+                recognizer, audioURL: url, request: request,
+                stopAudioAccess: access.stop
+              )
             }
           } catch let error as TextImportFailure {
             DispatchQueue.main.async {
@@ -877,6 +1118,51 @@ final class TextImportPlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate,
           }
         }
       }
+    }
+  }
+
+  private func startSpeechRecognition(
+    _ recognizer: SFSpeechRecognizer,
+    audioURL: URL,
+    request: Request,
+    stopAudioAccess: @escaping () -> Void
+  ) {
+    guard recognizer.isAvailable, recognizer.supportsOnDeviceRecognition else {
+      stopAudioAccess()
+      finish(request, value: Self.failure(TextImportFailure.audioOnDeviceUnavailable.channelCode))
+      return
+    }
+    guard recognizer.isAvailable,
+      let speechRequest = Self.makeOnDeviceSpeechRequest(
+        url: audioURL, supported: recognizer.supportsOnDeviceRecognition
+      ) else {
+      stopAudioAccess()
+      finish(request, value: Self.failure(TextImportFailure.audioOnDeviceUnavailable.channelCode))
+      return
+    }
+    request.stopAudioAccess = stopAudioAccess
+    let task = recognizer.recognitionTask(with: speechRequest) { [weak self, weak request] result, error in
+      DispatchQueue.main.async {
+        guard let self = self, let request = request, self.pending === request else { return }
+        if error != nil {
+          self.finish(request, value: Self.failure(TextImportFailure.audioRecognitionFailed.channelCode))
+          return
+        }
+        guard let result = result, result.isFinal else { return }
+        request.speechTask = nil
+        let text = result.bestTranscription.formattedString
+          .trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.isEmpty {
+          self.finish(request, value: Self.failure(TextImportFailure.audioNoSpeech.channelCode))
+        } else {
+          self.finish(request, value: text)
+        }
+      }
+    }
+    if pending === request {
+      request.speechTask = task
+    } else {
+      task.cancel()
     }
   }
 
@@ -902,6 +1188,10 @@ final class TextImportPlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate,
     request.speechTask = nil
     request.stopAudioAccess?()
     request.stopAudioAccess = nil
+    // The extraction callback owns temporary-file removal. Deleting here can
+    // race an AVAssetExportSession that is still unwinding after cancellation.
+    request.audioWorkspace?.cancel()
+    request.audioWorkspace = nil
     picker?.delegate = nil
     activePresentationController?.delegate = nil
     activePresentationController = nil

@@ -295,9 +295,10 @@ Future<bool> isAudioTextEnabled() async {
   }
 }
 
-/// Opens one user-selected iOS audio file and returns final plain text only.
-/// The native adapter holds scoped access only through bounded local recognition;
-/// it requires Apple's on-device recognizer and never falls back to network.
+/// Opens one user-selected iOS audio or single-audio-track video file and
+/// returns final plain text only. The native adapter snapshots a selected movie
+/// inside scoped access, extracts its sole audio track locally and requires
+/// Apple's on-device recognizer without falling back to network.
 Future<String?> recognizeAudioText({
   required String sourceLanguage,
   required String requestId,
