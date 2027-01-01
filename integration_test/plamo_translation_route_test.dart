@@ -277,7 +277,25 @@ Future<void> _translateDirection(
     final output = await tester.runAsync(
       () => outputReady.future.timeout(const Duration(minutes: 10)),
     );
-    if (output == null) fail('Workspace translation did not complete.');
+    if (output == null) {
+      _NativeLifetime? lifetime;
+      try {
+        lifetime = await _readNativeLifetime();
+      } on Exception {
+        // The stage remains useful when the opt-in native counter channel is
+        // unavailable; unknown values are not inferred as zero.
+      }
+      String count(int? value) => value?.toString() ?? 'unknown';
+      print(
+        'KOTOHA_ROUTE_OUTPUT_MISSING '
+        '${direction.sourceLanguage}-${direction.targetLanguage} '
+        '${count(lifetime?.modelsAcquired)} '
+        '${count(lifetime?.modelsReleased)} '
+        '${count(lifetime?.contextsAcquired)} '
+        '${count(lifetime?.contextsReleased)}',
+      );
+      fail('Workspace translation did not complete.');
+    }
     final targetPattern = direction.targetLanguage == 'ja'
         ? RegExp(r'[\u3040-\u30ff\u3400-\u9fff]')
         : RegExp(r'[A-Za-z]{2}');

@@ -10,7 +10,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tools.android_gradle import build_failure_summary, capture_command, run_command
+from tools.android_gradle import (
+    _extract_route_output_missing,
+    build_failure_summary,
+    capture_command,
+    run_command,
+)
 
 
 ENV = {
@@ -145,19 +150,64 @@ class CaptureTests(unittest.TestCase):
                         "schema_version", "run_id", "attempt", "sha", "suite",
                         "exit_status", "output_capture", "failed_task",
                         "failure_category", "source_locations",
+                        "route_output_missing",
                     },
                 )
-                self.assertEqual(summary["schema_version"], 5)
+                self.assertEqual(summary["schema_version"], 6)
                 self.assertEqual(summary["suite"], "android-existing")
                 self.assertEqual(summary["exit_status"], 6)
                 self.assertEqual(summary["output_capture"], capture)
                 self.assertEqual(summary["failed_task"], expected_task)
                 self.assertEqual(summary["failure_category"], expected_category)
                 self.assertEqual(summary["source_locations"], [])
+                self.assertIsNone(summary["route_output_missing"])
                 self.assertNotIn(sentinel, payload)
                 self.assertNotIn("api_key", payload)
                 self.assertNotIn("https://host", payload)
                 self.assertNotIn("/home/runner", payload)
+
+    def test_route_output_missing_keeps_only_native_counts(self):
+        marker = (
+            "I/flutter (123): KOTOHA_ROUTE_OUTPUT_MISSING en-ja 2 1 2 1\n"
+            "generated text api_key=PRIVATE_MODEL_TEXT\n"
+        )
+        with tempfile.TemporaryDirectory() as tmpdir:
+            summary_path = Path(tmpdir) / "failure.json"
+            code = f"import sys; sys.stdout.write({marker!r}); raise SystemExit(1)"
+            status = run_command(
+                ENV,
+                [sys.executable, "-c", code],
+                suite="android-evidence-runtime-plamo",
+                summary_output=summary_path,
+                max_log_bytes=4096,
+            )
+            self.assertEqual(status, 1)
+            payload = summary_path.read_text(encoding="utf-8")
+            summary = json.loads(payload)
+        self.assertEqual(
+            summary["route_output_missing"],
+            {
+                "direction": "en-ja",
+                "models_acquired": 2,
+                "models_released": 1,
+                "contexts_acquired": 2,
+                "contexts_released": 1,
+            },
+        )
+        for private_value in ("generated text", "PRIVATE_MODEL_TEXT", "api_key"):
+            self.assertNotIn(private_value, payload)
+
+    def test_route_output_missing_rejects_malformed_and_incomplete_capture(self):
+        self.assertIsNone(
+            _extract_route_output_missing(
+                b"KOTOHA_ROUTE_OUTPUT_MISSING en-ja x 1 1 1\n", None
+            )
+        )
+        self.assertIsNone(
+            _extract_route_output_missing(
+                b"KOTOHA_ROUTE_OUTPUT_MISSING en-ja 2 1 2 1\n", "log_too_large"
+            )
+        )
 
     def test_tracked_compiler_and_cmake_locations_keep_only_path_and_numbers(self):
         root = Path(__file__).resolve().parents[1]

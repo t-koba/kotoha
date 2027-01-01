@@ -81,6 +81,15 @@ _DART_STACK_LOCATION = re.compile(
     rb"(?:file://)?(?P<path>[^():\r\n]+\.dart):"
     rb"(?P<line>[0-9]{1,8}):(?P<column>[0-9]{1,8})\)"
 )
+_ROUTE_OUTPUT_MISSING = re.compile(
+    rb"(?m)^[^\r\n]*?KOTOHA_ROUTE_OUTPUT_MISSING "
+    rb"(?P<direction>en-ja|ja-en) "
+    rb"(?P<models_acquired>unknown|[0-9]{1,10}) "
+    rb"(?P<models_released>unknown|[0-9]{1,10}) "
+    rb"(?P<contexts_acquired>unknown|[0-9]{1,10}) "
+    rb"(?P<contexts_released>unknown|[0-9]{1,10})\r?$"
+)
+_MAX_ROUTE_COUNTER = 1_000_000_000
 
 
 def _extract_failure_category(
@@ -100,6 +109,61 @@ def _extract_failure_category(
     if _ERROR_MARKER.search(output) is not None:
         return "other_error"
     return None
+
+
+def _extract_route_output_missing(
+    output: bytes, capture_reason: str | None
+) -> dict[str, object] | None:
+    """Keep only the route test's output-missing marker and native counts."""
+    if capture_reason is not None:
+        return None
+    matches = list(_ROUTE_OUTPUT_MISSING.finditer(output))
+    if len(matches) != 1:
+        return None
+    match = matches[0]
+    diagnostic: dict[str, object] = {
+        "direction": match.group("direction").decode("ascii"),
+    }
+    for field in (
+        "models_acquired",
+        "models_released",
+        "contexts_acquired",
+        "contexts_released",
+    ):
+        raw = match.group(field)
+        value = None if raw == b"unknown" else int(raw)
+        if value is not None and value > _MAX_ROUTE_COUNTER:
+            return None
+        diagnostic[field] = value
+    return diagnostic
+
+
+def _validated_route_output_missing(
+    diagnostic: Mapping[str, object] | None,
+) -> dict[str, object] | None:
+    if diagnostic is None:
+        return None
+    fields = {
+        "direction",
+        "models_acquired",
+        "models_released",
+        "contexts_acquired",
+        "contexts_released",
+    }
+    if set(diagnostic) != fields:
+        raise ValueError("invalid route output-missing diagnostic fields")
+    direction = diagnostic["direction"]
+    if type(direction) is not str or direction not in {"en-ja", "ja-en"}:
+        raise ValueError("invalid route output-missing diagnostic direction")
+    result: dict[str, object] = {"direction": direction}
+    for field in fields - {"direction"}:
+        value = diagnostic[field]
+        if value is not None and (
+            type(value) is not int or value < 0 or value > _MAX_ROUTE_COUNTER
+        ):
+            raise ValueError("invalid route output-missing diagnostic count")
+        result[field] = value
+    return result
 
 
 def _repository_root() -> Path:
@@ -347,8 +411,9 @@ def build_failure_summary(
     failure_category: str | None,
     source_locations: tuple[Mapping[str, object], ...]
     | list[Mapping[str, object]] = (),
+    route_output_missing: Mapping[str, object] | None = None,
 ) -> dict[str, object]:
-    """Return fixed metadata, a closed category, and safe source locations."""
+    """Return fixed metadata, closed categories, and safe diagnostics."""
     if suite not in _SUITES:
         raise ValueError("unknown Gradle suite")
     capture = (
@@ -369,8 +434,16 @@ def build_failure_summary(
     ):
         raise ValueError("invalid Gradle failure category")
     locations = _validated_source_locations(source_locations)
+    safe_route_output_missing = _validated_route_output_missing(route_output_missing)
+    if (
+        safe_route_output_missing is not None
+        and suite != "android-evidence-runtime-plamo"
+    ):
+        raise ValueError(
+            "route output-missing diagnostic is only valid for the PLaMo route suite"
+        )
     return {
-        "schema_version": 5,
+        "schema_version": 6,
         **run_metadata(env),
         "suite": suite,
         "exit_status": normalized_status,
@@ -378,6 +451,7 @@ def build_failure_summary(
         "failed_task": failed_task,
         "failure_category": failure_category,
         "source_locations": locations,
+        "route_output_missing": safe_route_output_missing,
     }
 
 
@@ -385,7 +459,7 @@ def run_command(
     env: Mapping[str, str], command: list[str], *, suite: str,
     summary_output: Path | None = None, max_log_bytes: int = _MAX_LOG_BYTES,
 ) -> int:
-    """Run Gradle once; retain metadata, a fixed category, and source locations."""
+    """Run once; retain fixed metadata and bounded, privacy-safe diagnostics."""
     status, captured, capture_reason = capture_command(command, max_bytes=max_log_bytes)
     if status != 0:
         print(
@@ -402,6 +476,10 @@ def run_command(
                     ),
                     source_locations=_extract_source_locations(
                         captured, capture_reason
+                    ),
+                    route_output_missing=(
+                        _extract_route_output_missing(captured, capture_reason)
+                        if suite == "android-evidence-runtime-plamo" else None
                     ),
                 )
                 _write_summary(summary_output, summary)
