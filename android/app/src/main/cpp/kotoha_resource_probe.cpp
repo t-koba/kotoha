@@ -87,6 +87,10 @@ json measure_pass(const std::string & model_path, std::uint32_t context_tokens,
     llama_model_params model_params = llama_model_default_params();
     model_params.n_gpu_layers = 0;
     model_params.no_alloc = no_alloc;
+    if (no_alloc) {
+        // The pinned loader asserts in its mmap-backed buffer path for no_alloc.
+        model_params.load_mode = LLAMA_LOAD_MODE_NONE;
+    }
     std::unique_ptr<llama_model, decltype(&llama_model_free)> model(
         llama_model_load_from_file(model_path.c_str(), model_params),
         llama_model_free);
