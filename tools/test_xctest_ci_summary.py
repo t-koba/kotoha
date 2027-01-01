@@ -24,6 +24,7 @@ RUNNER_CASES = {
     "RunnerTests/testTextImportReaderScopeAndReadFailures()": "import-scope-and-read-failures",
     "RunnerTests/testTextImportReaderEnforcesSizeBeforeAndDuringRead()": "import-size-enforcement",
     "RunnerTests/testImageTextReaderUsesRuntimeLanguageAndFailsClosed()": "image-reader-runtime-language",
+    "RunnerTests/testPdfImageRecognitionPreservesRotatedPageBounds()": "pdf-image-rotated-page-bounds",
     "RunnerTests/testTextImportOpenRejectsMissingOrInvalidLimit()": "import-invalid-limit",
     "RunnerTests/testImageTextOpenRejectsInvalidArgumentsAndEmptyLanguage()": "image-open-invalid-arguments",
     "RunnerTests/testAudioTextRouteIsDisabledByDeploymentDefault()": "audio-route-disabled-by-default",
