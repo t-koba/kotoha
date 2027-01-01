@@ -1762,10 +1762,14 @@ void main() {
     tester.widget<TextField>(sourceField).controller!.text = replacement;
     await tester.pump();
     await tester.tap(find.byKey(const ValueKey('subtitle-timing-apply')));
-    await tester.pumpAndSettle();
+    // Settle the dialog-close and notice entrance, not the SnackBar timeout.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.byType(SnackBar), findsOneWidget);
     expect(tester.widget<TextField>(sourceField).controller!.text, replacement);
     expect(
-      find.text('The source changed. Timing edits were not applied.'),
+      find.text('The source changed. Cue edits were not applied.'),
       findsOneWidget,
     );
   });
