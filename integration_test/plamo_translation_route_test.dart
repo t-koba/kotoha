@@ -266,6 +266,37 @@ Future<void> _translateDirection(
 
   final currentBefore = ProcessInfo.currentRss;
   final peakBefore = ProcessInfo.maxRss;
+  Future<Never> failMissingOutput(Finder translateButton) async {
+    _NativeLifetime? lifetime;
+    try {
+      lifetime = await _readNativeLifetime();
+    } on Exception {
+      // The stage remains useful when the opt-in native counter channel is
+      // unavailable; unknown values are not inferred as zero.
+    }
+    String count(int? value) => value?.toString() ?? 'unknown';
+    int? delta(int? after, int before) =>
+        after == null || after < before ? null : after - before;
+    final active = _safeTranslationActive(tester, translateButton);
+    final notice = _safeTranslationFailureNotice(tester, translateButton);
+    // This bounded marker is parsed by android_gradle; no text or raw output.
+    // ignore: avoid_print
+    print(
+      'KOTOHA_ROUTE_OUTPUT_MISSING '
+      '${direction.sourceLanguage}-${direction.targetLanguage} '
+      '${count(lifetime?.modelsAcquired)} '
+      '${count(lifetime?.modelsReleased)} '
+      '${count(lifetime?.contextsAcquired)} '
+      '${count(lifetime?.contextsReleased)} '
+      '${count(delta(lifetime?.modelsAcquired, lifetimeBefore.modelsAcquired))} '
+      '${count(delta(lifetime?.modelsReleased, lifetimeBefore.modelsReleased))} '
+      '${count(delta(lifetime?.contextsAcquired, lifetimeBefore.contextsAcquired))} '
+      '${count(delta(lifetime?.contextsReleased, lifetimeBefore.contextsReleased))} '
+      '$active $notice',
+    );
+    fail('Workspace translation did not complete.');
+  }
+
   try {
     final translateButton = find.byKey(
       const ValueKey<String>('translate-on-device-0'),
@@ -278,6 +309,18 @@ Future<void> _translateDirection(
     latency.start();
     await tester.tap(translateButton);
     await tester.pump();
+    // The workspace marks a submitted job active before async admission. Let
+    // that local observation settle, then catch a silent pre-native return
+    // instead of spending the long inference-output timeout.
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(seconds: 1)),
+    );
+    await tester.pumpAndSettle();
+    if (!outputReady.isCompleted &&
+        outputController.text.trim().isEmpty &&
+        _safeTranslationActive(tester, translateButton) != 'active') {
+      await failMissingOutput(translateButton);
+    }
     var output = await tester.runAsync(
       () => outputReady.future.timeout(const Duration(minutes: 10)),
     );
@@ -286,39 +329,7 @@ Future<void> _translateDirection(
       final currentOutput = outputController.text;
       if (currentOutput.trim().isNotEmpty) output = currentOutput;
     }
-    if (output == null) {
-      _NativeLifetime? lifetime;
-      try {
-        lifetime = await _readNativeLifetime();
-      } on Exception {
-        // The stage remains useful when the opt-in native counter channel is
-        // unavailable; unknown values are not inferred as zero.
-      }
-      String count(int? value) => value?.toString() ?? 'unknown';
-      int? delta(int? after, int before) =>
-          after == null || after < before ? null : after - before;
-      final translateButton = find.byKey(
-        const ValueKey<String>('translate-on-device-0'),
-      );
-      final active = _safeTranslationActive(tester, translateButton);
-      final notice = _safeTranslationFailureNotice(tester, translateButton);
-      // This bounded marker is parsed by android_gradle; no text or raw output.
-      // ignore: avoid_print
-      print(
-        'KOTOHA_ROUTE_OUTPUT_MISSING '
-        '${direction.sourceLanguage}-${direction.targetLanguage} '
-        '${count(lifetime?.modelsAcquired)} '
-        '${count(lifetime?.modelsReleased)} '
-        '${count(lifetime?.contextsAcquired)} '
-        '${count(lifetime?.contextsReleased)} '
-        '${count(delta(lifetime?.modelsAcquired, lifetimeBefore.modelsAcquired))} '
-        '${count(delta(lifetime?.modelsReleased, lifetimeBefore.modelsReleased))} '
-        '${count(delta(lifetime?.contextsAcquired, lifetimeBefore.contextsAcquired))} '
-        '${count(delta(lifetime?.contextsReleased, lifetimeBefore.contextsReleased))} '
-        '$active $notice',
-      );
-      fail('Workspace translation did not complete.');
-    }
+    if (output == null) await failMissingOutput(translateButton);
     final targetPattern = direction.targetLanguage == 'ja'
         ? RegExp(r'[\u3040-\u30ff\u3400-\u9fff]')
         : RegExp(r'[A-Za-z]{2}');
