@@ -901,11 +901,15 @@ jobs:
           ORG_GRADLE_PROJECT_kotohaRuntimeInstrumentation: 'true'
         shell: bash
         run: |
+          # This UI smoke checks route completion, not translation quality; the
+          # separate PLaMo meaning screen owns the larger output budget.
           python3 tools/android_gradle.py run \
             --suite android-evidence-runtime-plamo \
             --summary-output "$RUNNER_TEMP/android-evidence-runtime-plamo-route-failure-summary.json" \
             --max-log-bytes "$KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES" \
             -- flutter test --no-pub --no-uninstall -d "$ANDROID_SERIAL" \
+              --dart-define=KOTOHA_TRANSLATION_MINIMUM_OUTPUT_TOKENS=8 \
+              --dart-define=KOTOHA_TRANSLATION_OUTPUT_TOKENS_PER_PROMPT_TOKEN=1 \
               integration_test/plamo_translation_route_test.dart
       - name: Require no default network after workspace translation
         id: evidence-runtime-plamo-offline-after
