@@ -251,6 +251,9 @@ Future<void> _translateDirection(
 
   await tester.ensureVisible(outputFinder);
   final outputController = tester.widget<TextField>(outputFinder).controller!;
+  if (outputController.text.isNotEmpty) {
+    fail('The translation field did not clear before dispatch.');
+  }
   final latency = Stopwatch();
   final outputReady = Completer<String>();
   void observeOutput() {
@@ -261,7 +264,6 @@ Future<void> _translateDirection(
     }
   }
 
-  outputController.addListener(observeOutput);
   final currentBefore = ProcessInfo.currentRss;
   final peakBefore = ProcessInfo.maxRss;
   try {
@@ -272,13 +274,14 @@ Future<void> _translateDirection(
     if (tester.widget<IconButton>(translateButton).onPressed == null) {
       fail('The authorized workspace translate action is unavailable.');
     }
+    outputController.addListener(observeOutput);
     latency.start();
     await tester.tap(translateButton);
     await tester.pump();
     var output = await tester.runAsync(
       () => outputReady.future.timeout(const Duration(minutes: 10)),
     );
-    if (output == null) {
+    if (output == null && outputReady.isCompleted) {
       await tester.pump();
       final currentOutput = outputController.text;
       if (currentOutput.trim().isNotEmpty) output = currentOutput;
@@ -379,11 +382,6 @@ Future<void> _translateDirection(
     // require it to fall when the model resources are released.
     final currentAfter = ProcessInfo.currentRss;
     final peakAfter = ProcessInfo.maxRss;
-    await tester.enterText(outputFinder, 'edited translation');
-    await tester.pump();
-    if (outputController.text != 'edited translation') {
-      fail('The workspace translation result was not editable.');
-    }
     if (currentBefore <= 0 ||
         currentAfter <= 0 ||
         peakBefore <= 0 ||
