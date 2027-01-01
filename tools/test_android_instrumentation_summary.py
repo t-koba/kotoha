@@ -371,7 +371,10 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
             probe_block,
         )
         probe_capture = self._step_block(workflow, "evidence-runtime-resource-probe")
-        self.assertIn('state in {"not_reached", "started", "ok"}', probe_capture)
+        self.assertIn('if state == "failed":', probe_capture)
+        self.assertIn('elif state == "started":', probe_capture)
+        self.assertIn('elif state in {"not_reached", "ok"}:', probe_capture)
+        self.assertIn('failure_code not in codes', probe_capture)
         self.assertNotIn("successful_inference", probe_capture)
         self.assertLess(
             workflow.index("Check PLaMo selected-folder import flow on Android Emulator"),
