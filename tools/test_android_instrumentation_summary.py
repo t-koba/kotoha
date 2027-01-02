@@ -335,7 +335,7 @@ class AndroidInstrumentationSummaryTests(unittest.TestCase):
         self.assertIn(
             "integration_test/plamo_translation_route_test.dart", workflow
         )
-        self.assertIn("len(row) != 17", workflow)
+        self.assertIn("len(row) != 18", workflow)
         self.assertIn("lifecycle != (1, 1, 1, 1, 0, 0)", workflow)
         self.assertIn("models_live_after_job", workflow)
         self.assertIn("integration_test/plamo_import_handoff_test.dart", workflow)
