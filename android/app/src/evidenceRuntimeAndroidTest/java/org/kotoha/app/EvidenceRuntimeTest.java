@@ -1743,8 +1743,10 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
         request.put("modelRetentionBudgetBytes", 536870912L);
         Map<String, Object> generationBudget = new HashMap<>();
         generationBudget.put("max_prompt_tokens", 4096);
-        generationBudget.put("minimum_output_tokens", 96);
-        generationBudget.put("output_tokens_per_prompt_token", 6);
+        // This short output only exercises package-lease teardown; the F01
+        // batch above owns the larger generation budget and meaning assessment.
+        generationBudget.put("minimum_output_tokens", 8);
+        generationBudget.put("output_tokens_per_prompt_token", 1);
         request.put("generationBudget", generationBudget);
         Map<String, Object> segment = new HashMap<>();
         segment.put("promptUtf8", pfml3Prompt("en", "ja", "Hello")
