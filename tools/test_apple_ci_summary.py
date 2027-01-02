@@ -29,6 +29,7 @@ STAGE_STEPS_MACOS = {
     "profile_decode": "macos-profile-decode",
     "profile_editor": "macos-profile-editor",
     "validation_build": "validation-build",
+    "native_vision_tests": "macos-native-vision-tests",
     "native_export_compile": "macos-native-export-compile",
     "native_export_ui_test": "macos-native-export-ui-test",
     "native_cancel": "macos-native-cancel",

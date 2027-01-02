@@ -216,14 +216,16 @@ Future<String?> recognizeImageText({required String sourceLanguage}) async {
   return text;
 }
 
-/// Recognizes one image-only PDF page with iOS's on-device Vision service.
+/// Recognizes one image-only PDF page with Apple's on-device Vision service.
 /// The caller keeps the selected PDF bytes only for the active import.
 Future<PdfTextPage> recognizePdfPageText({
   required Uint8List bytes,
   required PdfTextPage page,
   required String sourceLanguage,
 }) async {
-  if (defaultTargetPlatform != TargetPlatform.iOS || kIsWeb) {
+  final platform = defaultTargetPlatform;
+  if (kIsWeb ||
+      (platform != TargetPlatform.iOS && platform != TargetPlatform.macOS)) {
     throw const ImageRecognitionFailed();
   }
   if (!page.needsOcr) throw const ImageRecognitionFailed();

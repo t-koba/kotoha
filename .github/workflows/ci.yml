@@ -1097,6 +1097,22 @@ jobs:
       - name: Build macOS debug validation app
         id: validation-build
         run: flutter build macos --debug --no-pub
+      - name: Test bounded native Apple Vision image and PDF OCR
+        id: macos-native-vision-tests
+        if: ${{ !cancelled() && steps.validation-build.outcome == 'success' }}
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          xcodebuild test -workspace macos/Runner.xcworkspace -scheme Runner \
+            -configuration Debug -sdk macosx \
+            -resultBundlePath "$RUNNER_TEMP/macos-native-vision-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.xcresult" \
+            -destination "platform=macOS" -destination-timeout 60 \
+            -only-testing:RunnerTests/RunnerTests/testFastVisionRecognizesBoundedSyntheticEnglishImage \
+            -only-testing:RunnerTests/RunnerTests/testMacPdfPageRecognitionPreservesRotatedBoundsAndFailsClosed \
+            -parallel-testing-enabled NO -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance 60 \
+            -maximum-test-execution-time-allowance 60 \
+            CODE_SIGN_IDENTITY="-"
       - name: Compile macOS native export panel XCTest
         id: macos-native-export-compile
         run: |
@@ -1258,6 +1274,7 @@ jobs:
           KOTOHA_MACOS_STAGE_PROFILE_DECODE: ${{ steps.macos-profile-decode.outcome }}
           KOTOHA_MACOS_STAGE_PROFILE_EDITOR: ${{ steps.macos-profile-editor.outcome }}
           KOTOHA_MACOS_STAGE_VALIDATION_BUILD: ${{ steps.validation-build.outcome }}
+          KOTOHA_MACOS_STAGE_NATIVE_VISION_TESTS: ${{ steps.macos-native-vision-tests.outcome }}
           KOTOHA_MACOS_STAGE_NATIVE_EXPORT_COMPILE: ${{ steps.macos-native-export-compile.outcome }}
           KOTOHA_MACOS_STAGE_NATIVE_EXPORT_UI_TEST: ${{ steps.macos-native-export-ui-test.outcome }}
           KOTOHA_MACOS_STAGE_NATIVE_CANCEL: ${{ steps.macos-native-cancel.outcome }}

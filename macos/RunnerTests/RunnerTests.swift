@@ -1,10 +1,12 @@
 import AVFoundation
+import AppKit
 import CoreGraphics
 import CoreText
 import Foundation
 import FlutterMacOS
 import Speech
 import ImageIO
+import PDFKit
 import XCTest
 
 @testable import Kotoha
@@ -38,6 +40,81 @@ final class RunnerTests: XCTestCase {
     )
   }
 
+
+  @MainActor
+  func testMacPdfPageRecognitionPreservesRotatedBoundsAndFailsClosed() throws {
+    let bytes = try syntheticScannedPDF(
+      lines: ["Kotoha PDF 123", "Page OCR 456"], rotation: 90
+    )
+    guard let provider = CGDataProvider(data: bytes as CFData),
+      let document = CGPDFDocument(provider), let pdfPage = document.page(at: 1) else {
+      throw CocoaError(.fileReadCorruptFile)
+    }
+    let cropBox = pdfPage.getBoxRect(.cropBox)
+    let plugin = MacTextImportPlugin(
+      audioRecognition: MacAudioTextRecognition(enabled: { false }, durationLimit: { nil })
+    )
+
+    func recognize(
+      _ input: Data,
+      sourceLanguage: String,
+      pageIndex: Int = 0,
+      maxBytes: Int = MacImageTextReader.maximumInputBytes
+    ) throws -> Any? {
+      let completed = expectation(description: "Mac PDF page recognition")
+      var response: Any?
+      plugin.handle(
+        FlutterMethodCall(
+          methodName: "recognizePdfPageText",
+          arguments: [
+            "bytes": FlutterStandardTypedData(bytes: input),
+            "pageIndex": pageIndex,
+            "sourceLanguage": sourceLanguage,
+            "maxBytes": maxBytes,
+          ]
+        )
+      ) { value in
+        response = value
+        completed.fulfill()
+      }
+      wait(for: [completed], timeout: 30)
+      return response
+    }
+
+    let result = try XCTUnwrap(try recognize(bytes, sourceLanguage: "en-US") as? [String: Any])
+    XCTAssertEqual(result["pageIndex"] as? Int, 0)
+    let regions = try XCTUnwrap(result["regions"] as? [[String: Any]])
+    XCTAssertEqual(regions.count, 2)
+    XCTAssertEqual(regions[0]["text"] as? String, "Kotoha PDF 123")
+    for region in regions {
+      let left = try XCTUnwrap(region["left"] as? Double)
+      let bottom = try XCTUnwrap(region["bottom"] as? Double)
+      let right = try XCTUnwrap(region["right"] as? Double)
+      let top = try XCTUnwrap(region["top"] as? Double)
+      XCTAssertGreaterThan(right, left)
+      XCTAssertGreaterThan(top, bottom)
+      XCTAssertGreaterThanOrEqual(left, cropBox.minX - 1)
+      XCTAssertGreaterThanOrEqual(bottom, cropBox.minY - 1)
+      XCTAssertLessThanOrEqual(right, cropBox.maxX + 1)
+      XCTAssertLessThanOrEqual(top, cropBox.maxY + 1)
+    }
+
+    let unsupported = try XCTUnwrap(try recognize(bytes, sourceLanguage: "zz") as? FlutterError)
+    XCTAssertEqual(unsupported.code, "image_language_unavailable")
+    let oversized = try XCTUnwrap(
+      try recognize(bytes, sourceLanguage: "en-US", maxBytes: bytes.count - 1) as? FlutterError
+    )
+    XCTAssertEqual(oversized.code, "too_large")
+    let missingPage = try XCTUnwrap(
+      try recognize(bytes, sourceLanguage: "en-US", pageIndex: 1) as? FlutterError
+    )
+    XCTAssertEqual(missingPage.code, "image_recognition_failed")
+    let blankBytes = try syntheticScannedPDF(lines: [], rotation: 0)
+    let blank = try XCTUnwrap(
+      try recognize(blankBytes, sourceLanguage: "en-US") as? FlutterError
+    )
+    XCTAssertEqual(blank.code, "no_text_recognized")
+  }
 
   func testMacSpeechConfigurationAndOnDeviceRequestAreExplicit() throws {
     let bundle = Bundle(for: AppDelegate.self)
@@ -240,6 +317,26 @@ final class RunnerTests: XCTestCase {
     if let error = error { throw error }
     let generated = try AVAudioFile(forReading: url)
     XCTAssertGreaterThan(generated.length, 0)
+  }
+
+  private func syntheticScannedPDF(lines: [String], rotation: Int) throws -> Data {
+    let bytes = try syntheticImage(lines: lines)
+    guard let source = CGImageSourceCreateWithData(bytes as CFData, nil),
+      let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+      throw CocoaError(.fileReadCorruptFile)
+    }
+    let document = PDFDocument()
+    guard let page = PDFPage(
+      image: NSImage(cgImage: image, size: NSSize(width: CGFloat(image.width), height: CGFloat(image.height)))
+    ) else {
+      throw CocoaError(.fileWriteUnknown)
+    }
+    page.rotation = rotation
+    document.insert(page, at: 0)
+    guard let result = document.dataRepresentation() else {
+      throw CocoaError(.fileWriteUnknown)
+    }
+    return result
   }
 
   private func syntheticImage(lines: [String]) throws -> Data {

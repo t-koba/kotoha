@@ -3,9 +3,9 @@
 ## Current Kotoha state
 
 Kotoha provides narrow, user-triggered Apple Vision routes to editable text.
-**Recognize text in image** selects one still image on iOS or macOS; the iOS
-PDF reading-order review can separately recognize one image-only page at a
-time. `KotohaImageTextRecognitionLevel` in each Apple app's `Info.plist`
+**Recognize text in image** selects one still image on iOS or macOS; the PDF
+reading-order review on both platforms can separately recognize one image-only
+page at a time. `KotohaImageTextRecognitionLevel` in each Apple app's `Info.plist`
 sets the policy: `accurate` for iOS and `fast` for macOS because the measured
 macOS host failed the accurate request. Existing PDF text-layer blocks remain
 authoritative; OCR does not
@@ -22,9 +22,8 @@ unreported language is guessed. ImageIO orientation metadata is validated and
 passed to Vision's [orientation-aware data
 initializer](https://developer.apple.com/documentation/vision/vnimagerequesthandler/init%28data%3Aorientation%3Aoptions%3A)).
 Absent image metadata is upright; malformed values fail closed. No image translation, crop editor, PDF reconstruction, camera or live capture
-is provided. No equivalent route is enabled on Android, Windows or web; macOS
-image-only PDF pages and Android image-only PDF pages remain marked as needing
-OCR.
+is provided. No equivalent route is enabled on Android, Windows or web;
+image-only PDF pages on those platforms remain marked as needing OCR.
 
 The existing source-replacement confirmation is used when the editor already
 contains text; translation text stays in place and may be marked for review
@@ -208,8 +207,9 @@ API, not adoption or a quality/platform claim.
 Vendor descriptions establish neither Kotoha quality nor the F06/F07/F10
 workflows. Vision's on-device/offline statement does not prove the app's full
 file lifecycle, privacy behavior, language coverage on supported OS versions,
-reading order, layout fidelity or performance. Only the narrow iOS still-image and selected image-only PDF-page routes, plus
-the macOS single-image route, are enabled; the Android unbundled candidate is
+reading order, layout fidelity or performance. Only the narrow iOS and macOS
+still-image and selected image-only PDF-page routes are enabled; the Android
+unbundled candidate is
 not adopted, and broader OCR and image translation remain out of scope.
 
 ## Adoption gates
@@ -217,9 +217,10 @@ not adopted, and broader OCR and image translation remain out of scope.
 The standalone acceptance is a user-selected still image or one image-only
 page in an imported PDF yielding editable plain text in the existing source
 workspace without requiring translation. iOS connects image selection and PDF
-page review with the accurate request; macOS connects one selected image with
-the fast request. Both use runtime language reporting, bounded in-memory input,
-typed errors and the existing replacement confirmation. Source text or language
+page review with the accurate request; macOS connects one selected image and
+one selected PDF page with the fast request. Both use runtime language
+reporting, bounded in-memory input, typed errors and the existing replacement
+confirmation. Source text or language
 changes during recognition prevent stale text from being applied. PDF page
 regions can be reordered, but there is no crop editor, quality claim or
 translated-PDF reconstruction. The routes do not complete F06 image translation,
@@ -236,8 +237,8 @@ configured raster ceiling bounds input area but does not measure Vision's peak
 memory. File bytes are held in memory by Kotoha's adapter, but a system
 provider's staging/download behavior is outside that adapter's control. Until
 further evidence changes scope, keep claims at the Apple-only, user-selected,
-single-image/plain-text boundary (plus one iOS PDF page at a time) and expose
-unsupported languages honestly.
+single-image/plain-text boundary, plus one PDF page at a time on iOS and
+macOS, and expose unsupported languages honestly.
 
 For a separately installed OCR model such as Stockmark-OCR, additionally close
 the exact source/weight provenance and licence/notice inventory, establish a

@@ -110,6 +110,8 @@ final class MacTextImportPlugin: NSObject, FlutterPlugin {
       audioRecognition.cancel(call.arguments, result: result)
     case "recognizeImageBytes":
       recognizeImageBytes(call, result: result)
+    case "recognizePdfPageText":
+      recognizePdfPageText(call, result: result)
     default:
       result(FlutterMethodNotImplemented)
     }
@@ -151,6 +153,65 @@ final class MacTextImportPlugin: NSObject, FlutterPlugin {
         )
       } catch let error as ImageTextRecognitionFailure {
         value = Self.failure(error)
+      } catch {
+        value = Self.failure(.failed)
+      }
+      DispatchQueue.main.async { result(value) }
+    }
+  }
+
+  private func recognizePdfPageText(
+    _ call: FlutterMethodCall,
+    result: @escaping FlutterResult
+  ) {
+    guard let arguments = call.arguments as? [String: Any],
+      let typed = arguments["bytes"] as? FlutterStandardTypedData,
+      let maxBytes = Self.integer(arguments["maxBytes"]),
+      (1...MacImageTextReader.maximumInputBytes).contains(maxBytes),
+      let pageIndex = Self.integer(arguments["pageIndex"]), pageIndex >= 0,
+      let sourceLanguage = arguments["sourceLanguage"] as? String,
+      sourceLanguage.utf8.count <= 64 else {
+      result(Self.failure(.failed))
+      return
+    }
+    guard let maximumPixels = Self.integer(
+      Bundle.main.object(forInfoDictionaryKey: "KotohaImageTextMaxPixels")
+    ), maximumPixels > 0,
+      let configuredLevel = Bundle.main.object(
+        forInfoDictionaryKey: "KotohaImageTextRecognitionLevel"
+      ) as? String,
+      let recognitionLevel = AppleVisionRecognitionLevel(rawValue: configuredLevel) else {
+      result(Self.failure(.failed))
+      return
+    }
+    let bytes = typed.data
+    DispatchQueue.global(qos: .userInitiated).async {
+      let value: Any
+      do {
+        let page = try AppleVisionPdfPageRecognition.recognize(
+          bytes,
+          pageIndex: pageIndex,
+          maxBytes: maxBytes,
+          maximumPixels: maximumPixels,
+          sourceLanguage: sourceLanguage,
+          level: recognitionLevel
+        )
+        value = [
+          "pageIndex": page.pageIndex,
+          "regions": page.regions.map { region in
+            [
+              "left": Double(region.bounds.minX), "bottom": Double(region.bounds.minY),
+              "right": Double(region.bounds.maxX), "top": Double(region.bounds.maxY),
+              "text": region.text,
+            ]
+          },
+        ]
+      } catch AppleVisionPdfPageFailure.tooLarge {
+        value = Self.failure(.tooLarge)
+      } catch AppleVisionPdfPageFailure.languageUnavailable {
+        value = Self.failure(.languageUnavailable)
+      } catch AppleVisionPdfPageFailure.noTextRecognized {
+        value = Self.failure(.noTextRecognized)
       } catch {
         value = Self.failure(.failed)
       }

@@ -13,6 +13,7 @@ STAGES = (
     "profile_decode",
     "profile_editor",
     "validation_build",
+    "native_vision_tests",
     "native_export_compile",
     "native_export_ui_test",
     "native_cancel",

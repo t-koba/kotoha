@@ -188,6 +188,65 @@ void main() {
   );
 
   test(
+    'macOS image-only PDF page recognition uses the shared Vision channel',
+    () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      const channel = MethodChannel('org.kotoha/text_import');
+      final page = PdfTextPage(
+        pageIndex: 2,
+        width: 612,
+        height: 792,
+        rotation: 90,
+        regions: const [],
+      );
+      final bytes = Uint8List.fromList([0x25, 0x50, 0x44, 0x46]);
+      final calls = <MethodCall>[];
+      binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+        call,
+      ) async {
+        calls.add(call);
+        expect(call.method, 'recognizePdfPageText');
+        expect(call.arguments, {
+          'bytes': bytes,
+          'pageIndex': page.pageIndex,
+          'sourceLanguage': 'en-US',
+          'maxBytes': maxTextImportBytes,
+        });
+        return {
+          'pageIndex': page.pageIndex,
+          'regions': [
+            {
+              'left': 30.0,
+              'bottom': 40.0,
+              'right': 200.0,
+              'top': 80.0,
+              'text': 'Recognized page text',
+            },
+          ],
+        };
+      });
+      addTearDown(() {
+        binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null);
+        debugDefaultTargetPlatformOverride = null;
+      });
+
+      final recognized = await recognizePdfPageText(
+        bytes: bytes,
+        page: page,
+        sourceLanguage: 'en-US',
+      );
+      expect(calls, hasLength(1));
+      expect(recognized.pageIndex, page.pageIndex);
+      expect(recognized.rotation, page.rotation);
+      expect(recognized.regions.single.text, 'Recognized page text');
+      expect(recognized.regions.single.bounds.left, 30);
+      expect(recognized.regions.single.bounds.bottom, 40);
+      expect(recognized.regions.single.bounds.right, 200);
+      expect(recognized.regions.single.bounds.top, 80);
+    },
+  );
+
+  test(
     'macOS audio transcription sends bounded selected bytes to Speech',
     () async {
       debugDefaultTargetPlatformOverride = TargetPlatform.macOS;

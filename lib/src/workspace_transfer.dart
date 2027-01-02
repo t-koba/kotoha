@@ -94,13 +94,17 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
     if (name.endsWith('.pdf')) {
       var layout = await decodePdfDocumentLayout(bytes);
       if (!mounted) return null;
+      final pdfPageOcrAvailable =
+          !kIsWeb &&
+          (defaultTargetPlatform == TargetPlatform.iOS ||
+              defaultTargetPlatform == TargetPlatform.macOS);
       if (layout.needsOrderReview ||
-          (Platform.isIOS && layout.pages.any((page) => page.needsOcr))) {
+          (pdfPageOcrAvailable && layout.pages.any((page) => page.needsOcr))) {
         final reviewed = await showDialog<PdfDocumentLayout>(
           context: context,
           builder: (context) => PdfReadingOrderDialog(
             layout: layout,
-            recognizePage: Platform.isIOS
+            recognizePage: pdfPageOcrAvailable
                 ? (page) async {
                     onPdfOcrStarted?.call();
                     return recognizePdfPageText(
