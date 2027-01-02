@@ -70,6 +70,79 @@ void main() {
     expect(parsed!.cues.single.text, transcript);
   });
 
+  test('bounds unpunctuated and long sentence cues using segment timing', () {
+    const transcript = 'one two three four five six seven eight';
+    const words = [
+      'one',
+      'two',
+      'three',
+      'four',
+      'five',
+      'six',
+      'seven',
+      'eight',
+    ];
+    final segments = <TimedSpeechSegment>[];
+    var searchFrom = 0;
+    for (var index = 0; index < words.length; index++) {
+      final word = words[index];
+      final textStart = transcript.indexOf(word, searchFrom);
+      segments.add(
+        TimedSpeechSegment(
+          startSeconds: index.toDouble(),
+          durationSeconds: 0.5,
+          textRangeStart: textStart,
+          textRangeLength: word.length,
+        ),
+      );
+      searchFrom = textStart + word.length;
+    }
+
+    final parsed = parseSubtitleDocument(
+      timedSpeechTranscriptAsWebVtt(transcript, segments),
+    );
+    expect(parsed, isNotNull);
+    expect(parsed!.cues.map((cue) => cue.text), [
+      'one two three four five',
+      'six seven eight',
+    ]);
+    expect(parsed.cues.map((cue) => cue.start.inMilliseconds), [0, 5000]);
+    expect(parsed.cues.map((cue) => cue.end.inMilliseconds), [4500, 7500]);
+    expect(
+      parsed.cues.every(
+        (cue) => cue.end - cue.start <= const Duration(seconds: 5),
+      ),
+      isTrue,
+    );
+
+    final longSentence = parseSubtitleDocument(
+      timedSpeechTranscriptAsWebVtt('$transcript.', segments),
+    );
+    expect(longSentence, isNotNull);
+    expect(longSentence!.cues.map((cue) => cue.text), [
+      'one two three four five',
+      'six seven eight.',
+    ]);
+    expect(
+      longSentence.cues.every(
+        (cue) => cue.end - cue.start <= const Duration(seconds: 5),
+      ),
+      isTrue,
+    );
+
+    expect(
+      () => timedSpeechTranscriptAsWebVtt('one utterance', const [
+        TimedSpeechSegment(
+          startSeconds: 0,
+          durationSeconds: 5.1,
+          textRangeStart: 0,
+          textRangeLength: 13,
+        ),
+      ]),
+      throwsA(isA<AudioSubtitleTimingUnavailable>()),
+    );
+  });
+
   test('fails closed for unusable segment timing and cue bounds', () {
     expect(
       () => timedSpeechTranscriptAsWebVtt('hello', const []),

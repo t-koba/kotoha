@@ -46,14 +46,18 @@ a missing or invalid policy fails closed. A matching request ID cancels only
 the active operation, removes temporary files and ignores late results.
 Cancellation and recognition failures do not apply text to the workspace.
 
-Timed subtitle import groups final segments at recognized Unicode
-sentence-terminal punctuation and leaves an unfinished final sentence as one
-editable cue. Missing, invalid or out-of-range segment timing and documents
-beyond the subtitle editor's source/cue limits fail without changing the draft;
-the recognizer's ranges and timestamps are not a claim about transcription
-quality. Neither platform route provides live captions, speaker labels or
-playback synchronization. macOS does not import video. Full F17/F18 acceptance
-remains open; the related media requirements are in the
+Timed requests enable Apple's `addsPunctuation` property on iOS 16+ and
+macOS 13+; plain-text transcription leaves it off. The converter groups final
+segments at recognized Unicode sentence-terminal punctuation. If punctuation
+is absent or a sentence is longer, it closes before a segment would take the
+cue past five seconds. If a single segment itself exceeds five seconds, it
+fails closed rather than inventing timing within the segment. Missing, invalid
+or out-of-range segment timing and documents beyond
+the subtitle editor's source/cue limits fail without changing the draft; the
+recognizer's ranges and timestamps are not a claim about transcription quality.
+Neither platform route provides live captions, speaker labels or playback
+synchronization. macOS does not import video. Full F17/F18 acceptance remains
+open; the related media requirements are in the
 [acceptance matrix](appendices/acceptance_matrix.md).
 
 The Apple API documents `SFSpeechURLRecognitionRequest` for recorded-file
@@ -61,7 +65,7 @@ recognition on macOS 10.15+, and both `supportsOnDeviceRecognition` and
 `requiresOnDeviceRecognition` on macOS 10.15+. Kotoha's macOS deployment target
 is 12.0. See Apple's [`SFSpeechURLRecognitionRequest`](https://developer.apple.com/documentation/speech/sfspeechurlrecognitionrequest),
 [`requiresOnDeviceRecognition`](https://developer.apple.com/documentation/speech/sfspeechrecognitionrequest/requiresondevicerecognition)
-and [`supportsOnDeviceRecognition`](https://developer.apple.com/documentation/speech/sfspeechrecognizer/supportsondevicerecognition) references. Apple's [`SFTranscriptionSegment`](https://developer.apple.com/documentation/speech/sftranscriptionsegment) exposes an `NSRange` into the parent transcription's formatted string and the segment's start and duration, which the timed import uses to construct editable cues.
+and [`supportsOnDeviceRecognition`](https://developer.apple.com/documentation/speech/sfspeechrecognizer/supportsondevicerecognition) references. Apple defines an [`SFTranscriptionSegment`](https://developer.apple.com/documentation/speech/sftranscriptionsegment) as a discrete utterance that may contain a word or a group of words; its UTF-16 range, start and duration provide the source text and timing for editable cues. The converter does not estimate timing inside a segment. Apple's [`addsPunctuation`](https://developer.apple.com/documentation/speech/sfspeechrecognitionrequest/addspunctuation) is available on iOS 16+ and macOS 13+ and inserts sentence punctuation when enabled; older supported OS versions use the segment-boundary duration fallback above.
 
 ## Android platform API assessment
 

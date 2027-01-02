@@ -163,14 +163,31 @@ class RunnerTests: XCTestCase {
     XCTAssertEqual(stops, 3, "An over-duration file releases its scope immediately")
   }
 
-  func testSpeechRequestRequiresOnDeviceRecognitionAndDisablesPartialResults() throws {
+  func testSpeechRequestUsesPunctuationOnlyForTimedSubtitles() throws {
     let url = URL(fileURLWithPath: "/synthetic/audio.m4a")
-    XCTAssertNil(TextImportPlugin.makeOnDeviceSpeechRequest(url: url, supported: false))
-    let request = try XCTUnwrap(
-      TextImportPlugin.makeOnDeviceSpeechRequest(url: url, supported: true)
+    XCTAssertNil(
+      TextImportPlugin.makeOnDeviceSpeechRequest(
+        url: url, supported: false, includeTiming: true
+      )
     )
-    XCTAssertTrue(request.requiresOnDeviceRecognition)
-    XCTAssertFalse(request.shouldReportPartialResults)
+    let plain = try XCTUnwrap(
+      TextImportPlugin.makeOnDeviceSpeechRequest(
+        url: url, supported: true, includeTiming: false
+      )
+    )
+    let timed = try XCTUnwrap(
+      TextImportPlugin.makeOnDeviceSpeechRequest(
+        url: url, supported: true, includeTiming: true
+      )
+    )
+    for request in [plain, timed] {
+      XCTAssertTrue(request.requiresOnDeviceRecognition)
+      XCTAssertFalse(request.shouldReportPartialResults)
+    }
+    if #available(iOS 16.0, macOS 13.0, *) {
+      XCTAssertFalse(plain.addsPunctuation)
+      XCTAssertTrue(timed.addsPunctuation)
+    }
   }
 
   private func writeSilenceAudio(to url: URL, seconds: TimeInterval) throws {

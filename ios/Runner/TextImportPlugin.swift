@@ -1087,7 +1087,9 @@ final class TextImportPlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate,
     }
     guard recognizer.isAvailable,
       let speechRequest = Self.makeOnDeviceSpeechRequest(
-        url: audioURL, supported: recognizer.supportsOnDeviceRecognition
+        url: audioURL,
+        supported: recognizer.supportsOnDeviceRecognition,
+        includeTiming: request.includeTiming
       ) else {
       stopAudioAccess()
       finish(request, value: Self.failure(TextImportFailure.audioOnDeviceUnavailable.channelCode))
@@ -1138,12 +1140,16 @@ final class TextImportPlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate,
 
   static func makeOnDeviceSpeechRequest(
     url: URL,
-    supported: Bool
+    supported: Bool,
+    includeTiming: Bool
   ) -> SFSpeechURLRecognitionRequest? {
     guard supported else { return nil }
     let request = SFSpeechURLRecognitionRequest(url: url)
     request.requiresOnDeviceRecognition = true
     request.shouldReportPartialResults = false
+    if #available(iOS 16.0, macOS 13.0, *) {
+      request.addsPunctuation = includeTiming
+    }
     return request
   }
 

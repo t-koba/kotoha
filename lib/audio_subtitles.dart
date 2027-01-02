@@ -22,6 +22,7 @@ class AudioSubtitleTimingUnavailable extends FormatException {
 }
 
 const _maxExactMicroseconds = 9007199254740991;
+const _maxGeneratedCueDurationMicroseconds = 5 * Duration.microsecondsPerSecond;
 
 int _microseconds(double seconds) {
   final value = seconds * Duration.microsecondsPerSecond;
@@ -40,8 +41,9 @@ final RegExp _sentenceEnd = RegExp(
 ///
 /// Segment ranges use UTF-16 offsets, as does Dart [String]. Text between
 /// ranges stays in the cue, preserving the recognizer's spacing and
-/// punctuation. Cues end only at recognized sentence-terminal punctuation;
-/// an unfinished final sentence remains one editable cue.
+/// punctuation. Cues end at sentence-terminal punctuation, or close before a
+/// segment would take them past five seconds. A segment longer than five
+/// seconds fails closed rather than inventing timing inside that segment.
 String timedSpeechTranscriptAsWebVtt(
   String transcript,
   List<TimedSpeechSegment> segments,
@@ -58,6 +60,27 @@ String timedSpeechTranscriptAsWebVtt(
   var cueEndMicros = 0;
   var previousRangeEnd = 0;
   var previousStartMicros = -1;
+
+  void closeCue(int textEnd) {
+    final startMicros = cueStartMicros;
+    if (startMicros == null) {
+      throw const AudioSubtitleTimingUnavailable();
+    }
+    final text = transcript.substring(cueStart, textEnd).trimRight();
+    if (text.trim().isEmpty || cues.length >= maxSubtitleCues) {
+      throw const AudioSubtitleTimingUnavailable();
+    }
+    cues.add(
+      SubtitleCue(
+        start: Duration(microseconds: startMicros),
+        end: Duration(microseconds: cueEndMicros),
+        text: text,
+      ),
+    );
+    cueStart = textEnd;
+    cueStartMicros = null;
+    cueEndMicros = 0;
+  }
 
   for (var index = 0; index < segments.length; index++) {
     final segment = segments[index];
@@ -80,10 +103,20 @@ String timedSpeechTranscriptAsWebVtt(
     final endSeconds = start + duration;
     final startMicros = _microseconds(start);
     final endMicros = _microseconds(endSeconds);
-    if (startMicros < previousStartMicros || endMicros <= startMicros) {
+    if (startMicros < previousStartMicros ||
+        endMicros <= startMicros ||
+        endMicros - startMicros > _maxGeneratedCueDurationMicroseconds) {
       throw const AudioSubtitleTimingUnavailable();
     }
 
+    final candidateCueEndMicros = endMicros > cueEndMicros
+        ? endMicros
+        : cueEndMicros;
+    if (cueStartMicros != null &&
+        candidateCueEndMicros - cueStartMicros! >
+            _maxGeneratedCueDurationMicroseconds) {
+      closeCue(rangeStart);
+    }
     if (cueStartMicros == null) {
       cueStartMicros = startMicros;
       cueEndMicros = startMicros;
@@ -101,35 +134,12 @@ String timedSpeechTranscriptAsWebVtt(
     }
     final cueText = transcript.substring(cueStart, textEnd);
     if (_sentenceEnd.hasMatch(cueText.trimRight())) {
-      final visibleText = cueText.trimRight();
-      if (visibleText.trim().isEmpty || cues.length >= maxSubtitleCues) {
-        throw const AudioSubtitleTimingUnavailable();
-      }
-      cues.add(
-        SubtitleCue(
-          start: Duration(microseconds: cueStartMicros!),
-          end: Duration(microseconds: cueEndMicros),
-          text: visibleText,
-        ),
-      );
-      cueStart = textEnd;
-      cueStartMicros = null;
-      cueEndMicros = 0;
+      closeCue(textEnd);
     }
   }
 
   if (cueStart < transcript.length) {
-    final text = transcript.substring(cueStart).trimRight();
-    if (text.trim().isEmpty || cues.length >= maxSubtitleCues) {
-      throw const AudioSubtitleTimingUnavailable();
-    }
-    cues.add(
-      SubtitleCue(
-        start: Duration(microseconds: cueStartMicros!),
-        end: Duration(microseconds: cueEndMicros),
-        text: text,
-      ),
-    );
+    closeCue(transcript.length);
   }
   if (cues.isEmpty || cues.any((cue) => cue.end <= cue.start)) {
     throw const AudioSubtitleTimingUnavailable();

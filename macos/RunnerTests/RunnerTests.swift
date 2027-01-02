@@ -138,12 +138,29 @@ final class RunnerTests: XCTestCase {
     XCTAssertNil(bundle.object(forInfoDictionaryKey: "NSMicrophoneUsageDescription"))
 
     let url = URL(fileURLWithPath: "/synthetic/audio.wav")
-    XCTAssertNil(MacAudioTextRecognition.makeOnDeviceSpeechRequest(url: url, supported: false))
-    let request = try XCTUnwrap(
-      MacAudioTextRecognition.makeOnDeviceSpeechRequest(url: url, supported: true)
+    XCTAssertNil(
+      MacAudioTextRecognition.makeOnDeviceSpeechRequest(
+        url: url, supported: false, includeTiming: true
+      )
     )
-    XCTAssertTrue(request.requiresOnDeviceRecognition)
-    XCTAssertFalse(request.shouldReportPartialResults)
+    let plain = try XCTUnwrap(
+      MacAudioTextRecognition.makeOnDeviceSpeechRequest(
+        url: url, supported: true, includeTiming: false
+      )
+    )
+    let timed = try XCTUnwrap(
+      MacAudioTextRecognition.makeOnDeviceSpeechRequest(
+        url: url, supported: true, includeTiming: true
+      )
+    )
+    for request in [plain, timed] {
+      XCTAssertTrue(request.requiresOnDeviceRecognition)
+      XCTAssertFalse(request.shouldReportPartialResults)
+    }
+    if #available(iOS 16.0, macOS 13.0, *) {
+      XCTAssertFalse(plain.addsPunctuation)
+      XCTAssertTrue(timed.addsPunctuation)
+    }
   }
 
   func testAppleRecognitionLanguageNeedsExactOrUniqueBaseMatch() {

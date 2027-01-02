@@ -126,10 +126,12 @@ subtitle translation suggests `translation.srt` or `translation.vtt` to match
 the format.
 On iOS and macOS, the optional **Transcribe as timed subtitles** action uses
 Apple Speech on the selected file, requires on-device recognition, and creates
-editable WebVTT cues from final segment timing. iOS also accepts a video with
-exactly one audio track; macOS accepts audio files only. If usable timings are
-unavailable, the current draft stays unchanged and plain-text transcription
-remains available as a separate action.
+editable WebVTT cues from final segment timing. Recognized sentence punctuation
+sets cue breaks when available; otherwise cues close at segment boundaries
+before they would exceed five seconds. The converter never invents timing
+inside a segment; if one segment exceeds five seconds, the draft stays
+unchanged. iOS also accepts a video with exactly one audio track; macOS accepts
+audio files only. Plain-text transcription remains available separately.
 
 Copying or exporting a flagged translation or
 the whole workspace asks you to cancel or **Continue anyway** without marking
