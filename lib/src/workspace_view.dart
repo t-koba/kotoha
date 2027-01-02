@@ -599,72 +599,69 @@ mixin _WorkspaceView on State<TextWorkspacePage>
                         ),
                         const SizedBox(height: 12),
                         if (!kIsWeb &&
-                            (defaultTargetPlatform == TargetPlatform.macOS ||
-                                defaultTargetPlatform ==
-                                    TargetPlatform.windows ||
-                                defaultTargetPlatform ==
-                                    TargetPlatform.android ||
-                                defaultTargetPlatform == TargetPlatform.iOS))
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: OutlinedButton.icon(
-                              key: const ValueKey('import-source'),
-                              onPressed: _modelActionsDisabled
-                                  ? null
-                                  : _importSource,
-                              icon: const Icon(Icons.file_open_outlined),
-                              label: Text(strings.importSource),
-                            ),
-                          ),
-                        if (!kIsWeb &&
                             (defaultTargetPlatform == TargetPlatform.iOS ||
                                 defaultTargetPlatform == TargetPlatform.macOS ||
                                 defaultTargetPlatform ==
-                                    TargetPlatform.windows)) ...[
-                          const SizedBox(height: 8),
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: OutlinedButton.icon(
-                              key: const ValueKey('import-source-image-text'),
-                              onPressed: _modelActionsDisabled
-                                  ? null
-                                  : _importImageText,
-                              icon: const Icon(Icons.image_search_outlined),
-                              label: Text(strings.imageTextImportButton),
-                            ),
-                          ),
-                        ],
-                        if (!kIsWeb &&
-                            (defaultTargetPlatform == TargetPlatform.iOS ||
+                                    TargetPlatform.windows ||
                                 defaultTargetPlatform ==
-                                    TargetPlatform.macOS) &&
-                            _audioTextFeatureEnabled) ...[
-                          const SizedBox(height: 8),
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: OutlinedButton.icon(
-                              key: const ValueKey('import-source-audio-text'),
-                              onPressed: _modelActionsDisabled
-                                  ? null
-                                  : _importAudioText,
-                              icon: const Icon(Icons.audio_file_outlined),
-                              label: Text(
-                                defaultTargetPlatform == TargetPlatform.iOS
-                                    ? strings.audioTextImportButton
-                                    : strings.audioFileTextImportButton,
+                                    TargetPlatform.android))
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              OutlinedButton.icon(
+                                key: const ValueKey('import-source'),
+                                onPressed: _modelActionsDisabled
+                                    ? null
+                                    : _importSource,
+                                icon: const Icon(Icons.file_open_outlined),
+                                label: Text(strings.importSource),
                               ),
-                            ),
+                              if (defaultTargetPlatform == TargetPlatform.iOS ||
+                                  defaultTargetPlatform ==
+                                      TargetPlatform.macOS ||
+                                  defaultTargetPlatform ==
+                                      TargetPlatform.windows)
+                                OutlinedButton.icon(
+                                  key: const ValueKey(
+                                    'import-source-image-text',
+                                  ),
+                                  onPressed: _modelActionsDisabled
+                                      ? null
+                                      : _importImageText,
+                                  icon: const Icon(Icons.image_search_outlined),
+                                  label: Text(strings.imageTextImportButton),
+                                ),
+                              if ((defaultTargetPlatform ==
+                                          TargetPlatform.iOS ||
+                                      defaultTargetPlatform ==
+                                          TargetPlatform.macOS) &&
+                                  _audioTextFeatureEnabled) ...[
+                                OutlinedButton.icon(
+                                  key: const ValueKey(
+                                    'import-source-audio-text',
+                                  ),
+                                  onPressed: _modelActionsDisabled
+                                      ? null
+                                      : _importAudioText,
+                                  icon: const Icon(Icons.audio_file_outlined),
+                                  label: Text(
+                                    defaultTargetPlatform == TargetPlatform.iOS
+                                        ? strings.audioTextImportButton
+                                        : strings.audioFileTextImportButton,
+                                  ),
+                                ),
+                                if (_audioTextImporting)
+                                  TextButton(
+                                    key: const ValueKey(
+                                      'cancel-audio-text-import',
+                                    ),
+                                    onPressed: _cancelAudioTextImport,
+                                    child: Text(strings.audioTextCancelButton),
+                                  ),
+                              ],
+                            ],
                           ),
-                          if (_audioTextImporting)
-                            Align(
-                              alignment: Alignment.centerLeft,
-                              child: TextButton(
-                                key: const ValueKey('cancel-audio-text-import'),
-                                onPressed: _cancelAudioTextImport,
-                                child: Text(strings.audioTextCancelButton),
-                              ),
-                            ),
-                        ],
                         if (_sourceImportNotice.message != null)
                           _NoticeBanner(
                             message: _sourceImportNotice.message!,
