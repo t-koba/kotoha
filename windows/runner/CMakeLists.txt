@@ -20,6 +20,9 @@ add_library(kotoha_image_text STATIC
   "image_text_recognition.cpp"
   "image_text_recognition.h"
 )
+# C++/WinRT uses standard coroutines in C++20; recent MSVC toolsets hard-error
+# on its obsolete experimental coroutine headers.
+target_compile_features(kotoha_image_text PRIVATE cxx_std_20)
 target_compile_features(kotoha_image_text PUBLIC cxx_std_17)
 target_compile_options(kotoha_image_text PRIVATE /W4 /WX /EHsc /wd"4100")
 target_compile_definitions(kotoha_image_text PRIVATE NOMINMAX _HAS_EXCEPTIONS=1)
@@ -67,7 +70,7 @@ add_dependencies(${BINARY_NAME} flutter_assemble)
 add_executable(kotoha_image_text_test EXCLUDE_FROM_ALL
   "image_text_recognition_test.cpp"
 )
-target_compile_features(kotoha_image_text_test PRIVATE cxx_std_17)
+target_compile_features(kotoha_image_text_test PRIVATE cxx_std_20)
 target_compile_options(kotoha_image_text_test PRIVATE /W4 /WX /EHsc /wd"4100")
 target_compile_definitions(kotoha_image_text_test PRIVATE NOMINMAX _HAS_EXCEPTIONS=1)
 target_link_libraries(kotoha_image_text_test PRIVATE kotoha_image_text gdi32 user32)
