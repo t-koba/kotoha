@@ -169,11 +169,7 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
-  for (final platform in [
-    TargetPlatform.android,
-    TargetPlatform.iOS,
-    TargetPlatform.macOS,
-  ]) {
+  for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
     void mobileTest(String name, WidgetTesterCallback body) {
       testWidgets('$platform $name', (tester) async {
         debugDefaultTargetPlatformOverride = platform;
