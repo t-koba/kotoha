@@ -51,8 +51,8 @@ final class MacAudioTextRecognition {
   var isEnabled: Bool { enabled() }
 
   init(
-    enabled: @escaping () -> Bool = { Self.configuredEnabled() },
-    durationLimit: @escaping () -> TimeInterval? = { Self.configuredDurationLimit() },
+    enabled: @escaping () -> Bool = { MacAudioTextRecognition.configuredEnabled() },
+    durationLimit: @escaping () -> TimeInterval? = { MacAudioTextRecognition.configuredDurationLimit() },
     temporaryRoot: URL = FileManager.default.temporaryDirectory
   ) {
     self.enabled = enabled
@@ -261,14 +261,14 @@ final class MacAudioTextRecognition {
     try? FileManager.default.removeItem(at: request.directory)
   }
 
-  private static func configuredEnabled() -> Bool {
+  static func configuredEnabled() -> Bool {
     guard let number = Bundle(for: MacTextImportPlugin.self)
       .object(forInfoDictionaryKey: "KotohaAudioTextEnabled") as? NSNumber,
       CFGetTypeID(number) == CFBooleanGetTypeID() else { return false }
     return number.boolValue
   }
 
-  private static func configuredDurationLimit() -> TimeInterval? {
+  static func configuredDurationLimit() -> TimeInterval? {
     guard let number = Bundle(for: MacTextImportPlugin.self)
       .object(forInfoDictionaryKey: "KotohaAudioTextMaxSeconds") as? NSNumber,
       CFGetTypeID(number) != CFBooleanGetTypeID(),
