@@ -3,20 +3,21 @@
 ## Android policy and behavior
 
 The Android evidence route uses the user-supplied PLaMo 3 Translate 0.8B
-package for English ↔ Japanese. The exact authorized API-35 x86_64 emulator
-workflow run `53278619034` on published snapshot
-`a5f7a1735a6fcfa61f92efb4d278a6809283aa2d2ceb34ef5ef2d127232af317` (SHA
-`ab2e35b7e0dd725088cc3b6e4a0e94db29b68bcc`) passed selected-folder import and
-real-model translation. This is emulator evidence, not physical-device
-coverage, general device support, or full F34 acceptance.
+package for English ↔ Japanese. The authorized API-35 x86_64 inference run
+`53295461183` on snapshot
+`0fa190a831cdc66ed47441238ea36d17a0d0638dc566678d65e6c1de10fd71af` (SHA
+`bdf41f8cb62b14e673e06cabf4a08f81d76c79a6`) passed selected-folder import and
+real-model translation, including the revised Activity background/foreground
+handshake below. This is emulator evidence, not physical-device coverage,
+general device support, or full F34 acceptance.
 
 `ResourceController` is an in-memory policy contract created per workspace.
-Callers provide the shared host/accelerator budgets, queue limit, idle period
-and advisory observations. The controller does not measure memory, compute
-load, thermal state or power; it does not load/unload native resources or
-cancel calls. Android supplies system-low-memory, power-save and thermal
-observations, but no host/accelerator byte counts, load or priority. Unknown
-observations remain unknown. On API 29+ the adapter reads
+Callers provide shared host/accelerator budgets, queue limit, idle period and
+advisory observations. The controller does not measure memory, compute load,
+thermal state or power; it does not load/unload native resources or cancel
+calls. Android supplies system-low-memory, power-save and thermal observations,
+but no host/accelerator byte counts, load or priority. Unknown observations
+remain unknown. On API 29+ the adapter reads
 `ActivityManager.MemoryInfo.lowMemory`, `PowerManager.isPowerSaveMode` and
 thermal status. The native worker checks Android low-memory again immediately
 before dispatch; neither process RSS nor system-wide `availMem` is treated as
@@ -58,70 +59,75 @@ future work closed.
 
 ## API-35 emulator evidence
 
-The default-threshold route in run `53278619034` used 536,870,912 host bytes,
-268,435,456 accelerator bytes, four queued jobs and 30 idle seconds. Its
-per-direction artifact (`vcs-read/13a86a98d4834f4fbaf79642bf3d3599`) records
-process-wide RSS and native counters:
+The default-threshold route in run `53295461183` used 536,870,912 host bytes,
+268,435,456 accelerator bytes, four admitted jobs and 30 idle seconds. Its
+per-direction artifact
+(`vcs-read/67259865cecb4a5684f87f2f68ba47bd`) records process-wide RSS and
+native counters:
 
-| Direction | RSS before (bytes) | RSS after (bytes) | First nonblank (ms) | Model acquire/release | Context acquire/release | Live model/context |
+| Direction | RSS before (bytes) | RSS after teardown (bytes) | First nonblank (ms) | Model acquire/release | Context acquire/release | Live model/context |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| en → ja | 551436288 | 649572352 | 22777 | 1 / 1 | 1 / 1 | 0 / 0 |
-| ja → en | 587186176 | 633430016 | 20369 | 1 / 1 | 1 / 1 | 0 / 0 |
+| en → ja | 549474304 | 644382720 | 21876 | 1 / 1 | 1 / 1 | 0 / 0 |
+| ja → en | 582569984 | 639029248 | 19976 | 1 / 1 | 1 / 1 | 0 / 0 |
 
 The configured host threshold is below the measured 570,517,504-byte
-`CPU_Mapped` model buffer and the 573,126,848-byte weight file, so this route
+`CPU_Mapped` model buffer and 573,126,848-byte weight file, so this route
 shows cold per-job acquire/release, not default-threshold reuse. RSS is
 process-wide, is not fed to admission, and does not measure model-only bytes
 or release.
 
-The same run's explicit retention pass used a 1,073,741,824-byte host
-threshold and 10-second idle policy. Its artifact
-(`vcs-read/c8036d3418524e7aaac44c8924e6fc5d`) shows warm reuse across the two
-directions and context teardown after each job:
+The retention pass in the same run used a 1,073,741,824-byte host threshold,
+268,435,456 accelerator bytes, four admitted jobs and 10-second idle policy.
+Its artifact (`vcs-read/454316211c9e4c6dba152959703ea301`) shows warm reuse
+across directions and per-call context teardown:
 
 | Direction | RSS before (bytes) | RSS after job (bytes) | First nonblank (ms) | Model acquire/release/live | Context acquire/release/live |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| en → ja | 566984704 | 1246908416 | 20495 | 1 / 0 / 1 | 1 / 1 / 0 |
-| ja → en | 1223847936 | 1228435456 | 16430 | 0 / 0 / 1 | 1 / 1 / 0 |
+| en → ja | 564187136 | 1242382336 | 20359 | 1 / 0 / 1 | 1 / 1 / 0 |
+| ja → en | 1229115392 | 1226870784 | 16394 | 0 / 0 / 1 | 1 / 1 / 0 |
 
-The route summary passed its real-model case (`vcs-read/3a945aa837cc411abbe1ead7b7f03315`) and retained all 35 route-stage markers (`vcs-read/b8fb123e2e6d4427a398c768e2b7a082`). The test also asserted idle and Flutter memory-pressure release/reacquisition. Its background step injected `AppLifecycleState.paused`, so that run does not establish Android Activity background behavior.
+The retained route's stage artifact (`vcs-read/d749ac418e4a4fb49ee4074f2f4b2eb9`)
+records both directions and all job-stage markers. The separate default route
+artifact (`vcs-read/1dd67fc5af154986bd09dafc9834ed8a`) records both directions
+through result return and job completion.
 
-The high-threshold route replaces that injection with a host/test sentinel
-handshake: CI sends `KEYCODE_HOME`, waits for observed Flutter lifecycle and
-native release, then foregrounds the existing `singleTop` `MainActivity`. The
-test requires actual pause/resume callbacks, and the host acknowledges the
-resume sentinel before the app removes it; reacquisition follows. This revision
-has not yet had an exact API-35 emulator run, so OS-driven background release
-remains unverified until that run passes.
+The earlier run `53278619034` also asserted idle and Flutter memory-pressure
+release/reacquisition, but injected `AppLifecycleState.paused`; it did not
+establish Android Activity background behavior. Run `53295461183` replaces that
+injection with a host/test sentinel handshake: CI sends `KEYCODE_HOME`, waits
+for observed Flutter pause and native release, then foregrounds the existing
+`singleTop` `MainActivity`. The test requires observed pause/resume callbacks;
+the app keeps the resume marker until the host writes its acknowledgement,
+then reacquires on the returning job. The exact run passed. This establishes
+the tested API-35 emulator path only, not physical-device lifecycle behavior.
 
-The separate native buffer probe in run `53278619034` passed with status `ok`
-(`vcs-read/75fe1508e5c14676b712160279c7e34b`) and a passed instrumentation case
-(`vcs-read/3b38a9e99e174b0cbf55374d60ff1581`). Its numeric report
-(`vcs-read/35e973c2dda64aef8c741b2d5b10f76a`) recorded a 570,517,504-byte
+The separate native buffer probe in earlier run `53278619034` passed with
+status `ok` (`vcs-read/75fe1508e5c14676b712160279c7e34b`) and a passed
+instrumentation case (`vcs-read/3b38a9e99e174b0cbf55374d60ff1581`). Its numeric
+report (`vcs-read/35e973c2dda64aef8c741b2d5b10f76a`) recorded a 570,517,504-byte
 `CPU_Mapped` model buffer, a 4,194,304-byte CPU context buffer and a
 59,251,712-byte CPU compute buffer; the `no_alloc` estimate returned the same
 sizes. Process RSS before/with-context/after-teardown was 155,045,888 /
 853,655,552 / 253,505,536 bytes for allocation and 253,767,680 / 286,412,800 /
 254,160,896 bytes for the estimate. These are API-35 emulator observations,
 not physical-device values or resident model-only bytes. The probe is compiled
-only with `kotohaRuntimeInstrumentation=true`. At the pinned llama.cpp revision,
-private C++ [`llama_context::memory_breakdown()`](https://github.com/ggml-org/llama.cpp/blob/22d68b8ac3be9f81121b52268de6a8d094dacc07/src/llama-context.cpp#L4106-L4135)
-and [`llama_model::memory_breakdown()`](https://github.com/ggml-org/llama.cpp/blob/22d68b8ac3be9f81121b52268de6a8d094dacc07/src/llama-model.cpp#L2607-L2624)
-report backend-buffer sizes; `no_alloc` values are estimates. Neither pass
-establishes OS residency, allocator overhead or a release delta.
-[`ActivityManager.MemoryInfo.availMem`](https://developer.android.com/reference/android/app/ActivityManager.MemoryInfo#availMem)
+only with `kotohaRuntimeInstrumentation=true`. At the pinned llama.cpp
+revision, private C++ `llama_context::memory_breakdown()` and
+`llama_model::memory_breakdown()` report backend-buffer sizes; `no_alloc`
+values are estimates. Neither pass establishes OS residency, allocator
+overhead or a release delta. Android's `ActivityManager.MemoryInfo.availMem`
 is system-wide available memory; public `llama_model_size` is total tensor
 bytes, not resident allocation.
 
 ## Remaining F34 acceptance
 
-The API-35 evidence confirms the default cold route and, under an explicit
-1 GiB retention threshold, warm reuse plus idle and Flutter-pressure release
-assertions. The revised Android Activity background assertion is pending an
-exact run. Actual allocation is not fed into admission, Android does not
-provide load/priority observations, accelerator memory remains unobserved, and
-shared resource policy is not yet validated across workloads or physical
-devices. Response/quality alternatives and measured energy or quality
-trade-offs remain absent. Keep F34 open and do not present emulator RSS or
-policy evidence as broad support, model-only release, translation quality,
-performance, or energy savings.
+API-35 evidence now confirms the default cold route, warm reuse under an
+explicit 1 GiB retention threshold, per-job context teardown, idle and Flutter
+pressure assertions, and the host-driven Activity background release/resume
+and reacquisition handshake. Actual allocation is not fed into admission,
+Android does not provide load/priority observations, accelerator memory
+remains unobserved, and shared resource policy is not validated across
+workloads or physical devices. Response/quality alternatives and measured
+energy or quality trade-offs remain absent. Keep F34 open; do not present
+emulator RSS or policy evidence as broad support, model-only release,
+translation quality, performance, or energy savings.
