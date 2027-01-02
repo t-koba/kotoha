@@ -79,26 +79,21 @@ void main() {
     (panel as dynamic).onBusyChanged(busy);
   }
 
-  Future<void> import(WidgetTester tester) async {
-    final button = field('import-source');
-    await tester.ensureVisible(button);
+  Future<void> tapVisibleAction(WidgetTester tester, Finder button) async {
+    await Scrollable.ensureVisible(tester.element(button), alignment: 0.5);
+    await tester.pumpAndSettle();
     await tester.tap(button);
     await tester.pumpAndSettle();
   }
 
-  Future<void> importImage(WidgetTester tester) async {
-    final button = field('import-source-image-text');
-    await tester.ensureVisible(button);
-    await tester.tap(button);
-    await tester.pumpAndSettle();
-  }
+  Future<void> import(WidgetTester tester) =>
+      tapVisibleAction(tester, field('import-source'));
 
-  Future<void> importAudio(WidgetTester tester) async {
-    final button = field('import-source-audio-text');
-    await tester.ensureVisible(button);
-    await tester.tap(button);
-    await tester.pumpAndSettle();
-  }
+  Future<void> importImage(WidgetTester tester) =>
+      tapVisibleAction(tester, field('import-source-image-text'));
+
+  Future<void> importAudio(WidgetTester tester) =>
+      tapVisibleAction(tester, field('import-source-audio-text'));
 
   setUp(() {
     calls = 0;

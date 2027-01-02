@@ -8,7 +8,14 @@ import 'package:kotoha/subtitle_document.dart';
 
 /// Taps the add-translation action and settles.
 Future<void> _addTranslation(WidgetTester tester) async {
-  await tester.tap(find.text('訳先を追加'));
+  final add = find.text('訳先を追加');
+  await tester.dragUntilVisible(
+    add,
+    find.byType(Scrollable).first,
+    const Offset(0, -400),
+  );
+  await tester.pumpAndSettle();
+  await tester.tap(add);
   await tester.pumpAndSettle();
 }
 
@@ -613,6 +620,8 @@ void main() {
       String text(String key) =>
           tester.widget<TextField>(field(key)).controller!.text;
       Future<void> tap(Finder button) async {
+        await Scrollable.ensureVisible(tester.element(button), alignment: 0.5);
+        await tester.pumpAndSettle();
         await tester.tap(button);
         await tester.pumpAndSettle();
       }
@@ -622,11 +631,10 @@ void main() {
         await tap(field('remove-translation-confirm'));
       }
 
-      final add = find.text('訳先を追加');
       final undo = field('undo-translation-removal');
       final review = field('mark-reviewed-1');
-      await tap(add);
-      await tap(add);
+      await _addTranslation(tester);
+      await _addTranslation(tester);
       await tester.enterText(field('translation-text-0'), 'first');
       await tester.enterText(field('target-language-1'), 'en');
       await tester.enterText(field('translation-text-1'), 'middle');
@@ -656,7 +664,7 @@ void main() {
       await tap(find.byTooltip('元に戻す操作を閉じる'));
       expect(undo, findsNothing);
       await tester.enterText(field('translation-text-0'), '');
-      await tap(add);
+      await _addTranslation(tester);
       await removeMiddle();
       await tap(field('remove-translation-0'));
       expect(undo, findsNothing);
