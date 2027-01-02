@@ -863,33 +863,34 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
             padding: const EdgeInsets.only(top: 8),
             child: Text(directions),
           ),
-        Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: SwitchListTile(
-            key: const ValueKey('battery-saver-translation-policy'),
-            contentPadding: EdgeInsets.zero,
-            title: Text(strings.batterySaverPolicyTitle),
-            subtitle: Text(
-              resourceController.batterySaverPolicyLocked
-                  ? strings.batterySaverPolicyEnforced
-                  : strings.batterySaverPolicyDescription,
+        if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: SwitchListTile(
+              key: const ValueKey('battery-saver-translation-policy'),
+              contentPadding: EdgeInsets.zero,
+              title: Text(strings.batterySaverPolicyTitle),
+              subtitle: Text(
+                resourceController.batterySaverPolicyLocked
+                    ? strings.batterySaverPolicyEnforced
+                    : strings.batterySaverPolicyDescription,
+              ),
+              value:
+                  resourceController.batterySaverPolicy ==
+                  BatterySaverPolicy.pauseNewTranslation,
+              onChanged: resourceController.batterySaverPolicyLocked
+                  ? null
+                  : (pause) {
+                      setState(() {
+                        resourceController.setBatterySaverPolicy(
+                          pause
+                              ? BatterySaverPolicy.pauseNewTranslation
+                              : BatterySaverPolicy.allowRequestedTranslation,
+                        );
+                      });
+                    },
             ),
-            value:
-                resourceController.batterySaverPolicy ==
-                BatterySaverPolicy.pauseNewTranslation,
-            onChanged: resourceController.batterySaverPolicyLocked
-                ? null
-                : (pause) {
-                    setState(() {
-                      resourceController.setBatterySaverPolicy(
-                        pause
-                            ? BatterySaverPolicy.pauseNewTranslation
-                            : BatterySaverPolicy.allowRequestedTranslation,
-                      );
-                    });
-                  },
           ),
-        ),
         if (allowed) ...[
           Padding(
             padding: const EdgeInsets.only(top: 8),

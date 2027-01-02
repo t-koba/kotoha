@@ -370,6 +370,10 @@ void main() {
           find.byKey(const ValueKey('android-ime-personalized-learning')),
           findsNothing,
         );
+        expect(
+          find.byKey(const ValueKey('battery-saver-translation-policy')),
+          findsNothing,
+        );
         expect(find.text(notice), findsOneWidget);
       }
     } finally {
@@ -636,6 +640,9 @@ void main() {
           expected(find.byKey(const ValueKey('import-source'))),
           expected(find.byKey(const ValueKey('review-model-terms'))),
           expected(find.byKey(const ValueKey('import-local-plamo'))),
+          expected(
+            find.byKey(const ValueKey('battery-saver-translation-policy')),
+          ),
           expected(find.byKey(const ValueKey('stored-model-packages'))),
           expected(find.bySemanticsLabel(sourceText)),
           expected(find.byKey(const ValueKey('document-outline-search'))),
