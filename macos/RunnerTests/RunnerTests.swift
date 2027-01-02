@@ -50,6 +50,7 @@ final class RunnerTests: XCTestCase {
       let document = CGPDFDocument(provider), let pdfPage = document.page(at: 1) else {
       throw CocoaError(.fileReadCorruptFile)
     }
+    XCTAssertEqual(pdfPage.rotationAngle, 90)
     let cropBox = pdfPage.getBoxRect(.cropBox)
     let plugin = MacTextImportPlugin(
       audioRecognition: MacAudioTextRecognition(enabled: { false }, durationLimit: { nil })
@@ -81,7 +82,11 @@ final class RunnerTests: XCTestCase {
       return response
     }
 
-    let result = try XCTUnwrap(try recognize(bytes, sourceLanguage: "en-US") as? [String: Any])
+    let reply = try recognize(bytes, sourceLanguage: "en-US")
+    let failureCode = (reply as? FlutterError)?.code ?? "unexpected response"
+    let result = try XCTUnwrap(
+      reply as? [String: Any], "Expected PDF OCR regions; got FlutterError \(failureCode)"
+    )
     XCTAssertEqual(result["pageIndex"] as? Int, 0)
     let regions = try XCTUnwrap(result["regions"] as? [[String: Any]])
     XCTAssertEqual(regions.count, 2)
@@ -93,6 +98,7 @@ final class RunnerTests: XCTestCase {
       let top = try XCTUnwrap(region["top"] as? Double)
       XCTAssertGreaterThan(right, left)
       XCTAssertGreaterThan(top, bottom)
+      XCTAssertGreaterThan(top - bottom, right - left)
       XCTAssertGreaterThanOrEqual(left, cropBox.minX - 1)
       XCTAssertGreaterThanOrEqual(bottom, cropBox.minY - 1)
       XCTAssertLessThanOrEqual(right, cropBox.maxX + 1)
@@ -325,9 +331,39 @@ final class RunnerTests: XCTestCase {
       let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
       throw CocoaError(.fileReadCorruptFile)
     }
+    let pageImage: CGImage
+    if rotation == 90 {
+      // The PDF page rotation restores readable text while exercising rotated page bounds.
+      guard let context = CGContext(
+        data: nil,
+        width: image.height,
+        height: image.width,
+        bitsPerComponent: 8,
+        bytesPerRow: image.height * 4,
+        space: CGColorSpaceCreateDeviceRGB(),
+        bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+      ) else { throw CocoaError(.fileWriteUnknown) }
+      context.setFillColor(CGColor(gray: 1, alpha: 1))
+      context.fill(CGRect(x: 0, y: 0, width: image.height, height: image.width))
+      context.translateBy(x: CGFloat(image.height), y: 0)
+      context.rotate(by: .pi / 2)
+      context.draw(
+        image,
+        in: CGRect(x: 0, y: 0, width: image.width, height: image.height)
+      )
+      guard let counterRotated = context.makeImage() else {
+        throw CocoaError(.fileWriteUnknown)
+      }
+      pageImage = counterRotated
+    } else {
+      pageImage = image
+    }
     let document = PDFDocument()
     guard let page = PDFPage(
-      image: NSImage(cgImage: image, size: NSSize(width: CGFloat(image.width), height: CGFloat(image.height)))
+      image: NSImage(
+        cgImage: pageImage,
+        size: NSSize(width: CGFloat(pageImage.width), height: CGFloat(pageImage.height))
+      )
     ) else {
       throw CocoaError(.fileWriteUnknown)
     }
