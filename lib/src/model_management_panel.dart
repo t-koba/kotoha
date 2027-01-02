@@ -132,6 +132,7 @@ class _ModelManagementPanel extends StatefulWidget {
     required this.disabled,
     required this.onBusyChanged,
     required this.session,
+    required this.resourceController,
     required this.translation,
   });
 
@@ -139,6 +140,7 @@ class _ModelManagementPanel extends StatefulWidget {
   final bool disabled;
   final ValueChanged<bool> onBusyChanged;
   final ModelSession session;
+  final ResourceController resourceController;
   final LocalTranslation translation;
 
   @override
@@ -797,6 +799,7 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
     }
     final accepted = _sessionModelAuthorization;
     final allowed = widget.session.runtimeTranslationAllowed;
+    final resourceController = widget.resourceController;
     final routes = accepted == null
         ? ''
         : widget.translation
@@ -860,6 +863,33 @@ class _ModelManagementPanelState extends State<_ModelManagementPanel> {
             padding: const EdgeInsets.only(top: 8),
             child: Text(directions),
           ),
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: SwitchListTile(
+            key: const ValueKey('battery-saver-translation-policy'),
+            contentPadding: EdgeInsets.zero,
+            title: Text(strings.batterySaverPolicyTitle),
+            subtitle: Text(
+              resourceController.batterySaverPolicyLocked
+                  ? strings.batterySaverPolicyEnforced
+                  : strings.batterySaverPolicyDescription,
+            ),
+            value:
+                resourceController.batterySaverPolicy ==
+                BatterySaverPolicy.pauseNewTranslation,
+            onChanged: resourceController.batterySaverPolicyLocked
+                ? null
+                : (pause) {
+                    setState(() {
+                      resourceController.setBatterySaverPolicy(
+                        pause
+                            ? BatterySaverPolicy.pauseNewTranslation
+                            : BatterySaverPolicy.allowRequestedTranslation,
+                      );
+                    });
+                  },
+          ),
+        ),
         if (allowed) ...[
           Padding(
             padding: const EdgeInsets.only(top: 8),

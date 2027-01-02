@@ -294,6 +294,85 @@ void main() {
     );
   }, variant: const TargetPlatformVariant({TargetPlatform.android}));
 
+  testWidgets('Battery Saver policy blocks new calls and can be retried', (
+    tester,
+  ) async {
+    var translationCalls = 0;
+    messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
+      if (call.method == 'releaseResidentModel') return null;
+      if (call.method == 'resourceObservation') {
+        return const {
+          'systemLowMemory': false,
+          'powerSaveMode': true,
+          'thermalStatus': 'nominal',
+        };
+      }
+      if (call.method == 'cancel') return true;
+      if (call.method == 'translate') {
+        translationCalls++;
+        final segments = call.arguments['segments'] as List;
+        return List.filled(
+          segments.length,
+          Uint8List.fromList(utf8.encode('translated output')),
+        );
+      }
+      return null;
+    });
+
+    final authorization = await acceptSyntheticModel();
+    final session = ModelSession()
+      ..authorization = authorization
+      ..registry.install(authorization)
+      ..registry.activate(authorization.manifestDigest);
+    session.grantRuntimeTranslationUse(DateTime.utc(2026, 1, 1));
+    await pumpWorkspace(tester, session: session);
+    await fillCard(tester);
+
+    final policy = find.byKey(
+      const ValueKey('battery-saver-translation-policy'),
+    );
+    await tester.ensureVisible(policy);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(policy).value, isFalse);
+    await tester.tap(policy);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(policy).value, isTrue);
+
+    await tester.ensureVisible(translateButton());
+    await tester.pumpAndSettle();
+    await tester.tap(translateButton());
+    await tester.pumpAndSettle();
+    expect(translationCalls, 0);
+    expect(
+      find.text(
+        AppLocalizations.of(tester.element(policy))!
+            .batterySaverTranslationPausedNotice,
+      ),
+      findsOneWidget,
+    );
+
+    await tester.ensureVisible(policy);
+    await tester.pumpAndSettle();
+    await tester.tap(policy);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(policy).value, isFalse);
+    await tester.ensureVisible(translateButton());
+    await tester.pumpAndSettle();
+    await tester.tap(translateButton());
+    await tester.pumpAndSettle();
+    expect(translationCalls, 1);
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('translation-text-0')),
+    );
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('translation-text-0')))
+          .controller!
+          .text,
+      'translated output',
+    );
+  }, variant: const TargetPlatformVariant({TargetPlatform.android}));
+
   testWidgets('memory pressure releases the native resident model', (
     tester,
   ) async {

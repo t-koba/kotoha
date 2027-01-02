@@ -1094,6 +1094,30 @@ abstract class AppLocalizations {
   /// **'このセッションで確認済みのモデルによる端末上での翻訳が許可されています。下からいつでも取り消せます。'**
   String get modelRuntimeUseActive;
 
+  /// No description provided for @batterySaverPolicyTitle.
+  ///
+  /// In ja, this message translates to:
+  /// **'バッテリー セーバー中は新しい翻訳呼び出しを一時停止'**
+  String get batterySaverPolicyTitle;
+
+  /// No description provided for @batterySaverPolicyDescription.
+  ///
+  /// In ja, this message translates to:
+  /// **'オフの場合は、Androidのバッテリー セーバー中でも依頼した翻訳を実行できます。オンの場合は、バッテリー セーバーまたはこの設定をオフにするまで新しい呼び出しを止めます。実行中の呼び出しは完了まで続き、このセッション内の選択はモデルを変更せず、消費電力を測定するものではありません。'**
+  String get batterySaverPolicyDescription;
+
+  /// No description provided for @batterySaverPolicyEnforced.
+  ///
+  /// In ja, this message translates to:
+  /// **'このビルドではAndroidのバッテリー セーバー中、新しい翻訳呼び出しを一時停止します。この設定は変更できません。'**
+  String get batterySaverPolicyEnforced;
+
+  /// No description provided for @batterySaverTranslationPausedNotice.
+  ///
+  /// In ja, this message translates to:
+  /// **'Androidのバッテリー セーバー中のため翻訳を一時停止しています。バッテリー セーバーをオフにするか、可能な場合はこの設定をオフにしてから、もう一度実行または再開してください。'**
+  String get batterySaverTranslationPausedNotice;
+
   /// No description provided for @replaceTranslationTitle.
   ///
   /// In ja, this message translates to:

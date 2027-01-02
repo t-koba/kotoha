@@ -262,7 +262,8 @@ mixin _WorkspaceView on State<TextWorkspacePage>
     _translationJob = (fields: fields, cancel: cancel);
     setState(() {});
     _recordTranslationRouteStage(routeDirection, 'reservation_created');
-    final resourceHandle = await _admitTranslationResourceJob();
+    final resourceAdmission = await _admitTranslationResourceJob();
+    final resourceHandle = resourceAdmission.handle;
     if (!admissionCurrent()) {
       _recordTranslationRouteStage(routeDirection, 'admission_stale');
       if (resourceHandle != null) {
@@ -282,7 +283,13 @@ mixin _WorkspaceView on State<TextWorkspacePage>
       if (mounted) {
         setState(() {});
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(strings.translateResourcesExhausted)),
+          SnackBar(
+            content: Text(
+              resourceAdmission.batterySaverBlocked
+                  ? strings.batterySaverTranslationPausedNotice
+                  : strings.translateResourcesExhausted,
+            ),
+          ),
         );
       }
       return;
@@ -343,9 +350,17 @@ mixin _WorkspaceView on State<TextWorkspacePage>
       try {
         if (_resourceController.observe(observation) ==
             ResourceDecision.retreat) {
+          final batterySaverBlocked = _resourceController
+              .wouldRetreatForBatterySaver(observation);
           _resourceController.requestRetreat();
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(strings.translateResourcesExhausted)),
+            SnackBar(
+              content: Text(
+                batterySaverBlocked
+                    ? strings.batterySaverTranslationPausedNotice
+                    : strings.translateResourcesExhausted,
+              ),
+            ),
           );
           cancelled = true;
           return false;
@@ -676,6 +691,7 @@ mixin _WorkspaceView on State<TextWorkspacePage>
                             disabled: _modelActionsDisabled,
                             onBusyChanged: _onModelBusyChanged,
                             session: _modelSession,
+                            resourceController: _resourceController,
                             translation: _localTranslation,
                           ),
                         _manualTextField(

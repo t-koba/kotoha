@@ -635,6 +635,22 @@ class AppLocalizationsEn extends AppLocalizations {
       'On-device translation is allowed for this session\'s reviewed model. Withdraw it any time below.';
 
   @override
+  String get batterySaverPolicyTitle =>
+      'Pause new translation calls in Battery Saver';
+
+  @override
+  String get batterySaverPolicyDescription =>
+      'Off allows requested translations during Android Battery Saver. On blocks new calls until you turn Battery Saver or this choice off. A running call finishes. This session-only choice does not change the model or measure energy use.';
+
+  @override
+  String get batterySaverPolicyEnforced =>
+      'This build requires new translation calls to pause while Android Battery Saver is on. This setting cannot be changed.';
+
+  @override
+  String get batterySaverTranslationPausedNotice =>
+      'Translation is paused while Android Battery Saver is on. Turn Battery Saver off, or turn this choice off if available, then retry or resume.';
+
+  @override
   String get replaceTranslationTitle => 'Replace this translation?';
 
   @override

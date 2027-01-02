@@ -111,8 +111,9 @@ const String resourceThermalRetreatAt = String.fromEnvironment(
   defaultValue: 'critical',
 );
 
-/// Whether Android power-save mode should defer an explicitly requested job.
-/// Battery-saver mode alone does not block by default.
+/// Whether deployment policy requires Android power-save mode to defer new
+/// translation calls. When false, the user can choose this session behavior;
+/// when true, the policy is fixed and cannot be relaxed in the UI.
 const bool resourceRetreatInLowPower = bool.fromEnvironment(
   'KOTOHA_RESOURCE_RETREAT_IN_LOW_POWER',
   defaultValue: false,

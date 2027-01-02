@@ -12,9 +12,15 @@ not physical-device coverage or broad F34 acceptance.
 
 `ResourceController` is an in-memory policy contract created per workspace
 screen. It accepts configured shared budgets, queue depth and idle duration,
-with advisory inputs from the caller. There is no selectable
-quality/performance preset; current generation-token values are separate
-build-time inputs, not a policy choice. Dart reads Android low-memory,
+with advisory inputs from the caller. There is no quality/performance preset;
+generation-token values remain separate build-time deployment settings. The
+Android workspace offers a session-scoped Battery Saver choice: by default an
+explicit translation request may proceed, while selecting pause defers new
+native calls when Android reports power-save mode. A deployment that sets
+`KOTOHA_RESOURCE_RETREAT_IN_LOW_POWER=true` fixes the pause and disables the
+user override. Unknown power observations never block. The choice does not
+change the model or generation policy and makes no quality or energy-savings
+claim. Dart reads Android low-memory,
 power-save and thermal status before
 admission and again before each native dispatch, including batch retries; the
 native worker also checks Android system low-memory immediately before
@@ -35,12 +41,18 @@ path is still required.
 
 Build-time defaults are 512 MiB host budget, 256 MiB accelerator budget, four
 admitted jobs and 30 seconds idle. These are deployment policy values, not
-validated device limits. The design-required quality/response/power selection
-is not implemented yet. Thermal retreat defaults to `critical`; `off` disables
-it. Low-power mode alone does not block an explicitly started job by default;
-a positive system-low-memory observation always requests retreat. Thermal,
-low-power, saturated-load and background-priority retreat choices are
-build-configurable, but the Android adapter has no load or priority observation.
+validated device limits. The session Battery Saver choice is volatile and
+affects admission plus the next pre-dispatch check; an already running native
+call is not cancelled, and a later call can be retried after the preference or
+observed power state permits it. The design-required response/quality/power
+prioritization remains incomplete: there is no alternate model or route, and
+no measured quality or energy trade-off is exposed. Thermal retreat defaults
+to `critical`; `off` disables it. Low-power mode alone does not block an
+explicitly started job by default unless the user selects pause or deployment
+policy requires it. A positive system-low-memory observation always requests
+retreat. Thermal, low-power, saturated-load and background-priority retreat
+choices are build-configurable, but the Android adapter has no load or priority
+observation.
 It reads `ActivityManager.MemoryInfo.lowMemory`,
 `PowerManager.isPowerSaveMode`, and thermal status on API 29+. The current
 adapter does not convert process RSS or system-wide available memory into

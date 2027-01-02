@@ -611,6 +611,21 @@ class AppLocalizationsJa extends AppLocalizations {
       'このセッションで確認済みのモデルによる端末上での翻訳が許可されています。下からいつでも取り消せます。';
 
   @override
+  String get batterySaverPolicyTitle => 'バッテリー セーバー中は新しい翻訳呼び出しを一時停止';
+
+  @override
+  String get batterySaverPolicyDescription =>
+      'オフの場合は、Androidのバッテリー セーバー中でも依頼した翻訳を実行できます。オンの場合は、バッテリー セーバーまたはこの設定をオフにするまで新しい呼び出しを止めます。実行中の呼び出しは完了まで続き、このセッション内の選択はモデルを変更せず、消費電力を測定するものではありません。';
+
+  @override
+  String get batterySaverPolicyEnforced =>
+      'このビルドではAndroidのバッテリー セーバー中、新しい翻訳呼び出しを一時停止します。この設定は変更できません。';
+
+  @override
+  String get batterySaverTranslationPausedNotice =>
+      'Androidのバッテリー セーバー中のため翻訳を一時停止しています。バッテリー セーバーをオフにするか、可能な場合はこの設定をオフにしてから、もう一度実行または再開してください。';
+
+  @override
   String get replaceTranslationTitle => 'この訳文を置き換えますか？';
 
   @override

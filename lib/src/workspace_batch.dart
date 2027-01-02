@@ -283,22 +283,29 @@ mixin _WorkspaceBatch on State<TextWorkspacePage>
     }
   }
 
-  Future<ResourceJobHandle?> _admitTranslationResourceJob() async {
-    if (!mounted) return null;
+  Future<({ResourceJobHandle? handle, bool batterySaverBlocked})>
+  _admitTranslationResourceJob() async {
+    if (!mounted) return (handle: null, batterySaverBlocked: false);
     _cancelResourceIdleRelease();
     try {
       await _awaitNativeModelRelease();
     } catch (_) {
-      return null;
+      return (handle: null, batterySaverBlocked: false);
     }
-    if (!mounted) return null;
+    if (!mounted) return (handle: null, batterySaverBlocked: false);
     ResourceObservation observation;
     try {
       observation = await _localTranslation.observeResources();
     } on Exception {
       observation = const ResourceObservation();
     }
-    if (!mounted) return null;
+    if (!mounted) return (handle: null, batterySaverBlocked: false);
+    ({ResourceJobHandle? handle, bool batterySaverBlocked}) refused() => (
+      handle: null,
+      batterySaverBlocked: _resourceController.wouldRetreatForBatterySaver(
+        observation,
+      ),
+    );
     try {
       var admission = _resourceController.requestJob(
         requiresModel: true,
@@ -306,14 +313,14 @@ mixin _WorkspaceBatch on State<TextWorkspacePage>
       );
       if (admission.decision == ResourceDecision.release) {
         unawaited(_requestNativeModelRelease());
-        return null;
+        return refused();
       }
       if (admission.decision == ResourceDecision.reloadNeeded) {
         // Native teardown must have succeeded before this cold-load permission.
         try {
           await _awaitNativeModelRelease();
         } catch (_) {
-          return null;
+          return (handle: null, batterySaverBlocked: false);
         }
         // Acknowledge permission to attempt a cold native load; this state
         // change is not evidence that the model loaded successfully.
@@ -323,11 +330,15 @@ mixin _WorkspaceBatch on State<TextWorkspacePage>
           observation: observation,
         );
       }
+      if (admission.decision == ResourceDecision.release) {
+        unawaited(_requestNativeModelRelease());
+        return refused();
+      }
       return admission.decision == ResourceDecision.admit
-          ? admission.handle
-          : null;
+          ? (handle: admission.handle, batterySaverBlocked: false)
+          : refused();
     } on ResourceException {
-      return null;
+      return (handle: null, batterySaverBlocked: false);
     }
   }
 
@@ -486,7 +497,8 @@ mixin _WorkspaceBatch on State<TextWorkspacePage>
           }
           break;
         }
-        final handle = await _admitTranslationResourceJob();
+        final resourceAdmission = await _admitTranslationResourceJob();
+        final handle = resourceAdmission.handle;
         if (handle == null) {
           document.status = _BatchDocumentStatus.stopped;
           document.output = '';
@@ -495,6 +507,8 @@ mixin _WorkspaceBatch on State<TextWorkspacePage>
             _showBatchNotice(strings.translateInterrupted);
           } else if (_batchCancelled()) {
             _showBatchInterruption(strings);
+          } else if (resourceAdmission.batterySaverBlocked) {
+            _showBatchNotice(strings.batterySaverTranslationPausedNotice);
           } else {
             _showBatchNotice(strings.translateResourcesExhausted);
           }
@@ -507,6 +521,7 @@ mixin _WorkspaceBatch on State<TextWorkspacePage>
         if (mounted) setState(() {});
         var interruptedByBackground = false;
         var interruptedByResourcePressure = false;
+        var interruptedByBatterySaver = false;
         try {
           final result = await _translateLocalText(
             translation: _localTranslation,
@@ -546,6 +561,8 @@ mixin _WorkspaceBatch on State<TextWorkspacePage>
               if (_batchCancelled()) return false;
               if (_resourceController.observe(observation) ==
                   ResourceDecision.retreat) {
+                interruptedByBatterySaver = _resourceController
+                    .wouldRetreatForBatterySaver(observation);
                 _resourceController.requestRetreat();
                 interruptedByResourcePressure = true;
                 _batchStopRequested = true;
@@ -565,6 +582,8 @@ mixin _WorkspaceBatch on State<TextWorkspacePage>
                 _showBatchNotice(strings.batchIdentityChangedNotice);
               } else if (interruptedByBackground) {
                 _showBatchNotice(strings.translateInterrupted);
+              } else if (interruptedByBatterySaver) {
+                _showBatchNotice(strings.batterySaverTranslationPausedNotice);
               } else if (interruptedByResourcePressure) {
                 _showBatchNotice(strings.translateResourcesExhausted);
               } else {

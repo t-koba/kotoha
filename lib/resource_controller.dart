@@ -51,6 +51,11 @@ enum AdvisoryThermal {
 /// known to be off, not that the device is externally powered.
 enum AdvisoryPower { unknown, normal, battery, external, lowPower }
 
+/// Session-scoped choice for new Android translation calls when Android
+/// reports Battery Saver (power-save mode). This does not change model or
+/// generation settings and is not an energy-use measurement.
+enum BatterySaverPolicy { allowRequestedTranslation, pauseNewTranslation }
+
 /// Caller-supplied load classification; [unknown] means no observation.
 enum AdvisoryLoad { unknown, light, moderate, saturated }
 
@@ -88,10 +93,9 @@ class ResourceObservation {
   final AdvisoryPriority priority;
 }
 
-/// Required, caller-supplied resource policy. Budgets are shared ceilings for
-/// all jobs tracked by one controller, not per-job allowances. The quality
-/// policy is an opaque caller label reported back unchanged; it is not a
-/// quality, support or availability claim.
+/// Required, caller-supplied deployment resource policy. Budgets are shared
+/// ceilings for all jobs tracked by one controller, not per-job allowances;
+/// they are not platform measurements or quality claims.
 class ResourceConfig {
   ResourceConfig({
     required int hostMemoryBudgetBytes,
@@ -123,8 +127,9 @@ class ResourceConfig {
   /// and every higher level request retreat.
   final AdvisoryThermal? thermalRetreatAt;
 
-  /// Whether an observed OS power-save mode requests retreat. The default
-  /// allows an explicit user-started job while still recording the signal.
+  /// Whether deployment policy requires retreat in OS power-save mode. When
+  /// true, a user's session preference cannot allow translation in Battery
+  /// Saver; false leaves that choice to the session.
   final bool retreatInLowPower;
 
   final bool retreatOnSaturatedLoad;
@@ -199,19 +204,46 @@ final class ResourceAdmission {
 /// deferred until the last such job completes, so no caller is told to unload
 /// bytes under a live job.
 ///
-/// This is a contract only. It does not measure memory before or after a
-/// release, load or unload a model, cancel jobs, read/advertise platform
-/// support or thermal/power sensors, adopt an engine or model, or make any
-/// responsiveness or quality claim. Every threshold and the idle duration come
-/// from [ResourceConfig]; advisory signals come from the caller in
-/// [ResourceObservation]. Unknown signals never cause a release here: only an
-/// explicit background/idle transition or known pressure at admission does.
-/// A reload always requires explicit acknowledgement from the caller.
+/// This contract does not measure memory, load or unload a model, cancel jobs,
+/// read sensors or advertise platform support, adopt an engine or model, or
+/// make responsiveness or quality claims. [ResourceConfig] supplies budgets,
+/// thresholds and idle duration; the session Battery Saver preference affects
+/// only retreat for an observed low-power signal. Observations are supplied by
+/// the caller, and unknown signals never cause retreat. [observe] reports
+/// pressure without changing state; the caller explicitly requests lifecycle,
+/// idle or pressure handling. A reload requires explicit caller acknowledgement.
 class ResourceController {
   ResourceController(this.config);
 
-  /// The required caller-supplied policy, exposed unchanged.
+  /// The required caller-supplied deployment policy, exposed unchanged.
   final ResourceConfig config;
+
+  BatterySaverPolicy _batterySaverPolicy =
+      BatterySaverPolicy.allowRequestedTranslation;
+
+  /// Effective session policy. Deployment-enforced retreat always wins.
+  BatterySaverPolicy get batterySaverPolicy => config.retreatInLowPower
+      ? BatterySaverPolicy.pauseNewTranslation
+      : _batterySaverPolicy;
+
+  /// Whether deployment policy fixes the Battery Saver choice.
+  bool get batterySaverPolicyLocked => config.retreatInLowPower;
+
+  /// Set the session's Battery Saver choice unless deployment policy requires
+  /// a pause. Returns false when the deployment policy is locked. This choice
+  /// affects the next admission or pre-dispatch observation only.
+  bool setBatterySaverPolicy(BatterySaverPolicy policy) {
+    if (batterySaverPolicyLocked) return false;
+    _batterySaverPolicy = policy;
+    return true;
+  }
+
+  /// Whether [observation] includes the selected, observed Battery Saver
+  /// reason for retreat. Callers can use this to explain a refusal; the final
+  /// decision still belongs to [observe] or [requestJob].
+  bool wouldRetreatForBatterySaver(ResourceObservation observation) =>
+      observation.power == AdvisoryPower.lowPower &&
+      batterySaverPolicy == BatterySaverPolicy.pauseNewTranslation;
 
   ResourceState _state = ResourceState.active;
   bool _holdsModelReference = false;
@@ -293,8 +325,7 @@ class ResourceController {
   bool _hasCallerReportedPressure(ResourceObservation observation) =>
       observation.systemLowMemory == true ||
       _thermalExceedsThreshold(observation.thermal) ||
-      (config.retreatInLowPower &&
-          observation.power == AdvisoryPower.lowPower) ||
+      wouldRetreatForBatterySaver(observation) ||
       (config.retreatOnSaturatedLoad &&
           observation.load == AdvisoryLoad.saturated) ||
       (config.retreatOnBackgroundPriority &&

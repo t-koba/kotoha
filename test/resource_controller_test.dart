@@ -154,6 +154,59 @@ void main() {
     );
   });
 
+  test('Battery Saver preference is session-scoped and deployment wins', () {
+    final controller = ResourceController(config());
+    const lowPower = ResourceObservation(power: AdvisoryPower.lowPower);
+    expect(
+      controller.batterySaverPolicy,
+      BatterySaverPolicy.allowRequestedTranslation,
+    );
+    expect(controller.batterySaverPolicyLocked, isFalse);
+    expect(controller.observe(lowPower), ResourceDecision.admit);
+
+    expect(
+      controller.setBatterySaverPolicy(BatterySaverPolicy.pauseNewTranslation),
+      isTrue,
+    );
+    expect(controller.wouldRetreatForBatterySaver(lowPower), isTrue);
+    expect(
+      controller
+          .requestJob(requiresModel: true, observation: lowPower)
+          .decision,
+      ResourceDecision.retreat,
+    );
+    expect(controller.queuedJobs, 0);
+    expect(
+      controller.observe(const ResourceObservation()),
+      ResourceDecision.admit,
+    );
+    expect(
+      controller.observe(
+        const ResourceObservation(power: AdvisoryPower.normal),
+      ),
+      ResourceDecision.admit,
+    );
+
+    expect(
+      controller.setBatterySaverPolicy(
+        BatterySaverPolicy.allowRequestedTranslation,
+      ),
+      isTrue,
+    );
+    expect(controller.observe(lowPower), ResourceDecision.admit);
+
+    final enforced = ResourceController(config(retreatInLowPower: true));
+    expect(enforced.batterySaverPolicyLocked, isTrue);
+    expect(enforced.batterySaverPolicy, BatterySaverPolicy.pauseNewTranslation);
+    expect(
+      enforced.setBatterySaverPolicy(
+        BatterySaverPolicy.allowRequestedTranslation,
+      ),
+      isFalse,
+    );
+    expect(enforced.observe(lowPower), ResourceDecision.retreat);
+  });
+
   test('admission pressure releases a held model after active work drains', () {
     final controller = ResourceController(config());
     final initial = controller.requestJob(requiresModel: true);
