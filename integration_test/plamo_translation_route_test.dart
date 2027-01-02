@@ -133,10 +133,7 @@ void main() {
             ),
           );
           final beforeBackground = await _readNativeLifetime();
-          tester.binding.handleAppLifecycleStateChanged(
-            AppLifecycleState.paused,
-          );
-          await tester.pump();
+          await _sendLifecycleState(tester, AppLifecycleState.paused);
           final afterBackground = await _waitForNativeLifetime(
             tester,
             (lifetime) =>
@@ -149,10 +146,7 @@ void main() {
             failureMessage:
                 'The Flutter background callback did not release the model.',
           );
-          tester.binding.handleAppLifecycleStateChanged(
-            AppLifecycleState.resumed,
-          );
-          await tester.pump();
+          await _sendLifecycleState(tester, AppLifecycleState.resumed);
           await _translateDirection(
             tester,
             _directions.first,
@@ -474,6 +468,23 @@ String _safeTranslationFailureNotice(WidgetTester tester, Finder action) {
     }
   }
   return 'other';
+}
+
+Future<void> _sendLifecycleState(
+  WidgetTester tester,
+  AppLifecycleState state,
+) async {
+  await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+    SystemChannels.lifecycle.name,
+    SystemChannels.lifecycle.codec.encodeMessage(
+      'AppLifecycleState.${state.name}',
+    ),
+    (_) {},
+  );
+  await tester.pump();
+  if (WidgetsBinding.instance.lifecycleState != state) {
+    fail('The Flutter lifecycle channel did not accept the requested state.');
+  }
 }
 
 Future<_NativeLifetime> _waitForNativeLifetime(
