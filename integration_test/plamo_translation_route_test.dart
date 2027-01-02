@@ -155,7 +155,7 @@ void main() {
           );
 
           await tester.pump(Duration(seconds: resourceIdleSeconds + 1));
-          await _waitForNativeLifetime(
+          final afterIdleRelease = await _waitForNativeLifetime(
             tester,
             (lifetime) =>
                 lifetime.modelsAcquired == afterBackground.modelsAcquired + 1 &&
@@ -166,6 +166,25 @@ void main() {
                     afterBackground.contextsReleased + 1,
             failureMessage:
                 'The configured idle timer did not release the model.',
+          );
+          await _translateDirection(
+            tester,
+            _directions.first,
+            expectResidentModelAfter: true,
+            recordMetrics: false,
+          );
+          await _waitForNativeLifetime(
+            tester,
+            (lifetime) =>
+                lifetime.modelsAcquired ==
+                    afterIdleRelease.modelsAcquired + 1 &&
+                lifetime.modelsReleased == afterIdleRelease.modelsReleased &&
+                lifetime.contextsAcquired ==
+                    afterIdleRelease.contextsAcquired + 1 &&
+                lifetime.contextsReleased ==
+                    afterIdleRelease.contextsReleased + 1,
+            failureMessage:
+                'The next job did not reacquire after idle release.',
           );
         }
         expect(
