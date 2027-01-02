@@ -19,15 +19,22 @@ The local snapshot is inspected with AVFoundation: a movie without an audio
 track or with multiple audio tracks fails closed instead of selecting an
 alternate language track. Its single audio track is exported to a temporary M4A
 in an app-private unique temporary directory; that directory is removed on
-success, failure, cancellation and engine detach.
+success, failure, cancellation and engine detach. Before exposing the audio
+route at app startup, Kotoha removes abandoned UUID staging directories left by
+an earlier process. Cleanup only enumerates the app's exact staging prefix and
+UUID directory names; the scan runs once before the process accepts audio
+work, so it never rescans a live request. A cleanup error disables this route
+without affecting text imports or exposing a path.
 
 On macOS, the desktop file selector accepts AIFF, CAF, M4A, MP3 and WAV audio
 files only. Kotoha streams the selected file through the 16 MiB bound, sends
 only its bytes and extension to the native adapter, and stages them in an
 app-private unique temporary directory for AVFoundation duration inspection
 and `SFSpeechURLRecognitionRequest`. The temporary copy is removed on success,
-failure, cancellation and engine detach; the selected path is not sent to the
-recognizer or retained by Kotoha. No microphone or video route is exposed.
+failure, cancellation and engine detach; abandoned UUID staging directories
+are removed before the first route is exposed in a new process. Cleanup errors
+fail closed for speech only. The selected path is not sent to the recognizer or
+retained by Kotoha. No microphone or video route is exposed.
 
 A source language must match a reported Speech locale exactly or have exactly
 one matching base language; ambiguous and unsupported locales fail closed.

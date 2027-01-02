@@ -1022,6 +1022,62 @@ class RunnerTests: XCTestCase {
     }
   }
 
+  func testTemporaryMediaCleanupRemovesOnlyOwnedUuidDirectories() throws {
+    let fileManager = FileManager.default
+    let root = fileManager.temporaryDirectory
+      .appendingPathComponent("kotoha-cleanup-\(UUID().uuidString)", isDirectory: true)
+    try fileManager.createDirectory(at: root, withIntermediateDirectories: false)
+    defer { try? fileManager.removeItem(at: root) }
+
+    let speech = root.appendingPathComponent("kotoha-speech-\(UUID().uuidString)", isDirectory: true)
+    let audio = root.appendingPathComponent("kotoha-audio-\(UUID().uuidString)", isDirectory: true)
+    let link = root.appendingPathComponent("kotoha-speech-\(UUID().uuidString)", isDirectory: true)
+    let other = root.appendingPathComponent("other-\(UUID().uuidString)", isDirectory: true)
+    let nearMatch = root.appendingPathComponent("kotoha-speech-not-a-uuid", isDirectory: true)
+    try fileManager.createDirectory(at: speech, withIntermediateDirectories: false)
+    try fileManager.createDirectory(at: audio, withIntermediateDirectories: false)
+    try fileManager.createDirectory(at: other, withIntermediateDirectories: false)
+    try fileManager.createDirectory(at: nearMatch, withIntermediateDirectories: false)
+    try Data([1, 2, 3]).write(to: speech.appendingPathComponent("selected.wav"))
+    try Data([4, 5, 6]).write(to: audio.appendingPathComponent("selected.m4a"))
+    let originalBytes = Data([9, 8, 7])
+    let original = root.appendingPathComponent("selected.wav")
+    try originalBytes.write(to: original)
+    try fileManager.createSymbolicLink(at: link, withDestinationURL: original)
+
+    try TemporaryMediaWorkspaceCleaner.removeAbandonedDirectories(
+      in: root, prefix: "kotoha-speech-"
+    )
+    XCTAssertFalse(fileManager.fileExists(atPath: speech.path))
+    XCTAssertTrue(fileManager.fileExists(atPath: audio.path))
+    XCTAssertTrue(fileManager.fileExists(atPath: other.path))
+    XCTAssertTrue(fileManager.fileExists(atPath: nearMatch.path))
+    XCTAssertNoThrow(try fileManager.destinationOfSymbolicLink(atPath: link.path))
+    XCTAssertEqual(try Data(contentsOf: original), originalBytes)
+
+    try TemporaryMediaWorkspaceCleaner.removeAbandonedDirectories(
+      in: root, prefix: "kotoha-audio-"
+    )
+    XCTAssertFalse(fileManager.fileExists(atPath: audio.path))
+    XCTAssertEqual(try Data(contentsOf: original), originalBytes)
+  }
+
+  @MainActor
+  func testAudioTextRouteFailsClosedWhenStartupStagingCleanupFails() {
+    let plugin = TextImportPlugin(audioStagingReady: false)
+    plugin.handle(
+      FlutterMethodCall(methodName: "audioTextEnabled", arguments: nil)
+    ) { result in
+      XCTAssertEqual(result as? Bool, false)
+    }
+    plugin.handle(
+      FlutterMethodCall(methodName: "openAudioText", arguments: nil)
+    ) { result in
+      XCTAssertEqual((result as? FlutterError)?.code, "audio_recognition_failed")
+    }
+    XCTAssertNil(plugin.picker)
+  }
+
   @MainActor
   func testAudioTextRouteFailsClosedWhenDeploymentGateIsOff() {
     let plugin = TextImportPlugin()

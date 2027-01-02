@@ -48,13 +48,25 @@ final class MacAudioTextRecognition {
   private let temporaryRoot: URL
   private var pending: Request?
 
-  var isEnabled: Bool { enabled() }
+  private static let abandonedStagingReady: Bool = {
+    do {
+      try TemporaryMediaWorkspaceCleaner.removeAbandonedDirectories(
+        in: FileManager.default.temporaryDirectory, prefix: "kotoha-speech-"
+      )
+      return true
+    } catch {
+      return false
+    }
+  }()
+
+  var isEnabled: Bool { enabled() && Self.abandonedStagingReady }
 
   init(
     enabled: @escaping () -> Bool = { MacAudioTextRecognition.configuredEnabled() },
     durationLimit: @escaping () -> TimeInterval? = { MacAudioTextRecognition.configuredDurationLimit() },
     temporaryRoot: URL = FileManager.default.temporaryDirectory
   ) {
+    _ = Self.abandonedStagingReady
     self.enabled = enabled
     self.durationLimit = durationLimit
     self.temporaryRoot = temporaryRoot

@@ -636,11 +636,28 @@ final class TextImportPlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate,
       self.requestId = requestId
     }
   }
+  private static let abandonedAudioStagingReady: Bool = {
+    do {
+      try TemporaryMediaWorkspaceCleaner.removeAbandonedDirectories(
+        in: FileManager.default.temporaryDirectory, prefix: "kotoha-audio-"
+      )
+      return true
+    } catch {
+      return false
+    }
+  }()
+
+  private let audioStagingReady: Bool
   private var attached = true
   private var pending: Request?
   private(set) var picker: UIDocumentPickerViewController?
   private weak var activePresentationController: UIPresentationController?
   var reader = TextDocumentReader()
+
+  init(audioStagingReady: Bool = true) {
+    self.audioStagingReady = audioStagingReady
+    super.init()
+  }
   // The default uses UIKit. Native unit tests inject a non-presenting boundary so
   // they can exercise request/delegate lifecycle without launching Files UI.
   // Pass the controller created by UIKit back through the same delegate path.
@@ -661,7 +678,7 @@ final class TextImportPlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate,
   }
 
   static func register(with registrar: FlutterPluginRegistrar) {
-    let plugin = TextImportPlugin()
+    let plugin = TextImportPlugin(audioStagingReady: Self.abandonedAudioStagingReady)
     let channel = FlutterMethodChannel(name: "org.kotoha/text_import", binaryMessenger: registrar.messenger())
     registrar.addMethodCallDelegate(plugin, channel: channel)
     registrar.publish(plugin)
@@ -739,7 +756,7 @@ final class TextImportPlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate,
     case "recognizePdfPageText": recognizePdfPageText(call, result: result)
     case "openAudioText": openAudioText(call, result: result)
     case "cancelAudioText": cancelAudioText(call, result: result)
-    case "audioTextEnabled": result(reader.audioTextEnabled())
+    case "audioTextEnabled": result(audioStagingReady && reader.audioTextEnabled())
     case "openBackup": openBackup(call, result: result)
     case "createBackup": createBackup(call, result: result)
     default: result(FlutterMethodNotImplemented); return
@@ -805,6 +822,9 @@ final class TextImportPlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate,
   }
 
   private func openAudioText(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    guard audioStagingReady else {
+      result(Self.failure(TextImportFailure.audioRecognitionFailed.channelCode)); return
+    }
     guard let arguments = call.arguments as? [String: Any],
       let maxBytes = Self.validatedMaxBytes(arguments),
       let sourceLanguage = arguments["sourceLanguage"] as? String,
