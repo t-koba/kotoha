@@ -85,19 +85,41 @@ struct MacImageTextReader {
   }
 }
 
-final class ImageTextRecognitionPlugin: NSObject, FlutterPlugin {
+final class MacTextImportPlugin: NSObject, FlutterPlugin {
+  private let audioRecognition: MacAudioTextRecognition
+
+  init(audioRecognition: MacAudioTextRecognition = MacAudioTextRecognition()) {
+    self.audioRecognition = audioRecognition
+    super.init()
+  }
+
   static func register(with registrar: FlutterPluginRegistrar) {
     let channel = FlutterMethodChannel(
       name: "org.kotoha/text_import", binaryMessenger: registrar.messenger
     )
-    registrar.addMethodCallDelegate(ImageTextRecognitionPlugin(), channel: channel)
+    registrar.addMethodCallDelegate(MacTextImportPlugin(), channel: channel)
   }
 
   func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
-    guard call.method == "recognizeImageBytes" else {
+    switch call.method {
+    case "audioTextEnabled":
+      result(audioRecognition.isEnabled)
+    case "recognizeAudioBytes":
+      audioRecognition.recognize(call.arguments, result: result)
+    case "cancelAudioText":
+      audioRecognition.cancel(call.arguments, result: result)
+    case "recognizeImageBytes":
+      recognizeImageBytes(call, result: result)
+    default:
       result(FlutterMethodNotImplemented)
-      return
     }
+  }
+
+  func detachFromEngine(for registrar: FlutterPluginRegistrar) {
+    audioRecognition.detach()
+  }
+
+  private func recognizeImageBytes(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
     guard let arguments = call.arguments as? [String: Any],
       let typed = arguments["bytes"] as? FlutterStandardTypedData,
       let maxBytes = Self.integer(arguments["maxBytes"]),

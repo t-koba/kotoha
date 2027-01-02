@@ -188,6 +188,108 @@ void main() {
   );
 
   test(
+    'macOS audio transcription sends bounded selected bytes to Speech',
+    () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      const channel = MethodChannel('org.kotoha/text_import');
+      final originalSelector = FileSelectorPlatform.instance;
+      final picker = _SelectionPicker();
+      FileSelectorPlatform.instance = picker;
+      final calls = <MethodCall>[];
+      binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+        call,
+      ) async {
+        calls.add(call);
+        expect(call.method, 'recognizeAudioBytes');
+        expect(call.arguments, {
+          'bytes': Uint8List.fromList([1, 2, 3]),
+          'maxBytes': maxAudioImportBytes,
+          'sourceLanguage': 'en-US',
+          'requestId': 'audio-file-1',
+          'sourceExtension': 'wav',
+        });
+        return 'recognized speech';
+      });
+      addTearDown(() {
+        FileSelectorPlatform.instance = originalSelector;
+        binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null);
+        debugDefaultTargetPlatformOverride = null;
+      });
+      final file = _File(
+        'sample.WAV',
+        3,
+        () async => Uint8List.fromList([1, 2, 3]),
+      );
+      picker.pick = () async => file;
+
+      expect(
+        await recognizeAudioText(
+          sourceLanguage: 'en-US',
+          requestId: 'audio-file-1',
+        ),
+        'recognized speech',
+      );
+      expect(
+        picker.acceptedTypes!.single.extensions,
+        audioTextImportExtensions,
+      );
+      expect(picker.acceptedTypes!.single.uniformTypeIdentifiers, [
+        'public.audio',
+      ]);
+      expect(file.reads, 1);
+      expect(calls, hasLength(1));
+    },
+  );
+
+  test(
+    'macOS audio selection enforces the byte bound and can be cancelled',
+    () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      const channel = MethodChannel('org.kotoha/text_import');
+      final originalSelector = FileSelectorPlatform.instance;
+      final picker = _SelectionPicker();
+      FileSelectorPlatform.instance = picker;
+      final calls = <MethodCall>[];
+      binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+        call,
+      ) async {
+        calls.add(call);
+        return null;
+      });
+      addTearDown(() {
+        FileSelectorPlatform.instance = originalSelector;
+        binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null);
+        debugDefaultTargetPlatformOverride = null;
+      });
+      final tooLarge = _File(
+        'large.m4a',
+        maxAudioImportBytes + 1,
+        () async => throw StateError('oversized selections are not read'),
+      );
+      picker.pick = () async => tooLarge;
+      await expectLater(
+        recognizeAudioText(sourceLanguage: 'en', requestId: 'audio-large'),
+        throwsA(isA<AudioRecognitionFileTooLarge>()),
+      );
+      expect(tooLarge.reads, 0);
+      expect(calls, isEmpty);
+
+      final selected = Completer<XFile?>();
+      picker.pick = () => selected.future;
+      final recognition = recognizeAudioText(
+        sourceLanguage: 'en',
+        requestId: 'audio-cancel',
+      );
+      await cancelAudioTextRecognition(requestId: 'audio-cancel');
+      selected.complete(
+        _File('cancel.wav', 1, () async => Uint8List.fromList([0])),
+      );
+      expect(await recognition, isNull);
+      expect(calls.map((call) => call.method), ['cancelAudioText']);
+    },
+  );
+
+  test(
     'iOS PDF page recognition preserves the native page-space regions',
     () async {
       debugDefaultTargetPlatformOverride = TargetPlatform.iOS;

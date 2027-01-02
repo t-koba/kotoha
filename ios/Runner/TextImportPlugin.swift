@@ -238,15 +238,6 @@ struct TextDocumentReader {
     return bytes
   }
 
-  static func matchingRecognitionLanguage(
-    _ sourceLanguage: String,
-    supportedLanguages: [String]
-  ) -> String? {
-    AppleVisionTextRecognition.matchingLanguage(
-      sourceLanguage, supportedLanguages: supportedLanguages
-    )
-  }
-
   static func isMovieSelection(_ url: URL) -> Bool {
     guard let type = UTType(filenameExtension: url.pathExtension.lowercased()) else {
       return false
@@ -1029,7 +1020,7 @@ final class TextImportPlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate,
       return
     }
     let supported = SFSpeechRecognizer.supportedLocales().map(\.identifier)
-    guard let language = TextDocumentReader.matchingRecognitionLanguage(
+    guard let language = AppleRecognitionLanguage.match(
       sourceLanguage, supportedLanguages: supported
     ), let recognizer = SFSpeechRecognizer(locale: Locale(identifier: language)) else {
       finish(request, value: Self.failure(TextImportFailure.audioLanguageUnavailable.channelCode))

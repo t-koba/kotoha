@@ -399,11 +399,14 @@ class AppLocalizationsJa extends AppLocalizations {
   String get audioTextImportButton => '音声・動画を文字起こし';
 
   @override
+  String get audioFileTextImportButton => '音声ファイルを文字起こし';
+
+  @override
   String get audioTextCancelButton => '文字起こしをキャンセル';
 
   @override
   String get audioTextLanguageUnavailableNotice =>
-      'このiPhoneの音声認識では、この原文言語コードを利用できません。';
+      'この端末の音声認識では、この原文言語コードを利用できません。';
 
   @override
   String get audioTextUnavailableNotice =>
@@ -411,16 +414,16 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get audioTextPermissionNotice =>
-      '選択した音声または動画の文字起こしには音声認識の許可が必要です。作業内容は変更されていません。';
+      'このファイルの文字起こしには音声認識の許可が必要です。作業内容は変更されていません。';
 
   @override
   String get audioTextNoSpeechNotice => '音声を認識できませんでした。作業内容は変更されていません。';
 
   @override
-  String get audioTextTooLargeNotice => '16 MiB以下、5分以内の音声または動画ファイルを選んでください。';
+  String get audioTextTooLargeNotice => '16 MiB以下、5分以内のファイルを選んでください。';
 
   @override
-  String get audioTextFailureNotice => '音声または動画を文字起こしできませんでした。作業内容は変更されていません。';
+  String get audioTextFailureNotice => '音声を文字起こしできませんでした。作業内容は変更されていません。';
 
   @override
   String get audioTextChangedNotice =>

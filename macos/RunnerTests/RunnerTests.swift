@@ -1,6 +1,9 @@
+import AVFoundation
 import CoreGraphics
 import CoreText
 import Foundation
+import FlutterMacOS
+import Speech
 import ImageIO
 import XCTest
 
@@ -33,6 +36,210 @@ final class RunnerTests: XCTestCase {
       try MacImageTextReader(maximumPixels: 100, recognitionLevel: .fast)
         .recognize(bytes, maxBytes: bytes.count, sourceLanguage: "en-US")
     )
+  }
+
+
+  func testMacSpeechConfigurationAndOnDeviceRequestAreExplicit() throws {
+    let bundle = Bundle(for: AppDelegate.self)
+    XCTAssertEqual(
+      (bundle.object(forInfoDictionaryKey: "KotohaAudioTextEnabled") as? NSNumber)?.boolValue,
+      true
+    )
+    XCTAssertEqual(
+      (bundle.object(forInfoDictionaryKey: "KotohaAudioTextMaxSeconds") as? NSNumber)?.intValue,
+      300
+    )
+    XCTAssertNotNil(
+      bundle.object(forInfoDictionaryKey: "NSSpeechRecognitionUsageDescription") as? String
+    )
+    XCTAssertNil(bundle.object(forInfoDictionaryKey: "NSMicrophoneUsageDescription"))
+
+    let url = URL(fileURLWithPath: "/synthetic/audio.wav")
+    XCTAssertNil(MacAudioTextRecognition.makeOnDeviceSpeechRequest(url: url, supported: false))
+    let request = try XCTUnwrap(
+      MacAudioTextRecognition.makeOnDeviceSpeechRequest(url: url, supported: true)
+    )
+    XCTAssertTrue(request.requiresOnDeviceRecognition)
+    XCTAssertFalse(request.shouldReportPartialResults)
+  }
+
+  func testAppleRecognitionLanguageNeedsExactOrUniqueBaseMatch() {
+    XCTAssertEqual(
+      AppleRecognitionLanguage.match("en-us", supportedLanguages: ["fr-FR", "en_US"]),
+      "en_US"
+    )
+    XCTAssertEqual(
+      AppleRecognitionLanguage.match("en", supportedLanguages: ["en-US"]),
+      "en-US"
+    )
+    XCTAssertNil(
+      AppleRecognitionLanguage.match("en", supportedLanguages: ["en-US", "en-GB"])
+    )
+    XCTAssertNil(AppleRecognitionLanguage.match("  ", supportedLanguages: ["en-US"]))
+  }
+
+  func testMacAudioBoundsAndCancellationRemoveTemporaryFiles() throws {
+    let sourceURL = FileManager.default.temporaryDirectory
+      .appendingPathComponent(UUID().uuidString + ".wav")
+    defer { try? FileManager.default.removeItem(at: sourceURL) }
+    try writeSilenceAudio(to: sourceURL, seconds: 2)
+    let bytes = try Data(contentsOf: sourceURL)
+    let root = FileManager.default.temporaryDirectory
+      .appendingPathComponent(UUID().uuidString, isDirectory: true)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+    defer { try? FileManager.default.removeItem(at: root) }
+
+    let bounded = MacAudioTextRecognition(
+      enabled: { true }, durationLimit: { 1 }, temporaryRoot: root
+    )
+    let tooLarge = expectation(description: "over-duration audio rejected")
+    var durationResponse: Any?
+    bounded.recognize(
+      audioArguments(bytes: bytes, maxBytes: 16 * 1024 * 1024, requestId: "duration")) {
+        value in
+        durationResponse = value
+        tooLarge.fulfill()
+      }
+    wait(for: [tooLarge], timeout: 10)
+    XCTAssertEqual((durationResponse as? FlutterError)?.code, "audio_too_large")
+    XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path), [])
+
+    let cancelRoot = root.appendingPathComponent("cancel", isDirectory: true)
+    try FileManager.default.createDirectory(at: cancelRoot, withIntermediateDirectories: false)
+    let cancellable = MacAudioTextRecognition(
+      enabled: { true }, durationLimit: { 60 }, temporaryRoot: cancelRoot
+    )
+    let cancelled = expectation(description: "cancelled audio staging completes without recognition")
+    var cancellationResponse: Any?
+    cancellable.recognize(
+      audioArguments(bytes: bytes, maxBytes: 16 * 1024 * 1024, requestId: "cancel-audio")) {
+        value in
+        cancellationResponse = value
+        cancelled.fulfill()
+      }
+    cancellable.cancel(["requestId": "cancel-audio"]) { _ in }
+    wait(for: [cancelled], timeout: 10)
+    XCTAssertNil(cancellationResponse)
+    XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: cancelRoot.path), [])
+  }
+
+  @MainActor
+  func testMacSelectedAudioRunsOnDeviceWhenHostSupportsIt() throws {
+    guard SFSpeechRecognizer.authorizationStatus() == .authorized else {
+      print("KotohaMacAudioTranscriptionSkip reason=speech-authorization-not-granted")
+      throw XCTSkip("Speech authorization is not granted on this Mac runner")
+    }
+    guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US")),
+      recognizer.isAvailable, recognizer.supportsOnDeviceRecognition else {
+      print("KotohaMacAudioTranscriptionSkip reason=on-device-speech-unavailable")
+      throw XCTSkip("The Mac runner does not report en-US on-device Speech support")
+    }
+    guard AVSpeechSynthesisVoice(language: "en-US") != nil else {
+      print("KotohaMacAudioTranscriptionSkip reason=speech-voice-unavailable")
+      throw XCTSkip("The Mac runner has no en-US speech synthesis voice")
+    }
+    let sourceURL = FileManager.default.temporaryDirectory
+      .appendingPathComponent(UUID().uuidString + ".wav")
+    defer { try? FileManager.default.removeItem(at: sourceURL) }
+    try writeSpeechSample(to: sourceURL, phrase: "Hello, this is a short speech test")
+
+    let root = FileManager.default.temporaryDirectory
+      .appendingPathComponent(UUID().uuidString, isDirectory: true)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let recognition = MacAudioTextRecognition(
+      enabled: { true }, durationLimit: { 60 }, temporaryRoot: root
+    )
+    let completed = expectation(description: "on-device Mac audio transcription")
+    var response: Any?
+    recognition.recognize(
+      audioArguments(
+        bytes: try Data(contentsOf: sourceURL),
+        maxBytes: 16 * 1024 * 1024,
+        requestId: "mac-speech-e2e"
+      )
+    ) { value in
+      response = value
+      completed.fulfill()
+    }
+    wait(for: [completed], timeout: 120)
+    let transcript = try XCTUnwrap(response as? String, "Speech should return final text")
+    XCTAssertFalse(transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path), [])
+  }
+
+  private func audioArguments(bytes: Data, maxBytes: Int, requestId: String) -> [String: Any] {
+    [
+      "bytes": FlutterStandardTypedData(bytes: bytes),
+      "maxBytes": maxBytes,
+      "sourceLanguage": "en-US",
+      "requestId": requestId,
+      "sourceExtension": "wav",
+    ]
+  }
+
+  private func writeSilenceAudio(to url: URL, seconds: TimeInterval) throws {
+    let format = try XCTUnwrap(
+      AVAudioFormat(standardFormatWithSampleRate: 16_000, channels: 1)
+    )
+    let file = try AVAudioFile(forWriting: url, settings: format.settings)
+    let frames = AVAudioFrameCount(seconds * format.sampleRate)
+    let buffer = try XCTUnwrap(
+      AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: frames)
+    )
+    buffer.frameLength = frames
+    for channel in 0..<Int(file.processingFormat.channelCount) {
+      guard let samples = buffer.floatChannelData?[channel] else {
+        XCTFail("Synthetic audio must expose float samples")
+        return
+      }
+      samples.initialize(repeating: 0, count: Int(frames))
+    }
+    try file.write(from: buffer)
+  }
+
+  @MainActor
+  private func writeSpeechSample(to url: URL, phrase: String) throws {
+    guard let voice = AVSpeechSynthesisVoice(language: "en-US") else {
+      throw XCTSkip("The Mac runner has no en-US speech synthesis voice")
+    }
+    let utterance = AVSpeechUtterance(string: phrase)
+    utterance.voice = voice
+    let synthesizer = AVSpeechSynthesizer()
+    let completed = expectation(description: "synthetic Mac speech file")
+    var output: AVAudioFile?
+    var writeError: Error?
+    var didFinish = false
+    let lock = NSLock()
+    synthesizer.write(utterance) { audioBuffer in
+      guard let buffer = audioBuffer as? AVAudioPCMBuffer else { return }
+      lock.lock()
+      defer { lock.unlock() }
+      guard !didFinish else { return }
+      if buffer.frameLength == 0 {
+        didFinish = true
+        completed.fulfill()
+        return
+      }
+      do {
+        if output == nil {
+          output = try AVAudioFile(forWriting: url, settings: buffer.format.settings)
+        }
+        try output?.write(from: buffer)
+      } catch {
+        didFinish = true
+        writeError = error
+        completed.fulfill()
+      }
+    }
+    wait(for: [completed], timeout: 30)
+    lock.lock()
+    let error = writeError
+    output = nil
+    lock.unlock()
+    if let error = error { throw error }
+    let generated = try AVAudioFile(forReading: url)
+    XCTAssertGreaterThan(generated.length, 0)
   }
 
   private func syntheticImage(lines: [String]) throws -> Data {

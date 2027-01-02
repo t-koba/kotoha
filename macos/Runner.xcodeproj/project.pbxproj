@@ -28,9 +28,12 @@
 		33CC10F12044A3C60003C045 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33CC10F02044A3C60003C045 /* AppDelegate.swift */; };
 		C1D2E3F40000000000000001 /* DraftKeychainPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1D2E3F40000000000000002 /* DraftKeychainPlugin.swift */; };
 		D4E5F60708090A0B0C0D0E01 /* AppleVisionTextRecognition.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4E5F60708090A0B0C0D0E02 /* AppleVisionTextRecognition.swift */; };
-		D4E5F60708090A0B0C0D0E03 /* ImageTextRecognitionPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4E5F60708090A0B0C0D0E04 /* ImageTextRecognitionPlugin.swift */; };
+		D4E5F60708090A0B0C0D0E03 /* MacTextImportPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4E5F60708090A0B0C0D0E04 /* MacTextImportPlugin.swift */; };
+		E4A100000000000000000001 /* AppleRecognitionLanguage.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4A100000000000000000002 /* AppleRecognitionLanguage.swift */; };
+		E4A100000000000000000003 /* MacAudioTextRecognition.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4A100000000000000000004 /* MacAudioTextRecognition.swift */; };
 		33CC10F32044A3C60003C045 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 33CC10F22044A3C60003C045 /* Assets.xcassets */; };
 		33CC10F62044A3C60003C045 /* MainMenu.xib in Resources */ = {isa = PBXBuildFile; fileRef = 33CC10F42044A3C60003C045 /* MainMenu.xib */; };
+		E4A100000000000000000005 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = E4A100000000000000000008 /* InfoPlist.strings */; };
 		33CC11132044BFA00003C045 /* MainFlutterWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33CC11122044BFA00003C045 /* MainFlutterWindow.swift */; };
 		78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */; };
 /* End PBXBuildFile section */
@@ -84,10 +87,15 @@
 		33CC10F02044A3C60003C045 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		C1D2E3F40000000000000002 /* DraftKeychainPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../apple/DraftKeychainPlugin.swift"; sourceTree = SOURCE_ROOT; };
 		D4E5F60708090A0B0C0D0E02 /* AppleVisionTextRecognition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../apple/AppleVisionTextRecognition.swift"; sourceTree = SOURCE_ROOT; };
-		D4E5F60708090A0B0C0D0E04 /* ImageTextRecognitionPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageTextRecognitionPlugin.swift; sourceTree = "<group>"; };
+		D4E5F60708090A0B0C0D0E04 /* MacTextImportPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacTextImportPlugin.swift; sourceTree = "<group>"; };
+		E4A100000000000000000002 /* AppleRecognitionLanguage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../apple/AppleRecognitionLanguage.swift"; sourceTree = SOURCE_ROOT; };
+		E4A100000000000000000004 /* MacAudioTextRecognition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacAudioTextRecognition.swift; sourceTree = "<group>"; };
 		33CC10F22044A3C60003C045 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Assets.xcassets; path = Runner/Assets.xcassets; sourceTree = "<group>"; };
 		33CC10F52044A3C60003C045 /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.xib; name = Base; path = Base.lproj/MainMenu.xib; sourceTree = "<group>"; };
 		33CC10F72044A3C60003C045 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = Info.plist; path = Runner/Info.plist; sourceTree = "<group>"; };
+		E4A100000000000000000006 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		E4A100000000000000000007 /* ja */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ja; path = ja.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		E4A100000000000000000008 /* InfoPlist.strings */ = {isa = PBXVariantGroup; children = (E4A100000000000000000006 /* en */, E4A100000000000000000007 /* ja */,); name = InfoPlist.strings; sourceTree = "<group>"; };
 		33CC11122044BFA00003C045 /* MainFlutterWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainFlutterWindow.swift; sourceTree = "<group>"; };
 		33CEB47222A05771004F2AC0 /* Flutter-Debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "Flutter-Debug.xcconfig"; sourceTree = "<group>"; };
 		33CEB47422A05771004F2AC0 /* Flutter-Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "Flutter-Release.xcconfig"; sourceTree = "<group>"; };
@@ -198,11 +206,14 @@
 				33CC10F02044A3C60003C045 /* AppDelegate.swift */,
 				C1D2E3F40000000000000002 /* DraftKeychainPlugin.swift */,
 				D4E5F60708090A0B0C0D0E02 /* AppleVisionTextRecognition.swift */,
+				E4A100000000000000000002 /* AppleRecognitionLanguage.swift */,
+				E4A100000000000000000004 /* MacAudioTextRecognition.swift */,
 				33CC11122044BFA00003C045 /* MainFlutterWindow.swift */,
-				D4E5F60708090A0B0C0D0E04 /* ImageTextRecognitionPlugin.swift */,
+				D4E5F60708090A0B0C0D0E04 /* MacTextImportPlugin.swift */,
 				33E51913231747F40026EE4D /* DebugProfile.entitlements */,
 				33E51914231749380026EE4D /* Release.entitlements */,
 				33CC11242044D66E0003C045 /* Resources */,
+				E4A100000000000000000008 /* InfoPlist.strings */,
 				33BA886A226E78AF003329D5 /* Configs */,
 			);
 			path = Runner;
@@ -344,6 +355,7 @@
 			files = (
 				33CC10F32044A3C60003C045 /* Assets.xcassets in Resources */,
 				33CC10F62044A3C60003C045 /* MainMenu.xib in Resources */,
+				E4A100000000000000000005 /* InfoPlist.strings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -414,7 +426,9 @@
 				33CC10F12044A3C60003C045 /* AppDelegate.swift in Sources */,
 				C1D2E3F40000000000000001 /* DraftKeychainPlugin.swift in Sources */,
 				D4E5F60708090A0B0C0D0E01 /* AppleVisionTextRecognition.swift in Sources */,
-				D4E5F60708090A0B0C0D0E03 /* ImageTextRecognitionPlugin.swift in Sources */,
+				E4A100000000000000000001 /* AppleRecognitionLanguage.swift in Sources */,
+				E4A100000000000000000003 /* MacAudioTextRecognition.swift in Sources */,
+				D4E5F60708090A0B0C0D0E03 /* MacTextImportPlugin.swift in Sources */,
 				335BBD1B22A9A15E00E9071D /* GeneratedPluginRegistrant.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

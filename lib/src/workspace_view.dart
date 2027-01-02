@@ -634,7 +634,9 @@ mixin _WorkspaceView on State<TextWorkspacePage>
                           ),
                         ],
                         if (!kIsWeb &&
-                            defaultTargetPlatform == TargetPlatform.iOS &&
+                            (defaultTargetPlatform == TargetPlatform.iOS ||
+                                defaultTargetPlatform ==
+                                    TargetPlatform.macOS) &&
                             _audioTextFeatureEnabled) ...[
                           const SizedBox(height: 8),
                           Align(
@@ -645,7 +647,11 @@ mixin _WorkspaceView on State<TextWorkspacePage>
                                   ? null
                                   : _importAudioText,
                               icon: const Icon(Icons.audio_file_outlined),
-                              label: Text(strings.audioTextImportButton),
+                              label: Text(
+                                defaultTargetPlatform == TargetPlatform.iOS
+                                    ? strings.audioTextImportButton
+                                    : strings.audioFileTextImportButton,
+                              ),
                             ),
                           ),
                           if (_audioTextImporting)

@@ -119,9 +119,14 @@ void main() {
       if (call.method == 'audioTextEnabled') {
         expect(
           defaultTargetPlatform,
-          isIn([TargetPlatform.android, TargetPlatform.iOS]),
+          isIn([
+            TargetPlatform.android,
+            TargetPlatform.iOS,
+            TargetPlatform.macOS,
+          ]),
         );
-        return defaultTargetPlatform == TargetPlatform.iOS &&
+        return (defaultTargetPlatform == TargetPlatform.iOS ||
+                defaultTargetPlatform == TargetPlatform.macOS) &&
             audioFeatureEnabled;
       }
       if (call.method == 'takeSharedText') {
@@ -181,22 +186,17 @@ void main() {
       });
     }
 
-    mobileTest(
-      'shows image recognition on Apple platforms and audio only on iOS',
-      (tester) async {
-        await open(tester);
-        expect(
-          field('import-source-image-text'),
-          platform == TargetPlatform.iOS || platform == TargetPlatform.macOS
-              ? findsOneWidget
-              : findsNothing,
-        );
-        expect(
-          field('import-source-audio-text'),
-          platform == TargetPlatform.iOS ? findsOneWidget : findsNothing,
-        );
-      },
-    );
+    mobileTest('shows image and audio recognition only on iOS', (tester) async {
+      await open(tester);
+      expect(
+        field('import-source-image-text'),
+        platform == TargetPlatform.iOS ? findsOneWidget : findsNothing,
+      );
+      expect(
+        field('import-source-audio-text'),
+        platform == TargetPlatform.iOS ? findsOneWidget : findsNothing,
+      );
+    });
 
     if (platform == TargetPlatform.iOS) {
       mobileTest('audio import stays hidden while deployment gate is off', (
@@ -640,4 +640,32 @@ void main() {
       preserved(tester, 'manual edit');
     });
   }
+
+  testWidgets('macOS exposes configured image and audio recognition actions', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    try {
+      await open(tester);
+      expect(field('import-source-image-text'), findsOneWidget);
+      expect(field('import-source-audio-text'), findsOneWidget);
+      expect(find.text('Transcribe audio file'), findsOneWidget);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets('macOS hides audio recognition when its deployment gate is off', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    try {
+      audioFeatureEnabled = false;
+      await open(tester);
+      expect(field('import-source-image-text'), findsOneWidget);
+      expect(field('import-source-audio-text'), findsNothing);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
 }

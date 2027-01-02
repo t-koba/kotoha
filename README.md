@@ -417,20 +417,21 @@ source field and every translation field.
   only asks the framework not to offer autofill for these fields. Whether the
   OS or keyboard offers autofill, suggestions, or learning remains outside
   Kotoha's control — check their privacy settings and review text before output.
-- Kotoha does not record microphone audio. On iOS, users can select an
-  audio file or a video with exactly one audio track for transcription into
-  editable source text. The route accepts one file up to 16 MiB and five
-  minutes, requires Speech authorization and a matching Apple Speech locale
-  that reports on-device support, sets `requiresOnDeviceRecognition`, and
-  fails closed rather than falling back to network recognition. Kotoha does
-  not bundle or download speech weights or retain the selected file or
-  extracted audio after the operation; video audio is extracted from a bounded
-  temporary snapshot, and a file provider may stage or download a selection
-  independently. Recognition returns no timestamps, speaker labels or layout.
-  The existing iOS Simulator test passed for synthetic audio; native tests
-  exercise video extraction with generated media. Recognition accuracy, locale
-  coverage and physical-device behavior are not established. Audio/video capture
-  and live transcription are not provided.
+- Kotoha does not record microphone audio. On iOS, users can select an audio
+  file or a video with exactly one audio track; macOS accepts selected AIFF,
+  CAF, M4A, MP3 and WAV audio files. Each route accepts one file up to 16 MiB
+  and five minutes, requires Speech authorization and a matching Apple Speech
+  locale that reports on-device support, sets `requiresOnDeviceRecognition`,
+  and fails closed rather than falling back to network recognition. Kotoha
+  does not bundle or download speech weights or retain the selected file after
+  the operation; macOS stages only bounded bytes in an app-private temporary
+  directory, while iOS video audio is extracted from a bounded temporary
+  snapshot. A file provider may stage or download a selection independently.
+  Recognition returns no timestamps, speaker labels or layout. The iOS
+  Simulator synthetic-audio test passed; macOS synthetic recognition is gated
+  by runner authorization and service availability. Recognition accuracy,
+  locale coverage and physical-device behavior are not established. Audio/video
+  capture and live transcription are not provided.
 - System keyboards may separately offer dictation. If used, capture and
   processing are controlled by the OS or input method, and the resulting text
   is ordinary user input to Kotoha.

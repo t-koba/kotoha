@@ -108,24 +108,24 @@ class RunnerTests: XCTestCase {
 
   func testSpeechLanguageSelectionRequiresExactOrUniqueBaseMatch() {
     XCTAssertEqual(
-      TextDocumentReader.matchingRecognitionLanguage(
+      AppleRecognitionLanguage.match(
         "en-us", supportedLanguages: ["fr-FR", "en_US"]
       ),
       "en_US"
     )
     XCTAssertEqual(
-      TextDocumentReader.matchingRecognitionLanguage(
+      AppleRecognitionLanguage.match(
         "en", supportedLanguages: ["en-US"]
       ),
       "en-US"
     )
     XCTAssertNil(
-      TextDocumentReader.matchingRecognitionLanguage(
+      AppleRecognitionLanguage.match(
         "en", supportedLanguages: ["en-US", "en-GB"]
       )
     )
     XCTAssertNil(
-      TextDocumentReader.matchingRecognitionLanguage("  ", supportedLanguages: ["en-US"])
+      AppleRecognitionLanguage.match("  ", supportedLanguages: ["en-US"])
     )
   }
 

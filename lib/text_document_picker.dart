@@ -17,12 +17,15 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 const _mobileImport = MethodChannel('org.kotoha/text_import');
+final Set<String> _activeMacAudioRequests = {};
+final Set<String> _cancelledMacAudioRequests = {};
 
 // Bound raw source-file I/O before decode and keep the draft intact. This is
 // not a measured editor-safe size: decoded documents and images use more memory
 // than their bytes, and the 16 MiB profile failure cause is unconfirmed.
 const maxTextImportBytes = 8 * 1024 * 1024;
 const maxAudioImportBytes = 16 * 1024 * 1024;
+const audioTextImportExtensions = ['aif', 'aiff', 'caf', 'm4a', 'mp3', 'wav'];
 
 /// Installs the one-shot Android share-intent notification handler.
 /// The native adapter retains only an in-memory payload until [takeSharedText].
@@ -304,7 +307,11 @@ Future<PdfTextPage> recognizePdfPageText({
 /// Whether deployment configuration has enabled the native audio route.
 /// Runtime language/on-device support is checked again after file selection.
 Future<bool> isAudioTextEnabled() async {
-  if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return false;
+  final platform = defaultTargetPlatform;
+  if (kIsWeb ||
+      (platform != TargetPlatform.iOS && platform != TargetPlatform.macOS)) {
+    return false;
+  }
   try {
     return await _mobileImport.invokeMethod<bool>('audioTextEnabled') ?? false;
   } on MissingPluginException {
@@ -314,31 +321,60 @@ Future<bool> isAudioTextEnabled() async {
   }
 }
 
-/// Opens one user-selected iOS audio or single-audio-track video file and
-/// returns final plain text only. The native adapter snapshots a selected movie
-/// inside scoped access, extracts its sole audio track locally and requires
-/// Apple's on-device recognizer without falling back to network.
+/// Returns final text from one user-selected file. iOS also accepts a
+/// single-audio-track video; macOS stages bounded audio bytes in private
+/// temporary storage. Both paths require Apple's on-device recognizer.
 Future<String?> recognizeAudioText({
   required String sourceLanguage,
   required String requestId,
 }) async {
-  if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) {
+  final platform = defaultTargetPlatform;
+  if (kIsWeb ||
+      (platform != TargetPlatform.iOS && platform != TargetPlatform.macOS)) {
     throw UnsupportedError(
-      'On-device audio transcription is only available on iOS.',
+      'On-device audio transcription is only available on Apple platforms.',
     );
   }
+  if (platform == TargetPlatform.macOS) {
+    _activeMacAudioRequests.add(requestId);
+  }
   try {
-    final text = await _mobileImport.invokeMethod<String?>('openAudioText', {
-      'maxBytes': maxAudioImportBytes,
-      'sourceLanguage': sourceLanguage,
-      'requestId': requestId,
-    });
+    final String? text;
+    if (platform == TargetPlatform.iOS) {
+      text = await _mobileImport.invokeMethod<String?>('openAudioText', {
+        'maxBytes': maxAudioImportBytes,
+        'sourceLanguage': sourceLanguage,
+        'requestId': requestId,
+      });
+    } else {
+      final audio = await pickAudioDocument();
+      if (audio == null || _cancelledMacAudioRequests.remove(requestId)) {
+        return null;
+      }
+      final extension = _fileExtension(audio.name);
+      if (!audioTextImportExtensions.contains(extension)) {
+        throw const AudioRecognitionFailed();
+      }
+      final bytes = await audio.readAsBytes();
+      if (_cancelledMacAudioRequests.remove(requestId)) return null;
+      text = await _mobileImport.invokeMethod<String?>('recognizeAudioBytes', {
+        'bytes': bytes,
+        'maxBytes': maxAudioImportBytes,
+        'sourceLanguage': sourceLanguage,
+        'requestId': requestId,
+        'sourceExtension': extension,
+      });
+    }
     if (text != null && text.trim().isEmpty) {
       throw const AudioTextNotRecognized();
     }
     return text;
+  } on TextDocumentTooLarge {
+    throw const AudioRecognitionFileTooLarge();
   } on MissingPluginException {
     throw const AudioRecognitionFailed();
+  } on AudioTextNotRecognized {
+    rethrow;
   } on PlatformException catch (error) {
     switch (error.code) {
       case 'audio_too_large':
@@ -354,19 +390,32 @@ Future<String?> recognizeAudioText({
       default:
         throw const AudioRecognitionFailed();
     }
+  } on Exception {
+    throw const AudioRecognitionFailed();
+  } finally {
+    _activeMacAudioRequests.remove(requestId);
+    _cancelledMacAudioRequests.remove(requestId);
   }
 }
 
 /// Cancels only the matching native audio request; late controls cannot cancel
 /// a newer request after the previous operation has completed.
 Future<void> cancelAudioTextRecognition({required String requestId}) async {
-  if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return;
+  final platform = defaultTargetPlatform;
+  if (kIsWeb ||
+      (platform != TargetPlatform.iOS && platform != TargetPlatform.macOS)) {
+    return;
+  }
+  if (platform == TargetPlatform.macOS) {
+    if (!_activeMacAudioRequests.contains(requestId)) return;
+    _cancelledMacAudioRequests.add(requestId);
+  }
   try {
     await _mobileImport.invokeMethod<void>('cancelAudioText', {
       'requestId': requestId,
     });
   } on MissingPluginException {
-    // The corresponding open call reports the missing native adapter.
+    // The corresponding recognition call reports the missing native adapter.
   }
 }
 
@@ -430,6 +479,32 @@ Future<TextDocument?> pickImageDocument() async {
       maxBytes: maxTextImportBytes,
     ),
   );
+}
+
+Future<TextDocument?> pickAudioDocument() async {
+  if (kIsWeb || defaultTargetPlatform != TargetPlatform.macOS) return null;
+  final file = await FileSelectorPlatform.instance.openFile(
+    acceptedTypeGroups: [
+      XTypeGroup(
+        extensions: audioTextImportExtensions,
+        uniformTypeIdentifiers: ['public.audio'],
+      ),
+    ],
+  );
+  if (file == null) return null;
+  return TextDocument(
+    file.name,
+    () => _readBoundedSelection(
+      length: () => file.length(),
+      openRead: () => file.openRead(),
+      maxBytes: maxAudioImportBytes,
+    ),
+  );
+}
+
+String _fileExtension(String name) {
+  final dot = name.lastIndexOf('.');
+  return dot < 0 ? '' : name.substring(dot + 1).toLowerCase();
 }
 
 Future<Uint8List> _readBoundedSelection({

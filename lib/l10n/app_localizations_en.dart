@@ -417,11 +417,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get audioTextImportButton => 'Transcribe audio or video';
 
   @override
+  String get audioFileTextImportButton => 'Transcribe audio file';
+
+  @override
   String get audioTextCancelButton => 'Cancel transcription';
 
   @override
   String get audioTextLanguageUnavailableNotice =>
-      'This source-language code is not available for speech recognition on this iPhone.';
+      'This source-language code is not available for speech recognition on this Apple device.';
 
   @override
   String get audioTextUnavailableNotice =>
@@ -429,7 +432,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get audioTextPermissionNotice =>
-      'Speech Recognition permission is required to transcribe selected audio or video. Your draft was not changed.';
+      'Speech Recognition permission is required to transcribe this file. Your draft was not changed.';
 
   @override
   String get audioTextNoSpeechNotice =>
@@ -437,11 +440,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get audioTextTooLargeNotice =>
-      'Choose an audio or video file no larger than 16 MiB and no longer than 5 minutes.';
+      'Choose a file no larger than 16 MiB and no longer than 5 minutes.';
 
   @override
   String get audioTextFailureNotice =>
-      'Audio or video transcription failed. Your draft was not changed.';
+      'Speech transcription failed. Your draft was not changed.';
 
   @override
   String get audioTextChangedNotice =>

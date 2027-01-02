@@ -310,13 +310,15 @@ and closed until evidence is tied to the same release artifact:
   English ↔ Japanese translation with the exact user-supplied PLaMo package,
   after terms acceptance and separate per-session runtime consent. The app
   neither bundles nor downloads model weights. On iOS, selected audio files and
-  videos with exactly one audio track use OS-provided Apple Speech to produce
-  editable transcription text; the video source snapshot is limited to 16 MiB
-  and 300 seconds. The iOS video native tests still need exact published CI.
-  These constrained routes do not establish general quality, physical-device
-  support or release-artifact acceptance. Other translation routes and
-  directions, and other OS-recognition integrations, remain unavailable or
-  unadopted pending their own evidence.
+  videos with exactly one audio track use OS-provided Apple Speech; on macOS,
+  selected audio files use the same on-device-only framework. Both routes
+  produce editable transcription text within 16 MiB and 300-second limits. The
+  iOS video native tests still need exact published CI, and macOS native build
+  and Speech evidence remain pending. These constrained routes do not establish
+  general quality, physical-device support or release-artifact acceptance.
+  Other translation routes and directions, live capture and other
+  OS-recognition integrations remain unavailable or unadopted pending their own
+  evidence.
 - Saved-format support, encrypted persistence, update/restore recovery,
   diagnostics, and release instructions. The current v4 export/restore path is
   in-memory; saved-storage, backup/restore, and update recovery are
