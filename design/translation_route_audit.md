@@ -22,9 +22,10 @@ Generated output is applied only to the workspace's in-memory translation field.
 It is not written to the encrypted draft store until the user explicitly
 chooses Save or Save and exit. The synthetic-output widget test and the
 real-model Android app-route test inject a recording draft store and assert
-that translation and editing do not call save. This protects the app store
-boundary; it does not establish native-runtime logging or writes through other
-paths.
+that translation and editing do not call save; the app-route test also exercises
+a generated two-page text-layer PDF and checks that translated output keeps both
+page labels. This protects the app store boundary; it does not establish
+native-runtime logging or writes through other paths.
 
 A user-imported text-layer PDF keeps its corrected page/region layout in memory
 for that unedited source. On eligible Android devices, the existing PLaMo route

@@ -19,6 +19,7 @@ import 'package:kotoha/workspace.dart' show TextWorkspaceDraft;
 import 'package:kotoha/workspace_draft_store.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../test/support/pdf_fixtures.dart';
 import 'support/plamo_stored_package.dart';
 
 typedef _Direction = ({
@@ -37,6 +38,7 @@ typedef _NativeLifetime = ({
 const _resourceLifecycleChannel = MethodChannel(
   'org.kotoha/local_translation_runtime',
 );
+const _textImportChannel = MethodChannel('org.kotoha/text_import');
 
 const _directions = <_Direction>[
   (sourceLanguage: 'en', sourceText: 'Hello, world.', targetLanguage: 'ja'),
@@ -122,6 +124,7 @@ void main() {
             expectResidentModelAfter: retainModel,
           );
         }
+        await _translateImportedPdf(tester, retainModel: retainModel);
         if (retainModel) {
           await expectLater(
             AndroidPackageReader.deleteStored(storedIdentity.manifestDigest),
@@ -260,12 +263,95 @@ void main() {
   );
 }
 
+Future<void> _translateImportedPdf(
+  WidgetTester tester, {
+  required bool retainModel,
+}) async {
+  final pdfBytes = pdfWithContents([
+    'BT /F1 18 Tf 72 720 Td (Hello world.) Tj ET',
+    'BT /F1 18 Tf 72 720 Td (How are you?) Tj ET',
+  ]);
+  var importCalls = 0;
+  final messenger = tester.binding.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(_textImportChannel, (call) async {
+    if (call.method == 'takeSharedText') return null;
+    if (call.method == 'audioTextEnabled') return false;
+    if (call.method != 'open') {
+      fail('Unexpected text-import method ${call.method}.');
+    }
+    importCalls++;
+    return {'name': 'sample.pdf', 'bytes': pdfBytes};
+  });
+
+  try {
+    final sourceTextFinder = find.byKey(const ValueKey<String>('source-text'));
+    await tester.enterText(sourceTextFinder, '');
+    final importButton = find.byKey(const ValueKey<String>('import-source'));
+    await tester.ensureVisible(importButton);
+    await tester.tap(importButton);
+    final usePdfOrder = find.byKey(
+      const ValueKey<String>('pdf-reading-order-use'),
+    );
+    for (var attempt = 0; attempt < 100; attempt++) {
+      await tester.pump(const Duration(milliseconds: 50));
+      if (usePdfOrder.evaluate().isNotEmpty ||
+          tester
+              .widget<TextField>(sourceTextFinder)
+              .controller!
+              .text
+              .isNotEmpty) {
+        break;
+      }
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+    }
+    if (usePdfOrder.evaluate().isNotEmpty) {
+      await tester.tap(usePdfOrder);
+      await tester.pumpAndSettle();
+    }
+    final importedText = tester
+        .widget<TextField>(sourceTextFinder)
+        .controller!
+        .text;
+    if (importCalls != 1 ||
+        !importedText.contains('# Page 1') ||
+        !importedText.contains('# Page 2') ||
+        !importedText.contains('Hello world.') ||
+        !importedText.contains('How are you?')) {
+      fail('The generated text-layer PDF did not import in page order.');
+    }
+
+    await _translateDirection(
+      tester,
+      (sourceLanguage: 'en', sourceText: '', targetLanguage: 'ja'),
+      expectResidentModelBefore: retainModel,
+      expectResidentModelAfter: retainModel,
+      recordMetrics: false,
+      preserveSourceText: true,
+    );
+    final translatedText = tester
+        .widget<TextField>(
+          find.byKey(const ValueKey<String>('translation-text-0')),
+        )
+        .controller!
+        .text;
+    if (!translatedText.contains('# Page 1') ||
+        !translatedText.contains('# Page 2')) {
+      fail('PLaMo output did not retain both PDF page labels.');
+    }
+  } finally {
+    messenger.setMockMethodCallHandler(_textImportChannel, null);
+  }
+}
+
 Future<void> _translateDirection(
   WidgetTester tester,
   _Direction direction, {
   bool expectResidentModelBefore = false,
   bool expectResidentModelAfter = false,
   bool recordMetrics = true,
+  bool preserveSourceText = false,
 }) async {
   final sourceLanguageFinder = find.byKey(
     const ValueKey<String>('source-language'),
@@ -283,7 +369,13 @@ Future<void> _translateDirection(
     fail('Unexpected native model or context lifetime before translation.');
   }
   await tester.enterText(sourceLanguageFinder, direction.sourceLanguage);
-  await tester.enterText(sourceTextFinder, direction.sourceText);
+  if (preserveSourceText) {
+    if (tester.widget<TextField>(sourceTextFinder).controller!.text.isEmpty) {
+      fail('The imported source text was lost before translation.');
+    }
+  } else {
+    await tester.enterText(sourceTextFinder, direction.sourceText);
+  }
   await tester.enterText(targetLanguageFinder, direction.targetLanguage);
   await tester.enterText(outputFinder, '');
   await tester.pumpAndSettle();
