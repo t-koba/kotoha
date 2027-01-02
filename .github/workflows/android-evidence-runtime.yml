@@ -929,7 +929,7 @@ jobs:
             --suite android-evidence-runtime-plamo \
             --summary-output "$RUNNER_TEMP/android-evidence-runtime-plamo-retention-failure-summary.json" \
             --route-stage-output "$RUNNER_TEMP/android-evidence-runtime-plamo-retention-stages.json" \
-            --expected-route-handler-counts 2 1 \
+            --expected-route-handler-counts 4 1 \
             --max-log-bytes "$KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES" \
             -- flutter test --no-pub --no-uninstall -d "$ANDROID_SERIAL" \
               --dart-define=KOTOHA_TRANSLATION_MINIMUM_OUTPUT_TOKENS=8 \

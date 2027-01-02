@@ -127,7 +127,7 @@ _ROUTE_STAGE = re.compile(
     rb"(?P<stage>" + b"|".join(code.encode("ascii") for code in _ROUTE_STAGE_CODES)
     + rb")\r?$"
 )
-_MAX_ROUTE_STAGE_MARKERS = 32
+_MAX_ROUTE_STAGE_MARKERS = 64
 _ROUTE_LIFETIME_MISMATCH = re.compile(
     rb"(?m)^[^\r\n]*?KOTOHA_ROUTE_LIFETIME_MISMATCH "
     rb"(?P<direction>en-ja|ja-en) "

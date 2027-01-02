@@ -134,31 +134,40 @@ These are API 35 emulator observations, not physical-device values or resident
 model-only bytes. The earlier native crash remains unclassified; the later
 success does not prove the load-mode change alone caused it.
 
-The later default-threshold route run `53170209697` on published SHA
-`29bd3d7f76d56aec588a65219fbfab7ecd76fe25` failed at the ja-en output wait
-(`vcs-read/6ae968bd9da84e268c389c2177213a70`). Its sanitized summary records
-cumulative model and context counts of one acquire and one release each, but
-zero native counter deltas for ja-en; the preceding en-ja job accounts for the
-single balanced lifecycle. The summary also records `translation_active=inactive`
-and `failure_notice=none`, without establishing why the second route did not
-produce output. The workflow exports its two-direction workspace CSV only when
-the route step succeeds, so this run produced no such metrics. The separate
-F01 meaning report (`vcs-read/2a9497b95567480f815b9601cb227e0b`) is not workspace
-lifecycle evidence. This run does not establish a second native reload/release
-or retained-model reuse, and it does not justify changing the default policy.
+The exact API-35 x86_64 PLaMo workflow run `53272734679` on SHA
+`96e61d9b0a6f71fff9704ec691fbb968d2fabe84` completed the selected-folder
+import and the default-threshold two-direction workspace route. Each direction
+reported one model acquire/release and one context acquire/release, with zero
+live models or contexts after the job; first-nonblank latency was 18,208 ms
+(en-ja) and 16,272 ms (ja-en) (`vcs-read/69e0bdf970cb4c94896e250303244b7d`).
+The route used the default 536,870,912-byte host threshold and therefore shows
+cold per-job loading, not retained-model reuse. Process RSS rose after teardown
+and is not a model-only release measurement.
+
+The same workflow's high-threshold lifecycle test used a 1,073,741,824-byte
+host threshold and 10-second idle policy. Its Flutter test command completed,
+but the wrapper rejected the evidence: the route now has four en-ja and one
+ja-en handler entries, emitting 35 fixed stage markers, while the collector
+was capped at 32 and the wrapper still expected counts 2/1. The sanitized
+retention stage summary was unavailable, so no reuse, idle/background release,
+or memory-pressure release/reacquisition result is accepted from this run
+(`vcs-read/09786556fe0543b584bf3fe50ffc6402`,
+`vcs-read/c0ca51f97ebb494f8e7554fef81d3fc3`). The collector is now bounded at
+64 markers, the exact expected counts are 4/1, and a focused test covers all
+35 stages; a new API-35 run is still required to establish the lifecycle.
 
 ## F34 status
 
 The Android route uses advisory low-memory, power-save and thermal
 observations, a late native low-memory guard, the configured soft model-
 retention threshold, and wired idle/background/memory-pressure release and
-cold reload. The current retained-model route has not yet passed API-35
-emulator evidence, so reuse, teardown and reacquisition remain unverified for
-the new implementation.
-The existing resource report gives backend-buffer sizes and process RSS around
-explicit load/teardown; neither is fed to admission or establishes model-only
+cold reload. Default-threshold API-35 route evidence shows per-job cold model
+and context lifetimes; the retained-model branch remains unverified because
+its bounded route-stage evidence was rejected before acceptance. The existing
+resource report gives backend-buffer sizes and process RSS around explicit
+load/teardown; neither is fed to admission or establishes model-only
 allocation. Accelerator budget, load and priority signals remain unavailable.
 `MEMORY_BUDGET_BYTES` remains `0L`, so no nonzero native hard memory cap is
-enforced. F34 remains open until the configured-threshold and lifecycle route
-checks pass on the API-35 emulator; those checks still do not establish
-physical-device performance, support or release acceptance.
+enforced. F34 remains open until the corrected configured-threshold lifecycle
+route passes on the API-35 emulator; that still would not establish physical-
+device performance, support, or model-only release bytes.

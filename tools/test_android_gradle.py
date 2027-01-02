@@ -321,12 +321,22 @@ class CaptureTests(unittest.TestCase):
         )
         self.assertIn("android-evidence-runtime-plamo failed (exit 2)", stderr.getvalue())
 
-    def test_route_stage_summary_accepts_retained_model_retranslation_count(self):
-        marker = (
-            b"KOTOHA_TRANSLATION_ROUTE_STAGE en-ja handler_entered\n"
-            b"KOTOHA_TRANSLATION_ROUTE_STAGE ja-en handler_entered\n"
-            b"KOTOHA_TRANSLATION_ROUTE_STAGE en-ja handler_entered\n"
+    def test_route_stage_summary_accepts_retained_model_lifecycle_route(self):
+        stages = (
+            "handler_entered",
+            "request_ready",
+            "reservation_created",
+            "admitted",
+            "dispatch_started",
+            "result_returned",
+            "job_finished",
         )
+        directions = ("en-ja", "ja-en", "en-ja", "en-ja", "en-ja")
+        marker = "".join(
+            f"I/flutter (123): KOTOHA_TRANSLATION_ROUTE_STAGE {direction} {stage}\n"
+            for direction in directions
+            for stage in stages
+        ).encode("ascii")
         with tempfile.TemporaryDirectory() as tmpdir:
             summary_path = Path(tmpdir) / "route-stages.json"
             code = f"import sys; sys.stdout.buffer.write({marker!r})"
@@ -335,12 +345,12 @@ class CaptureTests(unittest.TestCase):
                 [sys.executable, "-c", code],
                 suite="android-evidence-runtime-plamo",
                 route_stage_output=summary_path,
-                expected_route_handlers=(2, 1),
+                expected_route_handlers=(4, 1),
                 max_log_bytes=4096,
             )
             summary = json.loads(summary_path.read_text(encoding="utf-8"))
         self.assertEqual(status, 0)
-        self.assertEqual(len(summary["markers"]), 3)
+        self.assertEqual(len(summary["markers"]), 35)
         self.assertEqual(summary["available"], True)
 
     def test_route_stage_summary_rejects_unlisted_stage_values(self):
