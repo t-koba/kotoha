@@ -1740,7 +1740,7 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
         request.put("termsDigest", termsDigest);
         request.put("provenance", "user_local");
         // The measured model buffer exceeds this default 512 MiB threshold.
-        request.put("hostMemoryBudgetBytes", 536870912L);
+        request.put("modelRetentionBudgetBytes", 536870912L);
         Map<String, Object> generationBudget = new HashMap<>();
         generationBudget.put("max_prompt_tokens", 4096);
         generationBudget.put("minimum_output_tokens", 96);

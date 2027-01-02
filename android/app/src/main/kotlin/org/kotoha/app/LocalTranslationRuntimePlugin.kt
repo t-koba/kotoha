@@ -308,7 +308,7 @@ internal class LocalTranslationRuntimePlugin : FlutterPlugin, MethodChannel.Meth
         val model = args["modelId"] as? String
         val terms = args["termsDigest"] as? String
         val provenance = ModelPackageStore.Provenance.parse(args["provenance"] as? String)
-        val hostMemoryBudgetBytes = integralLong(args["hostMemoryBudgetBytes"])
+        val modelRetentionBudgetBytes = integralLong(args["modelRetentionBudgetBytes"])
         val generationBudget = parseGenerationBudget(args["generationBudget"])
         val context = appContext
         if (context == null) {
@@ -331,7 +331,7 @@ internal class LocalTranslationRuntimePlugin : FlutterPlugin, MethodChannel.Meth
             model == null || !ModelPackageStore.MODEL_ID.matches(model) ||
             terms == null || !ModelPackageStore.HEX_SHA256.matches(terms) ||
             provenance == null ||
-            hostMemoryBudgetBytes == null || hostMemoryBudgetBytes <= 0
+            modelRetentionBudgetBytes == null || modelRetentionBudgetBytes <= 0
         ) return invalid(result)
         val operation = RuntimeOperation(id, result)
         if (operations.putIfAbsent(id, operation) != null) return invalid(result)
@@ -361,7 +361,7 @@ internal class LocalTranslationRuntimePlugin : FlutterPlugin, MethodChannel.Meth
                         model,
                         terms,
                         checkNotNull(provenance),
-                        hostMemoryBudgetBytes,
+                        modelRetentionBudgetBytes,
                         operation,
                         resources,
                     )
@@ -582,7 +582,7 @@ internal class LocalTranslationRuntimePlugin : FlutterPlugin, MethodChannel.Meth
         modelId: String,
         termsDigest: String,
         provenance: ModelPackageStore.Provenance,
-        hostMemoryBudgetBytes: Long,
+        modelRetentionBudgetBytes: Long,
         operation: RuntimeOperation,
         resources: NativeOwnership,
     ): ModelPackageStore.RuntimeWeightLease {
@@ -613,7 +613,7 @@ internal class LocalTranslationRuntimePlugin : FlutterPlugin, MethodChannel.Meth
         )
         val current = residentSession.get()
         if (current != null && current.identity == identity &&
-            current.retentionBudgetBytes == hostMemoryBudgetBytes) {
+            current.retentionBudgetBytes == modelRetentionBudgetBytes) {
             resources.session = current
             resources.jobLease = opened
             return opened
@@ -621,7 +621,7 @@ internal class LocalTranslationRuntimePlugin : FlutterPlugin, MethodChannel.Meth
 
         resources.jobLease = opened
         if (current != null) releaseResidentSession(current)
-        val created = ResidentSession(identity, hostMemoryBudgetBytes, opened)
+        val created = ResidentSession(identity, modelRetentionBudgetBytes, opened)
         check(residentSession.compareAndSet(null, created)) {
             "native_teardown_failed"
         }
@@ -631,7 +631,7 @@ internal class LocalTranslationRuntimePlugin : FlutterPlugin, MethodChannel.Meth
             MEMORY_BUDGET_BYTES,
             CONTROL_MESSAGE_BUDGET_BYTES,
             EVENT_QUEUE_BUDGET_BYTES,
-            hostMemoryBudgetBytes,
+            modelRetentionBudgetBytes,
         )
         check(created.runtime != 0L) { "native_failure" }
         created.engine = nativeCreateEngine(created.runtime, ENGINE_DESCRIPTOR)
@@ -1046,7 +1046,7 @@ internal class LocalTranslationRuntimePlugin : FlutterPlugin, MethodChannel.Meth
                 .toByteArray(Charsets.UTF_8)
         private val BATCH_REQUEST_KEYS = setOf(
             "jobId", "manifestDigest", "modelId", "termsDigest", "provenance",
-            "hostMemoryBudgetBytes", "generationBudget", "segments",
+            "modelRetentionBudgetBytes", "generationBudget", "segments",
         )
         private val GENERATION_BUDGET_KEYS = setOf(
             "max_prompt_tokens", "minimum_output_tokens",

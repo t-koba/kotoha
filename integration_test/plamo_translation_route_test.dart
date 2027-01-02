@@ -11,7 +11,8 @@ import 'package:kotoha/editor_config.dart'
         resourceAcceleratorMemoryBudgetBytes,
         resourceHostMemoryBudgetBytes,
         resourceIdleSeconds,
-        resourceMaxQueuedJobs;
+        resourceMaxQueuedJobs,
+        resourceModelRetentionBudgetBytes;
 import 'package:kotoha/l10n/app_localizations.dart';
 import 'package:kotoha/model_package_android.dart';
 import 'package:kotoha/workspace.dart' show TextWorkspaceDraft;
@@ -453,12 +454,13 @@ Future<void> _translateDirection(
     if (!recordMetrics) return;
     final support = await getApplicationSupportDirectory();
     await File(
-      '${support.path}/plamo-workspace-metrics-$resourceHostMemoryBudgetBytes',
+      '${support.path}/plamo-workspace-metrics-$resourceModelRetentionBudgetBytes',
     ).writeAsString(
       '${direction.sourceLanguage},${direction.targetLanguage},'
       '$currentBefore,$peakBefore,$currentAfter,$peakAfter,'
-      '$resourceHostMemoryBudgetBytes,$resourceAcceleratorMemoryBudgetBytes,'
-      '$resourceMaxQueuedJobs,$resourceIdleSeconds,'
+      '$resourceHostMemoryBudgetBytes,$resourceModelRetentionBudgetBytes,'
+      '$resourceAcceleratorMemoryBudgetBytes,$resourceMaxQueuedJobs,'
+      '$resourceIdleSeconds,'
       '${latency.elapsedMilliseconds},'
       '${lifetimeAfter.modelsAcquired - lifetimeBefore.modelsAcquired},'
       '${lifetimeAfter.modelsReleased - lifetimeBefore.modelsReleased},'

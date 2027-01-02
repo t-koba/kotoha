@@ -4,7 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kotoha/android_local_translation.dart';
 import 'package:kotoha/consent_store.dart';
-import 'package:kotoha/editor_config.dart' show resourceHostMemoryBudgetBytes;
+import 'package:kotoha/editor_config.dart'
+    show resourceModelRetentionBudgetBytes;
 import 'package:kotoha/execution_plan.dart';
 import 'package:kotoha/local_translation.dart';
 import 'package:kotoha/model_registry.dart';
@@ -229,8 +230,8 @@ void main() {
       GenerationBudget.fromEnvironment().toNativeRequest(),
     );
     expect(
-      captured!.arguments['hostMemoryBudgetBytes'],
-      resourceHostMemoryBudgetBytes,
+      captured!.arguments['modelRetentionBudgetBytes'],
+      resourceModelRetentionBudgetBytes,
     );
   });
 

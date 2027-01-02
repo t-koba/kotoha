@@ -67,14 +67,25 @@ final int translationOutputTokensPerPromptToken =
 /// can be overridden at build time with the named `--dart-define` below.
 /// Invalid overrides are rejected by `ResourceConfig` when it is constructed.
 
-/// Soft threshold for retaining native model buffers on Android, compared with
-/// the pinned llama.cpp backend's measured model-buffer bytes. It does not cap
-/// model loading, active inference allocations or total process memory.
+/// Shared host-memory budget supplied to `ResourceConfig`. Android currently
+/// reports no process-memory byte observation, so this is not a process cap or
+/// an Android admission limit.
 ///
 /// Override with
 /// `--dart-define=KOTOHA_RESOURCE_HOST_MEMORY_BUDGET_BYTES=<bytes>`.
 const int resourceHostMemoryBudgetBytes = int.fromEnvironment(
   'KOTOHA_RESOURCE_HOST_MEMORY_BUDGET_BYTES',
+  defaultValue: 512 * 1024 * 1024,
+);
+
+/// Soft Android threshold for retaining the pinned backend's measured native
+/// model-buffer bytes after a successful job. It does not cap model loading,
+/// active inference allocations or total process memory.
+///
+/// Override with
+/// `--dart-define=KOTOHA_RESOURCE_MODEL_RETENTION_BUDGET_BYTES=<bytes>`.
+const int resourceModelRetentionBudgetBytes = int.fromEnvironment(
+  'KOTOHA_RESOURCE_MODEL_RETENTION_BUDGET_BYTES',
   defaultValue: 512 * 1024 * 1024,
 );
 

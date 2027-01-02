@@ -32,13 +32,16 @@ does not cancel in-flight work or claim an energy, speed or quality benefit.
 Package import/terms acceptance remains separate from per-session consent, and
 generated text stays pending review until the user explicitly saves it.
 
-Build-time defaults are a 512 MiB host budget, 256 MiB accelerator budget,
-four admitted jobs and 30 seconds idle. These are policy values, not measured
-device limits. On Android, the host budget is a soft post-job retention
-threshold over model-buffer bytes reported by the pinned llama.cpp backend
-while the per-job context exists. A missing or invalid measurement releases
-the model. This threshold does not cap model loading, context/compute buffers,
-process RSS or first-job admission; the accelerator budget remains unobserved.
+Build-time defaults are a 512 MiB shared host budget, 256 MiB accelerator
+budget, four admitted jobs, 30 seconds idle and a separate 512 MiB native
+model-retention threshold. These are policy values, not measured device limits.
+Android currently supplies no process-memory-byte or accelerator-byte
+observation to `ResourceController`, so the shared byte budgets do not enforce
+those resources there. The model-retention threshold applies after a job to
+model-buffer bytes reported by the pinned llama.cpp backend while the per-job
+context exists. A missing or invalid measurement releases the model. This
+threshold does not cap model loading, context/compute buffers, process RSS or
+first-job admission.
 `MEMORY_BUDGET_BYTES` is `0L`, so no nonzero native hard memory cap is enforced.
 Thermal retreat defaults to `critical`; `off` disables it. A positive
 system-low-memory observation requests retreat. The low-power, saturated-load

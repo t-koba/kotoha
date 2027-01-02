@@ -232,7 +232,7 @@ Future<T> _executeDispatch<T>({
       'modelId': modelId,
       'termsDigest': termsDigest,
       'provenance': provenance,
-      'hostMemoryBudgetBytes': resourceHostMemoryBudgetBytes,
+      'modelRetentionBudgetBytes': resourceModelRetentionBudgetBytes,
       'generationBudget': generationBudget.toNativeRequest(),
       'segments': [
         for (final segment in segments)
