@@ -350,6 +350,16 @@ class ResourceController {
     return _releaseOrReport();
   }
 
+  /// Act on a caller-reported resource-pressure event. If a model is held
+  /// and no model job is active, [ResourceDecision.release] is returned so
+  /// the caller can release it immediately. If model work is active, release
+  /// is deferred until the last admitted model job completes; that job cannot
+  /// continue to another native call after this request.
+  ///
+  /// This is separate from [observe], which only reports what an observation
+  /// means and does not change controller state.
+  ResourceDecision requestRetreat() => _pressureDecision();
+
   /// Request admission for one job. [requiresModel] selects whether the job
   /// needs the model reference. A full queue or a caller-observed memory
   /// reading above a shared budget is refused. Known caller-reported pressure

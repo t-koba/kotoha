@@ -139,6 +139,13 @@ mixin _WorkspaceLifecycle on State<TextWorkspacePage>
   }
 
   @override
+  void didHaveMemoryPressure() {
+    if (_resourceController.requestRetreat() == ResourceDecision.release) {
+      unawaited(_requestNativeModelRelease());
+    }
+  }
+
+  @override
   void didChangeAccessibilityFeatures() {
     _logAccessibilityState('accessibility-features');
   }

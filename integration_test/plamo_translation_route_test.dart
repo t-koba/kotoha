@@ -173,7 +173,7 @@ void main() {
             expectResidentModelAfter: true,
             recordMetrics: false,
           );
-          await _waitForNativeLifetime(
+          final afterIdleReacquisition = await _waitForNativeLifetime(
             tester,
             (lifetime) =>
                 lifetime.modelsAcquired ==
@@ -185,6 +185,41 @@ void main() {
                     afterIdleRelease.contextsReleased + 1,
             failureMessage:
                 'The next job did not reacquire after idle release.',
+          );
+          tester.binding.handleMemoryPressure();
+          final afterMemoryPressureRelease = await _waitForNativeLifetime(
+            tester,
+            (lifetime) =>
+                lifetime.modelsAcquired ==
+                    afterIdleReacquisition.modelsAcquired &&
+                lifetime.modelsReleased ==
+                    afterIdleReacquisition.modelsReleased + 1 &&
+                lifetime.contextsAcquired ==
+                    afterIdleReacquisition.contextsAcquired &&
+                lifetime.contextsReleased ==
+                    afterIdleReacquisition.contextsReleased,
+            failureMessage:
+                'The memory-pressure callback did not release the model.',
+          );
+          await _translateDirection(
+            tester,
+            _directions.first,
+            expectResidentModelAfter: true,
+            recordMetrics: false,
+          );
+          await _waitForNativeLifetime(
+            tester,
+            (lifetime) =>
+                lifetime.modelsAcquired ==
+                    afterMemoryPressureRelease.modelsAcquired + 1 &&
+                lifetime.modelsReleased ==
+                    afterMemoryPressureRelease.modelsReleased &&
+                lifetime.contextsAcquired ==
+                    afterMemoryPressureRelease.contextsAcquired + 1 &&
+                lifetime.contextsReleased ==
+                    afterMemoryPressureRelease.contextsReleased + 1,
+            failureMessage:
+                'The next job did not reacquire after memory-pressure release.',
           );
         }
         expect(

@@ -25,10 +25,13 @@ inference cap; it is a soft threshold deciding whether the native model may
 remain cached after a successful job. The accelerator budget remains
 unobserved. A model-requiring workspace job checks its exact admission handle
 before and after asynchronous resource observations; foreign or completed
-handles fail closed. Background/idle policy requests native release, and a
-later admission waits for release completion before acknowledging a reload.
-This state transition is now connected to native ownership; emulator evidence
-for the new path is still required.
+handles fail closed. Background/idle policy and Flutter's memory-pressure
+callback request native release, and a later admission waits for release
+completion before acknowledging a reload. Memory pressure is an advisory
+cache-release signal, not a byte measurement. An active model job defers
+teardown until completion and cannot dispatch another native call. The state
+transition is connected to native ownership, but emulator evidence for the new
+path is still required.
 
 Build-time defaults are 512 MiB host budget, 256 MiB accelerator budget, four
 admitted jobs and 30 seconds idle. These are deployment policy values, not
@@ -63,11 +66,12 @@ which is below the measured 570,517,504-byte PLaMo model buffer. They therefore
 showed per-job model/context acquire/release and a subsequent reload, not
 retained-model reuse. They predate the process-wide retention path described
 above and do not establish idle/background release or reacquisition for the
-new implementation. The workspace now installs the configured idle timer and
-routes lifecycle events to native teardown. The unrun high-threshold API-35
-route check asserts warm reuse, Flutter lifecycle-callback/idle release and
-reacquisition; its callback-driven pause is not evidence of an OS-driven
-background transition.
+new implementation. The workspace installs the configured idle timer and
+routes lifecycle and Flutter memory-pressure callbacks to native teardown. The
+high-threshold API-35 route check asserts warm reuse, lifecycle/idle release,
+simulated Flutter pressure release and reacquisition. Its simulated lifecycle
+pause is not evidence of an OS-driven background transition; the updated route
+check still needs an exact API-35 emulator run.
 
 The run's
 `android-plamo-workspace-1/plamo-workspace-metrics.csv`
@@ -147,9 +151,10 @@ or retained-model reuse, and it does not justify changing the default policy.
 
 The Android route uses advisory low-memory, power-save and thermal
 observations, a late native low-memory guard, the configured soft model-
-retention threshold, and wired idle/background release and cold reload. The
-current retained-model route has not yet passed API-35 emulator evidence, so
-reuse, teardown and reacquisition remain unverified for the new implementation.
+retention threshold, and wired idle/background/memory-pressure release and
+cold reload. The current retained-model route has not yet passed API-35
+emulator evidence, so reuse, teardown and reacquisition remain unverified for
+the new implementation.
 The existing resource report gives backend-buffer sizes and process RSS around
 explicit load/teardown; neither is fed to admission or establishes model-only
 allocation. Accelerator budget, load and priority signals remain unavailable.

@@ -180,6 +180,28 @@ void main() {
     expect(controller.reloadNeeded, isTrue);
   });
 
+  test(
+    'resource pressure releases retained model after active work drains',
+    () {
+      final controller = ResourceController(config());
+      final first = controller.requestJob(requiresModel: true);
+      expect(controller.completeJob(first.handle), ResourceDecision.admit);
+
+      expect(controller.requestRetreat(), ResourceDecision.release);
+      expect(controller.holdsModelReference, isFalse);
+      expect(controller.reloadNeeded, isTrue);
+
+      expect(controller.acknowledgeReload(), ResourceDecision.admit);
+      final active = controller.requestJob(requiresModel: true);
+      expect(controller.requestRetreat(), ResourceDecision.retreat);
+      expect(controller.canContinueModelJob(active.handle), isFalse);
+      expect(controller.holdsModelReference, isTrue);
+      expect(controller.completeJob(active.handle), ResourceDecision.release);
+      expect(controller.holdsModelReference, isFalse);
+      expect(controller.reloadNeeded, isTrue);
+    },
+  );
+
   test('known advisory pressure refuses admission without changing state', () {
     final controller = ResourceController(config());
     const observation = ResourceObservation(

@@ -294,6 +294,43 @@ void main() {
     );
   }, variant: const TargetPlatformVariant({TargetPlatform.android}));
 
+  testWidgets('memory pressure releases the native resident model', (
+    tester,
+  ) async {
+    var releases = 0;
+    messenger.setMockMethodCallHandler(runtimeChannel, (call) async {
+      if (call.method == 'resourceObservation') {
+        return normalResourceObservation();
+      }
+      if (call.method == 'releaseResidentModel') {
+        releases++;
+        return null;
+      }
+      final segments = call.arguments['segments'] as List;
+      return List.filled(
+        segments.length,
+        Uint8List.fromList(utf8.encode('translated output')),
+      );
+    });
+    final authorization = await acceptSyntheticModel();
+    final session = ModelSession()
+      ..authorization = authorization
+      ..registry.install(authorization)
+      ..registry.activate(authorization.manifestDigest);
+    session.grantRuntimeTranslationUse(DateTime.utc(2026, 1, 1));
+
+    await pumpWorkspace(tester, session: session);
+    await fillCard(tester);
+    await tester.ensureVisible(translateButton());
+    await tester.tap(translateButton());
+    await tester.pumpAndSettle();
+    expect(releases, 0);
+
+    tester.binding.handleMemoryPressure();
+    await tester.pumpAndSettle();
+    expect(releases, 1);
+  }, variant: const TargetPlatformVariant({TargetPlatform.android}));
+
   testWidgets('revoking runtime use releases the native resident model', (
     tester,
   ) async {

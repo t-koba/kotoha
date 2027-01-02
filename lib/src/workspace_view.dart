@@ -343,6 +343,7 @@ mixin _WorkspaceView on State<TextWorkspacePage>
       try {
         if (_resourceController.observe(observation) ==
             ResourceDecision.retreat) {
+          _resourceController.requestRetreat();
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text(strings.translateResourcesExhausted)),
           );

@@ -546,6 +546,7 @@ mixin _WorkspaceBatch on State<TextWorkspacePage>
               if (_batchCancelled()) return false;
               if (_resourceController.observe(observation) ==
                   ResourceDecision.retreat) {
+                _resourceController.requestRetreat();
                 interruptedByResourcePressure = true;
                 _batchStopRequested = true;
                 return false;
