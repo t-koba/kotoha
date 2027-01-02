@@ -86,12 +86,13 @@ directions and context teardown after each job:
 
 The route summary passed its real-model case (`vcs-read/3a945aa837cc411abbe1ead7b7f03315`) and retained all 35 route-stage markers (`vcs-read/b8fb123e2e6d4427a398c768e2b7a082`). The test also asserted idle and Flutter memory-pressure release/reacquisition. Its background step injected `AppLifecycleState.paused`, so that run does not establish Android Activity background behavior.
 
-This tree replaces that injection in the high-threshold route test with a
-host/test sentinel handshake: CI sends `KEYCODE_HOME`, waits for observed
-Flutter lifecycle and native release, then foregrounds the existing
-`singleTop` `MainActivity`; the test requires the actual pause/resume callbacks
-and reacquisition. This revision has not yet had an exact API-35 emulator run,
-so OS-driven background release remains unverified until that run passes.
+The high-threshold route replaces that injection with a host/test sentinel
+handshake: CI sends `KEYCODE_HOME`, waits for observed Flutter lifecycle and
+native release, then foregrounds the existing `singleTop` `MainActivity`. The
+test requires actual pause/resume callbacks, and the host acknowledges the
+resume sentinel before the app removes it; reacquisition follows. This revision
+has not yet had an exact API-35 emulator run, so OS-driven background release
+remains unverified until that run passes.
 
 The separate native buffer probe in run `53278619034` passed with status `ok`
 (`vcs-read/75fe1508e5c14676b712160279c7e34b`) and a passed instrumentation case

@@ -547,7 +547,8 @@ Future<_NativeLifetime> _driveAndroidBackgroundLifecycle(
   final ready = File('${support.path}/$prefix-ready');
   final released = File('${support.path}/$prefix-released');
   final resumed = File('${support.path}/$prefix-resumed');
-  final markers = [ready, released, resumed];
+  final resumedAcknowledged = File('${support.path}/$prefix-resumed-ack');
+  final markers = [ready, released, resumed, resumedAcknowledged];
   for (final marker in markers) {
     if (await marker.exists()) await marker.delete();
   }
@@ -582,6 +583,17 @@ Future<_NativeLifetime> _driveAndroidBackgroundLifecycle(
       fail('The Android foreground event was not observed.');
     }
     await resumed.writeAsString('resumed', flush: true);
+    final driverAcknowledged = await tester.runAsync(() async {
+      final deadline = DateTime.now().add(const Duration(seconds: 60));
+      while (!await resumedAcknowledged.exists() &&
+          DateTime.now().isBefore(deadline)) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      return resumedAcknowledged.exists();
+    });
+    if (driverAcknowledged != true) {
+      fail('The CI driver did not acknowledge the Android resume marker.');
+    }
     return afterBackground;
   } finally {
     WidgetsBinding.instance.removeObserver(observer);

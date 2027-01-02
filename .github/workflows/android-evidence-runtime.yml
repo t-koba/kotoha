@@ -928,7 +928,8 @@ jobs:
           ready=files/plamo-workspace-lifecycle-ready
           released=files/plamo-workspace-lifecycle-released
           resumed=files/plamo-workspace-lifecycle-resumed
-          adb shell run-as org.kotoha.app rm -f "$ready" "$released" "$resumed"
+          resumed_ack=files/plamo-workspace-lifecycle-resumed-ack
+          adb shell run-as org.kotoha.app rm -f "$ready" "$released" "$resumed" "$resumed_ack"
           wait_for_marker() {
             local marker="$1" limit="$2"
             for ((second = 0; second < limit; second++)); do
@@ -946,6 +947,7 @@ jobs:
             wait_for_marker "$released" 60 || return 1
             adb shell am start -W -n org.kotoha.app/.MainActivity >/dev/null
             wait_for_marker "$resumed" 60 || return 1
+            adb shell run-as org.kotoha.app touch "$resumed_ack"
           }
           drive_android_background &
           driver_pid=$!
@@ -954,7 +956,7 @@ jobs:
             if [[ "$driver_complete" != true ]]; then
               adb shell am start -W -n org.kotoha.app/.MainActivity >/dev/null 2>&1 || true
             fi
-            adb shell run-as org.kotoha.app rm -f "$ready" "$released" "$resumed" >/dev/null 2>&1 || true
+            adb shell run-as org.kotoha.app rm -f "$ready" "$released" "$resumed" "$resumed_ack" >/dev/null 2>&1 || true
             kill "$driver_pid" 2>/dev/null || true
             wait "$driver_pid" 2>/dev/null || true
           }
