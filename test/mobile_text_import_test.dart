@@ -24,6 +24,7 @@ void main() {
   var imageCalls = 0;
   var audioCalls = 0;
   var audioCancelCalls = 0;
+  final audioTimingRequests = <bool>[];
   var audioFeatureEnabled = true;
   Map<String, Object> document(
     String text, {
@@ -95,11 +96,15 @@ void main() {
   Future<void> importAudio(WidgetTester tester) =>
       tapVisibleAction(tester, field('import-source-audio-text'));
 
+  Future<void> importAudioSubtitles(WidgetTester tester) =>
+      tapVisibleAction(tester, field('import-source-audio-subtitles'));
+
   setUp(() {
     calls = 0;
     imageCalls = 0;
     audioCalls = 0;
     audioCancelCalls = 0;
+    audioTimingRequests.clear();
     sharedTextCalls = 0;
     audioFeatureEnabled = true;
     reply = () async => null;
@@ -145,11 +150,14 @@ void main() {
       }
       if (call.method == 'openAudioText') {
         expect(defaultTargetPlatform, TargetPlatform.iOS);
-        expect(call.arguments, {
+        final arguments = call.arguments as Map;
+        expect(arguments, {
           'maxBytes': maxAudioImportBytes,
           'sourceLanguage': 'ja',
           'requestId': startsWith('audio-'),
+          'includeTiming': isA<bool>(),
         });
+        audioTimingRequests.add(arguments['includeTiming'] as bool);
         audioCalls++;
         return audioReply();
       }
@@ -191,6 +199,10 @@ void main() {
         field('import-source-audio-text'),
         platform == TargetPlatform.iOS ? findsOneWidget : findsNothing,
       );
+      expect(
+        field('import-source-audio-subtitles'),
+        platform == TargetPlatform.iOS ? findsOneWidget : findsNothing,
+      );
     });
 
     if (platform == TargetPlatform.iOS) {
@@ -201,6 +213,7 @@ void main() {
         await open(tester);
         expect(field('import-source-image-text'), findsOneWidget);
         expect(field('import-source-audio-text'), findsNothing);
+        expect(field('import-source-audio-subtitles'), findsNothing);
       });
 
       mobileTest(
@@ -273,6 +286,48 @@ void main() {
         preserved(tester, 'recognized audio text');
         expect(audioCalls, 4);
       });
+
+      mobileTest(
+        'timed speech import is editable and fails without replacing a draft',
+        (tester) async {
+          await open(tester, source: 'keep');
+          audioReply = () async => {'text': 'Hi.', 'segments': const []};
+          await importAudioSubtitles(tester);
+          preserved(tester, 'keep');
+          expect(audioTimingRequests, [true]);
+          expect(
+            find.textContaining('Speech timings were not usable for subtitles'),
+            findsOneWidget,
+          );
+
+          audioReply = () async => {
+            'text': 'Hi.',
+            'segments': [
+              {
+                'startSeconds': 0.0,
+                'durationSeconds': 0.8,
+                'textRangeStart': 0,
+                'textRangeLength': 2,
+              },
+            ],
+          };
+          await importAudioSubtitles(tester);
+          expect(audioTimingRequests, [true, true]);
+          await tester.tap(find.text('Cancel'));
+          await tester.pumpAndSettle();
+          preserved(tester, 'keep');
+
+          await importAudioSubtitles(tester);
+          await tester.tap(find.text('Replace'));
+          await tester.pumpAndSettle();
+          expect(
+            controller(tester, 'source-text').text,
+            startsWith('WEBVTT\n'),
+          );
+          expect(field('subtitle-timing-edit'), findsOneWidget);
+          expect(audioTimingRequests, [true, true, true]);
+        },
+      );
 
       mobileTest('audio cancel wins a late result and stops the import', (
         tester,

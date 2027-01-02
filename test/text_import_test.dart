@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kotoha/main.dart';
 import 'package:kotoha/pdf_document.dart';
 import 'package:kotoha/text_document_picker.dart';
+import 'package:kotoha/subtitle_document.dart';
 import 'package:kotoha/l10n/app_localizations.dart';
 import 'package:kotoha/l10n/app_localizations_en.dart';
 import 'package:kotoha/l10n/app_localizations_ja.dart';
@@ -271,6 +272,7 @@ void main() {
           'sourceLanguage': 'en-US',
           'requestId': 'audio-file-1',
           'sourceExtension': 'wav',
+          'includeTiming': false,
         });
         return 'recognized speech';
       });
@@ -304,6 +306,55 @@ void main() {
       expect(calls, hasLength(1));
     },
   );
+
+  test('macOS audio subtitle import converts final segment timings', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    const channel = MethodChannel('org.kotoha/text_import');
+    final originalSelector = FileSelectorPlatform.instance;
+    final picker = _SelectionPicker();
+    FileSelectorPlatform.instance = picker;
+    binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+      call,
+    ) async {
+      expect(call.method, 'recognizeAudioBytes');
+      expect((call.arguments as Map)['includeTiming'], true);
+      return {
+        'text': 'Hi. Bye.',
+        'segments': [
+          {
+            'startSeconds': 0.0,
+            'durationSeconds': 0.5,
+            'textRangeStart': 0,
+            'textRangeLength': 2,
+          },
+          {
+            'startSeconds': 0.8,
+            'durationSeconds': 0.5,
+            'textRangeStart': 4,
+            'textRangeLength': 3,
+          },
+        ],
+      };
+    });
+    addTearDown(() {
+      FileSelectorPlatform.instance = originalSelector;
+      binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null);
+      debugDefaultTargetPlatformOverride = null;
+    });
+    picker.pick = () async =>
+        _File('sample.wav', 3, () async => Uint8List.fromList([1, 2, 3]));
+
+    final webVtt = await recognizeAudioSubtitles(
+      sourceLanguage: 'en-US',
+      requestId: 'audio-subtitles-1',
+    );
+    final parsed = parseSubtitleDocument(webVtt!);
+    expect(parsed, isNotNull);
+    expect(parsed!.format, SubtitleFormat.webVtt);
+    expect(parsed.cues.map((cue) => cue.text), ['Hi.', 'Bye.']);
+    expect(parsed.cues.map((cue) => cue.start.inMilliseconds), [0, 800]);
+    expect(parsed.cues.map((cue) => cue.end.inMilliseconds), [500, 1300]);
+  });
 
   test(
     'macOS audio selection enforces the byte bound and can be cancelled',

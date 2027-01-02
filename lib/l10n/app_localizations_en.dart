@@ -417,6 +417,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get audioTextImportButton => 'Transcribe audio or video';
 
   @override
+  String get audioSubtitleImportButton => 'Transcribe as timed subtitles';
+
+  @override
+  String get audioSubtitleTimingUnavailableNotice =>
+      'Speech timings were not usable for subtitles. Your draft was not changed; use “Transcribe audio or video” to import plain text.';
+
+  @override
   String get audioFileTextImportButton => 'Transcribe audio file';
 
   @override

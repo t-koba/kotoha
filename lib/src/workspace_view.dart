@@ -667,6 +667,18 @@ mixin _WorkspaceView on State<TextWorkspacePage>
                                         : strings.audioFileTextImportButton,
                                   ),
                                 ),
+                                OutlinedButton.icon(
+                                  key: const ValueKey(
+                                    'import-source-audio-subtitles',
+                                  ),
+                                  onPressed: _modelActionsDisabled
+                                      ? null
+                                      : _importAudioSubtitles,
+                                  icon: const Icon(Icons.subtitles_outlined),
+                                  label: Text(
+                                    strings.audioSubtitleImportButton,
+                                  ),
+                                ),
                                 if (_audioTextImporting)
                                   TextButton(
                                     key: const ValueKey(

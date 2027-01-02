@@ -1089,6 +1089,7 @@ class RunnerTests: XCTestCase {
           "maxBytes": 1024,
           "sourceLanguage": "en-US",
           "requestId": "audio-disabled",
+          "includeTiming": false,
         ]
       )
     ) { result in
@@ -1130,6 +1131,7 @@ class RunnerTests: XCTestCase {
           "maxBytes": 8,
           "sourceLanguage": "  ",
           "requestId": "audio-1",
+          "includeTiming": false,
         ]
       )
     ) { result in
@@ -1245,6 +1247,7 @@ class RunnerTests: XCTestCase {
           "maxBytes": 16 * 1024 * 1024,
           "sourceLanguage": "en-US",
           "requestId": "speech-e2e",
+          "includeTiming": true,
         ]
       )
     ) { value in
@@ -1256,14 +1259,31 @@ class RunnerTests: XCTestCase {
     wait(for: [completed], timeout: 120)
     XCTAssertNil(presentationController?.delegate)
     XCTAssertNil(plugin.picker)
-    let transcript = try XCTUnwrap(
-      response as? String,
-      "On-device Speech should return final text"
+    let payload = try XCTUnwrap(
+      response as? [String: Any],
+      "Timed on-device Speech should return its final transcript and segments"
     )
+    let transcript = try XCTUnwrap(payload["text"] as? String)
     XCTAssertFalse(
       transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
       "On-device Speech should return nonempty final text"
     )
+    let segments = try XCTUnwrap(payload["segments"] as? [[String: Any]])
+    XCTAssertFalse(segments.isEmpty, "Timed import needs final speech segments")
+    var previousStart = -1.0
+    for segment in segments {
+      let start = try XCTUnwrap(segment["startSeconds"] as? Double)
+      let duration = try XCTUnwrap(segment["durationSeconds"] as? Double)
+      let rangeStart = try XCTUnwrap(segment["textRangeStart"] as? Int)
+      let rangeLength = try XCTUnwrap(segment["textRangeLength"] as? Int)
+      XCTAssertGreaterThanOrEqual(start, previousStart)
+      XCTAssertGreaterThanOrEqual(start, 0)
+      XCTAssertGreaterThan(duration, 0)
+      XCTAssertGreaterThanOrEqual(rangeStart, 0)
+      XCTAssertGreaterThan(rangeLength, 0)
+      XCTAssertLessThanOrEqual(rangeStart + rangeLength, transcript.utf16.count)
+      previousStart = start
+    }
   }
 
   @MainActor
@@ -1375,6 +1395,7 @@ class RunnerTests: XCTestCase {
           "maxBytes": 1024,
           "sourceLanguage": "en-US",
           "requestId": "audio-test-1",
+          "includeTiming": false,
         ]
       )
     ) { value in

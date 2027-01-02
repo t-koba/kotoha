@@ -239,25 +239,52 @@ final class RunnerTests: XCTestCase {
       audioArguments(
         bytes: try Data(contentsOf: sourceURL),
         maxBytes: 16 * 1024 * 1024,
-        requestId: "mac-speech-e2e"
+        requestId: "mac-speech-e2e",
+        includeTiming: true
       )
     ) { value in
       response = value
       completed.fulfill()
     }
     wait(for: [completed], timeout: 120)
-    let transcript = try XCTUnwrap(response as? String, "Speech should return final text")
+    let payload = try XCTUnwrap(
+      response as? [String: Any],
+      "Speech should return timed text"
+    )
+    let transcript = try XCTUnwrap(payload["text"] as? String)
     XCTAssertFalse(transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    let segments = try XCTUnwrap(payload["segments"] as? [[String: Any]])
+    XCTAssertFalse(segments.isEmpty)
+    var previousStart = -1.0
+    for segment in segments {
+      let start = try XCTUnwrap(segment["startSeconds"] as? Double)
+      let duration = try XCTUnwrap(segment["durationSeconds"] as? Double)
+      let rangeStart = try XCTUnwrap(segment["textRangeStart"] as? Int)
+      let rangeLength = try XCTUnwrap(segment["textRangeLength"] as? Int)
+      XCTAssertGreaterThanOrEqual(start, previousStart)
+      XCTAssertGreaterThanOrEqual(start, 0)
+      XCTAssertGreaterThan(duration, 0)
+      XCTAssertGreaterThanOrEqual(rangeStart, 0)
+      XCTAssertGreaterThan(rangeLength, 0)
+      XCTAssertLessThanOrEqual(rangeStart + rangeLength, transcript.utf16.count)
+      previousStart = start
+    }
     XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path), [])
   }
 
-  private func audioArguments(bytes: Data, maxBytes: Int, requestId: String) -> [String: Any] {
+  private func audioArguments(
+    bytes: Data,
+    maxBytes: Int,
+    requestId: String,
+    includeTiming: Bool = false
+  ) -> [String: Any] {
     [
       "bytes": FlutterStandardTypedData(bytes: bytes),
       "maxBytes": maxBytes,
       "sourceLanguage": "en-US",
       "requestId": requestId,
       "sourceExtension": "wav",
+      "includeTiming": includeTiming,
     ]
   }
 

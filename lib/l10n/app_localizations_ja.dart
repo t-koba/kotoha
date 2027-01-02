@@ -399,6 +399,13 @@ class AppLocalizationsJa extends AppLocalizations {
   String get audioTextImportButton => '音声・動画を文字起こし';
 
   @override
+  String get audioSubtitleImportButton => 'タイム付き字幕に文字起こし';
+
+  @override
+  String get audioSubtitleTimingUnavailableNotice =>
+      '字幕に利用できる音声の時刻情報がありません。原文の下書きは変更されていません。「音声・動画を文字起こし」から通常のテキストとして取り込んでください。';
+
+  @override
   String get audioFileTextImportButton => '音声ファイルを文字起こし';
 
   @override

@@ -3,6 +3,7 @@ import 'dart:typed_data' show BytesBuilder;
 
 import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
 
+import 'audio_subtitles.dart';
 import 'docx_document.dart';
 import 'epub_document.dart';
 import 'html_document.dart';
@@ -327,12 +328,33 @@ Future<bool> isAudioTextEnabled() async {
   }
 }
 
-/// Returns final text from one user-selected file. iOS also accepts a
-/// single-audio-track video; macOS stages bounded audio bytes in private
-/// temporary storage. Both paths require Apple's on-device recognizer.
+/// Returns final text from one user-selected file.
+/// iOS also accepts a single-audio-track video; macOS stages bounded audio
+/// bytes in private temporary storage. Both paths require Apple's on-device
+/// recognizer.
 Future<String?> recognizeAudioText({
   required String sourceLanguage,
   required String requestId,
+}) => _recognizeAudio(
+  sourceLanguage: sourceLanguage,
+  requestId: requestId,
+  includeTiming: false,
+);
+
+/// Returns an editable WebVTT source using final on-device speech timings.
+Future<String?> recognizeAudioSubtitles({
+  required String sourceLanguage,
+  required String requestId,
+}) => _recognizeAudio(
+  sourceLanguage: sourceLanguage,
+  requestId: requestId,
+  includeTiming: true,
+);
+
+Future<String?> _recognizeAudio({
+  required String sourceLanguage,
+  required String requestId,
+  required bool includeTiming,
 }) async {
   final platform = defaultTargetPlatform;
   if (kIsWeb ||
@@ -345,12 +367,13 @@ Future<String?> recognizeAudioText({
     _activeMacAudioRequests.add(requestId);
   }
   try {
-    final String? text;
+    final Object? result;
     if (platform == TargetPlatform.iOS) {
-      text = await _mobileImport.invokeMethod<String?>('openAudioText', {
+      result = await _mobileImport.invokeMethod<Object?>('openAudioText', {
         'maxBytes': maxAudioImportBytes,
         'sourceLanguage': sourceLanguage,
         'requestId': requestId,
+        'includeTiming': includeTiming,
       });
     } else {
       final audio = await pickAudioDocument();
@@ -363,22 +386,61 @@ Future<String?> recognizeAudioText({
       }
       final bytes = await audio.readAsBytes();
       if (_cancelledMacAudioRequests.remove(requestId)) return null;
-      text = await _mobileImport.invokeMethod<String?>('recognizeAudioBytes', {
-        'bytes': bytes,
-        'maxBytes': maxAudioImportBytes,
-        'sourceLanguage': sourceLanguage,
-        'requestId': requestId,
-        'sourceExtension': extension,
-      });
+      result = await _mobileImport.invokeMethod<Object?>(
+        'recognizeAudioBytes',
+        {
+          'bytes': bytes,
+          'maxBytes': maxAudioImportBytes,
+          'sourceLanguage': sourceLanguage,
+          'requestId': requestId,
+          'sourceExtension': extension,
+          'includeTiming': includeTiming,
+        },
+      );
     }
-    if (text != null && text.trim().isEmpty) {
-      throw const AudioTextNotRecognized();
+    if (result == null) return null;
+
+    final String? text;
+    if (includeTiming) {
+      if (result is! Map ||
+          result['text'] is! String ||
+          result['segments'] is! List) {
+        throw const AudioSubtitleTimingUnavailable();
+      }
+      final transcript = result['text'] as String;
+      if (transcript.trim().isEmpty) throw const AudioTextNotRecognized();
+      final rows = result['segments'] as List;
+      final segments = <TimedSpeechSegment>[];
+      for (final row in rows) {
+        if (row is! Map ||
+            row['startSeconds'] is! num ||
+            row['durationSeconds'] is! num ||
+            row['textRangeStart'] is! int ||
+            row['textRangeLength'] is! int) {
+          throw const AudioSubtitleTimingUnavailable();
+        }
+        segments.add(
+          TimedSpeechSegment(
+            startSeconds: (row['startSeconds'] as num).toDouble(),
+            durationSeconds: (row['durationSeconds'] as num).toDouble(),
+            textRangeStart: row['textRangeStart'] as int,
+            textRangeLength: row['textRangeLength'] as int,
+          ),
+        );
+      }
+      text = timedSpeechTranscriptAsWebVtt(transcript, segments);
+    } else {
+      if (result is! String) throw const AudioRecognitionFailed();
+      if (result.trim().isEmpty) throw const AudioTextNotRecognized();
+      text = result;
     }
     return text;
   } on TextDocumentTooLarge {
     throw const AudioRecognitionFileTooLarge();
   } on MissingPluginException {
     throw const AudioRecognitionFailed();
+  } on AudioSubtitleTimingUnavailable {
+    rethrow;
   } on AudioTextNotRecognized {
     rethrow;
   } on PlatformException catch (error) {

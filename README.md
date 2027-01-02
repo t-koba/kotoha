@@ -124,6 +124,12 @@ like any text
 document (.srt and .vtt included) or pasted into the source field. Exporting a
 subtitle translation suggests `translation.srt` or `translation.vtt` to match
 the format.
+On iOS and macOS, the optional **Transcribe as timed subtitles** action uses
+Apple Speech on the selected file, requires on-device recognition, and creates
+editable WebVTT cues from final segment timing. iOS also accepts a video with
+exactly one audio track; macOS accepts audio files only. If usable timings are
+unavailable, the current draft stays unchanged and plain-text transcription
+remains available as a separate action.
 
 Copying or exporting a flagged translation or
 the whole workspace asks you to cancel or **Continue anyway** without marking
@@ -436,9 +442,12 @@ source field and every translation field.
   the operation; macOS stages only bounded bytes in an app-private temporary
   directory, while iOS video audio is extracted from a bounded temporary
   snapshot. A file provider may stage or download a selection independently.
-  Recognition returns no timestamps, speaker labels or layout. The iOS
-  Simulator synthetic-audio test passed; macOS synthetic recognition is gated
-  by runner authorization and service availability. Recognition accuracy,
+  Plain-text import returns final text; timed-subtitle import uses final
+  segment ranges and timestamps to create editable cues, without speaker labels
+  or synchronized playback. The iOS Simulator synthetic-audio test checks the
+  final segment payload when its authorization, voice and on-device route are
+  available; macOS synthetic recognition is gated by runner authorization and
+  service availability. Recognition accuracy,
   locale coverage and physical-device behavior are not established. Audio/video
   capture and live transcription are not provided.
 - System keyboards may separately offer dictation. If used, capture and

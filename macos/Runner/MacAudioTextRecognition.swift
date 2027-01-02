@@ -32,14 +32,21 @@ final class MacAudioTextRecognition {
     let id: String
     let result: FlutterResult
     let directory: URL
+    let includeTiming: Bool
     var task: SFSpeechRecognitionTask?
     var stagingComplete = false
     var cancelled = false
 
-    init(id: String, result: @escaping FlutterResult, directory: URL) {
+    init(
+      id: String,
+      result: @escaping FlutterResult,
+      directory: URL,
+      includeTiming: Bool
+    ) {
       self.id = id
       self.result = result
       self.directory = directory
+      self.includeTiming = includeTiming
     }
   }
 
@@ -80,6 +87,7 @@ final class MacAudioTextRecognition {
       let sourceLanguage = arguments["sourceLanguage"] as? String,
       sourceLanguage.utf8.count <= 64,
       let requestId = arguments["requestId"] as? String,
+      let includeTiming = arguments["includeTiming"] as? Bool,
       Self.validRequestId(requestId),
       let sourceExtension = arguments["sourceExtension"] as? String,
       Self.supportedFileExtensions.contains(sourceExtension.lowercased()) else {
@@ -115,7 +123,12 @@ final class MacAudioTextRecognition {
     let directory = temporaryRoot.appendingPathComponent(
       "kotoha-speech-\(UUID().uuidString)", isDirectory: true
     )
-    let request = Request(id: requestId, result: result, directory: directory)
+    let request = Request(
+      id: requestId,
+      result: result,
+      directory: directory,
+      includeTiming: includeTiming
+    )
     pending = request
     let audioURL = directory.appendingPathComponent(
       "selected.\(sourceExtension.lowercased())", isDirectory: false
@@ -246,12 +259,29 @@ final class MacAudioTextRecognition {
             }
             guard let result = result, result.isFinal else { return }
             request.task = nil
-            let text = result.bestTranscription.formattedString
-              .trimmingCharacters(in: .whitespacesAndNewlines)
-            if text.isEmpty {
+            let transcription = result.bestTranscription
+            let formattedText = transcription.formattedString
+            if formattedText
+              .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
               self.finish(request, value: Self.failure(.noSpeech))
+            } else if request.includeTiming {
+              let segments = transcription.segments.map { segment in
+                [
+                  "startSeconds": segment.timestamp,
+                  "durationSeconds": segment.duration,
+                  "textRangeStart": segment.substringRange.location,
+                  "textRangeLength": segment.substringRange.length,
+                ] as [String: Any]
+              }
+              self.finish(
+                request,
+                value: ["text": formattedText, "segments": segments]
+              )
             } else {
-              self.finish(request, value: text)
+              self.finish(
+                request,
+                value: formattedText.trimmingCharacters(in: .whitespacesAndNewlines)
+              )
             }
           }
         }

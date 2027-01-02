@@ -18,6 +18,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
 
 import 'android_draft_store.dart';
+import 'audio_subtitles.dart';
 import 'apple_draft_store.dart';
 import 'content_locale.dart';
 import 'document_format_support.dart';

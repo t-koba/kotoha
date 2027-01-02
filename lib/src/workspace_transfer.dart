@@ -59,6 +59,7 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
   Future<String?> _pickSourceDocumentText({
     bool imageText = false,
     bool audioText = false,
+    bool audioSubtitles = false,
     String? audioRequestId,
     String? pdfOcrSourceLanguage,
     void Function()? onPdfOcrStarted,
@@ -74,10 +75,15 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
     if (audioText) {
       final requestId = audioRequestId;
       if (requestId == null) return null;
-      final text = await recognizeAudioText(
-        sourceLanguage: _sourceLanguage.text,
-        requestId: requestId,
-      );
+      final text = audioSubtitles
+          ? await recognizeAudioSubtitles(
+              sourceLanguage: _sourceLanguage.text,
+              requestId: requestId,
+            )
+          : await recognizeAudioText(
+              sourceLanguage: _sourceLanguage.text,
+              requestId: requestId,
+            );
       if (!mounted || _cancelledAudioTextRequestId == requestId) return null;
       return text;
     }
@@ -134,6 +140,9 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
 
   Future<void> _importAudioText() => _importSourceDocument(audioText: true);
 
+  Future<void> _importAudioSubtitles() =>
+      _importSourceDocument(audioText: true, audioSubtitles: true);
+
   Future<void> _cancelAudioTextImport() async {
     final requestId = _activeAudioTextRequestId;
     if (requestId == null) return;
@@ -144,6 +153,7 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
   Future<void> _importSourceDocument({
     bool imageText = false,
     bool audioText = false,
+    bool audioSubtitles = false,
     String? sharedText,
   }) async {
     if (_modelActionsDisabled) {
@@ -201,6 +211,7 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
           await _pickSourceDocumentText(
             imageText: imageText,
             audioText: audioText,
+            audioSubtitles: audioSubtitles,
             audioRequestId: audioRequestId,
             pdfOcrSourceLanguage: sourceLanguageSnapshot,
             onPdfOcrStarted: () => pdfOcrUsed = true,
@@ -262,6 +273,12 @@ mixin _WorkspaceTransfer on State<TextWorkspacePage>
       if (mounted) {
         _showSourceImportNotice(
           AppLocalizations.of(context)!.imageTextFailureNotice,
+        );
+      }
+    } on AudioSubtitleTimingUnavailable {
+      if (mounted) {
+        _showSourceImportNotice(
+          AppLocalizations.of(context)!.audioSubtitleTimingUnavailableNotice,
         );
       }
     } on AudioRecognitionLanguageUnavailable {

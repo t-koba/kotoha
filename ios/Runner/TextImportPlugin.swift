@@ -567,6 +567,7 @@ final class TextImportPlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate,
     let tempURL: URL?
     let sourceLanguage: String?
     let requestId: String?
+    let includeTiming: Bool
     var result: FlutterResult?
     var reading = false
     var speechTask: SFSpeechRecognitionTask?
@@ -574,7 +575,7 @@ final class TextImportPlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate,
     var audioWorkspace: AudioExtractionWorkspace?
     init(_ result: @escaping FlutterResult, kind: RequestKind, maxBytes: Int,
          suggestedName: String? = nil, tempURL: URL? = nil, sourceLanguage: String? = nil,
-         requestId: String? = nil) {
+         requestId: String? = nil, includeTiming: Bool = false) {
       self.result = result
       self.kind = kind
       self.maxBytes = maxBytes
@@ -582,6 +583,7 @@ final class TextImportPlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate,
       self.tempURL = tempURL
       self.sourceLanguage = sourceLanguage
       self.requestId = requestId
+      self.includeTiming = includeTiming
     }
   }
   private static let abandonedAudioStagingReady: Bool = {
@@ -778,6 +780,7 @@ final class TextImportPlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate,
       let sourceLanguage = arguments["sourceLanguage"] as? String,
       sourceLanguage.utf8.count <= 64,
       let requestId = arguments["requestId"] as? String,
+      let includeTiming = arguments["includeTiming"] as? Bool,
       !requestId.isEmpty, requestId.utf8.count <= 64,
       requestId.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }) else {
       logDiagnostic(.requestRejectedInvalidLimit)
@@ -790,7 +793,8 @@ final class TextImportPlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate,
       result(Self.failure("audio_feature_disabled")); return
     }
     presentOpenPicker(kind: .audioTextOpen, maxBytes: maxBytes,
-                      sourceLanguage: sourceLanguage, requestId: requestId, result: result)
+                      sourceLanguage: sourceLanguage, requestId: requestId,
+                      includeTiming: includeTiming, result: result)
   }
 
   private func cancelAudioText(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
@@ -818,6 +822,7 @@ final class TextImportPlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate,
 
   private func presentOpenPicker(kind: RequestKind, maxBytes: Int,
                                  sourceLanguage: String? = nil, requestId: String? = nil,
+                                 includeTiming: Bool = false,
                                  result: @escaping FlutterResult) {
     guard attached else {
       logDiagnostic(.requestRejectedDetached)
@@ -832,7 +837,8 @@ final class TextImportPlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate,
       result(FlutterError(code: "unavailable", message: "No active scene.", details: nil)); return
     }
     let request = Request(result, kind: kind, maxBytes: maxBytes,
-                          sourceLanguage: sourceLanguage, requestId: requestId)
+                          sourceLanguage: sourceLanguage, requestId: requestId,
+                          includeTiming: includeTiming)
     pending = request
     logDiagnostic(.requestAccepted)
     let content: PickerContent = kind == .imageTextOpen ? .image :
@@ -1097,12 +1103,29 @@ final class TextImportPlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate,
         }
         guard let result = result, result.isFinal else { return }
         request.speechTask = nil
-        let text = result.bestTranscription.formattedString
-          .trimmingCharacters(in: .whitespacesAndNewlines)
-        if text.isEmpty {
+        let transcription = result.bestTranscription
+        let formattedText = transcription.formattedString
+        if formattedText
+          .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
           self.finish(request, value: Self.failure(TextImportFailure.audioNoSpeech.channelCode))
+        } else if request.includeTiming {
+          let segments = transcription.segments.map { segment in
+            [
+              "startSeconds": segment.timestamp,
+              "durationSeconds": segment.duration,
+              "textRangeStart": segment.substringRange.location,
+              "textRangeLength": segment.substringRange.length,
+            ] as [String: Any]
+          }
+          self.finish(
+            request,
+            value: ["text": formattedText, "segments": segments]
+          )
         } else {
-          self.finish(request, value: text)
+          self.finish(
+            request,
+            value: formattedText.trimmingCharacters(in: .whitespacesAndNewlines)
+          )
         }
       }
     }

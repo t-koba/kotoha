@@ -5,10 +5,11 @@
 Kotoha exposes selected-file speech transcription on iOS and macOS through
 Apple's Speech framework. Both routes require a runtime-reported source locale,
 Speech authorization, `isAvailable`, and `supportsOnDeviceRecognition`; they
-set `requiresOnDeviceRecognition = true`, disable partial results and return
-final text only. There is no network fallback, bundled speech model or
-automatic model download. The common byte limit is 16 MiB and the duration
-ceiling is 300 seconds.
+set `requiresOnDeviceRecognition = true` and disable partial results. The user
+chooses either a plain-text transcript or an editable WebVTT source built from
+final segment text ranges and timestamps. There is no network fallback, bundled
+speech model or automatic model download. The common byte limit is 16 MiB and
+the duration ceiling is 300 seconds.
 
 On iOS, the picker accepts audio and standard movie/video UTTypes. The user
 selects one file; Kotoha does not record microphone or live audio. Audio-only
@@ -45,17 +46,22 @@ a missing or invalid policy fails closed. A matching request ID cancels only
 the active operation, removes temporary files and ignores late results.
 Cancellation and recognition failures do not apply text to the workspace.
 
-Neither platform route provides live captions, timestamps, speaker labels,
-translation timing or playback synchronization. macOS does not import video.
-Full F17/F18 acceptance remains open; the related media requirements are in
-the [acceptance matrix](appendices/acceptance_matrix.md).
+Timed subtitle import groups final segments at recognized Unicode
+sentence-terminal punctuation and leaves an unfinished final sentence as one
+editable cue. Missing, invalid or out-of-range segment timing and documents
+beyond the subtitle editor's source/cue limits fail without changing the draft;
+the recognizer's ranges and timestamps are not a claim about transcription
+quality. Neither platform route provides live captions, speaker labels or
+playback synchronization. macOS does not import video. Full F17/F18 acceptance
+remains open; the related media requirements are in the
+[acceptance matrix](appendices/acceptance_matrix.md).
 
 The Apple API documents `SFSpeechURLRecognitionRequest` for recorded-file
 recognition on macOS 10.15+, and both `supportsOnDeviceRecognition` and
 `requiresOnDeviceRecognition` on macOS 10.15+. Kotoha's macOS deployment target
 is 12.0. See Apple's [`SFSpeechURLRecognitionRequest`](https://developer.apple.com/documentation/speech/sfspeechurlrecognitionrequest),
 [`requiresOnDeviceRecognition`](https://developer.apple.com/documentation/speech/sfspeechrecognitionrequest/requiresondevicerecognition)
-and [`supportsOnDeviceRecognition`](https://developer.apple.com/documentation/speech/sfspeechrecognizer/supportsondevicerecognition) references.
+and [`supportsOnDeviceRecognition`](https://developer.apple.com/documentation/speech/sfspeechrecognizer/supportsondevicerecognition) references. Apple's [`SFTranscriptionSegment`](https://developer.apple.com/documentation/speech/sftranscriptionsegment) exposes an `NSRange` into the parent transcription's formatted string and the segment's start and duration, which the timed import uses to construct editable cues.
 
 ## Android platform API assessment
 
@@ -141,15 +147,16 @@ identifies its repository license as Apache-2.0.
 
 `ios/RunnerTests/RunnerTests.swift` contains boundary tests for shared locale
 matching, file size and duration, on-device request configuration, cancellation,
-and synthetic-speech transcription. `macos/RunnerTests/RunnerTests.swift` tests
-its byte/duration/cancellation bounds and temporary-file cleanup, plus synthetic
-Speech when authorization, an English voice and on-device support are already
-available. The iOS synthetic test similarly skips when the simulator lacks
-authorization, a voice or on-device Speech support. Native tests use generated
-synthetic movies to cover iOS AVFoundation audio extraction with a single track
-and fail-closed no-audio or multiple-track cases. These tests do not establish
-physical-device behavior, broad locale coverage, recognition quality, battery
-use or sustained performance.
+and timed synthetic-speech transcription, including the final segment ranges
+and timestamps returned to the editor. `macos/RunnerTests/RunnerTests.swift`
+tests its byte/duration/cancellation bounds and temporary-file cleanup, plus
+synthetic Speech when authorization, an English voice and on-device support are
+already available. The iOS synthetic test similarly skips when the simulator
+lacks authorization, a voice or on-device Speech support. Native tests use
+generated synthetic movies to cover iOS AVFoundation audio extraction with a
+single track and fail-closed no-audio or multiple-track cases. These tests do
+not establish physical-device behavior, broad locale coverage, recognition
+quality, battery use or sustained performance.
 
 Any additional recognizer, model or media codec must be evaluated as an actual
 Kotoha route, not adopted from upstream claims alone. Its exact code, model and

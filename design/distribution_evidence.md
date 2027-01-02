@@ -311,8 +311,9 @@ and closed until evidence is tied to the same release artifact:
   after terms acceptance and separate per-session runtime consent. The app
   neither bundles nor downloads model weights. On iOS, selected audio files and
   videos with exactly one audio track use OS-provided Apple Speech; on macOS,
-  selected audio files use the same on-device-only framework. Both routes
-  produce editable transcription text within 16 MiB and 300-second limits. The
+  selected audio files use the same on-device-only framework. Users can import
+  plain transcript text or an editable WebVTT source built from final segment
+  timings within 16 MiB and 300-second limits. The
   iOS video native tests still need exact published CI, and macOS native build
   and Speech evidence remain pending. These constrained routes do not establish
   general quality, physical-device support or release-artifact acceptance.

@@ -782,6 +782,18 @@ abstract class AppLocalizations {
   /// **'音声・動画を文字起こし'**
   String get audioTextImportButton;
 
+  /// ユーザーが選んだファイルをApple Speechで認識し、最終セグメントの時刻から編集可能なWebVTT字幕を作成する。
+  ///
+  /// In ja, this message translates to:
+  /// **'タイム付き字幕に文字起こし'**
+  String get audioSubtitleImportButton;
+
+  /// 端末上の音声認識の最終セグメントから編集可能な字幕を安全に作成できない場合に表示する。
+  ///
+  /// In ja, this message translates to:
+  /// **'字幕に利用できる音声の時刻情報がありません。原文の下書きは変更されていません。「音声・動画を文字起こし」から通常のテキストとして取り込んでください。'**
+  String get audioSubtitleTimingUnavailableNotice;
+
   /// macOSのファイル選択画面で選んだ1つの音声ファイルを、端末上で文字起こしする。
   ///
   /// In ja, this message translates to:
