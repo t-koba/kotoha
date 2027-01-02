@@ -34,26 +34,31 @@ generated text stays pending review until the user explicitly saves it.
 
 Build-time defaults are a 512 MiB host budget, 256 MiB accelerator budget,
 four admitted jobs and 30 seconds idle. These are policy values, not measured
-device limits. The host budget is a soft model-retention threshold based on
-the declared weight-file size, not a native allocation cap; the accelerator
-budget remains unobserved. `MEMORY_BUDGET_BYTES` is `0L`, so no nonzero native
-hard memory cap is enforced. Thermal retreat defaults to `critical`; `off`
-disables it. A positive system-low-memory observation requests retreat. The
-low-power, saturated-load and background-priority thresholds are configurable,
-but Android currently provides no load or priority observation. There is no
-alternate translation route or measured quality/performance trade-off to
-support a response/quality/power preset.
+device limits. On Android, the host budget is a soft post-job retention
+threshold over model-buffer bytes reported by the pinned llama.cpp backend
+while the per-job context exists. A missing or invalid measurement releases
+the model. This threshold does not cap model loading, context/compute buffers,
+process RSS or first-job admission; the accelerator budget remains unobserved.
+`MEMORY_BUDGET_BYTES` is `0L`, so no nonzero native hard memory cap is enforced.
+Thermal retreat defaults to `critical`; `off` disables it. A positive
+system-low-memory observation requests retreat. The low-power, saturated-load
+and background-priority thresholds are configurable, but Android currently
+provides no load or priority observation. There is no alternate translation
+route or measured quality/performance trade-off to support a
+response/quality/power preset.
 
 ## Native model lifecycle
 
 `LocalTranslationRuntimePlugin` serializes Android native ownership on a
 process-wide executor. It opens a verified package lease for each job and may
 reuse one exact-identity resident model. The identity binds manifest, model,
-terms, provenance, weight digest and size. A successful in-budget job can keep
-the model; each job's context and prompt/KV state remain per-call. Over-budget,
-failed or cancelled work, idle/background transitions, pressure and engine
-detach request release before the resident package lease is closed. An active
-job defers teardown until its context drains. New work waits for release
+terms, provenance, weight digest and size; changing the retention budget also
+recreates the runtime so its policy cannot go stale. A successful job may keep
+the model only when measured backend model-buffer bytes are known and within
+the threshold; each job's context and prompt/KV state remain per-call. Failed
+or cancelled work, idle/background transitions, pressure and engine detach
+request release before the resident package lease is closed. An active job
+defers teardown until its context drains. New work waits for release
 completion; uncertain teardown keeps ownership and the lease live and fails
 future work closed.
 
@@ -72,14 +77,16 @@ native counters:
 
 The configured host threshold is below the measured 570,517,504-byte
 `CPU_Mapped` model buffer and 573,126,848-byte weight file, so this route
-shows cold per-job acquire/release, not default-threshold reuse. RSS is
-process-wide, is not fed to admission, and does not measure model-only bytes
-or release.
+shows cold per-job acquire/release. RSS is process-wide, is not fed to
+admission, and does not measure model-only bytes or release.
 
 The retention pass in the same run used a 1,073,741,824-byte host threshold,
 268,435,456 accelerator bytes, four admitted jobs and 10-second idle policy.
-Its artifact (`vcs-read/454316211c9e4c6dba152959703ea301`) shows warm reuse
-across directions and per-call context teardown:
+That threshold exceeds both the measured model buffer and the weight file, so
+the historical run remains lifecycle evidence but does not distinguish the
+current measured-buffer policy from the former file-size proxy. Its artifact
+(`vcs-read/454316211c9e4c6dba152959703ea301`) shows warm reuse across
+directions and per-call context teardown:
 
 | Direction | RSS before (bytes) | RSS after job (bytes) | First nonblank (ms) | Model acquire/release/live | Context acquire/release/live |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -121,13 +128,15 @@ bytes, not resident allocation.
 
 ## Remaining F34 acceptance
 
-API-35 evidence now confirms the default cold route, warm reuse under an
-explicit 1 GiB retention threshold, per-job context teardown, idle and Flutter
-pressure assertions, and the host-driven Activity background release/resume
-and reacquisition handshake. Actual allocation is not fed into admission,
-Android does not provide load/priority observations, accelerator memory
-remains unobserved, and shared resource policy is not validated across
-workloads or physical devices. Response/quality alternatives and measured
-energy or quality trade-offs remain absent. Keep F34 open; do not present
-emulator RSS or policy evidence as broad support, model-only release,
-translation quality, performance, or energy savings.
+API-35 evidence confirms the default cold route, warm reuse under an
+explicit 1 GiB threshold, per-job context teardown, idle and Flutter pressure
+assertions, and the host-driven Activity background release/resume and
+reacquisition handshake. The runtime now uses measured native model-buffer
+bytes for post-job retention, but those bytes do not govern first-job
+admission or bound context/compute allocations. Android does not provide
+load/priority observations, accelerator memory remains unobserved, and shared
+resource policy is not validated across workloads or physical devices.
+Response/quality alternatives and measured energy or quality trade-offs remain
+absent. Keep F34 open; do not present emulator RSS or policy evidence as broad
+support, total process-memory control, translation quality, performance, or
+energy savings.

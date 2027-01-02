@@ -1561,8 +1561,11 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                         method(pluginClass, "nativeDestroyEngine", long.class);
                 load.invoke(plugin);
                 // Four compute threads keep emulator prompt evaluation bounded.
+                // This threshold is above the observed 570,517,504-byte model
+                // buffer but below the 573,126,848-byte weight file, proving
+                // retention follows backend allocation rather than file size.
                 runtime = (Long) createRuntime.invoke(
-                        plugin, 4, 0L, 1024L * 1024, 1024L * 1024, 1024L * 1024 * 1024);
+                        plugin, 4, 0L, 1024L * 1024, 1024L * 1024, 572_000_000L);
                 assertTrue(runtime != 0);
                 byte[] descriptor = ("{\"adapter_id\":\"llama.cpp\","
                         + "\"required_capabilities\":[\"translation.text\"]}")

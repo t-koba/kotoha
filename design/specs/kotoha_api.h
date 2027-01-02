@@ -47,9 +47,11 @@ enum {
  * bound, kotoha_runtime_create returns KOTOHA_UNSUPPORTED_CONTRACT and leaves
  * *out_runtime null without allocating a runtime or accepting engine/job/model
  * work. model_retention_budget_bytes is a separate soft policy threshold over
- * the verified weight-file size: a model may stay resident after a successful
- * job only when that size is at most the threshold. It does not bound active
- * inference allocations; zero means release after every job.
+ * the loaded model's reported backend-buffer bytes: a model may stay resident
+ * after a successful job only when that measurement is available and at most
+ * the threshold. Unknown measurement releases the model. It does not bound
+ * model loading, active inference allocations or total process memory; zero
+ * means release after every job.
  */
 typedef struct {
  uint32_t struct_size;

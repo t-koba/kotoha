@@ -3,6 +3,7 @@
 #include "kotoha_sha256.h"
 #include "kotoha_runtime_internal.h"
 
+#include "llama-context.h"
 #include <llama.h>
 #include <nlohmann/json.hpp>
 
@@ -70,6 +71,8 @@ struct kotoha_engine {
     std::string resident_terms_digest;
     std::string resident_weight_sha256;
     uint64_t resident_weight_size = 0;
+    uint64_t resident_model_buffer_bytes = 0;
+    bool resident_model_buffer_bytes_known = false;
     std::mutex mutex;
     size_t active_jobs = 0;
 };
@@ -127,6 +130,32 @@ namespace {
 constexpr size_t kMaxTextBytes = 64 * 1024;
 constexpr size_t kMaxIdBytes = 128;
 
+bool measured_model_buffer_bytes(
+    const llama_context &context, uint64_t *out_bytes) {
+    if (out_bytes == nullptr) return false;
+    try {
+        uint64_t total = 0;
+        bool observed = false;
+        for (const auto &[buffer_type, sizes] : context.memory_breakdown()) {
+            (void)buffer_type;
+            const uint64_t bytes = static_cast<uint64_t>(sizes.model);
+            if (bytes > std::numeric_limits<uint64_t>::max() - total) {
+                return false;
+            }
+            total += bytes;
+            observed = observed || bytes != 0;
+        }
+        if (!observed || total == 0) return false;
+        *out_bytes = total;
+        return true;
+    } catch (...) {
+        // Measurement is only a retention hint. Unknown bytes must release the
+        // model after the job, not turn an otherwise valid translation into a
+        // failed inference.
+        return false;
+    }
+}
+
 void clear_resident_model(kotoha_engine *engine) {
     if (engine == nullptr) return;
     engine->resident_model.reset();
@@ -135,6 +164,8 @@ void clear_resident_model(kotoha_engine *engine) {
     engine->resident_terms_digest.clear();
     engine->resident_weight_sha256.clear();
     engine->resident_weight_size = 0;
+    engine->resident_model_buffer_bytes = 0;
+    engine->resident_model_buffer_bytes_known = false;
 }
 
 std::once_flag backend_once;
@@ -699,6 +730,11 @@ BatchInferenceOutcome run_job_inference(
         reason = "native_context_failed";
         return BatchInferenceOutcome::failed;
     }
+    engine->resident_model_buffer_bytes_known = measured_model_buffer_bytes(
+        *context, &engine->resident_model_buffer_bytes);
+    if (!engine->resident_model_buffer_bytes_known) {
+        engine->resident_model_buffer_bytes = 0;
+    }
 
     std::string output_failure;
     int64_t sequence = static_cast<int64_t>(committed_refs.size());
@@ -795,12 +831,13 @@ void worker_main(kotoha_job *job) {
                       : "failed";
         reason = outcome == "cancelled" ? "cancelled" : "native_failure";
     }
-    if (outcome != "succeeded" || job->engine == nullptr ||
-        job->engine->runtime == nullptr ||
-        job->weight_size >
-            job->engine->runtime->config.model_retention_budget_bytes) {
-        clear_resident_model(job->engine);
-    }
+    kotoha_engine *engine = job->engine;
+    const bool retain_model = outcome == "succeeded" && engine != nullptr &&
+        engine->runtime != nullptr &&
+        engine->resident_model_buffer_bytes_known &&
+        engine->resident_model_buffer_bytes <=
+            engine->runtime->config.model_retention_budget_bytes;
+    if (!retain_model) clear_resident_model(engine);
     if (descriptor >= 0) close(descriptor);
     {
         std::lock_guard<std::mutex> lock(job->mutex);

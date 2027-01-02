@@ -36,12 +36,13 @@ find_library(android-lib android)
 find_library(log-lib log)
 target_link_libraries(kotoha_android_runtime PRIVATE ${android-lib} ${log-lib})
 
-# Internal buffer accounting is compiled only into instrumented test builds.
-# It is not part of the app's public runtime or admission policy.
+# The retention threshold uses the pinned backend's measured model buffers.
+target_include_directories(kotoha_android_runtime PRIVATE "${KOTOHA_LLAMA_SOURCE_DIR}/src")
+
+# Detailed allocation and RSS probes remain instrumentation-only.
 if(KOTOHA_RUNTIME_RESOURCE_PROBE)
     target_sources(kotoha_android_runtime PRIVATE kotoha_resource_probe.cpp)
     target_compile_definitions(kotoha_android_runtime PRIVATE KOTOHA_RUNTIME_RESOURCE_PROBE=1)
-    target_include_directories(kotoha_android_runtime PRIVATE "${KOTOHA_LLAMA_SOURCE_DIR}/src")
 endif()
 
 # Keep raw LLD paths and symbol names local to the build. The APK

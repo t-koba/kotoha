@@ -131,8 +131,9 @@ API 35 `arm64-v8a`/`x86_64` or 16 KB page-size behavior;
 Decision: retain Whisper as a candidate for a bounded, separately
 user-managed, offline prototype, not as a current product route or dependency.
 First establish exact model terms and a shared native-model resource strategy.
-The current `resourceHostMemoryBudgetBytes` default is a soft retention
-threshold based on declared weight-file size, not a hard inference-memory cap.
+The current `resourceHostMemoryBudgetBytes` default is a soft Android model
+retention threshold over measured backend model-buffer bytes, not a hard
+inference-memory cap or total process-memory limit.
 The exact Android PLaMo probe reports 570,517,504 `CPU_Mapped` model bytes
 (`vcs-read/974c4a99bd854239b15f3fa02595cd10`); this is not a release or
 co-residency measurement, and the pending F34 lifecycle work remains required.

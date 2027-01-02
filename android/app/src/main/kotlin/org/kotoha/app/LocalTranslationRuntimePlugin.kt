@@ -122,6 +122,7 @@ internal class LocalTranslationRuntimePlugin : FlutterPlugin, MethodChannel.Meth
 
     private class ResidentSession(
         val identity: PackageIdentity,
+        val retentionBudgetBytes: Long,
         var lease: ModelPackageStore.RuntimeWeightLease?,
     ) {
         var runtime = 0L
@@ -129,8 +130,9 @@ internal class LocalTranslationRuntimePlugin : FlutterPlugin, MethodChannel.Meth
     }
 
     // The JNI broker is process-wide, including across Flutter engine detach.
-    // Job handles/asset claims are short-lived; only one exact package session
-    // can retain a model and its live package lease between jobs.
+    // Job handles/asset claims are short-lived; one exact package session and
+    // its verified lease may remain between jobs. Native model retention uses
+    // its measured backend-buffer size and the session's configured budget.
     private class NativeOwnership(val jobId: String) {
         var session: ResidentSession? = null
         var jobLease: ModelPackageStore.RuntimeWeightLease? = null
@@ -339,7 +341,6 @@ internal class LocalTranslationRuntimePlugin : FlutterPlugin, MethodChannel.Meth
                 val acquired = owner.compareAndSet(null, resources)
                 var teardownFailed = false
                 var terminalConsumed = false
-                var retainResidentAllowed = false
                 var failure: String? = null
                 var output: List<ByteArray?>? = null
                 val jobId = resources.jobId
@@ -364,7 +365,6 @@ internal class LocalTranslationRuntimePlugin : FlutterPlugin, MethodChannel.Meth
                         operation,
                         resources,
                     )
-                    retainResidentAllowed = opened.weightSize <= hostMemoryBudgetBytes
                     operation.checkActive()
                     val reference = nativeBegin(
                         jobId,
@@ -466,9 +466,9 @@ internal class LocalTranslationRuntimePlugin : FlutterPlugin, MethodChannel.Meth
                 } finally {
                     if (acquired) {
                         try {
-                            val keepModel = retainResidentAllowed && failure == null &&
-                                output != null && !operation.isCancelled()
-                            releaseNative(resources, operation, terminalConsumed, keepModel)
+                            val keepSession = failure == null && output != null &&
+                                !operation.isCancelled()
+                            releaseNative(resources, operation, terminalConsumed, keepSession)
                             owner.set(null)
                         } catch (_: Throwable) {
                             // Never retry a possibly destroyed handle. Only process exit
@@ -608,7 +608,7 @@ internal class LocalTranslationRuntimePlugin : FlutterPlugin, MethodChannel.Meth
         )
         val current = residentSession.get()
         if (current != null && current.identity == identity &&
-            opened.weightSize <= hostMemoryBudgetBytes) {
+            current.retentionBudgetBytes == hostMemoryBudgetBytes) {
             resources.session = current
             resources.jobLease = opened
             return opened
@@ -616,7 +616,7 @@ internal class LocalTranslationRuntimePlugin : FlutterPlugin, MethodChannel.Meth
 
         resources.jobLease = opened
         if (current != null) releaseResidentSession(current)
-        val created = ResidentSession(identity, opened)
+        val created = ResidentSession(identity, hostMemoryBudgetBytes, opened)
         check(residentSession.compareAndSet(null, created)) {
             "native_teardown_failed"
         }
@@ -706,7 +706,7 @@ internal class LocalTranslationRuntimePlugin : FlutterPlugin, MethodChannel.Meth
         resources: NativeOwnership,
         operation: RuntimeOperation,
         terminal: Boolean,
-        keepModel: Boolean,
+        keepSession: Boolean,
     ) {
         check(!releaseFailed.get()) { "native_teardown_failed" }
         if (resources.job != 0L) {
@@ -725,7 +725,7 @@ internal class LocalTranslationRuntimePlugin : FlutterPlugin, MethodChannel.Meth
             resources.jobLease = null
         }
         if (session != null) {
-            if (keepModel) {
+            if (keepSession) {
                 check(residentSession.get() === session) { "native_teardown_failed" }
             } else {
                 releaseResidentSession(session)
