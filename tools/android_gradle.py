@@ -245,13 +245,25 @@ def _extract_route_stage_markers(
     return markers
 
 
-def _has_one_handler_entry_per_direction(
+def _has_expected_handler_entry_counts(
     markers: list[dict[str, str]] | None,
+    expected_counts: tuple[int, int] | list[int],
 ) -> bool:
-    if markers is None:
+    if (
+        markers is None
+        or type(expected_counts) not in (tuple, list)
+        or len(expected_counts) != 2
+        or any(type(count) is not int or not 1 <= count <= 16 for count in expected_counts)
+    ):
         return False
-    entered = [marker["direction"] for marker in markers if marker["stage"] == "handler_entered"]
-    return sorted(entered) == ["en-ja", "ja-en"]
+    expected = {"en-ja": expected_counts[0], "ja-en": expected_counts[1]}
+    return all(
+        sum(
+            marker["direction"] == direction and marker["stage"] == "handler_entered"
+            for marker in markers
+        ) == count
+        for direction, count in expected.items()
+    )
 
 
 def _extract_route_lifetime_mismatch(
@@ -733,6 +745,7 @@ def run_command(
     env: Mapping[str, str], command: list[str], *, suite: str,
     summary_output: Path | None = None,
     route_stage_output: Path | None = None,
+    expected_route_handlers: tuple[int, int] | list[int] = (1, 1),
     max_log_bytes: int = _MAX_LOG_BYTES,
 ) -> int:
     """Run once; retain fixed metadata and bounded, privacy-safe diagnostics."""
@@ -748,8 +761,10 @@ def run_command(
         except (OSError, ValueError):
             print("android_gradle: route_stage_summary_write_failure", file=sys.stderr)
             return status or 2
-        if status == 0 and not _has_one_handler_entry_per_direction(markers):
-            print("android_gradle: route_handler_entry_evidence_missing", file=sys.stderr)
+        if status == 0 and not _has_expected_handler_entry_counts(
+            markers, expected_route_handlers
+        ):
+            print("android_gradle: route_handler_entry_count_mismatch", file=sys.stderr)
             status = 2
     if status != 0:
         print(
@@ -789,6 +804,13 @@ def main(argv: list[str]) -> int:
     run_parser.add_argument("--suite", required=True, choices=sorted(_SUITES))
     run_parser.add_argument("--summary-output", type=Path)
     run_parser.add_argument("--route-stage-output", type=Path)
+    run_parser.add_argument(
+        "--expected-route-handler-counts",
+        type=int,
+        nargs=2,
+        default=(1, 1),
+        metavar=("EN_JA", "JA_EN"),
+    )
     run_parser.add_argument("--max-log-bytes", type=int, default=_MAX_LOG_BYTES)
     run_parser.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args(argv[1:])
@@ -801,6 +823,7 @@ def main(argv: list[str]) -> int:
         os.environ, command, suite=args.suite,
         summary_output=args.summary_output,
         route_stage_output=args.route_stage_output,
+        expected_route_handlers=tuple(args.expected_route_handler_counts),
         max_log_bytes=args.max_log_bytes,
     )
 

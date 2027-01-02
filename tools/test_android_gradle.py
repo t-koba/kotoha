@@ -294,7 +294,7 @@ class CaptureTests(unittest.TestCase):
         self.assertEqual(summary["markers"], [])
         self.assertIsNone(_extract_route_stage_markers(marker, "log_too_large"))
 
-    def test_route_stage_summary_requires_one_handler_entry_per_direction(self):
+    def test_route_stage_summary_requires_configured_handler_entry_counts(self):
         marker = b"KOTOHA_TRANSLATION_ROUTE_STAGE en-ja handler_entered\n"
         with tempfile.TemporaryDirectory() as tmpdir:
             summary_path = Path(tmpdir) / "route-stages.json"
@@ -316,10 +316,32 @@ class CaptureTests(unittest.TestCase):
             [{"direction": "en-ja", "stage": "handler_entered"}],
         )
         self.assertIn(
-            "android_gradle: route_handler_entry_evidence_missing\n",
+            "android_gradle: route_handler_entry_count_mismatch\n",
             stderr.getvalue(),
         )
         self.assertIn("android-evidence-runtime-plamo failed (exit 2)", stderr.getvalue())
+
+    def test_route_stage_summary_accepts_retained_model_retranslation_count(self):
+        marker = (
+            b"KOTOHA_TRANSLATION_ROUTE_STAGE en-ja handler_entered\n"
+            b"KOTOHA_TRANSLATION_ROUTE_STAGE ja-en handler_entered\n"
+            b"KOTOHA_TRANSLATION_ROUTE_STAGE en-ja handler_entered\n"
+        )
+        with tempfile.TemporaryDirectory() as tmpdir:
+            summary_path = Path(tmpdir) / "route-stages.json"
+            code = f"import sys; sys.stdout.buffer.write({marker!r})"
+            status = run_command(
+                ENV,
+                [sys.executable, "-c", code],
+                suite="android-evidence-runtime-plamo",
+                route_stage_output=summary_path,
+                expected_route_handlers=(2, 1),
+                max_log_bytes=4096,
+            )
+            summary = json.loads(summary_path.read_text(encoding="utf-8"))
+        self.assertEqual(status, 0)
+        self.assertEqual(len(summary["markers"]), 3)
+        self.assertEqual(summary["available"], True)
 
     def test_route_stage_summary_rejects_unlisted_stage_values(self):
         with self.assertRaises(ValueError):
