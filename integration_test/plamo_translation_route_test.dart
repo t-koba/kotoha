@@ -133,20 +133,10 @@ void main() {
             ),
           );
           final beforeBackground = await _readNativeLifetime();
-          await _sendLifecycleState(tester, AppLifecycleState.paused);
-          final afterBackground = await _waitForNativeLifetime(
+          final afterBackground = await _driveAndroidBackgroundLifecycle(
             tester,
-            (lifetime) =>
-                lifetime.modelsAcquired == beforeBackground.modelsAcquired &&
-                lifetime.modelsReleased ==
-                    beforeBackground.modelsReleased + 1 &&
-                lifetime.contextsAcquired ==
-                    beforeBackground.contextsAcquired &&
-                lifetime.contextsReleased == beforeBackground.contextsReleased,
-            failureMessage:
-                'The Flutter background callback did not release the model.',
+            beforeBackground,
           );
-          await _sendLifecycleState(tester, AppLifecycleState.resumed);
           await _translateDirection(
             tester,
             _directions.first,
@@ -524,20 +514,80 @@ String _safeTranslationFailureNotice(WidgetTester tester, Finder action) {
   return 'other';
 }
 
-Future<void> _sendLifecycleState(
+final class _BackgroundLifecycleObserver with WidgetsBindingObserver {
+  final Completer<void> _paused = Completer<void>();
+  final Completer<void> _resumed = Completer<void>();
+
+  Future<void> waitForPaused() =>
+      _paused.future.timeout(const Duration(seconds: 60));
+
+  Future<void> waitForResumed() =>
+      _resumed.future.timeout(const Duration(seconds: 60));
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused && !_paused.isCompleted) {
+      _paused.complete();
+    } else if (state == AppLifecycleState.resumed && !_resumed.isCompleted) {
+      _resumed.complete();
+    }
+  }
+}
+
+Future<_NativeLifetime> _driveAndroidBackgroundLifecycle(
   WidgetTester tester,
-  AppLifecycleState state,
+  _NativeLifetime beforeBackground,
 ) async {
-  await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
-    SystemChannels.lifecycle.name,
-    SystemChannels.lifecycle.codec.encodeMessage(
-      'AppLifecycleState.${state.name}',
-    ),
-    (_) {},
-  );
-  await tester.pump();
-  if (WidgetsBinding.instance.lifecycleState != state) {
-    fail('The Flutter lifecycle channel did not accept the requested state.');
+  if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+    fail('The Android lifecycle test must start in the resumed state.');
+  }
+
+  final support = await getApplicationSupportDirectory();
+  const prefix = 'plamo-workspace-lifecycle';
+  final ready = File('${support.path}/$prefix-ready');
+  final released = File('${support.path}/$prefix-released');
+  final resumed = File('${support.path}/$prefix-resumed');
+  final markers = [ready, released, resumed];
+  for (final marker in markers) {
+    if (await marker.exists()) await marker.delete();
+  }
+
+  // The CI driver waits for these sentinels before sending HOME and later
+  // foregrounding MainActivity; the lifecycle callbacks must come from it.
+  final observer = _BackgroundLifecycleObserver();
+  WidgetsBinding.instance.addObserver(observer);
+  try {
+    await ready.writeAsString('ready', flush: true);
+    final paused = await tester.runAsync(() async {
+      await observer.waitForPaused();
+      return true;
+    });
+    if (paused != true) fail('The Android background event was not observed.');
+    final afterBackground = await _waitForNativeLifetime(
+      tester,
+      (lifetime) =>
+          lifetime.modelsAcquired == beforeBackground.modelsAcquired &&
+          lifetime.modelsReleased == beforeBackground.modelsReleased + 1 &&
+          lifetime.contextsAcquired == beforeBackground.contextsAcquired &&
+          lifetime.contextsReleased == beforeBackground.contextsReleased,
+      failureMessage:
+          'The Android background transition did not release the model.',
+    );
+    await released.writeAsString('released', flush: true);
+    final foreground = await tester.runAsync(() async {
+      await observer.waitForResumed();
+      return true;
+    });
+    if (foreground != true) {
+      fail('The Android foreground event was not observed.');
+    }
+    await resumed.writeAsString('resumed', flush: true);
+    return afterBackground;
+  } finally {
+    WidgetsBinding.instance.removeObserver(observer);
+    for (final marker in markers) {
+      if (await marker.exists()) await marker.delete();
+    }
   }
 }
 

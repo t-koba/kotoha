@@ -924,7 +924,44 @@ jobs:
           ORG_GRADLE_PROJECT_kotohaRuntimeInstrumentation: 'true'
         shell: bash
         run: |
-          # A separately configured soft threshold permits reuse only in this evidence run.
+          set -euo pipefail
+          ready=files/plamo-workspace-lifecycle-ready
+          released=files/plamo-workspace-lifecycle-released
+          resumed=files/plamo-workspace-lifecycle-resumed
+          adb shell run-as org.kotoha.app rm -f "$ready" "$released" "$resumed"
+          wait_for_marker() {
+            local marker="$1" limit="$2"
+            for ((second = 0; second < limit; second++)); do
+              if adb shell run-as org.kotoha.app test -f "$marker" >/dev/null 2>&1; then
+                return 0
+              fi
+              sleep 1
+            done
+            echo "Timed out waiting for app lifecycle marker: $marker" >&2
+            return 1
+          }
+          drive_android_background() {
+            wait_for_marker "$ready" 1800 || return 1
+            adb shell input keyevent KEYCODE_HOME
+            wait_for_marker "$released" 60 || return 1
+            adb shell am start -W -n org.kotoha.app/.MainActivity >/dev/null
+            wait_for_marker "$resumed" 60 || return 1
+          }
+          drive_android_background &
+          driver_pid=$!
+          driver_complete=false
+          cleanup_driver() {
+            if [[ "$driver_complete" != true ]]; then
+              adb shell am start -W -n org.kotoha.app/.MainActivity >/dev/null 2>&1 || true
+            fi
+            adb shell run-as org.kotoha.app rm -f "$ready" "$released" "$resumed" >/dev/null 2>&1 || true
+            kill "$driver_pid" 2>/dev/null || true
+            wait "$driver_pid" 2>/dev/null || true
+          }
+          trap cleanup_driver EXIT
+          # A separately configured soft threshold permits reuse only here.
+          # The app signals its observed pause/release/resume around this real
+          # emulator HOME transition; Flutter lifecycle state is not injected.
           python3 tools/android_gradle.py run \
             --suite android-evidence-runtime-plamo \
             --summary-output "$RUNNER_TEMP/android-evidence-runtime-plamo-retention-failure-summary.json" \
@@ -938,6 +975,9 @@ jobs:
               --dart-define=KOTOHA_RESOURCE_IDLE_SECONDS=10 \
               --dart-define=KOTOHA_TEST_EXPECT_RESIDENT_MODEL=true \
               integration_test/plamo_translation_route_test.dart
+          wait "$driver_pid"
+          driver_complete=true
+          trap - EXIT
       - name: Require no default network after workspace translation
         id: evidence-runtime-plamo-offline-after
         if: ${{ always() && !cancelled() && inputs.run_plamo_inference && steps.evidence-runtime-plamo-offline-before.outcome == 'success' }}
