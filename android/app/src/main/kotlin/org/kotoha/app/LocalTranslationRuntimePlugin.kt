@@ -466,9 +466,14 @@ internal class LocalTranslationRuntimePlugin : FlutterPlugin, MethodChannel.Meth
                 } finally {
                     if (acquired) {
                         try {
-                            val keepSession = failure == null && output != null &&
+                            val retainOnSuccess = failure == null && output != null &&
                                 !operation.isCancelled()
-                            releaseNative(resources, operation, terminalConsumed, keepSession)
+                            releaseNative(
+                                resources,
+                                operation,
+                                terminalConsumed,
+                                retainOnSuccess,
+                            )
                             owner.set(null)
                         } catch (_: Throwable) {
                             // Never retry a possibly destroyed handle. Only process exit
@@ -706,7 +711,7 @@ internal class LocalTranslationRuntimePlugin : FlutterPlugin, MethodChannel.Meth
         resources: NativeOwnership,
         operation: RuntimeOperation,
         terminal: Boolean,
-        keepSession: Boolean,
+        retainOnSuccess: Boolean,
     ) {
         check(!releaseFailed.get()) { "native_teardown_failed" }
         if (resources.job != 0L) {
@@ -725,6 +730,8 @@ internal class LocalTranslationRuntimePlugin : FlutterPlugin, MethodChannel.Meth
             resources.jobLease = null
         }
         if (session != null) {
+            val keepSession = retainOnSuccess && session.engine != 0L &&
+                nativeHasResidentModel(session.engine)
             if (keepSession) {
                 check(residentSession.get() === session) { "native_teardown_failed" }
             } else {
@@ -969,6 +976,8 @@ internal class LocalTranslationRuntimePlugin : FlutterPlugin, MethodChannel.Meth
     ): Long
 
     private external fun nativeDestroyEngine(engineHandle: Long): Int
+
+    private external fun nativeHasResidentModel(engineHandle: Long): Boolean
 
     private external fun nativeBegin(
         jobId: String,

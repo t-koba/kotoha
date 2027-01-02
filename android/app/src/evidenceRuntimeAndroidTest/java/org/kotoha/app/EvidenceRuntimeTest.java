@@ -1,6 +1,8 @@
 package org.kotoha.app;
 
 import android.test.InstrumentationTestCase;
+import io.flutter.plugin.common.MethodCall;
+import io.flutter.plugin.common.MethodChannel;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.InputStream;
@@ -1559,6 +1561,8 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                         long.class, byte[].class);
                 Method destroyEngine =
                         method(pluginClass, "nativeDestroyEngine", long.class);
+                Method hasResidentModel =
+                        method(pluginClass, "nativeHasResidentModel", long.class);
                 load.invoke(plugin);
                 // Four compute threads keep emulator prompt evaluation bounded.
                 // This threshold is above the observed 570,517,504-byte model
@@ -1572,6 +1576,7 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                         .getBytes(StandardCharsets.UTF_8);
                 engine = (Long) createEngine.invoke(plugin, runtime, descriptor);
                 assertTrue(engine != 0);
+                assertEquals(Boolean.FALSE, hasResidentModel.invoke(plugin, engine));
                 long[] lifetimeBefore = nativeResourceLifecycle(plugin, pluginClass);
                 int successfulDirectionCount = 0;
                 boolean previousDirectionSucceeded = false;
@@ -1615,6 +1620,7 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                         long[] afterDirection = nativeResourceLifecycle(plugin, pluginClass);
                         assertEquals(1, afterDirection[0] - afterDirection[1]);
                         assertEquals(afterDirection[2], afterDirection[3]);
+                        assertEquals(Boolean.TRUE, hasResidentModel.invoke(plugin, engine));
                         if (previousDirectionSucceeded) {
                             assertEquals(previousModelAcquisitions, afterDirection[0]);
                             assertEquals(previousModelReleases, afterDirection[1]);
@@ -1713,6 +1719,101 @@ public final class EvidenceRuntimeTest extends InstrumentationTestCase {
                 }
             }
         }
+        assertOverBudgetTranslationReleasesPackageLease(
+                context, manifestDigest, modelId, termsDigest);
+    }
+
+    private void assertOverBudgetTranslationReleasesPackageLease(
+            android.content.Context context, String manifestDigest,
+            String modelId, String termsDigest) throws Throwable {
+        Class<?> pluginClass =
+                Class.forName("org.kotoha.app.LocalTranslationRuntimePlugin");
+        Object plugin = pluginClass.getDeclaredConstructor().newInstance();
+        java.lang.reflect.Field appContext = pluginClass.getDeclaredField("appContext");
+        appContext.setAccessible(true);
+        appContext.set(plugin, context);
+
+        Map<String, Object> request = new HashMap<>();
+        request.put("jobId", 900001L);
+        request.put("manifestDigest", manifestDigest);
+        request.put("modelId", modelId);
+        request.put("termsDigest", termsDigest);
+        request.put("provenance", "user_local");
+        // The measured model buffer exceeds this default 512 MiB threshold.
+        request.put("hostMemoryBudgetBytes", 536870912L);
+        Map<String, Object> generationBudget = new HashMap<>();
+        generationBudget.put("max_prompt_tokens", 4096);
+        generationBudget.put("minimum_output_tokens", 96);
+        generationBudget.put("output_tokens_per_prompt_token", 6);
+        request.put("generationBudget", generationBudget);
+        Map<String, Object> segment = new HashMap<>();
+        segment.put("promptUtf8", pfml3Prompt("en", "ja", "Hello")
+                .getBytes(StandardCharsets.UTF_8));
+        segment.put("sourceText", "Hello");
+        segment.put("inputSnapshot", INPUT_SNAPSHOT);
+        segment.put("sourceLanguage", "en");
+        segment.put("targetLanguage", "ja");
+        request.put("segments", Collections.singletonList(segment));
+        request.put("stopStrings", Arrays.asList("<|plamo:tag|>", "<|plamo:bos|>"));
+
+        CountDownLatch translationCompleted = new CountDownLatch(1);
+        AtomicReference<Object> translationOutput = new AtomicReference<>();
+        AtomicReference<String> translationError = new AtomicReference<>();
+        ((MethodChannel.MethodCallHandler) plugin).onMethodCall(
+                new MethodCall("translate", request), new MethodChannel.Result() {
+                    @Override
+                    public void success(Object value) {
+                        translationOutput.set(value);
+                        translationCompleted.countDown();
+                    }
+
+                    @Override
+                    public void error(String code, String message, Object details) {
+                        translationError.set(code);
+                        translationCompleted.countDown();
+                    }
+
+                    @Override
+                    public void notImplemented() {
+                        translationError.set("not_implemented");
+                        translationCompleted.countDown();
+                    }
+                });
+        assertTrue("over-budget PLaMo translation did not complete",
+                translationCompleted.await(5, TimeUnit.MINUTES));
+        assertNull("over-budget translation failed: " + translationError.get(),
+                translationError.get());
+        assertTrue(translationOutput.get() instanceof List);
+        List<?> outputs = (List<?>) translationOutput.get();
+        assertEquals(1, outputs.size());
+        assertTrue(outputs.get(0) instanceof byte[]);
+        assertFalse(new String((byte[]) outputs.get(0), StandardCharsets.UTF_8)
+                .trim().isEmpty());
+
+        ModelPackageStore store = new ModelPackageStore();
+        byte[] terms = readStoredTermsAfterRuntimeRelease(
+                store, context.getNoBackupFilesDir(), manifestDigest);
+        assertTrue(terms.length > 0);
+    }
+
+    private static byte[] readStoredTermsAfterRuntimeRelease(
+            ModelPackageStore store, File baseDir, String manifestDigest) throws Throwable {
+        for (Method candidate : ModelPackageStore.class.getDeclaredMethods()) {
+            Class<?>[] parameters = candidate.getParameterTypes();
+            if (!candidate.getName().startsWith("readStoredFile") ||
+                    candidate.getReturnType() != byte[].class || parameters.length != 5 ||
+                    parameters[0] != File.class || parameters[1] != String.class ||
+                    parameters[2] != String.class || parameters[3] != int.class) continue;
+            candidate.setAccessible(true);
+            try {
+                return (byte[]) candidate.invoke(
+                        store, baseDir, manifestDigest, "license/terms.txt", 4096,
+                        new ModelPackageTest.StoreOperation());
+            } catch (InvocationTargetException failure) {
+                throw failure.getCause();
+            }
+        }
+        throw new NoSuchMethodException("ModelPackageStore.readStoredFile");
     }
 
     /** Keep the test-only native buffer probe independent of real-model translation. */

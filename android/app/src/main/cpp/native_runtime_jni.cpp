@@ -184,6 +184,16 @@ Java_org_kotoha_app_LocalTranslationRuntimePlugin_nativeDestroyEngine(
         static_cast<kotoha_engine *>(object_of(engine_handle)));
 }
 
+extern "C" JNIEXPORT jboolean JNICALL
+Java_org_kotoha_app_LocalTranslationRuntimePlugin_nativeHasResidentModel(
+    JNIEnv *, jobject, jlong engine_handle) {
+    if (engine_handle == 0) return JNI_FALSE;
+    return kotoha_internal::engine_has_resident_model(
+               static_cast<kotoha_engine *>(object_of(engine_handle)))
+               ? JNI_TRUE
+               : JNI_FALSE;
+}
+
 extern "C" JNIEXPORT jstring JNICALL
 Java_org_kotoha_app_LocalTranslationRuntimePlugin_nativeBegin(
     JNIEnv *env, jobject, jstring job_id, jint file_descriptor,

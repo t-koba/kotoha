@@ -55,9 +55,11 @@ reuse one exact-identity resident model. The identity binds manifest, model,
 terms, provenance, weight digest and size; changing the retention budget also
 recreates the runtime so its policy cannot go stale. A successful job may keep
 the model only when measured backend model-buffer bytes are known and within
-the threshold; each job's context and prompt/KV state remain per-call. Failed
-or cancelled work, idle/background transitions, pressure and engine detach
-request release before the resident package lease is closed. An active job
+the threshold; each job's context and prompt/KV state remain per-call. After
+job teardown, the package session and lease remain only when the native model
+is actually retained; over-budget or unknown measurements release both before
+the translation result returns. Failed or cancelled work, idle/background
+transitions, pressure and engine detach also request release. An active job
 defers teardown until its context drains. New work waits for release
 completion; uncertain teardown keeps ownership and the lease live and fails
 future work closed.

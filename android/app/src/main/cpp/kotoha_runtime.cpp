@@ -955,6 +955,12 @@ bool get_positive_int32(const nlohmann::json &object, const char *key,
 
 namespace kotoha_internal {
 
+bool engine_has_resident_model(::kotoha_engine *engine) {
+    if (engine == nullptr) return false;
+    std::lock_guard<std::mutex> lock(engine->mutex);
+    return engine->active_jobs == 0 && engine->resident_model != nullptr;
+}
+
 #ifdef KOTOHA_RUNTIME_RESOURCE_PROBE
 void resource_lifecycle_counts(uint64_t *counts) {
     if (counts == nullptr) return;

@@ -4,7 +4,12 @@
 #include <cstdint>
 #include <string>
 
+struct kotoha_engine;
+
 namespace kotoha_internal {
+
+// True only when the engine is idle and still owns a resident model.
+bool engine_has_resident_model(::kotoha_engine *engine);
 
 // Registers one broker-issued, opaque, job-scoped asset reference over an
 // already-opened read-only descriptor. Returns an empty string on rejection.
