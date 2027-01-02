@@ -166,39 +166,48 @@ notes, and an `.xlsx` or `.ods` spreadsheet its sheets, in document order.
 For supported structured formats, recognized headings, list items, table rows,
 links and paragraph breaks keep their document order.
 A `.pdf` contributes text-layer paragraph blocks in the extractor's
-heuristic reading-order suggestion, with each page introduced by a `#
-Page N` heading. When a page has multiple blocks, an accessible review
-dialog lets you move text regions within that page; the extracted wording
-is unchanged. A page without text blocks keeps its heading with a `(no
-text layer; OCR needed)` marker instead of being dropped. On iOS, the review
-can explicitly recognize one image-only page at a time with Apple Vision and
-add its plain text to the editable source; the user can review and reorder the
-resulting regions. Other platforms keep the page marked as needing OCR.
-Annotations, form fields and PDF reconstruction are not imported.
+heuristic reading-order suggestion, with each page introduced by a `# Page N`
+heading. When a page has multiple blocks, an accessible review dialog lets you
+move text regions within that page; the extracted wording is unchanged. A page
+without text blocks keeps its heading with a `(no text layer; OCR needed)` marker
+instead of being dropped. On iOS and macOS, the review can explicitly recognize
+one image-only page at a time with Apple Vision and add its plain text to the
+editable source; the user can review and reorder the resulting regions. Android,
+Windows and web keep image-only pages marked as needing OCR. Annotations, form
+fields and PDF reconstruction are not imported.
 
-**Recognize text in image (iOS and macOS).** Choose this action beneath
+**Recognize text in image (iOS, macOS and Windows).** Choose this action beneath
 **Import text** and select one still image. Kotoha uses Apple's on-device Vision
-service and returns plain text to **Source text**. The Apple app `Info.plist`
-sets the `KotohaImageTextRecognitionLevel` policy: `accurate` on iOS and `fast`
-on macOS because the accurate request failed on the measured macOS CI host.
-Each platform checks the
-installed Vision revision's reported languages before recognition; macOS may
-report a narrower set, so unsupported source languages leave the draft
-unchanged. Image orientation metadata is applied before recognition. The route
-does not translate or preserve image positions, columns or other layout. Edit
-the result in the source field like any other text. If the source text or
-language changes during recognition, Kotoha discards the result. Replacing
-existing source text uses the same confirmation as document import; translation
-text is retained, though a changed source may mark it for review. Image OCR is
-not available on Android, Windows or web; PDF-page OCR remains iOS-only, and
-camera/live capture is not provided. The default Apple builds limit an image or
-rendered PDF page to 16 megapixels; a deployment can set the budget in its
-platform `Info.plist`. Kotoha keeps the selected bytes in memory only while
-importing; recognized text becomes the normal editable source. The system file
-provider may stage or download a selected file outside the app. Canceling,
-unsupported language, no recognized text, an oversized input or recognition
-failure leaves the draft unchanged. These routes are not a claim of general
-OCR quality or physical-device behavior.
+service on iOS and macOS and the Windows-provided `Windows.Media.Ocr` service on
+Windows, then returns plain text to **Source text**. On Windows, only OCR
+language packs already installed on the OS are used: Kotoha does not install or
+download language packs or bundle recognition weights. The Windows route accepts
+the current **Source language** only when the runtime-reported installed OCR
+languages contain an exact or unique base-language match; otherwise it leaves
+the draft unchanged. The Apple app `Info.plist` sets the
+`KotohaImageTextRecognitionLevel` policy: `accurate` on iOS and `fast` on macOS
+because the accurate request failed on the measured macOS CI host. Each Apple
+platform checks the installed Vision revision's reported languages before
+recognition; macOS may report a narrower set, so unsupported source languages
+leave the draft unchanged. Image orientation metadata is applied before
+recognition. The route does not translate or preserve image positions, columns
+or other layout. Edit the result in the source field like any other text. If
+the source text or language changes during recognition, Kotoha discards the
+result. Replacing existing source text uses the same confirmation as document
+import; translation text is retained, though a changed source may mark it for
+review. Image OCR is not available on Android or web; PDF-page OCR remains
+available on iOS and macOS only, and camera/live capture is not provided. The
+Apple default raster limit is 16 megapixels per image or rendered PDF page, and
+a deployment can set it in its platform `Info.plist`. The Windows decoded-raster
+limit defaults to 16 megapixels and can be set with the Windows CMake cache
+variable `KOTOHA_IMAGE_TEXT_MAX_PIXELS`; larger edges are scaled to the Windows
+OCR engine's reported maximum image dimension before recognition. Kotoha keeps
+the selected bytes in memory only while importing; recognized text becomes the
+normal editable source. The system file provider may stage or download a
+selected file outside the app. Canceling, unsupported language, no recognized
+text, an oversized input or recognition failure leaves the draft unchanged.
+These routes are not a claim of natural-image quality, general multilingual
+coverage or physical-device behavior.
 
 - Document import replaces only **Source text**, after the **Replace source
   text?** confirmation. Translation text is retained; a changed source may

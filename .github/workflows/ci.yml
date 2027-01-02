@@ -1394,6 +1394,19 @@ jobs:
       - name: Build Windows debug app
         id: windows-debug-build
         run: flutter build windows --debug --no-pub
+      - name: Test Windows native image text recognition
+        id: windows-image-text-test
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          cmake --build build/windows/x64 --config Debug --target kotoha_image_text_test --parallel 2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $test = 'build/windows/x64/tests/kotoha_image_text_test.exe'
+          if (-not (Test-Path -LiteralPath $test)) {
+            throw 'Windows image text test executable is missing'
+          }
+          & $test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build Windows Release app
         id: windows-release-build
         run: flutter build windows --release
@@ -1492,6 +1505,7 @@ jobs:
           KOTOHA_WINDOWS_STAGE_DISK_READ_DECODE_PROFILE: ${{ steps.windows-disk-read-decode-profile.outcome }}
           KOTOHA_WINDOWS_STAGE_IMPORT_SUMMARY_TEST: ${{ steps.windows-import-summary-test.outcome }}
           KOTOHA_WINDOWS_STAGE_DEBUG_BUILD: ${{ steps.windows-debug-build.outcome }}
+          KOTOHA_WINDOWS_STAGE_IMAGE_TEXT_TEST: ${{ steps.windows-image-text-test.outcome }}
           KOTOHA_WINDOWS_STAGE_RELEASE_BUILD: ${{ steps.windows-release-build.outcome }}
           KOTOHA_WINDOWS_STAGE_IMPORT_CAPTURE: ${{ steps.windows-import-capture.outcome }}
           KOTOHA_WINDOWS_STAGE_IMPORT_UPLOAD: ${{ steps.windows-import-upload.outcome }}

@@ -164,15 +164,19 @@ bool hasDocumentExtension(String name, List<String> extensions) {
 }
 
 /// Opens one user-selected image and returns recognized plain text only.
-/// iOS selects it in the native document picker; macOS uses the shared file
-/// selector and passes bounded bytes to its local Vision adapter. The path and
-/// image bytes never leave the active import.
+/// iOS selects it in the native document picker; macOS and Windows use the
+/// shared file selector and pass bounded bytes to their local OS recognizer
+/// (Apple Vision or Windows.Media.Ocr). The path and image bytes never leave
+/// the active import.
 Future<String?> recognizeImageText({required String sourceLanguage}) async {
   final platform = defaultTargetPlatform;
   if (kIsWeb ||
-      (platform != TargetPlatform.iOS && platform != TargetPlatform.macOS)) {
+      (platform != TargetPlatform.iOS &&
+          platform != TargetPlatform.macOS &&
+          platform != TargetPlatform.windows)) {
     throw UnsupportedError(
-      'On-device image recognition is only available on Apple platforms.',
+      'On-device image recognition is only available on Apple platforms and '
+      'Windows.',
     );
   }
   final String? text;
@@ -463,7 +467,11 @@ const imageTextImportExtensions = [
 ];
 
 Future<TextDocument?> pickImageDocument() async {
-  if (kIsWeb || defaultTargetPlatform != TargetPlatform.macOS) return null;
+  if (kIsWeb ||
+      (defaultTargetPlatform != TargetPlatform.macOS &&
+          defaultTargetPlatform != TargetPlatform.windows)) {
+    return null;
+  }
   final file = await FileSelectorPlatform.instance.openFile(
     acceptedTypeGroups: [
       XTypeGroup(

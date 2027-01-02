@@ -138,54 +138,59 @@ void main() {
     });
   }
 
-  test(
-    'macOS OCR sends bounded selected image bytes through the desktop picker',
-    () async {
-      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
-      const channel = MethodChannel('org.kotoha/text_import');
-      final originalSelector = FileSelectorPlatform.instance;
-      final picker = _SelectionPicker();
-      FileSelectorPlatform.instance = picker;
-      final calls = <MethodCall>[];
-      binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
-        call,
-      ) async {
-        calls.add(call);
-        expect(call.method, 'recognizeImageBytes');
-        expect(call.arguments, {
-          'bytes': Uint8List.fromList([1, 2, 3]),
-          'maxBytes': maxTextImportBytes,
-          'sourceLanguage': 'en-US',
+  for (final platform in [TargetPlatform.macOS, TargetPlatform.windows]) {
+    test(
+      '$platform OCR sends bounded selected image bytes through the desktop picker',
+      () async {
+        debugDefaultTargetPlatformOverride = platform;
+        const channel = MethodChannel('org.kotoha/text_import');
+        final originalSelector = FileSelectorPlatform.instance;
+        final picker = _SelectionPicker();
+        FileSelectorPlatform.instance = picker;
+        final calls = <MethodCall>[];
+        binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+          call,
+        ) async {
+          calls.add(call);
+          expect(call.method, 'recognizeImageBytes');
+          expect(call.arguments, {
+            'bytes': Uint8List.fromList([1, 2, 3]),
+            'maxBytes': maxTextImportBytes,
+            'sourceLanguage': 'en-US',
+          });
+          return 'recognized image text';
         });
-        return 'recognized image text';
-      });
-      addTearDown(() {
-        FileSelectorPlatform.instance = originalSelector;
-        binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null);
-        debugDefaultTargetPlatformOverride = null;
-      });
-      final file = _File(
-        'sample.PNG',
-        3,
-        () async => Uint8List.fromList([1, 2, 3]),
-      );
-      picker.pick = () async => file;
+        addTearDown(() {
+          FileSelectorPlatform.instance = originalSelector;
+          binding.defaultBinaryMessenger.setMockMethodCallHandler(
+            channel,
+            null,
+          );
+          debugDefaultTargetPlatformOverride = null;
+        });
+        final file = _File(
+          'sample.PNG',
+          3,
+          () async => Uint8List.fromList([1, 2, 3]),
+        );
+        picker.pick = () async => file;
 
-      expect(
-        await recognizeImageText(sourceLanguage: 'en-US'),
-        'recognized image text',
-      );
-      expect(
-        picker.acceptedTypes!.single.extensions,
-        imageTextImportExtensions,
-      );
-      expect(picker.acceptedTypes!.single.uniformTypeIdentifiers, [
-        'public.image',
-      ]);
-      expect(file.reads, 1);
-      expect(calls, hasLength(1));
-    },
-  );
+        expect(
+          await recognizeImageText(sourceLanguage: 'en-US'),
+          'recognized image text',
+        );
+        expect(
+          picker.acceptedTypes!.single.extensions,
+          imageTextImportExtensions,
+        );
+        expect(picker.acceptedTypes!.single.uniformTypeIdentifiers, [
+          'public.image',
+        ]);
+        expect(file.reads, 1);
+        expect(calls, hasLength(1));
+      },
+    );
+  }
 
   test(
     'macOS image-only PDF page recognition uses the shared Vision channel',

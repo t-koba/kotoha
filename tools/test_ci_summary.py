@@ -34,7 +34,7 @@ REQUIRED_VALIDATION_STEP_KEYS = {
     "windows": (
         "dpapi_test", "key_initializer_test", "draft_and_backup_crypto_test",
         "draft_file_backend_test", "text_export_test", "import_summary_test",
-        "debug_build", "release_build",
+        "debug_build", "image_text_test", "release_build",
     ),
     "flutter": (
         "flutter_setup", "dependencies", "format", "analyze", "profile_watchdog_test",

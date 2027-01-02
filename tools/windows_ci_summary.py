@@ -18,6 +18,7 @@ STAGES = (
     "disk_read_decode_profile",
     "import_summary_test",
     "debug_build",
+    "image_text_test",
     "release_build",
     "import_capture",
     "import_upload",

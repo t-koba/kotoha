@@ -668,4 +668,18 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     }
   });
+
+  testWidgets('Windows exposes still-image recognition without audio actions', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    try {
+      await open(tester);
+      expect(field('import-source-image-text'), findsOneWidget);
+      expect(field('import-source-audio-text'), findsNothing);
+      expect(find.text('Transcribe audio file'), findsNothing);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
 }

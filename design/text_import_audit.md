@@ -85,11 +85,14 @@ Flutter's generic embedder C API and Linux GTK `FlView` are distinct.
 
 Kotoha has no Linux picker registered or exposed in the UI. The document
 import action is available on macOS, Windows, Android and iOS; a separate
-image-to-text action is available on iOS and macOS. Android/iOS document
-requests use Kotoha's `org.kotoha/text_import` channel, and iOS image OCR uses
-`openImageText`. macOS image OCR uses `FileSelectorPlatform.openFile` to select
-one image, reads bounded bytes in Dart, then invokes the same channel's native
-Vision adapter; other desktop document imports use the file selector directly.
+image-to-text action is available on iOS, macOS and Windows. Android/iOS
+document requests use Kotoha's `org.kotoha/text_import` channel, and iOS image
+OCR uses `openImageText`. macOS image OCR uses `FileSelectorPlatform.openFile`
+to select one image, reads bounded bytes in Dart, then invokes the same
+channel's native Vision adapter; Windows uses the same desktop selector and
+`recognizeImageBytes` call with a native `Windows.Media.Ocr` adapter limited to
+OCR language packs already installed on the OS. Other desktop document imports
+use the file selector directly.
 `pubspec.yaml` declares only the macOS and Windows selector implementations
 plus their shared interface.
 A future Linux UI would therefore need a Linux implementation registered for

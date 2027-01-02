@@ -18,6 +18,7 @@ STAGE_STEPS = {
     "disk_read_decode_profile": "Profile desktop disk read and strict decode",
     "import_summary_test": "Test Windows import summary parser",
     "debug_build": "Build Windows debug app",
+    "image_text_test": "Test Windows native image text recognition",
     "release_build": "Build Windows Release app",
     "import_capture": "Capture sanitized Release runner imports",
     "import_upload": "Retain sanitized Release runner import summary",
