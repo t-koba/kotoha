@@ -306,7 +306,15 @@ Future<void> _translateDirection(
     final translateButton = find.byKey(
       const ValueKey<String>('translate-on-device-0'),
     );
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    if (tester.testTextInput.isVisible) {
+      fail('Text input remained visible before the translation tap.');
+    }
     await tester.ensureVisible(translateButton);
+    if (translateButton.hitTestable().evaluate().length != 1) {
+      fail('The single translation tap has no unobscured hit-test target.');
+    }
     if (tester.widget<IconButton>(translateButton).onPressed == null) {
       fail('The authorized workspace translate action is unavailable.');
     }
