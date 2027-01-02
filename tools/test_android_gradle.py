@@ -13,7 +13,9 @@ from pathlib import Path
 from tools.android_gradle import (
     _extract_route_lifetime_mismatch,
     _extract_route_output_missing,
+    _extract_route_stage_markers,
     build_failure_summary,
+    build_route_stage_summary,
     capture_command,
     run_command,
 )
@@ -231,6 +233,100 @@ class CaptureTests(unittest.TestCase):
             ["handler_entered", "request_unavailable"],
         )
         self.assertNotIn("private_text", repr(diagnostic))
+
+    def test_route_stage_summary_keeps_only_fixed_markers_on_success(self):
+        marker = (
+            b"KOTOHA_TRANSLATION_ROUTE_STAGE en-ja handler_entered\n"
+            b"KOTOHA_TRANSLATION_ROUTE_STAGE en-ja request_ready\n"
+            b"KOTOHA_TRANSLATION_ROUTE_STAGE ja-en handler_entered\n"
+            b"KOTOHA_TRANSLATION_ROUTE_STAGE ja-en output_applied\n"
+            b"private generated text api_key=MODEL_TEXT\n"
+        )
+        with tempfile.TemporaryDirectory() as tmpdir:
+            summary_path = Path(tmpdir) / "route-stages.json"
+            code = f"import sys; sys.stdout.buffer.write({marker!r})"
+            status = run_command(
+                ENV,
+                [sys.executable, "-c", code],
+                suite="android-evidence-runtime-plamo",
+                route_stage_output=summary_path,
+                max_log_bytes=4096,
+            )
+            self.assertEqual(status, 0)
+            payload = summary_path.read_text(encoding="utf-8")
+            summary = json.loads(payload)
+        self.assertEqual(
+            summary,
+            {
+                "schema_version": 1,
+                "run_id": 123,
+                "attempt": 2,
+                "sha": "a" * 40,
+                "suite": "android-evidence-runtime-plamo",
+                "available": True,
+                "markers": [
+                    {"direction": "en-ja", "stage": "handler_entered"},
+                    {"direction": "en-ja", "stage": "request_ready"},
+                    {"direction": "ja-en", "stage": "handler_entered"},
+                    {"direction": "ja-en", "stage": "output_applied"},
+                ],
+            },
+        )
+        self.assertNotIn("private generated text", payload)
+        self.assertNotIn("api_key", payload)
+        self.assertNotIn("MODEL_TEXT", payload)
+
+    def test_route_stage_summary_fails_closed_on_incomplete_capture(self):
+        marker = b"KOTOHA_TRANSLATION_ROUTE_STAGE en-ja handler_entered\n"
+        with tempfile.TemporaryDirectory() as tmpdir:
+            summary_path = Path(tmpdir) / "route-stages.json"
+            code = f"import sys; sys.stdout.buffer.write({marker!r} + b'x' * 256)"
+            status = run_command(
+                ENV,
+                [sys.executable, "-c", code],
+                suite="android-evidence-runtime-plamo",
+                route_stage_output=summary_path,
+                max_log_bytes=64,
+            )
+            self.assertEqual(status, 2)
+            summary = json.loads(summary_path.read_text(encoding="utf-8"))
+        self.assertEqual(summary["available"], False)
+        self.assertEqual(summary["markers"], [])
+        self.assertIsNone(_extract_route_stage_markers(marker, "log_too_large"))
+
+    def test_route_stage_summary_requires_one_handler_entry_per_direction(self):
+        marker = b"KOTOHA_TRANSLATION_ROUTE_STAGE en-ja handler_entered\n"
+        with tempfile.TemporaryDirectory() as tmpdir:
+            summary_path = Path(tmpdir) / "route-stages.json"
+            stderr = io.StringIO()
+            code = f"import sys; sys.stdout.buffer.write({marker!r})"
+            with contextlib.redirect_stderr(stderr):
+                status = run_command(
+                    ENV,
+                    [sys.executable, "-c", code],
+                    suite="android-evidence-runtime-plamo",
+                    route_stage_output=summary_path,
+                    max_log_bytes=4096,
+                )
+            summary = json.loads(summary_path.read_text(encoding="utf-8"))
+        self.assertEqual(status, 2)
+        self.assertEqual(summary["available"], True)
+        self.assertEqual(
+            summary["markers"],
+            [{"direction": "en-ja", "stage": "handler_entered"}],
+        )
+        self.assertIn(
+            "android_gradle: route_handler_entry_evidence_missing\n",
+            stderr.getvalue(),
+        )
+        self.assertIn("android-evidence-runtime-plamo failed (exit 2)", stderr.getvalue())
+
+    def test_route_stage_summary_rejects_unlisted_stage_values(self):
+        with self.assertRaises(ValueError):
+            build_route_stage_summary(
+                ENV,
+                markers=[{"direction": "en-ja", "stage": "private_text"}],
+            )
 
     def test_route_lifetime_mismatch_keeps_only_expected_and_actual_counts(self):
         marker = (

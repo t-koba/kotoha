@@ -906,6 +906,7 @@ jobs:
           python3 tools/android_gradle.py run \
             --suite android-evidence-runtime-plamo \
             --summary-output "$RUNNER_TEMP/android-evidence-runtime-plamo-route-failure-summary.json" \
+            --route-stage-output "$RUNNER_TEMP/android-evidence-runtime-plamo-route-stages.json" \
             --max-log-bytes "$KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES" \
             -- flutter test --no-pub --no-uninstall -d "$ANDROID_SERIAL" \
               --dart-define=KOTOHA_TRANSLATION_MINIMUM_OUTPUT_TOKENS=8 \
@@ -927,6 +928,7 @@ jobs:
           python3 tools/android_gradle.py run \
             --suite android-evidence-runtime-plamo \
             --summary-output "$RUNNER_TEMP/android-evidence-runtime-plamo-retention-failure-summary.json" \
+            --route-stage-output "$RUNNER_TEMP/android-evidence-runtime-plamo-retention-stages.json" \
             --max-log-bytes "$KOTOHA_ANDROID_GRADLE_LOG_MAX_BYTES" \
             -- flutter test --no-pub --no-uninstall -d "$ANDROID_SERIAL" \
               --dart-define=KOTOHA_TRANSLATION_MINIMUM_OUTPUT_TOKENS=8 \
@@ -1078,6 +1080,24 @@ jobs:
           name: android-plamo-workspace-retention-${{ github.run_attempt }}
           path: ${{ runner.temp }}/plamo-workspace-retention-metrics.csv
           if-no-files-found: error
+          retention-days: 7
+      - name: Retain text-free PLaMo route handler stages
+        if: ${{ always() && inputs.run_plamo_inference && (steps.evidence-runtime-plamo-route.outcome == 'success' || steps.evidence-runtime-plamo-route.outcome == 'failure') }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-evidence-runtime-plamo-route-stages-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/android-evidence-runtime-plamo-route-stages.json
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Retain text-free PLaMo retained-route stages
+        if: ${{ always() && inputs.run_plamo_inference && (steps.evidence-runtime-plamo-retention.outcome == 'success' || steps.evidence-runtime-plamo-retention.outcome == 'failure') }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-evidence-runtime-plamo-retention-stages-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/android-evidence-runtime-plamo-retention-stages.json
+          if-no-files-found: ignore
           retention-days: 7
       - name: Retain sanitized retained-model route failure summary
         if: ${{ always() && inputs.run_plamo_inference && steps.evidence-runtime-plamo-retention.outcome == 'failure' }}

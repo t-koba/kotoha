@@ -127,6 +127,7 @@ _ROUTE_STAGE = re.compile(
     rb"(?P<stage>" + b"|".join(code.encode("ascii") for code in _ROUTE_STAGE_CODES)
     + rb")\r?$"
 )
+_MAX_ROUTE_STAGE_MARKERS = 32
 _ROUTE_LIFETIME_MISMATCH = re.compile(
     rb"(?m)^[^\r\n]*?KOTOHA_ROUTE_LIFETIME_MISMATCH "
     rb"(?P<direction>en-ja|ja-en) "
@@ -225,6 +226,32 @@ def _extract_route_output_missing(
     if len(diagnostic["stages"]) > 16:
         return None
     return diagnostic
+
+
+def _extract_route_stage_markers(
+    output: bytes, capture_reason: str | None
+) -> list[dict[str, str]] | None:
+    """Keep only bounded, fixed route-stage markers from complete output."""
+    if capture_reason is not None:
+        return None
+    markers: list[dict[str, str]] = []
+    for match in _ROUTE_STAGE.finditer(output):
+        if len(markers) == _MAX_ROUTE_STAGE_MARKERS:
+            return None
+        markers.append({
+            "direction": match.group("direction").decode("ascii"),
+            "stage": match.group("stage").decode("ascii"),
+        })
+    return markers
+
+
+def _has_one_handler_entry_per_direction(
+    markers: list[dict[str, str]] | None,
+) -> bool:
+    if markers is None:
+        return False
+    entered = [marker["direction"] for marker in markers if marker["stage"] == "handler_entered"]
+    return sorted(entered) == ["en-ja", "ja-en"]
 
 
 def _extract_route_lifetime_mismatch(
@@ -541,6 +568,34 @@ def _validated_source_locations(
     return result
 
 
+def build_route_stage_summary(
+    env: Mapping[str, str], *, markers: list[Mapping[str, str]] | None
+) -> dict[str, object]:
+    """Return only validated direction/stage tokens from one PLaMo route run."""
+    safe_markers: list[dict[str, str]] = []
+    if markers is not None:
+        if type(markers) is not list or len(markers) > _MAX_ROUTE_STAGE_MARKERS:
+            raise ValueError("invalid route stage marker list")
+        for marker in markers:
+            if not isinstance(marker, Mapping) or set(marker) != {"direction", "stage"}:
+                raise ValueError("invalid route stage marker fields")
+            direction = marker["direction"]
+            stage = marker["stage"]
+            if (
+                type(direction) is not str or direction not in {"en-ja", "ja-en"}
+                or type(stage) is not str or stage not in _ROUTE_STAGE_CODES
+            ):
+                raise ValueError("invalid route stage marker")
+            safe_markers.append({"direction": direction, "stage": stage})
+    return {
+        "schema_version": 1,
+        **run_metadata(env),
+        "suite": "android-evidence-runtime-plamo",
+        "available": markers is not None,
+        "markers": safe_markers,
+    }
+
+
 def _normalize_exit_status(status: int) -> int:
     return min(255, 128 - status) if status < 0 else status
 
@@ -676,10 +731,26 @@ def build_failure_summary(
 
 def run_command(
     env: Mapping[str, str], command: list[str], *, suite: str,
-    summary_output: Path | None = None, max_log_bytes: int = _MAX_LOG_BYTES,
+    summary_output: Path | None = None,
+    route_stage_output: Path | None = None,
+    max_log_bytes: int = _MAX_LOG_BYTES,
 ) -> int:
     """Run once; retain fixed metadata and bounded, privacy-safe diagnostics."""
     status, captured, capture_reason = capture_command(command, max_bytes=max_log_bytes)
+    if route_stage_output is not None:
+        if suite != "android-evidence-runtime-plamo":
+            print("android_gradle: route_stage_summary_requires_plamo_suite", file=sys.stderr)
+            return status or 2
+        markers = _extract_route_stage_markers(captured, capture_reason)
+        try:
+            stage_summary = build_route_stage_summary(env, markers=markers)
+            _write_summary(route_stage_output, stage_summary)
+        except (OSError, ValueError):
+            print("android_gradle: route_stage_summary_write_failure", file=sys.stderr)
+            return status or 2
+        if status == 0 and not _has_one_handler_entry_per_direction(markers):
+            print("android_gradle: route_handler_entry_evidence_missing", file=sys.stderr)
+            status = 2
     if status != 0:
         print(
             f"android_gradle: {suite} failed (exit {status}); raw output was not retained",
@@ -717,6 +788,7 @@ def main(argv: list[str]) -> int:
     run_parser = subparsers.add_parser("run", allow_abbrev=False)
     run_parser.add_argument("--suite", required=True, choices=sorted(_SUITES))
     run_parser.add_argument("--summary-output", type=Path)
+    run_parser.add_argument("--route-stage-output", type=Path)
     run_parser.add_argument("--max-log-bytes", type=int, default=_MAX_LOG_BYTES)
     run_parser.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args(argv[1:])
@@ -727,7 +799,9 @@ def main(argv: list[str]) -> int:
         run_parser.error("--max-log-bytes must be positive")
     return run_command(
         os.environ, command, suite=args.suite,
-        summary_output=args.summary_output, max_log_bytes=args.max_log_bytes,
+        summary_output=args.summary_output,
+        route_stage_output=args.route_stage_output,
+        max_log_bytes=args.max_log_bytes,
     )
 
 
